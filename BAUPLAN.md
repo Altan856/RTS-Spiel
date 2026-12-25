@@ -1,0 +1,58 @@
+# Bauplan
+
+## Was der Prototyp schon kann (`prototyp/game.js`)
+- Basisbau mit Energie, Sammler und Kupfer, 7 Gebäude, 7 Einheiten
+- Flussfeld-Wegfindung, Nebel des Krieges, Beförderungen, Speichern
+- KI-Gegner mit Bauplan, Angriffswellen und drei Schwierigkeitsgraden
+- Luftschlag, Luftlandung, Feldreparatur
+
+Die Werte stehen oben in der Datei (`WPN`, `U`, `B`, `P`, `DIFF`). Sie sind die Startwerte. Der Prototyp nutzt schon Three.js, sein Code wird also aufgeteilt und weiterverwendet, nicht weggeworfen.
+Rückmeldung nach dem ersten Spielen auf „Leicht“: macht viel Spaß, die Runde dauerte etwas lang.
+
+## Was das Generals-Gefühl ausmacht und noch fehlt
+1. **Bulldozer** bauen Gebäude vor Ort, frei auf der Karte, und können dabei angegriffen werden.
+2. **Generäle zur Auswahl** mit Stärken, Rabatten und eigenen Einheiten.
+3. **Generalspunkte**: Abschüsse bringen Ränge, Ränge schalten Fähigkeiten in Stufen frei.
+4. **Superwaffen** mit sichtbarem Countdown für beide Seiten.
+5. **Neutrale Gebäude**: Ölpumpen einnehmen, Häuser mit Infanterie besetzen.
+6. **Upgrades** für Einheiten in den Gebäuden kaufen.
+
+## Meilensteine
+
+### 1. Umzug
+Prototyp in saubere TypeScript-Dateien aufteilen (Daten, Karte, Simulation, KI, Darstellung, Bedienung), automatische Tests mit KI gegen KI, Test-Webadresse, die sich bei jedem Commit aktualisiert.
+**Fertig, wenn** das Spiel unter der Webadresse genauso läuft wie der Prototyp, auf Laptop und Handy.
+
+### 2. Animationsprobe
+Ein Panzer und ein Soldat in Endqualität, bevor weitere Einheiten entstehen.
+- Panzer: laufende Ketten, Federung und Neigung beim Anfahren, träger Turm, Rohrrückstoß, Mündungsfeuer, Staub, Wrack
+- Soldat: Skelett mit Stehen, Laufen, Schießen, Sterben, weiche Übergänge
+- Gebäude: ein Bau in sichtbaren Schritten mit Gerüst und Kran
+**Fertig, wenn** ein kurzes Gefecht aus Spielhöhe überzeugt und auf dem Laptop flüssig läuft. Diese Einheiten sind der Maßstab für alle weiteren.
+
+### 3. Kernspiel
+Bulldozer statt Bauen aus dem Nichts, alle Gebäude und Einheiten in der Qualität der Animationsprobe, bessere KI, Balance.
+**Fertig, wenn** eine ganze Runde Spaß macht und auf „Leicht“ etwa 15 Minuten dauert.
+
+### 4. Generäle
+| General | Stärke | Schwäche | Eigene Einheit | Superwaffe |
+|---|---|---|---|---|
+| Panzer | Panzer billiger und zäher | teure Flugzeuge | Koloss, schwerer Doppelrohr-Panzer | ein riesiger Einschlag |
+| Luftwaffe | Flugzeuge billiger, früher verfügbar | schwache Panzer | Adler, schwerer Kampfhubschrauber | Bombenteppich |
+| Artillerie | mehr Reichweite, bessere Türme | langsam, schwach im Nahkampf | Hagel, Raketenwerfer | Raketenhagel über 12 Sekunden |
+
+Dazu Generalspunkte und fünf Fähigkeiten in bis zu drei Stufen.
+
+### 5. Tiefe
+Ölpumpen, besetzbare Häuser, Upgrades, drei Karten, Generals-Herausforderung gegen alle KI-Generäle nacheinander.
+
+### 6. Feinschliff
+Eigene Sprachausgabe, Musik, Sounds, Menüs, Einstellungen, als App auf dem Handy-Startbildschirm speicherbar.
+
+Multiplayer kommt erst danach und nur, wenn das Einzelspiel steht.
+
+## Woher Modelle und Animationen kommen
+- Soldaten: fertige Skelett-Animationen, zum Beispiel von Mixamo
+- Fahrzeuge und Gebäude: kostenlose CC0-Pakete zum Start, zum Beispiel von Quaternius oder Kenney, später ein gekauftes Militärpaket in einem einheitlichen Stil
+- Ketten, Türme, Rückstoß, Räder und Rotoren: per Code, das sieht oft besser aus als feste Animationen
+Lizenz vor jeder Nutzung prüfen.
