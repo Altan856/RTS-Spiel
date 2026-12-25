@@ -7,6 +7,7 @@ import { shortGpuName } from './gpuName';
 
 const CAMERA_PITCH = 0.98;
 export const CAMERA_FOV = 38;
+const VIEW_MARGIN = 12;
 export const MIN_ZOOM = 26;
 export const MAX_ZOOM = 105;
 
@@ -23,6 +24,9 @@ export class Stage {
   width = 1;
   height = 1;
   pixelRatio = 1;
+
+  /** Sichtbarer Ausschnitt des Bodens mit Rand für hohe Dinge und lange Schatten. */
+  private readonly bounds = { x0: -Infinity, x1: Infinity, z0: -Infinity, z1: Infinity };
 
   private readonly sun = new THREE.DirectionalLight('#ffd2a0', 3.5);
   private shadowExtent = 0;
@@ -108,7 +112,21 @@ export class Stage {
     this.camera.lookAt(this.look.x, 0, this.look.z);
     this.camera.updateMatrixWorld();
     this.updateSun();
+    this.updateBounds();
   }
+
+  private updateBounds(): void {
+    const corners = [[0, 0], [this.width, 0], [0, this.height], [this.width, this.height]].map(([x, y]) => this.groundAt(x!, y!));
+    const [xs, zs] = [corners.map((c) => c.x), corners.map((c) => c.z)];
+    this.bounds.x0 = Math.min(...xs) - VIEW_MARGIN;
+    this.bounds.x1 = Math.max(...xs) + VIEW_MARGIN;
+    this.bounds.z0 = Math.min(...zs) - VIEW_MARGIN;
+    this.bounds.z1 = Math.max(...zs) + VIEW_MARGIN;
+  }
+
+  /** Ist an dieser Stelle etwas zu sehen? Alles andere muss nicht gezeichnet werden. */
+  readonly inView = (x: number, z: number): boolean =>
+    x > this.bounds.x0 && x < this.bounds.x1 && z > this.bounds.z0 && z < this.bounds.z1;
 
   /** Der Schattenbereich folgt der Kamera in ganzen Schritten, damit die Kanten nicht flimmern. */
   private updateSun(): void {

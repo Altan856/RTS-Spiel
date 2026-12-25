@@ -54,7 +54,12 @@ export class EntityRenderer {
   private time = 0;
   private readonly animated: AnimatedModels;
 
-  constructor(private readonly scene: THREE.Scene, private readonly effects: Effects, models: ModelAssets) {
+  constructor(
+    private readonly scene: THREE.Scene,
+    private readonly effects: Effects,
+    models: ModelAssets,
+    private readonly inView: (x: number, z: number) => boolean,
+  ) {
     this.animated = new AnimatedModels(scene, models, effects);
     const jets = (team: Team): InstanceBatch =>
       new InstanceBatch(scene, jetModel(team), MODEL_MATERIAL, { castShadow: true }, 6);
@@ -97,8 +102,8 @@ export class EntityRenderer {
     for (const b of this.batches.values()) b.begin();
     for (const b of this.jets) b.begin();
     this.animated.begin();
-    for (const u of w.units) if (isSeen(w, u)) this.drawUnit(u, dt, alpha);
-    for (const b of w.buildings) if (isSeen(w, b)) this.drawBuilding(b, alpha);
+    for (const u of w.units) if (this.inView(u.x, u.z) && isSeen(w, u)) this.drawUnit(u, dt, alpha);
+    for (const b of w.buildings) if (this.inView(b.x, b.z) && isSeen(w, b)) this.drawBuilding(b, alpha);
     this.drawWrecks(w, dt);
     this.animated.updateWrecks(w, dt);
     this.animated.end(dt);

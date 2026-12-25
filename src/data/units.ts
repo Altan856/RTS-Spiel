@@ -50,7 +50,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
     name: 'Bulle', cost: 800, buildTime: 10, hp: 440, speed: 6.4, radius: 1.85,
     armor: 'vehicle', builtAt: 'fabrik', sight: 10, turnRate: 2.6, acceleration: 3,
     aimRate: 3.4, heavyTurret: { acceleration: 11, tolerance: 0.12 },
-    weapon: { kind: 'cannon', damage: 50, cooldown: 1.7, range: 13, muzzle: { forward: 3.9, height: 1.73 } },
+    weapon: { kind: 'cannon', damage: 56, cooldown: 1.7, range: 13, muzzle: { forward: 3.9, height: 1.73 } },
   },
   sammler: {
     name: 'Sammler', cost: 900, buildTime: 12, hp: 500, speed: 7, radius: 1.7,

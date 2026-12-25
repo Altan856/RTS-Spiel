@@ -49,7 +49,7 @@ export class GameView {
     this.terrain = new TerrainMesh(scene);
     this.scenery = new Scenery(scene);
     this.effects = new Effects(scene, this.stage.look, onExplosion);
-    this.entities = new EntityRenderer(scene, this.effects, models);
+    this.entities = new EntityRenderer(scene, this.effects, models, this.stage.inView);
     this.rings = new InstanceBatch(
       scene,
       new THREE.RingGeometry(0.86, 1, 36).rotateX(-Math.PI / 2),

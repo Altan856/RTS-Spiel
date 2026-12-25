@@ -53,6 +53,8 @@ function buildHull(): Mesh {
   // Wanne zwischen den Ketten
   m.set({ paint: 'D' }).loft([[-0.92, -2], [0.92, -2], [0.92, 1.95], [-0.92, 1.95]], [0.62, 0.62, 0.5, 0.5],
     [[-0.95, -2.2], [0.95, -2.2], [0.95, 2.35], [-0.95, 2.35]], 0.86);
+  // Unsichtbar hinter den Rollen: wirft den Schatten des Laufwerks, das selbst zu viele Dreiecke dafür hat
+  for (const s of SIDES) m.set({ paint: '#0c0c0c' }).box(0.3, 0.62, 3.9, { at: [s * TRACK.x, 0.14, 0], bevel: 0 });
   // Oberwanne mit schräger Bugplatte
   m.set({ paint: 'H' }).loft(
     [[-1.62, -2.3], [1.62, -2.3], [1.62, 1.75], [1.05, 2.48], [-1.05, 2.48], [-1.62, 1.75]], [0.98, 0.98, 0.98, 0.84, 0.84, 0.98],
