@@ -1,11 +1,11 @@
 /** Three.js-Grundlage: Renderer, Szene, Licht und Kamera. */
 import * as THREE from 'three';
 import { clamp } from '../core/math';
+import { CAMERA_PITCH, SUN } from '../data/light';
 import { QUALITY, type QualityLevel } from '../data/graphics';
 import { WORLD } from '../map/terrain';
 import { shortGpuName } from './gpuName';
 
-const CAMERA_PITCH = 0.98;
 export const CAMERA_FOV = 38;
 const VIEW_MARGIN = 12;
 export const MIN_ZOOM = 26;
@@ -28,7 +28,7 @@ export class Stage {
   /** Sichtbarer Ausschnitt des Bodens mit Rand für hohe Dinge und lange Schatten. */
   private readonly bounds = { x0: -Infinity, x1: Infinity, z0: -Infinity, z1: Infinity };
 
-  private readonly sun = new THREE.DirectionalLight('#ffd2a0', 3.5);
+  private readonly sun = new THREE.DirectionalLight(SUN.color, SUN.intensity);
   private shadowExtent = 0;
   private level: QualityLevel = 'mittel';
   private scale = 1;
@@ -49,7 +49,7 @@ export class Stage {
     this.sun.castShadow = true;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.06;
-    this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight('#a9d3e6', '#a8683c', 1.35));
+    this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight(SUN.sky, SUN.ground, SUN.ambient));
     this.setQuality('mittel', 1);
   }
 
@@ -134,7 +134,7 @@ export class Stage {
     const x = Math.round(this.look.x / 2) * 2;
     const z = Math.round((this.look.z - 6) / 2) * 2;
     this.sun.target.position.set(x, 0, z);
-    this.sun.position.set(x - 46, 62, z + 26);
+    this.sun.position.set(x + SUN.from[0], SUN.from[1], z + SUN.from[2]);
     if (this.shadowExtent === extent) return;
     this.shadowExtent = extent;
     Object.assign(this.sun.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent, near: 5, far: 190 });

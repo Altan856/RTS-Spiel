@@ -1,142 +1,202 @@
-/** Palmen, Büsche, Steine und Kupferkristalle. */
+/** Bäume, Büsche, Felsbrocken und Kupfererz aus Fotoscans. */
 import * as THREE from 'three';
 import { MapRng } from '../core/rng';
+import { TAU } from '../core/math';
+import { CAMERA_PITCH, SUN } from '../data/light';
 import {
-  CELL, cellAt, DECORATION_SEED, heightAt, HOMES, lakeField, ORE_AT, ORE_SPOTS, ROCK_CELLS, rockField, WORLD,
+  CELL, cellAt, DECORATION_SEED, heightAt, HOMES, lakeField, ORE_AT, ROCK_CELLS, rockField, WORLD,
 } from '../map/terrain';
 import type { World } from '../sim/types';
-import { createInstances, HIDDEN, pose } from './instances';
-import { MODEL_MATERIAL } from './materials';
-import { ModelBuilder, PALETTES } from './models/builder';
+import type { ArenaAssets, PlantSprite } from './arenaAssets';
+import { withFog } from './fog';
+import { InstanceBatch, pose } from './instances';
+import { surfaceMaterial } from './surface';
+import { visibleHeight } from './terrainMesh';
 
 interface Prop {
-  mesh: THREE.InstancedMesh;
-  index: number;
   x: number;
   z: number;
   /** So weit ragt das Teil über seinen Standort hinaus. */
   reach: number;
-  matrix: THREE.Matrix4;
   hidden: boolean;
 }
 
-type Spot = [x: number, z: number];
+interface Rock extends Prop {
+  shape: number;
+  matrix: THREE.Matrix4;
+}
+
+interface Plant extends Prop {
+  cell: [number, number];
+  picture: THREE.Matrix4;
+  shadow: THREE.Matrix4;
+}
+
+/** Größe der Pflanzen in Spieleinheiten, von bis. */
+const PLANT_HEIGHT: Record<PlantSprite['kind'], [number, number]> = { baum: [3.4, 5.4], akazie: [5, 7], busch: [1, 2.1] };
 
 export class Scenery {
-  private readonly props: Prop[] = [];
-  private readonly ore: THREE.InstancedMesh;
+  private readonly rocks: Rock[] = [];
+  private readonly plants: Plant[] = [];
+  private readonly rockBatches: InstanceBatch[];
+  private readonly pictures: InstanceBatch;
+  private readonly plantShadows: InstanceBatch;
+  private readonly oreBatch: InstanceBatch;
+  private readonly time = { value: 0 };
 
-  constructor(scene: THREE.Scene) {
-    const rng = new MapRng(DECORATION_SEED);
-    const spots = scatter(rng);
+  constructor(scene: THREE.Scene, private readonly arena: ArenaAssets) {
     const shadows = { castShadow: true, receiveShadow: true };
-    for (const [geometry, list] of [
-      [palm(), spots.palms],
-      [bush(), spots.bushes],
-      [rock(), spots.rocks],
-    ] as const) {
-      const mesh = createInstances(scene, geometry, MODEL_MATERIAL, list.length, shadows);
-      list.forEach(([x, z], index) => {
-        const s = 0.7 + rng.next() * 0.7;
-        const stretch = s * (0.85 + rng.next() * 0.3);
-        const matrix = pose(x, heightAt(x, z) - 0.05, z, s, stretch, s, 0, rng.next() * 7).clone();
-        mesh.setMatrixAt(index, matrix);
-        this.props.push({ mesh, index, x, z, reach: s * 1.5, matrix, hidden: false });
-      });
-    }
-    this.ore = createInstances(scene, crystals(), MODEL_MATERIAL, ORE_SPOTS.length, shadows);
+    const stone = surfaceMaterial(arena.rockMaps);
+    this.rockBatches = arena.rocks.map((g) => new InstanceBatch(scene, g, stone, shadows, 64));
+    this.oreBatch = new InstanceBatch(scene, arena.ore, stone, shadows, 64);
+    const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+    this.pictures = new InstanceBatch(scene, quad, this.pictureMaterial(), { attributes: { iCell: 2 } }, 128);
+    this.plantShadows = new InstanceBatch(scene, quad, invisible(), { castShadow: true, attributes: { iCell: 2 }, depthMaterial: this.shadowMaterial() }, 128);
+    this.scatter(new MapRng(DECORATION_SEED));
   }
+
+  /* ---------- Verteilung ---------- */
+
+  private scatter(rng: MapRng): void {
+    const byKind = (kind: PlantSprite['kind']): number[] => this.arena.plants.sprites.flatMap((s, i) => (s.kind === kind ? [i] : []));
+    const kinds = { baum: byKind('baum'), akazie: byKind('akazie'), busch: byKind('busch') };
+    const count = { baum: 0, akazie: 0, busch: 0, fels: 0 };
+    for (let i = 0; i < 4200; i++) {
+      const x = rng.next() * WORLD;
+      const z = rng.next() * WORLD;
+      const cell = cellAt(x, z);
+      const lake = lakeField(x / CELL, z / CELL);
+      const cliff = rockField(x / CELL, z / CELL);
+      if (ROCK_CELLS[cell] || ORE_AT[cell]! >= 0) continue;
+      if (HOMES.some(([hx, hz]) => Math.hypot(x / CELL - hx - 0.5, z / CELL - hz - 0.5) < 4)) continue;
+      const roll = rng.next();
+      const plant = (kind: PlantSprite['kind']): void => {
+        const list = kinds[kind];
+        count[kind]++;
+        this.addPlant(list[Math.floor(rng.next() * list.length)]!, x, z, rng.next());
+      };
+      if (lake > -0.7 && roll < 0.35 && count.akazie < 22) plant('akazie');
+      else if (lake > -0.9 && roll < 0.8 && count.busch < 190) plant('busch');
+      else if (cliff > -0.4 && roll < 0.06 && count.baum < 34) plant('baum');
+      else if (roll < 0.012 && count.baum < 34) plant('baum');
+      else if (cliff > -0.6 && roll < 0.3 && count.fels < 150) {
+        count.fels++;
+        this.addRock(rng, x, z, 0.28 + rng.next() ** 2 * 0.62);
+      } else if (roll > 0.94 && count.busch < 190) plant('busch');
+    }
+    // Große Brocken am Fuß und auf den Klippen, wo niemand fahren kann
+    for (let i = 0, placed = 0; i < 9000 && placed < 230; i++) {
+      const [x, z] = [rng.next() * WORLD, rng.next() * WORLD];
+      const cliff = rockField(x / CELL, z / CELL);
+      if (cliff < 0.1 || cliff > 0.75 || !ROCK_CELLS[cellAt(x, z)]) continue;
+      placed++;
+      this.addRock(rng, x, z, cliff < 0.32 ? 0.7 + rng.next() * 1.0 : 0.5 + rng.next() * 0.9);
+    }
+  }
+
+  private addRock(rng: MapRng, x: number, z: number, scale: number): void {
+    const y = visibleHeight(x, z) - scale * 0.12;
+    const matrix = pose(x, y, z, scale, scale * (0.8 + rng.next() * 0.5), scale, (rng.next() - 0.5) * 0.5, rng.next() * TAU, (rng.next() - 0.5) * 0.5).clone();
+    this.rocks.push({ x, z, reach: scale * 1.2, hidden: false, shape: Math.floor(rng.next() * this.rockBatches.length), matrix });
+  }
+
+  private addPlant(index: number, x: number, z: number, size: number): void {
+    const sprite = this.arena.plants.sprites[index]!;
+    const { columns } = this.arena.plants;
+    const [small, large] = PLANT_HEIGHT[sprite.kind];
+    const height = small + (large - small) * size;
+    const foot = new THREE.Vector3(x, heightAt(x, z), z);
+    // Etwas zur Kamera und zur Sonne gerückt, damit vordere Äste nicht im Boden verschwinden
+    const nudge = height * 0.4;
+    this.plants.push({
+      x, z, reach: sprite.kind === 'busch' ? height * 0.55 : 0.9, hidden: false,
+      cell: [index % columns, Math.floor(index / columns)],
+      picture: facing(TO_CAMERA, foot, sprite.span * height, sprite.foot, nudge),
+      shadow: facing(TO_SUN, foot, sprite.shadowSpan * height, sprite.shadowFoot, nudge),
+    });
+  }
+
+  /* ---------- Darstellung ---------- */
 
   /** Deko unter Gebäuden und dicht daneben ausblenden, damit nichts in die Bodenplatte ragt. */
   updateProps(w: World): void {
-    for (const p of this.props) {
-      const reach = p.reach;
-      const hidden = w.buildings.some((b) => {
-        const half = (b.def.size * CELL) / 2 + reach;
+    for (const p of [...this.rocks, ...this.plants]) {
+      p.hidden = w.buildings.some((b) => {
+        const half = (b.def.size * CELL) / 2 + p.reach;
         return !b.dead && Math.abs(p.x - b.x) < half && Math.abs(p.z - b.z) < half;
       });
-      if (hidden === p.hidden) continue;
-      p.hidden = hidden;
-      p.mesh.setMatrixAt(p.index, hidden ? HIDDEN : p.matrix);
-      p.mesh.instanceMatrix.needsUpdate = true;
     }
   }
 
-  /** Kristalle schrumpfen mit dem Abbau. */
-  updateOre(w: World): void {
+  draw(w: World, dt: number, inView: (x: number, z: number) => boolean): void {
+    this.time.value += dt;
+    const all = [...this.rockBatches, this.pictures, this.plantShadows, this.oreBatch];
+    for (const b of all) b.begin();
+    for (const r of this.rocks) if (!r.hidden && inView(r.x, r.z)) this.rockBatches[r.shape]!.push(r.matrix);
+    for (const p of this.plants) {
+      if (p.hidden || !inView(p.x, p.z)) continue;
+      this.pictures.push(p.picture, ...p.cell);
+      this.plantShadows.push(p.shadow, ...p.cell);
+    }
+    // Erzbrocken schrumpfen mit dem Abbau.
     w.ore.forEach((o, i) => {
-      const s = o.amount > 0 ? 0.55 + (0.65 * o.amount) / o.max : 0;
-      this.ore.setMatrixAt(i, pose(o.x, heightAt(o.x, o.z) - 0.1, o.z, s, s, s, 0, i * 1.7));
+      if (o.amount <= 0 || !inView(o.x, o.z)) return;
+      const s = 0.5 + (0.6 * o.amount) / o.max;
+      this.oreBatch.push(pose(o.x, heightAt(o.x, o.z) - 0.05, o.z, s, s, s, 0, i * 1.7));
     });
-    this.ore.instanceMatrix.needsUpdate = true;
+    for (const b of all) b.end();
   }
-}
 
-/** Verteilt die Deko mit derselben Zufallsfolge wie der Prototyp. */
-function scatter(rng: MapRng): { palms: Spot[]; bushes: Spot[]; rocks: Spot[] } {
-  const palms: Spot[] = [];
-  const bushes: Spot[] = [];
-  const rocks: Spot[] = [];
-  for (let i = 0; i < 2600; i++) {
-    const x = rng.next() * WORLD;
-    const z = rng.next() * WORLD;
-    const cell = cellAt(x, z);
-    const lake = lakeField(x / CELL, z / CELL);
-    const cliff = rockField(x / CELL, z / CELL);
-    if (ROCK_CELLS[cell] || ORE_AT[cell]! >= 0) continue;
-    if (HOMES.some(([hx, hz]) => Math.hypot(x / CELL - hx - 0.5, z / CELL - hz - 0.5) < 4)) continue;
-    const spot: Spot = [x, z];
-    if (lake > -0.75 && rng.next() < 0.5 && palms.length < 70) palms.push(spot);
-    else if (cliff > -0.6 && rng.next() < 0.3 && rocks.length < 150) rocks.push(spot);
-    else if (rng.next() < 0.05 && bushes.length < 170) bushes.push(spot);
-    if (cliff > -0.35 && rng.next() < 0.03) palms.push(spot);
+  private atlasPatch(shader: { vertexShader: string }, varying = 'vMapUv'): void {
+    const { columns, rows } = this.arena.plants;
+    // Die Bilder stehen im Atlas von oben nach unten.
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 iCell;')
+      .replace('#include <uv_vertex>', `#include <uv_vertex>\n${varying} = (iCell + vec2(uv.x, 1. - uv.y)) / vec2(${columns}., ${rows}.);`);
   }
-  return { palms, bushes, rocks };
-}
 
-const builder = (): ModelBuilder => new ModelBuilder(PALETTES[0]);
-
-function palm(): THREE.BufferGeometry {
-  const m = builder();
-  for (let i = 0; i < 5; i++) {
-    m.cylinder(0.17 - i * 0.015, 0.21 - i * 0.015, 0.95, 0.05 * i * i, 0.45 + i * 0.88, 0, '#8a6239', {
-      rz: -0.06 * i,
-      segments: 7,
+  /** Vorab gerenderte Pflanzen, das Licht steckt schon im Bild. */
+  private pictureMaterial(): THREE.Material {
+    const material = new THREE.MeshBasicMaterial({ map: this.arena.plantColor, alphaTest: 0.38, alphaToCoverage: true });
+    return withFog(material, undefined, {
+      key: 'pflanzen',
+      patch: (shader) => {
+        shader.uniforms.windTime = this.time;
+        this.atlasPatch(shader);
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float windTime;')
+          .replace('#include <begin_vertex>', `#include <begin_vertex>
+            float gust = sin(windTime * 1.3 + instanceMatrix[3].x * .4) + .5 * sin(windTime * 2.9 + instanceMatrix[3].z);
+            transformed.x += gust * uv.y * uv.y * .008;`);
+      },
     });
   }
-  for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI) / 4;
-    for (let k = 0; k < 3; k++) {
-      const out = 0.5 + k * 0.75;
-      m.box(
-        0.5 - 0.12 * k, 0.06, 1,
-        0.8 + Math.sin(a) * out, 4.4 - 0.2 * k * k, Math.cos(a) * out,
-        k % 2 ? '#5d8a35' : '#4a7a2e',
-        { ry: a, rx: 0.18 + 0.35 * k, tx: 0.9 },
-      );
-    }
+
+  private shadowMaterial(): THREE.Material {
+    const material = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.silhouette = { value: this.arena.plantShadow };
+      this.atlasPatch(shader, 'vSilhouette');
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vSilhouette;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vSilhouette;\nuniform sampler2D silhouette;')
+        .replace('#include <map_fragment>', 'if (texture2D(silhouette, vSilhouette).r < .42) discard;');
+    };
+    material.customProgramCacheKey = () => 'pflanzenschatten';
+    return material;
   }
-  return m.build();
 }
 
-const bush = (): THREE.BufferGeometry =>
-  builder()
-    .add(new THREE.IcosahedronGeometry(0.55, 0), 0, 0.3, 0, '#7d8441')
-    .add(new THREE.IcosahedronGeometry(0.4, 0), 0.5, 0.2, 0.2, '#959347')
-    .add(new THREE.IcosahedronGeometry(0.35, 0), -0.35, 0.18, 0.4, '#6a7438')
-    .build();
+/** Zeichnet selbst nichts, wirft aber Schatten. */
+const invisible = (): THREE.Material => new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.DoubleSide });
 
-const rock = (): THREE.BufferGeometry =>
-  builder()
-    .add(new THREE.DodecahedronGeometry(0.8, 0), 0, 0.25, 0, '#b8683f')
-    .add(new THREE.DodecahedronGeometry(0.45, 0), 0.9, 0.1, 0.3, '#d08a5c')
-    .build();
+const TO_CAMERA = new THREE.Vector3(0, Math.sin(CAMERA_PITCH), Math.cos(CAMERA_PITCH));
+const TO_SUN = new THREE.Vector3(...SUN.from).normalize();
 
-const crystals = (): THREE.BufferGeometry =>
-  builder()
-    .add(new THREE.ConeGeometry(0.42, 2, 5), 0, 0.9, 0, '#38c4ad', { rz: 0.12 })
-    .add(new THREE.ConeGeometry(0.33, 1.5, 5), 0.55, 0.6, 0.2, '#ef8a4c', { rz: -0.4 })
-    .add(new THREE.ConeGeometry(0.3, 1.3, 5), -0.5, 0.55, 0.3, '#2aa792', { rz: 0.45 })
-    .add(new THREE.ConeGeometry(0.28, 1.1, 5), 0.1, 0.5, -0.55, '#d9713a', { rx: -0.4 })
-    .add(new THREE.DodecahedronGeometry(0.6, 0), 0, 0.05, 0, '#8a4a30')
-    .build({ share: 0.6, value: 0.22 });
+/** Bildfläche quer zur Blickrichtung. `foot`: Höhe des Standpunkts im Bild, `nudge`: Abstand in Blickrichtung. */
+function facing(towards: THREE.Vector3, at: THREE.Vector3, span: number, foot: number, nudge: number): THREE.Matrix4 {
+  const right = new THREE.Vector3(0, 1, 0).cross(towards).normalize();
+  const up = towards.clone().cross(right);
+  const origin = at.clone().addScaledVector(up, -foot * span).addScaledVector(towards, nudge);
+  return new THREE.Matrix4().makeBasis(right.multiplyScalar(span), up.multiplyScalar(span), towards).setPosition(origin);
+}

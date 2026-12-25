@@ -34,7 +34,6 @@ export class GameView {
   });
   private ghostModel: THREE.Group | null = null;
   private ghostType = '';
-  private oreDirty = true;
   private propsDirty = true;
 
   constructor(
@@ -47,8 +46,8 @@ export class GameView {
     this.overlay = new Overlay(overlayCanvas);
     const scene = this.stage.scene;
     setEnvironment(createEnvironment(this.stage.renderer));
-    this.terrain = new TerrainMesh(scene);
-    this.scenery = new Scenery(scene);
+    this.terrain = new TerrainMesh(scene, models.arena);
+    this.scenery = new Scenery(scene, models.arena);
     this.effects = new Effects(scene, this.stage.look, onExplosion);
     this.entities = new EntityRenderer(scene, this.effects, models, this.stage.inView);
     this.rings = new InstanceBatch(
@@ -67,7 +66,7 @@ export class GameView {
     this.entities.clear();
     resetFog();
     this.stage.shake = 0;
-    this.oreDirty = this.propsDirty = true;
+    this.propsDirty = true;
   }
 
   resize(width: number, height: number): void {
@@ -77,17 +76,16 @@ export class GameView {
 
   handle(s: Session, e: GameEvent): void {
     this.entities.handle(e);
-    if (e.type === 'oreChanged') this.oreDirty = true;
-    else if (e.type === 'gridChanged') this.propsDirty = true;
+    if (e.type === 'gridChanged') this.propsDirty = true;
     this.effects.handle(s.world, e);
   }
 
   /** `alpha`: Anteil zwischen letztem und aktuellem Simulationsschritt (0 bis 1). */
   draw(s: Session, dt: number, alpha: number): void {
     const w = s.world;
-    if (this.oreDirty) this.scenery.updateOre(w);
     if (this.propsDirty) this.scenery.updateProps(w);
-    this.oreDirty = this.propsDirty = false;
+    this.propsDirty = false;
+    this.scenery.draw(w, dt, this.stage.inView);
 
     this.terrain.update(dt);
     this.entities.update(w, dt, alpha);

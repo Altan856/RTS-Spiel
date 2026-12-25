@@ -1,0 +1,111 @@
+{
+ "columns": 4,
+ "rows": 4,
+ "sprites": [
+  {
+   "kind": "baum",
+   "span": 1.342,
+   "foot": 0.2925,
+   "shadowSpan": 1.373,
+   "shadowFoot": 0.2638
+  },
+  {
+   "kind": "baum",
+   "span": 1.342,
+   "foot": 0.2925,
+   "shadowSpan": 1.373,
+   "shadowFoot": 0.2638
+  },
+  {
+   "kind": "baum",
+   "span": 1.342,
+   "foot": 0.2925,
+   "shadowSpan": 1.373,
+   "shadowFoot": 0.2638
+  },
+  {
+   "kind": "baum",
+   "span": 1.0915,
+   "foot": 0.2448,
+   "shadowSpan": 1.1435,
+   "shadowFoot": 0.2164
+  },
+  {
+   "kind": "baum",
+   "span": 1.0915,
+   "foot": 0.2448,
+   "shadowSpan": 1.1435,
+   "shadowFoot": 0.2164
+  },
+  {
+   "kind": "akazie",
+   "span": 1.9509,
+   "foot": 0.3572,
+   "shadowSpan": 1.931,
+   "shadowFoot": 0.332
+  },
+  {
+   "kind": "akazie",
+   "span": 1.9509,
+   "foot": 0.3572,
+   "shadowSpan": 1.931,
+   "shadowFoot": 0.332
+  },
+  {
+   "kind": "akazie",
+   "span": 1.9509,
+   "foot": 0.3572,
+   "shadowSpan": 1.931,
+   "shadowFoot": 0.332
+  },
+  {
+   "kind": "busch",
+   "span": 1.5747,
+   "foot": 0.3231,
+   "shadowSpan": 1.5863,
+   "shadowFoot": 0.2956
+  },
+  {
+   "kind": "busch",
+   "span": 1.5747,
+   "foot": 0.3231,
+   "shadowSpan": 1.5863,
+   "shadowFoot": 0.2956
+  },
+  {
+   "kind": "busch",
+   "span": 1.5978,
+   "foot": 0.3257,
+   "shadowSpan": 1.6075,
+   "shadowFoot": 0.2982
+  },
+  {
+   "kind": "busch",
+   "span": 2.0546,
+   "foot": 0.3644,
+   "shadowSpan": 2.0261,
+   "shadowFoot": 0.3399
+  },
+  {
+   "kind": "busch",
+   "span": 2.0546,
+   "foot": 0.3644,
+   "shadowSpan": 2.0261,
+   "shadowFoot": 0.3399
+  },
+  {
+   "kind": "busch",
+   "span": 2.3075,
+   "foot": 0.3793,
+   "shadowSpan": 2.2578,
+   "shadowFoot": 0.3564
+  },
+  {
+   "kind": "busch",
+   "span": 2.3075,
+   "foot": 0.3793,
+   "shadowSpan": 2.2578,
+   "shadowFoot": 0.3564
+  }
+ ]
+}

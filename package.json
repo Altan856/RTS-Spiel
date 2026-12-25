@@ -12,7 +12,8 @@
     "test": "vitest run",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "models": "node tools/models/build.ts"
+    "models": "node tools/models/build.ts",
+    "arena": "node tools/arena/build.ts"
   },
   "dependencies": {
     "@fontsource/saira-semi-condensed": "^6.0.0",
