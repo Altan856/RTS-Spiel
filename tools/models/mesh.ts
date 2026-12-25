@@ -74,6 +74,7 @@ export class Mesh {
     for (const { p, n } of corners) {
       const c = palette ? new THREE.Color(1, 1, 1) : srgb(this.paint);
       const q = p.clone().applyMatrix4(m);
+      if (!Number.isFinite(q.x + q.y + q.z)) throw new Error('Ungültiger Eckpunkt');
       const bind = this.skin?.(q) ?? { joints: [this.bone, this.bone] as const, weight: 1 };
       this.v.push({
         p: q, n: n.clone().applyMatrix3(normalMatrix).normalize(), c: c.multiplyScalar(this.shade * light),

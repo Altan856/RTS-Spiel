@@ -3,11 +3,14 @@ import { clamp, turnTowards, wrapAngle } from '../core/math';
 import { DIFFICULTIES } from '../data/difficulty';
 import { HARVEST, RANKS } from '../data/rules';
 import { cellAt, heightAt, WORLD } from '../map/terrain';
-import { aimAt, findTarget, reload, shoot } from './combat';
+import { aimAt, findTarget, reload, shoot, turnTurret } from './combat';
 import { setGoal, standHere } from './orders';
 import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint } from './pathing';
 import type { Entity, Unit, World } from './types';
 import { AIR_HEIGHT, distanceTo, isSeen } from './world';
+
+const DEFAULT_AIM_RATE = 4.5;
+const DEFAULT_ACCELERATION = 5;
 
 const flies = (u: Unit): boolean => u.def.armor === 'air';
 
@@ -88,7 +91,7 @@ function scan(w: World, u: Unit): void {
 function fight(w: World, u: Unit, t: Entity, dt: number, moving: boolean): void {
   const weapon = u.def.weapon!;
   if (weapon.stationary && moving) return;
-  const aimed = aimAt(u, t, dt, u.def.turnRate ? 4.5 : 12);
+  const aimed = aimAt(u, t, dt, u.def.aimRate ?? DEFAULT_AIM_RATE);
   if (!u.def.turnRate && !moving) u.heading = u.turret;
   if (flies(u) && !moving) u.heading = turnTowards(u.heading, u.turret, 3 * dt);
   if (!aimed || u.cooldown > 0) return;
@@ -100,7 +103,7 @@ function fight(w: World, u: Unit, t: Entity, dt: number, moving: boolean): void 
 
 /** Turm ohne Ziel langsam nach vorn drehen. */
 function relaxTurret(u: Unit, dt: number): void {
-  u.turret = turnTowards(u.turret, u.heading, 2.5 * dt);
+  turnTurret(u, u.heading, Math.min(2.5, u.def.aimRate ?? DEFAULT_AIM_RATE), dt);
 }
 
 /** Einen Schritt auf das Ziel zu. true = angekommen (oder es geht nicht weiter). */
@@ -136,7 +139,7 @@ function moveTowards(
   // Fahrzeuge bremsen in Kurven und vor dem Ziel.
   const alignment = u.def.turnRate ? Math.max(0, Math.cos(turn)) ** 2 : 1;
   const braking = goalDist < 3 && u.def.turnRate ? Math.max(0.35, goalDist / 3) : 1;
-  u.speed += (u.def.speed * alignment * braking - u.speed) * Math.min(1, dt * 5);
+  u.speed += (u.def.speed * alignment * braking - u.speed) * Math.min(1, dt * (u.def.acceleration ?? DEFAULT_ACCELERATION));
   const stepLength = Math.min(u.speed * dt, length);
   const oldX = u.x;
   const oldZ = u.z;

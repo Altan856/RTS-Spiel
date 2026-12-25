@@ -43,6 +43,8 @@ export interface Unit extends EntityBase {
   prevHeading: number;
   heading: number;
   speed: number;
+  /** Drehgeschwindigkeit eines trägen Turms. */
+  turretSpeed: number;
   order: Order;
   /** Hierhin kehrt eine wartende Einheit nach einem Gefecht zurück. */
   homeX: number;
@@ -161,7 +163,8 @@ export type GameEvent =
   | { type: 'shot'; shooter: Entity; weapon: WeaponKind; x: number; y: number; z: number; target: Entity }
   | { type: 'impact'; weapon: WeaponKind; x: number; y: number; z: number }
   | { type: 'bombHit'; x: number; z: number }
-  | { type: 'killed'; entity: Entity }
+  /** `weapon`: womit zerstört, null beim Verkauf. `fromX`, `fromZ`: Herkunft des Schadens. */
+  | { type: 'killed'; entity: Entity; weapon: WeaponKind | null; fromX: number; fromZ: number }
   | { type: 'placed'; building: Building }
   | { type: 'built'; building: Building }
   | { type: 'trained'; unit: Unit }

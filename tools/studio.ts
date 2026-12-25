@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { fireTank, moveTank, newTankPose, TankRenderer } from '../src/render/animated/tanks';
 import { moveSoldier, newSoldierPose, SoldierRenderer } from '../src/render/animated/soldiers';
+import { PlantRenderer } from '../src/render/animated/plants';
 import { loadModels } from '../src/render/models/assets';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -28,6 +29,7 @@ scene.add(ground);
 const models = await loadModels();
 const tanks = new TankRenderer(scene, models.tank);
 const soldiers = new SoldierRenderer(scene, models.soldier);
+const plants = new PlantRenderer(scene, models.plant);
 
 /** Blickrichtung um die Mitte `target`, Winkel in Grad. */
 function look(target: [number, number, number], yaw: number, pitch: number, distance: number): void {
@@ -37,7 +39,7 @@ function look(target: [number, number, number], yaw: number, pitch: number, dist
 }
 const render = (): void => renderer.render(scene, camera);
 
-const studio = { THREE, scene, camera, look, render, tanks, newTankPose, moveTank, fireTank, soldiers, newSoldierPose, moveSoldier, models, renderer };
+const studio = { THREE, scene, camera, look, render, tanks, newTankPose, moveTank, fireTank, soldiers, newSoldierPose, moveSoldier, plants, models, renderer };
 declare global {
   interface Window {
     studio?: typeof studio;

@@ -9,7 +9,9 @@ import { Effects, type ExplosionListener } from './effects';
 import { EntityRenderer } from './entities';
 import { resetFog, updateFog } from './fog';
 import { InstanceBatch, pose } from './instances';
-import { modelOf } from './models/index';
+import { type ModelAssets, paint } from './models/assets';
+import { PALETTES } from './models/builder';
+import { isSimple, modelOf } from './models/index';
 import { drawOverlay, Overlay } from './overlay';
 import { Scenery } from './scenery';
 import { Stage } from './stage';
@@ -35,14 +37,19 @@ export class GameView {
   private oreDirty = true;
   private propsDirty = true;
 
-  constructor(canvas: HTMLCanvasElement, overlayCanvas: HTMLCanvasElement, onExplosion: ExplosionListener) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    overlayCanvas: HTMLCanvasElement,
+    private readonly models: ModelAssets,
+    onExplosion: ExplosionListener,
+  ) {
     this.stage = new Stage(canvas);
     this.overlay = new Overlay(overlayCanvas);
     const scene = this.stage.scene;
     this.terrain = new TerrainMesh(scene);
     this.scenery = new Scenery(scene);
     this.effects = new Effects(scene, this.stage.look, onExplosion);
-    this.entities = new EntityRenderer(scene, this.effects);
+    this.entities = new EntityRenderer(scene, this.effects, models);
     this.rings = new InstanceBatch(
       scene,
       new THREE.RingGeometry(0.86, 1, 36).rotateX(-Math.PI / 2),
@@ -68,8 +75,8 @@ export class GameView {
   }
 
   handle(s: Session, e: GameEvent): void {
-    if (e.type === 'killed') this.entities.addWreck(s.world, e.entity);
-    else if (e.type === 'oreChanged') this.oreDirty = true;
+    this.entities.handle(s.world, e);
+    if (e.type === 'oreChanged') this.oreDirty = true;
     else if (e.type === 'gridChanged') this.propsDirty = true;
     this.effects.handle(s.world, e);
   }
@@ -118,9 +125,10 @@ export class GameView {
     }
     if (!s.ghost) return;
     if (!this.ghostModel) {
-      const parts = modelOf(s.ghost.type, 0);
+      const { type } = s.ghost;
+      const parts = isSimple(type) ? modelOf(type, 0) : { body: paint(this.models.plant.building.geometry, PALETTES[0]) };
       this.ghostModel = new THREE.Group().add(new THREE.Mesh(parts.body, this.ghostMaterial));
-      if (parts.top) {
+      if ('top' in parts && parts.top) {
         const top = new THREE.Mesh(parts.top, this.ghostMaterial);
         top.position.set(...parts.pivot!);
         this.ghostModel.add(top);

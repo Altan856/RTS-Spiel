@@ -22,6 +22,7 @@ export const TANK_MOTION = {
   markSpacing: 0.7,
 };
 
+/** Alle Bewegungen von Soldaten. */
 export const SOLDIER_MOTION = {
   /** Überblendung zwischen zwei Bewegungen in Sekunden. */
   blend: 0.18,
@@ -34,4 +35,16 @@ export const SOLDIER_MOTION = {
   /** Sekunden, die ein Gefallener liegen bleibt, und seine Sinkgeschwindigkeit danach. */
   lieFor: 9,
   sinkSpeed: 0.25,
+};
+
+export const TANK_WRECK = {
+  /** Sekunden, bis das Wrack verschwindet. In den letzten versinkt es. */
+  life: 16,
+  sinkSpeed: 0.8,
+  /** So lange brennt und raucht es. */
+  fireFor: 8,
+  smokeFor: 13,
+  /** Anteil der Panzer, deren Turm weggesprengt wird. */
+  turretFlies: 0.7,
+  gravity: 20,
 };

@@ -8,6 +8,7 @@ interface MenuHooks {
   start(difficulty: Difficulty): void;
   resume(): void;
   startBenchmark(): void;
+  startShowcase(): void;
   setQuality(setting: QualitySetting): void;
 }
 
@@ -31,6 +32,7 @@ export class Menu {
     byId('go').onclick = () => hooks.start(this.difficulty);
     byId('cont').onclick = () => hooks.resume();
     byId('bench').onclick = () => hooks.startBenchmark();
+    byId('show').onclick = () => hooks.startShowcase();
     byId('quality').onclick = (e) => {
       const q = (e.target as HTMLElement).dataset.q as QualitySetting | undefined;
       if (q) hooks.setQuality(q);
@@ -46,7 +48,7 @@ export class Menu {
   /** Laden ist abgeschlossen. */
   ready(canResume: boolean): void {
     setText(byId('go'), 'Spiel starten');
-    byId<HTMLButtonElement>('go').disabled = byId<HTMLButtonElement>('bench').disabled = false;
+    for (const id of ['go', 'bench', 'show']) byId<HTMLButtonElement>(id).disabled = false;
     byId('cont').hidden = !canResume;
   }
 

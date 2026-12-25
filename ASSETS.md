@@ -9,5 +9,5 @@ Nur Inhalte, die in einem verkauften Spiel verwendet werden dürfen.
 
 Die Lizenztexte liegen in `public/lizenzen.txt` und werden mit dem Spiel ausgeliefert.
 
-Modelle, Texturen, Symbole und Töne entstehen im Code dieses Projekts.
+Modelle, Animationen, Texturen, Symbole und Töne entstehen im Code dieses Projekts. Die GLB-Dateien in `src/assets/models/` erzeugt `npm run models` aus `tools/models/`.
 `docs/fraktionen-vorschau.png` ist eine Stilvorlage und nicht Teil des Spiels.

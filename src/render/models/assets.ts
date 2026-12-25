@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import tankUrl from '../../assets/models/bulle.glb?url';
+import plantUrl from '../../assets/models/kraftwerk.glb?url';
 import soldierUrl from '../../assets/models/schuetze.glb?url';
 import { bakeSkeleton, type SoldierModel } from './skeletonBake';
 import type { Palette } from './builder';
@@ -27,14 +28,22 @@ export interface TankModel {
 export interface ModelAssets {
   tank: TankModel;
   soldier: SoldierModel;
+  plant: PlantModel;
 }
+
+export const PLANT_PARTS = ['building', 'site', 'mast', 'jib', 'trolley', 'cable', 'hook', 'ring'] as const;
+export type PlantModel = Record<(typeof PLANT_PARTS)[number], RawPart>;
 
 const DUST = new THREE.Color('#b5854f');
 
 export async function loadModels(): Promise<ModelAssets> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const [tank, soldier] = await Promise.all([loader.loadAsync(tankUrl), loader.loadAsync(soldierUrl)]);
-  return { tank: readTank(tank), soldier: bakeSkeleton(soldier, 'soldier') };
+  const [tank, soldier, plant] = await Promise.all([tankUrl, soldierUrl, plantUrl].map((url) => loader.loadAsync(url)));
+  return {
+    tank: readTank(tank!),
+    soldier: bakeSkeleton(soldier!, 'soldier'),
+    plant: Object.fromEntries(PLANT_PARTS.map((name) => [name, part(plant!, name)])) as unknown as PlantModel,
+  };
 }
 
 function part(gltf: GLTF, name: string): RawPart & { extras: Record<string, unknown> } {

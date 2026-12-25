@@ -4,19 +4,21 @@ import { lerp, lerpAngle } from '../core/math';
 import { HARVEST } from '../data/rules';
 import { heightAt } from '../map/terrain';
 import { strikeDirection } from '../sim/powers';
-import type { Building, Entity, Team, Unit, World } from '../sim/types';
+import type { Building, GameEvent, Team, Unit, World } from '../sim/types';
 import { AIR_HEIGHT, isSeen, isVisibleAt, TICK } from '../sim/world';
 import { Effects, JET } from './effects';
 import { InstanceBatch, pose } from './instances';
 import { MODEL_MATERIAL, WRECK_MATERIAL } from './materials';
 import { GLASS, ModelBuilder, PALETTES } from './models/builder';
-import { type EntityType, modelOf } from './models/index';
+import { AnimatedModels } from './animated/index';
+import type { ModelAssets } from './models/assets';
+import { isSimple, modelOf, type SimpleType } from './models/index';
 
 const INFANTRY_SCALE = 1.25;
 const SHADOWS = { castShadow: true, receiveShadow: true };
 
 interface Wreck {
-  type: EntityType;
+  type: SimpleType;
   team: Team;
   x: number;
   y: number;
@@ -50,18 +52,27 @@ export class EntityRenderer {
   private readonly jets: [InstanceBatch, InstanceBatch];
   private wrecks: Wreck[] = [];
   private time = 0;
+  private readonly animated: AnimatedModels;
 
-  constructor(private readonly scene: THREE.Scene, private readonly effects: Effects) {
+  constructor(private readonly scene: THREE.Scene, private readonly effects: Effects, models: ModelAssets) {
+    this.animated = new AnimatedModels(scene, models, effects);
     const jets = (team: Team): InstanceBatch =>
       new InstanceBatch(scene, jetModel(team), MODEL_MATERIAL, { castShadow: true }, 6);
     this.jets = [jets(0), jets(1)];
   }
 
   clear(): void {
+    this.animated.clear();
     this.wrecks = [];
   }
 
-  addWreck(w: World, e: Entity): void {
+  handle(w: World, event: GameEvent): void {
+    if (event.type === 'shot') this.animated.shot(event.shooter);
+    else if (event.type === 'killed' && !this.animated.addWreck(event)) this.addWreck(w, event.entity);
+  }
+
+  private addWreck(w: World, e: Unit | Building): void {
+    if (!isSimple(e.type)) return;
     const base = {
       type: e.type, team: e.team, x: e.x, y: e.y, z: e.z, turret: e.turret, scale: 1, cargo: 0, age: 0, falling: false,
       seen: isSeen(w, e),
@@ -85,15 +96,18 @@ export class EntityRenderer {
     this.time += dt;
     for (const b of this.batches.values()) b.begin();
     for (const b of this.jets) b.begin();
-    for (const u of w.units) if (isSeen(w, u)) this.drawUnit(u, alpha);
+    this.animated.begin();
+    for (const u of w.units) if (isSeen(w, u)) this.drawUnit(u, dt, alpha);
     for (const b of w.buildings) if (isSeen(w, b)) this.drawBuilding(b, alpha);
     this.drawWrecks(w, dt);
+    this.animated.updateWrecks(w, dt);
+    this.animated.end(dt);
     this.drawJets(w, dt, alpha);
     for (const b of this.batches.values()) b.end();
     for (const b of this.jets) b.end();
   }
 
-  private batch(type: EntityType, team: Team, part: 'body' | 'top', wreck: boolean): InstanceBatch {
+  private batch(type: SimpleType, team: Team, part: 'body' | 'top', wreck: boolean): InstanceBatch {
     const key = `${type}/${team}/${part}/${wreck}`;
     let batch = this.batches.get(key);
     if (!batch) {
@@ -106,7 +120,7 @@ export class EntityRenderer {
     return batch;
   }
 
-  private draw(type: EntityType, team: Team, wreck: boolean, top: TopPose | null): void {
+  private draw(type: SimpleType, team: Team, wreck: boolean, top: TopPose | null): void {
     this.batch(type, team, 'body', wreck).push(bodyMatrix);
     const pivot = modelOf(type, team).pivot;
     if (!pivot || !top) return;
@@ -115,11 +129,12 @@ export class EntityRenderer {
     this.batch(type, team, 'top', wreck).push(topMatrix.premultiply(bodyMatrix));
   }
 
-  private drawUnit(u: Unit, alpha: number): void {
+  private drawUnit(u: Unit, dt: number, alpha: number): void {
     const x = lerp(u.prevX, u.x, alpha);
     const z = lerp(u.prevZ, u.z, alpha);
     const heading = lerpAngle(u.prevHeading, u.heading, alpha);
     const turret = lerpAngle(u.prevTurret, u.turret, alpha);
+    if (this.animated.drawUnit(u, x, z, heading, turret, dt) || !isSimple(u.type)) return;
     const infantry = u.def.armor === 'infantry';
     const air = u.def.armor === 'air';
     const walking = infantry && u.speed > 0.5;
@@ -132,7 +147,7 @@ export class EntityRenderer {
     this.draw(u.type, u.team, false, this.topPose(u.type, u.team, u.id, turret - heading, u.cargo));
   }
 
-  private topPose(type: EntityType, team: Team, id: number, turretAngle: number, cargo: number): TopPose | null {
+  private topPose(type: SimpleType, team: Team, id: number, turretAngle: number, cargo: number): TopPose | null {
     switch (modelOf(type, team).motion) {
       case 'turret':
         return { angle: turretAngle };
@@ -148,6 +163,7 @@ export class EntityRenderer {
   }
 
   private drawBuilding(b: Building, alpha: number): void {
+    if (this.animated.drawBuilding(b) || !isSimple(b.type)) return;
     // Baustellen wachsen aus dem Boden.
     pose(b.x, b.y + 0.12 - (1 - b.progress) * b.def.height, b.z, 1, 1, 1, 0, 0, 0, bodyMatrix);
     const turret = lerpAngle(b.prevTurret, b.turret, alpha);

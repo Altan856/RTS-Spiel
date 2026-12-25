@@ -6,7 +6,7 @@ import { heightAt } from '../../map/terrain';
 import type { Team } from '../../sim/types';
 import { type Deform, shadowMaterial, withFog } from '../fog';
 import { InstanceBatch } from '../instances';
-import { MODEL_MATERIAL, WRECK_MATERIAL } from '../materials';
+import { MODEL_MATERIAL, BURNT_MATERIAL } from '../materials';
 import { paint, type TankModel } from '../models/assets';
 import { PALETTES } from '../models/builder';
 
@@ -175,13 +175,13 @@ export class TankRenderer {
     const deform = gearDeform(model);
     const depthMaterial = shadowMaterial(deform);
     const gearMaterial = withFog(MODEL_MATERIAL.clone(), deform);
-    const gearWreck = withFog(WRECK_MATERIAL.clone(), deform);
+    const gearWreck = withFog(BURNT_MATERIAL.clone(), deform);
     const shadows = { castShadow: true, receiveShadow: true };
     for (const team of [0, 1] as const) {
       const geometry = (part: keyof Batches): THREE.BufferGeometry => paint(model[part].geometry, PALETTES[team]);
       const parts = { gear: geometry('gear'), hull: geometry('hull'), turret: geometry('turret'), barrel: geometry('barrel') };
       for (const wreck of [false, true]) {
-        const body = wreck ? WRECK_MATERIAL : MODEL_MATERIAL;
+        const body = wreck ? BURNT_MATERIAL : MODEL_MATERIAL;
         this.batches[`${team}/${wreck}`] = {
           gear: new InstanceBatch(scene, parts.gear, wreck ? gearWreck : gearMaterial, { ...shadows, depthMaterial, attributes: GEAR_ATTRIBUTES }),
           hull: new InstanceBatch(scene, parts.hull, body, shadows),

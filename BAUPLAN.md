@@ -22,6 +22,7 @@ Rückmeldung nach dem ersten Spielen auf „Leicht“: macht viel Spaß, die Run
 ### 1. Umzug
 Prototyp in saubere TypeScript-Dateien aufteilen (Daten, Karte, Simulation, KI, Darstellung, Bedienung), automatische Tests mit KI gegen KI, Test-Webadresse, die sich bei jedem Commit aktualisiert.
 **Fertig, wenn** das Spiel unter der Webadresse genauso läuft wie der Prototyp, auf Laptop und Handy.
+**Freigegeben.** Gemessen auf dem Testgerät mit 150 Einheiten auf Mittel: im Schnitt 60,0 Bilder pro Sekunde, langsamste 1 % bei 58,2.
 
 ### 2. Animationsprobe
 Ein Panzer und ein Soldat in Endqualität, bevor weitere Einheiten entstehen.
@@ -74,7 +75,8 @@ Später einzeln, eine nach der anderen: Türkei, Russland, Europa, Arabische Uni
 Keine echten Logos, Abzeichen, Hersteller- oder Modellnamen.
 
 ## Woher Modelle und Animationen kommen
-- Soldaten: fertige Skelett-Animationen, zum Beispiel von Mixamo
+- Seit Meilenstein 2: eigene Modelle und Bewegungen, per Skript erzeugt (`tools/models/`, Befehl `npm run models`). Sie sind frei von fremden Rechten und passen zum Stil der Fraktionen.
+- Mixamo wäre für Soldaten möglich, aber die Rohdateien dürfen nicht in ein öffentliches Repository.
 - Fahrzeuge und Gebäude: kostenlose CC0-Pakete zum Start, zum Beispiel von Quaternius oder Kenney, später ein gekauftes Militärpaket in einem einheitlichen Stil
 - Ketten, Türme, Rückstoß, Räder und Rotoren: per Code, das sieht oft besser aus als feste Animationen
 Nur Assets mit Lizenz für kommerzielle Nutzung verwenden, weil das Spiel verkauft werden soll. Lizenz vor jeder Nutzung prüfen und in `ASSETS.md` eintragen.

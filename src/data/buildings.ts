@@ -21,7 +21,7 @@ export interface BuildingDef {
 
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   hq: { name: 'Hauptquartier', size: 4, hp: 3200, power: 6, sight: 13, buildTime: 1, height: 7 },
-  kraftwerk: { name: 'Kraftwerk', cost: 500, size: 3, hp: 900, power: 10, buildTime: 6, sight: 8, height: 6 },
+  kraftwerk: { name: 'Kraftwerk', cost: 500, size: 3, hp: 900, power: 10, buildTime: 8, sight: 8, height: 6 },
   raffinerie: {
     name: 'Raffinerie', cost: 1400, size: 4, hp: 1500, power: -3, buildTime: 10,
     requires: 'kraftwerk', sight: 8, height: 6,

@@ -4,6 +4,7 @@ import '@fontsource/saira-semi-condensed/latin-600.css';
 import '@fontsource/saira-semi-condensed/latin-700.css';
 import './style.css';
 import { Game } from './app/game';
+import { loadModels } from './render/models/assets';
 import { byId } from './ui/dom';
 
 declare global {
@@ -14,10 +15,10 @@ declare global {
 }
 
 try {
-  window.game = new Game();
+  window.game = new Game(await loadModels());
   window.game.run();
 } catch (error) {
-  // Meistens fehlt WebGL. Ohne Meldung bliebe der Knopf ewig auf „Lädt …“.
-  byId('go').textContent = '3D-Grafik nicht verfügbar';
+  // Kein WebGL oder Modelle nicht geladen. Ohne Meldung bliebe der Knopf ewig auf „Lädt …“.
+  byId('go').textContent = 'Laden fehlgeschlagen';
   throw error;
 }

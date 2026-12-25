@@ -4,7 +4,7 @@ import type { BuildingType } from '../../data/buildings';
 import { CONCRETE, DARK, GLASS, LIGHT_METAL, SIGNAL, STEEL, WINDOW, ModelBuilder } from './builder';
 import type { ModelFactory } from './index';
 
-export const BUILDING_MODELS: Record<BuildingType, ModelFactory> = {
+export const BUILDING_MODELS: Record<Exclude<BuildingType, 'kraftwerk'>, ModelFactory> = {
   hq(t) {
     const body = new ModelBuilder(t);
     body
@@ -39,24 +39,6 @@ export const BUILDING_MODELS: Record<BuildingType, ModelFactory> = {
       })
       .cylinder(0.05, 0.05, 1.2, 0, 1.2, 0.1, STEEL, { rx: 1.1, segments: 5 });
     return { body: body.build(), top: top.build(), pivot: [1.4, 4.2, -1.6], motion: 'spin' };
-  },
-  kraftwerk(t) {
-    const body = new ModelBuilder(t);
-    body.box(5.6, 0.3, 5.6, 0, -0.1, 0, CONCRETE);
-    for (const x of [-1.35, 1.35]) {
-      body
-        .cylinder(0.85, 1.25, 2.6, x, 1.5, -1, CONCRETE, { segments: 18 })
-        .cylinder(1.02, 0.85, 1.6, x, 3.6, -1, CONCRETE, { segments: 18 })
-        .cylinder(1.05, 1.03, 0.3, x, 4, -1, 'T', { segments: 18 })
-        .cylinder(0.9, 0.9, 0.1, x, 4.38, -1, DARK, { segments: 18 });
-    }
-    body
-      .box(4.4, 1.6, 1.9, 0, 0.2, 1.5, 'H')
-      .box(4.46, 0.25, 1.95, 0, 1.25, 1.5, 'T', { tx: 1 })
-      .box(0.9, 0.5, 0.1, -1.2, 0.7, 2.45, WINDOW)
-      .box(0.9, 0.5, 0.1, 1.2, 0.7, 2.45, WINDOW)
-      .cylinder(0.2, 0.2, 3, 0, 1, 0.2, STEEL, { rx: Math.PI / 2 });
-    return { body: body.build() };
   },
   raffinerie(t) {
     const body = new ModelBuilder(t);

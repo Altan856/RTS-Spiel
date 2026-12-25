@@ -1,13 +1,15 @@
 /** Kurzlebige Effekte: Mündungsfeuer, Geschosse, Explosionen, Trümmer, Brandflecken, Rauch. */
 import * as THREE from 'three';
 import { lerp, TAU } from '../core/math';
+import { TANK_WRECK } from '../data/animation';
 import { AIRSTRIKE, FIELD_REPAIR } from '../data/powers';
 import { heightAt } from '../map/terrain';
 import { aimHeight } from '../sim/combat';
 import type { Building, Entity, GameEvent, Unit, World } from '../sim/types';
 import { isVisibleAt } from '../sim/world';
 import { createInstances, HIDDEN, InstanceBatch, pose } from './instances';
-import { Particles, type Rgba } from './particles';
+import type { TankPose } from './animated/tanks';
+import { Particles, type Rgba, SPRITE } from './particles';
 
 const MAX_SCORCH = 90;
 const rnd = Math.random;
@@ -33,6 +35,13 @@ interface Debris {
   angle: number;
 }
 
+interface GroundGlow {
+  x: number;
+  z: number;
+  size: number;
+  life: number;
+}
+
 interface DelayedBlast {
   x: number;
   z: number;
@@ -56,17 +65,19 @@ export class Effects {
   private readonly tracers: Tracer[] = [];
   private readonly debris: Debris[] = [];
   private readonly blasts: DelayedBlast[] = [];
+  private readonly glows: GroundGlow[] = [];
+  private readonly glowBatch: InstanceBatch;
 
   constructor(
     scene: THREE.Scene,
     private readonly look: { x: number; z: number },
     private readonly onExplosion: ExplosionListener,
   ) {
-    this.smoke = new Particles(scene, 900, THREE.NormalBlending);
-    this.fire = new Particles(scene, 900, THREE.AdditiveBlending);
+    this.smoke = new Particles(scene, 1300, THREE.NormalBlending, true);
+    this.fire = new Particles(scene, 1000, THREE.AdditiveBlending, false);
     this.tracerBatch = new InstanceBatch(
       scene,
-      new THREE.BoxGeometry(0.09, 0.09, 1),
+      new THREE.BoxGeometry(0.06, 0.06, 1),
       new THREE.MeshBasicMaterial({
         color: '#ffd27a', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false,
       }),
@@ -84,6 +95,15 @@ export class Effects {
       new THREE.MeshStandardMaterial({ color: '#3a332e' }),
       {}, 120, 120,
     );
+    this.glowBatch = new InstanceBatch(
+      scene,
+      new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        map: glowTexture(), color: '#ffb45a', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false,
+        polygonOffset: true, polygonOffsetFactor: -4,
+      }),
+      { renderOrder: 3 }, 32, 64,
+    );
     this.scorchMarks = createInstances(
       scene,
       new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
@@ -99,7 +119,7 @@ export class Effects {
   clear(): void {
     this.smoke.clear();
     this.fire.clear();
-    this.tracers.length = this.debris.length = this.blasts.length = 0;
+    this.tracers.length = this.debris.length = this.blasts.length = this.glows.length = 0;
     this.shake = 0;
     for (let i = 0; i < MAX_SCORCH; i++) this.scorchMarks.setMatrixAt(i, HIDDEN);
     this.scorchMarks.instanceMatrix.needsUpdate = true;
@@ -133,15 +153,105 @@ export class Effects {
     if (e.weapon === 'mg') {
       const ty = aimHeight(t);
       if (this.tracers.length < 160) this.tracers.push({ x, y, z, tx: t.x + mid(), ty, tz: t.z + mid(), life: 0.07 });
-      this.fire.add(x, y, z, 0, 0, 0, 0.06, 1.1, 0.5, FLASH);
+      this.fire.add(x, y, z, 0, 0, 0, 0.07, 1.5, 0.9, FLASH, { sprite: SPRITE.flash });
+      this.glow(x, z, 3, 0.06);
       if (rnd() < 0.4) this.smoke.add(t.x + mid(), ty * 0.5, t.z + mid(), 0, 1, 0, 0.4, 0.4, 1, [0.75, 0.6, 0.45, 0.4]);
       return;
     }
     const sin = Math.sin(shooter.turret);
     const cos = Math.cos(shooter.turret);
+    if (e.weapon === 'cannon') {
+      this.cannonBlast(x, y, z, sin, cos);
+      return;
+    }
     for (let i = 0; i < 4; i++) {
       this.fire.add(x, y, z, sin * 6 * rnd(), rnd(), cos * 6 * rnd(), 0.12, 1.8, 0.6, [1, 0.7, 0.25, 0.9]);
       this.smoke.add(x, y, z, sin * 3 * rnd(), 1 + rnd(), cos * 3 * rnd(), 0.7, 0.7, 2, [0.8, 0.74, 0.66, 0.35]);
+    }
+  }
+
+  /** Mündungsfeuer einer Panzerkanone: Stichflamme, zwei Seitenstrahlen der Mündungsbremse, Staubring am Boden. */
+  private cannonBlast(x: number, y: number, z: number, sin: number, cos: number): void {
+    this.fire.add(x, y, z, 0, 0, 0, 0.09, 5.2, 3.4, [1, 0.82, 0.45, 1], { sprite: SPRITE.flash });
+    for (let i = 0; i < 7; i++) {
+      const v = 6 + i * 3.4;
+      this.fire.add(x, y, z, sin * v + mid() * 2, mid(), cos * v + mid() * 2, 0.1 + rnd() * 0.07, 1.5 - i * 0.1, 0.5, [1, 0.62, 0.2, 0.95]);
+    }
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 3; i++) {
+        const v = 4 + i * 3;
+        const [vx, vz] = [(cos * side - sin * 0.5) * v, (-sin * side - cos * 0.5) * v];
+        this.fire.add(x, y, z, vx, 0, vz, 0.1, 1.1, 0.4, [1, 0.6, 0.2, 0.85]);
+        this.smoke.add(x, y, z, vx * 0.6, 0.3, vz * 0.6, 0.6 + rnd() * 0.3, 0.6, 1.9, [0.82, 0.78, 0.7, 0.4]);
+      }
+    }
+    for (let i = 0; i < 5; i++) {
+      const v = 2 + rnd() * 7;
+      this.smoke.add(x, y, z, sin * v + mid(), 0.5 + rnd() * 0.8, cos * v + mid(), 1 + rnd() * 0.8, 0.8, 2.8, [0.78, 0.74, 0.68, 0.38]);
+    }
+    const ground = heightAt(x, z);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * TAU + rnd();
+      const v = 3.5 + rnd() * 3;
+      this.smoke.add(x, ground + 0.25, z, Math.cos(a) * v, 0.5, Math.sin(a) * v, 0.8 + rnd() * 0.5, 0.7, 2.4, DUST);
+    }
+    this.glow(x, z, 11, 0.1);
+    this.shake += 0.03 * Math.max(0, 1 - Math.hypot(x - this.look.x, z - this.look.z) / 40);
+  }
+
+  /** Kurzer Lichtschein auf dem Boden. */
+  private glow(x: number, z: number, size: number, life: number): void {
+    if (this.glows.length < 64) this.glows.push({ x, z, size, life });
+  }
+
+  /* ---------- Panzer ---------- */
+
+  /** Staub hinter beiden Ketten, beim Anfahren besonders viel. `gain`: Tempozuwachs in diesem Bild. */
+  tankDust(p: TankPose, dt: number, gain: number): void {
+    const speed = Math.abs(p.velocity) + Math.abs(p.turnSpeed) * 1.2;
+    if (speed < 0.7 || dt <= 0) return;
+    const starting = gain > 2.2 * dt ? 2 : 1;
+    const [sin, cos] = [Math.sin(p.heading), Math.cos(p.heading)];
+    const back = p.velocity >= 0 ? -2.1 : 2.1;
+    for (const side of [-1.27, 1.27]) {
+      if (rnd() > speed * 1.7 * starting * dt * Math.min(1, this.smoke.room * 2)) continue;
+      const [x, z] = [p.x + sin * back + cos * side + mid() * 0.5, p.z + cos * back - sin * side + mid() * 0.5];
+      this.smoke.add(x, p.ground + 0.25, z, -sin * p.velocity * 0.25 + mid(), 0.7 + rnd() * 0.7, -cos * p.velocity * 0.25 + mid(), 1 + rnd() * 0.9, 0.8, 3, DUST);
+    }
+    // Dunkler Dieselqualm beim Anfahren
+    if (starting > 1 && chance(9, dt)) {
+      const side = rnd() < 0.5 ? -0.78 : 0.78;
+      this.smoke.add(p.x - sin * 2.4 + cos * side, p.ground + 1.2, p.z - cos * 2.4 - sin * side, -sin * 1.5, 1.4, -cos * 1.5, 0.8, 0.35, 1.5, [0.2, 0.19, 0.18, 0.45]);
+    }
+  }
+
+  /** Flammen und Qualm über einem Wrack, `age` in Sekunden seit dem Abschuss. */
+  burningWreck(x: number, y: number, z: number, age: number, dt: number): void {
+    const heat = Math.max(0, 1 - age / TANK_WRECK.fireFor);
+    if (chance(26 * heat, dt)) {
+      this.fire.add(x + mid() * 1.3, y + 1.3, z + mid() * 1.5, mid() * 0.4, 1.8 + rnd() * 1.6, mid() * 0.4, 0.45 + rnd() * 0.3, 1.5 * heat + 0.5, 0.3, [1, 0.48 + rnd() * 0.2, 0.12, 0.8]);
+    }
+    if (chance(3 * heat, dt)) this.sparks(x, y + 1.4, z, 2);
+    const smoke = Math.max(0, 1 - age / TANK_WRECK.smokeFor);
+    if (chance(9 * Math.sqrt(smoke), dt)) {
+      this.smoke.add(x + mid(), y + 1.9, z + mid(), 0.5 + mid() * 0.4, 2.3 + rnd(), mid() * 0.4, 2 + rnd(), 0.9, 3.4, [0.1, 0.09, 0.085, 0.62 * smoke + 0.12]);
+    }
+  }
+
+  /** Ein schweres Teil schlägt auf dem Boden auf. */
+  thud(x: number, z: number): void {
+    const y = heightAt(x, z) + 0.2;
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * TAU;
+      this.smoke.add(x, y, z, Math.cos(a) * 3, 0.6, Math.sin(a) * 3, 0.9, 0.8, 2.3, DUST);
+    }
+    this.sparks(x, y, z, 5);
+    this.shake += 0.08 * Math.max(0, 1 - Math.hypot(x - this.look.x, z - this.look.z) / 40);
+  }
+
+  private sparks(x: number, y: number, z: number, count: number): void {
+    for (let i = 0; i < count; i++) {
+      this.fire.add(x, y, z, mid() * 6, 2 + rnd() * 4, mid() * 6, 0.4 + rnd() * 0.4, 0.22, 0.12, [1, 0.8, 0.4, 1], { sprite: SPRITE.soft, gravity: 12 });
     }
   }
 
@@ -211,6 +321,7 @@ export class Effects {
       this.repairSparks(w, dt);
       this.updateBlasts(dt);
     }
+    this.drawGlows(dt);
     this.drawTracers(dt);
     this.drawProjectiles(w, dt, alpha);
     this.drawDebris(dt);
@@ -224,7 +335,7 @@ export class Effects {
       this.fire.add(x, u.y + 3, z, 0, 0, 0, 0.05, 3, 3, [0.9, 0.85, 0.7, 0.35]);
       return;
     }
-    if (u.def.armor === 'vehicle' && u.speed > 2 && chance(9.6, dt)) {
+    if (u.def.armor === 'vehicle' && u.type !== 'bulle' && u.speed > 2 && chance(9.6, dt)) {
       this.smoke.add(
         x - Math.sin(u.heading) * 1.8 + mid(), u.y + 0.3, z - Math.cos(u.heading) * 1.8 + mid(),
         0, 0.7, 0, 1, 0.7, 2.4, DUST,
@@ -247,6 +358,12 @@ export class Effects {
         const a = rnd() * 7;
         const [c, s] = [Math.cos(a), Math.sin(a)];
         this.smoke.add(b.x + c * b.radius, 0.4, b.z + s * b.radius, c, 1, s, 1, 1, 2.6, [0.86, 0.7, 0.5, 0.35]);
+      }
+      // Schweißfunken am Gerüst
+      if (b.type === 'kraftwerk' && b.progress > 0.15 && b.progress < 0.85 && chance(5, dt)) {
+        const a = rnd() * TAU;
+        const side = rnd() < 0.5 ? -1.35 : 1.35;
+        this.sparks(b.x + side + Math.cos(a) * 1.1, b.y + 0.6 + b.progress * 3.6, b.z - 0.95 + Math.sin(a) * 1.1, 4);
       }
       return;
     }
@@ -292,6 +409,16 @@ export class Effects {
     }
   }
 
+  private drawGlows(dt: number): void {
+    this.glowBatch.begin();
+    for (const g of this.glows) {
+      g.life -= dt;
+      if (g.life > 0) this.glowBatch.push(pose(g.x, heightAt(g.x, g.z) + 0.12, g.z, g.size, 1, g.size));
+    }
+    this.glowBatch.end();
+    if (this.glows.some((g) => g.life <= 0)) this.glows.splice(0, this.glows.length, ...this.glows.filter((g) => g.life > 0));
+  }
+
   private drawTracers(dt: number): void {
     this.tracerBatch.begin();
     for (let i = this.tracers.length; i--; ) {
@@ -320,7 +447,7 @@ export class Effects {
       const z = lerp(p.prevZ, p.z, alpha);
       if (!isVisibleAt(w, x, z)) continue;
       const shell = p.kind === 'cannon' || p.kind === 'tower';
-      this.projectileBatch.push(pose(x, y, z, 1, 1, shell ? 1.8 : 1, p.pitch, p.yaw));
+      this.projectileBatch.push(pose(x, y, z, shell ? 0.45 : 1, shell ? 0.45 : 1, shell ? 1.7 : 1, p.pitch, p.yaw));
       if (!shell && chance(45, dt)) this.smoke.add(x, y, z, 0, 0.3, 0, 0.7, 0.35, 1.1, WHITE_SMOKE);
     }
     this.projectileBatch.end();
@@ -362,6 +489,19 @@ function scorchTexture(): THREE.Texture {
   g.addColorStop(0, 'rgba(20,12,8,.85)');
   g.addColorStop(0.5, 'rgba(30,18,12,.5)');
   g.addColorStop(1, 'rgba(30,18,12,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(canvas);
+}
+
+function glowTexture(): THREE.Texture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,.55)');
+  g.addColorStop(0.4, 'rgba(255,255,255,.2)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(canvas);

@@ -26,13 +26,13 @@ export interface Deform {
   /** Eindeutiger Name, damit Three.js die Shader nicht verwechselt. */
   key: string;
   uniforms?: Record<string, THREE.IUniform>;
-  /** GLSL-Deklarationen und die Funktion `void deform(inout vec3 p, inout vec3 n)`. */
+  /** GLSL-Deklarationen und die Funktion `void deform(inout vec3 p, inout vec3 n)`. `glowScale` dimmt leuchtende Flächen. */
   code: string;
 }
 
 function applyDeform(shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string }, deform: Deform, normals: boolean): void {
   Object.assign(shader.uniforms, deform.uniforms);
-  shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${deform.code}`);
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nfloat glowScale = 1.;\n${deform.code}`);
   if (normals) {
     shader.vertexShader = shader.vertexShader
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normal; vec3 deformed = position; deform(deformed, objectNormal);')
@@ -69,7 +69,7 @@ export function withFog<T extends THREE.Material>(material: T, deform?: Deform):
         fogPosition = instanceMatrix * fogPosition;
         #endif
         vWorldXZ = (modelMatrix * fogPosition).xz;
-        vGlow = glow;`,
+        vGlow = glow${deform ? ' * glowScale' : ''};`,
       );
     shader.fragmentShader =
       'uniform sampler2D fogMap;\nvarying vec2 vWorldXZ;\nvarying float vGlow;\n' +

@@ -28,8 +28,8 @@ function wheels(m: ModelBuilder, w: number, zs: number[], r: number): ModelBuild
   return m;
 }
 
-/** Soldat mit Gewehr oder Raketenwerfer. */
-function soldier(m: ModelBuilder, launcher: boolean): ModelBuilder {
+/** Soldat mit Raketenwerfer. */
+function soldier(m: ModelBuilder): ModelBuilder {
   m.box(0.26, 0.7, 0.3, -0.18, 0, 0.1, 'D')
     .box(0.26, 0.7, 0.3, 0.18, 0, -0.12, 'D')
     .box(0.66, 0.72, 0.42, 0, 0.66, 0, 'T', { tx: 1.05 })
@@ -38,24 +38,21 @@ function soldier(m: ModelBuilder, launcher: boolean): ModelBuilder {
     .sphere(0.31, 0, 1.64, 0, 'H', true)
     .box(0.2, 0.2, 0.62, -0.36, 1.0, 0.24, 'D', { rx: 0.1 })
     .box(0.2, 0.2, 0.62, 0.34, 1.0, 0.28, 'D', { rx: 0.1 });
-  if (launcher)
-    m.cylinder(0.15, 0.15, 1.9, 0.38, 1.42, 0.2, STEEL, { rx: Math.PI / 2 }).cylinder(
-      0.2,
-      0.13,
-      0.3,
-      0.38,
-      1.42,
-      1.2,
-      'T',
-      { rx: Math.PI / 2 },
-    );
-  else m.box(0.1, 0.17, 1.25, 0.12, 1.02, 0.72, DARK);
+  m.cylinder(0.15, 0.15, 1.9, 0.38, 1.42, 0.2, STEEL, { rx: Math.PI / 2 }).cylinder(
+    0.2,
+    0.13,
+    0.3,
+    0.38,
+    1.42,
+    1.2,
+    'T',
+    { rx: Math.PI / 2 },
+  );
   return m;
 }
 
-export const UNIT_MODELS: Record<UnitType, ModelFactory> = {
-  schuetze: (t) => ({ body: soldier(new ModelBuilder(t), false).build() }),
-  rakete: (t) => ({ body: soldier(new ModelBuilder(t), true).build() }),
+export const UNIT_MODELS: Record<Exclude<UnitType, 'schuetze' | 'bulle'>, ModelFactory> = {
+  rakete: (t) => ({ body: soldier(new ModelBuilder(t)).build() }),
   fuchs(t) {
     const body = wheels(new ModelBuilder(t), 1, [-1.15, 1.2], 0.55);
     body
@@ -75,29 +72,6 @@ export const UNIT_MODELS: Record<UnitType, ModelFactory> = {
       .cylinder(0.07, 0.07, 1.5, 0.13, 0.4, 0.95, DARK, { rx: Math.PI / 2 })
       .box(0.26, 0.3, 0.5, 0.4, 0.16, 0, STEEL);
     return { body: body.build(), top: top.build(), pivot: [0, 1.62, -0.3], motion: 'turret' };
-  },
-  bulle(t) {
-    const body = tracks(new ModelBuilder(t), 1.2, 4.5);
-    body
-      .box(2, 0.8, 4.2, 0, 0.5, 0, 'H', { tz: 0.78 })
-      .box(2.9, 0.22, 3.7, 0, 1.12, -0.1, 'H', { tz: 0.95 })
-      .box(1.6, 0.12, 1, 0, 1.33, -1.35, STEEL)
-      .box(2.94, 0.2, 0.7, 0, 1.16, 1.3, 'T')
-      .box(0.28, 0.18, 0.1, -0.9, 0.95, 1.98, WINDOW)
-      .box(0.28, 0.18, 0.1, 0.9, 0.95, 1.98, WINDOW)
-      .cylinder(0.16, 0.16, 0.7, -0.9, 1.35, -2, DARK, { rx: Math.PI / 2 })
-      .cylinder(0.16, 0.16, 0.7, 0.9, 1.35, -2, DARK, { rx: Math.PI / 2 });
-    const top = new ModelBuilder(t);
-    top
-      .cylinder(0.85, 0.95, 0.2, 0, 0.06, 0, 'D', { segments: 16 })
-      .box(1.9, 0.72, 2.2, 0, 0.12, -0.1, 'H', { tx: 0.72, tz: 0.66, sz: -0.08 })
-      .box(1.95, 0.2, 0.9, 0, 0.24, -0.72, 'T', { tx: 0.95 })
-      .box(0.7, 0.42, 0.5, 0, 0.28, 0.92, 'D')
-      .cylinder(0.13, 0.17, 2.7, 0, 0.5, 2.2, STEEL, { rx: Math.PI / 2 })
-      .cylinder(0.21, 0.21, 0.42, 0, 0.5, 3.45, DARK, { rx: Math.PI / 2 })
-      .cylinder(0.3, 0.34, 0.24, -0.35, 0.92, -0.3, 'D')
-      .cylinder(0.03, 0.03, 1.4, 0.6, 1.4, -0.8, DARK, { segments: 5 });
-    return { body: body.build(), top: top.build(), pivot: [0, 1.36, -0.15], motion: 'turret' };
   },
   sammler(t) {
     const body = wheels(new ModelBuilder(t), 1.25, [-1.7, -0.3, 1.6], 0.66);

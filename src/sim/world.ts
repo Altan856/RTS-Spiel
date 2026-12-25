@@ -93,7 +93,7 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
     prevX: x, prevZ: z,
     heading, prevHeading: heading, turret: heading, prevTurret: heading,
     hp: def.hp, maxHp: def.hp, radius: def.radius, dead: false,
-    speed: 0,
+    speed: 0, turretSpeed: 0,
     order: type === 'sammler' ? 'harvest' : 'idle',
     homeX: x, homeZ: z, goalX: x, goalZ: z, goalCell: cellAt(x, z),
     waypoint: null, repathIn: 0, stuckFor: 0,

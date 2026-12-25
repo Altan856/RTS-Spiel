@@ -34,12 +34,30 @@ export function findTarget(w: World, shooter: Entity, weapon: WeaponDef, radius:
   return best;
 }
 
+/** Dreht den Turm auf einen Winkel zu. Schwere Türme holen Schwung und bremsen rechtzeitig ab. */
+export function turnTurret(u: Unit, angle: number, rate: number, dt: number): void {
+  const heavy = u.def.heavyTurret;
+  if (!heavy) {
+    u.turret = turnTowards(u.turret, angle, rate * dt);
+    return;
+  }
+  const off = wrapAngle(angle - u.turret);
+  const wanted = Math.sign(off) * Math.min(rate, Math.sqrt(2 * heavy.acceleration * Math.abs(off)));
+  u.turretSpeed += clamp(wanted - u.turretSpeed, -heavy.acceleration * dt, heavy.acceleration * dt);
+  const move = u.turretSpeed * dt;
+  if (Math.abs(off) < 0.004 || (Math.abs(move) > Math.abs(off) && Math.sign(move) === Math.sign(off))) {
+    u.turret = wrapAngle(angle);
+    u.turretSpeed = 0;
+  } else u.turret = wrapAngle(u.turret + move);
+}
+
 /** Dreht die Waffe zum Ziel. true = ausgerichtet. */
 export function aimAt(e: Entity, target: Entity, dt: number, turnRate: number): boolean {
   const angle = Math.atan2(target.x - e.x, target.z - e.z);
   const off = Math.abs(wrapAngle(angle - e.turret));
-  e.turret = turnTowards(e.turret, angle, turnRate * dt);
-  return off < 0.22;
+  if (e.kind === 'unit') turnTurret(e, angle, turnRate, dt);
+  else e.turret = turnTowards(e.turret, angle, turnRate * dt);
+  return off < ((e.kind === 'unit' && e.def.heavyTurret?.tolerance) || 0.22);
 }
 
 /** Setzt die Nachladezeit und rechnet den Rest des letzten Schritts an, damit die Feuerrate stimmt. */
@@ -146,18 +164,19 @@ export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKi
   if (t.kind === 'unit' && t.def.weapon && t.order === 'idle' && !t.target && source.kind !== 'power' && !source.dead) {
     if (effectOn(t.def.weapon.kind, source)) t.target = source;
   }
-  if (t.hp <= 0) destroy(w, t, source);
+  if (t.hp <= 0) destroy(w, t, source, kind);
 }
 
 /** Entfernt ein Objekt aus dem Spiel. Ohne Verursacher zählt es nicht als Abschuss. */
-export function destroy(w: World, t: Entity, source: DamageSource | null): void {
+export function destroy(w: World, t: Entity, source: DamageSource | null, weapon: WeaponKind | null = null): void {
   t.dead = true;
   if (source) {
     w.kills[source.team]++;
     w.losses[t.team]++;
     if (source.kind === 'unit' && !source.dead) earnXp(w, source, t.def.cost ?? RANKS.defaultValue);
   }
-  w.emit({ type: 'killed', entity: t });
+  const from = source && source.kind !== 'power' ? source : t;
+  w.emit({ type: 'killed', entity: t, weapon, fromX: from.x, fromZ: from.z });
   if (t.kind === 'building') freeCells(w, t);
 }
 

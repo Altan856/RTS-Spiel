@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { BUILDINGS } from '../src/data/buildings';
 import { POWERS } from '../src/data/powers';
 import { RULES } from '../src/data/rules';
 import { UNITS } from '../src/data/units';
@@ -77,7 +78,7 @@ describe('Bauen und Ausbilden', () => {
     const before = w.power[0].made;
     expect(execute(w, 0, { type: 'build', building: 'kraftwerk', cellX, cellZ })).toBe('');
     expect(w.power[0].made).toBe(before);
-    run(w, 7);
+    run(w, BUILDINGS.kraftwerk.buildTime + 0.2);
     expect(w.power[0].made).toBe(before + 10);
   });
 
