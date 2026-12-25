@@ -6,13 +6,16 @@ import { cellAt, heightAt, WORLD } from '../map/terrain';
 import { aimAt, findTarget, reload, shoot, turnTurret } from './combat';
 import { setGoal, standHere } from './orders';
 import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint } from './pathing';
+import { avoidWrecks } from './collision';
 import type { Entity, Unit, World } from './types';
 import { AIR_HEIGHT, distanceTo, isSeen } from './world';
 
 const DEFAULT_AIM_RATE = 4.5;
 const DEFAULT_ACCELERATION = 5;
 
-const flies = (u: Unit): boolean => u.def.armor === 'air';
+/** Fahrzeuge brauchen breitere Wege als Soldaten. */
+const isWide = (u: Unit): boolean => u.def.body.width > 2;
+export const flies = (u: Unit): boolean => u.def.armor === 'air';
 
 export function stepUnit(w: World, u: Unit, dt: number): void {
   u.cooldown -= dt;
@@ -20,8 +23,18 @@ export function stepUnit(w: World, u: Unit, dt: number): void {
   if (u.rank === RANKS.thresholds.length && w.time - u.lastHit > RANKS.selfHealDelay) {
     u.hp = Math.min(u.maxHp, u.hp + u.maxHp * RANKS.selfHealPerSecond * dt);
   }
-  if (u.type === 'sammler') stepHarvester(w, u, dt);
+  if (u.exit) leaveBuilding(u, dt);
+  else if (u.type === 'sammler') stepHarvester(w, u, dt);
   else stepFighter(w, u, dt);
+}
+
+/** Geradeaus durch das Tor, bis die ganze Einheit draußen ist. */
+function leaveBuilding(u: Unit, dt: number): void {
+  u.speed += (u.def.speed * 0.7 - u.speed) * Math.min(1, dt * 4);
+  u.z += u.speed * dt;
+  u.homeX = u.x;
+  u.homeZ = u.z;
+  if (u.z >= u.exit!.z) u.exit = null;
 }
 
 /** Höhe nach der Bewegung nachführen. */
@@ -42,7 +55,7 @@ function stepFighter(w: World, u: Unit, dt: number): void {
   }
 
   if (u.order === 'move') {
-    const moving = !moveTowards(w, u, u.goalX, u.goalZ, () => fieldToCell(w, u.goalCell), dt);
+    const moving = !moveTowards(w, u, u.goalX, u.goalZ, () => fieldToCell(w, u.goalCell, isWide(u)), dt);
     if (!moving) standHere(u);
     if (u.passingTarget && !u.passingTarget.dead) fight(w, u, u.passingTarget, dt, moving);
     else relaxTurret(u, dt);
@@ -53,7 +66,7 @@ function stepFighter(w: World, u: Unit, dt: number): void {
     if (weapon.minRange && d < weapon.minRange) {
       u.target = null;
     } else if (d > weapon.range * 0.93) {
-      moving = !moveTowards(w, u, t.x, t.z, () => fieldToEntity(w, t), dt);
+      moving = !moveTowards(w, u, t.x, t.z, () => fieldToEntity(w, t, isWide(u)), dt);
       if (!moving && d > weapon.range && u.order === 'idle') u.target = null;
     } else {
       u.speed = 0;
@@ -61,7 +74,7 @@ function stepFighter(w: World, u: Unit, dt: number): void {
     }
     fight(w, u, t, dt, moving);
   } else if (u.order === 'attackMove') {
-    if (moveTowards(w, u, u.goalX, u.goalZ, () => fieldToCell(w, u.goalCell), dt)) standHere(u);
+    if (moveTowards(w, u, u.goalX, u.goalZ, () => fieldToCell(w, u.goalCell, isWide(u)), dt)) standHere(u);
     relaxTurret(u, dt);
   } else {
     if (u.order === 'idle' && !flies(u) && Math.hypot(u.x - u.homeX, u.z - u.homeZ) > 4) {
@@ -72,8 +85,8 @@ function stepFighter(w: World, u: Unit, dt: number): void {
   }
 }
 
-const fieldToEntity = (w: World, t: Entity): Uint16Array =>
-  t.kind === 'building' ? fieldToBuilding(w, t) : fieldToCell(w, freeCellNear(w, cellAt(t.x, t.z)));
+const fieldToEntity = (w: World, t: Entity, wide: boolean): Uint16Array =>
+  t.kind === 'building' ? fieldToBuilding(w, t, wide) : fieldToCell(w, freeCellNear(w, cellAt(t.x, t.z)), wide);
 
 function scan(w: World, u: Unit): void {
   const weapon = u.def.weapon!;
@@ -121,7 +134,9 @@ function moveTowards(
     u.repathIn -= dt;
     if (u.repathIn <= 0 || !u.waypoint) {
       u.repathIn = 0.16 + w.rng.next() * 0.06;
-      u.waypoint = lineIsFree(w, u.x, u.z, tx, tz) ? [tx, tz] : nextWaypoint(w, u.x, u.z, field());
+      const width = isWide(u) ? u.def.body.width / 2 : 0.6;
+      const point = lineIsFree(w, u.x, u.z, tx, tz, width) ? ([tx, tz] as [number, number]) : nextWaypoint(w, u.x, u.z, field(), width);
+      u.waypoint = point && avoidWrecks(w, u, point);
     }
     if (!u.waypoint) {
       u.speed = 0;
@@ -159,7 +174,7 @@ function moveTowards(
 }
 
 /** Verschieben, ohne in Hindernisse zu geraten. An Wänden wird entlanggeglitten. */
-function shift(w: World, u: Unit, dx: number, dz: number): void {
+export function shift(w: World, u: Unit, dx: number, dz: number): void {
   let x = clamp(u.x + dx, 2, WORLD - 2);
   let z = clamp(u.z + dz, 2, WORLD - 2);
   if (!flies(u) && isBlocked(w, cellAt(x, z)) && !isBlocked(w, cellAt(u.x, u.z))) {
@@ -171,43 +186,11 @@ function shift(w: World, u: Unit, dx: number, dz: number): void {
   u.z = z;
 }
 
-/** Einheiten auf Abstand halten. */
-export function separateUnits(w: World, dt: number): void {
-  // Pro Sechzigstelsekunde werden 40 % der Überlappung aufgelöst, unabhängig vom Zeitschritt.
-  const share = 1 - 0.6 ** (dt * 60);
-  const units = w.units;
-  for (let i = 0; i < units.length; i++) {
-    const a = units[i]!;
-    if (a.dead) continue;
-    for (let j = i + 1; j < units.length; j++) {
-      const b = units[j]!;
-      if (b.dead || flies(a) !== flies(b)) continue;
-      const bothHarvest = a.type === 'sammler' && b.type === 'sammler';
-      const reach = (a.radius + b.radius) * (bothHarvest ? 0.35 : flies(a) ? 1.6 : 0.95);
-      let dx = b.x - a.x;
-      let dz = b.z - a.z;
-      if (Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
-      let d = Math.hypot(dx, dz);
-      if (d >= reach) continue;
-      if (d < 0.01) {
-        dx = w.rng.centered();
-        dz = w.rng.centered();
-        d = Math.hypot(dx, dz) || 1;
-      }
-      const push = (reach - d) * share;
-      // Schwere Einheiten weichen weniger aus.
-      const shareA = b.radius / (a.radius + b.radius);
-      shift(w, a, (-dx / d) * push * shareA, (-dz / d) * push * shareA);
-      shift(w, b, (dx / d) * push * (1 - shareA), (dz / d) * push * (1 - shareA));
-    }
-  }
-}
-
 /* ---------- Sammler ---------- */
 
 function stepHarvester(w: World, u: Unit, dt: number): void {
   if (u.order === 'move') {
-    if (moveTowards(w, u, u.goalX, u.goalZ, () => fieldToCell(w, u.goalCell), dt)) {
+    if (moveTowards(w, u, u.goalX, u.goalZ, () => fieldToCell(w, u.goalCell, isWide(u)), dt)) {
       u.order = u.stayPut ? 'idle' : 'harvest';
       u.stayPut = false;
     }
@@ -240,7 +223,7 @@ function unload(w: World, u: Unit, dt: number): void {
   const atDoor = (): number => Math.hypot(u.x - x, u.z - z);
   const cell = cellAt(x, z);
   const arrived =
-    atDoor() < 2.4 || (moveTowards(w, u, x, z, () => fieldToCell(w, freeCellNear(w, cell)), dt, 2.4) && atDoor() < 5);
+    atDoor() < 2.4 || (moveTowards(w, u, x, z, () => fieldToCell(w, freeCellNear(w, cell), true), dt, 2.4) && atDoor() < 6.5);
   if (!arrived) return;
   u.speed = 0;
   u.heading = turnTowards(u.heading, 0, 3 * dt);
@@ -272,7 +255,7 @@ function mine(w: World, u: Unit, dt: number): void {
     ore.amount -= amount;
     if (Math.floor(ore.amount / 90) !== before || ore.amount <= 0) w.emit({ type: 'oreChanged' });
   } else if (
-    moveTowards(w, u, ore.x, ore.z, () => fieldToCell(w, ore.cell), dt, 2.5) &&
+    moveTowards(w, u, ore.x, ore.z, () => fieldToCell(w, ore.cell, true), dt, 2.5) &&
     Math.hypot(u.x - ore.x, u.z - ore.z) > 4
   ) {
     u.oreIndex = -1;

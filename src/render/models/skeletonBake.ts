@@ -3,7 +3,7 @@
  * Danach bewegt die Grafikkarte beliebig viele Soldaten, ohne dass der Prozessor Knochen anfasst.
  */
 import * as THREE from 'three';
-import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import type { Model } from './assets';
 
 export const CLIP_FPS = 60;
 
@@ -16,6 +16,7 @@ export interface BakedClip {
 }
 
 export interface SoldierModel {
+  model: Model;
   geometry: THREE.BufferGeometry;
   /** Je Knochen drei Bildpunkte (obere drei Zeilen der Matrix), je Bild eine Zeile. */
   bones: THREE.DataTexture;
@@ -29,9 +30,10 @@ export interface SoldierModel {
 /** Knochen, die sich beim Zielen mit dem Oberkörper drehen. */
 const UPPER_BODY = /^(spine|chest|head|upperArm|lowerArm|hand|weapon)/;
 
-export function bakeSkeleton(gltf: GLTF, meshName: string): SoldierModel {
-  const mesh = gltf.scene.getObjectByName(meshName);
-  if (!(mesh instanceof THREE.SkinnedMesh)) throw new Error(`Skelettmodell „${meshName}“ fehlt`);
+export function bakeSkeleton(model: Model): SoldierModel {
+  const { gltf } = model;
+  const mesh = gltf.scene.getObjectByName('soldier');
+  if (!(mesh instanceof THREE.SkinnedMesh)) throw new Error(`Skelettmodell „${model.name}“ fehlt`);
   const { skeleton } = mesh;
   const mixer = new THREE.AnimationMixer(gltf.scene);
   const clips: Record<string, BakedClip> = {};
@@ -77,5 +79,5 @@ export function bakeSkeleton(gltf: GLTF, meshName: string): SoldierModel {
   geometry.setAttribute('_bind', new THREE.BufferAttribute(bind, 4));
   geometry.deleteAttribute('skinIndex');
   geometry.deleteAttribute('skinWeight');
-  return { geometry, bones, clips, stride: mesh.userData.stride as number, waist: 1.2 };
+  return { model, geometry, bones, clips, stride: mesh.userData.stride as number, waist: 1.2 };
 }

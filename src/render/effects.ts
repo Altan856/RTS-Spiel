@@ -8,7 +8,7 @@ import { aimHeight } from '../sim/combat';
 import type { Building, Entity, GameEvent, Unit, World } from '../sim/types';
 import { isVisibleAt } from '../sim/world';
 import { createInstances, HIDDEN, InstanceBatch, pose } from './instances';
-import type { TankPose } from './animated/tanks';
+import type { VehiclePose } from './animated/vehicles';
 import { Particles, type Rgba, SPRITE } from './particles';
 
 const MAX_SCORCH = 90;
@@ -160,7 +160,7 @@ export class Effects {
     }
     const sin = Math.sin(shooter.turret);
     const cos = Math.cos(shooter.turret);
-    if (e.weapon === 'cannon') {
+    if (e.weapon === 'cannon' || e.weapon === 'artillery' || e.weapon === 'tower') {
       this.cannonBlast(x, y, z, sin, cos);
       return;
     }
@@ -204,24 +204,26 @@ export class Effects {
     if (this.glows.length < 64) this.glows.push({ x, z, size, life });
   }
 
-  /* ---------- Panzer ---------- */
+  /* ---------- Fahrzeuge ---------- */
 
-  /** Staub hinter beiden Ketten, beim Anfahren besonders viel. `gain`: Tempozuwachs in diesem Bild. */
-  tankDust(p: TankPose, dt: number, gain: number): void {
+  /** Staub hinter beiden Seiten, beim Anfahren besonders viel. `gain`: Tempozuwachs in diesem Bild. */
+  vehicleDust(p: VehiclePose, dt: number, gain: number): void {
     const speed = Math.abs(p.velocity) + Math.abs(p.turnSpeed) * 1.2;
     if (speed < 0.7 || dt <= 0) return;
     const starting = gain > 2.2 * dt ? 2 : 1;
     const [sin, cos] = [Math.sin(p.heading), Math.cos(p.heading)];
     const back = p.velocity >= 0 ? -2.1 : 2.1;
-    for (const side of [-1.27, 1.27]) {
+    for (const s of [-1, 1]) {
+      const side = s * p.motion.trackHalfWidth;
       if (rnd() > speed * 1.7 * starting * dt * Math.min(1, this.smoke.room * 2)) continue;
       const [x, z] = [p.x + sin * back + cos * side + mid() * 0.5, p.z + cos * back - sin * side + mid() * 0.5];
       this.smoke.add(x, p.ground + 0.25, z, -sin * p.velocity * 0.25 + mid(), 0.7 + rnd() * 0.7, -cos * p.velocity * 0.25 + mid(), 1 + rnd() * 0.9, 0.8, 3, DUST);
     }
     // Dunkler Dieselqualm beim Anfahren
     if (starting > 1 && chance(9, dt)) {
-      const side = rnd() < 0.5 ? -0.78 : 0.78;
-      this.smoke.add(p.x - sin * 2.4 + cos * side, p.ground + 1.2, p.z - cos * 2.4 - sin * side, -sin * 1.5, 1.4, -cos * 1.5, 0.8, 0.35, 1.5, [0.2, 0.19, 0.18, 0.45]);
+      const [ex, ey, ez] = p.motion.exhaust;
+      const side = rnd() < 0.5 ? -ex : ex;
+      this.smoke.add(p.x - sin * ez + cos * side, p.ground + ey, p.z - cos * ez - sin * side, -sin * 1.5, 1.4, -cos * 1.5, 0.8, 0.35, 1.5, [0.2, 0.19, 0.18, 0.45]);
     }
   }
 
@@ -335,12 +337,6 @@ export class Effects {
       this.fire.add(x, u.y + 3, z, 0, 0, 0, 0.05, 3, 3, [0.9, 0.85, 0.7, 0.35]);
       return;
     }
-    if (u.def.armor === 'vehicle' && u.type !== 'bulle' && u.speed > 2 && chance(9.6, dt)) {
-      this.smoke.add(
-        x - Math.sin(u.heading) * 1.8 + mid(), u.y + 0.3, z - Math.cos(u.heading) * 1.8 + mid(),
-        0, 0.7, 0, 1, 0.7, 2.4, DUST,
-      );
-    }
     if (u.def.armor !== 'infantry' && u.hp < u.maxHp * 0.45 && chance(9, dt)) {
       this.smoke.add(x, u.y + 1.6, z, mid(), 2, mid(), 1.3, 0.6, 2.2, [0.16, 0.14, 0.13, 0.55]);
     }
@@ -372,7 +368,7 @@ export class Effects {
       this.smoke.add(b.x + side, b.y + 4.6, b.z - 1, 0.5, 1.7, 0, 2.6, 1, 3.4, [0.95, 0.93, 0.9, 0.26]);
     }
     if (b.type === 'raffinerie' && chance(4, dt)) {
-      this.smoke.add(b.x - 3, b.y + 6, b.z - 2.8, 0.6, 1.6, 0, 2, 0.5, 2, [0.35, 0.32, 0.3, 0.4]);
+      this.smoke.add(b.x - 3, b.y + 5.9, b.z - 2.85, 0.6, 1.6, 0, 2, 0.5, 2, [0.35, 0.32, 0.3, 0.4]);
     }
     if (b.hp < b.maxHp * 0.55 && chance(12, dt)) {
       const x = b.x + mid() * b.radius;

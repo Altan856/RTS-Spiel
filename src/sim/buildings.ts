@@ -5,7 +5,7 @@ import { UNITS } from '../data/units';
 import { GRID, ORE_AT, ROCK_CELLS } from '../map/terrain';
 import { aimAt, findTarget, reload, shoot } from './combat';
 import { orderMove } from './orders';
-import { doorOf } from './pathing';
+import { doorOf, frontOf } from './pathing';
 import type { Building, Team, World } from './types';
 import { distanceTo, isSeen, lowPower, spawnUnit, updatePower } from './world';
 
@@ -22,9 +22,11 @@ export function canPlace(w: World, team: Team, type: BuildingType, cx: number, c
       ) < b.def.size / 2 + s / 2 + RULES.buildRadius,
   );
   if (!nearOwn) return false;
-  // Ein Rand von einer Zelle bleibt frei von Gebäuden, die Reihe vor dem Tor auch von Fels.
-  for (let z = -1; z <= s; z++) {
-    for (let x = -1; x <= s; x++) {
+  // Ringsum bleiben Zellen frei von Gebäuden, die Reihe vor dem Tor auch von Fels.
+  const gap = RULES.buildGap;
+  for (let z = -gap; z < s + gap; z++) {
+    for (let x = -gap; x < s + gap; x++) {
+      if (cx + x < 0 || cz + z < 0 || cx + x >= GRID || cz + z >= GRID) continue;
       const c = (cz + z) * GRID + cx + x;
       const inner = x >= 0 && z >= 0 && x < s && z < s;
       if (w.occupied[c]) return false;
@@ -59,7 +61,7 @@ function construct(w: World, b: Building, dt: number): void {
   // Jede Raffinerie bringt einen Sammler mit.
   if (b.type === 'raffinerie') {
     const [x, z] = doorOf(b);
-    spawnUnit(w, 'sammler', b.team, x, z + 1);
+    spawnUnit(w, 'sammler', b.team, x, z, { heading: 0 });
   }
   w.emit({ type: 'built', building: b });
 }
@@ -92,10 +94,14 @@ function produce(w: World, b: Building, dt: number): void {
   if (b.queueProgress < 1) return;
   b.queueProgress = 0;
   b.queue.shift();
-  const [x, z] = doorOf(b);
-  const unit = spawnUnit(w, type, b.team, x, z - 1.6, { heading: 0 });
+  // Bodeneinheiten entstehen im Gebäude und kommen durch das Tor heraus.
+  const { length } = UNITS[type].body;
+  const air = UNITS[type].armor === 'air';
+  const front = frontOf(b);
+  const exit = air ? null : { building: b.id, z: front + length / 2 + 0.4 };
+  const unit = spawnUnit(w, type, b.team, b.x, b.z - (air ? 0 : 0.6), { heading: 0, exit });
   if (type !== 'sammler') {
-    const [gx, gz] = b.rally ?? [x + w.rng.centered() * 7, z + 3 + w.rng.next() * 4];
+    const [gx, gz] = b.rally ?? [b.x + w.rng.centered() * 12, front + 6 + w.rng.next() * 6];
     orderMove(w, [unit], 'attackMove', gx, gz);
   }
   w.emit({ type: 'trained', unit });

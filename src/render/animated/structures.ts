@@ -1,0 +1,51 @@
+/** Gebäude ohne eigene Bauphasen, mit drehender Antenne oder Geschützturm, und Hubschrauber. */
+import * as THREE from 'three';
+import type { Team } from '../../sim/types';
+import { InstanceBatch, pose } from '../instances';
+import { mapsFor, type Model } from '../models/assets';
+import { surfaceMaterial } from '../surface';
+
+const SHADOWS = { castShadow: true, receiveShadow: true };
+const base = new THREE.Matrix4();
+const top = new THREE.Matrix4();
+
+/** Rumpf mit einem Oberteil, das sich um die eigene Achse dreht. */
+export class SpinningModel {
+  private readonly batches: Record<string, { body: InstanceBatch; top: InstanceBatch | null }> = {};
+  private readonly pivot: THREE.Vector3 | null;
+
+  constructor(scene: THREE.Scene, model: Model, bodyName: string, topName: string) {
+    const topPart = model.parts[topName];
+    this.pivot = topPart?.at ?? null;
+    for (const team of [0, 1] as const) {
+      for (const burnt of [false, true]) {
+        const material = surfaceMaterial(mapsFor(model, team), { burnt });
+        this.batches[`${team}/${burnt}`] = {
+          body: new InstanceBatch(scene, model.parts[bodyName]!.geometry, material, SHADOWS, 4),
+          top: topPart ? new InstanceBatch(scene, topPart.geometry, material, SHADOWS, 4) : null,
+        };
+      }
+    }
+  }
+
+  begin(): void {
+    for (const b of Object.values(this.batches)) {
+      b.body.begin();
+      b.top?.begin();
+    }
+  }
+
+  end(): void {
+    for (const b of Object.values(this.batches)) {
+      b.body.end();
+      b.top?.end();
+    }
+  }
+
+  draw(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, angle: number, burnt = false): void {
+    const b = this.batches[`${team}/${burnt}`]!;
+    pose(x, y, z, 1, 1, 1, pitch, heading, roll, base);
+    b.body.push(base);
+    if (b.top && this.pivot) b.top.push(pose(this.pivot.x, this.pivot.y, this.pivot.z, 1, 1, 1, 0, angle, 0, top).premultiply(base));
+  }
+}

@@ -1,9 +1,10 @@
 /** Zielwahl, Schüsse, Schaden, Zerstörung. */
 import { clamp, lerp, turnTowards, wrapAngle } from '../core/math';
-import { RANKS, RULES } from '../data/rules';
+import { RANKS, RULES, WRECKS } from '../data/rules';
 import { EFFECT, PROJECTILE_SPEED, type Armor, type WeaponDef, type WeaponKind } from '../data/weapons';
+import { cellAt } from '../map/terrain';
 import { footprint } from './pathing';
-import type { Building, DamageSource, Entity, Team, Unit, World } from './types';
+import type { Building, DamageSource, Entity, Team, Unit, World, Wreck } from './types';
 import { buildingsChanged, distanceTo, isSeen } from './world';
 
 const armorOf = (e: Entity): Armor => (e.kind === 'building' ? 'building' : e.def.armor);
@@ -178,6 +179,23 @@ export function destroy(w: World, t: Entity, source: DamageSource | null, weapon
   const from = source && source.kind !== 'power' ? source : t;
   w.emit({ type: 'killed', entity: t, weapon, fromX: from.x, fromZ: from.z });
   if (t.kind === 'building') freeCells(w, t);
+  else leaveWreck(w, t);
+}
+
+/** Fahrzeuge hinterlassen ein Wrack. Über Gebäuden abgeschossene Hubschrauber zerbersten in der Luft. */
+function leaveWreck(w: World, u: Unit): void {
+  if (u.def.armor === 'infantry' || w.occupied[cellAt(u.x, u.z)]) return;
+  let turret: Wreck['turret'] = null;
+  if (u.def.heavyTurret && w.rng.next() < WRECKS.turretFlies) {
+    const angle = w.rng.next() * Math.PI * 2;
+    const [near, far] = WRECKS.turretReach;
+    const reach = near + w.rng.next() * (far - near);
+    const [x, z] = [u.x + Math.sin(angle) * reach, u.z + Math.cos(angle) * reach];
+    if (!w.occupied[cellAt(x, z)]) turret = { x, z, upsideDown: w.rng.next() < 0.35 };
+  }
+  w.wrecks.push({
+    id: w.nextId++, type: u.type, team: u.team, x: u.x, z: u.z, heading: u.heading, turretAngle: u.turret - u.heading, age: 0, turret,
+  });
 }
 
 function freeCells(w: World, b: Building): void {

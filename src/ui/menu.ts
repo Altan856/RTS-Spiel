@@ -1,13 +1,13 @@
 /** Startbildschirm, Pause und Ergebnis in einem. */
 import type { GameAudio } from '../audio/audio';
 import type { Difficulty } from '../data/difficulty';
-import type { QualitySetting } from '../data/graphics';
+import { BENCHMARK, type BenchmarkPreset, type QualitySetting } from '../data/graphics';
 import { byId, setText } from './dom';
 
 interface MenuHooks {
   start(difficulty: Difficulty): void;
   resume(): void;
-  startBenchmark(): void;
+  startBenchmark(preset: BenchmarkPreset): void;
   startShowcase(): void;
   setQuality(setting: QualitySetting): void;
 }
@@ -31,7 +31,8 @@ export class Menu {
     };
     byId('go').onclick = () => hooks.start(this.difficulty);
     byId('cont').onclick = () => hooks.resume();
-    byId('bench').onclick = () => hooks.startBenchmark();
+    byId('bench').onclick = () => hooks.startBenchmark(BENCHMARK.presets.gemischt);
+    byId('benchTanks').onclick = () => hooks.startBenchmark(BENCHMARK.presets.panzer);
     byId('show').onclick = () => hooks.startShowcase();
     byId('quality').onclick = (e) => {
       const q = (e.target as HTMLElement).dataset.q as QualitySetting | undefined;
@@ -48,7 +49,7 @@ export class Menu {
   /** Laden ist abgeschlossen. */
   ready(canResume: boolean): void {
     setText(byId('go'), 'Spiel starten');
-    for (const id of ['go', 'bench', 'show']) byId<HTMLButtonElement>(id).disabled = false;
+    for (const id of ['go', 'bench', 'benchTanks', 'show']) byId<HTMLButtonElement>(id).disabled = false;
     byId('cont').hidden = !canResume;
   }
 

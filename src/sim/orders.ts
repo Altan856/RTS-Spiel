@@ -4,13 +4,11 @@ import { cellAt, cellX, cellZ, WORLD } from '../map/terrain';
 import { freeCellNear, isBlocked, lineIsFree } from './pathing';
 import type { Entity, Unit, World } from './types';
 
-/** Plätze in Ringen um den Zielpunkt. */
-const SLOTS: [number, number][] = [[0, 0]];
-for (let ring = 1; ring < 8; ring++) {
-  for (let i = 0; i < ring * 6; i++) {
-    const a = (i / (ring * 6)) * TAU;
-    SLOTS.push([Math.cos(a) * ring * 2.9, Math.sin(a) * ring * 2.9]);
-  }
+/** Plätze um den Zielpunkt, von innen nach außen. */
+const SPOTS: [number, number][] = [[0, 0]];
+for (let ring = 1; ring <= 26; ring++) {
+  const count = Math.round(ring * 5.2);
+  for (let i = 0; i < count; i++) SPOTS.push([Math.cos((i / count) * TAU + ring) * ring, Math.sin((i / count) * TAU + ring) * ring]);
 }
 
 type MoveKind = 'move' | 'attackMove';
@@ -26,34 +24,55 @@ export function setGoal(w: World, u: Unit, x: number, z: number, kind: MoveKind,
   u.waypoint = null;
 }
 
-/** Schickt eine Gruppe los. Jede Einheit bekommt den nächstgelegenen freien Platz. */
+/** Halber Platzbedarf einer Einheit in einer Aufstellung. */
+const roomOf = (u: Unit): number => (u.def.body.width + u.def.body.length) / 4 + (u.def.turnRate ? 0.45 : 0.3);
+
+/** Schickt eine Gruppe los. Jede Einheit bekommt einen Platz, auf den sie mit ihrer Größe passt. */
 export function orderMove(w: World, units: Unit[], kind: MoveKind, x: number, z: number): void {
   const wanted = cellAt(x, z);
   const goalCell = freeCellNear(w, wanted);
   const blocked = isBlocked(w, wanted);
   const gx = blocked ? cellX(goalCell) : x;
   const gz = blocked ? cellZ(goalCell) : z;
-  const left = units.slice();
-  for (const [a, b] of SLOTS) {
-    if (!left.length) break;
-    const sx = gx + a;
-    const sz = gz + b;
-    if (sx < 2 || sz < 2 || sx > WORLD - 2 || sz > WORLD - 2) continue;
-    const airOnly = isBlocked(w, cellAt(sx, sz)) || ((a !== 0 || b !== 0) && !lineIsFree(w, gx, gz, sx, sz, 0.3));
-    let nearest = -1;
-    let nearestDist = Infinity;
-    for (let i = 0; i < left.length; i++) {
-      const u = left[i]!;
-      if (airOnly && u.def.armor !== 'air') continue;
-      const d = Math.hypot(u.x - sx, u.z - sz);
-      if (d < nearestDist) {
-        nearestDist = d;
-        nearest = i;
+  // Fahrzeuge zuerst in die Mitte, Infanterie füllt den Rand. Hubschrauber haben ihre eigene Höhe.
+  for (const air of [false, true]) {
+    const left = units.filter((u) => (u.def.armor === 'air') === air).sort((a, b) => roomOf(b) - roomOf(a));
+    const taken: { x: number; z: number; room: number }[] = [];
+    let from = 0;
+    while (left.length) {
+      const room = roomOf(left[0]!);
+      const spot = findSpot(w, gx, gz, room, air, taken, from);
+      if (!spot) {
+        for (const u of left) setGoal(w, u, gx, gz, kind, goalCell);
+        break;
       }
+      from = spot.index;
+      taken.push({ ...spot, room });
+      // Von allen gleich großen Einheiten nimmt die nächste den Platz.
+      let nearest = 0;
+      let nearestDist = Infinity;
+      for (let i = 0; i < left.length && roomOf(left[i]!) === room; i++) {
+        const d = Math.hypot(left[i]!.x - spot.x, left[i]!.z - spot.z);
+        if (d < nearestDist) [nearestDist, nearest] = [d, i];
+      }
+      setGoal(w, left.splice(nearest, 1)[0]!, spot.x, spot.z, kind, goalCell);
+      if (left.length && roomOf(left[0]!) !== room) from = 0;
     }
-    if (nearest >= 0) setGoal(w, left.splice(nearest, 1)[0]!, sx, sz, kind, goalCell);
   }
-  for (const u of left) setGoal(w, u, gx, gz, kind, goalCell);
+}
+
+function findSpot(
+  w: World, gx: number, gz: number, room: number, air: boolean, taken: { x: number; z: number; room: number }[], from: number,
+): { x: number; z: number; index: number } | null {
+  for (let index = from; index < SPOTS.length; index++) {
+    const x = gx + SPOTS[index]![0];
+    const z = gz + SPOTS[index]![1];
+    if (x < 2 || z < 2 || x > WORLD - 2 || z > WORLD - 2) continue;
+    if (taken.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < (t.room + room) ** 2)) continue;
+    if (!air && index > 0 && (isBlocked(w, cellAt(x, z)) || !lineIsFree(w, gx, gz, x, z, 0.3))) continue;
+    return { x, z, index };
+  }
+  return null;
 }
 
 export function orderAttack(units: Unit[], target: Entity): void {

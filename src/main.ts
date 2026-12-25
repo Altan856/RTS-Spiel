@@ -15,7 +15,7 @@ declare global {
 }
 
 try {
-  window.game = new Game(await loadModels());
+  window.game = new Game(await loadModels((share) => (byId('go').textContent = `Lädt … ${Math.round(share * 100)} %`)));
   window.game.run();
 } catch (error) {
   // Kein WebGL oder Modelle nicht geladen. Ohne Meldung bliebe der Knopf ewig auf „Lädt …“.

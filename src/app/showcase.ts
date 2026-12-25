@@ -2,6 +2,7 @@
 import { SHOWCASE } from '../data/showcase';
 import { CELL, cellAt, cellX, cellZ } from '../map/terrain';
 import { orderMove } from '../sim/orders';
+import { freeSpot } from '../sim/collision';
 import { freeCellNear } from '../sim/pathing';
 import type { Building, Team, World } from '../sim/types';
 import { createWorld, spawnBuilding, spawnUnit, TICK, updateVision } from '../sim/world';
@@ -45,11 +46,12 @@ export class Showcase {
     for (const [type, count] of SHOWCASE.troops) {
       const missing = count - w.units.filter((u) => u.team === team && u.type === type).length;
       for (let i = 0; i < missing; i++) {
-        const row = type === 'bulle' ? 1.2 : 3;
+        const row = type === 'bulle' ? 0.6 : 3.4;
         const x = cx + back * (ready ? -row : 4 + w.rng.next() * 2);
-        const z = cz + (i - (count - 1) / 2) * (type === 'bulle' ? 2.4 : 1.1);
+        const z = cz + (i - (count - 1) / 2) * (type === 'bulle' ? 2.6 : 1.1);
         const cell = freeCellNear(w, cellAt(x * CELL, z * CELL));
-        const unit = spawnUnit(w, type, team, cellX(cell), cellZ(cell), { heading: (-back * Math.PI) / 2 });
+        const heading = (-back * Math.PI) / 2;
+        const unit = spawnUnit(w, type, team, ...freeSpot(w, type, cellX(cell), cellZ(cell), heading), { heading });
         if (!ready && team === 0) orderMove(w, [unit], 'attackMove', (cx + row) * CELL, z * CELL);
       }
     }

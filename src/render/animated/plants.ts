@@ -3,11 +3,10 @@ import * as THREE from 'three';
 import { smoothstep } from '../../core/math';
 import { CRANE } from '../../data/construction';
 import type { Team } from '../../sim/types';
-import { type Deform, shadowMaterial, withFog } from '../fog';
+import { type Deform, shadowMaterial } from '../fog';
 import { InstanceBatch, pose } from '../instances';
-import { MODEL_MATERIAL } from '../materials';
-import { paint, PLANT_PARTS, type PlantModel } from '../models/assets';
-import { PALETTES } from '../models/builder';
+import { mapsFor, type Model } from '../models/assets';
+import { surfaceMaterial } from '../surface';
 import { craneAt } from './crane';
 
 const PHASES: Deform = {
@@ -29,24 +28,27 @@ const PHASES: Deform = {
     }`,
 };
 
+const PLANT_PARTS = ['building', 'site', 'mast', 'jib', 'trolley', 'cable', 'hook', 'ring'] as const;
 type Part = (typeof PLANT_PARTS)[number];
 
 export class PlantRenderer {
   private readonly batches: [Record<Part, InstanceBatch>, Record<Part, InstanceBatch>];
 
-  constructor(scene: THREE.Scene, model: PlantModel) {
-    const phased = withFog(MODEL_MATERIAL.clone(), PHASES);
+  constructor(scene: THREE.Scene, model: Model) {
     const depthMaterial = shadowMaterial(PHASES);
     const shadows = { castShadow: true, receiveShadow: true };
-    const batches = (team: Team): Record<Part, InstanceBatch> =>
-      Object.fromEntries(
+    const batches = (team: Team): Record<Part, InstanceBatch> => {
+      const phased = surfaceMaterial(mapsFor(model, team), { deform: PHASES });
+      const plain = surfaceMaterial(mapsFor(model, team));
+      return Object.fromEntries(
         PLANT_PARTS.map((name) => {
-          const geometry = paint(model[name].geometry, PALETTES[team]);
+          const { geometry } = model.parts[name]!;
           const grows = name === 'building' || name === 'site' || name === 'mast';
           const options = grows ? { ...shadows, depthMaterial, attributes: { iProgress: 1 } } : shadows;
-          return [name, new InstanceBatch(scene, geometry, grows ? phased : MODEL_MATERIAL, options, 4)];
+          return [name, new InstanceBatch(scene, geometry, grows ? phased : plain, options, 4)];
         }),
       ) as Record<Part, InstanceBatch>;
+    };
     this.batches = [batches(0), batches(1)];
   }
 

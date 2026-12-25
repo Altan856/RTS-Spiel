@@ -3,11 +3,10 @@ import * as THREE from 'three';
 import { clamp, wrapAngle } from '../../core/math';
 import { SOLDIER_MOTION as M } from '../../data/animation';
 import type { Team } from '../../sim/types';
-import { type Deform, shadowMaterial, withFog } from '../fog';
+import { type Deform, shadowMaterial } from '../fog';
 import { InstanceBatch, pose as matrixOf } from '../instances';
-import { MODEL_MATERIAL } from '../materials';
-import { paint } from '../models/assets';
-import { PALETTES } from '../models/builder';
+import { mapsFor } from '../models/assets';
+import { surfaceMaterial } from '../surface';
 import { CLIP_FPS, type SoldierModel } from '../models/skeletonBake';
 
 export type ClipName = 'stehen' | 'laufen' | 'laufen_zielen' | 'feuern' | 'sterben_hinten' | 'sterben_vorn' | 'sterben_explosion';
@@ -133,10 +132,9 @@ export class SoldierRenderer {
 
   constructor(scene: THREE.Scene, private readonly model: SoldierModel) {
     const deform = soldierDeform(model);
-    const material = withFog(MODEL_MATERIAL.clone(), deform);
     const depthMaterial = shadowMaterial(deform);
     const batch = (team: Team): InstanceBatch =>
-      new InstanceBatch(scene, paint(model.geometry, PALETTES[team]), material, {
+      new InstanceBatch(scene, model.geometry, surfaceMaterial(mapsFor(model.model, team), { deform }), {
         castShadow: true, receiveShadow: true, depthMaterial, attributes: { iAnim: 4 },
       });
     this.batches = [batch(0), batch(1)];

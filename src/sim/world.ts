@@ -28,6 +28,7 @@ export function createWorld(difficulty: Difficulty, seed: number): World {
     sandbox: false,
     units: [],
     buildings: [],
+    wrecks: [],
     projectiles: [],
     strikes: [],
     bombs: [],
@@ -41,6 +42,7 @@ export function createWorld(difficulty: Difficulty, seed: number): World {
     ai: [null, null],
     occupied: new Int32Array(CELLS),
     nearBlocked: new Uint8Array(CELLS),
+    narrow: new Uint8Array(CELLS),
     fields: new Map(),
     vision: new Uint8Array(CELLS),
     revealAll: false,
@@ -101,7 +103,7 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
     cooldown: 0, scanIn: w.rng.next() * 0.3, side: 1,
     lastHit: -99, xp: 0, rank: 0,
     cargo: 0, unloading: false, oreIndex: -1, stayPut: false,
-    inWave: false, fall: 0,
+    inWave: false, exit: null, fall: 0,
     ...init,
   };
   w.units.push(unit);

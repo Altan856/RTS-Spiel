@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CRANE, LIFTS } from '../src/data/construction';
-import { TANK_MOTION } from '../src/data/animation';
+import { VEHICLE_MOTION } from '../src/data/animation';
 import { craneAt } from '../src/render/animated/crane';
-import { fireTank, moveTank, newTankPose, recoilOf } from '../src/render/animated/tanks';
+import { fireVehicle, moveVehicle, newVehiclePose, recoilOf } from '../src/render/animated/vehicles';
 import { execute } from '../src/sim/commands';
 import { createWorld, spawnUnit } from '../src/sim/world';
 import { step } from '../src/sim/step';
@@ -32,12 +32,12 @@ describe('Kran', () => {
 });
 
 describe('Panzer', () => {
-  const drive = (p: ReturnType<typeof newTankPose>, speed: number, seconds: number, dt = 1 / 60): void => {
-    for (let t = 0; t < seconds; t += dt) moveTank(p, p.x + speed * dt, p.z, p.heading, p.turret, dt);
+  const drive = (p: ReturnType<typeof newVehiclePose>, speed: number, seconds: number, dt = 1 / 60): void => {
+    for (let t = 0; t < seconds; t += dt) moveVehicle(p, p.x + speed * dt, p.z, p.heading, p.turret, dt);
   };
 
   it('hebt beim Anfahren die Nase und beruhigt sich wieder', () => {
-    const p = newTankPose(30, 34, Math.PI / 2, Math.PI / 2);
+    const p = newVehiclePose('bulle', 30, 34, Math.PI / 2, Math.PI / 2);
     drive(p, 6, 0.15);
     expect(p.pitch).toBeLessThan(-0.01);
     drive(p, 6, 3);
@@ -45,30 +45,30 @@ describe('Panzer', () => {
   });
 
   it('dreht die Ketten beim Wenden gegenläufig und beim Fahren gleich', () => {
-    const p = newTankPose(30, 34, 0, 0);
-    for (let i = 0; i < 60; i++) moveTank(p, 30, 34, i * 0.02, 0, 1 / 60);
+    const p = newVehiclePose('bulle', 30, 34, 0, 0);
+    for (let i = 0; i < 60; i++) moveVehicle(p, 30, 34, i * 0.02, 0, 1 / 60);
     expect(p.left * p.right).toBeLessThan(0);
-    const q = newTankPose(30, 34, Math.PI / 2, 0);
+    const q = newVehiclePose('bulle', 30, 34, Math.PI / 2, 0);
     drive(q, 6, 1);
     expect(q.left).toBeCloseTo(q.right, 5);
     expect(q.left).toBeCloseTo(6, 0);
   });
 
   it('fährt das Rohr nach dem Schuss zurück und wieder vor', () => {
-    const p = newTankPose(30, 34, 0, 0);
-    fireTank(p);
-    drive(p, 0, TANK_MOTION.recoilBack);
-    expect(recoilOf(p)).toBeGreaterThan(TANK_MOTION.recoil * 0.8);
+    const p = newVehiclePose('bulle', 30, 34, 0, 0);
+    fireVehicle(p);
+    drive(p, 0, VEHICLE_MOTION.bulle.recoilBack);
+    expect(recoilOf(p)).toBeGreaterThan(VEHICLE_MOTION.bulle.recoil * 0.8);
     drive(p, 0, 1);
     expect(recoilOf(p)).toBe(0);
   });
 
   it('bleibt auch bei ruckelnder Bildrate stabil', () => {
-    const p = newTankPose(30, 34, 0, 0);
+    const p = newVehiclePose('bulle', 30, 34, 0, 0);
     for (let i = 0; i < 200; i++) {
-      if (i % 9 === 0) fireTank(p);
-      moveTank(p, p.x, p.z + (i % 7 < 3 ? 0.6 : 0), i * 0.1, 0, 0.1);
-      expect(Math.abs(p.pitch) + Math.abs(p.roll)).toBeLessThanOrEqual(2 * TANK_MOTION.maxTilt);
+      if (i % 9 === 0) fireVehicle(p);
+      moveVehicle(p, p.x, p.z + (i % 7 < 3 ? 0.6 : 0), i * 0.1, 0, 0.1);
+      expect(Math.abs(p.pitch) + Math.abs(p.roll)).toBeLessThanOrEqual(2 * VEHICLE_MOTION.bulle.maxTilt);
     }
   });
 

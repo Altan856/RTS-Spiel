@@ -3,13 +3,13 @@ import { Accessor, Document, NodeIO, type Node } from '@gltf-transform/core';
 import { EXTMeshoptCompression } from '@gltf-transform/extensions';
 import { MeshoptEncoder } from 'meshoptimizer';
 import * as THREE from 'three';
-import type { Mesh, Vertex } from './mesh.ts';
+import type { Mesh, P3, Vertex } from './mesh.ts';
 
 export interface Part {
   name: string;
   mesh: Mesh;
   /** Lage des Drehpunkts im Modell. Die Eckpunkte sind relativ dazu. */
-  at?: [number, number, number];
+  at?: P3;
   extras?: Record<string, unknown>;
 }
 
@@ -20,7 +20,7 @@ export interface Rig {
 
 const round = (x: number, step: number): number => Math.round(x / step) * step;
 
-export async function writeGlb(path: string, parts: Part[], rig?: Rig): Promise<string> {
+export async function writeGlb(path: string, parts: Part[], uv: Map<Mesh, Float32Array>, rig?: Rig): Promise<string> {
   await MeshoptEncoder.ready;
   const doc = new Document();
   const buffer = doc.createBuffer();
@@ -63,18 +63,15 @@ export async function writeGlb(path: string, parts: Part[], rig?: Rig): Promise<
   }
 
   for (const part of parts) {
-    const { vertices, indices } = weld(part.mesh.v);
+    const { vertices, indices } = weld(part.mesh.v, uv.get(part.mesh)!);
     triangles += indices.length / 3;
-    const f32 = (get: (v: Vertex) => number[]): Float32Array => new Float32Array(vertices.flatMap(get));
-    const u8 = (get: (v: Vertex) => number[]): Uint8Array =>
-      new Uint8Array(vertices.flatMap((v) => get(v).map((x) => Math.round(Math.min(1, Math.max(0, x)) * 255))));
+    const f32 = (get: (v: Welded) => number[]): Float32Array => new Float32Array(vertices.flatMap(get));
     const prim = doc.createPrimitive()
       .setIndices(accessor('SCALAR', new Uint16Array(indices)))
       .setAttribute('POSITION', accessor('VEC3', f32((v) => v.p.toArray().map((x) => round(x, 1 / 4096)))))
       .setAttribute('NORMAL', accessor('VEC3', f32((v) => v.n.toArray().map((x) => round(x, 1 / 512)))))
-      // Helligkeit über 1 ist nötig (aufgehellte Kanten), deshalb halbiert gespeichert.
-      .setAttribute('_TINT', accessor('VEC4', u8((v) => [v.c.r / 2, v.c.g / 2, v.c.b / 2, 1]), true))
-      .setAttribute('_MARK', accessor('VEC4', u8((v) => [v.palette / 255, v.glow, v.dust, 0])));
+      .setAttribute('TEXCOORD_0', accessor('VEC2', f32((v) => [round(v.u, 1 / 8192), round(v.w, 1 / 8192)])));
+    if (vertices.some((v) => v.glow)) prim.setAttribute('_GLOW', accessor('SCALAR', f32((v) => [v.glow])));
     if (vertices.length > 65535) throw new Error(`${part.name}: zu viele Eckpunkte`);
     for (const key of ['a', 'b'] as const) {
       const size = vertices[0]![key].length;
@@ -85,7 +82,7 @@ export async function writeGlb(path: string, parts: Part[], rig?: Rig): Promise<
       prim.setAttribute('WEIGHTS_0', accessor('VEC4', f32((v) => [v.weight, 1 - v.weight, 0, 0])));
     }
     const mesh = doc.createMesh(part.name).addPrimitive(prim).setExtras(part.extras ?? {});
-    const node = doc.createNode(part.name).setMesh(mesh).setTranslation(part.at ?? [0, 0, 0]);
+    const node = doc.createNode(part.name).setMesh(mesh).setTranslation([...(part.at ?? ([0, 0, 0] as const))]);
     if (skin) node.setSkin(skin);
     scene.addChild(node);
   }
@@ -99,19 +96,25 @@ export async function writeGlb(path: string, parts: Part[], rig?: Rig): Promise<
   return `${path.split('/').at(-1)}: ${triangles} Dreiecke, ${(bytes.length / 1024).toFixed(0)} kB`;
 }
 
+interface Welded extends Vertex {
+  u: number;
+  w: number;
+}
+
 /** Gleiche Eckpunkte zusammenfassen. */
-function weld(source: Vertex[]): { vertices: Vertex[]; indices: number[] } {
+function weld(source: Vertex[], uv: Float32Array): { vertices: Welded[]; indices: number[] } {
   const index = new Map<string, number>();
-  const vertices: Vertex[] = [];
-  const indices = source.map((v) => {
+  const vertices: Welded[] = [];
+  const indices = source.map((v, k) => {
+    const [u, w] = [uv[k * 2]!, uv[k * 2 + 1]!];
     const key = [
-      ...v.p.toArray().map((x) => x.toFixed(4)), ...v.n.toArray().map((x) => x.toFixed(2)), ...v.c.toArray().map((x) => x.toFixed(2)),
-      v.palette, v.glow.toFixed(2), v.dust.toFixed(2), ...v.joints, v.weight.toFixed(2), ...v.a, '|', ...v.b,
+      ...v.p.toArray().map((x) => x.toFixed(4)), ...v.n.toArray().map((x) => x.toFixed(2)), u.toFixed(4), w.toFixed(4),
+      v.glow, ...v.joints, v.weight.toFixed(2), ...v.a, '|', ...v.b,
     ].join();
     let i = index.get(key);
     if (i === undefined) {
       i = vertices.length;
-      vertices.push(v);
+      vertices.push({ ...v, u, w });
       index.set(key, i);
     }
     return i;

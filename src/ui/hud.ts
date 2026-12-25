@@ -6,7 +6,7 @@ import { POWER_TYPES, POWERS, type PowerType } from '../data/powers';
 import { RULES } from '../data/rules';
 import { UNIT_TYPES, UNITS, type UnitType } from '../data/units';
 import type { Actions } from '../input/actions';
-import type { EntityType } from '../render/models/index';
+import type { EntityType } from '../render/thumbnails';
 import { countUnits, hasBuilding, lowPower } from '../sim/world';
 import { byId, setText } from './dom';
 

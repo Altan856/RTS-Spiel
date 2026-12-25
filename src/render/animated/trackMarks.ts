@@ -1,8 +1,8 @@
 /** Kettenspuren im Sand, die langsam verblassen. */
 import * as THREE from 'three';
-import { TANK_MOTION } from '../../data/animation';
+import { VEHICLE_MOTION } from '../../data/animation';
 import { createInstances, HIDDEN } from '../instances';
-import type { TankPose } from './tanks';
+import type { VehiclePose } from './vehicles';
 
 const COUNT = 2400;
 const FADE_SECONDS = 26;
@@ -17,7 +17,7 @@ export class TrackMarks {
   private readonly euler = new THREE.Euler();
 
   constructor(scene: THREE.Scene) {
-    const geometry = new THREE.PlaneGeometry(3.2, TANK_MOTION.markSpacing * 1.08).rotateX(-Math.PI / 2);
+    const geometry = new THREE.PlaneGeometry(3.2, VEHICLE_MOTION.bulle.markSpacing * 1.08).rotateX(-Math.PI / 2);
     this.born = new THREE.InstancedBufferAttribute(new Float32Array(COUNT).fill(-999), 1);
     geometry.setAttribute('iBorn', this.born);
     const material = new THREE.MeshBasicMaterial({
@@ -44,7 +44,7 @@ export class TrackMarks {
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 
-  add(p: TankPose): void {
+  add(p: VehiclePose): void {
     this.matrix.makeRotationFromEuler(this.euler.set(p.groundPitch, p.heading, p.groundRoll, 'YXZ')).setPosition(p.x, p.ground + 0.05, p.z);
     if (this.dirtyFrom < 0) this.dirtyFrom = this.next;
     this.mesh.setMatrixAt(this.next, this.matrix);

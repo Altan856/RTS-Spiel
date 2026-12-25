@@ -4,7 +4,7 @@ import { BENCHMARK } from './src/data/graphics.ts';
 
 const PLACEHOLDERS: Record<string, string> = {
   '%GAME_NAME%': GAME_NAME,
-  '%UNITS%': String(BENCHMARK.units),
+  '%UNITS%': String(BENCHMARK.presets.gemischt.units),
   '%SECONDS%': String(BENCHMARK.seconds),
 };
 

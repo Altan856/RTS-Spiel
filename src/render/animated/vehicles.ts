@@ -1,17 +1,17 @@
-/** Kampfpanzer: laufende Ketten, Federung, Turm und Rohrrücklauf. */
+/** Fahrzeuge: laufende Ketten und Räder, Federung, Turm, Rohrrücklauf und Ladung. */
 import * as THREE from 'three';
 import { clamp, lerp } from '../../core/math';
-import { TANK_MOTION as M } from '../../data/animation';
+import { VEHICLE_MOTION, type VehicleMotion } from '../../data/animation';
 import { heightAt } from '../../map/terrain';
 import type { Team } from '../../sim/types';
-import { type Deform, withFog } from '../fog';
+import type { Deform } from '../fog';
 import { InstanceBatch } from '../instances';
-import { MODEL_MATERIAL, BURNT_MATERIAL } from '../materials';
-import { paint, type TankModel } from '../models/assets';
-import { PALETTES } from '../models/builder';
+import { mapsFor, type Model } from '../models/assets';
+import { surfaceMaterial } from '../surface';
 
-/** Beweglicher Zustand eines Panzers, der nur für die Darstellung gebraucht wird. */
-export interface TankPose {
+/** Beweglicher Zustand eines Fahrzeugs, der nur für die Darstellung gebraucht wird. */
+export interface VehiclePose {
+  motion: VehicleMotion;
   x: number;
   z: number;
   heading: number;
@@ -46,9 +46,9 @@ function place(out: THREE.Matrix4, x: number, y: number, z: number, rx: number, 
   return out.makeRotationFromEuler(euler.set(rx, ry, rz, 'YXZ')).setPosition(x, y, z);
 }
 
-export function newTankPose(x: number, z: number, heading: number, turret: number): TankPose {
-  const pose: TankPose = {
-    x, z, heading, turret, left: 0, right: 0, velocity: 0, turnSpeed: 0,
+export function newVehiclePose(type: VehicleType, x: number, z: number, heading: number, turret: number): VehiclePose {
+  const pose: VehiclePose = {
+    motion: VEHICLE_MOTION[type], x, z, heading, turret, left: 0, right: 0, velocity: 0, turnSpeed: 0,
     pitch: 0, pitchSpeed: 0, roll: 0, rollSpeed: 0, groundPitch: 0, groundRoll: 0, ground: 0, sinceShot: 9, sinceMark: 0,
   };
   followGround(pose, 1);
@@ -56,8 +56,9 @@ export function newTankPose(x: number, z: number, heading: number, turret: numbe
 }
 
 /** Neigung und Höhe des Bodens unter den Ketten, weich nachgeführt. */
-function followGround(p: TankPose, share: number): void {
+function followGround(p: VehiclePose, share: number): void {
   const [sin, cos] = [Math.sin(p.heading), Math.cos(p.heading)];
+  const M = p.motion;
   const [l, w] = [M.groundLength, M.groundWidth];
   const front = heightAt(p.x + sin * l, p.z + cos * l);
   const back = heightAt(p.x - sin * l, p.z - cos * l);
@@ -69,7 +70,8 @@ function followGround(p: TankPose, share: number): void {
 }
 
 /** Bewegt Ketten und Federung passend zur neuen Lage. */
-export function moveTank(p: TankPose, x: number, z: number, heading: number, turret: number, dt: number): void {
+export function moveVehicle(p: VehiclePose, x: number, z: number, heading: number, turret: number, dt: number): void {
+  const M = p.motion;
   p.turret = turret;
   if (dt <= 0) return;
   const forward = (x - p.x) * Math.sin(heading) + (z - p.z) * Math.cos(heading);
@@ -92,7 +94,8 @@ export function moveTank(p: TankPose, x: number, z: number, heading: number, tur
   followGround(p, 1 - Math.exp(-dt * 12));
 }
 
-function spring(p: TankPose, pitchTarget: number, rollTarget: number, dt: number): void {
+function spring(p: VehiclePose, pitchTarget: number, rollTarget: number, dt: number): void {
+  const M = p.motion;
   // Kleine Teilschritte, damit die Feder auch bei niedriger Bildrate stabil bleibt.
   const steps = Math.ceil(dt / 0.012);
   const h = dt / steps;
@@ -105,14 +108,16 @@ function spring(p: TankPose, pitchTarget: number, rollTarget: number, dt: number
 }
 
 /** Rückstoß: Das Rohr läuft zurück, die Wanne wippt entgegen der Schussrichtung. */
-export function fireTank(p: TankPose): void {
+export function fireVehicle(p: VehiclePose): void {
+  const M = p.motion;
   const side = p.turret - p.heading;
   p.sinceShot = 0;
   p.pitchSpeed -= Math.cos(side) * M.shotKick;
   p.rollSpeed += Math.sin(side) * M.shotKick;
 }
 
-export function recoilOf(p: TankPose): number {
+export function recoilOf(p: VehiclePose): number {
+  const M = p.motion;
   const t = p.sinceShot;
   if (t < M.recoilBack) return (t / M.recoilBack) * M.recoil;
   const k = clamp((t - M.recoilBack) / M.recoilReturn, 0, 1);
@@ -129,25 +134,29 @@ export interface TurretOffset {
   rz: number;
 }
 
-/** Laufende Ketten und Räder, komplett auf der Grafikkarte berechnet. */
-function gearDeform(model: TankModel): Deform {
+export type VehicleType = keyof typeof VEHICLE_MOTION;
+
+/** Laufende Ketten und Räder, komplett auf der Grafikkarte berechnet. Reine Räderfahrzeuge haben keine Kette. */
+function gearDeform(extras: Record<string, unknown>): Deform {
+  const flat = (extras.path as number[] | undefined) ?? [0, 0, 1, 0];
+  const path = Array.from({ length: flat.length / 2 }, (_, i) => new THREE.Vector2(flat[i * 2], flat[i * 2 + 1]));
   return {
-    key: 'laufwerk',
-    uniforms: { trackPath: { value: model.trackPath }, trackLength: { value: model.trackLength } },
+    key: `laufwerk${path.length}`,
+    uniforms: { trackPath: { value: path }, trackLength: { value: (extras.length as number | undefined) ?? 1 } },
     code: `
       attribute vec4 _a;
       attribute vec2 _b;
       attribute vec2 iTrack;
-      uniform vec2 trackPath[${model.trackPath.length}];
+      uniform vec2 trackPath[${path.length}];
       uniform float trackLength;
       void deform(inout vec3 p, inout vec3 n) {
         float way = _a.w > 0. ? iTrack.x : iTrack.y;
         if (_a.x > 1.5) {
           // Kettenglied: auf den Umriss setzen und daran ausrichten
-          float s = fract(_a.y - way / trackLength) * ${model.trackPath.length}.;
+          float s = fract(_a.y - way / trackLength) * ${path.length}.;
           int i = int(s);
           vec2 p0 = trackPath[i];
-          vec2 p1 = trackPath[(i + 1) % ${model.trackPath.length}];
+          vec2 p1 = trackPath[(i + 1) % ${path.length}];
           vec2 along = normalize(p1 - p0);
           vec2 outward = vec2(along.y, -along.x);
           vec2 q = mix(p0, p1, fract(s)) + outward * p.y - along * p.z;
@@ -166,27 +175,28 @@ function gearDeform(model: TankModel): Deform {
   };
 }
 
-type Batches = Record<'gear' | 'hull' | 'turret' | 'barrel', InstanceBatch>;
+type PartName = 'gear' | 'hull' | 'turret' | 'barrel' | 'cargo';
+type Batches = Partial<Record<PartName, InstanceBatch>>;
 
-export class TankRenderer {
+export class VehicleRenderer {
   private readonly batches: Record<string, Batches> = {};
 
-  constructor(scene: THREE.Scene, private readonly model: TankModel) {
-    const deform = gearDeform(model);
-    const gearMaterial = withFog(MODEL_MATERIAL.clone(), deform);
-    const gearWreck = withFog(BURNT_MATERIAL.clone(), deform);
+  constructor(scene: THREE.Scene, private readonly model: Model) {
+    const deform = gearDeform(model.parts.gear!.extras);
     const shadows = { castShadow: true, receiveShadow: true };
     for (const team of [0, 1] as const) {
-      const geometry = (part: keyof Batches): THREE.BufferGeometry => paint(model[part].geometry, PALETTES[team]);
-      const parts = { gear: geometry('gear'), hull: geometry('hull'), turret: geometry('turret'), barrel: geometry('barrel') };
-      for (const wreck of [false, true]) {
-        const body = wreck ? BURNT_MATERIAL : MODEL_MATERIAL;
-        this.batches[`${team}/${wreck}`] = {
-          gear: new InstanceBatch(scene, parts.gear, wreck ? gearWreck : gearMaterial, { receiveShadow: true, attributes: GEAR_ATTRIBUTES }),
-          hull: new InstanceBatch(scene, parts.hull, body, shadows),
-          turret: new InstanceBatch(scene, parts.turret, body, shadows),
-          barrel: new InstanceBatch(scene, parts.barrel, body, shadows),
-        };
+      for (const burnt of [false, true]) {
+        const body = surfaceMaterial(mapsFor(model, team), { burnt });
+        const gear = surfaceMaterial(mapsFor(model, team), { burnt, deform });
+        const batches: Batches = {};
+        for (const name of ['gear', 'hull', 'turret', 'barrel', 'cargo'] as const) {
+          const part = model.parts[name];
+          if (!part) continue;
+          // Das Laufwerk hat zu viele Dreiecke für einen eigenen Schatten, den wirft ein einfacher Klotz in der Wanne.
+          const options = name === 'gear' ? { receiveShadow: true, attributes: GEAR_ATTRIBUTES } : shadows;
+          batches[name] = new InstanceBatch(scene, part.geometry, name === 'gear' ? gear : body, options);
+        }
+        this.batches[`${team}/${burnt}`] = batches;
       }
     }
   }
@@ -199,24 +209,34 @@ export class TankRenderer {
     for (const b of Object.values(this.batches)) for (const p of Object.values(b)) p.end();
   }
 
-  /** `sink`: So tief ist ein Wrack schon eingesunken. */
-  draw(team: Team, p: TankPose, wreck: { sink: number; turret: TurretOffset } | null = null): void {
+  /** `cargo`: Füllstand der Ladefläche von 0 bis 1. */
+  draw(team: Team, p: VehiclePose, cargo = 0, wreck: { sink: number; turret: TurretOffset } | null = null): void {
     const batch = this.batches[`${team}/${wreck !== null}`]!;
     place(gearMatrix, p.x, p.ground - (wreck?.sink ?? 0), p.z, p.groundPitch, p.heading, p.groundRoll);
-    batch.gear.push(gearMatrix, p.left, p.right);
+    batch.gear?.push(gearMatrix, p.left, p.right);
 
     // Die Wanne wippt um einen Punkt knapp über den Rädern.
     place(local, 0, 0.6, 0, p.pitch, 0, p.roll);
     hullMatrix.multiplyMatrices(gearMatrix, local.multiply(translation(0, -0.6, 0)));
-    batch.hull.push(hullMatrix);
+    batch.hull?.push(hullMatrix);
 
-    const { at } = this.model.turret;
+    if (batch.cargo && cargo > 0.05) {
+      const { at } = this.model.parts.cargo!;
+      turretMatrix.copy(hullMatrix).multiply(translation(at.x, at.y, at.z)).multiply(local.makeScale(1, 0.25 + 0.75 * cargo, 1));
+      batch.cargo.push(turretMatrix);
+    }
+    if (!batch.turret) return;
+    const { at } = this.model.parts.turret!;
     const o = wreck?.turret;
     if (o) place(local, at.x + o.x, at.y + o.y, at.z + o.z, o.rx, p.turret - p.heading + o.ry, o.rz);
     else place(local, at.x, at.y, at.z, 0, p.turret - p.heading, 0);
     turretMatrix.multiplyMatrices(hullMatrix, local);
     batch.turret.push(turretMatrix);
-    batch.barrel.push(turretMatrix.multiply(wreck ? droop : translation(0, 0, -recoilOf(p))));
+    if (!batch.barrel) return;
+    // Rücklauf entlang des Rohrs, das bei der Haubitze schräg nach oben zeigt
+    const back = recoilOf(p);
+    const tilt = p.motion.barrelTilt;
+    batch.barrel.push(turretMatrix.multiply(wreck ? droop : translation(0, -back * Math.sin(tilt), -back * Math.cos(tilt))));
   }
 }
 

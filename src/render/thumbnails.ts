@@ -1,13 +1,13 @@
 /** Vorschaubilder für die Karten, gerendert aus den echten Modellen. */
 import * as THREE from 'three';
-import { BUILDING_TYPES } from '../data/buildings';
-import { UNIT_TYPES } from '../data/units';
-import { MODEL_MATERIAL } from './materials';
+import { BUILDING_TYPES, type BuildingType } from '../data/buildings';
+import { UNIT_TYPES, type UnitType } from '../data/units';
 import { newSoldierPose, SoldierRenderer } from './animated/soldiers';
-import { newTankPose, TankRenderer } from './animated/tanks';
-import { type ModelAssets, paint } from './models/assets';
-import { PALETTES } from './models/builder';
-import { type EntityType, isSimple, modelOf } from './models/index';
+import { newVehiclePose, VehicleRenderer } from './animated/vehicles';
+import { mapsFor, type ModelAssets } from './models/assets';
+import { surfaceMaterial } from './surface';
+
+export type EntityType = UnitType | BuildingType;
 
 const WIDTH = 176;
 const HEIGHT = 132;
@@ -48,37 +48,35 @@ interface Subject {
   radius: number;
 }
 
-function buildSubject(type: EntityType, models: ModelAssets): Subject {
+function buildSubject(type: EntityType, assets: ModelAssets): Subject {
   const model = new THREE.Scene();
-  if (type === 'bulle') {
-    const tanks = new TankRenderer(model, models.tank);
-    const pose = { ...newTankPose(0, 0, 0, 0.35), ground: 0, groundPitch: 0, groundRoll: 0 };
-    tanks.begin();
-    tanks.draw(0, pose);
-    tanks.end();
-    return { model, center: new THREE.Vector3(0, 1.1, 0.5), radius: 3.1 };
-  }
-  if (type === 'schuetze') {
-    const soldiers = new SoldierRenderer(model, models.soldier);
+  if (type === 'schuetze' || type === 'rakete') {
+    const soldiers = new SoldierRenderer(model, assets.soldiers[type]);
     soldiers.begin();
-    soldiers.draw(0, { ...newSoldierPose(0, 0, 0), clip: 'feuern', time: 1.5 }, 0, 0.5);
+    soldiers.draw(0, { ...newSoldierPose(0, 0, 0), clip: 'feuern', time: 1.5 }, 0, 0.6);
     soldiers.end();
-    return { model, center: new THREE.Vector3(0, 1.45, 0.1), radius: 1.05 };
+    return { model, center: new THREE.Vector3(0, 1.5, 0.1), radius: 0.95 };
   }
-  if (isSimple(type)) {
-    const parts = modelOf(type, 0);
-    model.add(new THREE.Mesh(parts.body, MODEL_MATERIAL));
-    if (parts.top) {
-      const top = new THREE.Mesh(parts.top, MODEL_MATERIAL);
-      top.position.set(...parts.pivot!);
-      if (parts.motion === 'rotor') top.rotation.y = 0.5;
-      model.add(top);
-    }
-  } else model.add(new THREE.Mesh(paint(models.plant.building.geometry, PALETTES[0]), MODEL_MATERIAL));
+  if (type === 'bulle' || type === 'fuchs' || type === 'haubitze' || type === 'sammler') {
+    const vehicles = new VehicleRenderer(model, assets.models[type]);
+    vehicles.begin();
+    vehicles.draw(0, { ...newVehiclePose(type, 0, 0, 0, 0.3), ground: 0, groundPitch: 0, groundRoll: 0 }, 1);
+    vehicles.end();
+    return { model, center: new THREE.Vector3(0, 1.3, type === 'fuchs' ? 0 : 0.4), radius: type === 'fuchs' ? 2.2 : 2.9 };
+  }
+  const material = surfaceMaterial(mapsFor(assets.models[type], 0));
+  const { parts } = assets.models[type];
+  for (const part of [parts.body ?? parts.building ?? parts.hull!, parts.top ?? parts.rotor]) {
+    if (!part) continue;
+    const mesh = new THREE.Mesh(part.geometry, material);
+    mesh.position.copy(part.at);
+    if (part === parts.rotor) mesh.rotation.y = 0.5;
+    model.add(mesh);
+  }
   const bounds = new THREE.Box3().setFromObject(model);
   return {
     model,
     center: bounds.getCenter(new THREE.Vector3()),
-    radius: bounds.getSize(new THREE.Vector3()).length() * (type === 'falke' ? 0.36 : 0.5),
+    radius: bounds.getSize(new THREE.Vector3()).length() * (type === 'falke' ? 0.33 : 0.46),
   };
 }

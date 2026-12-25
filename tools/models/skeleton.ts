@@ -12,11 +12,11 @@ export const boneIndex = (b: Bone): number => BONES.indexOf(b);
 
 /** Ruhelage im Raum: aufrecht, Arme hängen. Blick nach +z, links ist +x. */
 const REST: Record<Bone, P3> = {
-  root: [0, 0, 0], hips: [0, 1.12, 0], spine: [0, 1.26, 0], chest: [0, 1.48, 0], head: [0, 1.92, 0.02],
-  upperArmL: [0.35, 1.78, 0], lowerArmL: [0.35, 1.43, 0], handL: [0.35, 1.1, 0],
-  upperArmR: [-0.35, 1.78, 0], lowerArmR: [-0.35, 1.43, 0], handR: [-0.35, 1.1, 0],
-  thighL: [0.16, 1.1, 0], shinL: [0.16, 0.6, 0], footL: [0.16, 0.12, 0],
-  thighR: [-0.16, 1.1, 0], shinR: [-0.16, 0.6, 0], footR: [-0.16, 0.12, 0],
+  root: [0, 0, 0], hips: [0, 1.12, 0], spine: [0, 1.26, 0], chest: [0, 1.48, 0], head: [0, 1.86, 0.01],
+  upperArmL: [0.265, 1.74, 0], lowerArmL: [0.265, 1.39, 0], handL: [0.265, 1.06, 0],
+  upperArmR: [-0.265, 1.74, 0], lowerArmR: [-0.265, 1.39, 0], handR: [-0.265, 1.06, 0],
+  thighL: [0.12, 1.1, 0], shinL: [0.12, 0.6, 0], footL: [0.12, 0.12, 0],
+  thighR: [-0.12, 1.1, 0], shinR: [-0.12, 0.6, 0], footR: [-0.12, 0.12, 0],
   weapon: [0, 1.3, 0.4],
 };
 const PARENT: Record<Bone, Bone | null> = {

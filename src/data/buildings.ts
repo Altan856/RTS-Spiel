@@ -39,7 +39,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     requires: 'kaserne', sight: 12, height: 5,
     weapon: {
       kind: 'tower', damage: 34, cooldown: 0.85, range: 17,
-      muzzle: { forward: 2.8, height: 3.9, side: 0.32 },
+      muzzle: { forward: 2.85, height: 3.78, side: 0.32 },
     },
   },
   labor: {

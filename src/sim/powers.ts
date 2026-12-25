@@ -2,6 +2,7 @@
 import { TAU } from '../core/math';
 import { AIRDROP, AIRSTRIKE, FIELD_REPAIR, POWERS, type PowerType } from '../data/powers';
 import { cellAt, cellX, cellZ } from '../map/terrain';
+import { freeSpot } from './collision';
 import { powerSource, splash } from './combat';
 import { freeCellNear } from './pathing';
 import type { Entity, Team, World } from './types';
@@ -18,7 +19,8 @@ export function usePower(w: World, team: Team, power: PowerType, x: number, z: n
     AIRDROP.units.forEach((type, i) => {
       const a = (i / AIRDROP.units.length) * TAU;
       const cell = freeCellNear(w, cellAt(x + Math.cos(a) * AIRDROP.spread, z + Math.sin(a) * AIRDROP.spread));
-      spawnUnit(w, type, team, cellX(cell), cellZ(cell), { fall: AIRDROP.height + i * AIRDROP.heightStep });
+      const [px, pz] = freeSpot(w, type, cellX(cell), cellZ(cell));
+      spawnUnit(w, type, team, px, pz, { fall: AIRDROP.height + i * AIRDROP.heightStep });
     });
     w.emit({ type: 'airdrop', team, x, z });
   }

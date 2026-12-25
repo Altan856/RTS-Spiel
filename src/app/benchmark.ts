@@ -1,7 +1,8 @@
 /** Leistungstest: zwei Armeen kämpfen, Verluste werden sofort ersetzt. So bleibt die Einheitenzahl gleich. */
-import { BENCHMARK } from '../data/graphics';
+import { BENCHMARK, type BenchmarkPreset } from '../data/graphics';
 import { CELL, cellAt, cellX, cellZ } from '../map/terrain';
 import { orderMove } from '../sim/orders';
+import { freeSpot } from '../sim/collision';
 import { freeCellNear } from '../sim/pathing';
 import { TEAMS, type Team, type World } from '../sim/types';
 import { createWorld, spawnUnit, updateVision } from '../sim/world';
@@ -10,7 +11,7 @@ import { averageFps, onePercentLow } from './frameStats';
 export interface BenchmarkResult {
   fps: number;
   low: number;
-  units: number;
+  units: string;
 }
 
 export class Benchmark {
@@ -19,7 +20,7 @@ export class Benchmark {
   private elapsed = 0;
   private readonly frames: number[] = [];
 
-  constructor() {
+  constructor(private readonly preset: BenchmarkPreset = BENCHMARK.presets.gemischt) {
     const w = createWorld(1, 7);
     w.sandbox = true;
     w.revealAll = true;
@@ -30,7 +31,7 @@ export class Benchmark {
 
   /** Vor jedem Simulationsschritt aufrufen. */
   beforeStep(): void {
-    if (this.world.units.length < BENCHMARK.units) this.refill();
+    if (this.world.units.length < this.preset.units) this.refill();
     for (const u of this.world.units) if (u.order === 'idle' && !u.target) this.attack(u.team, [u]);
   }
 
@@ -42,19 +43,18 @@ export class Benchmark {
   }
 
   get result(): BenchmarkResult {
-    return { fps: averageFps(this.frames), low: onePercentLow(this.frames), units: BENCHMARK.units };
+    return { fps: averageFps(this.frames), low: onePercentLow(this.frames), units: this.preset.name };
   }
 
   private refill(): void {
     const w = this.world;
     for (const team of TEAMS) {
-      let missing = BENCHMARK.units / 2 - w.units.filter((u) => u.team === team).length;
+      let missing = this.preset.units / 2 - w.units.filter((u) => u.team === team).length;
       for (; missing > 0; missing--) {
-        const type = BENCHMARK.mix[this.spawned++ % BENCHMARK.mix.length]!;
+        const type = this.preset.mix[this.spawned++ % this.preset.mix.length]!;
         const [cx, cz] = BENCHMARK.armies[team];
-        const cell = freeCellNear(w, cellAt((cx + w.rng.centered() * 12) * CELL, (cz + w.rng.centered() * 9) * CELL));
-        const x = cellX(cell) + w.rng.centered();
-        const z = cellZ(cell) + w.rng.centered();
+        const cell = freeCellNear(w, cellAt((cx + w.rng.centered() * 14) * CELL, (cz + w.rng.centered() * 16) * CELL));
+        const [x, z] = freeSpot(w, type, cellX(cell), cellZ(cell));
         this.attack(team, [spawnUnit(w, type, team, x, z)]);
       }
     }
@@ -63,7 +63,7 @@ export class Benchmark {
   private attack(team: Team, units: Parameters<typeof orderMove>[1]): void {
     const w = this.world;
     const [cx, cz] = BENCHMARK.armies[team === 0 ? 1 : 0];
-    orderMove(w, units, 'attackMove', (cx + w.rng.centered() * 10) * CELL, (cz + w.rng.centered() * 8) * CELL);
+    orderMove(w, units, 'attackMove', (cx + w.rng.centered() * 12) * CELL, (cz + w.rng.centered() * 16) * CELL);
   }
 }
 
@@ -76,6 +76,6 @@ export function describeResult(r: BenchmarkResult, setup: string): string {
   return [
     `Durchschnitt: ${decimal(r.fps)} Bilder/s (Ziel ${BENCHMARK.targetFps}) – ${fpsOk ? 'erreicht' : 'verfehlt'}`,
     `Langsamste 1 %: ${decimal(r.low)} Bilder/s (Ziel mindestens ${BENCHMARK.minFps}) – ${lowOk ? 'erreicht' : 'verfehlt'}`,
-    `${r.units} Einheiten, ${setup}`,
+    `${r.units}, ${setup}`,
   ].join('\n');
 }

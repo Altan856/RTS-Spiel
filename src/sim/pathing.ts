@@ -32,6 +32,12 @@ export function gridChanged(w: World): void {
       w.nearBlocked[z * GRID + x] = near;
     }
   }
+  const closed = (x: number, z: number): boolean => !inside(x, z) || isBlocked(w, z * GRID + x);
+  for (let z = 0; z < GRID; z++) {
+    for (let x = 0; x < GRID; x++) {
+      w.narrow[z * GRID + x] = (closed(x - 1, z) && closed(x + 1, z)) || (closed(x, z - 1) && closed(x, z + 1)) ? 1 : 0;
+    }
+  }
   w.emit({ type: 'gridChanged' });
 }
 
@@ -45,7 +51,9 @@ function canStep(w: World, x: number, z: number, dx: number, dz: number): boolea
 
 const buckets: number[][] = Array.from({ length: 32 }, () => []);
 
-function field(w: World, key: string, seeds: number[]): Uint16Array {
+/** `wide`: für Fahrzeuge, Engstellen gelten dann als gesperrt. */
+function field(w: World, name: string, seeds: number[], wide: boolean): Uint16Array {
+  const key = wide ? `${name}w` : name;
   const cached = w.fields.get(key);
   if (cached) {
     // Zuletzt benutzte Felder ans Ende, damit die ältesten zuerst gelöscht werden.
@@ -71,6 +79,7 @@ function field(w: World, key: string, seeds: number[]): Uint16Array {
       for (const [dx, dz, cost] of NEIGHBOURS) {
         if (!canStep(w, x, z, dx, dz)) continue;
         const n = (z + dz) * GRID + x + dx;
+        if (wide && w.narrow[n]) continue;
         const v = d + cost + (w.nearBlocked[n] ? NEAR_BLOCKED_COST : 0);
         if (v < dist[n]!) {
           dist[n] = v;
@@ -85,8 +94,8 @@ function field(w: World, key: string, seeds: number[]): Uint16Array {
   return dist;
 }
 
-export const fieldToCell = (w: World, cell: number): Uint16Array => field(w, `c${cell}`, [cell]);
-export const fieldToBuilding = (w: World, b: Building): Uint16Array => field(w, `b${b.id}`, footprint(b));
+export const fieldToCell = (w: World, cell: number, wide = false): Uint16Array => field(w, `c${cell}`, [cell], wide);
+export const fieldToBuilding = (w: World, b: Building, wide = false): Uint16Array => field(w, `b${b.id}`, footprint(b), wide);
 
 export function footprint(b: Building): number[] {
   const cells: number[] = [];
@@ -138,7 +147,7 @@ export function lineIsFree(w: World, x0: number, z0: number, x1: number, z1: num
 }
 
 /** Folgt dem Feld einige Zellen weit und kürzt so weit wie möglich ab. null = Ziel nicht erreichbar. */
-export function nextWaypoint(w: World, x: number, z: number, dist: Uint16Array): [number, number] | null {
+export function nextWaypoint(w: World, x: number, z: number, dist: Uint16Array, width = 0.8): [number, number] | null {
   let c = cellAt(x, z);
   if (isBlocked(w, c)) {
     c = freeCellNear(w, c);
@@ -162,11 +171,13 @@ export function nextWaypoint(w: World, x: number, z: number, dist: Uint16Array):
     if (next < 0) break;
     c = next;
     const point: [number, number] = [cellX(c), cellZ(c)];
-    if (!best || lineIsFree(w, x, z, point[0], point[1])) best = point;
+    if (!best || lineIsFree(w, x, z, point[0], point[1], width)) best = point;
     else if (i > 3) break;
   }
   return best;
 }
 
-/** Stelle vor dem Tor, an der Einheiten herauskommen und Sammler abladen. */
-export const doorOf = (b: Building): [number, number] => [b.x, (b.cellZ + b.def.size + 0.5) * CELL];
+/** Vorderkante eines Gebäudes. */
+export const frontOf = (b: Building): number => (b.cellZ + b.def.size) * CELL;
+/** Stelle vor dem Tor, an der Sammler abladen, mit Platz für das ganze Fahrzeug. */
+export const doorOf = (b: Building): [number, number] => [b.x, frontOf(b) + 3.4];

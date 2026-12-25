@@ -68,6 +68,8 @@ export interface Unit extends EntityBase {
   stayPut: boolean;
   /** Gehört zu einer Angriffswelle der KI. */
   inWave: boolean;
+  /** Fährt gerade aus einem Gebäude: dessen Nummer und die z-Lage, ab der es draußen ist. */
+  exit: { building: number; z: number } | null;
   /** Restliche Fallhöhe bei einer Luftlandung. */
   fall: number;
 }
@@ -94,6 +96,20 @@ export type Entity = Unit | Building;
 
 /** Wer einen Schaden verursacht hat. Bei Bomben gibt es nur die Seite. */
 export type DamageSource = Entity | { kind: 'power'; team: Team };
+
+/** Ausgebranntes Fahrzeug. Liegt als Hindernis auf dem Schlachtfeld. */
+export interface Wreck {
+  id: number;
+  type: UnitType;
+  team: Team;
+  x: number;
+  z: number;
+  heading: number;
+  turretAngle: number;
+  age: number;
+  /** Hier landet der abgesprengte Turm, null = bleibt auf der Wanne. */
+  turret: { x: number; z: number; upsideDown: boolean } | null;
+}
 
 export interface Projectile {
   kind: Exclude<WeaponKind, 'mg' | 'bomb'>;
@@ -185,6 +201,7 @@ export interface World {
   sandbox: boolean;
   units: Unit[];
   buildings: Building[];
+  wrecks: Wreck[];
   projectiles: Projectile[];
   strikes: Strike[];
   bombs: Bomb[];
@@ -201,6 +218,8 @@ export interface World {
   occupied: Int32Array;
   /** Zellen direkt neben Hindernissen. Wege meiden sie. */
   nearBlocked: Uint8Array;
+  /** Engstellen, durch die keine Fahrzeuge passen. */
+  narrow: Uint8Array;
   /** Flussfelder nach Ziel. */
   fields: Map<string, Uint16Array>;
   /** Sicht des Menschen: 0 unbekannt, 1 erkundet, 2 sichtbar. */

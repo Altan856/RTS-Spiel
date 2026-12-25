@@ -1,7 +1,7 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
 import { GameAudio } from '../audio/audio';
 import type { Difficulty } from '../data/difficulty';
-import { BENCHMARK, QUALITY, type QualityLevel, type QualitySetting } from '../data/graphics';
+import { BENCHMARK, type BenchmarkPreset, QUALITY, type QualityLevel, type QualitySetting } from '../data/graphics';
 import { CELL, HOMES } from '../map/terrain';
 import { Actions } from '../input/actions';
 import { KeyboardInput } from '../input/keyboard';
@@ -85,7 +85,7 @@ export class Game {
     this.menu = new Menu(this.audio, {
       start: (difficulty) => this.start(difficulty),
       resume: () => this.resume(),
-      startBenchmark: () => this.startBenchmark(),
+      startBenchmark: (preset) => this.startBenchmark(preset),
       startShowcase: () => this.startShowcase(),
       setQuality: (setting) => this.setQuality(setting),
     });
@@ -145,10 +145,10 @@ export class Game {
     this.play();
   }
 
-  startBenchmark(): void {
+  startBenchmark(preset: BenchmarkPreset): void {
     // Eine pausierte Partie bleibt gespeichert und kann danach fortgesetzt werden.
     this.audio.unlock();
-    const benchmark = new Benchmark();
+    const benchmark = new Benchmark(preset);
     this.enterWorld(benchmark.world);
     this.benchmark = benchmark;
     this.session.sandboxHint = 'Leistungstest läuft. <b>Pause</b> bricht ihn ab.';

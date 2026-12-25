@@ -1,9 +1,10 @@
 /** Modellstudio: zeigt einzelne Modelle groß, nur zum Prüfen während der Entwicklung (nicht im fertigen Spiel). */
 import * as THREE from 'three';
-import { fireTank, moveTank, newTankPose, TankRenderer } from '../src/render/animated/tanks';
-import { moveSoldier, newSoldierPose, SoldierRenderer } from '../src/render/animated/soldiers';
-import { PlantRenderer } from '../src/render/animated/plants';
-import { loadModels } from '../src/render/models/assets';
+import * as soldiers from '../src/render/animated/soldiers';
+import * as vehicles from '../src/render/animated/vehicles';
+import { createEnvironment } from '../src/render/environment';
+import { loadModel } from '../src/render/models/assets';
+import { setEnvironment, surfaceMaterial } from '../src/render/surface';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -12,6 +13,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 renderer.setSize(innerWidth, innerHeight);
+setEnvironment(createEnvironment(renderer));
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#c79a68');
 const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 200);
@@ -26,20 +28,18 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI /
 ground.receiveShadow = true;
 scene.add(ground);
 
-const models = await loadModels();
-const tanks = new TankRenderer(scene, models.tank);
-const soldiers = new SoldierRenderer(scene, models.soldier);
-const plants = new PlantRenderer(scene, models.plant);
-
 /** Blickrichtung um die Mitte `target`, Winkel in Grad. */
 function look(target: [number, number, number], yaw: number, pitch: number, distance: number): void {
   const [y, p] = [(yaw * Math.PI) / 180, (pitch * Math.PI) / 180];
   camera.position.set(target[0] + Math.sin(y) * Math.cos(p) * distance, target[1] + Math.sin(p) * distance, target[2] + Math.cos(y) * Math.cos(p) * distance);
   camera.lookAt(...target);
 }
-const render = (): void => renderer.render(scene, camera);
+const picture = (): string => {
+  renderer.render(scene, camera);
+  return canvas.toDataURL();
+};
 
-const studio = { THREE, scene, camera, look, render, tanks, newTankPose, moveTank, fireTank, soldiers, newSoldierPose, moveSoldier, plants, models, renderer };
+const studio = { THREE, scene, camera, look, picture, renderer, loadModel, surfaceMaterial, vehicles, soldiers };
 declare global {
   interface Window {
     studio?: typeof studio;

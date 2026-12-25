@@ -1,26 +1,49 @@
 /** Werte für Bewegung und Effekte. Sie ändern nur das Aussehen, nie den Spielverlauf. */
-export const TANK_MOTION = {
+export interface VehicleMotion {
   /** Federung: Steifigkeit und Dämpfung für Nicken und Wanken. */
-  stiffness: 62,
-  damping: 7.5,
+  stiffness: number;
+  damping: number;
   /** Nicken je Beschleunigung, Wanken je Kurvenkraft (Bogenmaß). */
-  pitchPerAccel: 0.011,
-  rollPerTurn: 0.011,
-  maxTilt: 0.16,
+  pitchPerAccel: number;
+  rollPerTurn: number;
+  maxTilt: number;
   /** Stoß auf die Wanne beim Schuss. */
-  shotKick: 1.15,
+  shotKick: number;
   /** Rohrrücklauf: Weg und Dauer in Sekunden für zurück und wieder vor. */
-  recoil: 0.52,
-  recoilBack: 0.05,
-  recoilReturn: 0.55,
-  /** Abstand der Ketten von der Mitte, für das Drehen auf der Stelle. */
-  trackHalfWidth: 1.27,
+  recoil: number;
+  recoilBack: number;
+  recoilReturn: number;
+  /** Erhöhung des Rohrs, 0 = waagerecht. */
+  barrelTilt: number;
+  /** Abstand der Ketten oder Räder von der Mitte, für das Drehen auf der Stelle. */
+  trackHalfWidth: number;
   /** Abstand der Messpunkte für die Geländeneigung. */
-  groundLength: 1.7,
-  groundWidth: 1.2,
-  /** Alle so viele Einheiten Weg entsteht eine Kettenspur. */
-  markSpacing: 0.7,
+  groundLength: number;
+  groundWidth: number;
+  /** Alle so viele Einheiten Weg entsteht eine Spur. */
+  markSpacing: number;
+  /** Lage der Auspuffrohre: seitlich, Höhe, hinten. */
+  exhaust: readonly [number, number, number];
+}
+
+const TANK: VehicleMotion = {
+  stiffness: 62, damping: 7.5, pitchPerAccel: 0.011, rollPerTurn: 0.011, maxTilt: 0.16,
+  shotKick: 1.15, recoil: 0.52, recoilBack: 0.05, recoilReturn: 0.55, barrelTilt: 0,
+  trackHalfWidth: 1.27, groundLength: 1.7, groundWidth: 1.2, markSpacing: 0.7, exhaust: [0.78, 1.2, 2.4],
 };
+
+export const VEHICLE_MOTION = {
+  bulle: TANK,
+  haubitze: { ...TANK, shotKick: 1.7, recoil: 0.85, recoilBack: 0.07, recoilReturn: 1.1, barrelTilt: 0.42, exhaust: [0.9, 1.5, -0.6] },
+  fuchs: {
+    ...TANK, stiffness: 48, damping: 5, pitchPerAccel: 0.009, rollPerTurn: 0.008, shotKick: 0.1, recoil: 0,
+    trackHalfWidth: 1, groundLength: 1.25, groundWidth: 0.95, exhaust: [0.6, 0.6, 1.9],
+  },
+  sammler: {
+    ...TANK, stiffness: 40, damping: 6.5, pitchPerAccel: 0.008, rollPerTurn: 0.012, shotKick: 0, recoil: 0,
+    trackHalfWidth: 1.25, groundLength: 1.8, groundWidth: 1.15, exhaust: [1.0, 2.7, -1.0],
+  },
+} satisfies Record<string, VehicleMotion>;
 
 /** Alle Bewegungen von Soldaten. */
 export const SOLDIER_MOTION = {
@@ -38,13 +61,9 @@ export const SOLDIER_MOTION = {
 };
 
 export const TANK_WRECK = {
-  /** Sekunden, bis das Wrack verschwindet. In den letzten versinkt es. */
-  life: 16,
+  /** Sinkgeschwindigkeit kurz vor dem Verschwinden. */
   sinkSpeed: 0.8,
-  /** So lange brennt und raucht es. */
+  /** So lange brennt und raucht ein Wrack. */
   fireFor: 8,
   smokeFor: 13,
-  /** Anteil der Panzer, deren Turm weggesprengt wird. */
-  turretFlies: 0.7,
-  gravity: 20,
 };

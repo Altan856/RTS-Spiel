@@ -53,11 +53,18 @@ export function shadowMaterial(deform: Deform): THREE.MeshDepthMaterial {
   return material;
 }
 
+/** Weitere Änderung am Shader, mit eindeutigem Namen. */
+export interface ShaderPatch {
+  key: string;
+  patch: (shader: { vertexShader: string; fragmentShader: string }) => void;
+}
+
 /** Erweitert ein Standardmaterial um Nebel, leuchtende Flächen (Attribut `glow`) und auf Wunsch Bewegung. */
-export function withFog<T extends THREE.Material>(material: T, deform?: Deform): T {
-  material.customProgramCacheKey = () => `nebel-${deform?.key ?? 'starr'}`;
+export function withFog<T extends THREE.Material>(material: T, deform?: Deform, extra?: ShaderPatch): T {
+  material.customProgramCacheKey = () => `nebel-${deform?.key ?? 'starr'}-${extra?.key ?? ''}`;
   material.onBeforeCompile = (shader) => {
     if (deform) applyDeform(shader, deform, true);
+    extra?.patch(shader);
     shader.uniforms.fogMap = fogUniform;
     shader.vertexShader =
       'varying vec2 vWorldXZ;\nattribute float glow;\nvarying float vGlow;\n' +
