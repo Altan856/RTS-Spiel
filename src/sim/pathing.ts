@@ -77,11 +77,10 @@ function field(w: World, name: string, seeds: number[], wide: boolean): Uint16Ar
       const x = c % GRID;
       const z = (c - x) / GRID;
       for (const [dx, dz, cost] of NEIGHBOURS) {
-        if (!canStep(w, x, z, dx, dz)) continue;
+        // Erst die billige Prüfung: Schon besser erreichte Nachbarn sind der häufigste Fall.
         const n = (z + dz) * GRID + x + dx;
-        if (wide && w.narrow[n]) continue;
         const v = d + cost + (w.nearBlocked[n] ? NEAR_BLOCKED_COST : 0);
-        if (v < dist[n]!) {
+        if (v < dist[n]! && !(wide && w.narrow[n]) && canStep(w, x, z, dx, dz)) {
           dist[n] = v;
           buckets[v & 31]!.push(n);
           open++;
