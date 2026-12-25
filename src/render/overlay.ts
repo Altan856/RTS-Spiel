@@ -1,0 +1,137 @@
+/** Zweite Zeichenfläche über dem 3D-Bild: Lebensbalken, Rangabzeichen, Auswahlrahmen, Zielmarken. */
+import type { Session } from '../app/session';
+import { clamp, lerp } from '../core/math';
+import { POWERS } from '../data/powers';
+import type { Entity } from '../sim/types';
+import { isSeen } from '../sim/world';
+import type { Stage } from './stage';
+
+const BAR_BACK = 'rgba(8,22,26,.85)';
+const POWER_RADIUS = 9;
+
+export class Overlay {
+  readonly ctx: CanvasRenderingContext2D;
+
+  constructor(private readonly canvas: HTMLCanvasElement) {
+    this.ctx = canvas.getContext('2d')!;
+  }
+
+  resize(width: number, height: number): void {
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvas.width = width * ratio;
+    this.canvas.height = height * ratio;
+    this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  }
+}
+
+export function drawOverlay(overlay: Overlay, stage: Stage, s: Session, dt: number, alpha: number): void {
+  const { ctx } = overlay;
+  ctx.clearRect(0, 0, stage.width, stage.height);
+  if (s.mode !== 'play') return;
+  const w = s.world;
+  for (const u of w.units) if (isSeen(w, u)) drawStatus(ctx, stage, s, u, alpha);
+  for (const b of w.buildings) if (isSeen(w, b)) drawStatus(ctx, stage, s, b, alpha);
+  drawRallyPoints(ctx, stage, s);
+  drawMarkers(ctx, stage, s, dt);
+  drawDragBox(ctx, s);
+  drawPowerTarget(ctx, stage, s);
+}
+
+function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: Entity, alpha: number): void {
+  const selected = s.selection.has(e);
+  const unfinished = e.kind === 'building' && !e.done;
+  const rank = e.kind === 'unit' ? e.rank : 0;
+  const queue = e.kind === 'building' && e.team === 0 && e.queue.length > 0;
+  const damaged = e.hp < e.maxHp * 0.995;
+  if (!selected && !damaged && !unfinished && !rank && !queue) return;
+  const ex = e.kind === 'unit' ? lerp(e.prevX, e.x, alpha) : e.x;
+  const ez = e.kind === 'unit' ? lerp(e.prevZ, e.z, alpha) : e.z;
+  const top = e.kind === 'building' ? e.def.height + 0.6 : e.def.armor === 'infantry' ? 2.9 : 3.4;
+  const [x, y] = stage.toScreen(ex, e.y + top, ez);
+  if (x < -40 || x > stage.width + 40 || y < -20 || y > stage.height + 20) return;
+
+  const building = e.kind === 'building';
+  const width = Math.max(building ? 44 : 18, e.radius * 2 * stage.pixelsPerUnit * (building ? 0.7 : 0.85));
+  const health = clamp(e.hp / e.maxHp, 0, 1);
+  if (selected || damaged || unfinished) {
+    ctx.fillStyle = BAR_BACK;
+    ctx.fillRect(x - width / 2 - 1, y - 1, width + 2, 6);
+    ctx.fillStyle = health > 0.6 ? '#7fd694' : health > 0.3 ? '#f2c14e' : '#ff5a45';
+    ctx.fillRect(x - width / 2, y, width * health, 4);
+  }
+  if (queue) {
+    ctx.fillStyle = BAR_BACK;
+    ctx.fillRect(x - width / 2 - 1, y + 6, width + 2, 5);
+    ctx.fillStyle = '#ffc093';
+    ctx.fillRect(x - width / 2, y + 7, width * e.queueProgress, 3);
+  }
+  for (let i = 0; i < rank; i++) {
+    ctx.strokeStyle = '#ffd76a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x - 5, y - 4 - i * 4);
+    ctx.lineTo(x, y - 8 - i * 4);
+    ctx.lineTo(x + 5, y - 4 - i * 4);
+    ctx.stroke();
+  }
+}
+
+function drawRallyPoints(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
+  for (const b of s.selectedBuildings()) {
+    if (!b.rally) continue;
+    const from = stage.toScreen(b.x, 0, b.z);
+    const to = stage.toScreen(b.rally[0], 0, b.rally[1]);
+    ctx.strokeStyle = ctx.fillStyle = '#ffe2a6';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.moveTo(...from);
+    ctx.lineTo(...to);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(to[0], to[1], 5, 0, 7);
+    ctx.fill();
+  }
+}
+
+function drawMarkers(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, dt: number): void {
+  for (let i = s.markers.length; i--; ) {
+    const m = s.markers[i]!;
+    m.age += dt * 2.2;
+    if (m.age > 1) {
+      s.markers.splice(i, 1);
+      continue;
+    }
+    const [x, y] = stage.toScreen(m.x, 0.1, m.z);
+    const r = (1 - m.age) * 2.4 * stage.pixelsPerUnit + 4;
+    ctx.globalAlpha = 1 - m.age * 0.6;
+    groundCircle(ctx, x, y, r, m.color, 3);
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawDragBox(ctx: CanvasRenderingContext2D, s: Session): void {
+  if (!s.dragBox) return;
+  const { x0, y0, x1, y1 } = s.dragBox;
+  const rect = [Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)] as const;
+  ctx.fillStyle = 'rgba(159,240,176,.16)';
+  ctx.fillRect(...rect);
+  ctx.strokeStyle = '#9ff0b0';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(...rect);
+}
+
+function drawPowerTarget(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
+  if (!(s.tool in POWERS) || !s.pointer) return;
+  groundCircle(ctx, s.pointer.x, s.pointer.y, POWER_RADIUS * stage.pixelsPerUnit, '#ffe2a6', 2);
+}
+
+/** Kreis am Boden, durch den Blickwinkel leicht gestaucht. */
+function groundCircle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, line: number): void {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = line;
+  ctx.beginPath();
+  ctx.ellipse(x, y, r, r * 0.8, 0, 0, 7);
+  ctx.stroke();
+}

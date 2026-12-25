@@ -1,0 +1,144 @@
+/** Three.js-Grundlage: Renderer, Szene, Licht und Kamera. */
+import * as THREE from 'three';
+import { clamp } from '../core/math';
+import { QUALITY, type QualityLevel } from '../data/graphics';
+import { WORLD } from '../map/terrain';
+import { shortGpuName } from './gpuName';
+
+const CAMERA_PITCH = 0.98;
+export const CAMERA_FOV = 38;
+export const MIN_ZOOM = 26;
+export const MAX_ZOOM = 105;
+
+export class Stage {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(CAMERA_FOV, 1, 2, 400);
+  /** Punkt am Boden, auf den die Kamera schaut, und ihr Abstand. */
+  readonly look = { x: 0, z: 0 };
+  distance = 60;
+  /** Wackeln bei Explosionen, 0 bis 1. */
+  shake = 0;
+  /** Größe der Ansicht in CSS-Pixeln. */
+  width = 1;
+  height = 1;
+  pixelRatio = 1;
+
+  private readonly sun = new THREE.DirectionalLight('#ffd2a0', 3.5);
+  private shadowExtent = 0;
+  private level: QualityLevel = 'mittel';
+  private scale = 1;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private readonly pointer = new THREE.Vector2();
+  private readonly vector = new THREE.Vector3();
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+    // Die Zähler werden je Bild von Hand zurückgesetzt, damit der Schattendurchgang mitzählt.
+    this.renderer.info.autoReset = false;
+    this.scene.background = new THREE.Color('#0b2329');
+    this.sun.castShadow = true;
+    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 0.06;
+    this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight('#a9d3e6', '#a8683c', 1.35));
+    this.setQuality('mittel', 1);
+  }
+
+  /** Name der Grafikkarte, soweit der Browser ihn verrät. */
+  get gpuName(): string {
+    const gl = this.renderer.getContext();
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    return shortGpuName(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
+  }
+
+  setQuality(level: QualityLevel, scale: number): void {
+    this.level = level;
+    this.scale = scale;
+    const size = QUALITY[level].shadowMapSize;
+    if (this.sun.shadow.mapSize.x !== size) {
+      this.sun.shadow.mapSize.set(size, size);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
+    this.resize(this.width, this.height);
+  }
+
+  resize(width: number, height: number): void {
+    this.width = Math.max(1, width);
+    this.height = Math.max(1, height);
+    const q = QUALITY[this.level];
+    const byArea = Math.sqrt(q.maxPixels / (this.width * this.height));
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, q.maxPixelRatio, byArea) * this.scale;
+    this.renderer.setPixelRatio(this.pixelRatio);
+    this.renderer.setSize(this.width, this.height, false);
+    this.camera.aspect = this.width / this.height;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Faktor von Weltgröße zu Bildpunkten in Entfernung 1, für die Partikel. */
+  get pointScale(): number {
+    return (this.height * this.pixelRatio) / (2 * Math.tan(((CAMERA_FOV / 2) * Math.PI) / 180));
+  }
+
+  /** Bildpunkte (CSS) je Spieleinheit in der Bildmitte. */
+  get pixelsPerUnit(): number {
+    return this.height / (this.distance * 0.69);
+  }
+
+  zoomTo(distance: number): void {
+    this.distance = clamp(distance, MIN_ZOOM, MAX_ZOOM);
+  }
+
+  updateCamera(): void {
+    this.look.x = clamp(this.look.x, 8, WORLD - 8);
+    this.look.z = clamp(this.look.z, 10, WORLD - 2);
+    const up = Math.sin(CAMERA_PITCH) * this.distance;
+    const back = Math.cos(CAMERA_PITCH) * this.distance;
+    const wobble = this.shake * this.shake * 1.2;
+    this.camera.position.set(
+      this.look.x + (Math.random() - 0.5) * wobble,
+      up + (Math.random() - 0.5) * wobble,
+      this.look.z + back,
+    );
+    this.camera.lookAt(this.look.x, 0, this.look.z);
+    this.camera.updateMatrixWorld();
+    this.updateSun();
+  }
+
+  /** Der Schattenbereich folgt der Kamera in ganzen Schritten, damit die Kanten nicht flimmern. */
+  private updateSun(): void {
+    const extent = clamp(this.distance * 0.95, 40, 78);
+    const x = Math.round(this.look.x / 2) * 2;
+    const z = Math.round((this.look.z - 6) / 2) * 2;
+    this.sun.target.position.set(x, 0, z);
+    this.sun.position.set(x - 46, 62, z + 26);
+    if (this.shadowExtent === extent) return;
+    this.shadowExtent = extent;
+    Object.assign(this.sun.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent, near: 5, far: 190 });
+    this.sun.shadow.camera.updateProjectionMatrix();
+  }
+
+  render(): void {
+    this.renderer.info.reset();
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Bodenpunkt unter einer Bildschirmposition. */
+  groundAt(px: number, py: number): { x: number; z: number } {
+    this.pointer.set((px / this.width) * 2 - 1, 1 - (py / this.height) * 2);
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const hit = this.raycaster.ray.intersectPlane(this.groundPlane, this.vector);
+    return hit ? { x: hit.x, z: hit.z } : { x: this.look.x, z: this.look.z };
+  }
+
+  /** Bildschirmposition eines Punkts in der Welt. */
+  toScreen(x: number, y: number, z: number): [number, number] {
+    this.vector.set(x, y, z).project(this.camera);
+    return [((this.vector.x + 1) * this.width) / 2, ((1 - this.vector.y) * this.height) / 2];
+  }
+}

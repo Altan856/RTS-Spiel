@@ -1,0 +1,44 @@
+/** Allgemeine Spielregeln. */
+export const RULES = {
+  /** Truppenlimit je Seite. */
+  unitCap: 50,
+  startMoney: 4000,
+  /** Einkommen pro Sekunde, solange das Hauptquartier steht. */
+  hqIncome: 5,
+  /** Baugeschwindigkeit bei Energiemangel. */
+  lowPowerFactor: 0.45,
+  /** Ein neues Gebäude darf höchstens so viele Zellen vom nächsten eigenen entfernt sein. */
+  buildRadius: 7,
+  /** Anteil der Lebenspunkte, mit dem ein Bau beginnt. */
+  constructionStartHp: 0.1,
+  /** Baustellen nehmen mehr Schaden. */
+  constructionDamage: 1.3,
+  /** Sichtweite einer Baustelle in Zellen. */
+  constructionSight: 4,
+  sellRefund: 0.5,
+  /** Reparatur: Kupfer pro Sekunde und Lebenspunkte je Kupfer. */
+  repairCostPerSecond: 40,
+  repairHpPerMoney: 3.2,
+  /** Drehgeschwindigkeit eines Turmgeschützes. */
+  towerTurnRate: 3.5,
+  /** Sekunden, bis erneut vor einem Angriff auf die Basis gewarnt wird. */
+  alarmPause: 14,
+};
+
+export const HARVEST = {
+  capacity: 300,
+  minePerSecond: 55,
+  unloadPerSecond: 150,
+};
+
+/** Beförderung: verdiente Punkte (Wert der Abschüsse) im Verhältnis zum eigenen Preis. */
+export const RANKS = {
+  thresholds: [1.6, 5],
+  damage: [1, 1.25, 1.55],
+  healOnPromotion: 0.3,
+  /** Punkte für Ziele ohne Preis (Hauptquartier). */
+  defaultValue: 2000,
+  /** Höchster Rang heilt sich langsam selbst, wenn er einige Sekunden nicht getroffen wurde. */
+  selfHealPerSecond: 0.015,
+  selfHealDelay: 4,
+};

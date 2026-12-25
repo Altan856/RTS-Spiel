@@ -1,1 +1,30 @@
 # RTS-Spiel
+
+3D-Echtzeitstrategie im Browser. Regeln für die Arbeit stehen in `CLAUDE.md`, der Plan in `BAUPLAN.md`.
+
+## Aufbau
+
+| Ordner | Inhalt |
+|---|---|
+| `src/data/` | Alle Werte: Einheiten, Gebäude, Waffen, Schwierigkeit, Karte, Grafikstufen, Spielname |
+| `src/map/` | Gelände, begehbare Zellen, Kupfer |
+| `src/sim/` | Simulation in festen Schritten (30 pro Sekunde), ohne Grafik. Eingriffe nur über Befehle (`commands.ts`) |
+| `src/ai/` | Computergegner |
+| `src/render/` | Darstellung mit Three.js |
+| `src/audio/` | Töne |
+| `src/input/` | Maus, Touch, Tastatur |
+| `src/ui/` | Leiste, Minikarte, Menü, Bildraten-Anzeige |
+| `src/app/` | Ablauf, Speichern, Leistungstest |
+| `tests/` | Automatische Tests, darunter KI gegen KI |
+| `tools/` | Browsertest mit Bildschirmfotos |
+| `prototyp/` | Ursprünglicher Prototyp zum Vergleich |
+
+## Befehle (für Claude Code)
+
+- `npm run build` prüft die Typen und baut nach `dist/`
+- `npm test` startet die automatischen Tests
+- `node tools/browser-test.cjs <Ordner>` spielt den Bau im Headless-Browser an und macht Bildschirmfotos
+
+## Veröffentlichung
+
+Cloudflare baut jeden Stand selbst (`wrangler.jsonc`): `main` ist die feste Webadresse, jeder andere Branch bekommt eine eigene Testadresse.

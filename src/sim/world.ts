@@ -1,0 +1,197 @@
+/** Spielwelt anlegen, Einheiten und Gebäude erzeugen, Zustand abfragen. */
+import { Rng } from '../core/rng';
+import { AI } from '../data/ai';
+import { BUILDINGS, type BuildingType } from '../data/buildings';
+import { DIFFICULTIES, type Difficulty } from '../data/difficulty';
+import { POWER_TYPES, POWERS, type PowerType } from '../data/powers';
+import { RULES } from '../data/rules';
+import { UNITS, type UnitType } from '../data/units';
+import { CELL, cellAt, CELLS, cellX, cellZ, GRID, heightAt, HOMES, ORE_SPOTS } from '../map/terrain';
+import { footprint, gridChanged } from './pathing';
+import type { AiState, Building, Entity, Team, Unit, World } from './types';
+import { TEAMS } from './types';
+
+/** Fester Zeitschritt der Simulation in Sekunden. */
+export const TICK = 1 / 30;
+export const AIR_HEIGHT = 7;
+
+const startCooldowns = (): Record<PowerType, number> =>
+  Object.fromEntries(POWER_TYPES.map((p) => [p, POWERS[p].firstReady])) as Record<PowerType, number>;
+
+/** Leere Welt ohne Einheiten und Gebäude. */
+export function createWorld(difficulty: Difficulty, seed: number): World {
+  return {
+    difficulty,
+    rng: new Rng(seed),
+    time: 0,
+    result: 0,
+    sandbox: false,
+    units: [],
+    buildings: [],
+    projectiles: [],
+    strikes: [],
+    bombs: [],
+    repairFields: [],
+    ore: ORE_SPOTS.map((o) => ({ cell: o.cell, x: cellX(o.cell), z: cellZ(o.cell), amount: o.amount, max: o.amount })),
+    money: [RULES.startMoney, RULES.startMoney],
+    power: [{ made: 0, used: 0 }, { made: 0, used: 0 }],
+    cooldowns: [startCooldowns(), startCooldowns()],
+    kills: [0, 0],
+    losses: [0, 0],
+    ai: [null, null],
+    occupied: new Int32Array(CELLS),
+    nearBlocked: new Uint8Array(CELLS),
+    fields: new Map(),
+    vision: new Uint8Array(CELLS),
+    revealAll: false,
+    nextId: 1,
+    visionIn: 0,
+    aiIn: 0,
+    lastAlarm: -99,
+    emit: () => {},
+  };
+}
+
+export function createAi(difficulty: Difficulty): AiState {
+  const d = DIFFICULTIES[difficulty];
+  return {
+    nextWave: d.firstWave,
+    waveSize: d.waveSize,
+    nextAirstrike: d.airstrikeEvery * AI.firstAirstrikeFactor,
+    saving: false,
+    alarm: null,
+  };
+}
+
+/** Neue Partie mit Startaufstellung. `aiTeams`: welche Seiten der Computer steuert. */
+export function createMatch(difficulty: Difficulty, seed: number, aiTeams: Team[] = [1]): World {
+  const w = createWorld(difficulty, seed);
+  for (const team of TEAMS) {
+    const [x, z] = HOMES[team];
+    const s = team === 0 ? 1 : -1;
+    spawnBuilding(w, 'hq', team, x - 2, z - 2, true);
+    for (let i = 0; i < 4; i++) {
+      spawnUnit(w, 'schuetze', team, (x + s * (4 + (i % 2) * 1.2)) * CELL, (z - s * (i - 1)) * CELL);
+    }
+    spawnUnit(w, 'fuchs', team, (x + s * 4) * CELL, (z - s * 4) * CELL);
+    if (aiTeams.includes(team)) w.ai[team] = createAi(difficulty);
+  }
+  updateVision(w);
+  return w;
+}
+
+const startHeading = (team: Team): number => (team ? Math.PI * 1.25 : Math.PI * 0.25);
+
+export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: number, init: Partial<Unit> = {}): Unit {
+  const def = UNITS[type];
+  const heading = init.heading ?? startHeading(team);
+  const unit: Unit = {
+    kind: 'unit',
+    id: w.nextId++,
+    type, team, def, x, z,
+    y: def.armor === 'air' ? AIR_HEIGHT : heightAt(x, z),
+    prevX: x, prevZ: z,
+    heading, prevHeading: heading, turret: heading, prevTurret: heading,
+    hp: def.hp, maxHp: def.hp, radius: def.radius, dead: false,
+    speed: 0,
+    order: type === 'sammler' ? 'harvest' : 'idle',
+    homeX: x, homeZ: z, goalX: x, goalZ: z, goalCell: cellAt(x, z),
+    waypoint: null, repathIn: 0, stuckFor: 0,
+    target: null, passingTarget: null,
+    cooldown: 0, scanIn: w.rng.next() * 0.3, side: 1,
+    lastHit: -99, xp: 0, rank: 0,
+    cargo: 0, unloading: false, oreIndex: -1, stayPut: false,
+    inWave: false, fall: 0,
+    ...init,
+  };
+  w.units.push(unit);
+  return unit;
+}
+
+export function spawnBuilding(w: World, type: BuildingType, team: Team, cx: number, cz: number, done: boolean): Building {
+  const def = BUILDINGS[type];
+  const x = (cx + def.size / 2) * CELL;
+  const z = (cz + def.size / 2) * CELL;
+  const turret = startHeading(team);
+  const b: Building = {
+    kind: 'building',
+    id: w.nextId++,
+    type, team, def,
+    cellX: cx, cellZ: cz, x, z, y: heightAt(x, z),
+    hp: done ? def.hp : def.hp * RULES.constructionStartHp, maxHp: def.hp,
+    radius: def.size * CELL * 0.46, dead: false,
+    done, progress: done ? 1 : 0,
+    queue: [], queueProgress: 0, rally: null, repairing: false,
+    known: team === 0,
+    turret, prevTurret: turret, target: null, cooldown: 0, scanIn: 0, side: 1,
+  };
+  for (const c of footprint(b)) w.occupied[c] = b.id;
+  w.buildings.push(b);
+  buildingsChanged(w);
+  return b;
+}
+
+/** Nach Bau oder Zerstörung: Wege, Energie und laufende Routen neu bestimmen. */
+export function buildingsChanged(w: World): void {
+  gridChanged(w);
+  updatePower(w);
+  for (const u of w.units) u.repathIn = 0;
+}
+
+export function updatePower(w: World): void {
+  for (const team of TEAMS) {
+    let made = 0;
+    let used = 0;
+    for (const b of w.buildings) {
+      if (b.team !== team || !b.done || b.dead) continue;
+      if (b.def.power > 0) made += b.def.power;
+      else used -= b.def.power;
+    }
+    w.power[team] = { made, used };
+  }
+}
+
+export const lowPower = (w: World, team: Team): boolean => w.power[team].used > w.power[team].made;
+
+export const hasBuilding = (w: World, team: Team, type: BuildingType, includeUnfinished = false): boolean =>
+  w.buildings.some((b) => b.team === team && b.type === type && !b.dead && (includeUnfinished || b.done));
+
+export function countUnits(w: World, team: Team, type?: UnitType): number {
+  let n = 0;
+  for (const u of w.units) if (u.team === team && !u.dead && (!type || u.type === type)) n++;
+  return n;
+}
+
+/** Einheiten in allen Warteschlangen einer Seite. */
+export const countQueued = (w: World, team: Team): number =>
+  w.buildings.reduce((n, b) => n + (b.team === team ? b.queue.length : 0), 0);
+
+export const isVisibleAt = (w: World, x: number, z: number): boolean => w.revealAll || w.vision[cellAt(x, z)] === 2;
+
+/** Sieht der Mensch dieses Objekt? Entdeckte Gebäude bleiben sichtbar. */
+export const isSeen = (w: World, e: Entity): boolean =>
+  e.team === 0 || w.revealAll || (e.kind === 'building' ? e.known : w.vision[cellAt(e.x, e.z)] === 2);
+
+/** Abstand bis zum Rand des Ziels. */
+export const distanceTo = (from: { x: number; z: number }, to: Entity): number =>
+  Math.hypot(from.x - to.x, from.z - to.z) - (to.kind === 'building' ? to.radius : to.radius * 0.5);
+
+/** Sichtfeld des Menschen neu berechnen. */
+export function updateVision(w: World): void {
+  const v = w.vision;
+  for (let i = 0; i < CELLS; i++) if (v[i] === 2) v[i] = 1;
+  const reveal = (e: Entity, sight: number): void => {
+    const cx = Math.floor(e.x / CELL);
+    const cz = Math.floor(e.z / CELL);
+    const r = Math.ceil(sight);
+    const r2 = (sight + 0.5) ** 2;
+    for (let z = Math.max(0, cz - r); z <= Math.min(GRID - 1, cz + r); z++) {
+      for (let x = Math.max(0, cx - r); x <= Math.min(GRID - 1, cx + r); x++) {
+        if ((x - cx) ** 2 + (z - cz) ** 2 <= r2) v[z * GRID + x] = 2;
+      }
+    }
+  };
+  for (const u of w.units) if (u.team === 0) reveal(u, u.def.sight);
+  for (const b of w.buildings) if (b.team === 0) reveal(b, b.done ? b.def.sight : RULES.constructionSight);
+  for (const b of w.buildings) if (!b.known && footprint(b).some((c) => v[c] === 2)) b.known = true;
+}

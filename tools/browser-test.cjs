@@ -1,0 +1,227 @@
+/**
+ * Spielt den fertigen Bau in einem Headless-Browser an und macht Bildschirmfotos.
+ * Vorher `npm run build`. Aufruf: node tools/browser-test.cjs <Ordner für Bilder> [Szenario ...]
+ * Szenarien: laptop, gefecht, leistungstest, handy, quer. Ohne Angabe laufen alle gleichzeitig.
+ */
+const { spawn } = require('node:child_process');
+const { mkdirSync } = require('node:fs');
+const path = require('node:path');
+const { chromium, devices } = require('playwright');
+
+const [out = 'screenshots', ...wanted] = process.argv.slice(2);
+const PORT = 4300 + (process.pid % 500);
+const URL = `http://localhost:${PORT}/`;
+const ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+
+const expect = (ok, text) => {
+  if (!ok) throw new Error(`Erwartung verfehlt: ${text}`);
+};
+const shot = (page, name) => page.screenshot({ path: path.join(out, `${name}.png`) });
+/** Bildschirmposition des ersten passenden Objekts, relativ zur Seite. */
+const locate = (page, type, team = 0) =>
+  page.evaluate(([t, m]) => {
+    const { session, view } = window.game;
+    const e = [...session.world.units, ...session.world.buildings].find((q) => q.type === t && q.team === m);
+    if (!e) return null;
+    const [x, y] = view.stage.toScreen(e.x, e.y + 0.9, e.z);
+    const r = document.getElementById('gl').getBoundingClientRect();
+    return [r.left + x, r.top + y];
+  }, [type, team]);
+const state = (page) =>
+  page.evaluate(() => {
+    const { session } = window.game;
+    const w = session.world;
+    return {
+      mode: session.mode, paused: session.paused, time: w.time, money: w.money[0], selected: session.selection.size,
+      orders: session.selectedUnits().map((u) => u.order), buildings: w.buildings.filter((b) => b.team === 0).map((b) => b.type),
+      units: w.units.length,
+    };
+  });
+
+async function laptop(browser, watch) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  watch(page, 'laptop');
+  await page.goto(URL);
+  await page.waitForSelector('#go:not([disabled])');
+  await page.waitForTimeout(1200);
+  await shot(page, 'laptop-1-start');
+  await page.click('[data-d="0"]');
+  await page.click('#go');
+  await page.waitForTimeout(1500);
+  await page.keyboard.press('f');
+
+  // Einheit anklicken, Rechtsklick schickt sie los.
+  await page.mouse.click(...(await locate(page, 'fuchs')));
+  let s = await state(page);
+  expect(s.selected === 1, 'Fuchs ist ausgewählt');
+  await page.mouse.click(700, 330, { button: 'right' });
+  s = await state(page);
+  expect(s.orders[0] === 'move', `Fuchs fährt, Auftrag ist ${s.orders[0]}`);
+
+  // Rahmen ziehen wählt mehrere aus.
+  await page.mouse.move(420, 40);
+  await page.mouse.down();
+  await page.mouse.move(1000, 420, { steps: 5 });
+  await page.mouse.up();
+  s = await state(page);
+  expect(s.selected >= 4, `Rahmen wählt Gruppe aus, ausgewählt: ${s.selected}`);
+  await page.waitForTimeout(400);
+  await shot(page, 'laptop-2-auswahl');
+
+  // Kraftwerk über die Karte bauen.
+  await page.click('.card:first-child');
+  await page.waitForTimeout(500);
+  await shot(page, 'laptop-3-bauen');
+  await page.click('#pOk');
+  s = await state(page);
+  expect(s.buildings.includes('kraftwerk'), 'Kraftwerk ist im Bau');
+  await page.waitForTimeout(1500);
+
+  // Pause, neu laden, weiterspielen.
+  await page.click('#bPause');
+  expect((await state(page)).paused, 'Spiel ist pausiert');
+  await shot(page, 'laptop-4-pause');
+  await page.reload();
+  await page.waitForSelector('#cont:not([hidden])');
+  await page.click('#cont');
+  await page.waitForTimeout(800);
+  s = await state(page);
+  expect(s.mode === 'play' && s.buildings.includes('kraftwerk'), 'Spielstand ist wieder da');
+
+  // Vorspulen zu einer großen Basis mit Gefecht.
+  await page.evaluate(() => {
+    const { session } = window.game;
+    session.world.money[0] = 99999;
+  });
+  await page.click('[data-t="u"]');
+  await page.waitForTimeout(300);
+  await shot(page, 'laptop-5-truppen');
+  await page.click('[data-t="g"]');
+  await page.waitForTimeout(300);
+  await shot(page, 'laptop-6-general');
+  await page.close();
+}
+
+async function benchmark(browser, watch) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  watch(page, 'leistungstest');
+  await page.goto(URL);
+  await page.waitForSelector('#go:not([disabled])');
+  await page.click('#gfx summary');
+  await page.waitForTimeout(300);
+  await shot(page, 'test-1-menue');
+  await page.click('#bench');
+  await page.waitForTimeout(9000);
+  await shot(page, 'test-2-gefecht');
+  const s = await state(page);
+  // Gefallene werden erst zu Beginn des nächsten Schritts ersetzt.
+  expect(s.units > 140 && s.units <= 150, `Rund 150 Einheiten im Test, es sind ${s.units}`);
+  console.log('Leistungstest:', (await page.textContent('#perf')).replaceAll('\n', ' | '));
+  await page.waitForFunction(() => window.game.session.mode === 'end', null, { timeout: 60_000 });
+  await page.waitForTimeout(500);
+  await shot(page, 'test-3-ergebnis');
+  await page.close();
+}
+
+/** Zwei Computergegner spielen, bis eine Seite gewinnt. */
+async function battle(browser, watch) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  watch(page, 'gefecht');
+  await page.goto(URL);
+  await page.waitForSelector('#go:not([disabled])');
+  await page.click('#go');
+  await page.evaluate(() => {
+    const { game } = window;
+    const w = game.session.world;
+    w.ai[0] = structuredClone(w.ai[1]);
+    game.fastForward(280);
+    w.revealAll = true;
+    const fighting = w.units.find((u) => u.target) ?? w.units[0];
+    game.view.stage.look.x = fighting.x;
+    game.view.stage.look.z = fighting.z;
+    w.cooldowns[0].luft = 0;
+    game.actions.usePower('luft', fighting.x, fighting.z);
+  });
+  await page.waitForTimeout(4500);
+  await shot(page, 'gefecht-1-luftschlag');
+  await page.click('#cBase');
+  await page.waitForTimeout(1200);
+  await shot(page, 'gefecht-2-basis');
+  await page.evaluate(() => window.game.fastForward(3000));
+  if (await page.evaluate(() => window.game.session.world.result !== 0)) {
+    await page.waitForFunction(() => window.game.session.mode === 'end', null, { timeout: 40_000 });
+    await page.waitForTimeout(500);
+    await shot(page, 'gefecht-3-ende');
+  }
+  await page.close();
+}
+
+async function phone(browser, watch, name, device) {
+  const context = await browser.newContext({ ...device });
+  const page = await context.newPage();
+  watch(page, name);
+  await page.goto(URL);
+  await page.waitForSelector('#go:not([disabled])');
+  await page.waitForTimeout(800);
+  await shot(page, `${name}-1-start`);
+  await page.tap('#go');
+  await page.waitForTimeout(1500);
+  await page.tap('#bPerf');
+  await page.touchscreen.tap(...(await locate(page, 'fuchs')));
+  let s = await state(page);
+  expect(s.selected === 1, 'Antippen wählt aus');
+  const box = await page.locator('#gl').boundingBox();
+  await page.touchscreen.tap(box.x + box.width * 0.6, box.y + box.height * 0.7);
+  s = await state(page);
+  expect(s.orders[0] === 'move', `Antippen schickt los, Auftrag ist ${s.orders[0]}`);
+  await page.waitForTimeout(500);
+  await shot(page, `${name}-2-spiel`);
+  await page.tap('.card:first-child');
+  await page.waitForTimeout(500);
+  await shot(page, `${name}-3-bauen`);
+  await page.tap('#pOk');
+  expect((await state(page)).buildings.includes('kraftwerk'), 'Kraftwerk ist im Bau');
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(!wide, 'Nichts ragt seitlich aus dem Bild');
+  await context.close();
+}
+
+const SCENARIOS = {
+  laptop,
+  gefecht: battle,
+  leistungstest: benchmark,
+  handy: (b, w) => phone(b, w, 'handy', devices['Pixel 7']),
+  quer: (b, w) => phone(b, w, 'quer', devices['Pixel 7 landscape']),
+};
+
+(async () => {
+  mkdirSync(out, { recursive: true });
+  const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore', detached: true });
+  const browser = await chromium.launch({ args: ARGS });
+  let failed = false;
+  const watch = (page, name) => {
+    const report = (text) => {
+      failed = true;
+      console.error(`FEHLER [${name}] ${text}`);
+    };
+    page.on('pageerror', (e) => report(e.stack ?? e.message));
+    page.on('console', (m) => {
+      // Der Software-Renderer meldet harmlose Leistungshinweise.
+      if (['error', 'warning'].includes(m.type()) && !m.text().includes('GL Driver Message')) report(m.text());
+    });
+    page.on('response', (r) => r.status() >= 400 && !r.url().endsWith('favicon.ico') && report(`${r.status()} ${r.url()}`));
+  };
+  try {
+    for (let i = 0; i < 50 && !(await fetch(URL).catch(() => null)); i++) await new Promise((r) => setTimeout(r, 200));
+    const names = wanted.length ? wanted : Object.keys(SCENARIOS);
+    const results = await Promise.allSettled(names.map((n) => SCENARIOS[n](browser, watch)));
+    results.forEach((r, i) => {
+      if (r.status === 'rejected') failed = true;
+      console.log(`${names[i]}: ${r.status === 'rejected' ? `FEHLER ${r.reason.message}` : 'in Ordnung'}`);
+    });
+  } finally {
+    await browser.close();
+    process.kill(-server.pid);
+  }
+  process.exit(failed ? 1 : 0);
+})();

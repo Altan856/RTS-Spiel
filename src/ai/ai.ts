@@ -1,0 +1,175 @@
+/** Computergegner. Er sieht die ganze Karte, spielt aber nur mit denselben Befehlen wie der Mensch. */
+import { AI } from '../data/ai';
+import { BUILDINGS, type BuildingType } from '../data/buildings';
+import { DIFFICULTIES } from '../data/difficulty';
+import { CELL, HOMES } from '../map/terrain';
+import { canPlace } from '../sim/buildings';
+import { execute } from '../sim/commands';
+import type { AiState, Building, Team, Unit, World } from '../sim/types';
+import { countUnits, hasBuilding, lowPower } from '../sim/world';
+
+const ids = (list: { id: number }[]): number[] => list.map((e) => e.id);
+
+/** Wird einmal pro Sekunde für jede Seite aufgerufen. */
+export function think(w: World, team: Team): void {
+  const ai = w.ai[team];
+  if (!ai) return;
+  const own = w.buildings.filter((b) => b.team === team);
+  const enemy = w.buildings.filter((b) => b.team !== team);
+  const base = own.find((b) => b.type === 'hq') ?? own[0];
+  if (!base) return;
+
+  planEconomy(w, team, ai, own, base);
+  for (const b of own) {
+    if (b.done && !b.repairing && b.hp < b.maxHp * AI.repairBelow && w.money[team] > AI.repairMinMoney) {
+      execute(w, team, { type: 'repair', buildings: [b.id], on: true });
+    }
+  }
+  commandArmy(w, team, ai, base, enemy);
+  callAirstrike(w, team, ai, enemy);
+}
+
+/** Nächstes Gebäude laut Bauplan, dazu die Position im Plan. */
+function nextBuilding(w: World, team: Team, own: Building[]): { type: BuildingType | null; index: number } {
+  if (!own.every((b) => b.done)) return { type: null, index: 0 };
+  const planned = new Map<BuildingType, number>();
+  let index = 0;
+  for (const type of AI.buildPlan) {
+    const count = (planned.get(type) ?? 0) + 1;
+    planned.set(type, count);
+    if (own.filter((b) => b.type === type).length < count) break;
+    index++;
+  }
+  if (lowPower(w, team) && hasBuilding(w, team, 'kraftwerk')) return { type: 'kraftwerk', index };
+  return { type: AI.buildPlan[index] ?? null, index };
+}
+
+function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: Building): void {
+  const { type: wanted, index } = nextBuilding(w, team, own);
+  const wantedCost = wanted ? BUILDINGS[wanted].cost! : 0;
+  if (wanted && w.money[team] >= wantedCost) {
+    const site = findSite(w, team, wanted, base);
+    if (site) execute(w, team, { type: 'build', building: wanted, cellX: site[0], cellZ: site[1] });
+  }
+  const save = wanted !== null && (index < AI.alwaysSaveSteps || ai.saving);
+  if (w.rng.next() < AI.saveToggleChance) ai.saving = !ai.saving;
+
+  const harvesters = countUnits(w, team, 'sammler');
+  const refineries = own.filter((b) => b.type === 'raffinerie' && b.done).length;
+  const infantry = w.units.filter((u) => u.team === team && u.def.armor === 'infantry').length;
+  const vehicles = w.units.filter((u) => u.team === team && u.def.weapon && u.def.armor !== 'infantry').length;
+  for (const b of own) {
+    if (!b.done || b.queue.length) continue;
+    if (
+      b.type === 'fabrik' &&
+      harvesters < refineries * AI.harvestersPerRefinery &&
+      !own.some((q) => q.queue.includes('sammler'))
+    ) {
+      execute(w, team, { type: 'train', unit: 'sammler' });
+      continue;
+    }
+    if (save && w.money[team] < wantedCost + AI.saveReserve) continue;
+    if (b.type === 'kaserne') {
+      const limit = hasBuilding(w, team, 'fabrik')
+        ? AI.infantryBase + vehicles * AI.infantryPerVehicle
+        : AI.infantryWithoutFactory;
+      if (infantry < limit) {
+        execute(w, team, { type: 'train', unit: w.rng.next() < AI.rifleShare ? 'schuetze' : 'rakete' });
+      }
+    }
+    if (b.type === 'fabrik') execute(w, team, { type: 'train', unit: pickVehicle(w, team) });
+  }
+}
+
+function pickVehicle(w: World, team: Team): 'haubitze' | 'falke' | 'fuchs' | 'bulle' {
+  const lab = hasBuilding(w, team, 'labor');
+  const r = w.rng.next();
+  if (lab && r < AI.howitzerShare) return 'haubitze';
+  if (lab && r < AI.howitzerShare + AI.hawkShare) return 'falke';
+  return r < AI.howitzerShare + AI.hawkShare + AI.foxShare ? 'fuchs' : 'bulle';
+}
+
+function nearest(list: Building[], x: number, z: number, noise: () => number = () => 0): Building {
+  let best = list[0]!;
+  let bestScore = Infinity;
+  for (const b of list) {
+    const score = Math.hypot(b.x - x, b.z - z) + noise();
+    if (score < bestScore) {
+      bestScore = score;
+      best = b;
+    }
+  }
+  return best;
+}
+
+function commandArmy(w: World, team: Team, ai: AiState, base: Building, enemy: Building[]): void {
+  const army = w.units.filter((u) => u.team === team && u.def.weapon);
+  const home = army.filter((u) => !u.inWave);
+  const send = (units: Unit[], x: number, z: number): void => {
+    execute(w, team, { type: 'attackMove', units: ids(units), x, z });
+  };
+
+  if (ai.alarm && w.time - ai.alarm.time < AI.alarmMemory) {
+    const free = army.filter((u) => (u.order === 'idle' && !u.target) || (!u.inWave && u.order === 'attackMove'));
+    if (free.length) send(free, ai.alarm.x, ai.alarm.z);
+    ai.alarm = null;
+  }
+  if (!enemy.length) return;
+  if (w.time > ai.nextWave && home.length >= ai.waveSize) {
+    const target = nearest(enemy, base.x, base.z, () => w.rng.next() * 40);
+    for (const u of home) u.inWave = true;
+    send(home, target.x, target.z);
+    ai.waveSize = Math.min(AI.waveMax, ai.waveSize + AI.waveGrowth);
+    ai.nextWave = w.time + DIFFICULTIES[w.difficulty].waveGap;
+  }
+  // Wer am Ziel angekommen ist, sucht sich das nächste Gebäude.
+  for (const u of army) {
+    if (!u.inWave || u.order !== 'idle' || u.target) continue;
+    const target = nearest(enemy, u.x, u.z);
+    send([u], target.x, target.z);
+  }
+}
+
+function callAirstrike(w: World, team: Team, ai: AiState, enemy: Building[]): void {
+  const every = DIFFICULTIES[w.difficulty].airstrikeEvery;
+  if (!every || w.time <= ai.nextAirstrike || !enemy.length) return;
+  const target = enemy[Math.floor(w.rng.next() * enemy.length)]!;
+  if (execute(w, team, { type: 'power', power: 'luft', x: target.x, z: target.z }) === '') {
+    ai.nextAirstrike = w.time + every;
+  }
+}
+
+/** Bester Bauplatz: Raffinerie ans Kupfer, Türme Richtung Gegner, der Rest nah am Hauptquartier. */
+function findSite(w: World, team: Team, type: BuildingType, base: Building): [number, number] | null {
+  const size = BUILDINGS[type].size;
+  const enemyHome = HOMES[team === 0 ? 1 : 0];
+  const hx = base.cellX + 2;
+  const hz = base.cellZ + 2;
+  const towardsX = enemyHome[0] - hx;
+  const towardsZ = enemyHome[1] - hz;
+  const length = Math.hypot(towardsX, towardsZ);
+  const ore = w.ore.filter((o) => o.amount > 0);
+  let best: [number, number] | null = null;
+  let bestScore = Infinity;
+  for (let z = hz - AI.buildSearch; z < hz + AI.buildSearch; z++) {
+    for (let x = hx - AI.buildSearch; x < hx + AI.buildSearch; x++) {
+      if (!canPlace(w, team, type, x, z)) continue;
+      const mx = x + size / 2;
+      const mz = z + size / 2;
+      let score = Math.hypot(mx - hx, mz - hz) + w.rng.next() * 2;
+      if (type === 'raffinerie') {
+        let oreDist = Infinity;
+        for (const o of ore) oreDist = Math.min(oreDist, Math.hypot(o.x / CELL - mx, o.z / CELL - mz));
+        if (ore.length) score = score * 0.4 + oreDist * 1.4;
+      } else if (type === 'turm') {
+        const forward = ((mx - hx) * towardsX + (mz - hz) * towardsZ) / length;
+        score = Math.abs(forward - AI.towerDistance) + w.rng.next() * 5;
+      }
+      if (score < bestScore) {
+        bestScore = score;
+        best = [x, z];
+      }
+    }
+  }
+  return best;
+}
