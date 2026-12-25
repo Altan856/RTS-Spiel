@@ -1,0 +1,9 @@
+{
+  // Der Name muss mit dem Projektnamen im Cloudflare-Dashboard übereinstimmen.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rts-spiel",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": true,
+  "assets": { "directory": "./dist" }
+}

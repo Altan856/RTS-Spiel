@@ -1,0 +1,172 @@
+/** Wegfindung: ein Flussfeld je Ziel, das sich alle Einheiten mit diesem Ziel teilen. */
+import { CELL, CELLS, cellAt, cellX, cellZ, GRID, ROCK_CELLS } from '../map/terrain';
+import type { Building, World } from './types';
+
+const UNREACHED = 65535;
+const MAX_FIELDS = 64;
+/** Nachbarzellen mit Wegkosten: gerade 10, schräg 14. */
+const NEIGHBOURS = [
+  [1, 0, 10], [-1, 0, 10], [0, 1, 10], [0, -1, 10],
+  [1, 1, 14], [1, -1, 14], [-1, 1, 14], [-1, -1, 14],
+] as const;
+const NEAR_BLOCKED_COST = 7;
+
+export const isBlocked = (w: World, c: number): boolean => ROCK_CELLS[c] !== 0 || w.occupied[c] !== 0;
+
+const inside = (x: number, z: number): boolean => x >= 0 && z >= 0 && x < GRID && z < GRID;
+
+/** Nach jeder Änderung an Gebäuden aufrufen. */
+export function gridChanged(w: World): void {
+  w.fields.clear();
+  for (let z = 0; z < GRID; z++) {
+    for (let x = 0; x < GRID; x++) {
+      let near = 0;
+      for (let a = -1; a <= 1 && !near; a++) {
+        for (let b = -1; b <= 1; b++) {
+          if (!inside(x + a, z + b) || isBlocked(w, (z + b) * GRID + x + a)) {
+            near = 1;
+            break;
+          }
+        }
+      }
+      w.nearBlocked[z * GRID + x] = near;
+    }
+  }
+  w.emit({ type: 'gridChanged' });
+}
+
+/** Schräge Schritte nur, wenn beide angrenzenden Zellen frei sind. */
+function canStep(w: World, x: number, z: number, dx: number, dz: number): boolean {
+  const nx = x + dx;
+  const nz = z + dz;
+  if (!inside(nx, nz) || isBlocked(w, nz * GRID + nx)) return false;
+  return !(dx && dz) || (!isBlocked(w, z * GRID + nx) && !isBlocked(w, nz * GRID + x));
+}
+
+const buckets: number[][] = Array.from({ length: 32 }, () => []);
+
+function field(w: World, key: string, seeds: number[]): Uint16Array {
+  const cached = w.fields.get(key);
+  if (cached) {
+    // Zuletzt benutzte Felder ans Ende, damit die ältesten zuerst gelöscht werden.
+    w.fields.delete(key);
+    w.fields.set(key, cached);
+    return cached;
+  }
+  const dist = new Uint16Array(CELLS).fill(UNREACHED);
+  let open = 0;
+  for (const s of seeds) {
+    dist[s] = 0;
+    buckets[0]!.push(s);
+    open++;
+  }
+  for (let d = 0; open > 0; d++) {
+    const bucket = buckets[d & 31]!;
+    while (bucket.length) {
+      const c = bucket.pop()!;
+      open--;
+      if (dist[c] !== d) continue;
+      const x = c % GRID;
+      const z = (c - x) / GRID;
+      for (const [dx, dz, cost] of NEIGHBOURS) {
+        if (!canStep(w, x, z, dx, dz)) continue;
+        const n = (z + dz) * GRID + x + dx;
+        const v = d + cost + (w.nearBlocked[n] ? NEAR_BLOCKED_COST : 0);
+        if (v < dist[n]!) {
+          dist[n] = v;
+          buckets[v & 31]!.push(n);
+          open++;
+        }
+      }
+    }
+  }
+  if (w.fields.size >= MAX_FIELDS) w.fields.delete(w.fields.keys().next().value!);
+  w.fields.set(key, dist);
+  return dist;
+}
+
+export const fieldToCell = (w: World, cell: number): Uint16Array => field(w, `c${cell}`, [cell]);
+export const fieldToBuilding = (w: World, b: Building): Uint16Array => field(w, `b${b.id}`, footprint(b));
+
+export function footprint(b: Building): number[] {
+  const cells: number[] = [];
+  for (let z = 0; z < b.def.size; z++) {
+    for (let x = 0; x < b.def.size; x++) cells.push((b.cellZ + z) * GRID + b.cellX + x);
+  }
+  return cells;
+}
+
+/** Nächste freie Zelle, falls die gewünschte belegt ist. */
+export function freeCellNear(w: World, cell: number, maxRadius = 14): number {
+  if (!isBlocked(w, cell)) return cell;
+  const x = cell % GRID;
+  const z = (cell - x) / GRID;
+  for (let r = 1; r < maxRadius; r++) {
+    let best = -1;
+    let bestDist = Infinity;
+    for (let a = -r; a <= r; a++) {
+      for (let b = -r; b <= r; b++) {
+        if (Math.max(Math.abs(a), Math.abs(b)) !== r || !inside(x + a, z + b)) continue;
+        const n = (z + b) * GRID + x + a;
+        const d = a * a + b * b;
+        if (d < bestDist && !isBlocked(w, n)) {
+          bestDist = d;
+          best = n;
+        }
+      }
+    }
+    if (best >= 0) return best;
+  }
+  return cell;
+}
+
+/** Ist der gerade Weg in der angegebenen Breite frei? */
+export function lineIsFree(w: World, x0: number, z0: number, x1: number, z1: number, width = 0.8): boolean {
+  const dx = x1 - x0;
+  const dz = z1 - z0;
+  const length = Math.hypot(dx, dz);
+  if (length < 0.01) return true;
+  const steps = Math.ceil(length);
+  const px = (-dz / length) * width;
+  const pz = (dx / length) * width;
+  for (let i = 1; i <= steps; i++) {
+    const x = x0 + (dx * i) / steps;
+    const z = z0 + (dz * i) / steps;
+    if (isBlocked(w, cellAt(x + px, z + pz)) || isBlocked(w, cellAt(x - px, z - pz))) return false;
+  }
+  return true;
+}
+
+/** Folgt dem Feld einige Zellen weit und kürzt so weit wie möglich ab. null = Ziel nicht erreichbar. */
+export function nextWaypoint(w: World, x: number, z: number, dist: Uint16Array): [number, number] | null {
+  let c = cellAt(x, z);
+  if (isBlocked(w, c)) {
+    c = freeCellNear(w, c);
+    return [cellX(c), cellZ(c)];
+  }
+  if (dist[c] === UNREACHED) return null;
+  let best: [number, number] | null = null;
+  for (let i = 0; i < 13; i++) {
+    const cx = c % GRID;
+    const cz = (c - cx) / GRID;
+    let next = -1;
+    let nextDist = dist[c]!;
+    for (const [dx, dz] of NEIGHBOURS) {
+      if (!inside(cx + dx, cz + dz)) continue;
+      const n = (cz + dz) * GRID + cx + dx;
+      if (dist[n]! < nextDist && (dist[n] === 0 || canStep(w, cx, cz, dx, dz))) {
+        nextDist = dist[n]!;
+        next = n;
+      }
+    }
+    if (next < 0) break;
+    c = next;
+    const point: [number, number] = [cellX(c), cellZ(c)];
+    if (!best || lineIsFree(w, x, z, point[0], point[1])) best = point;
+    else if (i > 3) break;
+  }
+  return best;
+}
+
+/** Stelle vor dem Tor, an der Einheiten herauskommen und Sammler abladen. */
+export const doorOf = (b: Building): [number, number] => [b.x, (b.cellZ + b.def.size + 0.5) * CELL];

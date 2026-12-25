@@ -1,0 +1,413 @@
+/** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
+import { GameAudio } from '../audio/audio';
+import type { Difficulty } from '../data/difficulty';
+import { BENCHMARK, QUALITY, type QualityLevel, type QualitySetting } from '../data/graphics';
+import { CELL, HOMES } from '../map/terrain';
+import { Actions } from '../input/actions';
+import { KeyboardInput } from '../input/keyboard';
+import { PointerInput } from '../input/pointer';
+import { AutoQuality } from '../render/autoQuality';
+import { renderThumbnails } from '../render/thumbnails';
+import { GameView } from '../render/view';
+import { step } from '../sim/step';
+import type { GameEvent, World } from '../sim/types';
+import { createMatch, isVisibleAt, TICK } from '../sim/world';
+import { byId } from '../ui/dom';
+import { Hud } from '../ui/hud';
+import { Menu } from '../ui/menu';
+import { Minimap } from '../ui/minimap';
+import { PerfPanel } from '../ui/perfPanel';
+import { Toast } from '../ui/toast';
+import { createBackdrop } from './backdrop';
+import { Benchmark, describeResult } from './benchmark';
+import { FrameStats } from './frameStats';
+import { HUMAN, Session } from './session';
+import { deleteSavedGame, loadText, restoreGame, saveText, storeGame } from './storage';
+
+/** Längere Pausen zwischen zwei Bildern werden nicht nachgeholt, das Spiel wird dann langsamer. */
+const MAX_FRAME = 0.1;
+const UI_INTERVAL = 0.15;
+const SAVE_INTERVAL = 12;
+/** Sekunden zwischen Sieg oder Niederlage und dem Ergebnisbildschirm. */
+const END_DELAY = 2.6;
+const QUALITY_KEY = 'rts-quality';
+
+export class Game {
+  readonly session = new Session(createBackdrop());
+  readonly view: GameView;
+  private readonly audio: GameAudio;
+  private readonly actions: Actions;
+  private readonly pointer: PointerInput;
+  private readonly keyboard: KeyboardInput;
+  private readonly hud: Hud;
+  private readonly minimap: Minimap;
+  private readonly menu: Menu;
+  private readonly perf = new PerfPanel();
+  private readonly toast = new Toast();
+  private readonly stats = new FrameStats(10);
+  private readonly gpu: string;
+
+  private quality: QualitySetting = readQuality();
+  private auto: AutoQuality;
+  private benchmark: Benchmark | null = null;
+
+  private lastTime = 0;
+  private accumulator = 0;
+  private uiIn = 0;
+  private saveIn = SAVE_INTERVAL;
+  private endIn = END_DELAY;
+  private simMs = 0;
+  private drawMs = 0;
+
+  constructor() {
+    this.view = new GameView(byId<HTMLCanvasElement>('gl'), byId<HTMLCanvasElement>('ov'), (x, z, size, small) =>
+      this.audio.play(small ? 'pop' : 'boom', { x, z }, size),
+    );
+    const { stage } = this.view;
+    this.audio = new GameAudio(() => ({ ...stage.look, range: stage.distance * 1.1 + 20 }));
+    this.gpu = stage.gpuName;
+    this.auto = AutoQuality.forGpu(this.gpu);
+    this.actions = new Actions(this.session, stage, this.audio, {
+      toast: (text, info) => this.showToast(text, info),
+      refresh: () => this.hud.update(),
+    });
+    this.hud = new Hud(this.session, this.actions, this.audio, renderThumbnails(stage.renderer));
+    this.minimap = new Minimap(this.session, stage, (x, z) => this.actions.moveSelectionTo(x, z));
+    this.pointer = new PointerInput(byId<HTMLCanvasElement>('gl'), this.session, stage, this.actions, () => this.hud.update());
+    this.keyboard = new KeyboardInput(this.session, this.actions, {
+      togglePause: () => (this.session.paused ? this.resume() : this.pause()),
+      togglePerfPanel: () => this.perf.toggle(),
+    });
+    this.menu = new Menu(this.audio, {
+      start: (difficulty) => this.start(difficulty),
+      resume: () => this.resume(),
+      startBenchmark: () => this.startBenchmark(),
+      setQuality: (setting) => this.setQuality(setting),
+    });
+    byId('bPause').onclick = () => this.pause();
+    byId('bFull').onclick = () => this.toggleFullscreen();
+    document.addEventListener('visibilitychange', () => document.hidden && this.pause());
+    new ResizeObserver(() => this.resize()).observe(byId('view'));
+
+    this.enterWorld(this.session.world);
+    this.menu.showQuality(this.quality);
+    this.applyQuality();
+    this.resize();
+    this.menu.ready(restoreGame() !== null);
+  }
+
+  run(): void {
+    const loop = (t: number): void => {
+      requestAnimationFrame(loop);
+      this.frame(t);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  /** Spult die Simulation ohne Darstellung vor. Nur für die automatischen Browsertests. */
+  fastForward(seconds: number): void {
+    const steps = Math.round(seconds / TICK);
+    for (let i = 0; i < steps && !this.session.world.result; i++) step(this.session.world);
+  }
+
+  /* ---------- Ablauf ---------- */
+
+  start(difficulty: Difficulty): void {
+    this.audio.unlock();
+    this.enterWorld(createMatch(difficulty, Date.now() | 0));
+    const { look } = this.view.stage;
+    look.x = HOMES[HUMAN][0] * CELL;
+    look.z = HOMES[HUMAN][1] * CELL + 2;
+    this.play();
+  }
+
+  resume(): void {
+    this.audio.unlock();
+    if (this.session.mode === 'play' && this.session.paused) {
+      this.session.paused = false;
+      this.menu.close();
+      return;
+    }
+    const w = restoreGame();
+    if (!w) {
+      this.menu.open({
+        title: 'Spielstand defekt', text: 'Der gespeicherte Stand lässt sich nicht laden.', startLabel: 'Neues Spiel', canResume: false,
+      });
+      return;
+    }
+    this.enterWorld(w);
+    this.actions.showBase();
+    this.play();
+  }
+
+  startBenchmark(): void {
+    // Eine pausierte Partie bleibt gespeichert und kann danach fortgesetzt werden.
+    this.audio.unlock();
+    const benchmark = new Benchmark();
+    this.enterWorld(benchmark.world);
+    this.benchmark = benchmark;
+    this.session.benchmark = true;
+    this.applyQuality();
+    const { stage } = this.view;
+    stage.look.x = BENCHMARK.camera.x * CELL;
+    stage.look.z = BENCHMARK.camera.z * CELL;
+    this.play();
+    stage.distance = BENCHMARK.camera.distance;
+    this.perf.setVisible(true);
+  }
+
+  pause(): void {
+    if (this.session.mode !== 'play' || this.session.paused || this.session.world.result) return;
+    if (this.benchmark) {
+      this.showResult('Leistungstest', 'Der Leistungstest wurde abgebrochen.');
+      return;
+    }
+    this.session.paused = true;
+    this.pointer.reset();
+    storeGame(this.session.world);
+    this.menu.open({
+      title: 'Pause', text: 'Dein Spielstand ist auf diesem Gerät gespeichert.', startLabel: 'Neu starten', canResume: true,
+    });
+  }
+
+  private play(): void {
+    this.session.mode = 'play';
+    this.session.paused = false;
+    this.audio.enabled = true;
+    this.menu.close();
+    this.hud.setVisible(true);
+    this.perf.setPlaying(true);
+    this.resize();
+    const { stage } = this.view;
+    stage.distance = stage.width < stage.height ? 66 : 56;
+    this.hud.showTab('b');
+  }
+
+  private finish(): void {
+    deleteSavedGame();
+    const w = this.session.world;
+    const minutes = Math.floor(w.time / 60);
+    const seconds = String(Math.floor(w.time % 60)).padStart(2, '0');
+    const outcome = w.result > 0 ? 'Das Syndikat ist vom Pass vertrieben.' : 'Deine Basis ist gefallen.';
+    this.showResult(
+      w.result > 0 ? 'Sieg' : 'Niederlage',
+      `${outcome} Spielzeit ${minutes}:${seconds}, ${w.kills[HUMAN]} Abschüsse, ${w.losses[HUMAN]} Verluste.`,
+    );
+  }
+
+  private showResult(title: string, text: string): void {
+    this.session.mode = 'end';
+    this.session.world.revealAll = true;
+    this.session.selection.clear();
+    this.audio.enabled = false;
+    this.toast.hide();
+    this.pointer.reset();
+    this.hud.setVisible(false);
+    this.perf.setPlaying(false);
+    this.menu.open({ title, text, startLabel: 'Neues Spiel', canResume: restoreGame() !== null });
+    this.benchmark = null;
+    this.session.benchmark = false;
+    this.applyQuality();
+    this.resize();
+  }
+
+  private enterWorld(w: World): void {
+    this.benchmark = null;
+    this.session.benchmark = false;
+    this.session.setWorld(w);
+    w.emit = (e) => this.handle(e);
+    this.view.reset();
+    this.actions.reset();
+    this.pointer.reset();
+    this.stats.reset();
+    this.accumulator = 0;
+    this.saveIn = SAVE_INTERVAL;
+    this.endIn = END_DELAY;
+    this.applyQuality();
+  }
+
+  private toggleFullscreen(): void {
+    const change = document.fullscreenElement
+      ? document.exitFullscreen()
+      : (document.documentElement.requestFullscreen?.() ?? Promise.reject(new Error('nicht unterstützt')));
+    change.catch(() => this.showToast('Vollbild geht hier nicht', true));
+  }
+
+  /* ---------- Grafik ---------- */
+
+  private setQuality(setting: QualitySetting): void {
+    this.quality = setting;
+    saveText(QUALITY_KEY, setting);
+    this.menu.showQuality(setting);
+    this.applyQuality();
+  }
+
+  /** Feste Stufe, oder null bei automatischer Wahl. Der Leistungstest misst immer eine feste Stufe. */
+  private get fixedLevel(): QualityLevel | null {
+    if (this.quality !== 'auto') return this.quality;
+    return this.benchmark ? 'mittel' : null;
+  }
+
+  private applyQuality(): void {
+    const { level, scale } = this.fixedLevel ? { level: this.fixedLevel, scale: 1 } : this.auto.current;
+    this.view.stage.setQuality(level, scale);
+  }
+
+  private get qualityLabel(): string {
+    if (this.fixedLevel) return QUALITY[this.fixedLevel].name;
+    const { level, scale } = this.auto.current;
+    return `${QUALITY[level].name}${scale < 1 ? ` ${scale * 100} %` : ''} (automatisch)`;
+  }
+
+  private resize(): void {
+    const e = byId('view');
+    this.view.resize(e.clientWidth, e.clientHeight);
+  }
+
+  /* ---------- Ein Bild ---------- */
+
+  private frame(t: number): void {
+    const elapsed = (t - this.lastTime) / 1000 || 0.016;
+    this.lastTime = t;
+    const dt = Math.min(elapsed, MAX_FRAME);
+    if (this.session.playing) this.playFrame(elapsed, dt);
+    else if (this.session.mode === 'play') this.view.draw(this.session, 0, 1);
+    else this.backdropFrame(t, dt);
+  }
+
+  private playFrame(elapsed: number, dt: number): void {
+    this.stats.add(elapsed);
+    if (!this.fixedLevel && this.auto.frame(elapsed)) this.applyQuality();
+    this.scroll(dt);
+
+    const started = performance.now();
+    this.accumulator += dt;
+    while (this.accumulator >= TICK) {
+      this.accumulator -= TICK;
+      this.benchmark?.beforeStep();
+      step(this.session.world);
+    }
+    const simulated = performance.now();
+
+    this.uiIn -= dt;
+    if (this.uiIn <= 0) {
+      this.uiIn = UI_INTERVAL;
+      this.hud.update();
+      this.minimap.draw();
+      if (this.perf.visible) this.updatePerfPanel();
+    }
+    this.view.draw(this.session, dt, this.accumulator / TICK);
+    this.simMs += (simulated - started - this.simMs) * 0.05;
+    this.drawMs += (performance.now() - simulated - this.drawMs) * 0.05;
+
+    if (this.benchmark?.frame(elapsed)) {
+      const { width, height } = this.view.stage.renderer.domElement;
+      this.showResult(
+        'Leistungstest',
+        describeResult(this.benchmark.result, `Stufe ${this.qualityLabel}, ${width} × ${height} Bildpunkte\n${this.gpu}`),
+      );
+      return;
+    }
+    if (this.session.world.result) {
+      this.endIn -= dt;
+      if (this.endIn <= 0) this.finish();
+      return;
+    }
+    this.saveIn -= dt;
+    if (this.saveIn <= 0) {
+      this.saveIn = SAVE_INTERVAL;
+      if (!this.benchmark) storeGame(this.session.world);
+    }
+  }
+
+  /** Langsame Kamerafahrt hinter Startbildschirm und Ergebnis. */
+  private backdropFrame(t: number, dt: number): void {
+    const { stage } = this.view;
+    const [x, z] = HOMES[HUMAN];
+    stage.look.x = (x + 9 + Math.sin(t * 0.00006) * 7) * CELL;
+    stage.look.z = (z - 2 + Math.cos(t * 0.00005) * 4) * CELL;
+    stage.distance = stage.width < stage.height ? 64 : 52;
+    this.view.draw(this.session, dt, 1);
+  }
+
+  private scroll(dt: number): void {
+    const { stage } = this.view;
+    const [kx, kz] = this.keyboard.scroll();
+    const [mx, mz] = this.pointer.edgeScroll();
+    const speed = stage.distance * 0.9 * dt;
+    stage.look.x += Math.sign(kx + mx) * speed;
+    stage.look.z += Math.sign(kz + mz) * speed;
+  }
+
+  private updatePerfPanel(): void {
+    const { renderer } = this.view.stage;
+    this.perf.update({
+      fps: this.stats.fps,
+      low: this.stats.low,
+      units: this.session.world.units.length,
+      simMs: this.simMs,
+      drawMs: this.drawMs,
+      drawCalls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      width: renderer.domElement.width,
+      height: renderer.domElement.height,
+      quality: this.qualityLabel,
+      gpu: this.gpu,
+    });
+  }
+
+  private showToast(text: string, info = false): void {
+    if (this.session.mode === 'play') this.toast.show(text, info);
+  }
+
+  /* ---------- Meldungen der Simulation ---------- */
+
+  private handle(e: GameEvent): void {
+    this.view.handle(this.session, e);
+    const w = this.session.world;
+    switch (e.type) {
+      case 'shot':
+        if (e.weapon !== 'bomb' && isVisibleAt(w, e.shooter.x, e.shooter.z)) this.audio.play(e.weapon, e);
+        break;
+      case 'killed':
+        this.session.selection.delete(e.entity);
+        break;
+      case 'placed':
+        if (e.building.team === HUMAN) this.audio.play('place', e.building);
+        break;
+      case 'built':
+        if (e.building.team !== HUMAN) break;
+        this.showToast(`${e.building.def.name} fertig`, true);
+        this.audio.play('done');
+        break;
+      case 'trained':
+        if (e.unit.team === HUMAN) this.audio.play('ready');
+        break;
+      case 'promoted':
+        if (e.unit.team === HUMAN) this.audio.play('rank', e.unit);
+        break;
+      case 'underAttack':
+        if (this.benchmark) break;
+        this.alarm(e.target, e.target.kind === 'building' ? 'Basis wird angegriffen!' : 'Sammler wird angegriffen!');
+        break;
+      case 'airstrike':
+        this.audio.play('jet', e);
+        if (e.team !== HUMAN) this.alarm(e, 'Feindlicher Luftschlag!');
+        break;
+      case 'airdrop':
+        this.audio.play('jet', e);
+        break;
+    }
+  }
+
+  private alarm(at: { x: number; z: number }, text: string): void {
+    this.session.ping = { x: at.x, z: at.z, time: this.session.world.time };
+    this.showToast(text);
+    this.audio.play('alarm');
+  }
+}
+
+function readQuality(): QualitySetting {
+  const saved = loadText(QUALITY_KEY);
+  return saved !== null && saved in QUALITY ? (saved as QualityLevel) : 'auto';
+}

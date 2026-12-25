@@ -1,0 +1,216 @@
+import type { BuildingDef, BuildingType } from '../data/buildings';
+import type { Difficulty } from '../data/difficulty';
+import type { PowerType } from '../data/powers';
+import type { UnitDef, UnitType } from '../data/units';
+import type { WeaponKind } from '../data/weapons';
+import type { Rng } from '../core/rng';
+
+/** 0 = Mensch (blau, Südwesten), 1 = Computer (rot, Nordosten). */
+export type Team = 0 | 1;
+export const TEAMS: readonly Team[] = [0, 1];
+
+/** Aktueller Auftrag einer Einheit. */
+export type Order = 'idle' | 'move' | 'attackMove' | 'attack' | 'harvest';
+
+interface EntityBase {
+  id: number;
+  team: Team;
+  x: number;
+  y: number;
+  z: number;
+  hp: number;
+  maxHp: number;
+  radius: number;
+  dead: boolean;
+  /** Ausrichtung von Turm oder Waffe. `prevTurret` ist der Wert vor dem letzten Schritt. */
+  turret: number;
+  prevTurret: number;
+  target: Entity | null;
+  cooldown: number;
+  /** Sekunden bis zur nächsten Zielsuche. */
+  scanIn: number;
+  /** Seite des nächsten Schusses bei Doppelrohren. */
+  side: 1 | -1;
+}
+
+export interface Unit extends EntityBase {
+  kind: 'unit';
+  type: UnitType;
+  def: UnitDef;
+  /** Lage vor dem letzten Schritt. Die Darstellung blendet dazwischen. */
+  prevX: number;
+  prevZ: number;
+  prevHeading: number;
+  heading: number;
+  speed: number;
+  order: Order;
+  /** Hierhin kehrt eine wartende Einheit nach einem Gefecht zurück. */
+  homeX: number;
+  homeZ: number;
+  goalX: number;
+  goalZ: number;
+  goalCell: number;
+  waypoint: [number, number] | null;
+  /** Sekunden, bis der Weg neu geprüft wird. */
+  repathIn: number;
+  stuckFor: number;
+  /** Ziel, auf das im Vorbeifahren geschossen wird. */
+  passingTarget: Entity | null;
+  lastHit: number;
+  xp: number;
+  rank: number;
+  cargo: number;
+  unloading: boolean;
+  oreIndex: number;
+  /** Sammler bleibt nach dem Fahren stehen, statt weiter zu sammeln. */
+  stayPut: boolean;
+  /** Gehört zu einer Angriffswelle der KI. */
+  inWave: boolean;
+  /** Restliche Fallhöhe bei einer Luftlandung. */
+  fall: number;
+}
+
+export interface Building extends EntityBase {
+  kind: 'building';
+  type: BuildingType;
+  def: BuildingDef;
+  /** Linke obere Zelle. */
+  cellX: number;
+  cellZ: number;
+  done: boolean;
+  /** Baufortschritt von 0 bis 1. */
+  progress: number;
+  queue: UnitType[];
+  queueProgress: number;
+  rally: [number, number] | null;
+  repairing: boolean;
+  /** Vom Menschen schon entdeckt. */
+  known: boolean;
+}
+
+export type Entity = Unit | Building;
+
+/** Wer einen Schaden verursacht hat. Bei Bomben gibt es nur die Seite. */
+export type DamageSource = Entity | { kind: 'power'; team: Team };
+
+export interface Projectile {
+  kind: Exclude<WeaponKind, 'mg' | 'bomb'>;
+  x: number;
+  y: number;
+  z: number;
+  prevX: number;
+  prevY: number;
+  prevZ: number;
+  startY: number;
+  targetX: number;
+  targetY: number;
+  targetZ: number;
+  target: Entity;
+  source: Entity;
+  damage: number;
+  splash: number;
+  speed: number;
+  /** Gesamte Strecke und bisher geflogene Strecke. */
+  distance: number;
+  travelled: number;
+  pitch: number;
+  yaw: number;
+}
+
+export interface Strike {
+  team: Team;
+  x: number;
+  z: number;
+  /** Zeit relativ zum Überflug, negativ = Anflug. */
+  t: number;
+  dropped: number;
+}
+
+export interface Bomb {
+  team: Team;
+  x: number;
+  z: number;
+  t: number;
+}
+
+export interface RepairField {
+  team: Team;
+  x: number;
+  z: number;
+  t: number;
+}
+
+export interface Ore {
+  cell: number;
+  x: number;
+  z: number;
+  amount: number;
+  max: number;
+}
+
+export interface AiState {
+  nextWave: number;
+  waveSize: number;
+  nextAirstrike: number;
+  saving: boolean;
+  alarm: { x: number; z: number; time: number } | null;
+}
+
+/** Meldungen der Simulation an Darstellung, Ton und Oberfläche. */
+export type GameEvent =
+  | { type: 'shot'; shooter: Entity; weapon: WeaponKind; x: number; y: number; z: number; target: Entity }
+  | { type: 'impact'; weapon: WeaponKind; x: number; y: number; z: number }
+  | { type: 'bombHit'; x: number; z: number }
+  | { type: 'killed'; entity: Entity }
+  | { type: 'placed'; building: Building }
+  | { type: 'built'; building: Building }
+  | { type: 'trained'; unit: Unit }
+  | { type: 'promoted'; unit: Unit }
+  | { type: 'underAttack'; target: Entity }
+  | { type: 'airstrike'; team: Team; x: number; z: number }
+  | { type: 'airdrop'; team: Team; x: number; z: number }
+  | { type: 'oreChanged' }
+  | { type: 'gridChanged' };
+
+export interface World {
+  difficulty: Difficulty;
+  rng: Rng;
+  time: number;
+  /** 0 = läuft, 1 = Mensch gewinnt, -1 = Computer gewinnt. */
+  result: 0 | 1 | -1;
+  /** Ohne Siegbedingung, für Startbildschirm und Leistungstest. */
+  sandbox: boolean;
+  units: Unit[];
+  buildings: Building[];
+  projectiles: Projectile[];
+  strikes: Strike[];
+  bombs: Bomb[];
+  repairFields: RepairField[];
+  ore: Ore[];
+  money: [number, number];
+  power: [PowerBalance, PowerBalance];
+  cooldowns: [Record<PowerType, number>, Record<PowerType, number>];
+  kills: [number, number];
+  losses: [number, number];
+  /** Computergesteuerte Seiten, sonst null. */
+  ai: [AiState | null, AiState | null];
+  /** Gebäudenummer je Zelle, 0 = frei. */
+  occupied: Int32Array;
+  /** Zellen direkt neben Hindernissen. Wege meiden sie. */
+  nearBlocked: Uint8Array;
+  /** Flussfelder nach Ziel. */
+  fields: Map<string, Uint16Array>;
+  /** Sicht des Menschen: 0 unbekannt, 1 erkundet, 2 sichtbar. */
+  vision: Uint8Array;
+  revealAll: boolean;
+  nextId: number;
+  visionIn: number;
+  aiIn: number;
+  lastAlarm: number;
+  emit: (event: GameEvent) => void;
+}
+
+export interface PowerBalance {
+  made: number;
+  used: number;
+}

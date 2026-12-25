@@ -1,0 +1,59 @@
+export type QualityLevel = 'niedrig' | 'mittel' | 'hoch';
+export type QualitySetting = 'auto' | QualityLevel;
+
+export interface QualityDef {
+  name: string;
+  /** Höchstes Verhältnis von Bildpunkten zu CSS-Pixeln. */
+  maxPixelRatio: number;
+  /** Obergrenze für die gezeichneten Bildpunkte. Mittel erreicht genau Full HD. */
+  maxPixels: number;
+  shadowMapSize: number;
+}
+
+export const QUALITY: Record<QualityLevel, QualityDef> = {
+  niedrig: { name: 'Niedrig', maxPixelRatio: 1, maxPixels: 1280 * 720, shadowMapSize: 1024 },
+  mittel: { name: 'Mittel', maxPixelRatio: 1.75, maxPixels: 1920 * 1080, shadowMapSize: 2048 },
+  hoch: { name: 'Hoch', maxPixelRatio: 2, maxPixels: 2560 * 1440, shadowMapSize: 4096 },
+};
+
+/** Stufen der automatischen Wahl, von schön nach schnell. `scale` verkleinert zusätzlich die Auflösung. */
+export const AUTO_LADDER: { level: QualityLevel; scale: number }[] = [
+  { level: 'hoch', scale: 1 },
+  { level: 'mittel', scale: 1 },
+  { level: 'mittel', scale: 0.8 },
+  { level: 'niedrig', scale: 1 },
+  { level: 'niedrig', scale: 0.75 },
+];
+
+export const AUTO_QUALITY = {
+  /** Ausgewertet wird nach so vielen Bildern, bei niedriger Bildrate spätestens nach so vielen Sekunden. */
+  windowFrames: 120,
+  windowSeconds: 4,
+  /** Darunter wird eine Stufe heruntergeschaltet. */
+  minFps: 50,
+  /** Bringt das Herunterschalten weniger als diesen Faktor, bremst nicht die Grafik: wieder zurück. */
+  minGain: 1.1,
+  /** So viele Auswertungen Pause nach einem erfolglosen Versuch. */
+  retryAfterWindows: 30,
+  /** Grafikkarten, die mit „Hoch“ beginnen. Alle anderen beginnen mit „Mittel“. */
+  strongGpu: /RTX|GTX 1[06]|Radeon (RX|Pro W)|Apple M\d/i,
+};
+
+/** Leistungsziel und Leistungstest. */
+export const BENCHMARK = {
+  units: 150,
+  warmupSeconds: 4,
+  seconds: 40,
+  targetFps: 60,
+  /** Bildschirme liefern nie exakt 60, deshalb zählt das Ziel ab diesem Wert als erreicht. */
+  targetTolerance: 58,
+  minFps: 30,
+  /** Zusammensetzung der Truppen, wird reihum verwendet. */
+  mix: ['schuetze', 'bulle', 'schuetze', 'fuchs', 'rakete', 'bulle', 'schuetze', 'haubitze', 'rakete', 'falke'] as const,
+  /** Mittelpunkte der beiden Armeen in Zellen. */
+  armies: [
+    [12, 17],
+    [27, 17],
+  ] as const,
+  camera: { x: 19.5, z: 18, distance: 78 },
+};

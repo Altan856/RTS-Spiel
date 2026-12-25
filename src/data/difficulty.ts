@@ -1,0 +1,19 @@
+export type Difficulty = 0 | 1 | 2;
+
+export interface DifficultyDef {
+  name: string;
+  /** Faktor auf das Einkommen des Computergegners. */
+  income: number;
+  /** Sekunden bis zur ersten Angriffswelle. */
+  firstWave: number;
+  waveGap: number;
+  waveSize: number;
+  /** Sekunden zwischen feindlichen Luftschlägen, 0 = keine. */
+  airstrikeEvery: number;
+}
+
+export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
+  0: { name: 'Leicht', income: 0.65, firstWave: 300, waveGap: 95, waveSize: 4, airstrikeEvery: 0 },
+  1: { name: 'Normal', income: 1, firstWave: 200, waveGap: 75, waveSize: 6, airstrikeEvery: 210 },
+  2: { name: 'Schwer', income: 1.5, firstWave: 130, waveGap: 55, waveSize: 8, airstrikeEvery: 130 },
+};

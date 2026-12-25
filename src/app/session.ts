@@ -1,0 +1,75 @@
+/** Zustand der laufenden Sitzung, der nicht zur Simulation gehört: Auswahl, Werkzeug, Markierungen. */
+import type { BuildingType } from '../data/buildings';
+import type { PowerType } from '../data/powers';
+import type { Building, Entity, Unit, World } from '../sim/types';
+
+export type Mode = 'menu' | 'play' | 'end';
+/** Was der nächste Klick auf die Karte bewirkt. */
+export type Tool = 'none' | 'box' | 'attackMove' | PowerType;
+
+export interface Ghost {
+  type: BuildingType;
+  cellX: number;
+  cellZ: number;
+}
+
+export interface Rect {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export interface Marker {
+  x: number;
+  z: number;
+  color: string;
+  age: number;
+}
+
+/** Seite, die der Mensch steuert. */
+export const HUMAN = 0;
+
+export class Session {
+  mode: Mode = 'menu';
+  paused = false;
+  /** Läuft gerade der Leistungstest? Dann wird nichts gespeichert. */
+  benchmark = false;
+  tool: Tool = 'none';
+  ghost: Ghost | null = null;
+  dragBox: Rect | null = null;
+  /** Mausposition in der Ansicht, null bei Touch oder außerhalb. */
+  pointer: { x: number; y: number } | null = null;
+  readonly selection = new Set<Entity>();
+  readonly markers: Marker[] = [];
+  /** Letzter Alarm, blinkt auf der Minikarte. */
+  ping: { x: number; z: number; time: number } | null = null;
+
+  constructor(public world: World) {}
+
+  setWorld(w: World): void {
+    this.world = w;
+    this.selection.clear();
+    this.markers.length = 0;
+    this.tool = 'none';
+    this.ghost = null;
+    this.dragBox = null;
+    this.ping = null;
+  }
+
+  get playing(): boolean {
+    return this.mode === 'play' && !this.paused;
+  }
+
+  selectedUnits(): Unit[] {
+    return [...this.selection].filter((e): e is Unit => e.kind === 'unit' && e.team === HUMAN && !e.dead);
+  }
+
+  selectedBuildings(): Building[] {
+    return [...this.selection].filter((e): e is Building => e.kind === 'building' && e.team === HUMAN && !e.dead);
+  }
+
+  mark(x: number, z: number, color: string): void {
+    this.markers.push({ x, z, color, age: 0 });
+  }
+}

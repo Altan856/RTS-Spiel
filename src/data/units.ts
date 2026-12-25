@@ -1,0 +1,68 @@
+import type { Armor, WeaponDef } from './weapons';
+
+export type UnitType = 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke';
+
+export interface UnitDef {
+  name: string;
+  cost: number;
+  /** Bauzeit in Sekunden. */
+  buildTime: number;
+  hp: number;
+  speed: number;
+  radius: number;
+  armor: Exclude<Armor, 'building'>;
+  /** Gebäude, in dem die Einheit entsteht. */
+  builtAt: 'kaserne' | 'fabrik';
+  /** Zusätzlich nötiges Gebäude. */
+  requires?: 'labor';
+  /** Sichtweite in Kartenzellen. */
+  sight: number;
+  /** Wendegeschwindigkeit. Ohne Angabe dreht die Einheit sofort (Infanterie). */
+  turnRate?: number;
+  weapon?: WeaponDef;
+}
+
+export const UNITS: Record<UnitType, UnitDef> = {
+  schuetze: {
+    name: 'Schütze', cost: 100, buildTime: 4, hp: 70, speed: 5, radius: 0.7,
+    armor: 'infantry', builtAt: 'kaserne', sight: 9,
+    weapon: { kind: 'mg', damage: 7, cooldown: 0.4, range: 11, muzzle: { forward: 1.4, height: 1.6 } },
+  },
+  rakete: {
+    name: 'Raketentrupp', cost: 250, buildTime: 6, hp: 65, speed: 4.6, radius: 0.7,
+    armor: 'infantry', builtAt: 'kaserne', sight: 9,
+    weapon: { kind: 'rocket', damage: 36, cooldown: 2.3, range: 14, muzzle: { forward: 1.4, height: 1.6 } },
+  },
+  fuchs: {
+    name: 'Fuchs', cost: 450, buildTime: 7, hp: 190, speed: 11, radius: 1.3,
+    armor: 'vehicle', builtAt: 'fabrik', sight: 12, turnRate: 5,
+    weapon: { kind: 'mg', damage: 8, cooldown: 0.17, range: 12, muzzle: { forward: 1.4, height: 2 } },
+  },
+  bulle: {
+    name: 'Bulle', cost: 800, buildTime: 10, hp: 440, speed: 6.4, radius: 1.7,
+    armor: 'vehicle', builtAt: 'fabrik', sight: 10, turnRate: 2.6,
+    weapon: { kind: 'cannon', damage: 50, cooldown: 1.7, range: 13, muzzle: { forward: 3.6, height: 1.9 } },
+  },
+  sammler: {
+    name: 'Sammler', cost: 900, buildTime: 12, hp: 500, speed: 7, radius: 1.7,
+    armor: 'vehicle', builtAt: 'fabrik', sight: 7, turnRate: 3,
+  },
+  haubitze: {
+    name: 'Haubitze', cost: 1000, buildTime: 13, hp: 180, speed: 4.8, radius: 1.7,
+    armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', sight: 9, turnRate: 2,
+    weapon: {
+      kind: 'artillery', damage: 85, cooldown: 4.4, range: 27, minRange: 7, splash: 3.6, stationary: true,
+      muzzle: { forward: 3, height: 3.7 },
+    },
+  },
+  falke: {
+    name: 'Falke', cost: 1100, buildTime: 14, hp: 210, speed: 11.5, radius: 1.6,
+    armor: 'air', builtAt: 'fabrik', requires: 'labor', sight: 13, turnRate: 3.4,
+    weapon: {
+      kind: 'rocket', damage: 34, cooldown: 1.1, range: 13,
+      muzzle: { forward: 0.6, height: 0, side: 1.4 },
+    },
+  },
+};
+
+export const UNIT_TYPES = Object.keys(UNITS) as UnitType[];

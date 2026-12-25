@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Kupferpass</title>
+<meta name="claude:search" content="Kupferpass ist ein spielbarer 3D-Echtzeitstrategie-Prototyp (RTS) im Browser. Man baut eine Basis in der Wüste, sammelt Kupfer, produziert Infanterie, Panzer, Artillerie und Hubschrauber und zerstört die Basis eines Computergegners. Mit Nebel des Krieges, Minikarte, Luftschlag und drei Schwierigkeitsgraden, für Handy und PC. Klassisches Basisbau-Strategiespiel.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@400;500;600;700&display=swap">
+<style>
+/* Wüste am Spätnachmittag: Petrol als Gerät, Sand als Schrift, Kupfer als Signal. Ein festes Farbschema. */
+:root{color-scheme:dark;--p0:#0b2329;--p1:#12343c;--p2:#1c4a54;--p3:#2f6b76;--sand:#f4e7d0;--dim:#a9c0bd;--cu:#ef8a4c;--ok:#7fd694;--bad:#ff6b57}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--p0);color:var(--sand);font:500 15px/1.35 "Saira Semi Condensed","Arial Narrow",system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+button{font:inherit;color:inherit;background:var(--p2);border:0;border-radius:4px;min-height:44px;padding:0 12px;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:2px solid var(--sand);outline-offset:1px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{height:100dvh;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr)}
+#view{position:relative;overflow:hidden}
+#view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#ov{pointer-events:none}
+#top{position:absolute;inset:0 0 auto;display:flex;gap:8px;align-items:center;padding:8px;pointer-events:none}
+#top>*{pointer-events:auto}
+.stat{background:rgba(11,35,41,.86);border-radius:4px;padding:0 10px;height:40px;display:flex;align-items:center;gap:7px;font-weight:600;font-size:17px;font-variant-numeric:tabular-nums}
+.stat small{font-size:13px;font-weight:500;color:var(--dim)}
+.stat.low{background:#7c2318}
+#top button{min-height:40px;padding:0 11px;background:rgba(11,35,41,.86)}
+#goal{position:absolute;left:8px;top:54px;max-width:min(300px,72%);background:rgba(11,35,41,.74);border-radius:4px;padding:6px 10px;font-size:14px;pointer-events:none}
+#goal b{color:var(--cu)}
+#toast{position:absolute;left:50%;top:104px;transform:translateX(-50%);background:#7c2318;border-radius:4px;padding:8px 14px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;text-align:center;width:max-content;max-width:88%}
+#toast.on{opacity:1}#toast.info{background:var(--p2)}
+#place{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:8px;width:max-content;max-width:94%}
+#place button{padding:0 18px;font-weight:600}
+</style>
+<div id="app">
+<div id="view">
+  <canvas id="gl"></canvas><canvas id="ov"></canvas>
+  <div id="top" hidden>
+    <div class="stat" title="Kupfer"><svg width="16" height="18" viewBox="0 0 16 18"><path d="M8 0l6 5-2 10-4 3-4-3L2 5z" fill="#ef8a4c"/><path d="M8 0l6 5-6 3z" fill="#ffc093"/></svg><span id="mon">0</span></div>
+    <div class="stat" id="pwr" title="Energie"><svg width="12" height="18" viewBox="0 0 12 18"><path d="M8 0L0 10h5l-2 8 9-11H6z" fill="#f4e7d0"/></svg><span id="pw">0</span></div>
+    <span style="flex:1"></span>
+    <button id="bFull" aria-label="Vollbild"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 6V1h5M10 1h5v5M15 10v5h-5M6 15H1v-5"/></svg></button>
+    <button id="bPause">Pause</button>
+  </div>
+  <div id="goal" hidden></div>
+  <div id="toast" role="status"></div>
+  <div id="place" hidden><button id="pOk" style="background:var(--cu);color:#1d0d04">Hier bauen</button><button id="pNo">Abbrechen</button></div>
+  <style>
+  #menu{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:20px clamp(18px,5vw,64px) clamp(20px,5vh,56px);background:linear-gradient(180deg,rgba(11,35,41,0) 22%,rgba(11,35,41,.93) 68%);overflow:auto;touch-action:pan-y}
+  #menu h1{font-size:clamp(50px,13vw,112px);line-height:.92;margin:auto 0 10px;font-weight:700;letter-spacing:-.02em}
+  #menu p{margin:0 0 16px;max-width:52ch;font-size:16px}
+  #menu .row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  #menu .row button{flex:1 1 92px;max-width:200px;min-height:48px;font-weight:600;font-size:16px}
+  #menu [aria-pressed=true]{background:var(--sand);color:var(--p0)}
+  #go{background:var(--cu)!important;color:#1d0d04;font-size:19px!important}
+  #menu details{font-size:15px;max-width:640px}#menu summary{cursor:pointer;padding:8px 0;font-weight:600}
+  #menu ul{margin:0 0 8px;padding-left:18px}
+  </style>
+  <section id="menu">
+    <h1 id="mT">Kupferpass</h1>
+    <p id="mP">Bau deine Basis, sichere das Kupfer und zerstöre das Hauptquartier des Syndikats im Nordosten.</p>
+    <div class="row" id="diff"><button data-d="0">Leicht</button><button data-d="1" aria-pressed="true">Normal</button><button data-d="2">Schwer</button></div>
+    <div class="row"><button id="go" disabled>Lädt …</button><button id="cont" hidden>Weiterspielen</button><button id="snd">Ton: an</button></div>
+    <details><summary>Steuerung</summary><ul>
+      <li><b>Handy:</b> Wischen bewegt die Karte, zwei Finger zoomen. Tippen wählt aus oder gibt den Befehl. Lange drücken und ziehen wählt mehrere aus.</li>
+      <li><b>PC:</b> Linksklick und Ziehen wählt aus, Rechtsklick befiehlt, Mausrad zoomt, Pfeiltasten oder Bildrand bewegen die Karte. A = Angriffsmarsch, S = Stopp, E = ganze Armee, H = Basis, Umschalt+1–9 speichert eine Gruppe, 1–9 ruft sie auf.</li>
+      <li>Doppeltippen auf eine Einheit wählt alle gleichen im Bild. Auftrag abbrechen: Karte lange drücken oder Rechtsklick.</li>
+    </ul></details>
+  </section>
+</div>
+<style>
+#hud{background:var(--p1);display:grid;grid-template:auto auto/auto minmax(0,1fr);gap:6px 8px;padding:6px 8px max(8px,env(safe-area-inset-bottom))}
+#cmd{grid-column:1/-1;display:flex;gap:6px;align-items:center;overflow-x:auto;scrollbar-width:none;touch-action:pan-x}
+#cmd button{flex:none;font-weight:600;min-height:40px}
+#cmd button.on{background:var(--cu);color:#1d0d04}
+#sel{flex:1 0 auto;font-size:14px;color:var(--dim);white-space:nowrap;padding:0 4px}
+#map{width:136px;height:136px;border-radius:4px;background:#000;touch-action:none;cursor:pointer}
+#tabs{display:flex;gap:4px;margin-bottom:6px}
+#tabs button{flex:1;min-height:36px;padding:0 4px;background:var(--p0);color:var(--dim);font-weight:600;max-width:150px}
+#tabs [aria-selected=true]{background:var(--p3);color:var(--sand)}
+#cards{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x;height:94px}
+.card{position:relative;flex:0 0 88px;height:94px;padding:0;background:var(--p2);overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;text-align:left;line-height:1.15;touch-action:pan-x}
+.card img{position:absolute;inset:0 0 auto;width:100%;height:62px;object-fit:cover;pointer-events:none}
+.card span{padding:0 6px;font-size:13px;font-weight:600;white-space:nowrap;position:relative}
+.card small{padding:0 6px 4px;font-size:13px;color:#ffc093;position:relative;font-variant-numeric:tabular-nums}
+.card.off img{filter:grayscale(1) brightness(.5)}.card.off span{color:var(--dim)}
+.card.poor small{color:var(--bad)}
+.card i{position:absolute;left:0;bottom:0;height:5px;background:var(--ok);width:0}
+.card em{position:absolute;top:4px;right:4px;background:var(--cu);color:#1d0d04;font-style:normal;font-weight:700;border-radius:3px;padding:0 6px;font-size:14px}
+.card.act{box-shadow:inset 0 0 0 3px var(--cu)}
+@media (min-width:900px){#hud{padding-inline:16px;column-gap:16px}#map{width:168px;height:168px}#cards,.card{height:120px}.card{flex-basis:112px}.card img{height:84px}.card span{font-size:15px}}
+@media (max-height:500px) and (orientation:landscape){#app{grid-template:minmax(0,1fr)/minmax(0,1fr) 252px}#hud{grid-template:auto auto minmax(0,1fr)/minmax(0,1fr);align-content:start;overflow:hidden}#cmd{order:2}#map{width:112px;height:112px;justify-self:center}#cards{height:auto;flex-wrap:wrap;overflow-y:auto;max-height:calc(100dvh - 230px);touch-action:pan-y}.card{flex-basis:74px;touch-action:pan-y}#cmd button{padding:0 9px}#goal{top:52px}}
+</style>
+<div id="hud" hidden>
+  <div id="cmd">
+    <button id="cArmy">Armee</button><button id="cBox">Rahmen</button><button id="cAm" hidden>Angriffsmarsch</button><button id="cStop" hidden>Stopp</button><button id="cRep" hidden>Reparieren</button><button id="cSell" hidden>Verkaufen</button><button id="cNone" hidden>Abwählen</button><button id="cBase">Basis</button><span id="sel"></span>
+  </div>
+  <canvas id="map" width="216" height="216" aria-label="Minikarte"></canvas>
+  <div><div id="tabs" role="tablist"><button role="tab" data-t="b">Gebäude</button><button role="tab" data-t="u">Truppen</button><button role="tab" data-t="g">General</button></div><div id="cards"></div></div>
+</div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

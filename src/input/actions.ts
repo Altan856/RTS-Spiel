@@ -1,0 +1,366 @@
+/** Was Klicks, Gesten, Tasten und Knöpfe im Spiel auslösen. Übersetzt alles in Befehle. */
+import { HUMAN, type Session, type Tool } from '../app/session';
+import type { GameAudio } from '../audio/audio';
+import { BUILDINGS, type BuildingType } from '../data/buildings';
+import { POWERS, type PowerType } from '../data/powers';
+import type { UnitType } from '../data/units';
+import { CELL, GRID } from '../map/terrain';
+import type { Stage } from '../render/stage';
+import { canPlace } from '../sim/buildings';
+import { effectOn } from '../sim/combat';
+import { type Command, execute, missingForBuilding } from '../sim/commands';
+import type { Building, Entity, Unit } from '../sim/types';
+import { isSeen } from '../sim/world';
+
+const MOVE_MARK = '#9ff0b0';
+const ATTACK_MARK = '#ff7a5c';
+const TARGET_MARK = '#ffe2a6';
+const DOUBLE_CLICK_MS = 380;
+
+export interface TapOptions {
+  touch?: boolean;
+  /** Rechtsklick: nur befehlen, nie auswählen. */
+  right?: boolean;
+  shift?: boolean;
+}
+
+interface Feedback {
+  toast(text: string, info?: boolean): void;
+  /** Oberfläche sofort an die neue Auswahl anpassen. */
+  refresh(): void;
+}
+
+const ids = (list: { id: number }[]): number[] => list.map((e) => e.id);
+export const isPower = (tool: Tool): tool is PowerType => tool in POWERS;
+
+export class Actions {
+  private readonly groups = new Map<number, Entity[]>();
+  private lastTap = { type: '', time: 0 };
+
+  constructor(
+    private readonly session: Session,
+    private readonly stage: Stage,
+    private readonly audio: GameAudio,
+    private readonly ui: Feedback,
+  ) {}
+
+  reset(): void {
+    this.groups.clear();
+  }
+
+  /** Befehl des Menschen. Meldet Fehler und gibt zurück, ob es geklappt hat. */
+  command(c: Command): boolean {
+    const problem = execute(this.session.world, HUMAN, c);
+    if (problem) {
+      this.ui.toast(problem);
+      this.audio.play('error');
+    }
+    this.ui.refresh();
+    return !problem;
+  }
+
+  /* ---------- Auswahl ---------- */
+
+  select(list: Entity[], add = false): void {
+    if (!add) this.session.selection.clear();
+    for (const e of list) this.session.selection.add(e);
+    this.audio.play('click');
+    this.ui.refresh();
+  }
+
+  clearSelection(): void {
+    this.session.selection.clear();
+    this.session.tool = 'none';
+    this.ui.refresh();
+  }
+
+  selectArmy(): void {
+    this.cancelPlacing();
+    this.select(this.session.world.units.filter((u) => u.team === HUMAN && u.def.weapon));
+  }
+
+  saveGroup(n: number): void {
+    this.groups.set(n, this.session.selectedUnits());
+  }
+
+  recallGroup(n: number): void {
+    const group = (this.groups.get(n) ?? []).filter((e) => !e.dead);
+    if (group.length) this.select(group);
+  }
+
+  finishDragBox(): void {
+    const box = this.session.dragBox;
+    this.session.dragBox = null;
+    if (this.session.tool === 'box') this.session.tool = 'none';
+    if (!box) return;
+    const [x0, x1] = [Math.min(box.x0, box.x1), Math.max(box.x0, box.x1)];
+    const [y0, y1] = [Math.min(box.y0, box.y1), Math.max(box.y0, box.y1)];
+    const inside = this.session.world.units.filter((u) => {
+      if (u.team !== HUMAN) return false;
+      const [x, y] = this.stage.toScreen(u.x, u.y + 0.8, u.z);
+      return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+    });
+    // Sammler nur, wenn keine Kampfeinheit im Rahmen ist.
+    const fighters = inside.filter((u) => u.def.weapon);
+    this.select(fighters.length ? fighters : inside);
+  }
+
+  /** Objekt unter dem Zeiger. Touch hat einen größeren Fangbereich. */
+  private entityAt(px: number, py: number, touch: boolean): Entity | null {
+    const { world } = this.session;
+    let nearest: Unit | null = null;
+    let nearestDist = touch ? 34 : 20;
+    for (const u of world.units) {
+      if (!isSeen(world, u)) continue;
+      const [x, y] = this.stage.toScreen(u.x, u.y + 0.9, u.z);
+      const d = Math.hypot(x - px, y - py) - ((u.radius * this.stage.height) / this.stage.distance) * 0.6;
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearest = u;
+      }
+    }
+    if (nearest && nearestDist < (touch ? 16 : 8)) return nearest;
+    const g = this.stage.groundAt(px, py);
+    for (const b of world.buildings) {
+      const r = b.radius;
+      if (isSeen(world, b) && Math.abs(g.x - b.x) < r + 0.6 && g.z > b.z - r - 2.5 && g.z < b.z + r + 0.6) return b;
+    }
+    return nearest;
+  }
+
+  /* ---------- Tippen und Klicken ---------- */
+
+  tap(px: number, py: number, o: TapOptions = {}): void {
+    const s = this.session;
+    const ground = this.stage.groundAt(px, py);
+    if (s.ghost) {
+      if (o.touch) this.moveGhost(ground.x, ground.z);
+      else this.confirmPlacing();
+      return;
+    }
+    if (isPower(s.tool)) {
+      this.usePower(s.tool, ground.x, ground.z);
+      return;
+    }
+    const target = this.entityAt(px, py, o.touch ?? false);
+    const units = s.selectedUnits();
+    if (s.tool === 'attackMove') {
+      s.tool = 'none';
+      this.sendAttack(units, target, ground);
+      return;
+    }
+    if (target?.team === HUMAN && !o.right) {
+      this.tapOwn(target, o.shift ?? false);
+      return;
+    }
+    if (o.touch || o.right) {
+      if (units.length) {
+        this.giveOrder(units, target, ground);
+        return;
+      }
+      if (this.setRally(ground)) return;
+    }
+    if (!o.shift && !o.right) {
+      s.selection.clear();
+      this.ui.refresh();
+    }
+  }
+
+  /** Auswählen, bei Doppeltipp alle gleichen Einheiten im Bild. */
+  private tapOwn(target: Entity, add: boolean): void {
+    const now = performance.now();
+    const double = target.kind === 'unit' && this.lastTap.type === target.type && now - this.lastTap.time < DOUBLE_CLICK_MS;
+    if (!double) {
+      this.select([target], add);
+      this.lastTap = { type: target.type, time: now };
+      return;
+    }
+    this.lastTap.type = '';
+    this.select(
+      this.session.world.units.filter((u) => {
+        if (u.team !== HUMAN || u.type !== target.type) return false;
+        const [x, y] = this.stage.toScreen(u.x, 0, u.z);
+        return x > 0 && x < this.stage.width && y > 0 && y < this.stage.height;
+      }),
+    );
+  }
+
+  private sendAttack(units: Unit[], target: Entity | null, ground: { x: number; z: number }): void {
+    if (target && target.team !== HUMAN) this.command({ type: 'attack', units: ids(units), target: target.id });
+    else this.command({ type: 'attackMove', units: ids(units), x: ground.x, z: ground.z });
+    this.session.mark(ground.x, ground.z, ATTACK_MARK);
+    this.audio.play('attack');
+  }
+
+  private giveOrder(units: Unit[], target: Entity | null, ground: { x: number; z: number }): void {
+    if (target && target.team !== HUMAN && units.some((u) => u.def.weapon)) {
+      const able = units.filter((u) => u.def.weapon && effectOn(u.def.weapon.kind, target));
+      this.command({ type: 'attack', units: ids(able), target: target.id });
+      this.session.mark(target.x, target.z, ATTACK_MARK);
+      this.audio.play('attack');
+      return;
+    }
+    const harvesters = units.filter((u) => u.type === 'sammler');
+    const ore = this.session.world.ore.findIndex((o) => o.amount > 0 && Math.hypot(o.x - ground.x, o.z - ground.z) < 2.6);
+    const refinery = target?.type === 'raffinerie' && target.team === HUMAN;
+    let movers = units;
+    if (harvesters.length && (ore >= 0 || refinery)) {
+      this.command({ type: 'harvest', units: ids(harvesters), ...(ore >= 0 && { ore }) });
+      movers = units.filter((u) => u.type !== 'sammler');
+    }
+    if (movers.length) this.command({ type: 'move', units: ids(movers), x: ground.x, z: ground.z });
+    this.session.mark(ground.x, ground.z, MOVE_MARK);
+    this.audio.play('order');
+  }
+
+  /** Klick auf der Minikarte. */
+  moveSelectionTo(x: number, z: number): void {
+    const units = this.session.selectedUnits();
+    if (units.length) this.command({ type: 'move', units: ids(units), x, z });
+  }
+
+  private setRally(ground: { x: number; z: number }): boolean {
+    const producers = this.session.selectedBuildings().filter((b) => b.type === 'kaserne' || b.type === 'fabrik');
+    if (!producers.length) return false;
+    this.command({ type: 'rally', buildings: ids(producers), x: ground.x, z: ground.z });
+    this.session.mark(ground.x, ground.z, TARGET_MARK);
+    this.ui.toast('Sammelpunkt gesetzt', true);
+    return true;
+  }
+
+  /* ---------- Knöpfe ---------- */
+
+  stop(): void {
+    this.command({ type: 'stop', units: ids(this.session.selectedUnits()) });
+  }
+
+  toggleTool(tool: 'box' | 'attackMove'): void {
+    if (tool === 'attackMove' && !this.session.selectedUnits().length) return;
+    this.cancelPlacing();
+    this.session.tool = this.session.tool === tool ? 'none' : tool;
+    if (this.session.tool === 'box') this.ui.toast('Über die Einheiten ziehen', true);
+    if (this.session.tool === 'attackMove') this.ui.toast('Ziel antippen: kämpft sich dorthin durch', true);
+    this.ui.refresh();
+  }
+
+  togglePower(power: PowerType): void {
+    if (this.session.world.cooldowns[HUMAN][power] > 0) {
+      this.ui.toast('Noch nicht bereit');
+      this.audio.play('error');
+      return;
+    }
+    this.cancelPlacing();
+    this.session.tool = this.session.tool === power ? 'none' : power;
+    if (this.session.tool === power) this.ui.toast('Ziel auf der Karte antippen', true);
+    this.ui.refresh();
+  }
+
+  private usePower(power: PowerType, x: number, z: number): void {
+    this.session.tool = 'none';
+    if (this.command({ type: 'power', power, x, z })) this.session.mark(x, z, TARGET_MARK);
+  }
+
+  train(unit: UnitType): void {
+    if (this.command({ type: 'train', unit })) this.audio.play('click');
+  }
+
+  cancelTraining(unit: UnitType, name: string): void {
+    const problem = execute(this.session.world, HUMAN, { type: 'cancelTraining', unit });
+    if (!problem) this.ui.toast(`${name} abgebrochen`, true);
+    this.ui.refresh();
+  }
+
+  toggleRepair(): void {
+    for (const b of this.session.selectedBuildings()) {
+      this.command({ type: 'repair', buildings: [b.id], on: !b.repairing });
+    }
+  }
+
+  sell(): void {
+    this.command({ type: 'sell', buildings: ids(this.session.selectedBuildings()) });
+  }
+
+  showBase(): void {
+    const own = this.session.world.buildings.filter((b) => b.team === HUMAN);
+    const base: Building | undefined = own.find((b) => b.type === 'hq') ?? own[0];
+    if (!base) return;
+    this.stage.look.x = base.x;
+    this.stage.look.z = base.z + 2;
+  }
+
+  /** Escape: Schritt für Schritt abbrechen. false = es gab nichts abzubrechen. */
+  cancel(): boolean {
+    const s = this.session;
+    if (s.ghost) this.cancelPlacing();
+    else if (s.tool !== 'none') s.tool = 'none';
+    else if (s.selection.size) s.selection.clear();
+    else return false;
+    this.ui.refresh();
+    return true;
+  }
+
+  /* ---------- Bauen ---------- */
+
+  toggleBuilding(type: BuildingType): void {
+    if (this.session.ghost?.type === type) {
+      this.cancelPlacing();
+      return;
+    }
+    const problem = missingForBuilding(this.session.world, HUMAN, type);
+    if (problem) {
+      this.ui.toast(problem);
+      this.audio.play('error');
+      return;
+    }
+    this.audio.play('click');
+    this.startPlacing(type);
+  }
+
+  /** Die Vorschau beginnt an der nächsten gültigen Stelle zur Bildmitte. */
+  private startPlacing(type: BuildingType): void {
+    const s = this.session;
+    const { look } = this.stage;
+    const size = BUILDINGS[type].size;
+    const cx = Math.floor(look.x / CELL);
+    const cz = Math.floor(look.z / CELL);
+    let best: [number, number] | null = null;
+    let bestDist = Infinity;
+    for (let z = 0; z < GRID; z++) {
+      for (let x = 0; x < GRID; x++) {
+        const d = Math.hypot(x + size / 2 - cx, z + size / 2 - cz);
+        if (d < bestDist && canPlace(s.world, HUMAN, type, x, z)) {
+          bestDist = d;
+          best = [x, z];
+        }
+      }
+    }
+    s.ghost = { type, cellX: best?.[0] ?? cx, cellZ: best?.[1] ?? cz };
+    if (best && bestDist > 9) {
+      look.x = (best[0] + size / 2) * CELL;
+      look.z = (best[1] + size / 2) * CELL;
+    }
+    s.tool = 'none';
+    s.selection.clear();
+    this.ui.refresh();
+  }
+
+  moveGhost(x: number, z: number): void {
+    const { ghost } = this.session;
+    if (!ghost) return;
+    const size = BUILDINGS[ghost.type].size;
+    ghost.cellX = Math.round(x / CELL - size / 2);
+    ghost.cellZ = Math.round(z / CELL - size / 2);
+  }
+
+  confirmPlacing(): void {
+    const { ghost } = this.session;
+    if (!ghost) return;
+    const { type, cellX, cellZ } = ghost;
+    if (this.command({ type: 'build', building: type, cellX, cellZ })) this.cancelPlacing();
+  }
+
+  cancelPlacing(): void {
+    this.session.ghost = null;
+    this.ui.refresh();
+  }
+}

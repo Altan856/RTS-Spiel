@@ -1,0 +1,179 @@
+/** Zielwahl, Schüsse, Schaden, Zerstörung. */
+import { clamp, lerp, turnTowards, wrapAngle } from '../core/math';
+import { RANKS, RULES } from '../data/rules';
+import { EFFECT, PROJECTILE_SPEED, type Armor, type WeaponDef, type WeaponKind } from '../data/weapons';
+import { footprint } from './pathing';
+import type { Building, DamageSource, Entity, Team, Unit, World } from './types';
+import { buildingsChanged, distanceTo, isSeen } from './world';
+
+const armorOf = (e: Entity): Armor => (e.kind === 'building' ? 'building' : e.def.armor);
+
+/** Wirkung einer Waffenart auf ein Ziel, 0 = wirkungslos. */
+export const effectOn = (kind: WeaponKind, target: Entity): number => EFFECT[kind][armorOf(target)];
+
+/** Bestes Ziel im Umkreis: nah und gut zu treffen. Unbewaffnete Gebäude kommen zuletzt. */
+export function findTarget(w: World, shooter: Entity, weapon: WeaponDef, radius: number): Entity | null {
+  let best: Entity | null = null;
+  let bestScore = Infinity;
+  const consider = (t: Entity): void => {
+    if (t.team === shooter.team || t.dead) return;
+    const effect = effectOn(weapon.kind, t);
+    if (!effect) return;
+    const d = distanceTo(shooter, t);
+    if (d > radius || (weapon.minRange && d < weapon.minRange)) return;
+    if (shooter.team === 0 && !isSeen(w, t)) return;
+    const penalty = t.kind === 'building' ? (t.def.weapon ? 2 : 14) : t.type === 'sammler' ? 4 : 0;
+    const score = d / effect + penalty;
+    if (score < bestScore) {
+      bestScore = score;
+      best = t;
+    }
+  };
+  for (const u of w.units) consider(u);
+  for (const b of w.buildings) consider(b);
+  return best;
+}
+
+/** Dreht die Waffe zum Ziel. true = ausgerichtet. */
+export function aimAt(e: Entity, target: Entity, dt: number, turnRate: number): boolean {
+  const angle = Math.atan2(target.x - e.x, target.z - e.z);
+  const off = Math.abs(wrapAngle(angle - e.turret));
+  e.turret = turnTowards(e.turret, angle, turnRate * dt);
+  return off < 0.22;
+}
+
+/** Setzt die Nachladezeit und rechnet den Rest des letzten Schritts an, damit die Feuerrate stimmt. */
+export function reload(e: Entity, seconds: number, dt: number): void {
+  e.cooldown = Math.max(e.cooldown, -dt) + seconds;
+}
+
+export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponDef): void {
+  const damage = weapon.damage * (shooter.kind === 'unit' ? RANKS.damage[shooter.rank]! : 1);
+  const { forward, height, side = 0 } = weapon.muzzle;
+  if (side) shooter.side = shooter.side === 1 ? -1 : 1;
+  const sideways = side * shooter.side;
+  const sin = Math.sin(shooter.turret);
+  const cos = Math.cos(shooter.turret);
+  const x = shooter.x + sin * forward + cos * sideways;
+  const z = shooter.z + cos * forward - sin * sideways;
+  const y = shooter.y + height;
+  w.emit({ type: 'shot', shooter, weapon: weapon.kind, x, y, z, target });
+  if (weapon.kind === 'mg' || weapon.kind === 'bomb') {
+    damageEntity(w, target, damage, weapon.kind, shooter);
+    return;
+  }
+  const spread = weapon.kind === 'artillery' ? 2.4 : 0;
+  w.projectiles.push({
+    kind: weapon.kind,
+    x, y, z, prevX: x, prevY: y, prevZ: z, startY: y,
+    target, source: shooter,
+    targetX: target.x + w.rng.centered() * spread,
+    targetY: aimHeight(target),
+    targetZ: target.z + w.rng.centered() * spread,
+    damage, splash: weapon.splash ?? 0,
+    speed: PROJECTILE_SPEED[weapon.kind],
+    distance: Math.max(Math.hypot(target.x - x, target.z - z), 1), travelled: 0,
+    pitch: 0, yaw: shooter.turret,
+  });
+}
+
+export const aimHeight = (t: Entity): number => t.y + (t.kind === 'building' ? 1.8 : 1);
+
+export function stepProjectiles(w: World, dt: number): void {
+  for (let i = w.projectiles.length; i--; ) {
+    const p = w.projectiles[i]!;
+    p.prevX = p.x;
+    p.prevY = p.y;
+    p.prevZ = p.z;
+    if (p.kind === 'rocket' && !p.target.dead) {
+      p.targetX = p.target.x;
+      p.targetZ = p.target.z;
+      p.targetY = p.target.y + 1;
+    }
+    const dx = p.targetX - p.x;
+    const dz = p.targetZ - p.z;
+    const left = Math.hypot(dx, dz);
+    const stepLength = p.speed * dt;
+    if (left <= stepLength + 0.3) {
+      w.projectiles.splice(i, 1);
+      w.emit({ type: 'impact', weapon: p.kind, x: p.targetX, y: p.targetY, z: p.targetZ });
+      if (p.splash) splash(w, p.targetX, p.targetZ, p.splash, p.damage, p.kind, p.source);
+      else if (!p.target.dead && Math.hypot(p.target.x - p.targetX, p.target.z - p.targetZ) < p.target.radius + 1.6) {
+        damageEntity(w, p.target, p.damage, p.kind, p.source);
+      }
+      continue;
+    }
+    p.x += (dx / left) * stepLength;
+    p.z += (dz / left) * stepLength;
+    p.travelled += stepLength;
+    const k = clamp(p.travelled / p.distance, 0, 1);
+    p.y =
+      p.kind === 'artillery'
+        ? lerp(p.startY, 0.3, k) + Math.sin(k * Math.PI) * p.distance * 0.36
+        : lerp(p.startY, p.targetY, k);
+    p.pitch = -Math.atan2(p.y - p.prevY, stepLength);
+    p.yaw = Math.atan2(dx, dz);
+  }
+}
+
+/** Flächenschaden gegen alles am Boden, das nicht zur eigenen Seite gehört. */
+export function splash(
+  w: World, x: number, z: number, radius: number, damage: number, kind: WeaponKind, source: DamageSource,
+): void {
+  const hit = (t: Entity): void => {
+    if (t.dead || t.team === source.team || armorOf(t) === 'air') return;
+    const d = Math.max(0, Math.hypot(t.x - x, t.z - z) - t.radius * 0.7);
+    if (d < radius) damageEntity(w, t, damage * (1 - (0.6 * d) / radius), kind, source);
+  };
+  for (const u of w.units) hit(u);
+  for (const b of w.buildings) hit(b);
+}
+
+export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKind, source: DamageSource): void {
+  if (t.dead) return;
+  t.hp -= amount * effectOn(kind, t) * (t.kind === 'building' && !t.done ? RULES.constructionDamage : 1);
+  if (t.kind === 'unit') t.lastHit = w.time;
+  if (t.team === 0 && (t.kind === 'building' || t.type === 'sammler') && w.time - w.lastAlarm > RULES.alarmPause) {
+    w.lastAlarm = w.time;
+    w.emit({ type: 'underAttack', target: t });
+  }
+  const ai = w.ai[t.team];
+  if (ai && t.kind === 'building') {
+    const from = source.kind === 'power' ? t : source;
+    ai.alarm = { x: from.x, z: from.z, time: w.time };
+  }
+  // Wartende Einheiten wehren sich gegen den Angreifer.
+  if (t.kind === 'unit' && t.def.weapon && t.order === 'idle' && !t.target && source.kind !== 'power' && !source.dead) {
+    if (effectOn(t.def.weapon.kind, source)) t.target = source;
+  }
+  if (t.hp <= 0) destroy(w, t, source);
+}
+
+/** Entfernt ein Objekt aus dem Spiel. Ohne Verursacher zählt es nicht als Abschuss. */
+export function destroy(w: World, t: Entity, source: DamageSource | null): void {
+  t.dead = true;
+  if (source) {
+    w.kills[source.team]++;
+    w.losses[t.team]++;
+    if (source.kind === 'unit' && !source.dead) earnXp(w, source, t.def.cost ?? RANKS.defaultValue);
+  }
+  w.emit({ type: 'killed', entity: t });
+  if (t.kind === 'building') freeCells(w, t);
+}
+
+function freeCells(w: World, b: Building): void {
+  for (const c of footprint(b)) w.occupied[c] = 0;
+  buildingsChanged(w);
+}
+
+function earnXp(w: World, u: Unit, value: number): void {
+  u.xp += value;
+  let rank = 0;
+  for (const factor of RANKS.thresholds) if (u.xp >= u.def.cost * factor) rank++;
+  if (rank <= u.rank) return;
+  u.rank = rank;
+  u.hp = Math.min(u.maxHp, u.hp + u.maxHp * RANKS.healOnPromotion);
+  w.emit({ type: 'promoted', unit: u });
+}
+
+export const powerSource = (team: Team): DamageSource => ({ kind: 'power', team });
