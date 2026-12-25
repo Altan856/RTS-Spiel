@@ -48,7 +48,7 @@ export class GameView {
     setEnvironment(createEnvironment(this.stage.renderer));
     this.terrain = new TerrainMesh(scene, models.arena);
     this.scenery = new Scenery(scene, models.arena);
-    this.effects = new Effects(scene, this.stage.look, onExplosion);
+    this.effects = new Effects(scene, models.arena.blast, this.stage.look, onExplosion);
     this.entities = new EntityRenderer(scene, this.effects, models, this.stage.inView);
     this.rings = new InstanceBatch(
       scene,

@@ -129,7 +129,7 @@ export async function buildRocks(): Promise<void> {
     }
   }));
   for (const [data, file] of [[color, 'felsen'], [relief, 'felsen-relief']] as const) {
-    const info = await sharp(data, { raw: { width, height, channels: 4 } }).webp({ quality: 80, alphaQuality: 80, exact: true, effort: 5 }).toFile(`${OUT}${file}.webp`);
+    const info = await sharp(data, { raw: { width, height, channels: 4 } }).webp({ quality: 70, alphaQuality: 60, exact: true, effort: 5 }).toFile(`${OUT}${file}.webp`);
     console.log(`${file}.webp ${(info.size / 1024).toFixed(0)} kB`);
   }
 

@@ -1,13 +1,11 @@
 /** Pflanzen als Bilder: Farbe mit Alpha und Schattenriss, viele Pflanzen in je einer Textur. */
-import { createServer } from 'vite';
 import sharp from 'sharp';
 import { writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { decode, withBrowser } from './browser.ts';
 import type { PlantOrder, PlantPicture } from './sprites.ts';
 import { PLANTS, RAW } from './sources.ts';
 
 const OUT = new URL('../../src/assets/arena/', import.meta.url).pathname;
-const ROOT = new URL('../../', import.meta.url).pathname;
 const CELL = 512;
 const COLUMNS = 4;
 const SHADOW_CELL = 192;
@@ -29,33 +27,22 @@ const ORDERS: { kind: 'baum' | 'busch' | 'akazie'; id: (typeof PLANTS)[number]; 
 ];
 
 export async function buildPlants(): Promise<void> {
-  const { chromium } = createRequire(import.meta.url)('playwright');
-  const server = await createServer({ root: ROOT, server: { port: 5290, fs: { allow: [ROOT, RAW] } }, logLevel: 'error' });
-  await server.listen();
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const pictures: { kind: string; id: (typeof PLANTS)[number]; p: PlantPicture }[] = [];
-  try {
+  await withBrowser('sprites.html', 'renderPlant', async (open) => {
     for (const o of ORDERS) {
-      const page = await browser.newPage();
-      page.on('pageerror', (e: Error) => console.error(e.message));
-      await page.goto('http://localhost:5290/tools/arena/sprites.html');
-      await page.waitForFunction(() => 'renderPlant' in window);
+      const page = await open();
       const base = `/@fs${RAW}${o.id}/`;
       const order: PlantOrder = { url: `${base}${o.id}.gltf`, alpha: o.alpha ? `${base}alpha.jpg` : null, turns: o.turns, ...(o.node && { node: o.node }) };
-      const list = (await page.evaluate((x: PlantOrder) => window.renderPlant!(x), order)) as PlantPicture[];
+      const list = await page.evaluate((x: PlantOrder) => window.renderPlant!(x), order);
       for (const p of list) pictures.push({ kind: o.kind, id: o.id, p });
       console.log(`${o.id} ${o.node ?? ''}: ${list.length} Bilder`);
       await page.close();
     }
-  } finally {
-    await browser.close();
-    await server.close();
-  }
+  });
   const rows = Math.ceil(pictures.length / COLUMNS);
   const [width, height] = [COLUMNS * CELL, rows * CELL];
   const atlas = Buffer.alloc(width * height * 4);
   const shadows = Buffer.alloc(COLUMNS * SHADOW_CELL * rows * SHADOW_CELL);
-  const decode = (url: string): Buffer => Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
   for (const [i, { id, p }] of pictures.entries()) {
     const [cx, cy] = [i % COLUMNS, Math.floor(i / COLUMNS)];
     const cell = spread(await sharp(decode(p.color)).linear([...BRIGHTEN[id], 1], [4, 4, 0, 0]).resize(CELL, CELL, { kernel: 'lanczos3' }).ensureAlpha().raw().toBuffer(), CELL);

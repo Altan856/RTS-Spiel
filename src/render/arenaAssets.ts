@@ -28,6 +28,7 @@ export interface ArenaAssets {
   rockMaps: SurfaceMaps;
   plantColor: THREE.Texture;
   plantShadow: THREE.Texture;
+  blast: THREE.Texture;
   plants: { columns: number; rows: number; sprites: PlantSprite[] };
 }
 
@@ -71,7 +72,7 @@ function readBack(width: number, height: number): { read(image: ImageBitmap, out
 }
 
 export async function loadArena(): Promise<ArenaAssets> {
-  const [groundColor, groundRelief, gltf, rockColor, rockRelief, plantColor, plantShadow] = await Promise.all([
+  const [groundColor, groundRelief, gltf, rockColor, rockRelief, plantColor, plantShadow, blast] = await Promise.all([
     layers('', THREE.SRGBColorSpace),
     layers('-relief', THREE.NoColorSpace),
     loader.loadAsync(urlOf('felsen.glb')),
@@ -79,6 +80,7 @@ export async function loadArena(): Promise<ArenaAssets> {
     loadTexture(urlOf('felsen-relief.webp'), THREE.NoColorSpace),
     loadTexture(urlOf('pflanzen.webp'), THREE.SRGBColorSpace),
     loadTexture(urlOf('pflanzen-schatten.webp'), THREE.NoColorSpace),
+    loadTexture(urlOf('explosion.webp'), THREE.NoColorSpace),
   ]);
   const shapes = new Map<string, THREE.BufferGeometry>();
   gltf.scene.traverse((o) => {
@@ -90,7 +92,7 @@ export async function loadArena(): Promise<ArenaAssets> {
     rocks: [0, 1, 2, 3].map((i) => shapes.get(`fels${i}`)!),
     ore: shapes.get('erz')!,
     rockMaps: { color: rockColor, relief: rockRelief },
-    plantColor, plantShadow,
+    plantColor, plantShadow, blast,
     plants: plants as ArenaAssets['plants'],
   };
 }

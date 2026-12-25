@@ -42,6 +42,6 @@ export async function buildGround(): Promise<void> {
       const info = await sharp(data, { raw: { width: SIZE, height: SIZE, channels: 4 } }).webp({ quality, alphaQuality: 60, exact: true, effort: 5 }).toFile(`${OUT}${file}.webp`);
       console.log(`${file}.webp ${(info.size / 1024).toFixed(0)} kB`);
     };
-    await Promise.all([save(color, `boden-${name}`, 74), save(relief, `boden-${name}-relief`, 72)]);
+    await Promise.all([save(color, `boden-${name}`, 68), save(relief, `boden-${name}-relief`, 58)]);
   }));
 }

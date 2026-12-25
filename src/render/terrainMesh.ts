@@ -60,6 +60,7 @@ function createGround(arena: ArenaAssets): THREE.Mesh {
   }
   g.setAttribute('splat', new THREE.BufferAttribute(splat, 4));
   g.setAttribute('tint', new THREE.BufferAttribute(tint, 1));
+  followSlopes(g);
   g.computeVertexNormals();
   const material = new THREE.MeshStandardMaterial({ roughness: 1 });
   const ground = new THREE.Mesh(g, withFog(material, undefined, {
@@ -88,6 +89,24 @@ function createGround(arena: ArenaAssets): THREE.Mesh {
   // Für den Schatten der Berge reicht eine gröbere Form.
   void addShadowIndex(g).then(() => useShadowIndex(ground, g));
   return ground;
+}
+
+/** Teilt jedes Feld entlang der flacheren Diagonale, sonst bekommen schräge Klippen Zacken. */
+function followSlopes(g: THREE.PlaneGeometry): void {
+  const p = g.getAttribute('position');
+  const row = SEGMENTS + 1;
+  const index = new Uint32Array(SEGMENTS * SEGMENTS * 6);
+  let i = 0;
+  for (let z = 0; z < SEGMENTS; z++) {
+    for (let x = 0; x < SEGMENTS; x++) {
+      const a = z * row + x;
+      const [b, c, d] = [a + row, a + row + 1, a + 1];
+      const flat = Math.abs(p.getY(a) - p.getY(c)) < Math.abs(p.getY(b) - p.getY(d));
+      index.set(flat ? [a, b, c, a, c, d] : [a, b, d, b, c, d], i);
+      i += 6;
+    }
+  }
+  g.setIndex(new THREE.BufferAttribute(index, 1));
 }
 
 const LAYERS = `
