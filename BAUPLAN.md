@@ -49,10 +49,16 @@ Dazu Generalspunkte und fünf Fähigkeiten in bis zu drei Stufen.
 ### 6. Feinschliff
 Eigene Sprachausgabe, Musik, Sounds, Menüs, Einstellungen, als App auf dem Handy-Startbildschirm speicherbar.
 
-Multiplayer kommt erst danach und nur, wenn das Einzelspiel steht.
+### 7. Veröffentlichung
+Als App für Android und iOS und als PC-Version auf Steam, alles aus einem Code. Die Browserversion bleibt die gemeinsame Grundlage.
+
+### 8. In-Game-Käufe
+Kommen ganz zuletzt und nur ohne Pay-to-win: Käufe geben nie einen Vorteil im Spiel.
+
+Multiplayer kommt frühestens nach Meilenstein 6 und nur, wenn das Einzelspiel steht.
 
 ## Woher Modelle und Animationen kommen
 - Soldaten: fertige Skelett-Animationen, zum Beispiel von Mixamo
 - Fahrzeuge und Gebäude: kostenlose CC0-Pakete zum Start, zum Beispiel von Quaternius oder Kenney, später ein gekauftes Militärpaket in einem einheitlichen Stil
 - Ketten, Türme, Rückstoß, Räder und Rotoren: per Code, das sieht oft besser aus als feste Animationen
-Lizenz vor jeder Nutzung prüfen.
+Nur Assets mit Lizenz für kommerzielle Nutzung verwenden, weil das Spiel verkauft werden soll. Lizenz vor jeder Nutzung prüfen und in `ASSETS.md` eintragen.

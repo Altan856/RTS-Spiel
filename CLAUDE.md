@@ -23,10 +23,17 @@ Der Plan steht in BAUPLAN.md. Der spielbare Browser-Prototyp liegt in `prototyp/
 - Grafikstufen Niedrig, Mittel, Hoch mit automatischer Wahl. Der Prototyp senkt die Auflösung schon selbst.
 - Modelle als komprimierte GLB-Dateien. Der erste Start lädt höchstens 25 MB.
 - Bedienung mit Maus und Tastatur und mit Touch, wie im Prototyp.
+- Der Spielname steht an genau einer Stelle: `src/data/game.ts`. Überall sonst wird er von dort geholt, nie ausgeschrieben.
+
+## Veröffentlichung (später)
+- Das Spiel soll als App für Android und iOS und als PC-Version auf Steam erscheinen, alles aus diesem einen Code. Kein eigener Code-Zweig je Plattform.
+- Deshalb schon jetzt nichts einbauen, was nur auf einer Webseite funktioniert: Schriften, Modelle und Sounds liegen im Projekt und werden nicht von fremden Servern geladen.
+- In-Game-Käufe kommen ganz zuletzt und nur ohne Pay-to-win: Nichts Kaufbares darf einen Vorteil im Spiel geben.
+- Nichts davon bauen, bevor der Bauplan dort angekommen ist.
 
 ## Rechte
 - Keine Namen, Logos, Modelle, Sounds oder Texte von EA oder aus Mods übernehmen.
-- Fremde Assets nur mit Lizenz, die ein eigenes Spiel erlaubt. Quelle und Lizenz jedes Mal in `ASSETS.md` eintragen.
+- Fremde Assets nur mit Lizenz, die kommerzielle Nutzung in einem verkauften Spiel erlaubt. Im Zweifel nicht verwenden. Quelle und Lizenz jedes Mal in `ASSETS.md` eintragen.
 
 ## Testgerät und Leistungsziel
 - Testgerät: Laptop mit Ryzen 5 Pro 7535U, eingebauter Radeon 660M und 16 GB RAM.
