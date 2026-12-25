@@ -1,5 +1,6 @@
 /** Aufträge an Einheiten verteilen, mit lockerer Formation um den Zielpunkt. */
 import { TAU } from '../core/math';
+import { STEERING } from '../data/rules';
 import { cellAt, cellX, cellZ, WORLD } from '../map/terrain';
 import { freeCellNear, isBlocked, lineIsFree } from './pathing';
 import type { Entity, Unit, World } from './types';
@@ -20,12 +21,12 @@ export function setGoal(w: World, u: Unit, x: number, z: number, kind: MoveKind,
   u.goalCell = goalCell ?? freeCellNear(w, cellAt(x, z));
   u.target = null;
   u.repathIn = 0;
-  u.stuckFor = 0;
+  u.stuckFor = u.blockedFor = u.reverseFor = u.steerIn = 0;
   u.waypoint = null;
 }
 
 /** Halber Platzbedarf einer Einheit in einer Aufstellung. */
-const roomOf = (u: Unit): number => (u.def.body.width + u.def.body.length) / 4 + (u.def.turnRate ? 0.45 : 0.3);
+const roomOf = (u: Unit): number => (u.def.body.width + u.def.body.length) / 4 + (u.def.turnRate ? STEERING.parkingRoom : 0.3);
 
 /** Schickt eine Gruppe los. Jede Einheit bekommt einen Platz, auf den sie mit ihrer Größe passt. */
 export function orderMove(w: World, units: Unit[], kind: MoveKind, x: number, z: number): void {

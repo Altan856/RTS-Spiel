@@ -10,6 +10,7 @@ import { EntityRenderer } from './entities';
 import { resetFog, updateFog } from './fog';
 import { InstanceBatch, pose } from './instances';
 import type { ModelAssets } from './models/assets';
+import { setViewDistance } from './models/detail';
 import { drawOverlay, Overlay } from './overlay';
 import { Scenery } from './scenery';
 import { createEnvironment } from './environment';
@@ -98,6 +99,7 @@ export class GameView {
     this.drawGhost(s);
     updateFog(w, dt);
     this.stage.updateCamera();
+    setViewDistance(this.stage.distance);
     this.stage.render();
     drawOverlay(this.overlay, this.stage, s, dt, alpha);
   }

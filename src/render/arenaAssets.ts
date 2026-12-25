@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import plants from '../assets/arena/pflanzen.json';
 import { decodeImage, loadTexture, loader } from './models/assets';
-import { addShadowIndex } from './models/shadowMesh';
+import { addDetailLevels } from './models/detail';
 import type { SurfaceMaps } from './surface';
 
 const urls = import.meta.glob<string>('../assets/arena/*.{glb,webp}', { query: '?url', import: 'default', eager: true });
@@ -86,7 +86,7 @@ export async function loadArena(): Promise<ArenaAssets> {
   gltf.scene.traverse((o) => {
     if (o instanceof THREE.Mesh) shapes.set(o.name, o.geometry as THREE.BufferGeometry);
   });
-  await Promise.all([...shapes.values()].map(addShadowIndex));
+  await Promise.all([...shapes.values()].map(addDetailLevels));
   return {
     groundColor, groundRelief,
     rocks: [0, 1, 2, 3].map((i) => shapes.get(`fels${i}`)!),

@@ -1,10 +1,13 @@
-/** Feuerbälle: eine vorab berechnete Bilderfolge, die im Spiel als Bildfläche zur Kamera steht. */
+/** Explosionen: vorab berechnete Bilderfolgen, die im Spiel als Bildfläche zur Kamera stehen. */
 import * as THREE from 'three';
 import { CAMERA_PITCH } from '../data/light';
 import { InstanceBatch } from './instances';
 
-const [COLUMNS, ROWS] = [8, 8];
-const FRAMES = COLUMNS * ROWS;
+/** Arten in der Reihenfolge von tools/arena/blast.ts. */
+export const BLAST_KINDS = ['feuerball', 'granate', 'pilz', 'oelbrand'] as const;
+export type BlastKind = (typeof BLAST_KINDS)[number];
+const GRID = 6;
+const FRAMES = GRID * GRID;
 /** Bildausschnitt und Standpunkt, wie in tools/arena/blastPage.ts. */
 const [SPAN, FOOT] = [1.35, 0.28];
 const MAX = 48;
@@ -19,6 +22,7 @@ interface Blast {
   /** Gespiegelt, damit nicht jede Explosion gleich aussieht. */
   flip: 1 | -1;
   tilt: number;
+  kind: number;
 }
 
 const UP = new THREE.Vector3(0, Math.cos(CAMERA_PITCH), -Math.sin(CAMERA_PITCH));
@@ -43,9 +47,9 @@ export class Blasts {
       side: THREE.DoubleSide,
       uniforms: { frames: { value: texture } },
       vertexShader: `
-        attribute float iFrame;
+        attribute vec2 iFrame;
         varying vec2 vUv;
-        varying float vFrame;
+        varying vec2 vFrame;
         void main() {
           vUv = uv;
           vFrame = iFrame;
@@ -55,14 +59,15 @@ export class Blasts {
       fragmentShader: `
         uniform sampler2D frames;
         varying vec2 vUv;
-        varying float vFrame;
+        varying vec2 vFrame;
         vec4 frameAt(float i) {
-          vec2 cell = vec2(mod(i, ${COLUMNS}.), floor(i / ${COLUMNS}.));
-          return texture2D(frames, (cell + vec2(vUv.x, 1. - vUv.y)) / vec2(${COLUMNS}., ${ROWS}.));
+          float kind = floor(vFrame.y + .5);
+          vec2 cell = vec2(mod(i, ${GRID}.), floor(i / ${GRID}.)) + ${GRID}. * vec2(mod(kind, 2.), floor(kind / 2.));
+          return texture2D(frames, (cell + vec2(vUv.x, 1. - vUv.y)) / ${GRID * 2}.);
         }
         void main() {
-          float i = floor(vFrame);
-          vec4 s = mix(frameAt(i), frameAt(min(i + 1., ${FRAMES - 1}.)), fract(vFrame));
+          float i = floor(vFrame.x);
+          vec4 s = mix(frameAt(i), frameAt(min(i + 1., ${FRAMES - 1}.)), fract(vFrame.x));
           if (s.a < .004) discard;
           gl_FragColor = vec4(pow(s.rgb, vec3(2.2)) * 3., 1.);
           #include <tonemapping_fragment>
@@ -71,13 +76,13 @@ export class Blasts {
         }`,
     });
     const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
-    this.batch = new InstanceBatch(scene, quad, material, { attributes: { iFrame: 1 }, renderOrder: 6 }, MAX, MAX);
+    this.batch = new InstanceBatch(scene, quad, material, { attributes: { iFrame: 2 }, renderOrder: 6 }, MAX, MAX);
   }
 
   /** `size`: ungefähre Breite des Feuerballs in Spieleinheiten. */
-  add(x: number, y: number, z: number, size: number, life: number): void {
+  add(kind: BlastKind, x: number, y: number, z: number, size: number, life: number): void {
     if (this.list.length >= MAX) this.list.shift();
-    this.list.push({ x, y, z, size, age: 0, life, flip: Math.random() < 0.5 ? 1 : -1, tilt: (Math.random() - 0.5) * 0.5 });
+    this.list.push({ x, y, z, size, age: 0, life, flip: Math.random() < 0.5 ? 1 : -1, tilt: (Math.random() - 0.5) * (kind === 'pilz' ? 0.16 : 0.5), kind: BLAST_KINDS.indexOf(kind) });
   }
 
   clear(): void {
@@ -85,6 +90,8 @@ export class Blasts {
   }
 
   update(dt: number): void {
+    // Hinten zuerst, damit vordere Wolken die hinteren verdecken
+    this.list.sort((p, q) => p.z - q.z);
     this.batch.begin();
     let n = 0;
     for (const b of this.list) {
@@ -96,7 +103,7 @@ export class Blasts {
       matrix.makeBasis(across, upward, TO_CAMERA);
       matrix.multiply(turn.makeRotationZ(b.tilt));
       matrix.setPosition(b.x + UP.x, b.y - UP.y * FOOT * s + TO_CAMERA.y * b.size * 0.45, b.z - UP.z * FOOT * s + TO_CAMERA.z * b.size * 0.45);
-      this.batch.push(matrix, Math.min(FRAMES - 1.001, (b.age / b.life) * FRAMES));
+      this.batch.push(matrix, Math.min(FRAMES - 1.001, (b.age / b.life) * FRAMES), b.kind);
       this.list[n++] = b;
     }
     this.list.length = n;

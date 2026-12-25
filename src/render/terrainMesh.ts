@@ -5,7 +5,7 @@ import { SUN } from '../data/light';
 import { CELL, computeHeight, fbm, heightAt, lakeField, rockField, WORLD } from '../map/terrain';
 import type { ArenaAssets } from './arenaAssets';
 import { FOG_FRAGMENT, fogUniform, withFog } from './fog';
-import { addShadowIndex, useShadowIndex } from './models/shadowMesh';
+import { addDetailLevels, useDetailLevels } from './models/detail';
 
 const SEGMENTS = 288;
 const WATER_LEVEL = -0.75;
@@ -86,8 +86,10 @@ function createGround(arena: ArenaAssets): THREE.Mesh {
     },
   }));
   ground.receiveShadow = ground.castShadow = true;
-  // Für den Schatten der Berge reicht eine gröbere Form.
-  void addShadowIndex(g).then(() => useShadowIndex(ground, g));
+  // Zuletzt gezeichnet: Was unter Panzern liegt, muss die Grafikkarte dann gar nicht erst berechnen.
+  ground.renderOrder = 0.5;
+  // Aus der Höhe und für den Schatten der Berge reicht eine gröbere Form.
+  void addDetailLevels(g).then(() => useDetailLevels(ground, g));
   return ground;
 }
 
@@ -126,12 +128,16 @@ const LAYERS = `
 const BLEND = `
   vec3 slope = normalize(vSlope);
   vec2 q = vPlace.xz;
-  Layer ground = layerAt(0., q * .115);
-  // Zweite, gedrehte Lage gegen sichtbare Wiederholung
-  Layer other = layerAt(0., mat2(.62, .78, -.78, .62) * q * .083 + .21);
+  // Zwei verschieden gedrehte Lagen gegen sichtbare Wiederholung, berechnet wird nur die nötige
+  const mat2 TURN = mat2(.62, .78, -.78, .62);
   float swap = smoothstep(.35, .65, .5 + .5 * sin(q.x * .21 + sin(q.y * .17) * 2.) * sin(q.y * .19 + sin(q.x * .13) * 2.));
-  ground.color = mix(ground.color, other.color, swap);
-  ground.relief = mix(ground.relief, other.relief, swap);
+  Layer ground;
+  if (swap < .99) ground = layerAt(0., q * .115);
+  if (swap > .01) {
+    Layer other = layerAt(0., TURN * q * .083 + .21);
+    if (swap >= .99) ground = other;
+    else ground = Layer(mix(ground.color, other.color, swap), mix(ground.relief, other.relief, swap));
+  }
   vec2 bump = ground.relief.xy * 2. - 1.;
   float groundRough = ground.relief.z;
   float groundCavity = ground.relief.w;
@@ -139,7 +145,7 @@ const BLEND = `
   float wet = vSplat.w;
   // Übergänge folgen der Höhe der Steine statt einer weichen Kante
   float gravel = clamp(vSplat.x + smoothstep(.96, .8, slope.y) * .5, 0., 1.);
-  if (gravel > .01) {
+  if (gravel > .05) {
     Layer l = layerAt(1., q * .125 + .37);
     float k = smoothstep(.35, .65, gravel + (l.color.a - ground.color.a) * .45);
     groundTone = mix(groundTone, l.color.rgb, k);
@@ -147,7 +153,7 @@ const BLEND = `
     groundRough = mix(groundRough, l.relief.z, k);
     groundCavity = mix(groundCavity, l.relief.w, k);
   }
-  if (vSplat.z > .01) {
+  if (vSplat.z > .05) {
     Layer l = layerAt(3., q * .09);
     float k = smoothstep(.3, .6, vSplat.z + (l.color.a - .5) * .5);
     groundTone = mix(groundTone, l.color.rgb, k);

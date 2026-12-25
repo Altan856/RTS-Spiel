@@ -4,7 +4,7 @@
  */
 import { UNITS, type UnitType } from '../data/units';
 import { WRECKS } from '../data/rules';
-import { CELL, cellAt, WORLD } from '../map/terrain';
+import { CELL, cellAt, GRID, ROCK_CELLS, WORLD } from '../map/terrain';
 import { isBlocked } from './pathing';
 import type { Building, Unit, World } from './types';
 import { flies, shift } from './units';
@@ -133,6 +133,42 @@ export function pushFromBuilding(c: Capsule, b: Building): [number, number] | nu
   return push;
 }
 
+/** Felszellen sind eckig, der sichtbare Fels ist runder. So weit darf ein Fahrzeug hineinragen. */
+const ROCK_SLACK = 0.45;
+/** Größter Schub je Schritt. */
+const ROCK_PUSH = 0.03;
+
+/** Schub weg von Felsen neben einem Fahrzeug, geprüft an Bug, Mitte und Heck. */
+function pushFromRock(c: Capsule): [number, number] | null {
+  const r = c.r - ROCK_SLACK;
+  if (r <= 0) return null;
+  let [px, pz] = [0, 0];
+  for (const t of [-1, 0, 1]) {
+    const x = c.x + c.hx * t;
+    const z = c.z + c.hz * t;
+    const [cx, cz] = [Math.floor(x / CELL), Math.floor(z / CELL)];
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const [gx, gz] = [cx + dx, cz + dz];
+        if (gx < 0 || gz < 0 || gx >= GRID || gz >= GRID || !ROCK_CELLS[gz * GRID + gx]) continue;
+        // Nächster Punkt der Zelle
+        const nx = x - Math.max(gx * CELL, Math.min((gx + 1) * CELL, x));
+        const nz = z - Math.max(gz * CELL, Math.min((gz + 1) * CELL, z));
+        const d = Math.hypot(nx, nz);
+        if (d >= r || d < 1e-4) continue;
+        const k = (r - d) / d;
+        if (Math.abs(nx * k) > Math.abs(px)) px = nx * k;
+        if (Math.abs(nz * k) > Math.abs(pz)) pz = nz * k;
+      }
+    }
+  }
+  const length = Math.hypot(px, pz);
+  if (!length) return null;
+  // Sanft, damit es eher wie Gegenlenken wirkt und an Engstellen niemanden festhält
+  const k = Math.min(ROCK_PUSH, length) / length;
+  return [px * k, pz * k];
+}
+
 const PASSES = 5;
 /** So weit wird eine Einheit pro Durchgang höchstens geschoben, damit nichts springt. */
 const MAX_PUSH = 0.14;
@@ -144,13 +180,14 @@ interface Body {
   reach: number;
   mass: number;
   air: boolean;
-  /** Wer nur parkt, macht Fahrenden Platz. */
+  /** Wer wartet, wird nicht weggeschoben. */
+  still: boolean;
   parked: boolean;
 }
 
 function bodyOf(u: Unit): Body {
   const { width, length } = u.def.body;
-  return { u, c: capsuleOf(u), reach: length / 2, mass: width * length, air: flies(u), parked: u.order === 'idle' && !u.target };
+  return { u, c: capsuleOf(u), reach: length / 2, mass: width * length, air: flies(u), still: Math.abs(u.speed) < 0.4, parked: u.order === 'idle' && !u.target };
 }
 
 const limited = (d: number): number => Math.max(-MAX_PUSH, Math.min(MAX_PUSH, d));
@@ -168,9 +205,14 @@ function move(w: World, b: Body, dx: number, dz: number): void {
   }
 }
 
-/** Anteil, um den a ausweicht: Parkende machen Platz, sonst weicht der Leichtere. */
+/**
+ * Anteil, um den a nachgibt, wenn sich zwei trotz Ausweichen berühren. Stehende Fahrzeuge bleiben stehen,
+ * Soldaten springen Fahrzeugen aus dem Weg.
+ */
 function yieldShare(a: Body, b: Body): number {
-  if (a.parked !== b.parked) return a.parked ? 0.9 : 0.1;
+  const [ca, cb] = [Boolean(a.u.def.turnRate), Boolean(b.u.def.turnRate)];
+  if (ca !== cb) return ca ? 0.04 : 0.96;
+  if (a.still !== b.still) return a.still ? 0.04 : 0.96;
   return b.mass / (a.mass + b.mass);
 }
 
@@ -213,10 +255,8 @@ export function resolveCollisions(w: World): void {
       const { nx, nz } = gap;
       const share = yieldShare(a, b);
       const push = -gap.distance * 0.9;
-      // Fahren zwei aufeinander zu, weicht jeder nach seiner rechten Seite aus. Sonst stünden sie Stirn an Stirn fest.
-      const slip = a.u.order !== 'idle' && b.u.order !== 'idle' ? push * 0.5 : 0;
-      move(w, a, (-nx * push - nz * slip) * share, (-nz * push + nx * slip) * share);
-      move(w, b, (nx * push + nz * slip) * (1 - share), (nz * push - nx * slip) * (1 - share));
+      move(w, a, -nx * push * share, -nz * push * share);
+      move(w, b, nx * push * (1 - share), nz * push * (1 - share));
     }
     for (const o of obstacles) {
       for (const r of o.wrecks) {
@@ -233,6 +273,11 @@ export function resolveCollisions(w: World): void {
     }
     if (!touching) break;
   }
+  for (const b of order) {
+    if (b.air || !b.u.def.turnRate || b.u.exit) continue;
+    const push = pushFromRock(b.c);
+    if (push) move(w, b, push[0], push[1]);
+  }
   // Wer gegen andere anfährt, wird langsamer, statt sich in sie hineinzudrücken.
   units.forEach((u, i) => {
     const [x, z] = before[i]!;
@@ -242,30 +287,6 @@ export function resolveCollisions(w: World): void {
     if (Math.hypot(u.x - u.prevX, u.z - u.prevZ) < u.def.speed * TICK * 0.15) u.stuckFor += TICK * 1.5;
     u.speed = Math.max(0, u.speed - (back / TICK) * 0.8);
   });
-}
-
-/** Legt den nächsten Wegpunkt neben ein Wrack, das im Weg liegt. */
-export function avoidWrecks(w: World, u: Unit, point: [number, number]): [number, number] {
-  if (!w.wrecks.length || flies(u)) return point;
-  const dx = point[0] - u.x;
-  const dz = point[1] - u.z;
-  const length = Math.hypot(dx, dz);
-  if (length < 0.5) return point;
-  const [ux, uz] = [dx / length, dz / length];
-  let nearest = Infinity;
-  let result = point;
-  for (const r of w.wrecks) {
-    const along = (r.x - u.x) * ux + (r.z - u.z) * uz;
-    if (along < 0 || along > Math.min(length + 1, 9) || along > nearest) continue;
-    const side = (r.x - u.x) * uz - (r.z - u.z) * ux;
-    const clear = u.def.body.width / 2 + UNITS[r.type].body.length * 0.42 + 0.3;
-    if (Math.abs(side) > clear) continue;
-    nearest = along;
-    // Auf der Seite vorbei, auf der weniger im Weg ist
-    const out = (side > 0 ? -1 : 1) * clear;
-    result = [r.x + uz * out, r.z - ux * out];
-  }
-  return result;
 }
 
 /** Freie Stelle für eine neue Einheit, möglichst nah am gewünschten Ort. */

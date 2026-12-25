@@ -89,8 +89,12 @@ export class Scenery {
       const [x, z] = [rng.next() * WORLD, rng.next() * WORLD];
       const cliff = rockField(x / CELL, z / CELL);
       if (cliff < 0.1 || cliff > 0.75 || !ROCK_CELLS[cellAt(x, z)]) continue;
+      const scale = cliff < 0.32 ? 0.7 + rng.next() * 1.0 : 0.5 + rng.next() * 0.9;
+      // Der Brocken darf nirgends in den Fahrweg ragen.
+      const r = scale * 1.15 + 0.5;
+      if ([[r, 0], [-r, 0], [0, r], [0, -r]].some(([dx, dz]) => !ROCK_CELLS[cellAt(x + dx!, z + dz!)])) continue;
       placed++;
-      this.addRock(rng, x, z, cliff < 0.32 ? 0.7 + rng.next() * 1.0 : 0.5 + rng.next() * 0.9);
+      this.addRock(rng, x, z, scale);
     }
   }
 

@@ -1,6 +1,6 @@
 /** Gleiche Objekte werden gesammelt gezeichnet: ein Zeichenaufruf je Sorte statt einer je Objekt. */
 import * as THREE from 'three';
-import { useShadowIndex } from './models/shadowMesh';
+import { useDetailLevels } from './models/detail';
 
 const matrix = new THREE.Matrix4();
 const quaternion = new THREE.Quaternion();
@@ -78,7 +78,7 @@ export class InstanceBatch {
     }
     const mesh = createInstances(this.scene, geometry, this.material, this.capacity, this.options);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    useShadowIndex(mesh, this.geometry);
+    useDetailLevels(mesh, this.geometry);
     mesh.count = 0;
     mesh.visible = false;
     return mesh;

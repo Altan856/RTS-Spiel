@@ -20,6 +20,10 @@ export function canPlace(w: World, team: Team, type: BuildingType, cx: number, c
     if (across && cz < b.cellZ + b.def.size + (b.def.apron ?? 0) && cz + s > b.cellZ) return false;
     if (across && b.cellZ < cz + s + apron && b.cellZ + b.def.size > cz) return false;
   }
+  // Fahrzeuge brauchen vor dem Tor Platz zum Rangieren, dort darf kein Fels stehen.
+  for (let z = 0; z < apron; z++) {
+    for (let x = 0; x < s; x++) if (cz + s + z >= GRID || ROCK_CELLS[(cz + s + z) * GRID + cx + x]) return false;
+  }
   // Ringsum bleiben Zellen frei von Gebäuden, die Reihe vor dem Tor auch von Fels.
   const gap = RULES.buildGap;
   for (let z = -gap; z < s + gap; z++) {

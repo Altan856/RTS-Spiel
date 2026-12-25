@@ -1,19 +1,32 @@
 /** Läuft im Headless-Browser: berechnet einen Feuerball aus Rauschwolken, Bild für Bild aus Sicht der Spielkamera. */
 import * as THREE from 'three';
 import { CAMERA_PITCH, SUN } from '../../src/data/light';
+import type { BlastLook } from './blast.ts';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
 const toSun = new THREE.Vector3(...SUN.from).normalize();
 const material = new THREE.ShaderMaterial({
   blending: THREE.NoBlending,
-  uniforms: { time: { value: 0 }, toSun: { value: toSun }, part: { value: 0 } },
+  uniforms: { time: { value: 0 }, toSun: { value: toSun }, part: { value: 0 },
+    grow: { value: new THREE.Vector3() }, rise: { value: 0 }, stem: { value: 0 }, spikes: { value: 0 }, heat: { value: new THREE.Vector3() },
+    dark: { value: new THREE.Vector3() }, pale: { value: new THREE.Vector3() }, seed: { value: 0 }, fadeFrom: { value: 0 },
+  },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy * 2., 0., 1.); }',
   fragmentShader: `
     varying vec2 vUv;
     uniform float time;
     uniform float part;
     uniform vec3 toSun;
+    uniform vec3 grow;
+    uniform float rise;
+    uniform float stem;
+    uniform float spikes;
+    uniform vec3 heat;
+    uniform vec3 dark;
+    uniform vec3 pale;
+    uniform float seed;
+    uniform float fadeFrom;
     float hash(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
     float noise(vec3 x) {
       vec3 i = floor(x), f = fract(x);
@@ -27,17 +40,19 @@ const material = new THREE.ShaderMaterial({
       return v;
     }
     // Wolke: dehnt sich erst schlagartig, dann langsam aus, steigt auf und rollt sich ein
-    float grow() { return .1 + .3 * (1. - exp(-9. * time)) + .1 * time; }
-    vec3 middle() { return vec3(0., .14 + .42 * pow(time, .75), 0.); }
+    float radius() { return .08 + grow.x * (1. - exp(-grow.y * time)) + grow.z * time; }
+    vec3 middle() { return vec3(0., .12 + rise * pow(time, .75), 0.); }
     float cloud(vec3 p, out float inside) {
       vec3 q = p - middle();
-      float R = grow();
-      float roll = fbm(vec3(q.x, q.y - time * .7, q.z) * (5.4 - time * 1.4) + 5.);
-      float bumps = fbm(q * 9. - vec3(0., time * 2.2, 0.));
+      float R = radius();
+      float roll = fbm(vec3(q.x, q.y - time * .7, q.z) * (5.4 - time * 1.4) + 5. + seed);
+      float bumps = fbm(q * 9. + seed - vec3(0., time * 2.2, 0.));
       // Stiel, der den Pilz mit dem Boden verbindet
-      float stem = R * .55 - length(q.xz * vec2(1.)) - max(0., q.y) * 2.;
-      float ball = R - length(q * vec3(1., 1.12, 1.));
-      float d = max(ball, min(stem, .12)) + (roll - .5) * .62 * (.45 + time * .7) + (bumps - .5) * .2;
+      float trunk = R * stem - length(q.xz) - max(0., q.y) * 2.;
+      // Strahlen aus Erde und Splittern, die vom Zentrum wegschießen
+      float ray = pow(noise(normalize(q + 1e-4) * 6.5 + seed), 2.5) * spikes * smoothstep(-.12, .12, q.y + .1);
+      float ball = R * (1. + ray) - length(q * vec3(1., 1.12 - stem * .3, 1.));
+      float d = max(ball, min(trunk, .12)) + (roll - .5) * .62 * (.45 + time * .7) + (bumps - .5) * .2;
       inside = d;
       return smoothstep(0., .07 + time * .1, d) * smoothstep(-.02, .05, p.y);
     }
@@ -56,7 +71,7 @@ const material = new THREE.ShaderMaterial({
       float open = 1.;
       const int STEPS = 56;
       float ds = 2.2 / float(STEPS);
-      float fade = 1. - smoothstep(.55, 1., time);
+      float fade = 1. - smoothstep(fadeFrom, 1., time);
       float jitter = hash(vec3(gl_FragCoord.xy, time * 91.));
       for (int i = 0; i < STEPS; i++) {
         vec3 at = o + view * (float(i) + jitter) * ds;
@@ -69,12 +84,12 @@ const material = new THREE.ShaderMaterial({
         for (int k = 1; k <= 4; k++) { float unused; shade += cloud(at + toSun * float(k) * .075, unused); }
         float light = exp(-shade * .85);
         float ash = fbm(at * 5. + 20.);
-        vec3 smoke = mix(vec3(.05, .043, .038), vec3(.19, .165, .14), smoothstep(.3, 1.1, time + (ash - .5) * .5));
+        vec3 smoke = mix(dark, pale, smoothstep(.3, 1.1, time + (ash - .5) * .5));
         vec3 lit = smoke * (vec3(1.9, 1.65, 1.35) * light + vec3(.3, .34, .4));
         // Glut sitzt in den Falten und erlischt von außen nach innen
-        float folds = fbm(vec3(at.x, at.y - time * 1.1, at.z) * 6.5 + 11.);
-        float heat = .98 - time * 2.05 + (folds - .5) * 2.1 + min(inside, .25) * 1.6;
-        lit += glow(heat) * smoothstep(.05, .9, heat) * 2.;
+        float folds = fbm(vec3(at.x, at.y - time * 1.1, at.z) * 6.5 + 11. + seed);
+        float h = heat.x - time * heat.y + (folds - .5) * 2.1 + min(inside, .25) * 1.6;
+        lit += glow(h) * smoothstep(.05, .9, h) * heat.z;
         float a = 1. - exp(-d * ds * 26.);
         c += open * a * lit;
         open *= 1. - a;
@@ -87,7 +102,12 @@ const material = new THREE.ShaderMaterial({
 const scene = new THREE.Scene().add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material));
 const camera = new THREE.Camera();
 
-function renderBlast(time: number, size: number): [color: string, alpha: string] {
+function renderBlast(time: number, size: number, look: BlastLook): [color: string, alpha: string] {
+  for (const [name, value] of Object.entries(look)) {
+    const u = material.uniforms[name]!;
+    if (typeof value === 'number') u.value = value;
+    else (u.value as THREE.Vector3).fromArray(value as number[]);
+  }
   renderer.setSize(size, size, false);
   material.uniforms.time!.value = time;
   const shot = (part: number): string => {

@@ -56,6 +56,14 @@ export interface Unit extends EntityBase {
   /** Sekunden, bis der Weg neu geprüft wird. */
   repathIn: number;
   stuckFor: number;
+  /** Ausweichen: gewählte Abweichung vom geraden Weg, Tempo, bevorzugte Seite und Zeit bis zur nächsten Entscheidung. */
+  steerOffset: number;
+  steerPace: number;
+  steerSide: 1 | -1;
+  steerIn: number;
+  /** So lange geht es schon nicht weiter, und so lange wird noch zurückgesetzt. */
+  blockedFor: number;
+  reverseFor: number;
   /** Ziel, auf das im Vorbeifahren geschossen wird. */
   passingTarget: Entity | null;
   lastHit: number;
@@ -65,8 +73,6 @@ export interface Unit extends EntityBase {
   unloading: boolean;
   /** Zuletzt aufgegebenes Vorkommen, weil andere davorstanden. */
   skipOre: number;
-  /** Erst hierhin fahren, damit die Abladestelle frei wird. */
-  departTo: [number, number] | null;
   oreIndex: number;
   /** Baustelle, an der ein Bulldozer arbeitet, seine Stelle dort und die Zeit, bis er weiterrückt. */
   buildId: number;

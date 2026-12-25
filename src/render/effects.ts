@@ -10,11 +10,13 @@ import { aimHeight } from '../sim/combat';
 import type { Building, Entity, GameEvent, Unit, World } from '../sim/types';
 import { isVisibleAt } from '../sim/world';
 import { createInstances, HIDDEN, InstanceBatch, pose } from './instances';
-import { Blasts } from './blasts';
+import { type BlastKind, Blasts } from './blasts';
 import type { VehiclePose } from './animated/vehicles';
 import { Particles, type Rgba, SPRITE } from './particles';
 
 const MAX_SCORCH = 90;
+/** Hier lagert Brennstoff, das gibt schwarzen Qualm. */
+const FUEL: ReadonlySet<string> = new Set(['raffinerie', 'fabrik', 'kraftwerk']);
 const rnd = Math.random;
 /** Zufall zwischen -0,5 und 0,5. */
 const mid = (): number => Math.random() - 0.5;
@@ -55,6 +57,7 @@ interface DelayedBlast {
   size: number;
   delay: number;
   small: boolean;
+  kind: BlastKind;
 }
 
 interface DelayedWave {
@@ -155,14 +158,16 @@ export class Effects {
       case 'impact':
         if (!isVisibleAt(w, e.x, e.z)) break;
         if (e.weapon === 'artillery') {
-          this.explode(e.x, e.y, e.z, 1.35);
+          this.explode(e.x, e.y, e.z, 1.35, 'granate');
           this.dirtFountain(e.x, e.z, 1);
           this.scorch(e.x, e.z, 4);
-        } else this.explode(e.x, e.y, e.z, 0.6, true);
+        } else if (e.weapon === 'rocket') this.explode(e.x, e.y, e.z, 0.6, 'feuerball', true);
+        else this.explode(e.x, e.y, e.z, 0.5, 'granate', true);
         break;
       case 'bombHit':
         if (!isVisibleAt(w, e.x, e.z)) break;
-        this.blastAt(e.x, e.z, 2.2);
+        this.explode(e.x, heightAt(e.x, e.z) + 0.3, e.z, 2.1, 'pilz');
+        this.scorch(e.x, e.z, 6.5);
         this.dirtFountain(e.x, e.z, 1.5);
         this.shockwave(e.x, e.z, 9);
         break;
@@ -297,12 +302,14 @@ export class Effects {
       }
     } else {
       const size = 1 + e.def.body.length * 0.12;
-      this.explode(e.x, e.y + 0.6, e.z, size);
+      // Leichte Fahrzeuge zerreißt es, schwere brennen mit dickem Qualm aus.
+      const heavy = e.def.hp > 300;
+      this.explode(e.x, e.y + 0.6, e.z, size, heavy ? (rnd() < 0.6 ? 'oelbrand' : 'pilz') : 'feuerball');
       this.scorch(e.x, e.z, 5);
       // Munition und Treibstoff gehen nach und nach hoch
       const more = 1 + Math.floor(rnd() * 3);
       for (let i = 0; i < more; i++) {
-        this.blasts.push({ x: e.x + mid() * 2, y: e.y + 0.8, z: e.z + mid() * 2, size: 0.45 + rnd() * 0.45, delay: 0.3 + i * 0.35 + rnd() * 0.4, small: true });
+        this.blasts.push({ x: e.x + mid() * 2, y: e.y + 0.8, z: e.z + mid() * 2, size: 0.45 + rnd() * 0.45, delay: 0.3 + i * 0.35 + rnd() * 0.4, small: true, kind: rnd() < 0.5 ? 'feuerball' : 'granate' });
       }
     }
   }
@@ -311,9 +318,9 @@ export class Effects {
   private collapse(b: Building): void {
     const r = b.radius;
     for (let i = 0; i < 6; i++) {
-      this.blasts.push({ x: b.x + mid() * r * 1.7, y: b.y + 0.6 + rnd() * b.def.height * 0.5, z: b.z + mid() * r * 1.7, size: 0.8 + rnd() * 0.7, delay: i * 0.12, small: i % 2 === 0 });
+      this.blasts.push({ x: b.x + mid() * r * 1.7, y: b.y + 0.6 + rnd() * b.def.height * 0.5, z: b.z + mid() * r * 1.7, size: 0.8 + rnd() * 0.7, delay: i * 0.12, small: i % 2 === 0, kind: (['feuerball', 'granate', 'oelbrand'] as const)[i % 3]! });
     }
-    this.blasts.push({ x: b.x, y: b.y + 0.5, z: b.z, size: 1.1 + r * 0.38, delay: 0.62, small: false });
+    this.blasts.push({ x: b.x, y: b.y + 0.5, z: b.z, size: 1.1 + r * 0.38, delay: 0.62, small: false, kind: FUEL.has(b.type) ? 'oelbrand' : 'pilz' });
     this.scorch(b.x, b.z, r * 3);
     this.waves.push({ x: b.x, z: b.z, reach: r * 3.6, delay: 0.7 });
     // Staubwolke, die über den Platz rollt
@@ -324,18 +331,15 @@ export class Effects {
     }
   }
 
-  private blastAt(x: number, z: number, size: number, y = heightAt(x, z) + 0.3): void {
-    this.explode(x, y, z, size);
-    this.scorch(x, z, size * 3);
-  }
-
-  private explode(x: number, y: number, z: number, s: number, small = false): void {
+  private explode(x: number, y: number, z: number, s: number, kind: BlastKind, small = false): void {
     this.onExplosion(x, z, s, small);
-    this.fireballs.add(x, y - 0.2, z, small ? 3.4 * s : 5.2 * s, small ? 0.75 + rnd() * 0.2 : 1.3 + 0.4 * s + rnd() * 0.3);
+    const life = kind === 'granate' ? 0.75 + 0.35 * s : kind === 'pilz' ? 1.7 + 0.5 * s : 1.3 + 0.4 * s;
+    this.fireballs.add(kind, x, y - 0.2, z, (small ? 3.6 : 5.2) * s * (kind === 'granate' ? 1.25 : 1), (small ? 0.65 : 1) * life * (0.9 + rnd() * 0.2));
     this.fire.add(x, y, z, 0, 0, 0, 0.12, 6.5 * s, 3.5 * s, [1, 0.85, 0.55, 0.9]);
     this.glow(x, z, 15 * s, small ? 0.14 : 0.34);
     this.sparks(x, y, z, small ? 5 : Math.round(12 * s));
-    const n = small ? 3 : 7;
+    // Bei vielen Explosionen gleichzeitig entfällt der zusätzliche Rauch, das spart Rechenzeit.
+    const n = Math.round((small ? 2 : 5) * Math.min(1, this.smoke.room * 1.4));
     for (let i = 0; i < n; i++) {
       const a = rnd() * TAU;
       const v = rnd() * 2.4 * s;
@@ -351,7 +355,7 @@ export class Effects {
 
   /** Ring aus Staub, der flach über den Boden läuft. */
   private shockwave(x: number, z: number, reach: number): void {
-    const n = Math.round(10 + reach * 1.6);
+    const n = Math.round((8 + reach * 1.3) * Math.min(1, this.smoke.room * 1.4));
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU + rnd() * 0.2;
       const v = reach * (1.7 + rnd() * 0.5);
@@ -466,7 +470,7 @@ export class Effects {
       b.delay -= dt;
       if (b.delay > 0) continue;
       this.blasts.splice(i, 1);
-      this.explode(b.x, b.y, b.z, b.size, b.small);
+      this.explode(b.x, b.y, b.z, b.size, b.kind, b.small);
     }
     for (let i = this.waves.length; i--; ) {
       const v = this.waves[i]!;

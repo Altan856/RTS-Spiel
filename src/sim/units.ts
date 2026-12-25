@@ -7,7 +7,7 @@ import { aimAt, findTarget, reload, shoot, turnTurret } from './combat';
 import { setGoal, standHere } from './orders';
 import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint } from './pathing';
 import { isBuilder, stepBuilder } from './builders';
-import { avoidWrecks } from './collision';
+import { steer } from './steering';
 import type { Building, Entity, Unit, World } from './types';
 import { AIR_HEIGHT, distanceTo, isSeen } from './world';
 
@@ -143,7 +143,7 @@ export function moveTowards(
         // Steht das Fahrzeug selbst in einer Engstelle, gibt es keinen breiten Weg. Dann den schmalen nehmen.
         if (!point && isWide(u)) point = nextWaypoint(w, u.x, u.z, field(false));
       }
-      u.waypoint = point && avoidWrecks(w, u, point);
+      u.waypoint = point;
     }
     if (!u.waypoint) {
       u.speed = 0;
@@ -152,32 +152,57 @@ export function moveTowards(
     [wx, wz] = u.waypoint;
     if (Math.hypot(wx - u.x, wz - u.z) < 0.35) u.repathIn = 0;
   }
+  if (u.def.turnRate && u.reverseFor > 0) {
+    reverse(w, u, dt);
+    return false;
+  }
   const dx = wx - u.x;
   const dz = wz - u.z;
   const length = Math.hypot(dx, dz) || 1;
-  const turn = wrapAngle(Math.atan2(dx, dz) - u.heading);
-  const turnRate = u.def.turnRate ?? 9;
-  u.heading = wrapAngle(u.heading + clamp(turn, -turnRate * dt, turnRate * dt));
-  // Fahrzeuge bremsen in Kurven und vor dem Ziel.
-  const alignment = u.def.turnRate ? Math.max(0, Math.cos(turn)) ** 2 : 1;
-  const braking = goalDist < 3 && u.def.turnRate ? Math.max(0.35, goalDist / 3) : 1;
-  u.speed += (u.def.speed * alignment * braking - u.speed) * Math.min(1, dt * (u.def.acceleration ?? DEFAULT_ACCELERATION));
-  const stepLength = Math.min(u.speed * dt, length);
+  const way = steer(w, u, Math.atan2(dx, dz), goalDist, dt);
+  const turn = wrapAngle(way.angle - u.heading);
   const oldX = u.x;
   const oldZ = u.z;
-  shift(w, u, (dx / length) * stepLength, (dz / length) * stepLength);
+  if (u.def.turnRate) {
+    u.heading = wrapAngle(u.heading + clamp(turn, -u.def.turnRate * dt, u.def.turnRate * dt));
+    // Fahrzeuge bremsen in Kurven und vor dem Ziel. Sie fahren dorthin, wohin sie zeigen, nie seitwärts.
+    const alignment = Math.max(0, Math.cos(turn)) ** 2;
+    const braking = goalDist < 3 ? Math.max(0.35, goalDist / 3) : 1;
+    const wanted = u.def.speed * alignment * braking * way.pace;
+    // Bremsen geht schneller als Anfahren.
+    const rate = (u.def.acceleration ?? DEFAULT_ACCELERATION) * (wanted < u.speed ? 2.2 : 1);
+    u.speed += (wanted - u.speed) * Math.min(1, dt * rate);
+    shift(w, u, Math.sin(u.heading) * u.speed * dt, Math.cos(u.heading) * u.speed * dt);
+  } else {
+    u.heading = wrapAngle(u.heading + clamp(turn, -9 * dt, 9 * dt));
+    u.speed += (u.def.speed * way.pace - u.speed) * Math.min(1, dt * DEFAULT_ACCELERATION);
+    const stepLength = Math.min(u.speed * dt, length);
+    shift(w, u, Math.sin(way.angle) * stepLength, Math.cos(way.angle) * stepLength);
+  }
 
   const moved = Math.hypot(u.x - oldX, u.z - oldZ);
-  if (moved < u.def.speed * dt * 0.15 && alignment > 0.5) u.stuckFor += dt;
+  // Kreist nur noch um einen besetzten Platz herum
+  const circling = goalDist < 8 && Math.abs(u.steerOffset) > 0.9;
+  if (circling || (moved < u.def.speed * dt * 0.15 && Math.abs(turn) < 0.8)) u.stuckFor += dt;
   else u.stuckFor = Math.max(0, u.stuckFor - dt * 0.5);
-  if (u.stuckFor > 1) {
+  if (u.stuckFor > 1.2) {
     u.stuckFor = 0;
+    // Dicht am Ziel und kein Platz mehr: Hier ist es gut genug.
     if (goalDist < 9) return true;
-    const a = w.rng.next() * 7;
-    shift(w, u, Math.cos(a) * 0.8, Math.sin(a) * 0.8);
     u.repathIn = 0;
   }
   return false;
+}
+
+/** Ein Stück zurücksetzen, dabei leicht einlenken. */
+function reverse(w: World, u: Unit, dt: number): void {
+  u.reverseFor -= dt;
+  u.speed += (-u.def.speed * 0.4 - u.speed) * Math.min(1, dt * 4);
+  u.heading = wrapAngle(u.heading + u.steerSide * u.def.turnRate! * 0.35 * dt);
+  shift(w, u, Math.sin(u.heading) * u.speed * dt, Math.cos(u.heading) * u.speed * dt);
+  if (u.reverseFor > 0) return;
+  u.speed = 0;
+  u.repathIn = u.steerIn = 0;
 }
 
 /** Verschieben, ohne in Hindernisse zu geraten. An Wänden wird entlanggeglitten. */
@@ -207,19 +232,21 @@ function stepHarvester(w: World, u: Unit, dt: number): void {
     u.speed = 0;
     return;
   }
-  if (u.departTo) {
-    const [x, z] = u.departTo;
-    if (moveTowards(w, u, x, z, (wide) => fieldToCell(w, freeCellNear(w, cellAt(x, z)), wide), dt, 2.5)) u.departTo = null;
-    return;
-  }
   if (u.cargo >= HARVEST.capacity) u.unloading = true;
   if (u.unloading && u.cargo > 0) unload(w, u, dt);
   else mine(w, u, dt);
 }
 
-/** Warteplätze neben der Abladestelle, Ausfahrt auf der anderen Seite. */
-const WAIT_SIDE = 7;
-const WAIT_STEP = 6.5;
+/** Mögliche Warteplätze um die Abladestelle, die besten zuerst: seitlich davor, dann weiter weg. */
+const WAIT_SPOTS: [number, number][] = [[7.5, 3.5], [-7.5, 3.5], [4, 9.5], [-4, 9.5], [11, 8], [-11, 8], [0, 14], [13, 1], [-13, 1]];
+
+/** Freier Warteplatz Nummer `place`, der weder in Fels noch hinter einer Wand liegt. */
+function waitingSpot(w: World, u: Unit, x: number, z: number, place: number): [number, number] {
+  const free = WAIT_SPOTS.map(([dx, dz]) => [x + dx, z + dz] as [number, number]).filter(
+    ([px, pz]) => px > 4 && pz > 4 && px < WORLD - 4 && pz < WORLD - 4 && lineIsFree(w, x, z, px, pz, u.def.body.width / 2),
+  );
+  return free[Math.min(place, free.length - 1)] ?? [x, z + 8];
+}
 
 function unload(w: World, u: Unit, dt: number): void {
   const refinery = chooseRefinery(w, u);
@@ -234,7 +261,7 @@ function unload(w: World, u: Unit, dt: number): void {
     if (busy) {
       // Hinten anstellen: Platz nach der Reihenfolge der Nummern
       const place = w.units.filter((o) => o !== holder && o.team === u.team && o.unloading && o.id < u.id).length;
-      const [qx, qz] = [x + WAIT_SIDE + place * WAIT_STEP, z + 2.5];
+      const [qx, qz] = waitingSpot(w, u, x, z, place);
       moveTowards(w, u, qx, qz, (wide) => fieldToCell(w, freeCellNear(w, cellAt(qx, qz)), wide), dt, 1.5);
       return;
     }
@@ -252,8 +279,6 @@ function unload(w: World, u: Unit, dt: number): void {
   if (u.cargo > 0) return;
   u.unloading = false;
   refinery.dock = 0;
-  // Nur wenn schon jemand wartet, erst zur Seite wegfahren
-  if (w.units.some((o) => o !== u && !o.dead && o.team === u.team && o.unloading && Math.hypot(o.x - x, o.z - z) < 14)) u.departTo = [x - WAIT_SIDE, z + 2.5];
 }
 
 /** Nahe Raffinerie, eine freie wird bevorzugt. */

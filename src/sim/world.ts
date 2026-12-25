@@ -101,10 +101,11 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
     order: type === 'sammler' ? 'harvest' : 'idle',
     homeX: x, homeZ: z, goalX: x, goalZ: z, goalCell: cellAt(x, z),
     waypoint: null, repathIn: 0, stuckFor: 0,
+    steerOffset: 0, steerPace: 1, steerSide: 1, steerIn: 0, blockedFor: 0, reverseFor: 0,
     target: null, passingTarget: null,
     cooldown: 0, scanIn: w.rng.next() * 0.3, side: 1,
     lastHit: -99, xp: 0, rank: 0,
-    cargo: 0, unloading: false, skipOre: -1, departTo: null, oreIndex: -1, buildId: 0, workSpot: null, workLeft: 0, stayPut: false,
+    cargo: 0, unloading: false, skipOre: -1, oreIndex: -1, buildId: 0, workSpot: null, workLeft: 0, stayPut: false,
     inWave: false, exit: null, fall: 0,
     ...init,
   };

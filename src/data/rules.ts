@@ -39,6 +39,23 @@ export const WRECKS = {
   turretFlight: 1,
 };
 
+/** Ausweichen und Abstand halten beim Fahren. */
+export const STEERING = {
+  /** Sekunden zwischen zwei Entscheidungen. */
+  every: 0.14,
+  /** So weit schauen Fahrzeuge voraus, dazu kommt ein Anteil je Tempo. */
+  look: 3.2,
+  lookInfantry: 1.8,
+  /** Gewünschter seitlicher Abstand zwischen Fahrzeugen. */
+  clearance: 0.45,
+  /** Wartezeit, bis parkende Einheiten Platz machen sollen, und bis zurückgesetzt wird. */
+  askAfter: 0.5,
+  reverseAfter: 1.7,
+  reverseSeconds: 0.9,
+  /** Abstand zwischen Fahrzeugen in einer Aufstellung. */
+  parkingRoom: 0.85,
+};
+
 /** Arbeit des Bulldozers. */
 export const BUILDER = {
   /** Abstand zum Rand der Baustelle beim Arbeiten und größter Abstand, bei dem es vorangeht. */
@@ -52,7 +69,7 @@ export const BUILDER = {
 
 export const HARVEST = {
   capacity: 300,
-  minePerSecond: 62,
+  minePerSecond: 78,
   /** So nah muss der Sammler am Kupfer stehen. */
   reach: 4.2,
   unloadPerSecond: 300,
