@@ -31,6 +31,7 @@ Ein Panzer und ein Soldat in Endqualität, bevor weitere Einheiten entstehen.
 - Gebäude: ein Bau in sichtbaren Schritten mit Gerüst und Kran
 - Nach dem ersten Spielen vorgezogen: realistische Oberflächen für alle Einheiten und Gebäude, und nichts steht mehr ineinander
 **Fertig, wenn** ein kurzes Gefecht aus Spielhöhe überzeugt und auf dem Laptop flüssig läuft. Diese Einheiten sind der Maßstab für alle weiteren.
+**Freigegeben.** Die Bildrate mit den neuen Oberflächen ist auf dem Testgerät noch nicht gemessen.
 
 ### 3. Kernspiel
 Bulldozer statt Bauen aus dem Nichts, Bau in sichtbaren Schritten für alle Gebäude, größere und abwechslungsreichere Explosionen, bessere KI, Balance.
