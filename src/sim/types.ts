@@ -43,6 +43,8 @@ export interface Unit extends EntityBase {
   prevHeading: number;
   heading: number;
   speed: number;
+  /** Drehgeschwindigkeit eines trägen Turms. */
+  turretSpeed: number;
   order: Order;
   /** Hierhin kehrt eine wartende Einheit nach einem Gefecht zurück. */
   homeX: number;
@@ -61,11 +63,17 @@ export interface Unit extends EntityBase {
   rank: number;
   cargo: number;
   unloading: boolean;
+  /** Zuletzt aufgegebenes Vorkommen, weil andere davorstanden. */
+  skipOre: number;
+  /** Erst hierhin fahren, damit die Abladestelle frei wird. */
+  departTo: [number, number] | null;
   oreIndex: number;
   /** Sammler bleibt nach dem Fahren stehen, statt weiter zu sammeln. */
   stayPut: boolean;
   /** Gehört zu einer Angriffswelle der KI. */
   inWave: boolean;
+  /** Fährt gerade aus einem Gebäude: dessen Nummer und die z-Lage, ab der es draußen ist. */
+  exit: { building: number; z: number } | null;
   /** Restliche Fallhöhe bei einer Luftlandung. */
   fall: number;
 }
@@ -84,6 +92,8 @@ export interface Building extends EntityBase {
   queueProgress: number;
   rally: [number, number] | null;
   repairing: boolean;
+  /** Sammler, der gerade ablädt oder den Platz angesteuert hat, sonst 0. */
+  dock: number;
   /** Vom Menschen schon entdeckt. */
   known: boolean;
 }
@@ -92,6 +102,20 @@ export type Entity = Unit | Building;
 
 /** Wer einen Schaden verursacht hat. Bei Bomben gibt es nur die Seite. */
 export type DamageSource = Entity | { kind: 'power'; team: Team };
+
+/** Ausgebranntes Fahrzeug. Liegt als Hindernis auf dem Schlachtfeld. */
+export interface Wreck {
+  id: number;
+  type: UnitType;
+  team: Team;
+  x: number;
+  z: number;
+  heading: number;
+  turretAngle: number;
+  age: number;
+  /** Hier landet der abgesprengte Turm, null = bleibt auf der Wanne. */
+  turret: { x: number; z: number; upsideDown: boolean } | null;
+}
 
 export interface Projectile {
   kind: Exclude<WeaponKind, 'mg' | 'bomb'>;
@@ -161,7 +185,8 @@ export type GameEvent =
   | { type: 'shot'; shooter: Entity; weapon: WeaponKind; x: number; y: number; z: number; target: Entity }
   | { type: 'impact'; weapon: WeaponKind; x: number; y: number; z: number }
   | { type: 'bombHit'; x: number; z: number }
-  | { type: 'killed'; entity: Entity }
+  /** `weapon`: womit zerstört, null beim Verkauf. `fromX`, `fromZ`: Herkunft des Schadens. */
+  | { type: 'killed'; entity: Entity; weapon: WeaponKind | null; fromX: number; fromZ: number }
   | { type: 'placed'; building: Building }
   | { type: 'built'; building: Building }
   | { type: 'trained'; unit: Unit }
@@ -182,6 +207,7 @@ export interface World {
   sandbox: boolean;
   units: Unit[];
   buildings: Building[];
+  wrecks: Wreck[];
   projectiles: Projectile[];
   strikes: Strike[];
   bombs: Bomb[];
@@ -198,6 +224,8 @@ export interface World {
   occupied: Int32Array;
   /** Zellen direkt neben Hindernissen. Wege meiden sie. */
   nearBlocked: Uint8Array;
+  /** Engstellen, durch die keine Fahrzeuge passen. */
+  narrow: Uint8Array;
   /** Flussfelder nach Ziel. */
   fields: Map<string, Uint16Array>;
   /** Sicht des Menschen: 0 unbekannt, 1 erkundet, 2 sichtbar. */

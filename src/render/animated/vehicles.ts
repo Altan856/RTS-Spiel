@@ -1,0 +1,246 @@
+/** Fahrzeuge: laufende Ketten und Räder, Federung, Turm, Rohrrücklauf und Ladung. */
+import * as THREE from 'three';
+import { clamp, lerp } from '../../core/math';
+import { VEHICLE_MOTION, type VehicleMotion } from '../../data/animation';
+import { heightAt } from '../../map/terrain';
+import type { Team } from '../../sim/types';
+import type { Deform } from '../fog';
+import { InstanceBatch } from '../instances';
+import { mapsFor, type Model } from '../models/assets';
+import { surfaceMaterial } from '../surface';
+
+/** Beweglicher Zustand eines Fahrzeugs, der nur für die Darstellung gebraucht wird. */
+export interface VehiclePose {
+  motion: VehicleMotion;
+  x: number;
+  z: number;
+  heading: number;
+  turret: number;
+  /** Gefahrener Weg der linken und rechten Kette. */
+  left: number;
+  right: number;
+  velocity: number;
+  turnSpeed: number;
+  pitch: number;
+  pitchSpeed: number;
+  roll: number;
+  rollSpeed: number;
+  groundPitch: number;
+  groundRoll: number;
+  ground: number;
+  /** Sekunden seit dem letzten Schuss. */
+  sinceShot: number;
+  sinceMark: number;
+}
+
+const GEAR_ATTRIBUTES = { iTrack: 2 };
+const X = new THREE.Vector3(1, 0, 0);
+
+const euler = new THREE.Euler();
+const local = new THREE.Matrix4();
+const gearMatrix = new THREE.Matrix4();
+const hullMatrix = new THREE.Matrix4();
+const turretMatrix = new THREE.Matrix4();
+
+function place(out: THREE.Matrix4, x: number, y: number, z: number, rx: number, ry: number, rz: number): THREE.Matrix4 {
+  return out.makeRotationFromEuler(euler.set(rx, ry, rz, 'YXZ')).setPosition(x, y, z);
+}
+
+export function newVehiclePose(type: VehicleType, x: number, z: number, heading: number, turret: number): VehiclePose {
+  const pose: VehiclePose = {
+    motion: VEHICLE_MOTION[type], x, z, heading, turret, left: 0, right: 0, velocity: 0, turnSpeed: 0,
+    pitch: 0, pitchSpeed: 0, roll: 0, rollSpeed: 0, groundPitch: 0, groundRoll: 0, ground: 0, sinceShot: 9, sinceMark: 0,
+  };
+  followGround(pose, 1);
+  return pose;
+}
+
+/** Neigung und Höhe des Bodens unter den Ketten, weich nachgeführt. */
+function followGround(p: VehiclePose, share: number): void {
+  const [sin, cos] = [Math.sin(p.heading), Math.cos(p.heading)];
+  const M = p.motion;
+  const [l, w] = [M.groundLength, M.groundWidth];
+  const front = heightAt(p.x + sin * l, p.z + cos * l);
+  const back = heightAt(p.x - sin * l, p.z - cos * l);
+  const right = heightAt(p.x + cos * w, p.z - sin * w);
+  const left = heightAt(p.x - cos * w, p.z + sin * w);
+  p.groundPitch = lerp(p.groundPitch, Math.atan2(back - front, 2 * l), share);
+  p.groundRoll = lerp(p.groundRoll, Math.atan2(right - left, 2 * w), share);
+  p.ground = lerp(p.ground, (front + back + left + right) / 4, share);
+}
+
+/** Bewegt Ketten und Federung passend zur neuen Lage. */
+export function moveVehicle(p: VehiclePose, x: number, z: number, heading: number, turret: number, dt: number): void {
+  const M = p.motion;
+  p.turret = turret;
+  if (dt <= 0) return;
+  const forward = (x - p.x) * Math.sin(heading) + (z - p.z) * Math.cos(heading);
+  const turned = Math.atan2(Math.sin(heading - p.heading), Math.cos(heading - p.heading));
+  p.x = x;
+  p.z = z;
+  p.heading = heading;
+  // Bei einer Drehung nach links (+) läuft die rechte Kette (−x) vor und die linke zurück.
+  p.left += forward - turned * M.trackHalfWidth;
+  p.right += forward + turned * M.trackHalfWidth;
+  p.sinceMark += Math.abs(forward) + Math.abs(turned) * M.trackHalfWidth * 0.5;
+  p.sinceShot += dt;
+
+  const smooth = 1 - Math.exp(-dt * 14);
+  const oldVelocity = p.velocity;
+  p.velocity = lerp(p.velocity, clamp(forward / dt, -20, 20), smooth);
+  p.turnSpeed = lerp(p.turnSpeed, clamp(turned / dt, -5, 5), smooth);
+  const accel = clamp((p.velocity - oldVelocity) / dt, -26, 26);
+  spring(p, -accel * M.pitchPerAccel, p.turnSpeed * p.velocity * M.rollPerTurn, dt);
+  followGround(p, 1 - Math.exp(-dt * 12));
+}
+
+function spring(p: VehiclePose, pitchTarget: number, rollTarget: number, dt: number): void {
+  const M = p.motion;
+  // Kleine Teilschritte, damit die Feder auch bei niedriger Bildrate stabil bleibt.
+  const steps = Math.ceil(dt / 0.012);
+  const h = dt / steps;
+  for (let i = 0; i < steps; i++) {
+    p.pitchSpeed += ((pitchTarget - p.pitch) * M.stiffness - p.pitchSpeed * M.damping) * h;
+    p.rollSpeed += ((rollTarget - p.roll) * M.stiffness - p.rollSpeed * M.damping) * h;
+    p.pitch = clamp(p.pitch + p.pitchSpeed * h, -M.maxTilt, M.maxTilt);
+    p.roll = clamp(p.roll + p.rollSpeed * h, -M.maxTilt, M.maxTilt);
+  }
+}
+
+/** Rückstoß: Das Rohr läuft zurück, die Wanne wippt entgegen der Schussrichtung. */
+export function fireVehicle(p: VehiclePose): void {
+  const M = p.motion;
+  const side = p.turret - p.heading;
+  p.sinceShot = 0;
+  p.pitchSpeed -= Math.cos(side) * M.shotKick;
+  p.rollSpeed += Math.sin(side) * M.shotKick;
+}
+
+export function recoilOf(p: VehiclePose): number {
+  const M = p.motion;
+  const t = p.sinceShot;
+  if (t < M.recoilBack) return (t / M.recoilBack) * M.recoil;
+  const k = clamp((t - M.recoilBack) / M.recoilReturn, 0, 1);
+  return M.recoil * (1 - k * k * (3 - 2 * k));
+}
+
+/** Losgerissener Turm eines Wracks, relativ zu seinem Platz auf der Wanne. */
+export interface TurretOffset {
+  x: number;
+  y: number;
+  z: number;
+  rx: number;
+  ry: number;
+  rz: number;
+}
+
+export type VehicleType = keyof typeof VEHICLE_MOTION;
+
+/** Laufende Ketten und Räder, komplett auf der Grafikkarte berechnet. Reine Räderfahrzeuge haben keine Kette. */
+function gearDeform(extras: Record<string, unknown>): Deform {
+  const flat = (extras.path as number[] | undefined) ?? [0, 0, 1, 0];
+  const path = Array.from({ length: flat.length / 2 }, (_, i) => new THREE.Vector2(flat[i * 2], flat[i * 2 + 1]));
+  return {
+    key: `laufwerk${path.length}`,
+    uniforms: { trackPath: { value: path }, trackLength: { value: (extras.length as number | undefined) ?? 1 } },
+    code: `
+      attribute vec4 _a;
+      attribute vec2 _b;
+      attribute vec2 iTrack;
+      uniform vec2 trackPath[${path.length}];
+      uniform float trackLength;
+      void deform(inout vec3 p, inout vec3 n) {
+        float way = _a.w > 0. ? iTrack.x : iTrack.y;
+        if (_a.x > 1.5) {
+          // Kettenglied: auf den Umriss setzen und daran ausrichten
+          float s = fract(_a.y - way / trackLength) * ${path.length}.;
+          int i = int(s);
+          vec2 p0 = trackPath[i];
+          vec2 p1 = trackPath[(i + 1) % ${path.length}];
+          vec2 along = normalize(p1 - p0);
+          vec2 outward = vec2(along.y, -along.x);
+          vec2 q = mix(p0, p1, fract(s)) + outward * p.y - along * p.z;
+          vec2 m = outward * n.y - along * n.z;
+          p = vec3(p.x, q.y, q.x);
+          n = vec3(n.x, m.y, m.x);
+        } else if (_a.x > .5) {
+          // Rad: um die eigene Achse drehen
+          float a = way / _b.x;
+          mat2 r = mat2(cos(a), sin(a), -sin(a), cos(a));
+          vec2 c = vec2(_a.z, _a.y);
+          p.yz = r * (p.yz - c) + c;
+          n.yz = r * n.yz;
+        }
+      }`,
+  };
+}
+
+type PartName = 'gear' | 'hull' | 'turret' | 'barrel' | 'cargo';
+type Batches = Partial<Record<PartName, InstanceBatch>>;
+
+export class VehicleRenderer {
+  private readonly batches: Record<string, Batches> = {};
+
+  constructor(scene: THREE.Scene, private readonly model: Model) {
+    const deform = gearDeform(model.parts.gear!.extras);
+    const shadows = { castShadow: true, receiveShadow: true };
+    for (const team of [0, 1] as const) {
+      for (const burnt of [false, true]) {
+        const body = surfaceMaterial(mapsFor(model, team), { burnt });
+        const gear = surfaceMaterial(mapsFor(model, team), { burnt, deform });
+        const batches: Batches = {};
+        for (const name of ['gear', 'hull', 'turret', 'barrel', 'cargo'] as const) {
+          const part = model.parts[name];
+          if (!part) continue;
+          // Das Laufwerk hat zu viele Dreiecke für einen eigenen Schatten, den wirft ein einfacher Klotz in der Wanne.
+          const options = name === 'gear' ? { receiveShadow: true, attributes: GEAR_ATTRIBUTES } : shadows;
+          batches[name] = new InstanceBatch(scene, part.geometry, name === 'gear' ? gear : body, options);
+        }
+        this.batches[`${team}/${burnt}`] = batches;
+      }
+    }
+  }
+
+  begin(): void {
+    for (const b of Object.values(this.batches)) for (const p of Object.values(b)) p.begin();
+  }
+
+  end(): void {
+    for (const b of Object.values(this.batches)) for (const p of Object.values(b)) p.end();
+  }
+
+  /** `cargo`: Füllstand der Ladefläche von 0 bis 1. */
+  draw(team: Team, p: VehiclePose, cargo = 0, wreck: { sink: number; turret: TurretOffset } | null = null): void {
+    const batch = this.batches[`${team}/${wreck !== null}`]!;
+    place(gearMatrix, p.x, p.ground - (wreck?.sink ?? 0), p.z, p.groundPitch, p.heading, p.groundRoll);
+    batch.gear?.push(gearMatrix, p.left, p.right);
+
+    // Die Wanne wippt um einen Punkt knapp über den Rädern.
+    place(local, 0, 0.6, 0, p.pitch, 0, p.roll);
+    hullMatrix.multiplyMatrices(gearMatrix, local.multiply(translation(0, -0.6, 0)));
+    batch.hull?.push(hullMatrix);
+
+    if (batch.cargo && cargo > 0.05) {
+      const { at } = this.model.parts.cargo!;
+      turretMatrix.copy(hullMatrix).multiply(translation(at.x, at.y, at.z)).multiply(local.makeScale(1, 0.25 + 0.75 * cargo, 1));
+      batch.cargo.push(turretMatrix);
+    }
+    if (!batch.turret) return;
+    const { at } = this.model.parts.turret!;
+    const o = wreck?.turret;
+    if (o) place(local, at.x + o.x, at.y + o.y, at.z + o.z, o.rx, p.turret - p.heading + o.ry, o.rz);
+    else place(local, at.x, at.y, at.z, 0, p.turret - p.heading, 0);
+    turretMatrix.multiplyMatrices(hullMatrix, local);
+    batch.turret.push(turretMatrix);
+    if (!batch.barrel) return;
+    // Rücklauf entlang des Rohrs, das bei der Haubitze schräg nach oben zeigt
+    const back = recoilOf(p);
+    const tilt = p.motion.barrelTilt;
+    batch.barrel.push(turretMatrix.multiply(wreck ? droop : translation(0, -back * Math.sin(tilt), -back * Math.cos(tilt))));
+  }
+}
+
+const shiftMatrix = new THREE.Matrix4();
+const translation = (x: number, y: number, z: number): THREE.Matrix4 => shiftMatrix.makeTranslation(x, y, z);
+/** Bei einem Wrack hängt das Rohr herunter. */
+const droop = new THREE.Matrix4().makeRotationAxis(X, 0.1).setPosition(0, 0.06, -0.12);

@@ -21,9 +21,50 @@ gl_FragColor.rgb = mix(
   smoothstep(.0, .42, fogValue)
 );`;
 
-/** Erweitert ein Standardmaterial um Nebel und um leuchtende Flächen (Attribut `glow`). */
-export function withFog<T extends THREE.Material>(material: T): T {
+/** Bewegung im Shader: verformt Position `p` und Normale `n` jedes Eckpunkts. */
+export interface Deform {
+  /** Eindeutiger Name, damit Three.js die Shader nicht verwechselt. */
+  key: string;
+  uniforms?: Record<string, THREE.IUniform>;
+  /** GLSL-Deklarationen und die Funktion `void deform(inout vec3 p, inout vec3 n)`. `glowScale` dimmt leuchtende Flächen. */
+  code: string;
+}
+
+function applyDeform(shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string }, deform: Deform, normals: boolean): void {
+  Object.assign(shader.uniforms, deform.uniforms);
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nfloat glowScale = 1.;\n${deform.code}`);
+  if (normals) {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normal; vec3 deformed = position; deform(deformed, objectNormal);')
+      .replace('#include <begin_vertex>', 'vec3 transformed = deformed;');
+  } else {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      'vec3 transformed = position; vec3 unusedNormal = normal; deform(transformed, unusedNormal);',
+    );
+  }
+}
+
+/** Passendes Material für den Schatten eines bewegten Modells. */
+export function shadowMaterial(deform: Deform): THREE.MeshDepthMaterial {
+  const material = new THREE.MeshDepthMaterial();
+  material.onBeforeCompile = (shader) => applyDeform(shader, deform, false);
+  material.customProgramCacheKey = () => `schatten-${deform.key}`;
+  return material;
+}
+
+/** Weitere Änderung am Shader, mit eindeutigem Namen. */
+export interface ShaderPatch {
+  key: string;
+  patch: (shader: { vertexShader: string; fragmentShader: string }) => void;
+}
+
+/** Erweitert ein Standardmaterial um Nebel, leuchtende Flächen (Attribut `glow`) und auf Wunsch Bewegung. */
+export function withFog<T extends THREE.Material>(material: T, deform?: Deform, extra?: ShaderPatch): T {
+  material.customProgramCacheKey = () => `nebel-${deform?.key ?? 'starr'}-${extra?.key ?? ''}`;
   material.onBeforeCompile = (shader) => {
+    if (deform) applyDeform(shader, deform, true);
+    extra?.patch(shader);
     shader.uniforms.fogMap = fogUniform;
     shader.vertexShader =
       'varying vec2 vWorldXZ;\nattribute float glow;\nvarying float vGlow;\n' +
@@ -35,7 +76,7 @@ export function withFog<T extends THREE.Material>(material: T): T {
         fogPosition = instanceMatrix * fogPosition;
         #endif
         vWorldXZ = (modelMatrix * fogPosition).xz;
-        vGlow = glow;`,
+        vGlow = glow${deform ? ' * glowScale' : ''};`,
       );
     shader.fragmentShader =
       'uniform sampler2D fogMap;\nvarying vec2 vWorldXZ;\nvarying float vGlow;\n' +

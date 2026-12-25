@@ -1,0 +1,666 @@
+/**
+ * Backt die Oberfläche eines Modells in Texturen: Farbe, Relief, Rauheit, Metall und Verdeckung.
+ * Jeder Bildpunkt kennt seine Stelle am Modell. So landen Staub unten, Kratzer an Kanten und Ruß am Auspuff.
+ */
+import * as THREE from 'three';
+import { MeshBVH } from 'three-mesh-bvh';
+import * as watlas from 'watlas';
+import type { Mesh, P3, Vertex } from './mesh.ts';
+import { fbm, noise } from './noise.ts';
+
+/** Farben einer Seite. */
+export interface Livery {
+  name: string;
+  team: string;
+  /** Tarnfarben: Grundton und zwei Flecken. */
+  camo: [string, string, string];
+  /** Anstrich von Gebäuden. */
+  building: string;
+}
+
+export const LIVERIES: [Livery, Livery] = [
+  { name: 'oliv', team: '#1f6fb8', camo: ['#4f5539', '#2c3222', '#6e6848'], building: '#747a68' },
+  { name: 'wueste', team: '#a82418', camo: ['#8a7047', '#553c25', '#a68c5e'], building: '#94795a' },
+];
+
+export interface Soot {
+  part: string;
+  at: P3;
+  radius: number;
+  strength: number;
+}
+
+/** Aufgemaltes Zeichen: Mitte, Blickrichtung der Fläche, Oben-Richtung und Größe. */
+export interface Decal {
+  part: string;
+  at: P3;
+  normal: P3;
+  up: P3;
+  size: [number, number];
+  shape: 'streifen' | 'winkel' | 'raute' | 'zahl';
+  /** Nur für `zahl`. */
+  text?: string;
+  color: 'team' | string;
+}
+
+/** Fuge: Ebene mit Normale und Abstand, begrenzt auf einen Quader. */
+export interface Seam {
+  part: string;
+  normal: P3;
+  offset: number;
+  min: P3;
+  max: P3;
+}
+
+export interface SurfaceSpec {
+  resolution: number;
+  /** `fahrzeug`: Tarnung und Kampfspuren, `mensch`: feine Tarnung, `gebaeude`: einfarbig mit Witterung. */
+  style: 'fahrzeug' | 'mensch' | 'gebaeude';
+  /** Bis zu dieser Höhe liegt Staub. */
+  dustHeight: number;
+  dustAmount?: number;
+  soot?: Soot[];
+  decals?: Decal[];
+  seams?: Seam[];
+  /** Anteil der Texturschärfe für unwichtige Teile, 1 = voll. */
+  density?: Record<string, number>;
+  /** Reichweite der Eckenschatten. */
+  reach?: number;
+  /** Teile, die nicht gemeinsam im Raum stehen und sich nicht gegenseitig verschatten. */
+  alone?: string[];
+  /** Lage der Teile beim Backen. */
+  place?: Record<string, P3>;
+  /** Auch Flächen entfernen, die ganz in anderen Teilen stecken. Nicht bei Bauphasen. */
+  cullInside?: boolean;
+  /** Teile, deren Unterseite nie zu sehen ist. */
+  noBottom?: string[];
+  /** Bauabschnitt je Eckpunkt: Später gebaute Teile werfen auf frühere keinen Schatten. */
+  buildStart?: (v: Vertex) => number;
+}
+
+export interface Baked {
+  width: number;
+  height: number;
+  /** Je Seite RGBA: Farbe (sRGB) und Verdeckung. */
+  color: Uint8Array[];
+  /** RGBA: Relief x, Relief y, Rauheit, Metall. */
+  surface: Uint8Array;
+}
+
+interface Tri {
+  part: string;
+  mesh: Mesh;
+  v: [Vertex, Vertex, Vertex];
+  uv: [number, number][];
+  offset: THREE.Vector3;
+}
+
+const clamp = (v: number, lo = 0, hi = 1): number => (v < lo ? lo : v > hi ? hi : v);
+const step = (a: number, b: number, x: number): number => {
+  const t = clamp((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+const linear = (hex: string): THREE.Color => new THREE.Color(hex);
+
+/** Weist jedem Dreieck einen Platz in der Textur zu. Ergebnis: Texturkoordinaten je Eckpunkt. */
+async function unwrap(parts: [string, Mesh][], { resolution, density = {} }: SurfaceSpec): Promise<{ uv: Map<Mesh, Float32Array>; width: number; height: number }> {
+  await watlas.Initialize();
+  const own = parts.map(([, m]) => {
+    const list: number[] = [];
+    for (let i = 0; i < m.v.length; i += 3) if (!m.sameAs.has(i)) list.push(i, i + 1, i + 2);
+    return list;
+  });
+  const atlas = new watlas.Atlas();
+  parts.forEach(([name, m], p) => {
+    const scale = density[name] ?? 1;
+    const position = new Float32Array(own[p]!.flatMap((i) => m.v[i]!.p.toArray().map((x) => x * scale)));
+    const normal = new Float32Array(own[p]!.flatMap((i) => m.v[i]!.n.toArray()));
+    const n = own[p]!.length;
+    atlas.addMesh({
+      vertexPositionData: position, vertexPositionStride: 12, vertexNormalData: normal, vertexNormalStride: 12, vertexCount: n,
+      indexData: Uint32Array.from({ length: n }, (_, i) => i), indexCount: n,
+    });
+  });
+  atlas.computeCharts({ maxIterations: 2, normalDeviationWeight: 2.5, normalSeamWeight: 1.2, maxCost: 2.6 });
+  // Auflösung suchen, bei der alles gerade noch in ein Quadrat passt
+  let lo = 2;
+  let hi = 800;
+  for (let i = 0; i < 14; i++) {
+    const mid = (lo + hi) / 2;
+    atlas.packCharts({ padding: 3, texelsPerUnit: mid, bilinear: true, rotateCharts: true });
+    if (atlas.atlasCount === 1 && atlas.width <= resolution && atlas.height <= resolution) lo = mid;
+    else hi = mid;
+  }
+  atlas.packCharts({ padding: 3, texelsPerUnit: lo, bilinear: true, rotateCharts: true });
+  const uv = new Map<Mesh, Float32Array>();
+  parts.forEach(([, m], p) => {
+    const mesh = atlas.getMesh(p);
+    const index = new Uint32Array(mesh.indexCount);
+    mesh.getIndexArray(index);
+    const out = new Float32Array(m.v.length * 2);
+    index.forEach((vertex, k) => out.set(mesh.getVertex(vertex).uv, own[p]![k]! * 2));
+    for (const [i, first] of m.sameAs) out.set([out[first * 2]!, out[first * 2 + 1]!], i * 2);
+    uv.set(m, out);
+  });
+  console.log(`  Textur: ${lo.toFixed(0)} Bildpunkte je Einheit, ${atlas.chartCount} Flächen`);
+  atlas.delete();
+  return { uv, width: resolution, height: resolution };
+}
+
+/** Kanten, an denen sich zwei Flächen nach außen treffen. Dort platzt Farbe ab. */
+class EdgeFinder {
+  private readonly cells = new Map<string, [THREE.Vector3, THREE.Vector3][]>();
+  private static readonly SIZE = 0.12;
+
+  constructor(tris: Tri[]) {
+    const seen = new Map<string, { n: THREE.Vector3; c: THREE.Vector3; a: THREE.Vector3; b: THREE.Vector3 }>();
+    const key = (p: THREE.Vector3): string => p.toArray().map((x) => x.toFixed(3)).join();
+    for (const t of tris) {
+      const p = t.v.map((v) => v.p.clone().add(t.offset));
+      const n = new THREE.Vector3().crossVectors(p[1]!.clone().sub(p[0]!), p[2]!.clone().sub(p[0]!)).normalize();
+      const c = p[0]!.clone().add(p[1]!).add(p[2]!).divideScalar(3);
+      for (let i = 0; i < 3; i++) {
+        const [a, b] = [p[i]!, p[(i + 1) % 3]!];
+        const id = [key(a), key(b)].sort().join('|');
+        const other = seen.get(id);
+        if (!other) {
+          seen.set(id, { n, c, a, b });
+          continue;
+        }
+        if (other.n.dot(n) < 0.87 && other.n.dot(c.clone().sub(a)) < -1e-4) this.insert(a, b);
+      }
+    }
+  }
+
+  private insert(a: THREE.Vector3, b: THREE.Vector3): void {
+    const size = EdgeFinder.SIZE;
+    const steps = Math.ceil(a.distanceTo(b) / size) + 1;
+    const done = new Set<string>();
+    for (let i = 0; i <= steps; i++) {
+      const p = a.clone().lerp(b, i / steps);
+      const [x, y, z] = [Math.floor(p.x / size), Math.floor(p.y / size), Math.floor(p.z / size)];
+      for (let k = 0; k < 27; k++) {
+        const id = `${x + (k % 3) - 1},${y + (Math.floor(k / 3) % 3) - 1},${z + Math.floor(k / 9) - 1}`;
+        if (done.has(id)) continue;
+        done.add(id);
+        const list = this.cells.get(id);
+        if (list) list.push([a, b]);
+        else this.cells.set(id, [[a, b]]);
+      }
+    }
+  }
+
+  distance(p: THREE.Vector3): number {
+    const size = EdgeFinder.SIZE;
+    const list = this.cells.get(`${Math.floor(p.x / size)},${Math.floor(p.y / size)},${Math.floor(p.z / size)}`);
+    if (!list) return size;
+    let best = size * size;
+    for (const [a, b] of list) {
+      const [dx, dy, dz] = [b.x - a.x, b.y - a.y, b.z - a.z];
+      const [px, py, pz] = [p.x - a.x, p.y - a.y, p.z - a.z];
+      const t = clamp((px * dx + py * dy + pz * dz) / (dx * dx + dy * dy + dz * dz || 1));
+      best = Math.min(best, (px - dx * t) ** 2 + (py - dy * t) ** 2 + (pz - dz * t) ** 2);
+    }
+    return Math.sqrt(best);
+  }
+}
+
+const RAYS: THREE.Vector3[] = Array.from({ length: 40 }, (_, i) => {
+  const r = Math.sqrt((i + 0.5) / 40);
+  const a = i * 2.399963;
+  return new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, Math.sqrt(1 - r * r));
+});
+
+/** Verdeckung an einer Stelle: weit (Schatten in Ecken) und nah (Fugen, Schmutz). */
+function occlusion(bvh: MeshBVH, p: THREE.Vector3, n: THREE.Vector3, reach: number): { far: number; near: number } {
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+  const ray = new THREE.Ray(p.clone().addScaledVector(n, 0.008));
+  let far = 0;
+  let near = 0;
+  for (const d of RAYS) {
+    ray.direction.copy(d).applyQuaternion(q);
+    const hit = bvh.raycastFirst(ray, THREE.DoubleSide, 0, reach);
+    if (!hit) continue;
+    far += 1 - hit.distance / reach;
+    if (hit.distance < 0.14) near += 1 - hit.distance / 0.14;
+  }
+  return { far: far / RAYS.length, near: near / RAYS.length };
+}
+
+interface Texel {
+  /** Farbe je Seite, linear. */
+  color: [THREE.Color, THREE.Color];
+  rough: number;
+  metal: number;
+  /** Zusätzliche Verdeckung aus Fugen. */
+  dark: number;
+}
+
+const DUST = linear('#8f6c43');
+const SOOT = linear('#0d0c0b');
+const RUST = linear('#5b3520');
+const BARE = linear('#6f6f6b');
+const PRIMER = linear('#5a4a3c');
+
+const FONT: Record<string, string> = {
+  0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111', 4: '101101111001001',
+  5: '111100111001111', 6: '111100111101111', 7: '111001010010010', 8: '111101111101111', 9: '111101111001111',
+};
+
+function decalMask(d: Decal, u: number, v: number): number {
+  if (Math.abs(u) > 0.5 || Math.abs(v) > 0.5) return 0;
+  if (d.shape === 'streifen') return 1;
+  if (d.shape === 'raute') return Math.abs(u) + Math.abs(v) < 0.5 && Math.abs(u) + Math.abs(v) > 0.27 ? 1 : 0;
+  if (d.shape === 'winkel') {
+    const y = v + Math.abs(u) * 0.9;
+    return y < 0.42 && y > 0.12 ? 1 : 0;
+  }
+  const text = d.text ?? '0';
+  const x = (u + 0.5) * text.length;
+  const glyph = FONT[text[Math.min(text.length - 1, Math.floor(x))]!]!;
+  const gx = ((x % 1) - 0.1) / 0.8;
+  if (gx < 0 || gx >= 1) return 0;
+  return glyph[Math.floor((0.5 - v) * 4.999) * 3 + Math.floor(gx * 3)] === '1' ? 1 : 0;
+}
+
+/** Höhe des Reliefs an einer Stelle, in Einheiten. Die Ableitung ergibt die Normalen. */
+function height(kind: Vertex['kind'], p: THREE.Vector3, n: THREE.Vector3): number {
+  const { x, y, z } = p;
+  switch (kind) {
+    case 'lack':
+      return fbm(x * 3, y * 3, z * 3, 2) * 0.008 + noise(x * 34, y * 34, z * 34) * 0.0011;
+    case 'metall':
+      return noise(x * 26, y * 26, z * 26) * 0.0018 + noise(x * 9, y * 9, z * 9) * 0.003;
+    case 'gummi':
+      return noise(x * 22, y * 22, z * 22) * 0.003;
+    case 'beton':
+      return fbm(x * 5, y * 5, z * 5, 4) * 0.012 + Math.max(0, noise(x * 17, y * 17, z * 17) - 0.45) * -0.03;
+    case 'erde':
+      return fbm(x * 6, y * 6, z * 6, 3) * 0.05;
+    case 'holz': {
+      const along = Math.abs(n.x) > 0.7 ? y * 40 + z * 3 : z * 40 + x * 3;
+      return noise(along, x * 2, y * 2) * 0.004;
+    }
+    case 'blech': {
+      // Trapezblech mit senkrechten Rippen, auf Dächern entlang x
+      const across = Math.abs(n.y) > 0.6 ? x : Math.abs(n.x) > Math.abs(n.z) ? z : x;
+      const wave = Math.sin(across * 26);
+      return clamp(wave * 1.6, -1, 1) * 0.013 + noise(x * 4, y * 4, z * 4) * 0.004;
+    }
+    case 'stoff': {
+      const [a, b] = Math.abs(n.y) > 0.6 ? [x, z] : Math.abs(n.x) > Math.abs(n.z) ? [z, y] : [x, y];
+      const folds = fbm(x * 9, y * 5, z * 9, 3) * 0.02;
+      return folds + noise(a * 48, b * 48, 0) * 0.0022;
+    }
+    case 'leder':
+      return noise(x * 40, y * 40, z * 40) * 0.0016 + fbm(x * 10, y * 14, z * 10, 2) * 0.006;
+    default:
+      return 0;
+  }
+}
+
+interface Point {
+  part: string;
+  p: THREE.Vector3;
+  n: THREE.Vector3;
+  v: Vertex;
+  edge: number;
+  far: number;
+  near: number;
+}
+
+function shade(spec: SurfaceSpec, c: Point): Texel {
+  const { p, n, v } = c;
+  const { x, y, z } = p;
+  const { kind } = v;
+  const tone = 1 + fbm(x * 1.7, y * 1.7, z * 1.7, 3) * 0.16;
+  const grain = 1 + noise(x * 31, y * 31, z * 31) * 0.05;
+  const person = spec.style === 'mensch';
+
+  const base = LIVERIES.map((l): THREE.Color => {
+    if (v.paint === 'T') return linear(l.team).multiplyScalar(0.92);
+    if (v.paint !== 'H' && v.paint !== 'D') return linear(v.paint);
+    if (spec.style === 'gebaeude') return linear(l.building).multiplyScalar(v.paint === 'D' ? 0.42 : 1);
+    // Tarnung: weiche Flecken im Raum, beim Soldaten kleiner und mit harten Rändern
+    const f = person ? 5.2 : 0.62;
+    const a = fbm(x * f + 3.1, y * f * 0.8 + 1.7, z * f + 9.2, person ? 3 : 2);
+    const b = fbm(x * f * 1.15 + 21.4, y * f + 8.8, z * f * 1.15 + 2.6, person ? 3 : 2);
+    const blur = person ? 0.012 : 0.02;
+    const color = linear(l.camo[0]);
+    color.lerp(linear(l.camo[2]), step(0.1 - blur, 0.1 + blur, b));
+    color.lerp(linear(l.camo[1]), step(0.06 - blur, 0.06 + blur, a));
+    return color.multiplyScalar(v.paint === 'D' ? 0.72 : 1);
+  }) as [THREE.Color, THREE.Color];
+  for (const color of base) color.multiplyScalar(v.shade * tone * grain);
+
+  let rough = 0.62 + noise(x * 6, y * 6, z * 6) * 0.09;
+  let metal = 0;
+  let dark = 0;
+  const all = (f: (color: THREE.Color) => void): void => base.forEach(f);
+
+  // Aufgemalte Zeichen, bevor Abnutzung und Schmutz darüberkommen
+  for (const d of spec.decals ?? []) {
+    if (d.part !== c.part) continue;
+    const normal = new THREE.Vector3(...d.normal).normalize();
+    if (normal.dot(n) < 0.6) continue;
+    const up = new THREE.Vector3(...d.up).addScaledVector(normal, -new THREE.Vector3(...d.up).dot(normal)).normalize();
+    const right = new THREE.Vector3().crossVectors(up, normal);
+    const r = p.clone().sub(new THREE.Vector3(...d.at));
+    if (Math.abs(r.dot(normal)) > 0.2) continue;
+    const mask = decalMask(d, r.dot(right) / d.size[0], r.dot(up) / d.size[1]) * step(-0.62, -0.42, noise(x * 13, y * 13, z * 13));
+    if (mask) base.forEach((color, i) => color.lerp(linear(d.color === 'team' ? LIVERIES[i]!.team : d.color), mask * 0.92));
+  }
+
+  switch (kind) {
+    case 'metall':
+      metal = 0.82;
+      rough = 0.46 + noise(x * 12, y * 12, z * 12) * 0.16;
+      break;
+    case 'gummi':
+      rough = 0.9;
+      break;
+    case 'beton': {
+      rough = 0.92;
+      const crack = Math.abs(fbm(x * 0.9 + 5, y * 0.9, z * 0.9 + 3, 4));
+      dark += step(0.012, 0.002, crack) * 0.35;
+      all((color) => color.multiplyScalar(1 - step(0.1, 0.5, fbm(x * 0.8, y * 0.8 + 7, z * 0.8, 3)) * 0.22));
+      break;
+    }
+    case 'glas':
+      rough = 0.09;
+      metal = 0.55;
+      break;
+    case 'stoff':
+      rough = 0.96;
+      break;
+    case 'leder':
+      rough = 0.7;
+      break;
+    case 'haut':
+      rough = 0.66;
+      break;
+    case 'holz':
+      rough = 0.85;
+      all((color) => color.multiplyScalar(0.86 + 0.28 * Math.abs(noise(z * 22 + x * 2, x * 3, y * 9))));
+      break;
+    case 'blech':
+      metal = 0.25;
+      rough = 0.58 + noise(x * 5, y * 5, z * 5) * 0.1;
+      break;
+    case 'erde':
+      rough = 1;
+      break;
+    case 'licht':
+      // Das Leuchten kommt im Spiel dazu, die Farbe selbst bleibt satt
+      all((color) => color.multiplyScalar(0.5));
+      return { color: base, rough: 0.4, metal: 0, dark: 0 };
+  }
+
+  const painted = kind === 'lack' || kind === 'blech';
+  if (painted) {
+    // Sonne bleicht waagerechte Flächen aus
+    all((color) => color.lerp(new THREE.Color(0.55, 0.52, 0.45), 0.09 * Math.max(0, n.y)));
+    // Abgeplatzte Farbe: nah an Kanten fast sicher, auf der Fläche nur vereinzelt
+    const chips = noise(x * 15, y * 15, z * 15) * 0.6 + noise(x * 41, y * 41, z * 41) * 0.4;
+    const reach = spec.style === 'gebaeude' ? 0.018 : 0.034;
+    // Nicht jede Kante gleich: grobes Rauschen legt fest, wo viel angestoßen wurde
+    const exposed = noise(x * 1.6 + 13, y * 1.6, z * 1.6) * 0.5 - 0.12;
+    const worn = step(-0.03, 0.1, chips * 0.8 + (1 - c.edge / reach) * 0.34 - 0.3 + exposed);
+    const bare = c.edge < reach ? worn : step(0.5, 0.56, chips);
+    // Rund um blanke Stellen ist der Lack heller gerieben
+    all((color) => color.lerp(new THREE.Color(0.42, 0.39, 0.33), step(0.07, 0.0, c.edge) * 0.13 * clamp(0.6 + exposed * 2)));
+    if (bare > 0) {
+      const steel = step(0.0, 0.3, chips + 0.1);
+      all((color) => color.lerp(PRIMER.clone().lerp(BARE, steel * 0.8), bare * 0.85));
+      metal = Math.max(metal, bare * steel * 0.85);
+      rough += (0.42 - rough) * bare * steel;
+    }
+    // Feine lange Kratzer
+    const scratch = step(0.02, 0.004, Math.abs(noise(x * 3 + y * 17, y * 3 + z * 11, z * 2 - x * 7))) * step(0.15, 0.4, noise(x * 1.9 + 40, y * 1.9, z * 1.9));
+    all((color) => color.lerp(new THREE.Color(0.4, 0.38, 0.33), scratch * 0.3));
+  }
+
+  // Schmutz in Ecken und Fugen, Rost auf blankem Metall
+  const grime = clamp(c.near * 1.5 + c.far * 0.35);
+  if (kind === 'metall' || painted) {
+    const rust = grime * step(-0.1, 0.35, noise(x * 7, y * 7, z * 7));
+    all((color) => color.lerp(RUST, rust * (kind === 'metall' ? 0.5 : 0.28)));
+    metal *= 1 - rust * 0.7;
+    rough += rust * 0.25;
+  }
+  all((color) => color.multiplyScalar(1 - grime * 0.42));
+
+  // Laufspuren an senkrechten Flächen
+  if (!person && Math.abs(n.y) < 0.5) {
+    const side = Math.abs(n.x) > Math.abs(n.z) ? z : x;
+    const streak = step(0.12, 0.5, noise(side * 9, y * 0.7, side * 2 + 5));
+    all((color) => color.multiplyScalar(1 - streak * (kind === 'beton' ? 0.2 : 0.17)));
+    rough += streak * 0.08;
+  }
+
+  // Staub: unten viel, auf waagerechten Flächen und in Winkeln ein Hauch
+  const low = step(spec.dustHeight, spec.dustHeight * 0.25, y + noise(x * 2.3, y * 2.3, z * 2.3) * spec.dustHeight * 0.35);
+  const settled = Math.max(0, n.y) * (0.1 + c.far * 0.7) * (0.7 + noise(x * 4, y * 4, z * 4));
+  const dust = clamp((low * 0.72 + settled * 0.55 + (n.y < -0.5 ? 0.2 : 0)) * (spec.dustAmount ?? 1)) * (0.75 + 0.5 * noise(x * 11, y * 11, z * 11) * 0.8);
+  if (dust > 0) {
+    all((color) => color.lerp(DUST, clamp(dust) * (kind === 'glas' ? 0.3 : 0.86)));
+    rough += (0.97 - rough) * clamp(dust);
+    metal *= 1 - clamp(dust) * 0.9;
+  }
+
+  for (const s of spec.soot ?? []) {
+    if (s.part !== c.part) continue;
+    const d = p.distanceTo(new THREE.Vector3(...s.at)) / s.radius;
+    const amount = step(1, 0.1, d + noise(x * 7, y * 7, z * 7) * 0.25) * s.strength;
+    all((color) => color.lerp(SOOT, amount));
+    rough += (0.95 - rough) * amount;
+    metal *= 1 - amount;
+  }
+
+  for (const s of spec.seams ?? []) {
+    if (s.part !== c.part || x < s.min[0] || y < s.min[1] || z < s.min[2] || x > s.max[0] || y > s.max[1] || z > s.max[2]) continue;
+    const d = Math.abs(x * s.normal[0] + y * s.normal[1] + z * s.normal[2] - s.offset);
+    dark += step(0.018, 0.007, d) * 0.7;
+  }
+  return { color: base, rough: clamp(rough, 0.05, 1), metal: clamp(metal), dark: clamp(dark) };
+}
+
+const toSrgb = (c: number): number => 255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * clamp(c) ** (1 / 2.4) - 0.055);
+
+/**
+ * Entfernt Dreiecke, die niemand sehen kann: Unterseiten und alles, was in anderen Teilen steckt.
+ * Das spart Zeichenaufwand und lässt mehr Platz in der Textur für das Sichtbare.
+ */
+function cullHidden(parts: { name: string; mesh: Mesh }[], spec: SurfaceSpec): void {
+  for (const { name, mesh } of parts) {
+    const inside = spec.cullInside && !mesh.sameAs.size ? insideTest(mesh) : null;
+    const keep: number[] = [];
+    for (let i = 0; i < mesh.v.length; i += 3) {
+      const tri = mesh.v.slice(i, i + 3);
+      if (spec.noBottom?.includes(name) && tri.every((v) => v.n.y < -0.93)) continue;
+      if (inside) {
+        const c = tri.reduce((s, v) => s.add(v.p), new THREE.Vector3()).divideScalar(3);
+        const n = tri[0]!.n;
+        if ([c, ...tri.map((v) => v.p.clone().lerp(c, 0.12))].every((p) => inside(p.clone().addScaledVector(n, 0.004)))) continue;
+      }
+      keep.push(i, i + 1, i + 2);
+    }
+    if (keep.length === mesh.v.length) continue;
+    const moved = new Map(keep.map((from, to) => [from, to]));
+    const same = [...mesh.sameAs].flatMap(([i, f]) => (moved.has(i) && moved.has(f) ? [[moved.get(i)!, moved.get(f)!] as const] : []));
+    mesh.v.splice(0, mesh.v.length, ...keep.map((i) => mesh.v[i]!));
+    mesh.sameAs.clear();
+    for (const [i, f] of same) mesh.sameAs.set(i, f);
+  }
+}
+
+/** Liegt ein Punkt im Inneren eines Körpers? Dann treffen fast alle Strahlen zuerst eine Rückseite. */
+function insideTest(mesh: Mesh): (p: THREE.Vector3) => boolean {
+  const position = new Float32Array(mesh.v.flatMap((v) => v.p.toArray()));
+  const bvh = new MeshBVH(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(position, 3)), { indirect: true });
+  const directions = [[1, 0.21, 0.13], [-1, 0.17, -0.2], [0.12, 1, 0.23], [0.2, -0.14, 1], [-0.11, 0.24, -1], [0.7, 0.8, -0.6]].map((d) =>
+    new THREE.Vector3(...d).normalize(),
+  );
+  const ray = new THREE.Ray();
+  return (p) =>
+    directions.every((d) => {
+      ray.set(p, d);
+      const hit = bvh.raycastFirst(ray, THREE.DoubleSide);
+      return hit?.face && hit.face.normal.dot(d) > 0;
+    });
+}
+
+export async function bakeSurface(parts: { name: string; mesh: Mesh }[], spec: SurfaceSpec): Promise<{ baked: Baked; uv: Map<Mesh, Float32Array> }> {
+  const before = parts.reduce((n, p) => n + p.mesh.v.length / 3, 0);
+  cullHidden(parts, spec);
+  console.log(`  ${before - parts.reduce((n, p) => n + p.mesh.v.length / 3, 0)} von ${before} Dreiecken waren unsichtbar`);
+  const { uv, width, height: rows } = await unwrap(parts.map((p) => [p.name, p.mesh]), spec);
+  const place = (name: string): THREE.Vector3 => new THREE.Vector3(...(spec.place?.[name] ?? [0, 0, 0]));
+  const tris: Tri[] = [];
+  const everything: Tri[] = [];
+  for (const { name, mesh } of parts) {
+    const coords = uv.get(mesh)!;
+    for (let i = 0; i < mesh.v.length; i += 3) {
+      const tri: Tri = {
+        part: name, mesh, offset: place(name), v: [mesh.v[i]!, mesh.v[i + 1]!, mesh.v[i + 2]!],
+        uv: [0, 1, 2].map((k): [number, number] => [coords[(i + k) * 2]!, coords[(i + k) * 2 + 1]!]),
+      };
+      everything.push(tri);
+      if (!mesh.sameAs.has(i)) tris.push(tri);
+    }
+  }
+  const edges = new EdgeFinder(tris);
+
+  // Je Gruppe ein Suchbaum: einzeln stehende Teile und Bauabschnitte
+  const trees = new Map<string, MeshBVH>();
+  const stages = [0.1, 0.28, 0.5, 0.55, 0.65, 99];
+  const stageOf = (t: Tri): number => (spec.buildStart ? stages.findIndex((s) => spec.buildStart!(t.v[0]) <= s) : 0);
+  const treeFor = (t: Tri): MeshBVH => {
+    const alone = spec.alone?.includes(t.part) ? t.part : '';
+    const stage = stageOf(t);
+    const id = `${alone}/${stage}`;
+    let tree = trees.get(id);
+    if (!tree) {
+      const list = everything.filter((o) => (alone ? o.part === alone : !spec.alone?.includes(o.part)) && stageOf(o) <= stage);
+      const position = list.flatMap((o) => o.v.flatMap((v) => v.p.clone().add(o.offset).toArray()));
+      tree = new MeshBVH(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(position, 3)));
+      trees.set(id, tree);
+    }
+    return tree;
+  };
+
+  const size = width * rows;
+  const color = LIVERIES.map(() => new Uint8Array(size * 4));
+  const surface = new Uint8Array(size * 4);
+  const filled = new Uint8Array(size);
+  const reach = spec.reach ?? 0.7;
+  const cache = new Map<number, { far: number; near: number }>();
+
+  for (const t of tris) {
+    const [a, b, c] = t.uv as [[number, number], [number, number], [number, number]];
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    if (Math.abs(area) < 1e-9) continue;
+    const [pa, pb, pc] = t.v.map((v) => v.p.clone().add(t.offset)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    // Richtungen, in denen die Texturkoordinaten am Modell wachsen
+    const e1 = pb.clone().sub(pa);
+    const e2 = pc.clone().sub(pa);
+    const tangentRaw = e1.clone().multiplyScalar(c[1] - a[1]).addScaledVector(e2, -(b[1] - a[1])).multiplyScalar(1 / area);
+    const bitangentRaw = e2.clone().multiplyScalar(b[0] - a[0]).addScaledVector(e1, -(c[0] - a[0])).multiplyScalar(1 / area);
+    const [x0, x1] = [Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]) - 1)), Math.min(width - 1, Math.ceil(Math.max(a[0], b[0], c[0]) + 1))];
+    const [y0, y1] = [Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]) - 1)), Math.min(rows - 1, Math.ceil(Math.max(a[1], b[1], c[1]) + 1))];
+    const tree = treeFor(t);
+    cache.clear();
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        let wb = ((x + 0.5 - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y + 0.5 - a[1])) / area;
+        let wc = ((b[0] - a[0]) * (y + 0.5 - a[1]) - (x + 0.5 - a[0]) * (b[1] - a[1])) / area;
+        let wa = 1 - wb - wc;
+        const inside = wa >= -1e-4 && wb >= -1e-4 && wc >= -1e-4;
+        const i = y * width + x;
+        if (!inside) {
+          // Randpunkte großzügig mitfüllen, aber nie einen echten Treffer überschreiben
+          if (filled[i]) continue;
+          [wa, wb, wc] = [Math.max(0, wa), Math.max(0, wb), Math.max(0, wc)];
+          const sum = wa + wb + wc;
+          [wa, wb, wc] = [wa / sum, wb / sum, wc / sum];
+          const [u, v] = [a[0] * wa + b[0] * wb + c[0] * wc, a[1] * wa + b[1] * wb + c[1] * wc];
+          if ((u - x - 0.5) ** 2 + (v - y - 0.5) ** 2 > 1.6) continue;
+        }
+        const p = pa.clone().multiplyScalar(wa).addScaledVector(pb, wb).addScaledVector(pc, wc);
+        const n = t.v[0].n.clone().multiplyScalar(wa).addScaledVector(t.v[1].n, wb).addScaledVector(t.v[2].n, wc).normalize();
+        // Verdeckung nur an jedem dritten Punkt messen und dazwischen mitteln
+        const G = 3;
+        const [gx, gy] = [(x + 0.5) / G, (y + 0.5) / G];
+        const sample = (cx: number, cy: number): { far: number; near: number } => {
+          const id = cy * 65536 + cx;
+          let s = cache.get(id);
+          if (!s) {
+            let sb = ((cx * G - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (cy * G - a[1])) / area;
+            let sc = ((b[0] - a[0]) * (cy * G - a[1]) - (cx * G - a[0]) * (b[1] - a[1])) / area;
+            let sa = Math.max(0, 1 - sb - sc);
+            [sb, sc] = [Math.max(0, sb), Math.max(0, sc)];
+            const sum = sa + sb + sc;
+            [sa, sb, sc] = [sa / sum, sb / sum, sc / sum];
+            const q = pa.clone().multiplyScalar(sa).addScaledVector(pb, sb).addScaledVector(pc, sc);
+            s = occlusion(tree, q, n, reach);
+            cache.set(id, s);
+          }
+          return s;
+        };
+        const [ix, iy] = [Math.floor(gx), Math.floor(gy)];
+        const [fx, fy] = [gx - ix, gy - iy];
+        const corners = [sample(ix, iy), sample(ix + 1, iy), sample(ix, iy + 1), sample(ix + 1, iy + 1)] as const;
+        const weights = [(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy];
+        const far = corners.reduce((s, o, k) => s + o.far * weights[k]!, 0);
+        const near = corners.reduce((s, o, k) => s + o.near * weights[k]!, 0);
+
+        const texel = shade(spec, { part: t.part, p: p.clone(), n, v: t.v[0], edge: edges.distance(p), far, near });
+        const ao = clamp((1 - far * 0.95) * (1 - texel.dark * 0.7));
+        color.forEach((out, side) => {
+          const q = texel.color[side as 0 | 1].clone().multiplyScalar(1 - texel.dark * 0.75);
+          out.set([toSrgb(q.r), toSrgb(q.g), toSrgb(q.b), Math.max(8, ao * 255)], i * 4);
+        });
+
+        const { kind } = t.v[0];
+        const h = 0.006;
+        const at = (dx: number, dy: number, dz: number): number => height(kind, new THREE.Vector3(p.x + dx, p.y + dy, p.z + dz), n);
+        const h0 = at(0, 0, 0);
+        const gradient = new THREE.Vector3(at(h, 0, 0) - h0, at(0, h, 0) - h0, at(0, 0, h) - h0).divideScalar(h);
+        const bent = n.clone().addScaledVector(gradient.addScaledVector(n, -gradient.dot(n)), -1.6).normalize();
+        const T = tangentRaw.clone().addScaledVector(n, -tangentRaw.dot(n)).normalize();
+        const B = bitangentRaw.clone().addScaledVector(n, -bitangentRaw.dot(n)).normalize();
+        surface.set([127.5 + 127.5 * clamp(bent.dot(T), -1, 1), 127.5 + 127.5 * clamp(bent.dot(B), -1, 1), texel.rough * 255, texel.metal * 255], i * 4);
+        filled[i] = inside ? 2 : 1;
+      }
+    }
+  }
+  for (const image of [...color, surface]) spread(image, filled, width, rows);
+  for (const coords of uv.values()) for (let i = 0; i < coords.length; i++) coords[i]! /= i % 2 ? rows : width;
+  return { baked: { width, height: rows, color, surface }, uv };
+}
+
+/** Leere Stellen mit den Nachbarfarben füllen, damit beim Verkleinern keine Ränder entstehen. */
+function spread(image: Uint8Array, filled: Uint8Array, width: number, rows: number): void {
+  let known = Uint8Array.from(filled, (f) => (f ? 1 : 0));
+  for (let pass = 0; pass < 24; pass++) {
+    const next = known.slice();
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        if (known[i]) continue;
+        const sum = [0, 0, 0, 0];
+        let count = 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          const [u, v] = [x + dx, y + dy];
+          if (u < 0 || v < 0 || u >= width || v >= rows || !known[v * width + u]) continue;
+          for (let k = 0; k < 4; k++) sum[k]! += image[(v * width + u) * 4 + k]!;
+          count++;
+        }
+        if (!count) continue;
+        for (let k = 0; k < 4; k++) image[i * 4 + k] = sum[k]! / count;
+        next[i] = 1;
+      }
+    }
+    known = next;
+  }
+}

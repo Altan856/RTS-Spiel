@@ -12,12 +12,15 @@ import { ModelBuilder, PALETTES } from './models/builder';
 interface Prop {
   mesh: THREE.InstancedMesh;
   index: number;
-  cell: number;
+  x: number;
+  z: number;
+  /** So weit ragt das Teil über seinen Standort hinaus. */
+  reach: number;
   matrix: THREE.Matrix4;
   hidden: boolean;
 }
 
-type Spot = [x: number, z: number, cell: number];
+type Spot = [x: number, z: number];
 
 export class Scenery {
   private readonly props: Prop[] = [];
@@ -33,21 +36,25 @@ export class Scenery {
       [rock(), spots.rocks],
     ] as const) {
       const mesh = createInstances(scene, geometry, MODEL_MATERIAL, list.length, shadows);
-      list.forEach(([x, z, cell], index) => {
+      list.forEach(([x, z], index) => {
         const s = 0.7 + rng.next() * 0.7;
         const stretch = s * (0.85 + rng.next() * 0.3);
         const matrix = pose(x, heightAt(x, z) - 0.05, z, s, stretch, s, 0, rng.next() * 7).clone();
         mesh.setMatrixAt(index, matrix);
-        this.props.push({ mesh, index, cell, matrix, hidden: false });
+        this.props.push({ mesh, index, x, z, reach: s * 1.5, matrix, hidden: false });
       });
     }
     this.ore = createInstances(scene, crystals(), MODEL_MATERIAL, ORE_SPOTS.length, shadows);
   }
 
-  /** Deko unter Gebäuden ausblenden. */
+  /** Deko unter Gebäuden und dicht daneben ausblenden, damit nichts in die Bodenplatte ragt. */
   updateProps(w: World): void {
     for (const p of this.props) {
-      const hidden = w.occupied[p.cell] !== 0;
+      const reach = p.reach;
+      const hidden = w.buildings.some((b) => {
+        const half = (b.def.size * CELL) / 2 + reach;
+        return !b.dead && Math.abs(p.x - b.x) < half && Math.abs(p.z - b.z) < half;
+      });
       if (hidden === p.hidden) continue;
       p.hidden = hidden;
       p.mesh.setMatrixAt(p.index, hidden ? HIDDEN : p.matrix);
@@ -78,7 +85,7 @@ function scatter(rng: MapRng): { palms: Spot[]; bushes: Spot[]; rocks: Spot[] } 
     const cliff = rockField(x / CELL, z / CELL);
     if (ROCK_CELLS[cell] || ORE_AT[cell]! >= 0) continue;
     if (HOMES.some(([hx, hz]) => Math.hypot(x / CELL - hx - 0.5, z / CELL - hz - 0.5) < 4)) continue;
-    const spot: Spot = [x, z, cell];
+    const spot: Spot = [x, z];
     if (lake > -0.75 && rng.next() < 0.5 && palms.length < 70) palms.push(spot);
     else if (cliff > -0.6 && rng.next() < 0.3 && rocks.length < 150) rocks.push(spot);
     else if (rng.next() < 0.05 && bushes.length < 170) bushes.push(spot);

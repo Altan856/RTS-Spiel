@@ -1,6 +1,7 @@
-/** Rauch und Feuer als weiche Punkte. */
+/** Rauch, Staub und Feuer als kleine Bilder, die immer zur Kamera zeigen. */
 import * as THREE from 'three';
-import { lerp } from '../core/math';
+import { fbm } from '../map/terrain';
+import { lerp, smoothstep } from '../core/math';
 
 interface Particle {
   x: number; y: number; z: number;
@@ -8,6 +9,16 @@ interface Particle {
   life: number; age: number;
   size0: number; size1: number;
   r: number; g: number; b: number; alpha: number;
+  gravity: number;
+  sprite: number; angle: number; spin: number;
+}
+
+/** Bilder in der Textur: weicher Punkt, zwei Rauchballen, Stichflamme. */
+export const SPRITE = { soft: 0, puff: 1, puff2: 2, flash: 3 } as const;
+
+export interface ParticleOptions {
+  sprite?: number;
+  gravity?: number;
 }
 
 export type Rgba = readonly [r: number, g: number, b: number, alpha: number];
@@ -20,7 +31,8 @@ export class Particles {
   private readonly color: THREE.BufferAttribute;
   private readonly size: THREE.BufferAttribute;
 
-  constructor(scene: THREE.Scene, private readonly max: number, blending: THREE.Blending) {
+  /** `shaded`: Rauch bekommt eine helle Sonnenseite. */
+  constructor(scene: THREE.Scene, private readonly max: number, blending: THREE.Blending, shaded: boolean) {
     const attribute = (name: string, itemSize: number): THREE.BufferAttribute => {
       const a = new THREE.BufferAttribute(new Float32Array(max * itemSize), itemSize).setUsage(THREE.DynamicDrawUsage);
       this.geometry.setAttribute(name, a);
@@ -28,29 +40,38 @@ export class Particles {
     };
     this.position = attribute('position', 3);
     this.color = attribute('particleColor', 4);
-    this.size = attribute('size', 1);
+    // Größe, Bildnummer, Drehwinkel
+    this.size = attribute('look', 3);
     this.material = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       blending,
-      uniforms: { pointScale: { value: 600 } },
+      uniforms: { pointScale: { value: 600 }, sprites: { value: spriteTexture() } },
       vertexShader: `
         attribute vec4 particleColor;
-        attribute float size;
+        attribute vec3 look;
         varying vec4 vColor;
+        varying vec3 vTurn;
         uniform float pointScale;
         void main() {
           vColor = particleColor;
+          vTurn = vec3(look.y, cos(look.z), sin(look.z));
           vec4 p = modelViewMatrix * vec4(position, 1.);
           gl_Position = projectionMatrix * p;
-          gl_PointSize = size * pointScale / -p.z;
+          gl_PointSize = look.x * pointScale / -p.z;
         }`,
       fragmentShader: `
+        uniform sampler2D sprites;
         varying vec4 vColor;
+        varying vec3 vTurn;
         void main() {
-          float a = smoothstep(1., .15, length(gl_PointCoord - .5) * 2.);
-          if (a < .01) discard;
-          gl_FragColor = vec4(vColor.rgb, vColor.a * a);
+          vec2 q = gl_PointCoord - .5;
+          vec2 r = mat2(vTurn.y, vTurn.z, -vTurn.z, vTurn.y) * q;
+          if (max(abs(r.x), abs(r.y)) > .5) discard;
+          float a = texture2D(sprites, vec2((r.x + .5 + floor(vTurn.x + .5)) / 4., r.y + .5)).r * vColor.a;
+          if (a < .008) discard;
+          float light = ${shaded ? '1. + dot(q, vec2(-.45, -.75))' : '1.'};
+          gl_FragColor = vec4(vColor.rgb * light, a);
         }`,
     });
     const points = new THREE.Points(this.geometry, this.material);
@@ -61,11 +82,19 @@ export class Particles {
 
   add(
     x: number, y: number, z: number, vx: number, vy: number, vz: number,
-    life: number, size0: number, size1: number, [r, g, b, alpha]: Rgba,
+    life: number, size0: number, size1: number, [r, g, b, alpha]: Rgba, o: ParticleOptions = {},
   ): void {
     if (this.list.length < this.max) {
-      this.list.push({ x, y, z, vx, vy, vz, life, age: 0, size0, size1, r, g, b, alpha });
+      const sprite = o.sprite ?? (Math.random() < 0.5 ? SPRITE.puff : SPRITE.puff2);
+      const angle = Math.random() * 6.28;
+      const spin = (Math.random() - 0.5) * 1.2;
+      this.list.push({ x, y, z, vx, vy, vz, life, age: 0, size0, size1, r, g, b, alpha, gravity: o.gravity ?? 0, sprite, angle, spin });
     }
+  }
+
+  /** Anteil der freien Plätze. Unwichtige Teilchen entfallen, wenn es eng wird. */
+  get room(): number {
+    return 1 - this.list.length / this.max;
   }
 
   clear(): void {
@@ -82,12 +111,13 @@ export class Particles {
       const k = p.age / p.life;
       p.vx *= drag;
       p.vz *= drag;
+      p.vy -= p.gravity * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
       this.position.setXYZ(n, p.x, p.y, p.z);
       this.color.setXYZW(n, p.r, p.g, p.b, p.alpha * (1 - k) * Math.min(1, k * 8 + 0.3));
-      this.size.setX(n, lerp(p.size0, p.size1, Math.sqrt(k)));
+      this.size.setXYZ(n, lerp(p.size0, p.size1, Math.sqrt(k)), p.sprite, p.angle + p.spin * p.age);
       this.list[n++] = p;
     }
     this.list.length = n;
@@ -95,4 +125,37 @@ export class Particles {
     if (!n) return;
     this.position.needsUpdate = this.color.needsUpdate = this.size.needsUpdate = true;
   }
+}
+
+let cachedSprites: THREE.DataTexture | null = null;
+
+/** Vier Bilder nebeneinander, einmal berechnet. */
+function spriteTexture(): THREE.DataTexture {
+  if (cachedSprites) return cachedSprites;
+  const size = 96;
+  const data = new Uint8Array(size * 4 * size * 4);
+  for (let tile = 0; tile < 4; tile++) {
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const u = ((x + 0.5) / size) * 2 - 1;
+        const v = ((y + 0.5) / size) * 2 - 1;
+        const r = Math.hypot(u, v);
+        let a = smoothstep(1, 0.15, r);
+        if (tile === SPRITE.puff || tile === SPRITE.puff2) {
+          // Ballen mit ausgefranstem Rand und dunkleren Falten
+          const n = fbm(u * 2.4 + tile * 17, v * 2.4 + 5) + 0.45 * fbm(u * 6 + 3, v * 6 + tile * 9);
+          a = smoothstep(0.95, 0.35, r + n * 0.42) * smoothstep(1, 0.8, r) * (0.72 + 0.5 * n);
+        } else if (tile === SPRITE.flash) {
+          const angle = Math.atan2(v, u);
+          const spikes = Math.abs(Math.cos(angle * 2.5 + 0.4)) ** 5 * 0.55 + Math.abs(Math.cos(angle * 1.5 + 2)) ** 9 * 0.35;
+          a = smoothstep(0.32 + spikes, 0.02, r) + smoothstep(0.4, 0, r) * 0.7;
+        }
+        data.set([Math.min(1, Math.max(0, a)) * 255, 0, 0, 255], (y * size * 4 + tile * size + x) * 4);
+      }
+    }
+  }
+  cachedSprites = new THREE.DataTexture(data, size * 4, size);
+  cachedSprites.minFilter = cachedSprites.magFilter = THREE.LinearFilter;
+  cachedSprites.needsUpdate = true;
+  return cachedSprites;
 }

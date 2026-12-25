@@ -1,12 +1,13 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
 import { GameAudio } from '../audio/audio';
 import type { Difficulty } from '../data/difficulty';
-import { BENCHMARK, QUALITY, type QualityLevel, type QualitySetting } from '../data/graphics';
+import { BENCHMARK, type BenchmarkPreset, QUALITY, type QualityLevel, type QualitySetting } from '../data/graphics';
 import { CELL, HOMES } from '../map/terrain';
 import { Actions } from '../input/actions';
 import { KeyboardInput } from '../input/keyboard';
 import { PointerInput } from '../input/pointer';
 import { AutoQuality } from '../render/autoQuality';
+import type { ModelAssets } from '../render/models/assets';
 import { renderThumbnails } from '../render/thumbnails';
 import { GameView } from '../render/view';
 import { step } from '../sim/step';
@@ -21,6 +22,8 @@ import { Toast } from '../ui/toast';
 import { createBackdrop } from './backdrop';
 import { Benchmark, describeResult } from './benchmark';
 import { FrameStats } from './frameStats';
+import { Showcase } from './showcase';
+import { SHOWCASE } from '../data/showcase';
 import { HUMAN, Session } from './session';
 import { deleteSavedGame, loadText, restoreGame, saveText, storeGame } from './storage';
 
@@ -50,6 +53,7 @@ export class Game {
   private quality: QualitySetting = readQuality();
   private auto: AutoQuality;
   private benchmark: Benchmark | null = null;
+  private showcase: Showcase | null = null;
 
   private lastTime = 0;
   private accumulator = 0;
@@ -59,8 +63,8 @@ export class Game {
   private simMs = 0;
   private drawMs = 0;
 
-  constructor() {
-    this.view = new GameView(byId<HTMLCanvasElement>('gl'), byId<HTMLCanvasElement>('ov'), (x, z, size, small) =>
+  constructor(models: ModelAssets) {
+    this.view = new GameView(byId<HTMLCanvasElement>('gl'), byId<HTMLCanvasElement>('ov'), models, (x, z, size, small) =>
       this.audio.play(small ? 'pop' : 'boom', { x, z }, size),
     );
     const { stage } = this.view;
@@ -71,7 +75,7 @@ export class Game {
       toast: (text, info) => this.showToast(text, info),
       refresh: () => this.hud.update(),
     });
-    this.hud = new Hud(this.session, this.actions, this.audio, renderThumbnails(stage.renderer));
+    this.hud = new Hud(this.session, this.actions, this.audio, renderThumbnails(stage.renderer, models));
     this.minimap = new Minimap(this.session, stage, (x, z) => this.actions.moveSelectionTo(x, z));
     this.pointer = new PointerInput(byId<HTMLCanvasElement>('gl'), this.session, stage, this.actions, () => this.hud.update());
     this.keyboard = new KeyboardInput(this.session, this.actions, {
@@ -81,7 +85,8 @@ export class Game {
     this.menu = new Menu(this.audio, {
       start: (difficulty) => this.start(difficulty),
       resume: () => this.resume(),
-      startBenchmark: () => this.startBenchmark(),
+      startBenchmark: (preset) => this.startBenchmark(preset),
+      startShowcase: () => this.startShowcase(),
       setQuality: (setting) => this.setQuality(setting),
     });
     byId('bPause').onclick = () => this.pause();
@@ -140,13 +145,13 @@ export class Game {
     this.play();
   }
 
-  startBenchmark(): void {
+  startBenchmark(preset: BenchmarkPreset): void {
     // Eine pausierte Partie bleibt gespeichert und kann danach fortgesetzt werden.
     this.audio.unlock();
-    const benchmark = new Benchmark();
+    const benchmark = new Benchmark(preset);
     this.enterWorld(benchmark.world);
     this.benchmark = benchmark;
-    this.session.benchmark = true;
+    this.session.sandboxHint = 'Leistungstest läuft. <b>Pause</b> bricht ihn ab.';
     this.applyQuality();
     const { stage } = this.view;
     stage.look.x = BENCHMARK.camera.x * CELL;
@@ -156,10 +161,27 @@ export class Game {
     this.perf.setVisible(true);
   }
 
+  startShowcase(): void {
+    this.audio.unlock();
+    const showcase = new Showcase();
+    this.enterWorld(showcase.world);
+    this.showcase = showcase;
+    this.session.sandboxHint = SHOWCASE.hint;
+    const { stage } = this.view;
+    stage.look.x = SHOWCASE.camera.x * CELL;
+    stage.look.z = SHOWCASE.camera.z * CELL;
+    this.play();
+    stage.distance = SHOWCASE.camera.distance;
+  }
+
   pause(): void {
     if (this.session.mode !== 'play' || this.session.paused || this.session.world.result) return;
     if (this.benchmark) {
       this.showResult('Leistungstest', 'Der Leistungstest wurde abgebrochen.');
+      return;
+    }
+    if (this.showcase) {
+      this.showResult('Animationsprobe', 'Beendet. Du kannst sie jederzeit neu starten.');
       return;
     }
     this.session.paused = true;
@@ -206,14 +228,16 @@ export class Game {
     this.perf.setPlaying(false);
     this.menu.open({ title, text, startLabel: 'Neues Spiel', canResume: restoreGame() !== null });
     this.benchmark = null;
-    this.session.benchmark = false;
+    this.showcase = null;
+    this.session.sandboxHint = '';
     this.applyQuality();
     this.resize();
   }
 
   private enterWorld(w: World): void {
     this.benchmark = null;
-    this.session.benchmark = false;
+    this.showcase = null;
+    this.session.sandboxHint = '';
     this.session.setWorld(w);
     w.emit = (e) => this.handle(e);
     this.view.reset();
@@ -285,6 +309,7 @@ export class Game {
     while (this.accumulator >= TICK) {
       this.accumulator -= TICK;
       this.benchmark?.beforeStep();
+      this.showcase?.beforeStep();
       step(this.session.world);
     }
     const simulated = performance.now();
@@ -316,7 +341,7 @@ export class Game {
     this.saveIn -= dt;
     if (this.saveIn <= 0) {
       this.saveIn = SAVE_INTERVAL;
-      if (!this.benchmark) storeGame(this.session.world);
+      if (!this.session.sandboxHint) storeGame(this.session.world);
     }
   }
 
@@ -376,7 +401,7 @@ export class Game {
         if (e.building.team === HUMAN) this.audio.play('place', e.building);
         break;
       case 'built':
-        if (e.building.team !== HUMAN) break;
+        if (e.building.team !== HUMAN || this.showcase) break;
         this.showToast(`${e.building.def.name} fertig`, true);
         this.audio.play('done');
         break;
@@ -387,7 +412,7 @@ export class Game {
         if (e.unit.team === HUMAN) this.audio.play('rank', e.unit);
         break;
       case 'underAttack':
-        if (this.benchmark) break;
+        if (this.session.sandboxHint) break;
         this.alarm(e.target, e.target.kind === 'building' ? 'Basis wird angegriffen!' : 'Sammler wird angegriffen!');
         break;
       case 'airstrike':

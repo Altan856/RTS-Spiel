@@ -33,8 +33,8 @@ export const HUMAN = 0;
 export class Session {
   mode: Mode = 'menu';
   paused = false;
-  /** Läuft gerade der Leistungstest? Dann wird nichts gespeichert. */
-  benchmark = false;
+  /** Hinweis während Leistungstest oder Animationsprobe. Dann wird nichts gespeichert. Leer = normale Partie. */
+  sandboxHint = '';
   tool: Tool = 'none';
   ghost: Ghost | null = null;
   dragBox: Rect | null = null;

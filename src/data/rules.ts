@@ -9,6 +9,8 @@ export const RULES = {
   lowPowerFactor: 0.45,
   /** Ein neues Gebäude darf höchstens so viele Zellen vom nächsten eigenen entfernt sein. */
   buildRadius: 7,
+  /** Freie Zellen um jedes Gebäude, damit auch Panzer dazwischen durchpassen. */
+  buildGap: 2,
   /** Anteil der Lebenspunkte, mit dem ein Bau beginnt. */
   constructionStartHp: 0.1,
   /** Baustellen nehmen mehr Schaden. */
@@ -25,10 +27,26 @@ export const RULES = {
   alarmPause: 14,
 };
 
+/** Wracks von Fahrzeugen bleiben eine Weile als Hindernis liegen. */
+export const WRECKS = {
+  /** Sekunden, bis ein Wrack verschwindet. */
+  life: 16,
+  /** Anteil der Panzer, deren Turm weggesprengt wird, und wie weit er fliegt. */
+  turretFlies: 0.7,
+  turretReach: [3.6, 4.6] as const,
+  turretRadius: 1.2,
+  /** Sekunden, bis der Turm gelandet ist. */
+  turretFlight: 1,
+};
+
 export const HARVEST = {
   capacity: 300,
-  minePerSecond: 55,
-  unloadPerSecond: 150,
+  minePerSecond: 62,
+  /** So nah muss der Sammler am Kupfer stehen. */
+  reach: 4.2,
+  unloadPerSecond: 300,
+  /** So nah an der Abladestelle beginnt das Abladen. */
+  unloadReach: 2.6,
 };
 
 /** Beförderung: verdiente Punkte (Wert der Abschüsse) im Verhältnis zum eigenen Preis. */

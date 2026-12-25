@@ -5,5 +5,7 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": true,
-  "assets": { "directory": "./dist" }
+  "assets": { "directory": "./dist" },
+  // Muss vorhanden sein, auch leer. Sonst schlägt der Bau der Testadressen für Pull Requests fehl.
+  "previews": {}
 }

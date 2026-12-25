@@ -14,8 +14,9 @@ export function createBackdrop(): World {
   spawnBuilding(w, 'turm', 0, x + 10, z - 7, true);
   spawnBuilding(w, 'raffinerie', 0, x - 6, z - 9, true);
   for (let i = 0; i < 6; i++) {
-    const tx = (x + 12 + (i % 3) * 2.4) * CELL;
-    spawnUnit(w, 'bulle', 0, tx, (z - 1 + Math.floor(i / 3) * 2.6) * CELL, { heading: Math.PI * 0.7 });
+    const row = Math.floor(i / 3);
+    const tx = (x + 11 - row * 2 + (i % 3) * 2.7) * CELL;
+    spawnUnit(w, 'bulle', 0, tx, (z - 3.6 + row * 3) * CELL, { heading: Math.PI * 0.7 });
   }
   for (let i = 0; i < 5; i++) spawnUnit(w, 'schuetze', 0, (x + 1 + i) * CELL, (z + 6.3) * CELL);
   spawnUnit(w, 'falke', 0, (x + 9) * CELL, (z - 3) * CELL);

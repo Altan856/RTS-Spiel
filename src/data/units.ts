@@ -9,7 +9,10 @@ export interface UnitDef {
   buildTime: number;
   hp: number;
   speed: number;
+  /** Grober Trefferradius. */
   radius: number;
+  /** Umriss am Boden: Breite und Länge. Damit stehen Einheiten nie ineinander. */
+  body: { width: number; length: number };
   armor: Exclude<Armor, 'building'>;
   /** Gebäude, in dem die Einheit entsteht. */
   builtAt: 'kaserne' | 'fabrik';
@@ -19,45 +22,54 @@ export interface UnitDef {
   sight: number;
   /** Wendegeschwindigkeit. Ohne Angabe dreht die Einheit sofort (Infanterie). */
   turnRate?: number;
+  /** Wie schnell die Höchstgeschwindigkeit erreicht wird. Kleiner ist träger, ohne Angabe 5. */
+  acceleration?: number;
+  /** Höchste Drehgeschwindigkeit der Waffe. */
+  aimRate?: number;
+  /** Träger Turm, der erst Schwung holen und wieder abbremsen muss. Schießt erst, wenn er so genau zielt. */
+  heavyTurret?: { acceleration: number; tolerance: number };
   weapon?: WeaponDef;
 }
 
 export const UNITS: Record<UnitType, UnitDef> = {
   schuetze: {
-    name: 'Schütze', cost: 100, buildTime: 4, hp: 70, speed: 5, radius: 0.7,
+    name: 'Schütze', cost: 100, buildTime: 4, hp: 70, speed: 5, radius: 0.7, body: { width: 0.85, length: 0.85 },
     armor: 'infantry', builtAt: 'kaserne', sight: 9,
-    weapon: { kind: 'mg', damage: 7, cooldown: 0.4, range: 11, muzzle: { forward: 1.4, height: 1.6 } },
+    aimRate: 12,
+    weapon: { kind: 'mg', damage: 7, cooldown: 0.4, range: 11, muzzle: { forward: 1.3, height: 1.67 } },
   },
   rakete: {
-    name: 'Raketentrupp', cost: 250, buildTime: 6, hp: 65, speed: 4.6, radius: 0.7,
+    name: 'Raketentrupp', cost: 250, buildTime: 6, hp: 65, speed: 4.6, radius: 0.7, body: { width: 0.85, length: 0.85 },
     armor: 'infantry', builtAt: 'kaserne', sight: 9,
+    aimRate: 12,
     weapon: { kind: 'rocket', damage: 36, cooldown: 2.3, range: 14, muzzle: { forward: 1.4, height: 1.6 } },
   },
   fuchs: {
-    name: 'Fuchs', cost: 450, buildTime: 7, hp: 190, speed: 11, radius: 1.3,
-    armor: 'vehicle', builtAt: 'fabrik', sight: 12, turnRate: 5,
-    weapon: { kind: 'mg', damage: 8, cooldown: 0.17, range: 12, muzzle: { forward: 1.4, height: 2 } },
+    name: 'Fuchs', cost: 450, buildTime: 7, hp: 190, speed: 11, radius: 1.3, body: { width: 2.5, length: 4.3 },
+    armor: 'vehicle', builtAt: 'fabrik', sight: 12, turnRate: 5, aimRate: 4.5,
+    weapon: { kind: 'mg', damage: 8, cooldown: 0.17, range: 12, muzzle: { forward: 1.0, height: 2.09 } },
   },
   bulle: {
-    name: 'Bulle', cost: 800, buildTime: 10, hp: 440, speed: 6.4, radius: 1.7,
-    armor: 'vehicle', builtAt: 'fabrik', sight: 10, turnRate: 2.6,
-    weapon: { kind: 'cannon', damage: 50, cooldown: 1.7, range: 13, muzzle: { forward: 3.6, height: 1.9 } },
+    name: 'Bulle', cost: 800, buildTime: 10, hp: 440, speed: 6.4, radius: 1.85, body: { width: 3.5, length: 5.1 },
+    armor: 'vehicle', builtAt: 'fabrik', sight: 10, turnRate: 2.6, acceleration: 3,
+    aimRate: 3.4, heavyTurret: { acceleration: 11, tolerance: 0.12 },
+    weapon: { kind: 'cannon', damage: 56, cooldown: 1.7, range: 13, muzzle: { forward: 3.9, height: 1.73 } },
   },
   sammler: {
-    name: 'Sammler', cost: 900, buildTime: 12, hp: 500, speed: 7, radius: 1.7,
+    name: 'Sammler', cost: 900, buildTime: 12, hp: 500, speed: 7, radius: 1.7, body: { width: 3.0, length: 5.9 },
     armor: 'vehicle', builtAt: 'fabrik', sight: 7, turnRate: 3,
   },
   haubitze: {
-    name: 'Haubitze', cost: 1000, buildTime: 13, hp: 180, speed: 4.8, radius: 1.7,
-    armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', sight: 9, turnRate: 2,
+    name: 'Haubitze', cost: 1000, buildTime: 13, hp: 180, speed: 4.8, radius: 1.7, body: { width: 3.5, length: 5.2 },
+    armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', sight: 9, turnRate: 2, aimRate: 2.4, heavyTurret: { acceleration: 6, tolerance: 0.12 },
     weapon: {
       kind: 'artillery', damage: 85, cooldown: 4.4, range: 27, minRange: 7, splash: 3.6, stationary: true,
-      muzzle: { forward: 3, height: 3.7 },
+      muzzle: { forward: 4.1, height: 4 },
     },
   },
   falke: {
-    name: 'Falke', cost: 1100, buildTime: 14, hp: 210, speed: 11.5, radius: 1.6,
-    armor: 'air', builtAt: 'fabrik', requires: 'labor', sight: 13, turnRate: 3.4,
+    name: 'Falke', cost: 1100, buildTime: 14, hp: 210, speed: 11.5, radius: 1.6, body: { width: 7.0, length: 7.0 },
+    armor: 'air', builtAt: 'fabrik', requires: 'labor', sight: 13, turnRate: 3.4, aimRate: 4.5,
     weapon: {
       kind: 'rocket', damage: 34, cooldown: 1.1, range: 13,
       muzzle: { forward: 0.6, height: 0, side: 1.4 },

@@ -9,10 +9,12 @@ import { Effects, type ExplosionListener } from './effects';
 import { EntityRenderer } from './entities';
 import { resetFog, updateFog } from './fog';
 import { InstanceBatch, pose } from './instances';
-import { modelOf } from './models/index';
+import type { ModelAssets } from './models/assets';
 import { drawOverlay, Overlay } from './overlay';
 import { Scenery } from './scenery';
+import { createEnvironment } from './environment';
 import { Stage } from './stage';
+import { setEnvironment } from './surface';
 import { TerrainMesh } from './terrainMesh';
 
 const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -35,14 +37,20 @@ export class GameView {
   private oreDirty = true;
   private propsDirty = true;
 
-  constructor(canvas: HTMLCanvasElement, overlayCanvas: HTMLCanvasElement, onExplosion: ExplosionListener) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    overlayCanvas: HTMLCanvasElement,
+    private readonly models: ModelAssets,
+    onExplosion: ExplosionListener,
+  ) {
     this.stage = new Stage(canvas);
     this.overlay = new Overlay(overlayCanvas);
     const scene = this.stage.scene;
+    setEnvironment(createEnvironment(this.stage.renderer));
     this.terrain = new TerrainMesh(scene);
     this.scenery = new Scenery(scene);
     this.effects = new Effects(scene, this.stage.look, onExplosion);
-    this.entities = new EntityRenderer(scene, this.effects);
+    this.entities = new EntityRenderer(scene, this.effects, models, this.stage.inView);
     this.rings = new InstanceBatch(
       scene,
       new THREE.RingGeometry(0.86, 1, 36).rotateX(-Math.PI / 2),
@@ -68,8 +76,8 @@ export class GameView {
   }
 
   handle(s: Session, e: GameEvent): void {
-    if (e.type === 'killed') this.entities.addWreck(s.world, e.entity);
-    else if (e.type === 'oreChanged') this.oreDirty = true;
+    this.entities.handle(e);
+    if (e.type === 'oreChanged') this.oreDirty = true;
     else if (e.type === 'gridChanged') this.propsDirty = true;
     this.effects.handle(s.world, e);
   }
@@ -118,11 +126,12 @@ export class GameView {
     }
     if (!s.ghost) return;
     if (!this.ghostModel) {
-      const parts = modelOf(s.ghost.type, 0);
-      this.ghostModel = new THREE.Group().add(new THREE.Mesh(parts.body, this.ghostMaterial));
+      const { parts } = this.models.models[s.ghost.type];
+      const body = parts.body ?? parts.building!;
+      this.ghostModel = new THREE.Group().add(new THREE.Mesh(body.geometry, this.ghostMaterial));
       if (parts.top) {
-        const top = new THREE.Mesh(parts.top, this.ghostMaterial);
-        top.position.set(...parts.pivot!);
+        const top = new THREE.Mesh(parts.top.geometry, this.ghostMaterial);
+        top.position.copy(parts.top.at);
         this.ghostModel.add(top);
       }
       this.stage.scene.add(this.ghostModel);

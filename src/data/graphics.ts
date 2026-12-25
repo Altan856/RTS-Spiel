@@ -1,3 +1,5 @@
+import type { UnitType } from './units';
+
 export type QualityLevel = 'niedrig' | 'mittel' | 'hoch';
 export type QualitySetting = 'auto' | QualityLevel;
 
@@ -39,21 +41,32 @@ export const AUTO_QUALITY = {
   strongGpu: /RTX|GTX 1[06]|Radeon (RX|Pro W)|Apple M\d/i,
 };
 
+export interface BenchmarkPreset {
+  name: string;
+  units: number;
+  /** Zusammensetzung der Truppen, wird reihum verwendet. */
+  mix: readonly UnitType[];
+}
+
 /** Leistungsziel und Leistungstest. */
 export const BENCHMARK = {
-  units: 150,
   warmupSeconds: 4,
   seconds: 40,
   targetFps: 60,
   /** Bildschirme liefern nie exakt 60, deshalb zählt das Ziel ab diesem Wert als erreicht. */
   targetTolerance: 58,
   minFps: 30,
-  /** Zusammensetzung der Truppen, wird reihum verwendet. */
-  mix: ['schuetze', 'bulle', 'schuetze', 'fuchs', 'rakete', 'bulle', 'schuetze', 'haubitze', 'rakete', 'falke'] as const,
+  presets: {
+    gemischt: {
+      name: '150 gemischte Einheiten', units: 150,
+      mix: ['schuetze', 'bulle', 'schuetze', 'fuchs', 'rakete', 'bulle', 'schuetze', 'haubitze', 'rakete', 'falke'],
+    },
+    panzer: { name: '50 Panzer', units: 50, mix: ['bulle'] },
+  } satisfies Record<string, BenchmarkPreset>,
   /** Mittelpunkte der beiden Armeen in Zellen. */
   armies: [
-    [12, 17],
-    [27, 17],
+    [10, 17],
+    [31, 17],
   ] as const,
   camera: { x: 19.5, z: 18, distance: 78 },
 };

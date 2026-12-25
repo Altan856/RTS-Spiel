@@ -12,7 +12,7 @@ describe('Leistungstest', () => {
     const times: number[] = [];
     for (let i = 0; i < 30 * 20; i++) {
       b.beforeStep();
-      expect(b.world.units.length).toBe(BENCHMARK.units);
+      expect(b.world.units.length).toBe(BENCHMARK.presets.gemischt.units);
       const start = performance.now();
       step(b.world);
       times.push(performance.now() - start);

@@ -26,7 +26,7 @@
     <h1 id="mT">%GAME_NAME%</h1>
     <p id="mP">Bau deine Basis, sichere das Kupfer und zerstöre das Hauptquartier des Syndikats im Nordosten.</p>
     <div class="row" id="diff"><button data-d="0">Leicht</button><button data-d="1" aria-pressed="true">Normal</button><button data-d="2">Schwer</button></div>
-    <div class="row"><button id="go" disabled>Lädt …</button><button id="cont" hidden>Weiterspielen</button><button id="snd">Ton: an</button></div>
+    <div class="row"><button id="go" disabled>Lädt …</button><button id="cont" hidden>Weiterspielen</button><button id="show" disabled>Animationsprobe</button><button id="snd">Ton: an</button></div>
     <details><summary>Steuerung</summary><ul>
       <li><b>Handy:</b> Wischen bewegt die Karte, zwei Finger zoomen. Tippen wählt aus oder gibt den Befehl. Lange drücken und ziehen wählt mehrere aus.</li>
       <li><b>PC:</b> Linksklick und Ziehen wählt aus, Rechtsklick befiehlt, Mausrad zoomt, Pfeiltasten oder Bildrand bewegen die Karte. A = Angriffsmarsch, S = Stopp, E = ganze Armee, H = Basis, Umschalt+1–9 speichert eine Gruppe, 1–9 ruft sie auf, F = Bildrate anzeigen, P = Pause.</li>
@@ -34,8 +34,8 @@
     </ul></details>
     <details id="gfx"><summary>Grafik und Leistung</summary>
       <div class="row" id="quality"><button data-q="auto">Automatisch</button><button data-q="niedrig">Niedrig</button><button data-q="mittel">Mittel</button><button data-q="hoch">Hoch</button></div>
-      <p>Der Leistungstest lässt %UNITS% Einheiten %SECONDS% Sekunden lang kämpfen und zeigt danach die Bildrate. Bei „Automatisch“ läuft er auf Stufe Mittel.</p>
-      <div class="row"><button id="bench" disabled>Leistungstest starten</button></div>
+      <p>Die Leistungstests lassen Einheiten %SECONDS% Sekunden lang kämpfen und zeigen danach die Bildrate. Bei „Automatisch“ laufen sie auf Stufe Mittel.</p>
+      <div class="row"><button id="bench" disabled>Test: %UNITS% Einheiten</button><button id="benchTanks" disabled>Test: 50 Panzer</button></div>
     </details>
   </section>
 </div>

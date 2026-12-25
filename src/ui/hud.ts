@@ -6,7 +6,7 @@ import { POWER_TYPES, POWERS, type PowerType } from '../data/powers';
 import { RULES } from '../data/rules';
 import { UNIT_TYPES, UNITS, type UnitType } from '../data/units';
 import type { Actions } from '../input/actions';
-import type { EntityType } from '../render/models/index';
+import type { EntityType } from '../render/thumbnails';
 import { countUnits, hasBuilding, lowPower } from '../sim/world';
 import { byId, setText } from './dom';
 
@@ -125,11 +125,11 @@ export class Hud {
   private updateGoal(): void {
     const w = this.session.world;
     const next = GOALS.find(([type]) => !hasBuilding(w, HUMAN, type, true));
-    const goal = this.session.benchmark
-      ? 'Leistungstest läuft. <b>Pause</b> bricht ihn ab.'
-      : lowPower(w, HUMAN)
+    const goal =
+      this.session.sandboxHint ||
+      (lowPower(w, HUMAN)
         ? 'Energie knapp: Baue ein weiteres <b>Kraftwerk</b>.'
-        : (next?.[1] ?? 'Zerstöre alle Gebäude des <b>Syndikats</b> im Nordosten.');
+        : (next?.[1] ?? 'Zerstöre alle Gebäude des <b>Syndikats</b> im Nordosten.'));
     if (goal === this.goal) return;
     this.goal = goal;
     byId('goal').innerHTML = goal;

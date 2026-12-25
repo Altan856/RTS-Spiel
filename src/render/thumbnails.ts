@@ -1,15 +1,19 @@
 /** Vorschaubilder für die Karten, gerendert aus den echten Modellen. */
 import * as THREE from 'three';
-import { BUILDING_TYPES } from '../data/buildings';
-import { UNIT_TYPES } from '../data/units';
-import { MODEL_MATERIAL } from './materials';
-import { type EntityType, modelOf } from './models/index';
+import { BUILDING_TYPES, type BuildingType } from '../data/buildings';
+import { UNIT_TYPES, type UnitType } from '../data/units';
+import { newSoldierPose, SoldierRenderer } from './animated/soldiers';
+import { newVehiclePose, VehicleRenderer } from './animated/vehicles';
+import { mapsFor, type ModelAssets } from './models/assets';
+import { surfaceMaterial } from './surface';
+
+export type EntityType = UnitType | BuildingType;
 
 const WIDTH = 176;
 const HEIGHT = 132;
 
 /** Verändert die Größe des Renderers. Danach muss die Ansicht neu angepasst werden. */
-export function renderThumbnails(renderer: THREE.WebGLRenderer): Map<EntityType, string> {
+export function renderThumbnails(renderer: THREE.WebGLRenderer, models: ModelAssets): Map<EntityType, string> {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#2a5f69');
   const light = new THREE.DirectionalLight('#ffe0b8', 3.6);
@@ -25,26 +29,54 @@ export function renderThumbnails(renderer: THREE.WebGLRenderer): Map<EntityType,
 
   const images = new Map<EntityType, string>();
   for (const type of [...UNIT_TYPES, ...BUILDING_TYPES]) {
-    const parts = modelOf(type, 0);
-    const helicopter = parts.motion === 'rotor';
-    const model = new THREE.Group().add(new THREE.Mesh(parts.body, MODEL_MATERIAL));
-    if (parts.top) {
-      const top = new THREE.Mesh(parts.top, MODEL_MATERIAL);
-      top.position.set(...parts.pivot!);
-      if (helicopter) top.rotation.y = 0.5;
-      model.add(top);
-    }
+    const { model, center, radius } = buildSubject(type, models);
     scene.add(model);
-    const bounds = new THREE.Box3().setFromObject(model);
-    const radius = bounds.getSize(new THREE.Vector3()).length() * (helicopter ? 0.36 : 0.5);
-    model.position.sub(bounds.getCenter(new THREE.Vector3()));
     const distance = (radius / Math.sin((14 * Math.PI) / 180)) * 0.92;
-    camera.position.set(distance * 0.55, distance * 0.42, distance * 0.72);
-    camera.lookAt(0, 0, 0);
+    camera.position.set(distance * 0.55, distance * 0.42, distance * 0.72).add(center);
+    camera.lookAt(center);
     renderer.render(scene, camera);
     ctx.drawImage(renderer.domElement, 0, 0, WIDTH, HEIGHT);
     images.set(type, canvas.toDataURL('image/jpeg', 0.86));
     scene.remove(model);
   }
   return images;
+}
+
+interface Subject {
+  model: THREE.Object3D;
+  center: THREE.Vector3;
+  radius: number;
+}
+
+function buildSubject(type: EntityType, assets: ModelAssets): Subject {
+  const model = new THREE.Scene();
+  if (type === 'schuetze' || type === 'rakete') {
+    const soldiers = new SoldierRenderer(model, assets.soldiers[type]);
+    soldiers.begin();
+    soldiers.draw(0, { ...newSoldierPose(0, 0, 0), clip: 'feuern', time: 1.5 }, 0, 0.6);
+    soldiers.end();
+    return { model, center: new THREE.Vector3(0, 1.5, 0.1), radius: 0.7 };
+  }
+  if (type === 'bulle' || type === 'fuchs' || type === 'haubitze' || type === 'sammler') {
+    const vehicles = new VehicleRenderer(model, assets.models[type]);
+    vehicles.begin();
+    vehicles.draw(0, { ...newVehiclePose(type, 0, 0, 0, 0.3), ground: 0, groundPitch: 0, groundRoll: 0 }, 1);
+    vehicles.end();
+    return { model, center: new THREE.Vector3(0, 1.3, type === 'fuchs' ? 0 : 0.4), radius: type === 'fuchs' ? 2.2 : 2.9 };
+  }
+  const material = surfaceMaterial(mapsFor(assets.models[type], 0));
+  const { parts } = assets.models[type];
+  for (const part of [parts.body ?? parts.building ?? parts.hull!, parts.top ?? parts.rotor]) {
+    if (!part) continue;
+    const mesh = new THREE.Mesh(part.geometry, material);
+    mesh.position.copy(part.at);
+    if (part === parts.rotor) mesh.rotation.y = 0.5;
+    model.add(mesh);
+  }
+  const bounds = new THREE.Box3().setFromObject(model);
+  return {
+    model,
+    center: bounds.getCenter(new THREE.Vector3()),
+    radius: bounds.getSize(new THREE.Vector3()).length() * (type === 'falke' ? 0.33 : 0.46),
+  };
 }

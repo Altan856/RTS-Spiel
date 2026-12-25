@@ -1,11 +1,12 @@
 import { think } from '../ai/ai';
 import { AIRDROP, POWER_TYPES } from '../data/powers';
-import { RULES } from '../data/rules';
+import { RULES, WRECKS } from '../data/rules';
 import { stepBuilding } from './buildings';
 import { stepProjectiles } from './combat';
 import { stepPowers } from './powers';
 import { TEAMS, type World } from './types';
-import { incomeFactor, separateUnits, stepUnit, updateHeight } from './units';
+import { resolveCollisions } from './collision';
+import { incomeFactor, stepUnit, updateHeight } from './units';
 import { hasBuilding, TICK, updateVision } from './world';
 
 const VISION_INTERVAL = 0.2;
@@ -37,12 +38,14 @@ export function step(w: World): void {
     else stepUnit(w, u, dt);
   }
   for (const b of w.buildings) if (!b.dead) stepBuilding(w, b, dt);
-  separateUnits(w, dt);
+  for (const r of w.wrecks) r.age += dt;
+  resolveCollisions(w);
   for (const u of w.units) updateHeight(u);
   stepProjectiles(w, dt);
   stepPowers(w, dt);
 
   if (w.units.some((u) => u.dead)) w.units = w.units.filter((u) => !u.dead);
+  if (w.wrecks.some((r) => r.age > WRECKS.life)) w.wrecks = w.wrecks.filter((r) => r.age <= WRECKS.life);
   if (w.buildings.some((b) => b.dead)) w.buildings = w.buildings.filter((b) => !b.dead);
 
   w.visionIn -= dt;

@@ -1,7 +1,7 @@
 /**
  * Spielt den fertigen Bau in einem Headless-Browser an und macht Bildschirmfotos.
  * Vorher `npm run build`. Aufruf: node tools/browser-test.cjs <Ordner für Bilder> [Szenario ...]
- * Szenarien: laptop, gefecht, leistungstest, handy, quer. Ohne Angabe laufen alle gleichzeitig.
+ * Szenarien: laptop, gefecht, leistungstest, animation, handy, quer. Ohne Angabe laufen alle gleichzeitig.
  */
 const { spawn } = require('node:child_process');
 const { mkdirSync } = require('node:fs');
@@ -156,6 +156,30 @@ async function battle(browser, watch) {
   await page.close();
 }
 
+/** Animationsprobe: neue Modelle im Dauergefecht, blaue Einheiten sind steuerbar. */
+async function showcase(browser, watch) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  watch(page, 'animation');
+  await page.goto(URL);
+  await page.waitForSelector('#show:not([disabled])');
+  await page.click('#show');
+  await page.evaluate(() => {
+    const { game } = window;
+    for (let i = 0; i < 30 * 7; i++) {
+      game.showcase.beforeStep();
+      game.fastForward(1 / 30);
+    }
+  });
+  await page.waitForTimeout(3000);
+  await shot(page, 'animation-1-gefecht');
+  await page.click('#cArmy');
+  const s = await state(page);
+  expect(s.selected > 0, 'Eigene Einheiten sind auswählbar');
+  await page.click('#bPause');
+  expect((await state(page)).mode === 'end', 'Pause beendet die Animationsprobe');
+  await page.close();
+}
+
 async function phone(browser, watch, name, device) {
   const context = await browser.newContext({ ...device });
   const page = await context.newPage();
@@ -190,6 +214,7 @@ const SCENARIOS = {
   laptop,
   gefecht: battle,
   leistungstest: benchmark,
+  animation: showcase,
   handy: (b, w) => phone(b, w, 'handy', devices['Pixel 7']),
   quer: (b, w) => phone(b, w, 'quer', devices['Pixel 7 landscape']),
 };
