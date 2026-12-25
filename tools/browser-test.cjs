@@ -75,7 +75,15 @@ async function laptop(browser, watch) {
   await page.click('#pOk');
   s = await state(page);
   expect(s.buildings.includes('kraftwerk'), 'Kraftwerk ist im Bau');
+  // Der Bulldozer fährt hin und baut.
+  await page.evaluate(() => window.game.fastForward(7));
+  const site = await page.evaluate(() => {
+    const w = window.game.session.world;
+    return { order: w.units.find((u) => u.type === 'bulldozer' && u.team === 0).order, progress: w.buildings.find((b) => b.type === 'kraftwerk').progress };
+  });
+  expect(site.order === 'build' && site.progress > 0, `Bulldozer baut: ${JSON.stringify(site)}`);
   await page.waitForTimeout(1500);
+  await shot(page, 'laptop-3b-bulldozer');
 
   // Pause, neu laden, weiterspielen.
   await page.click('#bPause');

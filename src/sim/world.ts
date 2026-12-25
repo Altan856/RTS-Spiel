@@ -62,6 +62,7 @@ export function createAi(difficulty: Difficulty): AiState {
     nextAirstrike: d.airstrikeEvery * AI.firstAirstrikeFactor,
     saving: false,
     alarm: null,
+    nextRaid: d.firstWave * 0.8,
   };
 }
 

@@ -182,6 +182,8 @@ export interface AiState {
   nextAirstrike: number;
   saving: boolean;
   alarm: { x: number; z: number; time: number } | null;
+  /** Nächster Störangriff auf Sammler und Bulldozer. */
+  nextRaid: number;
 }
 
 /** Meldungen der Simulation an Darstellung, Ton und Oberfläche. */

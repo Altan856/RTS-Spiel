@@ -1,6 +1,7 @@
 /** Animationsprobe: ein kleines Dauergefecht mit den neuen Modellen. Die blaue Seite lässt sich steuern. */
 import { SHOWCASE } from '../data/showcase';
 import { CELL, cellAt, cellX, cellZ } from '../map/terrain';
+import { destroy } from '../sim/combat';
 import { orderMove } from '../sim/orders';
 import { freeSpot } from '../sim/collision';
 import { freeCellNear } from '../sim/pathing';
@@ -9,16 +10,18 @@ import { createWorld, spawnBuilding, spawnUnit, TICK, updateVision } from '../si
 
 export class Showcase {
   readonly world: World;
-  private readonly plant: Building;
+  /** Das Gebäude, das gerade entsteht, null während der Pause nach der Sprengung. */
+  private site: Building | null = null;
+  private nextType = 0;
   private waveIn = 0;
-  private plantRestIn = SHOWCASE.plantRest;
+  private restIn = 0;
 
   constructor() {
     const w = createWorld(1, 11);
     w.sandbox = true;
     w.revealAll = true;
     this.world = w;
-    this.plant = spawnBuilding(w, 'kraftwerk', 0, ...SHOWCASE.plant, false);
+    this.showNextBuilding();
     this.keepBuilder();
     this.reinforce(0, 1);
     updateVision(w);
@@ -37,7 +40,7 @@ export class Showcase {
       orderMove(this.world, wave, 'attackMove', x * CELL, z * CELL);
     }
     this.keepBuilder();
-    this.rebuildPlant();
+    this.updateSite();
   }
 
   /** Füllt eine Seite wieder auf. `ready`: 1 = sofort am Platz, 0 = kommt vom Rand dazu. */
@@ -62,19 +65,30 @@ export class Showcase {
   private keepBuilder(): void {
     const w = this.world;
     if (w.units.some((u) => u.type === 'bulldozer')) return;
-    const { x, z } = this.plant;
-    spawnUnit(w, 'bulldozer', 0, ...freeSpot(w, 'bulldozer', x + 9, z + 3), { heading: -Math.PI / 2 });
+    const [cx, cz] = SHOWCASE.site;
+    spawnUnit(w, 'bulldozer', 0, ...freeSpot(w, 'bulldozer', cx * CELL + 13, cz * CELL + 10), { heading: -Math.PI / 2 });
   }
 
-  /** Das Kraftwerk entsteht immer wieder neu, damit man den Bau in Ruhe ansehen kann. */
-  private rebuildPlant(): void {
-    const p = this.plant;
-    p.hp = Math.max(p.hp, p.maxHp * 0.6);
-    if (!p.done) return;
-    this.plantRestIn -= TICK;
-    if (this.plantRestIn > 0) return;
-    this.plantRestIn = SHOWCASE.plantRest;
-    p.done = false;
-    p.progress = 0;
+  /** Alle Gebäude nacheinander: entstehen, kurz stehen bleiben, gesprengt werden. */
+  private updateSite(): void {
+    const b = this.site;
+    if (b && !b.done) {
+      // Das Gefecht soll den Bau nicht vorzeitig beenden.
+      b.hp = Math.max(b.hp, b.maxHp * 0.6);
+      this.restIn = SHOWCASE.stands;
+      return;
+    }
+    this.restIn -= TICK;
+    if (this.restIn > 0) return;
+    if (b) {
+      this.site = null;
+      this.restIn = SHOWCASE.pause;
+      if (!b.dead) destroy(this.world, b, null, 'bomb');
+    } else this.showNextBuilding();
+  }
+
+  private showNextBuilding(): void {
+    const type = SHOWCASE.buildings[this.nextType++ % SHOWCASE.buildings.length]!;
+    this.site = spawnBuilding(this.world, type, 0, ...SHOWCASE.site, false);
   }
 }

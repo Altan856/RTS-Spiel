@@ -8,12 +8,14 @@ export interface DifficultyDef {
   firstWave: number;
   waveGap: number;
   waveSize: number;
+  /** Stört Sammler und Bulldozer mit schnellen Spähwagen. */
+  raids: boolean;
   /** Sekunden zwischen feindlichen Luftschlägen, 0 = keine. */
   airstrikeEvery: number;
 }
 
 export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
-  0: { name: 'Leicht', income: 0.65, firstWave: 300, waveGap: 95, waveSize: 4, airstrikeEvery: 0 },
-  1: { name: 'Normal', income: 1, firstWave: 200, waveGap: 75, waveSize: 6, airstrikeEvery: 210 },
-  2: { name: 'Schwer', income: 1.5, firstWave: 130, waveGap: 55, waveSize: 8, airstrikeEvery: 130 },
+  0: { name: 'Leicht', income: 0.65, firstWave: 300, waveGap: 95, waveSize: 4, raids: false, airstrikeEvery: 0 },
+  1: { name: 'Normal', income: 1, firstWave: 200, waveGap: 75, waveSize: 6, raids: true, airstrikeEvery: 210 },
+  2: { name: 'Schwer', income: 1.5, firstWave: 130, waveGap: 55, waveSize: 8, raids: true, airstrikeEvery: 130 },
 };

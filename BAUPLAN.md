@@ -31,10 +31,11 @@ Ein Panzer und ein Soldat in Endqualität, bevor weitere Einheiten entstehen.
 - Gebäude: ein Bau in sichtbaren Schritten mit Gerüst und Kran
 - Nach dem ersten Spielen vorgezogen: realistische Oberflächen für alle Einheiten und Gebäude, und nichts steht mehr ineinander
 **Fertig, wenn** ein kurzes Gefecht aus Spielhöhe überzeugt und auf dem Laptop flüssig läuft. Diese Einheiten sind der Maßstab für alle weiteren.
-**Freigegeben.** Die Bildrate mit den neuen Oberflächen ist auf dem Testgerät noch nicht gemessen.
+**Freigegeben.** Gemessen auf dem Testgerät mit 150 Einheiten auf Mittel: im Schnitt 60,0 Bilder pro Sekunde, langsamste 1 % bei 58,8.
 
 ### 3. Kernspiel
 Bulldozer statt Bauen aus dem Nichts, Bau in sichtbaren Schritten für alle Gebäude, größere und abwechslungsreichere Explosionen, bessere KI, Balance.
+Dazu gekommen: möglichst fotorealistisches Aussehen, auch für die Arena (Boden, Klippen, Pflanzen und Wasser aus Fotoscans).
 **Fertig, wenn** eine ganze Runde Spaß macht und auf „Leicht“ etwa 15 Minuten dauert.
 
 ### 4. Generäle
@@ -67,6 +68,7 @@ Multiplayer kommt frühestens nach Meilenstein 6 und nur, wenn das Einzelspiel s
 
 ## Fraktionen (später, noch nicht bauen)
 Eine Fraktion ist ein reines Datenpaket: Farben, Baustil, Einheiten, Boni und Generäle. Neue Fraktionen kommen dazu, ohne den Code zu ändern.
+Jede Fraktion hat ihren eigenen Baustil und baut auch anders, so wie es in den Ländern wirklich üblich ist: zum Beispiel Fertigteile mit Autokran, Beton mit Turmkran und Gerüst oder von Hand mit Holz und Blech. Der Ablauf steckt schon in einer Datentabelle (`src/data/construction.ts`), jede Fraktion bekommt eine eigene.
 Alle Fraktionen sind spielbar und können in jeder Kombination gegeneinander antreten.
 
 Stilrichtung: [`docs/fraktionen-vorschau.png`](docs/fraktionen-vorschau.png)
@@ -83,6 +85,7 @@ Keine echten Logos, Abzeichen, Hersteller- oder Modellnamen.
 
 ## Woher Modelle und Animationen kommen
 - Seit Meilenstein 2: eigene Modelle und Bewegungen, per Skript erzeugt (`tools/models/`, Befehl `npm run models`). Sie sind frei von fremden Rechten und passen zum Stil der Fraktionen.
+- Arena seit Meilenstein 3: Fotoscans von Poly Haven (CC0), aufbereitet mit `npm run arena` (`tools/arena/`)
 - Mixamo wäre für Soldaten möglich, aber die Rohdateien dürfen nicht in ein öffentliches Repository.
 - Fahrzeuge und Gebäude: ebenfalls eigene Modelle, Texturen und Schatten in den Ecken werden beim Erzeugen eingerechnet
 - Ketten, Türme, Rückstoß, Räder und Rotoren: per Code, das sieht oft besser aus als feste Animationen

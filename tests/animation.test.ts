@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BUILDINGS, type BuildingType } from '../src/data/buildings';
 import { CRANE, SITES } from '../src/data/construction';
 import { VEHICLE_MOTION } from '../src/data/animation';
 import { craneAt } from '../src/render/animated/crane';
@@ -22,12 +23,14 @@ describe('Kran', () => {
     }
   });
 
-  it.each(sites)('%s: bewegt sich ohne Sprünge und bleibt unter dem Ausleger', (_, site) => {
+  it.each(sites)('%s: bewegt sich ohne Sprünge und bleibt unter dem Ausleger', (type, site) => {
+    // Höchstes Tempo in Einheiten und Bogenmaß pro Sekunde
+    const seconds = 0.0005 * BUILDINGS[type as BuildingType].buildTime;
     let last = craneAt(CRANE.rises[1], site)!;
     for (let p = CRANE.rises[1]; p < CRANE.leaves[0]; p += 0.0005) {
       const now = craneAt(p, site)!;
-      expect(Math.abs(now.hookY - last.hookY)).toBeLessThan(0.08);
-      expect(Math.abs(Math.sin(now.angle - last.angle))).toBeLessThan(0.05);
+      expect(Math.abs(now.hookY - last.hookY) / seconds).toBeLessThan(13);
+      expect(Math.abs(Math.sin(now.angle - last.angle)) / seconds).toBeLessThan(6);
       expect(now.hookY).toBeLessThan(site.crane.height);
       last = now;
     }
