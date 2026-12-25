@@ -76,7 +76,7 @@ export async function loadModel(name: string): Promise<Model> {
 
 /** Ausgebaute Fahrzeuge und Gebäude; Soldaten kommen fertig animiert dazu. */
 export const MODEL_NAMES = [
-  'bulle', 'fuchs', 'haubitze', 'sammler', 'falke', 'jet', 'hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'labor',
+  'bulldozer', 'bulle', 'fuchs', 'haubitze', 'sammler', 'falke', 'jet', 'baustelle', 'hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'labor',
 ] as const;
 export const SOLDIER_NAMES = ['schuetze', 'rakete'] as const;
 export type ModelName = (typeof MODEL_NAMES)[number];

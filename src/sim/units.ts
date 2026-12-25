@@ -6,6 +6,7 @@ import { cellAt, heightAt, WORLD } from '../map/terrain';
 import { aimAt, findTarget, reload, shoot, turnTurret } from './combat';
 import { setGoal, standHere } from './orders';
 import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint } from './pathing';
+import { isBuilder, stepBuilder } from './builders';
 import { avoidWrecks } from './collision';
 import type { Building, Entity, Unit, World } from './types';
 import { AIR_HEIGHT, distanceTo, isSeen } from './world';
@@ -25,6 +26,7 @@ export function stepUnit(w: World, u: Unit, dt: number): void {
   }
   if (u.exit) leaveBuilding(u, dt);
   else if (u.type === 'sammler') stepHarvester(w, u, dt);
+  else if (isBuilder(u)) stepBuilder(w, u, dt);
   else stepFighter(w, u, dt);
 }
 
@@ -120,7 +122,7 @@ function relaxTurret(u: Unit, dt: number): void {
 }
 
 /** Einen Schritt auf das Ziel zu. true = angekommen (oder es geht nicht weiter). */
-function moveTowards(
+export function moveTowards(
   w: World, u: Unit, tx: number, tz: number, field: (wide: boolean) => Uint16Array, dt: number, arrive = 0.5,
 ): boolean {
   const goalDist = Math.hypot(tx - u.x, tz - u.z);

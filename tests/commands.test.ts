@@ -19,9 +19,21 @@ beforeEach(() => {
 const own = (type: string, team: Team = 0) => w.units.find((u) => u.type === type && u.team === team)!;
 const base = (team: Team = 0) => w.buildings.find((b) => b.team === team && b.type === 'hq')!;
 
+/** Sekunden, die der Bulldozer höchstens zur Baustelle braucht. */
+const DRIVE = 12;
+
+/** Nächster freier Bauplatz am eigenen Hauptquartier. */
 function firstSite(type: 'kraftwerk' | 'raffinerie'): [number, number] {
-  for (let z = 0; z < GRID; z++) for (let x = 0; x < GRID; x++) if (canPlace(w, 0, type, x, z)) return [x, z];
-  throw new Error('kein Bauplatz');
+  let best: [number, number] | null = null;
+  let bestDist = Infinity;
+  for (let z = 0; z < GRID; z++) {
+    for (let x = 0; x < GRID; x++) {
+      const d = Math.hypot(x - base().cellX, z - base().cellZ);
+      if (d < bestDist && canPlace(w, 0, type, x, z)) [bestDist, best] = [d, [x, z]];
+    }
+  }
+  if (!best) throw new Error('kein Bauplatz');
+  return best;
 }
 
 describe('Bewegen und Angreifen', () => {
@@ -67,6 +79,7 @@ describe('Bewegen und Angreifen', () => {
 describe('Bauen und Ausbilden', () => {
   it('verlangt Geld, Voraussetzungen und einen gültigen Platz', () => {
     expect(execute(w, 0, { type: 'build', building: 'fabrik', cellX: 20, cellZ: 58 })).toContain('Raffinerie');
+    // Mitten im Gelände des Gegners, noch nicht erkundet
     expect(execute(w, 0, { type: 'build', building: 'kraftwerk', cellX: 40, cellZ: 10 })).toContain('Hier geht es nicht');
     w.money[0] = 10;
     expect(execute(w, 0, { type: 'build', building: 'kraftwerk', cellX: 20, cellZ: 58 })).toContain('Kupfer');
@@ -78,7 +91,7 @@ describe('Bauen und Ausbilden', () => {
     const before = w.power[0].made;
     expect(execute(w, 0, { type: 'build', building: 'kraftwerk', cellX, cellZ })).toBe('');
     expect(w.power[0].made).toBe(before);
-    run(w, BUILDINGS.kraftwerk.buildTime + 0.2);
+    run(w, BUILDINGS.kraftwerk.buildTime + DRIVE);
     expect(w.power[0].made).toBe(before + 10);
   });
 
@@ -86,7 +99,7 @@ describe('Bauen und Ausbilden', () => {
     spawnBuilding(w, 'kraftwerk', 0, 18, 50, true);
     const [cellX, cellZ] = firstSite('raffinerie');
     execute(w, 0, { type: 'build', building: 'raffinerie', cellX, cellZ });
-    run(w, 11);
+    run(w, BUILDINGS.raffinerie.buildTime + DRIVE);
     expect(own('sammler')).toBeDefined();
     const money = w.money[0];
     run(w, 60);
@@ -114,6 +127,66 @@ describe('Bauen und Ausbilden', () => {
     expect(plant.dead).toBe(true);
     expect(base().dead).toBe(false);
     expect(w.losses[0]).toBe(0);
+  });
+});
+
+describe('Bulldozer', () => {
+  const build = (type: 'kraftwerk' | 'raffinerie' = 'kraftwerk') => {
+    const [cellX, cellZ] = firstSite(type);
+    expect(execute(w, 0, { type: 'build', building: type, cellX, cellZ })).toBe('');
+    return w.buildings.at(-1)!;
+  };
+
+  it('ohne ihn lässt sich nichts bauen, das Hauptquartier liefert einen neuen', () => {
+    damageEntity(w, own('bulldozer'), 1e6, 'bomb', base(1));
+    run(w, 0.1);
+    expect(execute(w, 0, { type: 'build', building: 'kraftwerk', cellX: 20, cellZ: 58 })).toContain('Bulldozer');
+    expect(execute(w, 0, { type: 'train', unit: 'bulldozer' })).toBe('');
+    run(w, UNITS.bulldozer.buildTime + 1);
+    expect(own('bulldozer')).toBeDefined();
+  });
+
+  it('wird er zerstört, ruht die Baustelle, bis ein anderer übernimmt', () => {
+    const site = build();
+    run(w, 6);
+    expect(site.progress).toBeGreaterThan(0);
+    expect(site.done).toBe(false);
+    damageEntity(w, own('bulldozer'), 1e6, 'bomb', base(1));
+    run(w, 0.1);
+    const { progress } = site;
+    run(w, 5);
+    expect(site.progress).toBe(progress);
+    spawnUnit(w, 'bulldozer', 0, site.x + 12, site.z + 8);
+    run(w, BUILDINGS.kraftwerk.buildTime + DRIVE);
+    expect(site.done).toBe(true);
+  });
+
+  it('arbeitet mehrere Baustellen nacheinander ab', () => {
+    w.money[0] = 10_000;
+    const sites = [build(), build(), build()];
+    run(w, 3 * (BUILDINGS.kraftwerk.buildTime + DRIVE));
+    expect(sites.every((b) => b.done)).toBe(true);
+  });
+
+  it('hört auf Stopp und macht auf Befehl weiter', () => {
+    const site = build();
+    const dozer = own('bulldozer');
+    run(w, 6);
+    execute(w, 0, { type: 'stop', units: [dozer.id] });
+    const { progress } = site;
+    run(w, 4);
+    expect(site.progress).toBe(progress);
+    expect(execute(w, 0, { type: 'construct', units: [dozer.id], target: site.id })).toBe('');
+    run(w, 4);
+    expect(site.progress).toBeGreaterThan(progress);
+  });
+
+  it('eine abgebrochene Baustelle gibt das nicht verbaute Kupfer zurück', () => {
+    const money = w.money[0];
+    const site = build();
+    execute(w, 0, { type: 'sell', buildings: [site.id] });
+    expect(w.money[0]).toBe(money);
+    expect(site.dead).toBe(true);
   });
 });
 

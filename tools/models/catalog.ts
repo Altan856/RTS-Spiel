@@ -3,10 +3,13 @@ import type { ModelSource } from './model.ts';
 import { plant } from './plant.ts';
 import { soldier } from './soldier.ts';
 import { tank } from './tank.ts';
-import { harvester, helicopter, howitzer, jet, scoutCar } from './vehicles.ts';
+import { rubbleAndBeams } from './staging.ts';
+import { bulldozer, harvester, helicopter, howitzer, jet, scoutCar } from './vehicles.ts';
 
 /** Alle Modelle, die `npm run models` erzeugt. */
 export const MODELS: Record<string, () => ModelSource> = {
+  bulldozer,
+  baustelle: rubbleAndBeams,
   bulle: tank,
   fuchs: scoutCar,
   haubitze: howitzer,

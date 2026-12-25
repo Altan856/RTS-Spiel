@@ -39,6 +39,7 @@ export const VEHICLE_MOTION = {
     ...TANK, stiffness: 48, damping: 5, pitchPerAccel: 0.009, rollPerTurn: 0.008, shotKick: 0.1, recoil: 0,
     trackHalfWidth: 1, groundLength: 1.25, groundWidth: 0.95, exhaust: [0.6, 0.6, 1.9],
   },
+  bulldozer: { ...TANK, stiffness: 54, damping: 7, pitchPerAccel: 0.013, shotKick: 0, recoil: 0, exhaust: [0.42, 2.8, -1.2] },
   sammler: {
     ...TANK, stiffness: 40, damping: 6.5, pitchPerAccel: 0.008, rollPerTurn: 0.012, shotKick: 0, recoil: 0,
     trackHalfWidth: 1.25, groundLength: 1.8, groundWidth: 1.15, exhaust: [1.0, 2.7, -1.0],
@@ -59,6 +60,19 @@ export const SOLDIER_MOTION = {
   lieFor: 9,
   sinkSpeed: 0.25,
 };
+
+/** Einsturz eines Gebäudes. */
+export const RUIN = {
+  /** Dauer des Zusammensackens. */
+  collapse: 1.6,
+  /** So lange bleibt der Trümmerhaufen liegen und so lange brennt er. */
+  lieFor: 40,
+  burnFor: 14,
+  sinkSpeed: 0.25,
+};
+
+/** Hebewinkel des Bulldozer-Schilds beim Fahren. */
+export const BLADE_LIFT = 0.32;
 
 export const TANK_WRECK = {
   /** Sinkgeschwindigkeit kurz vor dem Verschwinden. */

@@ -7,6 +7,7 @@ import { buildRunningGear, SIDES } from './tank.ts';
 const DARK = '#2b2c2c';
 const STEEL = '#55544f';
 const RUBBER = '#1d1d1c';
+const RUST_PIPE = '#4d4038';
 const LAMP = '#ffe9b8';
 const GLASS = '#101c21';
 const FORWARD = [Math.PI / 2, 0, 0] as const;
@@ -372,6 +373,74 @@ export function jet(): ModelSource {
       resolution: 512, dustHeight: -9, dustAmount: 0.1,
       soot: [{ part: 'hull', at: [0.27, 0.1, -3.5], radius: 0.7, strength: 0.7 }, { part: 'hull', at: [-0.27, 0.1, -3.5], radius: 0.7, strength: 0.7 }],
       decals: ([1, -1] as const).map((s): Decal => ({ part: 'hull', at: [s * 2.3, 0.12, -1.0], normal: [0, 1, 0], up: [0, 0, 1], size: [0.22, 2.2], shape: 'streifen', color: 'team' })),
+    }),
+  };
+}
+
+/* ---------- Bulldozer ---------- */
+
+export function bulldozer(): ModelSource {
+  const { gear, path, length } = buildRunningGear();
+  const m = new Mesh();
+  m.use('gummi', '#0c0c0c');
+  for (const s of SIDES) m.box(0.3, 0.62, 3.9, { at: [s * 1.27, 0.14, 0], bevel: 0 });
+  m.use('lack', 'D').box(1.9, 0.6, 4.2, { at: [0, 0.4, 0], bevel: 0.06 });
+  // Motorhaube mit Lamellen, Kühlergitter, Auspuff
+  m.use('lack', 'H').loft([[-0.78, 0.1], [0.78, 0.1], [0.72, 2.3], [-0.72, 2.3]], 0.95, [[-0.7, 0.12], [0.7, 0.12], [0.62, 2.22], [-0.62, 2.22]], [2.0, 2.0, 1.78, 1.78], { bevel: 0.07 });
+  for (const s of SIDES) {
+    for (let i = 0; i < 6; i++) m.use('metall', DARK).box(0.03, 0.42, 0.1, { at: [s * 0.765, 1.2, 0.5 + i * 0.24], rot: [0, 0, s * 0.09], bevel: 0 });
+    m.use('lack', 'H', 0.95).box(0.72, 0.1, 4.3, { at: [s * 1.27, 1.02, -0.05], bevel: 0.03 });
+    m.use('lack', 'D').box(0.5, 0.34, 1.0, { at: [s * 1.3, 1.12, -1.35], bevel: 0.05 }).box(0.46, 0.26, 0.7, { at: [s * 1.3, 1.12, 0.9], bevel: 0.04 });
+    m.use('metall', STEEL);
+    for (let i = 0; i < 3; i++) m.box(0.08, 0.04, 0.34, { at: [s * 1.66, 0.55 + i * 0.22, -0.3], bevel: 0 });
+    lamp(m, s * 0.55, 2.62, 0.02);
+    lamp(m, s * 1.35, 1.25, -2.12, true);
+    // Hydraulik der Schaufel
+    m.use('metall', DARK).rod([s * 0.62, 1.7, 1.9], [s * 0.62, 1.45, 2.35], 0.09, 8);
+  }
+  for (let i = 0; i < 8; i++) m.use('metall', DARK).box(1.1, 0.035, 0.04, { at: [0, 1.05 + i * 0.085, 2.3 - i * 0.01], bevel: 0 });
+  m.use('metall', RUST_PIPE).cylinder(0.08, 0.08, 0.95, 10, { at: [0.42, 1.85, 1.2] }).cylinder(0.12, 0.12, 0.42, 10, { at: [0.42, 2.05, 1.2] });
+  m.cylinder(0.1, 0.1, 0.35, 9, { at: [-0.4, 1.88, 1.35] }).cylinder(0.15, 0.15, 0.12, 10, { at: [-0.4, 2.2, 1.35] });
+  // Gepanzerte Kabine mit Gittern
+  m.use('lack', 'H').loft([[-0.95, -1.35], [0.95, -1.35], [0.95, 0.12], [-0.95, 0.12]], 1.05, [[-0.88, -1.28], [0.88, -1.28], [0.86, 0.0], [-0.86, 0.0]], 2.62, { bevel: 0.07 });
+  m.use('lack', 'D').box(2.0, 0.1, 1.6, { at: [0, 2.6, -0.64], bevel: 0.03 });
+  m.use('glas', GLASS).box(1.42, 0.68, 0.05, { at: [0, 1.76, 0.065], rot: [-0.07, 0, 0], bevel: 0.015 }).box(1.3, 0.55, 0.05, { at: [0, 1.85, -1.31], bevel: 0.015 });
+  for (const s of SIDES) {
+    m.use('glas', GLASS).box(0.05, 0.68, 0.9, { at: [s * 0.905, 1.76, -0.62], rot: [0, 0, s * 0.045], bevel: 0.015 });
+    m.use('metall', DARK);
+    for (let i = 0; i < 4; i++) m.rod([s * 0.95, 1.72, -1.0 + i * 0.26], [s * 0.92, 2.48, -1.0 + i * 0.26], 0.014, 4);
+    m.box(0.04, 0.05, 0.16, { at: [s * 0.97, 1.5, -0.2], bevel: 0 });
+  }
+  for (let i = 0; i < 6; i++) m.rod([-0.6 + i * 0.24, 1.74, 0.13], [-0.6 + i * 0.24, 2.48, 0.07], 0.014, 4);
+  m.use('licht', '#ff9a2a', 1, 0.9).cylinder(0.09, 0.08, 0.15, 10, { at: [-0.6, 2.7, -1.1] }).set({ glow: 0 });
+  // Aufreißer am Heck
+  m.use('metall', STEEL).box(1.5, 0.3, 0.35, { at: [0, 0.72, -2.25], bevel: 0.05 });
+  for (const x of [-0.5, 0, 0.5]) m.box(0.13, 0.95, 0.2, { at: [x, 0.12, -2.48], top: [1, 1.2], shift: [0, 0.12], bevel: 0.03 });
+
+  // Schaufel: gewölbtes Schild, das sich heben lässt. Drehpunkt an den Ketten.
+  const at: P3 = [0, 0.62, 0.6];
+  const blade = new Mesh();
+  const curve: [number, number, number][] = [[-0.5, 2.02, 0.35], [-0.18, 1.86, 0.1], [0.16, 1.82, -0.12], [0.48, 1.92, -0.38]];
+  for (const [y, z, tilt] of curve) blade.use('metall', '#6b6862').box(3.5, 0.47, 0.1, { at: [0, y - 0.04, z], rot: [tilt, 0, 0], bevel: 0.02 });
+  blade.use('metall', '#8a8780').box(3.56, 0.16, 0.12, { at: [0, -0.6, 2.12], rot: [0.5, 0, 0], bevel: 0.02 });
+  for (const s of SIDES) {
+    blade.use('metall', '#5d5a54').box(0.09, 1.35, 0.5, { at: [s * 1.76, -0.52, 1.95], bevel: 0.03 });
+    blade.use('lack', 'D').box(0.2, 0.26, 2.1, { at: [s * 1.62, -0.28, 0.85], bevel: 0.04 });
+    blade.use('metall', DARK).rod([s * 0.62, 0.55, 1.62], [s * 0.62, 0.3, 1.8], 0.055, 7);
+    for (const x of [0.5, 1.1]) blade.use('metall', '#5d5a54').box(0.09, 1.1, 0.16, { at: [s * x, -0.4, 1.74], bevel: 0.02 });
+  }
+  for (let i = 0; i < 8; i++) blade.use('lack', i % 2 ? '#26282a' : '#b98d2e').box(0.44, 0.12, 0.03, { at: [-1.54 + i * 0.44, 0.7, 1.94], rot: [-0.38, 0, 0], bevel: 0 });
+  return {
+    name: 'bulldozer',
+    parts: [{ name: 'hull', mesh: m }, { name: 'blade', mesh: blade, at }, { name: 'gear', mesh: gear, extras: { path, length } }],
+    surface: vehicleSurface({
+      dustHeight: 1.5, dustAmount: 1, alone: ['blade', 'gear'], place: { blade: at }, noBottom: ['hull'],
+      soot: [{ part: 'hull', at: [0.42, 2.85, 1.2], radius: 0.5, strength: 0.9 }],
+      decals: [
+        { part: 'hull', at: [0, 2.7, -0.4], normal: [0, 1, 0], up: [0, 0, 1], size: [1.6, 0.18], shape: 'streifen', color: 'team' },
+        number('hull', 1, [0.95, 1.38, -0.75], '08'), number('hull', -1, [-0.95, 1.38, -0.75], '08'),
+      ],
+      seams: [{ part: 'hull', normal: [0, 0, 1], offset: 1.2, min: [-0.8, 1.6, 0.1], max: [0.8, 2.1, 2.2] }],
     }),
   };
 }

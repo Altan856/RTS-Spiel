@@ -1,7 +1,8 @@
 /** Kurzlebige Effekte: Mündungsfeuer, Geschosse, Explosionen, Trümmer, Brandflecken, Rauch. */
 import * as THREE from 'three';
 import { lerp, TAU } from '../core/math';
-import { TANK_WRECK } from '../data/animation';
+import { RUIN, TANK_WRECK } from '../data/animation';
+import { SITES } from '../data/construction';
 import { AIRSTRIKE, FIELD_REPAIR } from '../data/powers';
 import { HARVEST } from '../data/rules';
 import { heightAt } from '../map/terrain';
@@ -241,6 +242,14 @@ export class Effects {
     }
   }
 
+  /** Brennende Trümmer eines Gebäudes. */
+  burningRuin(x: number, y: number, z: number, size: number, age: number, dt: number): void {
+    const heat = Math.max(0, 1 - age / RUIN.burnFor);
+    const [px, pz] = [x + mid() * size * 0.7, z + mid() * size * 0.7];
+    if (chance(22 * heat, dt)) this.fire.add(px, y + 0.6, pz, mid() * 0.5, 2 + rnd() * 1.6, mid() * 0.5, 0.5 + rnd() * 0.35, 1.5, 0.4, [1, 0.48 + rnd() * 0.2, 0.12, 0.8]);
+    if (chance(2 + 9 * heat, dt)) this.smoke.add(px, y + 1.2, pz, 0.5 + mid() * 0.4, 2.2 + rnd(), mid() * 0.4, 2.4 + rnd(), 1.2, 4.4, [0.12, 0.11, 0.1, 0.5 * Math.sqrt(heat) + 0.12]);
+  }
+
   /** Ein schweres Teil schlägt auf dem Boden auf. */
   thud(x: number, z: number): void {
     const y = heightAt(x, z) + 0.2;
@@ -357,10 +366,12 @@ export class Effects {
         this.smoke.add(b.x + c * b.radius, 0.4, b.z + s * b.radius, c, 1, s, 1, 1, 2.6, [0.86, 0.7, 0.5, 0.35]);
       }
       // Schweißfunken am Gerüst
-      if (b.type === 'kraftwerk' && b.progress > 0.15 && b.progress < 0.85 && chance(5, dt)) {
-        const a = rnd() * TAU;
-        const side = rnd() < 0.5 ? -1.35 : 1.35;
-        this.sparks(b.x + side + Math.cos(a) * 1.1, b.y + 0.6 + b.progress * 3.6, b.z - 0.95 + Math.sin(a) * 1.1, 4);
+      if (b.progress > 0.12 && b.progress < 0.85 && chance(5, dt)) {
+        const list = SITES[b.type].scaffolds;
+        const s = list[Math.floor(rnd() * list.length)] ?? { x: rnd() < 0.5 ? -1.35 : 1.35, z: -0.95, width: 2, depth: 2, to: 4.4 };
+        const edge = rnd() < 0.5;
+        const [sx, sz] = edge ? [mid() * s.width, (rnd() < 0.5 ? -0.5 : 0.5) * s.depth] : [(rnd() < 0.5 ? -0.5 : 0.5) * s.width, mid() * s.depth];
+        this.sparks(b.x + s.x + sx, b.y + 0.5 + rnd() * b.progress * (s.to - 0.4), b.z + s.z + sz, 4);
       }
       return;
     }

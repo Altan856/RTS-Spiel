@@ -6,6 +6,7 @@ import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { POWERS, type PowerType } from '../data/powers';
 import { RULES } from '../data/rules';
 import { UNITS, type UnitType } from '../data/units';
+import { builderAt, buildersOf, isBuilder, startBuilding } from './builders';
 import { canPlace } from './buildings';
 import { destroy, effectOn } from './combat';
 import { orderAttack, orderMove, orderStop } from './orders';
@@ -19,7 +20,10 @@ export type Command =
   | { type: 'stop'; units: number[] }
   /** Mit `ore`: dort sammeln. Ohne: zur Raffinerie fahren und abladen. */
   | { type: 'harvest'; units: number[]; ore?: number }
-  | { type: 'build'; building: BuildingType; cellX: number; cellZ: number }
+  /** `units`: Bulldozer, die dafür gewählt sind. Sonst übernimmt der nächste freie. */
+  | { type: 'build'; building: BuildingType; cellX: number; cellZ: number; units?: number[] }
+  /** Bulldozer an einer begonnenen Baustelle weiterarbeiten lassen. */
+  | { type: 'construct'; units: number[]; target: number }
   | { type: 'train'; unit: UnitType }
   | { type: 'cancelTraining'; unit: UnitType }
   | { type: 'rally'; buildings: number[]; x: number; z: number }
@@ -28,6 +32,8 @@ export type Command =
   | { type: 'power'; power: PowerType; x: number; z: number };
 
 const OK = '';
+/** Gebäude, aus denen Einheiten kommen. */
+export const PRODUCERS: ReadonlySet<BuildingType> = new Set(Object.values(UNITS).map((u) => u.builtAt));
 
 /** Führt einen Befehl aus. Rückgabe: leer bei Erfolg, sonst der Grund als Text. */
 export function execute(w: World, team: Team, c: Command): string {
@@ -35,14 +41,14 @@ export function execute(w: World, team: Team, c: Command): string {
     case 'move':
     case 'attackMove': {
       const units = ownUnits(w, team, c.units);
-      const harvesters = units.filter((u) => !u.def.weapon);
+      const workers = units.filter((u) => !u.def.weapon);
       const fighters = units.filter((u) => u.def.weapon);
       if (c.type === 'move') orderMove(w, units, 'move', c.x, c.z);
       else {
         orderMove(w, fighters, 'attackMove', c.x, c.z);
-        orderMove(w, harvesters, 'move', c.x, c.z);
+        orderMove(w, workers, 'move', c.x, c.z);
       }
-      for (const u of harvesters) u.stayPut = true;
+      for (const u of workers) u.stayPut = true;
       return OK;
     }
     case 'attack': {
@@ -56,20 +62,32 @@ export function execute(w: World, team: Team, c: Command): string {
       if (others.length) orderMove(w, others, 'attackMove', target.x, target.z);
       return OK;
     }
-    case 'stop':
-      orderStop(ownUnits(w, team, c.units));
+    case 'stop': {
+      const units = ownUnits(w, team, c.units);
+      orderStop(units);
+      for (const u of units) if (isBuilder(u)) u.stayPut = true;
       return OK;
+    }
     case 'harvest':
       return harvest(w, team, c.units, c.ore);
     case 'build':
-      return build(w, team, c.building, c.cellX, c.cellZ);
+      return build(w, team, c.building, c.cellX, c.cellZ, c.units);
+    case 'construct': {
+      const site = ownBuildings(w, team, [c.target])[0];
+      const builder = ownUnits(w, team, c.units).find(isBuilder);
+      if (!site || site.done || !builder) return 'Hier gibt es nichts zu bauen';
+      const before = builderAt(w, site);
+      if (before && before !== builder) orderStop([before]);
+      startBuilding(builder, site);
+      return OK;
+    }
     case 'train':
       return train(w, team, c.unit);
     case 'cancelTraining':
       return cancelTraining(w, team, c.unit);
     case 'rally':
       for (const b of ownBuildings(w, team, c.buildings)) {
-        if (b.type === 'kaserne' || b.type === 'fabrik') b.rally = [c.x, c.z];
+        if (PRODUCERS.has(b.type)) b.rally = [c.x, c.z];
       }
       return OK;
     case 'repair':
@@ -115,18 +133,25 @@ function harvest(w: World, team: Team, ids: number[], ore?: number): string {
 /** Fehlende Voraussetzung als Text, sonst leer. */
 export function missingForBuilding(w: World, team: Team, type: BuildingType): string {
   const def = BUILDINGS[type];
-  if (def.cost === undefined) return 'Das kann nicht gebaut werden';
+  if (!buildersOf(w, team).length) return 'Dafür brauchst du einen Bulldozer aus dem Hauptquartier';
   if (def.requires && !hasBuilding(w, team, def.requires)) return `Dafür brauchst du: ${BUILDINGS[def.requires].name}`;
   if (w.money[team] < def.cost) return 'Nicht genug Kupfer';
   return OK;
 }
 
-function build(w: World, team: Team, type: BuildingType, cx: number, cz: number): string {
+function build(w: World, team: Team, type: BuildingType, cx: number, cz: number, wanted: number[] = []): string {
   const missing = missingForBuilding(w, team, type);
   if (missing) return missing;
-  if (!canPlace(w, team, type, cx, cz)) return 'Hier geht es nicht: zu weit weg oder blockiert';
-  w.money[team] -= BUILDINGS[type].cost!;
-  w.emit({ type: 'placed', building: spawnBuilding(w, type, team, cx, cz, false) });
+  if (!canPlace(w, team, type, cx, cz)) return 'Hier geht es nicht: blockiert oder noch nicht erkundet';
+  w.money[team] -= BUILDINGS[type].cost;
+  const site = spawnBuilding(w, type, team, cx, cz, false);
+  // Sind alle beschäftigt, wartet die Baustelle, bis ein Bulldozer frei wird.
+  const free = buildersOf(w, team).filter((u) => u.order !== 'build');
+  const chosen = free.filter((u) => wanted.includes(u.id));
+  const distance = (u: Unit): number => Math.hypot(u.x - site.x, u.z - site.z);
+  const builder = (chosen.length ? chosen : free).sort((a, b) => distance(a) - distance(b))[0];
+  if (builder) startBuilding(builder, site);
+  w.emit({ type: 'placed', building: site });
   return OK;
 }
 
@@ -159,8 +184,10 @@ function cancelTraining(w: World, team: Team, type: UnitType): string {
 }
 
 function sell(w: World, b: Building): void {
-  if (b.type === 'hq' || !b.done) return;
-  w.money[b.team] += (b.def.cost ?? 0) * RULES.sellRefund * (b.hp / b.maxHp);
+  if (b.type === 'hq' && b.done) return;
+  // Eine Baustelle abbrechen kostet nur, was schon verbaut ist.
+  const share = b.done ? RULES.sellRefund * (b.hp / b.maxHp) : RULES.cancelRefund * (1 - b.progress);
+  w.money[b.team] += b.def.cost * share;
   for (const type of b.queue) w.money[b.team] += UNITS[type].cost;
   destroy(w, b, null);
 }

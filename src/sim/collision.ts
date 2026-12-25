@@ -19,13 +19,13 @@ export interface Capsule {
   r: number;
 }
 
-function capsule(type: UnitType, x: number, z: number, heading: number): Capsule {
+export function capsuleAt(type: UnitType, x: number, z: number, heading: number): Capsule {
   const { width, length } = UNITS[type].body;
   const half = Math.max(0, (length - width) / 2);
   return { x, z, hx: Math.sin(heading) * half, hz: Math.cos(heading) * half, r: width / 2 };
 }
 
-export const capsuleOf = (u: Unit): Capsule => capsule(u.type, u.x, u.z, u.heading);
+export const capsuleOf = (u: Unit): Capsule => capsuleAt(u.type, u.x, u.z, u.heading);
 
 /** Hindernisse durch Wracks, abgesprengte Türme eingeschlossen, sobald sie gelandet sind. */
 export function wreckCapsules(w: World): Capsule[] {
@@ -33,7 +33,7 @@ export function wreckCapsules(w: World): Capsule[] {
   for (const r of w.wrecks) {
     // Ein Hubschrauberwrack ist so breit wie sein Rumpf, nicht wie der Rotor.
     if (r.type === 'falke') list.push({ x: r.x, z: r.z, hx: Math.sin(r.heading) * 2.2, hz: Math.cos(r.heading) * 2.2, r: 1 });
-    else list.push(capsule(r.type, r.x, r.z, r.heading));
+    else list.push(capsuleAt(r.type, r.x, r.z, r.heading));
     if (r.turret && r.age > WRECKS.turretFlight) list.push({ x: r.turret.x, z: r.turret.z, hx: 0, hz: 0, r: WRECKS.turretRadius });
   }
   return list;
@@ -279,7 +279,7 @@ export function freeSpot(w: World, type: UnitType, x: number, z: number, heading
       const a = (i / count) * Math.PI * 2 + ring;
       const [px, pz] = [x + Math.cos(a) * ring * 1.6, z + Math.sin(a) * ring * 1.6];
       if (px < 3 || pz < 3 || px > WORLD - 3 || pz > WORLD - 3) continue;
-      const c = capsule(type, px, pz, heading);
+      const c = capsuleAt(type, px, pz, heading);
       if (!air && (isBlocked(w, cellAt(px, pz)) || w.buildings.some((b) => pushFromBuilding(c, b)))) continue;
       if (others.every((o) => gapBetween(c, o).distance > 0.1)) return [px, pz];
     }

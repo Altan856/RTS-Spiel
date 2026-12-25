@@ -1,6 +1,6 @@
 import type { Armor, WeaponDef } from './weapons';
 
-export type UnitType = 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke';
+export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke';
 
 export interface UnitDef {
   name: string;
@@ -15,7 +15,7 @@ export interface UnitDef {
   body: { width: number; length: number };
   armor: Exclude<Armor, 'building'>;
   /** Gebäude, in dem die Einheit entsteht. */
-  builtAt: 'kaserne' | 'fabrik';
+  builtAt: 'hq' | 'kaserne' | 'fabrik';
   /** Zusätzlich nötiges Gebäude. */
   requires?: 'labor';
   /** Sichtweite in Kartenzellen. */
@@ -32,6 +32,10 @@ export interface UnitDef {
 }
 
 export const UNITS: Record<UnitType, UnitDef> = {
+  bulldozer: {
+    name: 'Bulldozer', cost: 600, buildTime: 10, hp: 420, speed: 7, radius: 1.7, body: { width: 3.2, length: 5.2 },
+    armor: 'vehicle', builtAt: 'hq', sight: 8, turnRate: 2.8, acceleration: 3.5,
+  },
   schuetze: {
     name: 'Schütze', cost: 100, buildTime: 4, hp: 70, speed: 5, radius: 0.7, body: { width: 0.85, length: 0.85 },
     armor: 'infantry', builtAt: 'kaserne', sight: 9,

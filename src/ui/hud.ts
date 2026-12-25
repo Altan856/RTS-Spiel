@@ -7,6 +7,8 @@ import { RULES } from '../data/rules';
 import { UNIT_TYPES, UNITS, type UnitType } from '../data/units';
 import type { Actions } from '../input/actions';
 import type { EntityType } from '../render/thumbnails';
+import { builderAt, buildersOf } from '../sim/builders';
+import { PRODUCERS } from '../sim/commands';
 import { countUnits, hasBuilding, lowPower } from '../sim/world';
 import { byId, setText } from './dom';
 
@@ -78,7 +80,7 @@ export class Hud {
   showTab(tab: Tab): void {
     const box = byId('cards');
     box.textContent = '';
-    if (tab === 'b') this.cards = BUILDING_TYPES.filter((t) => BUILDINGS[t].cost).map((t) => this.buildingCard(box, t));
+    if (tab === 'b') this.cards = BUILDING_TYPES.map((t) => this.buildingCard(box, t));
     else if (tab === 'u') this.cards = UNIT_TYPES.map((t) => this.unitCard(box, t));
     else this.cards = POWER_TYPES.map((t) => this.powerCard(box, t));
     box.scrollLeft = 0;
@@ -107,7 +109,8 @@ export class Hud {
     byId('cAm').hidden = byId('cStop').hidden = !units.length;
     byId('cNone').hidden = !s.selection.size;
     byId('cRep').hidden = !(building?.done && building.hp < building.maxHp);
-    byId('cSell').hidden = !(building?.done && building.type !== 'hq');
+    byId('cSell').hidden = !building || (building.done && building.type === 'hq');
+    setText(byId('cSell'), building && !building.done ? 'Bau abbrechen' : 'Verkaufen');
     byId('cRep').classList.toggle('on', building?.repairing ?? false);
     byId('cAm').classList.toggle('on', s.tool === 'attackMove');
     byId('cBox').classList.toggle('on', s.tool === 'box');
@@ -116,8 +119,9 @@ export class Hud {
     if (units.length === 1) text = `${units[0]!.def.name}, ${Math.ceil(units[0]!.hp)} Leben`;
     else if (units.length) text = `${units.length} ausgewählt`;
     else if (building) {
-      const produces = building.type === 'kaserne' || building.type === 'fabrik';
-      text = building.def.name + (produces ? ', Karte antippen = Sammelpunkt' : '');
+      const produces = building.done && PRODUCERS.has(building.type);
+      const waiting = !building.done && !builderAt(s.world, building);
+      text = building.def.name + (produces ? ', Karte antippen = Sammelpunkt' : waiting ? ' wartet auf einen Bulldozer' : '');
     }
     setText(byId('sel'), text);
   }
@@ -127,7 +131,9 @@ export class Hud {
     const next = GOALS.find(([type]) => !hasBuilding(w, HUMAN, type, true));
     const goal =
       this.session.sandboxHint ||
-      (lowPower(w, HUMAN)
+      (!buildersOf(w, HUMAN).length && hasBuilding(w, HUMAN, 'hq')
+        ? 'Bilde im Hauptquartier einen <b>Bulldozer</b> aus, er errichtet deine Gebäude.'
+        : lowPower(w, HUMAN)
         ? 'Energie knapp: Baue ein weiteres <b>Kraftwerk</b>.'
         : (next?.[1] ?? 'Zerstöre alle Gebäude des <b>Syndikats</b> im Nordosten.'));
     if (goal === this.goal) return;
@@ -191,9 +197,9 @@ export class Hud {
     return {
       update: () => {
         const w = this.session.world;
-        const available = !def.requires || hasBuilding(w, HUMAN, def.requires);
+        const available = buildersOf(w, HUMAN).length > 0 && (!def.requires || hasBuilding(w, HUMAN, def.requires));
         c.button.classList.toggle('off', !available);
-        c.button.classList.toggle('poor', available && w.money[HUMAN] < def.cost!);
+        c.button.classList.toggle('poor', available && w.money[HUMAN] < def.cost);
         c.button.classList.toggle('act', this.session.ghost?.type === type);
         const sites = w.buildings.filter((b) => b.team === HUMAN && b.type === type && !b.done);
         this.setProgress(c, sites.length, sites[0]?.progress ?? 0);

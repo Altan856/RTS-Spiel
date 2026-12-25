@@ -12,6 +12,8 @@ export const AI = {
   saveReserve: 500,
   saveToggleChance: 0.12,
   harvestersPerRefinery: 2,
+  /** So viele Bulldozer hält sie, sobald eine Fabrik steht. Vorher einen. */
+  buildersWithFactory: 2,
   /** Infanterie: höchstens Grundzahl plus Faktor je Fahrzeug. Ohne Fabrik gilt eine feste Grenze. */
   infantryBase: 5,
   infantryPerVehicle: 1.3,

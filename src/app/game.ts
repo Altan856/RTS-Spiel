@@ -413,7 +413,7 @@ export class Game {
         break;
       case 'underAttack':
         if (this.session.sandboxHint) break;
-        this.alarm(e.target, e.target.kind === 'building' ? 'Basis wird angegriffen!' : 'Sammler wird angegriffen!');
+        this.alarm(e.target, e.target.kind === 'building' ? 'Basis wird angegriffen!' : `${e.target.def.name} wird angegriffen!`);
         break;
       case 'airstrike':
         this.audio.play('jet', e);

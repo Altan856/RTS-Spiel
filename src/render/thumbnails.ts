@@ -57,7 +57,7 @@ function buildSubject(type: EntityType, assets: ModelAssets): Subject {
     soldiers.end();
     return { model, center: new THREE.Vector3(0, 1.5, 0.1), radius: 0.7 };
   }
-  if (type === 'bulle' || type === 'fuchs' || type === 'haubitze' || type === 'sammler') {
+  if (type === 'bulle' || type === 'fuchs' || type === 'haubitze' || type === 'sammler' || type === 'bulldozer') {
     const vehicles = new VehicleRenderer(model, assets.models[type]);
     vehicles.begin();
     vehicles.draw(0, { ...newVehiclePose(type, 0, 0, 0, 0.3), ground: 0, groundPitch: 0, groundRoll: 0 }, 1);

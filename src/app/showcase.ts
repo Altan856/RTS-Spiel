@@ -19,6 +19,7 @@ export class Showcase {
     w.revealAll = true;
     this.world = w;
     this.plant = spawnBuilding(w, 'kraftwerk', 0, ...SHOWCASE.plant, false);
+    this.keepBuilder();
     this.reinforce(0, 1);
     updateVision(w);
   }
@@ -35,6 +36,7 @@ export class Showcase {
       const [x, z] = SHOWCASE.bases[0];
       orderMove(this.world, wave, 'attackMove', x * CELL, z * CELL);
     }
+    this.keepBuilder();
     this.rebuildPlant();
   }
 
@@ -55,6 +57,13 @@ export class Showcase {
         if (!ready && team === 0) orderMove(w, [unit], 'attackMove', (cx + row) * CELL, z * CELL);
       }
     }
+  }
+
+  private keepBuilder(): void {
+    const w = this.world;
+    if (w.units.some((u) => u.type === 'bulldozer')) return;
+    const { x, z } = this.plant;
+    spawnUnit(w, 'bulldozer', 0, ...freeSpot(w, 'bulldozer', x + 9, z + 3), { heading: -Math.PI / 2 });
   }
 
   /** Das Kraftwerk entsteht immer wieder neu, damit man den Bau in Ruhe ansehen kann. */

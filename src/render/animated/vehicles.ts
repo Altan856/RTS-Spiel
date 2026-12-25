@@ -1,7 +1,7 @@
 /** Fahrzeuge: laufende Ketten und Räder, Federung, Turm, Rohrrücklauf und Ladung. */
 import * as THREE from 'three';
 import { clamp, lerp } from '../../core/math';
-import { VEHICLE_MOTION, type VehicleMotion } from '../../data/animation';
+import { BLADE_LIFT, VEHICLE_MOTION, type VehicleMotion } from '../../data/animation';
 import { heightAt } from '../../map/terrain';
 import type { Team } from '../../sim/types';
 import type { Deform } from '../fog';
@@ -175,7 +175,7 @@ function gearDeform(extras: Record<string, unknown>): Deform {
   };
 }
 
-type PartName = 'gear' | 'hull' | 'turret' | 'barrel' | 'cargo';
+type PartName = 'gear' | 'hull' | 'turret' | 'barrel' | 'cargo' | 'blade';
 type Batches = Partial<Record<PartName, InstanceBatch>>;
 
 export class VehicleRenderer {
@@ -189,7 +189,7 @@ export class VehicleRenderer {
         const body = surfaceMaterial(mapsFor(model, team), { burnt });
         const gear = surfaceMaterial(mapsFor(model, team), { burnt, deform });
         const batches: Batches = {};
-        for (const name of ['gear', 'hull', 'turret', 'barrel', 'cargo'] as const) {
+        for (const name of ['gear', 'hull', 'turret', 'barrel', 'cargo', 'blade'] as const) {
           const part = model.parts[name];
           if (!part) continue;
           // Das Laufwerk hat zu viele Dreiecke für einen eigenen Schatten, den wirft ein einfacher Klotz in der Wanne.
@@ -209,7 +209,7 @@ export class VehicleRenderer {
     for (const b of Object.values(this.batches)) for (const p of Object.values(b)) p.end();
   }
 
-  /** `cargo`: Füllstand der Ladefläche von 0 bis 1. */
+  /** `cargo`: Füllstand der Ladefläche oder Höhe des Bulldozer-Schilds, von 0 bis 1. */
   draw(team: Team, p: VehiclePose, cargo = 0, wreck: { sink: number; turret: TurretOffset } | null = null): void {
     const batch = this.batches[`${team}/${wreck !== null}`]!;
     place(gearMatrix, p.x, p.ground - (wreck?.sink ?? 0), p.z, p.groundPitch, p.heading, p.groundRoll);
@@ -224,6 +224,11 @@ export class VehicleRenderer {
       const { at } = this.model.parts.cargo!;
       turretMatrix.copy(hullMatrix).multiply(translation(at.x, at.y, at.z)).multiply(local.makeScale(1, 0.25 + 0.75 * cargo, 1));
       batch.cargo.push(turretMatrix);
+    }
+    if (batch.blade) {
+      const { at } = this.model.parts.blade!;
+      turretMatrix.copy(hullMatrix).multiply(translation(at.x, at.y, at.z)).multiply(local.makeRotationX(-BLADE_LIFT * (wreck ? 0 : cargo)));
+      batch.blade.push(turretMatrix);
     }
     if (!batch.turret) return;
     const { at } = this.model.parts.turret!;

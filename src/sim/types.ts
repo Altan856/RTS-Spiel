@@ -10,7 +10,7 @@ export type Team = 0 | 1;
 export const TEAMS: readonly Team[] = [0, 1];
 
 /** Aktueller Auftrag einer Einheit. */
-export type Order = 'idle' | 'move' | 'attackMove' | 'attack' | 'harvest';
+export type Order = 'idle' | 'move' | 'attackMove' | 'attack' | 'harvest' | 'build';
 
 interface EntityBase {
   id: number;
@@ -68,7 +68,11 @@ export interface Unit extends EntityBase {
   /** Erst hierhin fahren, damit die Abladestelle frei wird. */
   departTo: [number, number] | null;
   oreIndex: number;
-  /** Sammler bleibt nach dem Fahren stehen, statt weiter zu sammeln. */
+  /** Baustelle, an der ein Bulldozer arbeitet, seine Stelle dort und die Zeit, bis er weiterrückt. */
+  buildId: number;
+  workSpot: [number, number] | null;
+  workLeft: number;
+  /** Sammler und Bulldozer bleiben nach dem Fahren stehen, statt sich Arbeit zu suchen. */
   stayPut: boolean;
   /** Gehört zu einer Angriffswelle der KI. */
   inWave: boolean;

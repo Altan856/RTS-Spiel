@@ -38,6 +38,9 @@ export interface Vertex {
   /** Freie Werte für den Shader, je Modell anders belegt. */
   a: number[];
   b: number[];
+  /** Laufende Nummer der Form, zu der der Punkt gehört, und ob sie erst ganz am Ende des Baus dazukommt. */
+  piece: number;
+  late: boolean;
 }
 
 export class Mesh {
@@ -50,6 +53,9 @@ export class Mesh {
   a: number[] = [];
   b: number[] = [];
   bone = 0;
+  /** Für Kleinkram, der beim Bauen zuletzt aufgestellt wird: Kisten, Sandsäcke, Fahnen. */
+  late = false;
+  private piece = 0;
   /** Weiche Übergänge an Gelenken: liefert Knochen und Gewicht für einen Punkt. */
   skin: ((p: THREE.Vector3) => { joints: P2; weight: number }) | null = null;
   private stack: THREE.Matrix4[] = [new THREE.Matrix4()];
@@ -67,7 +73,7 @@ export class Mesh {
     return this;
   }
 
-  set(o: Partial<Pick<Mesh, 'paint' | 'kind' | 'glow' | 'shade' | 'a' | 'b' | 'bone' | 'skin'>>): this {
+  set(o: Partial<Pick<Mesh, 'paint' | 'kind' | 'glow' | 'shade' | 'a' | 'b' | 'bone' | 'skin' | 'late'>>): this {
     Object.assign(this, o);
     return this;
   }
@@ -94,7 +100,7 @@ export class Mesh {
       const bind = this.skin?.(q) ?? { joints: [this.bone, this.bone] as const, weight: 1 };
       this.v.push({
         p: q, n: n.clone().applyMatrix3(normalMatrix).normalize(),
-        paint: this.paint, kind: this.kind, shade: this.shade, glow: this.glow, ...bind, a: [...this.a], b: [...this.b],
+        paint: this.paint, kind: this.kind, shade: this.shade, glow: this.glow, ...bind, a: [...this.a], b: [...this.b], piece: this.piece, late: this.late,
       });
     }
   }
@@ -114,6 +120,7 @@ export class Mesh {
 
   /** Quader. `at` ist die Mitte der Unterseite. `top` verjüngt die Oberseite, `shift` verschiebt sie. */
   box(w: number, h: number, d: number, o: Placement & { bevel?: number; top?: P2; shift?: P2 } = {}): this {
+    this.piece++;
     const bevel = Math.min(o.bevel ?? Math.min(w, h, d) * 0.16, Math.min(w, h, d) * 0.45);
     const [tx, tz] = o.top ?? [1, 1];
     const [sx, sz] = o.shift ?? [0, 0];
@@ -154,6 +161,7 @@ export class Mesh {
    * `y0`, `y1` sind die Höhen, eine Zahl je Punkt ist für schräge Decks erlaubt.
    */
   loft(bottom: P2[], y0: number | number[], top: P2[], y1: number | number[], o: Placement & { bevel?: number } = {}): this {
+    this.piece++;
     const yOf = (y: number | number[], i: number): number => (typeof y === 'number' ? y : y[i]!);
     const lo = bottom.map(([x, z], i) => new THREE.Vector3(x, yOf(y0, i), z));
     const hi = top.map(([x, z], i) => new THREE.Vector3(x, yOf(y1, i), z));
@@ -175,7 +183,8 @@ export class Mesh {
   }
 
   /** Rotationskörper um y. `profile`: (Radius, Höhe) von unten nach oben. */
-  lathe(profile: P2[], segments: number, o: Placement & { smooth?: boolean } = {}): this {
+  lathe(profile: P2[], segments: number, o: Placement & { smooth?: boolean; joined?: boolean } = {}): this {
+    if (!o.joined) this.piece++;
     const ring = (r: number, y: number, i: number): THREE.Vector3 => {
       const a = (i / segments) * Math.PI * 2;
       return new THREE.Vector3(Math.sin(a) * r, y, Math.cos(a) * r);
@@ -205,6 +214,7 @@ export class Mesh {
    * `boxy` über 2 macht den Querschnitt eckiger.
    */
   tube(rings: [x: number, y: number, z: number, rx: number, rz: number][], segments: number, o: Placement & { boxy?: number; open?: boolean } = {}): this {
+    this.piece++;
     const e = 2 / (o.boxy ?? 2);
     const point = (k: number, i: number): THREE.Vector3 => {
       const [x, y, z, rx, rz] = rings[k]!;
@@ -241,11 +251,11 @@ export class Mesh {
     const b = Math.min(o.bevel ?? Math.min(r0, r1, h) * 0.18, h * 0.45);
     this.lathe([[r0, b], [r1, h - b]], segments, o);
     if (b > 0.004) {
-      this.lathe([[Math.max(0, r0 - b), 0], [r0, b]], segments, o);
-      this.lathe([[r1, h - b], [Math.max(0, r1 - b), h]], segments, o);
+      this.lathe([[Math.max(0, r0 - b), 0], [r0, b]], segments, { ...o, joined: true });
+      this.lathe([[r1, h - b], [Math.max(0, r1 - b), h]], segments, { ...o, joined: true });
     }
-    this.lathe([[0, 0], [Math.max(0, r0 - b), 0]], segments, { ...o, smooth: false });
-    this.lathe([[Math.max(0, r1 - b), h], [0, h]], segments, { ...o, smooth: false });
+    this.lathe([[0, 0], [Math.max(0, r0 - b), 0]], segments, { ...o, smooth: false, joined: true });
+    this.lathe([[Math.max(0, r1 - b), h], [0, h]], segments, { ...o, smooth: false, joined: true });
     return this;
   }
 

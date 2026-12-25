@@ -7,8 +7,6 @@ export const RULES = {
   hqIncome: 5,
   /** Baugeschwindigkeit bei Energiemangel. */
   lowPowerFactor: 0.45,
-  /** Ein neues Gebäude darf höchstens so viele Zellen vom nächsten eigenen entfernt sein. */
-  buildRadius: 7,
   /** Freie Zellen um jedes Gebäude, damit auch Panzer dazwischen durchpassen. */
   buildGap: 2,
   /** Anteil der Lebenspunkte, mit dem ein Bau beginnt. */
@@ -18,6 +16,8 @@ export const RULES = {
   /** Sichtweite einer Baustelle in Zellen. */
   constructionSight: 4,
   sellRefund: 0.5,
+  /** Anteil des Preises, den eine abgebrochene Baustelle höchstens zurückgibt. */
+  cancelRefund: 1,
   /** Reparatur: Kupfer pro Sekunde und Lebenspunkte je Kupfer. */
   repairCostPerSecond: 40,
   repairHpPerMoney: 3.2,
@@ -39,6 +39,17 @@ export const WRECKS = {
   turretFlight: 1,
 };
 
+/** Arbeit des Bulldozers. */
+export const BUILDER = {
+  /** Abstand zum Rand der Baustelle beim Arbeiten und größter Abstand, bei dem es vorangeht. */
+  distance: 3,
+  reach: 5.5,
+  /** So lange bleibt er an einer Stelle, bevor er weiterrückt. */
+  spotSeconds: 3,
+  /** Alle so viele Sekunden sucht ein freier Bulldozer nach einer wartenden Baustelle. */
+  lookEvery: 0.5,
+};
+
 export const HARVEST = {
   capacity: 300,
   minePerSecond: 62,
@@ -54,8 +65,6 @@ export const RANKS = {
   thresholds: [1.6, 5],
   damage: [1, 1.25, 1.55],
   healOnPromotion: 0.3,
-  /** Punkte für Ziele ohne Preis (Hauptquartier). */
-  defaultValue: 2000,
   /** Höchster Rang heilt sich langsam selbst, wenn er einige Sekunden nicht getroffen wurde. */
   selfHealPerSecond: 0.015,
   selfHealDelay: 4,

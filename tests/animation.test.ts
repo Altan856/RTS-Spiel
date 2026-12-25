@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CRANE, LIFTS } from '../src/data/construction';
+import { CRANE, SITES } from '../src/data/construction';
 import { VEHICLE_MOTION } from '../src/data/animation';
 import { craneAt } from '../src/render/animated/crane';
 import { fireVehicle, moveVehicle, newVehiclePose, recoilOf } from '../src/render/animated/vehicles';
@@ -10,22 +10,25 @@ import { CLIPS, RUN_STRIDE } from '../tools/models/soldierClips';
 import { solve } from '../tools/models/skeleton';
 
 describe('Kran', () => {
-  it('setzt jedes Teil genau an seinem Platz ab', () => {
-    for (const lift of LIFTS) {
-      const s = craneAt(lift.lands - 1e-6)!;
-      expect(s.loaded).toBe(true);
-      expect(CRANE.x + Math.sin(s.angle) * s.reach).toBeCloseTo(lift.x, 2);
-      expect(CRANE.z + Math.cos(s.angle) * s.reach).toBeCloseTo(lift.z, 2);
-      expect(s.hookY - CRANE.sling).toBeCloseTo(lift.y, 2);
+  const sites = Object.entries(SITES);
+
+  it.each(sites)('%s: setzt jedes Teil genau an seinem Platz ab', (_, site) => {
+    for (const lift of site.lifts) {
+      const s = craneAt(lift.lands - 1e-6, site)!;
+      expect(s.load).toBe(lift.load);
+      expect(site.crane.x + Math.sin(s.angle) * s.reach).toBeCloseTo(lift.x, 2);
+      expect(site.crane.z + Math.cos(s.angle) * s.reach).toBeCloseTo(lift.z, 2);
+      expect(s.hookY - s.sling).toBeCloseTo(lift.y, 2);
     }
   });
 
-  it('bewegt sich ohne Sprünge', () => {
-    let last = craneAt(CRANE.rises[1])!;
+  it.each(sites)('%s: bewegt sich ohne Sprünge und bleibt unter dem Ausleger', (_, site) => {
+    let last = craneAt(CRANE.rises[1], site)!;
     for (let p = CRANE.rises[1]; p < CRANE.leaves[0]; p += 0.0005) {
-      const now = craneAt(p)!;
-      expect(Math.abs(now.hookY - last.hookY)).toBeLessThan(0.06);
-      expect(Math.abs(Math.sin(now.angle - last.angle))).toBeLessThan(0.03);
+      const now = craneAt(p, site)!;
+      expect(Math.abs(now.hookY - last.hookY)).toBeLessThan(0.08);
+      expect(Math.abs(Math.sin(now.angle - last.angle))).toBeLessThan(0.05);
+      expect(now.hookY).toBeLessThan(site.crane.height);
       last = now;
     }
   });

@@ -6,9 +6,10 @@ import { POWERS, type PowerType } from '../data/powers';
 import type { UnitType } from '../data/units';
 import { CELL, GRID } from '../map/terrain';
 import type { Stage } from '../render/stage';
+import { builderAt } from '../sim/builders';
 import { canPlace } from '../sim/buildings';
 import { effectOn } from '../sim/combat';
-import { type Command, execute, missingForBuilding } from '../sim/commands';
+import { type Command, execute, missingForBuilding, PRODUCERS } from '../sim/commands';
 import type { Building, Entity, Unit } from '../sim/types';
 import { isSeen } from '../sim/world';
 
@@ -149,6 +150,8 @@ export class Actions {
       this.sendAttack(units, target, ground);
       return;
     }
+    // Bulldozer gewählt und eine Baustelle angetippt: dort weiterbauen
+    if (target && this.continueSite(units, target, o)) return;
     if (target?.team === HUMAN && !o.right) {
       this.tapOwn(target, o.shift ?? false);
       return;
@@ -164,6 +167,15 @@ export class Actions {
       s.selection.clear();
       this.ui.refresh();
     }
+  }
+
+  private continueSite(units: Unit[], target: Entity, o: TapOptions): boolean {
+    const builders = units.filter((u) => u.type === 'bulldozer');
+    if (!builders.length || target.kind !== 'building' || target.team !== HUMAN || target.done || !(o.touch || o.right)) return false;
+    if (!this.command({ type: 'construct', units: ids(builders), target: target.id })) return false;
+    this.session.mark(target.x, target.z, MOVE_MARK);
+    this.audio.play('order');
+    return true;
   }
 
   /** Auswählen, bei Doppeltipp alle gleichen Einheiten im Bild. */
@@ -220,7 +232,7 @@ export class Actions {
   }
 
   private setRally(ground: { x: number; z: number }): boolean {
-    const producers = this.session.selectedBuildings().filter((b) => b.type === 'kaserne' || b.type === 'fabrik');
+    const producers = this.session.selectedBuildings().filter((b) => PRODUCERS.has(b.type));
     if (!producers.length) return false;
     this.command({ type: 'rally', buildings: ids(producers), x: ground.x, z: ground.z });
     this.session.mark(ground.x, ground.z, TARGET_MARK);
@@ -334,7 +346,8 @@ export class Actions {
         }
       }
     }
-    s.ghost = { type, cellX: best?.[0] ?? cx, cellZ: best?.[1] ?? cz };
+    const builders = ids(s.selectedUnits().filter((u) => u.type === 'bulldozer'));
+    s.ghost = { type, cellX: best?.[0] ?? cx, cellZ: best?.[1] ?? cz, builders };
     if (best && bestDist > 9) {
       look.x = (best[0] + size / 2) * CELL;
       look.z = (best[1] + size / 2) * CELL;
@@ -355,8 +368,11 @@ export class Actions {
   confirmPlacing(): void {
     const { ghost } = this.session;
     if (!ghost) return;
-    const { type, cellX, cellZ } = ghost;
-    if (this.command({ type: 'build', building: type, cellX, cellZ })) this.cancelPlacing();
+    const { type, cellX, cellZ, builders } = ghost;
+    if (!this.command({ type: 'build', building: type, cellX, cellZ, units: builders })) return;
+    this.cancelPlacing();
+    const { world } = this.session;
+    if (!builderAt(world, world.buildings.at(-1)!)) this.ui.toast('Der Bulldozer baut das danach', true);
   }
 
   cancelPlacing(): void {

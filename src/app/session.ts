@@ -11,6 +11,8 @@ export interface Ghost {
   type: BuildingType;
   cellX: number;
   cellZ: number;
+  /** Bulldozer, die beim Start des Platzierens gewählt waren. */
+  builders: number[];
 }
 
 export interface Rect {

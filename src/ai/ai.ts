@@ -3,6 +3,7 @@ import { AI } from '../data/ai';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { DIFFICULTIES } from '../data/difficulty';
 import { CELL, HOMES } from '../map/terrain';
+import { buildersOf } from '../sim/builders';
 import { canPlace } from '../sim/buildings';
 import { execute } from '../sim/commands';
 import type { AiState, Building, Team, Unit, World } from '../sim/types';
@@ -31,7 +32,9 @@ export function think(w: World, team: Team): void {
 
 /** Nächstes Gebäude laut Bauplan, dazu die Position im Plan. */
 function nextBuilding(w: World, team: Team, own: Building[]): { type: BuildingType | null; index: number } {
-  if (!own.every((b) => b.done)) return { type: null, index: 0 };
+  const sites = own.filter((b) => !b.done).length;
+  if (sites && sites >= buildersOf(w, team).length) return { type: null, index: 0 };
+  if (!hasBuilding(w, team, 'hq', true)) return { type: 'hq', index: 0 };
   const planned = new Map<BuildingType, number>();
   let index = 0;
   for (const type of AI.buildPlan) {
@@ -46,13 +49,20 @@ function nextBuilding(w: World, team: Team, own: Building[]): { type: BuildingTy
 
 function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: Building): void {
   const { type: wanted, index } = nextBuilding(w, team, own);
-  const wantedCost = wanted ? BUILDINGS[wanted].cost! : 0;
+  const wantedCost = wanted ? BUILDINGS[wanted].cost : 0;
   if (wanted && w.money[team] >= wantedCost) {
     const site = findSite(w, team, wanted, base);
     if (site) execute(w, team, { type: 'build', building: wanted, cellX: site[0], cellZ: site[1] });
   }
   const save = wanted !== null && (index < AI.alwaysSaveSteps || ai.saving);
   if (w.rng.next() < AI.saveToggleChance) ai.saving = !ai.saving;
+
+  // Ohne Bulldozer steht alles still, deshalb geht er vor.
+  const builders = buildersOf(w, team).length;
+  const wantedBuilders = hasBuilding(w, team, 'fabrik') ? AI.buildersWithFactory : 1;
+  const hq = own.find((b) => b.type === 'hq' && b.done);
+  if (hq && !hq.queue.length && builders < wantedBuilders) execute(w, team, { type: 'train', unit: 'bulldozer' });
+  if (!builders && hq && !hq.queue.length) return;
 
   const harvesters = countUnits(w, team, 'sammler');
   const refineries = own.filter((b) => b.type === 'raffinerie' && b.done).length;

@@ -12,16 +12,6 @@ import { distanceTo, isSeen, lowPower, spawnUnit, updatePower } from './world';
 export function canPlace(w: World, team: Team, type: BuildingType, cx: number, cz: number): boolean {
   const s = BUILDINGS[type].size;
   if (cx < 1 || cz < 1 || cx + s >= GRID || cz + s >= GRID) return false;
-  const nearOwn = w.buildings.some(
-    (b) =>
-      b.team === team &&
-      !b.dead &&
-      Math.max(
-        Math.abs(b.cellX + b.def.size / 2 - cx - s / 2),
-        Math.abs(b.cellZ + b.def.size / 2 - cz - s / 2),
-      ) < b.def.size / 2 + s / 2 + RULES.buildRadius,
-  );
-  if (!nearOwn) return false;
   // Vorplätze bleiben frei, der eigene und die der anderen Gebäude.
   const apron = BUILDINGS[type].apron ?? 0;
   for (const b of w.buildings) {
@@ -49,16 +39,14 @@ export function canPlace(w: World, team: Team, type: BuildingType, cx: number, c
 export function stepBuilding(w: World, b: Building, dt: number): void {
   b.cooldown -= dt;
   b.scanIn -= dt;
-  if (!b.done) {
-    construct(w, b, dt);
-    return;
-  }
+  if (!b.done) return;
   if (b.repairing) repair(w, b, dt);
   if (b.def.weapon && !lowPower(w, b.team)) defend(w, b, dt);
   if (b.queue.length) produce(w, b, dt);
 }
 
-function construct(w: World, b: Building, dt: number): void {
+/** Baut `dt` Sekunden lang weiter. Ruft ein Bulldozer auf, solange er vor Ort ist. */
+export function construct(w: World, b: Building, dt: number): void {
   const part = dt / b.def.buildTime;
   b.progress += part;
   b.hp = Math.min(b.maxHp, b.hp + b.maxHp * (1 - RULES.constructionStartHp) * part);
@@ -110,7 +98,7 @@ function produce(w: World, b: Building, dt: number): void {
   const unit = spawnUnit(w, type, b.team, b.x, b.z - (air ? 0 : 0.6), { heading: 0, exit });
   if (type !== 'sammler') {
     const [gx, gz] = b.rally ?? [b.x + w.rng.centered() * 12, front + 6 + w.rng.next() * 6];
-    orderMove(w, [unit], 'attackMove', gx, gz);
+    orderMove(w, [unit], unit.def.weapon ? 'attackMove' : 'move', gx, gz);
   }
   w.emit({ type: 'trained', unit });
 }
