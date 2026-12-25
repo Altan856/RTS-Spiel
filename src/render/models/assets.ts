@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { Team } from '../../sim/types';
 import type { SurfaceMaps } from '../surface';
+import { addShadowIndex } from './shadowMesh';
 import { bakeSkeleton, type SoldierModel } from './skeletonBake';
 
 const FILES = import.meta.glob<string>('../../assets/models/*.{glb,webp}', { query: '?url', import: 'default', eager: true });
@@ -69,6 +70,7 @@ export async function loadModel(name: string): Promise<Model> {
     geometry.deleteAttribute('_glow');
     parts[o.name] = { geometry, at: o.position.clone(), extras: o.userData };
   });
+  await Promise.all(Object.values(parts).map((p) => addShadowIndex(p.geometry)));
   return { name, gltf, parts, maps: [{ color: colors[0]!, relief }, { color: colors[1]!, relief }] };
 }
 

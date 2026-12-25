@@ -12,7 +12,7 @@
 | `src/ai/` | Computergegner |
 | `src/render/` | Darstellung mit Three.js |
 | `src/render/animated/` | Einheiten in Endqualität: Panzer, Soldat, Kraftwerk mit Kran |
-| `src/assets/models/` | Erzeugte GLB-Modelle |
+| `src/assets/models/` | Erzeugte Modelle (GLB) und Texturen (WebP) |
 | `src/audio/` | Töne |
 | `src/input/` | Maus, Touch, Tastatur |
 | `src/ui/` | Leiste, Minikarte, Menü, Bildraten-Anzeige |
@@ -26,7 +26,7 @@
 
 - `npm run build` prüft die Typen und baut nach `dist/`
 - `npm test` startet die automatischen Tests
-- `npm run models` erzeugt die GLB-Modelle neu
+- `npm run models` erzeugt Modelle und Texturen neu, einzeln mit `npm run models -- bulle fuchs`
 - `node tools/browser-test.cjs <Ordner>` spielt den Bau im Headless-Browser an und macht Bildschirmfotos
 
 ## Veröffentlichung

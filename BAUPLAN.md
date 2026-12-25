@@ -29,10 +29,11 @@ Ein Panzer und ein Soldat in Endqualität, bevor weitere Einheiten entstehen.
 - Panzer: laufende Ketten, Federung und Neigung beim Anfahren, träger Turm, Rohrrückstoß, Mündungsfeuer, Staub, Wrack
 - Soldat: Skelett mit Stehen, Laufen, Schießen, Sterben, weiche Übergänge
 - Gebäude: ein Bau in sichtbaren Schritten mit Gerüst und Kran
+- Nach dem ersten Spielen vorgezogen: realistische Oberflächen für alle Einheiten und Gebäude, und nichts steht mehr ineinander
 **Fertig, wenn** ein kurzes Gefecht aus Spielhöhe überzeugt und auf dem Laptop flüssig läuft. Diese Einheiten sind der Maßstab für alle weiteren.
 
 ### 3. Kernspiel
-Bulldozer statt Bauen aus dem Nichts, alle Gebäude und Einheiten in der Qualität der Animationsprobe, bessere KI, Balance.
+Bulldozer statt Bauen aus dem Nichts, Bau in sichtbaren Schritten für alle Gebäude, größere und abwechslungsreichere Explosionen, bessere KI, Balance.
 **Fertig, wenn** eine ganze Runde Spaß macht und auf „Leicht“ etwa 15 Minuten dauert.
 
 ### 4. Generäle
@@ -58,6 +59,11 @@ Kommen ganz zuletzt und nur ohne Pay-to-win: Käufe geben nie einen Vorteil im S
 
 Multiplayer kommt frühestens nach Meilenstein 6 und nur, wenn das Einzelspiel steht.
 
+## Wünsche für später (noch keinem Meilenstein zugeordnet)
+- Mehr Flugzeuge mit Start und Landung am Flugfeld
+- Schiffe, dafür braucht es Karten mit befahrbarem Wasser
+- Gegnerische Gebäude einnehmen, zusätzlich zu den neutralen aus Meilenstein 5
+
 ## Fraktionen (später, noch nicht bauen)
 Eine Fraktion ist ein reines Datenpaket: Farben, Baustil, Einheiten, Boni und Generäle. Neue Fraktionen kommen dazu, ohne den Code zu ändern.
 Alle Fraktionen sind spielbar und können in jeder Kombination gegeneinander antreten.
@@ -77,6 +83,6 @@ Keine echten Logos, Abzeichen, Hersteller- oder Modellnamen.
 ## Woher Modelle und Animationen kommen
 - Seit Meilenstein 2: eigene Modelle und Bewegungen, per Skript erzeugt (`tools/models/`, Befehl `npm run models`). Sie sind frei von fremden Rechten und passen zum Stil der Fraktionen.
 - Mixamo wäre für Soldaten möglich, aber die Rohdateien dürfen nicht in ein öffentliches Repository.
-- Fahrzeuge und Gebäude: kostenlose CC0-Pakete zum Start, zum Beispiel von Quaternius oder Kenney, später ein gekauftes Militärpaket in einem einheitlichen Stil
+- Fahrzeuge und Gebäude: ebenfalls eigene Modelle, Texturen und Schatten in den Ecken werden beim Erzeugen eingerechnet
 - Ketten, Türme, Rückstoß, Räder und Rotoren: per Code, das sieht oft besser aus als feste Animationen
 Nur Assets mit Lizenz für kommerzielle Nutzung verwenden, weil das Spiel verkauft werden soll. Lizenz vor jeder Nutzung prüfen und in `ASSETS.md` eintragen.

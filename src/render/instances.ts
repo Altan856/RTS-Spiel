@@ -1,5 +1,6 @@
 /** Gleiche Objekte werden gesammelt gezeichnet: ein Zeichenaufruf je Sorte statt einer je Objekt. */
 import * as THREE from 'three';
+import { useShadowIndex } from './models/shadowMesh';
 
 const matrix = new THREE.Matrix4();
 const quaternion = new THREE.Quaternion();
@@ -67,6 +68,7 @@ export class InstanceBatch {
       // Eckpunkte gemeinsam nutzen, nur die Werte je Objekt sind eigene.
       geometry = new THREE.BufferGeometry();
       geometry.setIndex(this.geometry.index);
+      geometry.setDrawRange(this.geometry.drawRange.start, this.geometry.drawRange.count);
       for (const [name, a] of Object.entries(this.geometry.attributes)) geometry.setAttribute(name, a);
       this.extra = wanted.map(([name, size]) => {
         const a = new THREE.InstancedBufferAttribute(new Float32Array(this.capacity * size), size);
@@ -76,6 +78,7 @@ export class InstanceBatch {
     }
     const mesh = createInstances(this.scene, geometry, this.material, this.capacity, this.options);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    useShadowIndex(mesh, this.geometry);
     mesh.count = 0;
     mesh.visible = false;
     return mesh;
