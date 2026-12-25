@@ -57,6 +57,22 @@ Kommen ganz zuletzt und nur ohne Pay-to-win: Käufe geben nie einen Vorteil im S
 
 Multiplayer kommt frühestens nach Meilenstein 6 und nur, wenn das Einzelspiel steht.
 
+## Fraktionen (später, noch nicht bauen)
+Eine Fraktion ist ein reines Datenpaket: Farben, Baustil, Einheiten, Boni und Generäle. Neue Fraktionen kommen dazu, ohne den Code zu ändern.
+Alle Fraktionen sind spielbar und können in jeder Kombination gegeneinander antreten.
+
+Stilrichtung: [`docs/fraktionen-vorschau.png`](docs/fraktionen-vorschau.png)
+
+| Zum Start | Stil | Spezialeinheit |
+|---|---|---|
+| USA | kantig, sandfarben mit Blau, viel Technik | Kampfdrohne |
+| China | massiv, olivgrün mit Rot | Raketenwerfer |
+| Schattenfront (eigene, erfundene Miliz) | rostig und selbst gebaut, mit Violett | bewaffneter Pickup |
+
+Später einzeln, eine nach der anderen: Türkei, Russland, Europa, Arabische Union, Indien, Pakistan, Japan, Afrikanische Union, Südamerika.
+
+Keine echten Logos, Abzeichen, Hersteller- oder Modellnamen.
+
 ## Woher Modelle und Animationen kommen
 - Soldaten: fertige Skelett-Animationen, zum Beispiel von Mixamo
 - Fahrzeuge und Gebäude: kostenlose CC0-Pakete zum Start, zum Beispiel von Quaternius oder Kenney, später ein gekauftes Militärpaket in einem einheitlichen Stil
