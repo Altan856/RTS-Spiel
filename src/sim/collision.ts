@@ -126,48 +126,81 @@ function move(w: World, u: Unit, dx: number, dz: number): void {
   }
 }
 
+const parked = (u: Unit): boolean => u.order === 'idle' && !u.target;
+
+/** Anteil, um den a ausweicht. Wer nur parkt, macht Fahrenden Platz, sonst weicht der Leichtere. */
+function yieldShare(a: Unit, b: Unit): number {
+  if (parked(a) !== parked(b)) return parked(a) ? 0.9 : 0.1;
+  return massOf(b) / (massOf(a) + massOf(b));
+}
+
 export function resolveCollisions(w: World): void {
   const units = w.units.filter((u) => !u.dead);
-  const wrecks = wreckCapsules(w);
   const before = units.map((u) => [u.x, u.z] as const);
+  // Erst grob: Wer kann sich in diesem Schritt überhaupt berühren?
+  const margin = 2 * PASSES * MAX_PUSH;
+  const pairs: [Unit, Unit][] = [];
+  const order = units.slice().sort((p, q) => p.x - q.x);
+  for (let i = 0; i < order.length; i++) {
+    const a = order[i]!;
+    for (let j = i + 1; j < order.length; j++) {
+      const b = order[j]!;
+      if (b.x - a.x > 7 + margin) break;
+      const reach = reachOf(a) + reachOf(b) + margin;
+      if (b.x - a.x < reach && Math.abs(b.z - a.z) < reach && flies(a) === flies(b)) pairs.push([a, b]);
+    }
+  }
+  const wrecks = wreckCapsules(w);
+  const obstacles: { u: Unit; wrecks: Capsule[]; buildings: Building[] }[] = [];
+  for (const u of units) {
+    if (flies(u)) continue;
+    const reach = reachOf(u) + margin;
+    const nearWrecks = wrecks.filter((r) => Math.abs(r.x - u.x) < reach + 3 && Math.abs(r.z - u.z) < reach + 3);
+    const nearBuildings = w.buildings.filter((b) => {
+      const far = solidHalf(b) + reach;
+      return !b.dead && b.id !== u.exit?.building && Math.abs(b.x - u.x) < far && Math.abs(b.z - u.z) < far;
+    });
+    if (nearWrecks.length || nearBuildings.length) obstacles.push({ u, wrecks: nearWrecks, buildings: nearBuildings });
+  }
+
   for (let pass = 0; pass < PASSES; pass++) {
-    const shapes = units.map(capsuleOf);
-    for (let i = 0; i < units.length; i++) {
-      const a = units[i]!;
-      for (let j = i + 1; j < units.length; j++) {
-        const b = units[j]!;
-        const reach = reachOf(a) + reachOf(b);
-        if (Math.abs(a.x - b.x) > reach || Math.abs(a.z - b.z) > reach || flies(a) !== flies(b)) continue;
-        const gap = gapBetween(shapes[i]!, shapes[j]!);
+    let touching = false;
+    for (const [a, b] of pairs) {
+      const gap = gapBetween(capsuleOf(a), capsuleOf(b));
+      if (gap.distance >= 0) continue;
+      touching = true;
+      // Leichte Einheiten weichen schweren aus.
+      const share = yieldShare(a, b);
+      const push = -gap.distance * 0.9;
+      // Fahren zwei aufeinander zu, weicht jeder nach seiner rechten Seite aus. Sonst stünden sie Stirn an Stirn fest.
+      const slip = a.order !== 'idle' && b.order !== 'idle' ? push * 0.5 : 0;
+      move(w, a, -gap.nx * push * share - gap.nz * slip * share, -gap.nz * push * share + gap.nx * slip * share);
+      move(w, b, gap.nx * push * (1 - share) + gap.nz * slip * (1 - share), gap.nz * push * (1 - share) - gap.nx * slip * (1 - share));
+    }
+    for (const o of obstacles) {
+      for (const r of o.wrecks) {
+        const gap = gapBetween(capsuleOf(o.u), r);
         if (gap.distance >= 0) continue;
-        // Leichte Einheiten weichen schweren aus.
-        const share = massOf(b) / (massOf(a) + massOf(b));
-        const push = -gap.distance * 0.9;
-        move(w, a, -gap.nx * push * share, -gap.nz * push * share);
-        move(w, b, gap.nx * push * (1 - share), gap.nz * push * (1 - share));
+        touching = true;
+        move(w, o.u, gap.nx * gap.distance, gap.nz * gap.distance);
+      }
+      for (const b of o.buildings) {
+        const push = pushFromBuilding(capsuleOf(o.u), b);
+        if (!push) continue;
+        touching = true;
+        move(w, o.u, push[0], push[1]);
       }
     }
-    for (const u of units) {
-      if (flies(u)) continue;
-      const c = capsuleOf(u);
-      for (const r of wrecks) {
-        if (Math.abs(r.x - c.x) > 8 || Math.abs(r.z - c.z) > 8) continue;
-        const gap = gapBetween(c, r);
-        if (gap.distance < 0) move(w, u, gap.nx * gap.distance, gap.nz * gap.distance);
-      }
-      for (const b of w.buildings) {
-        const reach = solidHalf(b) + reachOf(u);
-        if (b.dead || b.id === u.exit?.building || Math.abs(b.x - u.x) > reach || Math.abs(b.z - u.z) > reach) continue;
-        const push = pushFromBuilding(c, b);
-        if (push) move(w, u, push[0], push[1]);
-      }
-    }
+    if (!touching) break;
   }
   // Wer gegen andere anfährt, wird langsamer, statt sich in sie hineinzudrücken.
   units.forEach((u, i) => {
     const [x, z] = before[i]!;
     const back = -((u.x - x) * Math.sin(u.heading) + (u.z - z) * Math.cos(u.heading));
-    if (back > 0) u.speed = Math.max(0, u.speed - (back / TICK) * 0.8);
+    if (back <= 0) return;
+    // Kommt trotz Fahrt nicht vom Fleck: Das zählt als festgefahren.
+    if (Math.hypot(u.x - u.prevX, u.z - u.prevZ) < u.def.speed * TICK * 0.15) u.stuckFor += TICK * 1.5;
+    u.speed = Math.max(0, u.speed - (back / TICK) * 0.8);
   });
 }
 

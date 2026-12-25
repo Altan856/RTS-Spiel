@@ -7,7 +7,7 @@ import { aimAt, findTarget, reload, shoot, turnTurret } from './combat';
 import { setGoal, standHere } from './orders';
 import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint } from './pathing';
 import { avoidWrecks } from './collision';
-import type { Entity, Unit, World } from './types';
+import type { Building, Entity, Unit, World } from './types';
 import { AIR_HEIGHT, distanceTo, isSeen } from './world';
 
 const DEFAULT_AIM_RATE = 4.5;
@@ -55,7 +55,7 @@ function stepFighter(w: World, u: Unit, dt: number): void {
   }
 
   if (u.order === 'move') {
-    const moving = !moveTowards(w, u, u.goalX, u.goalZ, () => fieldToCell(w, u.goalCell, isWide(u)), dt);
+    const moving = !moveTowards(w, u, u.goalX, u.goalZ, (wide) => fieldToCell(w, u.goalCell, wide), dt);
     if (!moving) standHere(u);
     if (u.passingTarget && !u.passingTarget.dead) fight(w, u, u.passingTarget, dt, moving);
     else relaxTurret(u, dt);
@@ -66,7 +66,7 @@ function stepFighter(w: World, u: Unit, dt: number): void {
     if (weapon.minRange && d < weapon.minRange) {
       u.target = null;
     } else if (d > weapon.range * 0.93) {
-      moving = !moveTowards(w, u, t.x, t.z, () => fieldToEntity(w, t, isWide(u)), dt);
+      moving = !moveTowards(w, u, t.x, t.z, (wide) => fieldToEntity(w, t, wide), dt);
       if (!moving && d > weapon.range && u.order === 'idle') u.target = null;
     } else {
       u.speed = 0;
@@ -74,7 +74,7 @@ function stepFighter(w: World, u: Unit, dt: number): void {
     }
     fight(w, u, t, dt, moving);
   } else if (u.order === 'attackMove') {
-    if (moveTowards(w, u, u.goalX, u.goalZ, () => fieldToCell(w, u.goalCell, isWide(u)), dt)) standHere(u);
+    if (moveTowards(w, u, u.goalX, u.goalZ, (wide) => fieldToCell(w, u.goalCell, wide), dt)) standHere(u);
     relaxTurret(u, dt);
   } else {
     if (u.order === 'idle' && !flies(u) && Math.hypot(u.x - u.homeX, u.z - u.homeZ) > 4) {
@@ -121,7 +121,7 @@ function relaxTurret(u: Unit, dt: number): void {
 
 /** Einen Schritt auf das Ziel zu. true = angekommen (oder es geht nicht weiter). */
 function moveTowards(
-  w: World, u: Unit, tx: number, tz: number, field: () => Uint16Array, dt: number, arrive = 0.5,
+  w: World, u: Unit, tx: number, tz: number, field: (wide: boolean) => Uint16Array, dt: number, arrive = 0.5,
 ): boolean {
   const goalDist = Math.hypot(tx - u.x, tz - u.z);
   if (goalDist < arrive) {
@@ -135,7 +135,12 @@ function moveTowards(
     if (u.repathIn <= 0 || !u.waypoint) {
       u.repathIn = 0.16 + w.rng.next() * 0.06;
       const width = isWide(u) ? u.def.body.width / 2 : 0.6;
-      const point = lineIsFree(w, u.x, u.z, tx, tz, width) ? ([tx, tz] as [number, number]) : nextWaypoint(w, u.x, u.z, field(), width);
+      let point: [number, number] | null = [tx, tz];
+      if (!lineIsFree(w, u.x, u.z, tx, tz, width)) {
+        point = nextWaypoint(w, u.x, u.z, field(isWide(u)), width);
+        // Steht das Fahrzeug selbst in einer Engstelle, gibt es keinen breiten Weg. Dann den schmalen nehmen.
+        if (!point && isWide(u)) point = nextWaypoint(w, u.x, u.z, field(false));
+      }
       u.waypoint = point && avoidWrecks(w, u, point);
     }
     if (!u.waypoint) {
@@ -190,7 +195,7 @@ export function shift(w: World, u: Unit, dx: number, dz: number): void {
 
 function stepHarvester(w: World, u: Unit, dt: number): void {
   if (u.order === 'move') {
-    if (moveTowards(w, u, u.goalX, u.goalZ, () => fieldToCell(w, u.goalCell, isWide(u)), dt)) {
+    if (moveTowards(w, u, u.goalX, u.goalZ, (wide) => fieldToCell(w, u.goalCell, wide), dt)) {
       u.order = u.stayPut ? 'idle' : 'harvest';
       u.stayPut = false;
     }
@@ -200,37 +205,66 @@ function stepHarvester(w: World, u: Unit, dt: number): void {
     u.speed = 0;
     return;
   }
-  if (u.cargo >= HARVEST.capacity || (u.cargo > 0 && u.unloading)) unload(w, u, dt);
+  if (u.departTo) {
+    const [x, z] = u.departTo;
+    if (moveTowards(w, u, x, z, (wide) => fieldToCell(w, freeCellNear(w, cellAt(x, z)), wide), dt, 2.5)) u.departTo = null;
+    return;
+  }
+  if (u.cargo >= HARVEST.capacity) u.unloading = true;
+  if (u.unloading && u.cargo > 0) unload(w, u, dt);
   else mine(w, u, dt);
 }
 
+/** Warteplätze neben der Abladestelle, Ausfahrt auf der anderen Seite. */
+const WAIT_SIDE = 7;
+const WAIT_STEP = 6.5;
+
 function unload(w: World, u: Unit, dt: number): void {
-  let refinery = null;
-  let best = Infinity;
-  for (const b of w.buildings) {
-    if (b.team !== u.team || b.type !== 'raffinerie' || !b.done || b.dead) continue;
-    const d = Math.hypot(b.x - u.x, b.z - u.z);
-    if (d < best) {
-      best = d;
-      refinery = b;
-    }
-  }
+  const refinery = chooseRefinery(w, u);
   if (!refinery) {
     u.speed = 0;
     return;
   }
   const [x, z] = doorOf(refinery);
-  const atDoor = (): number => Math.hypot(u.x - x, u.z - z);
+  if (refinery.dock !== u.id) {
+    const holder = w.units.find((o) => o.id === refinery.dock && !o.dead);
+    const busy = holder && holder.order === 'harvest' && holder.cargo > 0;
+    if (busy) {
+      // Hinten anstellen: Platz nach der Reihenfolge der Nummern
+      const place = w.units.filter((o) => o !== holder && o.team === u.team && o.unloading && o.id < u.id).length;
+      const [qx, qz] = [x + WAIT_SIDE + place * WAIT_STEP, z + 2.5];
+      moveTowards(w, u, qx, qz, (wide) => fieldToCell(w, freeCellNear(w, cellAt(qx, qz)), wide), dt, 1.5);
+      return;
+    }
+    refinery.dock = u.id;
+  }
   const cell = cellAt(x, z);
-  const arrived =
-    atDoor() < 2.4 || (moveTowards(w, u, x, z, () => fieldToCell(w, freeCellNear(w, cell), true), dt, 2.4) && atDoor() < 6.5);
-  if (!arrived) return;
+  const reach = HARVEST.unloadReach;
+  const away = (): number => Math.hypot(u.x - x, u.z - z);
+  if (away() > reach && !moveTowards(w, u, x, z, (wide) => fieldToCell(w, freeCellNear(w, cell), wide), dt, reach)) return;
+  if (away() > reach + 2) return;
   u.speed = 0;
-  u.heading = turnTowards(u.heading, 0, 3 * dt);
   const amount = Math.min(u.cargo, HARVEST.unloadPerSecond * dt);
   u.cargo -= amount;
   w.money[u.team] += amount * incomeFactor(w, u.team);
-  u.unloading = u.cargo > 0;
+  if (u.cargo > 0) return;
+  u.unloading = false;
+  refinery.dock = 0;
+  // Nur wenn schon jemand wartet, erst zur Seite wegfahren
+  if (w.units.some((o) => o !== u && !o.dead && o.team === u.team && o.unloading && Math.hypot(o.x - x, o.z - z) < 14)) u.departTo = [x - WAIT_SIDE, z + 2.5];
+}
+
+/** Nahe Raffinerie, eine freie wird bevorzugt. */
+function chooseRefinery(w: World, u: Unit): Building | null {
+  let refinery: Building | null = null;
+  let best = Infinity;
+  for (const b of w.buildings) {
+    if (b.team !== u.team || b.type !== 'raffinerie' || !b.done || b.dead) continue;
+    if (b.dock === u.id) return b;
+    const d = Math.hypot(b.x - u.x, b.z - u.z) + (b.dock ? 14 : 0);
+    if (d < best) [best, refinery] = [d, b];
+  }
+  return refinery;
 }
 
 /** Der Computergegner bekommt je nach Schwierigkeit mehr oder weniger. */
@@ -247,17 +281,19 @@ function mine(w: World, u: Unit, dt: number): void {
     }
   }
   const ore = w.ore[u.oreIndex]!;
-  if (Math.hypot(u.x - ore.x, u.z - ore.z) < 2.6) {
+  if (Math.hypot(u.x - ore.x, u.z - ore.z) < HARVEST.reach) {
     u.speed = 0;
+    u.skipOre = -1;
     const amount = Math.min(HARVEST.minePerSecond * dt, ore.amount, HARVEST.capacity - u.cargo);
     const before = Math.floor(ore.amount / 90);
     u.cargo += amount;
     ore.amount -= amount;
     if (Math.floor(ore.amount / 90) !== before || ore.amount <= 0) w.emit({ type: 'oreChanged' });
   } else if (
-    moveTowards(w, u, ore.x, ore.z, () => fieldToCell(w, ore.cell, true), dt, 2.5) &&
-    Math.hypot(u.x - ore.x, u.z - ore.z) > 4
+    moveTowards(w, u, ore.x, ore.z, (wide) => fieldToCell(w, ore.cell, wide), dt, HARVEST.reach - 0.2)
   ) {
+    // Andere stehen davor: nächstes Vorkommen nehmen
+    u.skipOre = u.oreIndex;
     u.oreIndex = -1;
   }
 }
@@ -269,8 +305,20 @@ function chooseOre(w: World, u: Unit): number {
   let bestScore = Infinity;
   w.ore.forEach((o, i) => {
     if (o.amount <= 0) return;
+    // Was schon in Reichweite liegt, geht immer vor
+    if (Math.hypot(o.x - u.x, o.z - u.z) < HARVEST.reach && best !== i) {
+      best = i;
+      bestScore = -1;
+      return;
+    }
     let score = Math.hypot(o.x - u.x, o.z - u.z) + Math.hypot(o.x - base.x, o.z - base.z) * 0.8;
-    for (const other of w.units) if (other !== u && !other.dead && other.oreIndex === i) score += 4;
+    // Abstand zu Vorkommen halten, an denen schon jemand arbeitet, sonst stehen sich die Fahrzeuge im Weg
+    for (const other of w.units) {
+      if (other === u || other.dead || other.oreIndex < 0) continue;
+      const taken = w.ore[other.oreIndex]!;
+      if (Math.hypot(taken.x - o.x, taken.z - o.z) < 6) score += 9;
+    }
+    if (i === u.skipOre) score += 30;
     if (score < bestScore) {
       bestScore = score;
       best = i;

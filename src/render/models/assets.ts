@@ -33,7 +33,7 @@ export interface Model {
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 /** Handys bekommen halb so große Texturen, das spart drei Viertel des Grafikspeichers. */
-const HALF_SIZE = matchMedia('(pointer: coarse)').matches;
+const HALF_SIZE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 async function loadTexture(file: string, colorSpace: THREE.ColorSpace): Promise<THREE.Texture> {
   const response = await fetch(urlOf(file));

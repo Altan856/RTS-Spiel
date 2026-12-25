@@ -63,6 +63,10 @@ export interface Unit extends EntityBase {
   rank: number;
   cargo: number;
   unloading: boolean;
+  /** Zuletzt aufgegebenes Vorkommen, weil andere davorstanden. */
+  skipOre: number;
+  /** Erst hierhin fahren, damit die Abladestelle frei wird. */
+  departTo: [number, number] | null;
   oreIndex: number;
   /** Sammler bleibt nach dem Fahren stehen, statt weiter zu sammeln. */
   stayPut: boolean;
@@ -88,6 +92,8 @@ export interface Building extends EntityBase {
   queueProgress: number;
   rally: [number, number] | null;
   repairing: boolean;
+  /** Sammler, der gerade ablädt oder den Platz angesteuert hat, sonst 0. */
+  dock: number;
   /** Vom Menschen schon entdeckt. */
   known: boolean;
 }

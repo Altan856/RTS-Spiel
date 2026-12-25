@@ -102,7 +102,7 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
     target: null, passingTarget: null,
     cooldown: 0, scanIn: w.rng.next() * 0.3, side: 1,
     lastHit: -99, xp: 0, rank: 0,
-    cargo: 0, unloading: false, oreIndex: -1, stayPut: false,
+    cargo: 0, unloading: false, skipOre: -1, departTo: null, oreIndex: -1, stayPut: false,
     inWave: false, exit: null, fall: 0,
     ...init,
   };
@@ -123,7 +123,7 @@ export function spawnBuilding(w: World, type: BuildingType, team: Team, cx: numb
     hp: done ? def.hp : def.hp * RULES.constructionStartHp, maxHp: def.hp,
     radius: def.size * CELL * 0.46, dead: false,
     done, progress: done ? 1 : 0,
-    queue: [], queueProgress: 0, rally: null, repairing: false,
+    queue: [], queueProgress: 0, rally: null, repairing: false, dock: 0,
     known: team === 0,
     turret, prevTurret: turret, target: null, cooldown: 0, scanIn: 0, side: 1,
   };

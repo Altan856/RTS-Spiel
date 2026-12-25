@@ -41,8 +41,12 @@ export const WRECKS = {
 
 export const HARVEST = {
   capacity: 300,
-  minePerSecond: 55,
-  unloadPerSecond: 150,
+  minePerSecond: 62,
+  /** So nah muss der Sammler am Kupfer stehen. */
+  reach: 4.2,
+  unloadPerSecond: 300,
+  /** So nah an der Abladestelle beginnt das Abladen. */
+  unloadReach: 2.6,
 };
 
 /** Beförderung: verdiente Punkte (Wert der Abschüsse) im Verhältnis zum eigenen Preis. */

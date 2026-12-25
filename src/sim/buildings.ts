@@ -22,6 +22,14 @@ export function canPlace(w: World, team: Team, type: BuildingType, cx: number, c
       ) < b.def.size / 2 + s / 2 + RULES.buildRadius,
   );
   if (!nearOwn) return false;
+  // Vorplätze bleiben frei, der eigene und die der anderen Gebäude.
+  const apron = BUILDINGS[type].apron ?? 0;
+  for (const b of w.buildings) {
+    if (b.dead) continue;
+    const across = cx < b.cellX + b.def.size && cx + s > b.cellX;
+    if (across && cz < b.cellZ + b.def.size + (b.def.apron ?? 0) && cz + s > b.cellZ) return false;
+    if (across && b.cellZ < cz + s + apron && b.cellZ + b.def.size > cz) return false;
+  }
   // Ringsum bleiben Zellen frei von Gebäuden, die Reihe vor dem Tor auch von Fels.
   const gap = RULES.buildGap;
   for (let z = -gap; z < s + gap; z++) {

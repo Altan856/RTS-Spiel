@@ -14,6 +14,8 @@ export interface BuildingDef {
   buildTime: number;
   requires?: BuildingType;
   sight: number;
+  /** Freizuhaltende Zellen vor dem Tor, damit Fahrzeuge herauskommen. */
+  apron?: number;
   /** Höhe, nur für die Anzeige. */
   height: number;
   weapon?: WeaponDef;
@@ -23,15 +25,15 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   hq: { name: 'Hauptquartier', size: 4, hp: 3200, power: 6, sight: 13, buildTime: 1, height: 7 },
   kraftwerk: { name: 'Kraftwerk', cost: 500, size: 3, hp: 900, power: 10, buildTime: 8, sight: 8, height: 6 },
   raffinerie: {
-    name: 'Raffinerie', cost: 1400, size: 4, hp: 1500, power: -3, buildTime: 10,
+    name: 'Raffinerie', cost: 1400, size: 4, hp: 1500, power: -3, buildTime: 10, apron: 4,
     requires: 'kraftwerk', sight: 8, height: 6,
   },
   kaserne: {
-    name: 'Kaserne', cost: 500, size: 3, hp: 1100, power: -2, buildTime: 7,
+    name: 'Kaserne', cost: 500, size: 3, hp: 1100, power: -2, buildTime: 7, apron: 2,
     requires: 'kraftwerk', sight: 8, height: 4.5,
   },
   fabrik: {
-    name: 'Fabrik', cost: 1500, size: 4, hp: 1600, power: -4, buildTime: 12,
+    name: 'Fabrik', cost: 1500, size: 4, hp: 1600, power: -4, buildTime: 12, apron: 4,
     requires: 'raffinerie', sight: 8, height: 6,
   },
   turm: {

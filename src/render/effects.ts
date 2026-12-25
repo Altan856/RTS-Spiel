@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { lerp, TAU } from '../core/math';
 import { TANK_WRECK } from '../data/animation';
 import { AIRSTRIKE, FIELD_REPAIR } from '../data/powers';
+import { HARVEST } from '../data/rules';
 import { heightAt } from '../map/terrain';
 import { aimHeight } from '../sim/combat';
 import type { Building, Entity, GameEvent, Unit, World } from '../sim/types';
@@ -342,7 +343,7 @@ export class Effects {
     }
     if (u.order === 'harvest' && u.oreIndex >= 0 && !u.unloading && u.speed === 0 && chance(6, dt)) {
       const o = w.ore[u.oreIndex]!;
-      if (Math.hypot(o.x - x, o.z - z) < 2.8) {
+      if (Math.hypot(o.x - x, o.z - z) < HARVEST.reach + 0.2) {
         this.smoke.add(o.x, 0.8, o.z, mid(), 1.4, mid(), 0.7, 0.4, 1.4, [0.4, 0.75, 0.66, 0.5]);
       }
     }
