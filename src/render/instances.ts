@@ -21,6 +21,10 @@ export interface InstanceOptions {
   castShadow?: boolean;
   receiveShadow?: boolean;
   renderOrder?: number;
+  /** Eigenes Material für den Schatten, nötig bei Bewegung im Shader. */
+  depthMaterial?: THREE.Material;
+  /** Zusatzwerte je Objekt für den Shader: Name und Anzahl der Zahlen. */
+  attributes?: Record<string, number>;
 }
 
 /** Feste Menge gleicher Objekte, deren Plätze einzeln beschrieben werden. */
@@ -32,6 +36,7 @@ export function createInstances(
   mesh.castShadow = o.castShadow ?? false;
   mesh.receiveShadow = o.receiveShadow ?? false;
   mesh.renderOrder = o.renderOrder ?? 0;
+  if (o.depthMaterial) mesh.customDepthMaterial = o.depthMaterial;
   scene.add(mesh);
   return mesh;
 }
@@ -41,6 +46,7 @@ export class InstanceBatch {
   private mesh: THREE.InstancedMesh;
   private capacity: number;
   private count = 0;
+  private extra: THREE.InstancedBufferAttribute[] = [];
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -55,8 +61,23 @@ export class InstanceBatch {
   }
 
   private create(): THREE.InstancedMesh {
-    const mesh = createInstances(this.scene, this.geometry, this.material, this.capacity, this.options);
+    let geometry = this.geometry;
+    const wanted = Object.entries(this.options.attributes ?? {});
+    if (wanted.length) {
+      // Eckpunkte gemeinsam nutzen, nur die Werte je Objekt sind eigene.
+      geometry = new THREE.BufferGeometry();
+      geometry.setIndex(this.geometry.index);
+      for (const [name, a] of Object.entries(this.geometry.attributes)) geometry.setAttribute(name, a);
+      this.extra = wanted.map(([name, size]) => {
+        const a = new THREE.InstancedBufferAttribute(new Float32Array(this.capacity * size), size);
+        geometry.setAttribute(name, a.setUsage(THREE.DynamicDrawUsage));
+        return a;
+      });
+    }
+    const mesh = createInstances(this.scene, geometry, this.material, this.capacity, this.options);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.count = 0;
+    mesh.visible = false;
     return mesh;
   }
 
@@ -64,23 +85,32 @@ export class InstanceBatch {
     this.count = 0;
   }
 
-  push(m: THREE.Matrix4): void {
+  /** `values`: Zusatzwerte in der Reihenfolge von `attributes`, alle hintereinander. */
+  push(m: THREE.Matrix4, ...values: number[]): void {
     if (this.count >= this.limit) return;
     if (this.count >= this.capacity) this.grow();
+    let from = 0;
+    for (const a of this.extra) {
+      for (let i = 0; i < a.itemSize; i++) a.array[this.count * a.itemSize + i] = values[from++]!;
+    }
     this.mesh.setMatrixAt(this.count++, m);
   }
 
   end(): void {
     this.mesh.count = this.count;
     this.mesh.visible = this.count > 0;
-    if (this.count) this.mesh.instanceMatrix.needsUpdate = true;
+    if (!this.count) return;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    for (const a of this.extra) a.needsUpdate = true;
   }
 
   private grow(): void {
     const old = this.mesh;
+    const oldExtra = this.extra;
     this.capacity *= 2;
     this.mesh = this.create();
     (this.mesh.instanceMatrix.array as Float32Array).set(old.instanceMatrix.array as Float32Array);
+    this.extra.forEach((a, i) => (a.array as Float32Array).set(oldExtra[i]!.array as Float32Array));
     this.scene.remove(old);
     old.dispose();
   }
