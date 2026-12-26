@@ -60,8 +60,8 @@ Nach dem Spielen dazu gekommen: gut doppelt so große Karte, engeres Bauen, Rech
 **USA sind spielbar:** eigene Gebäude, Fahrzeuge, Flugzeuge und Soldaten, Bau mit Fertigteilen, die Generäle Reed, Hayes und Mason und die Kampfdrohne.
 **China ist spielbar:** eigene Gebäude, Fahrzeuge, Flugzeuge und Soldaten, Bau mit Bambusgerüsten, die Generäle Wei, Lin und Zhao und die Feuerwalze.
 Dazu: wehende Landesflaggen, frei wählbare Farbe, Startgeld und Spieltempo, neue Flughäfen und ein Fabriktor, das sich öffnet.
-**Als Nächstes:** die Schakale.
-Drei Länder als reine Datenpakete: USA, China und die Schakale. Sie kommen einzeln, das nächste erst nach Freigabe des vorigen.
+**Als Nächstes:** die Global Resistance Front (GRF).
+Drei Länder als reine Datenpakete: USA, China und die GRF. Sie kommen einzeln, das nächste erst nach Freigabe des vorigen.
 Jedes Land hat drei Generäle (Heer, Luftwaffe, Artillerie) mit Namen aus dem Land, eigene Gebäude, eine eigene Bauweise und eine Spezialeinheit. Näheres unter „Fraktionen“. Die ersten drei Generäle gehören zum Syndikat, dem ursprünglichen Aussehen.
 
 ### 5b. Tiefe
@@ -83,6 +83,26 @@ Kommen ganz zuletzt und nur ohne Pay-to-win: Käufe geben nie einen Vorteil im S
 
 Multiplayer kommt frühestens nach Meilenstein 6 und nur, wenn das Einzelspiel steht.
 
+## Arbeitsliste
+Vom Nutzer freigegeben: alles bis einschließlich Meilenstein 6 am Stück bauen, danach auf seine Rückmeldung warten. Meilenstein 7 und 8 noch nicht anfangen.
+Nach jedem Punkt: Tests, Bild ansehen, Commit, Push, Haken setzen.
+
+- [ ] 1. Bedienung: Klick auf ein Gebäude zeigt, was es baut. Truppen leichter treffen, Gruppen mit Knöpfen, Haltung (angreifen, Stellung halten, Feuer einstellen)
+- [ ] 2. Wartende Einheiten greifen Bedrohungen in der Nähe an, wehren sich und helfen Nachbarn
+- [ ] 3. Superwaffen mit mehr Reichweite
+- [ ] 4. Bedienfeld schöner, auf Laptop und Handy
+- [ ] 5. Grafik: Licht, Leuchten, Boden, Schüsse, Raketen der Hubschrauber, Einschläge
+- [ ] 6. Drittes Land: Global Resistance Front (GRF), braucht keine Energie
+- [ ] 7. Länder unterscheiden sich mehr: eigene Kraftwerke (Name und Art), eigene Abwehr mit Raketen
+- [ ] 8. Größerer, realistischerer Flughafen
+- [ ] 9. Mehr Soldaten und Einheiten, gegnerische Gebäude einnehmen, Gebäude drehen, Upgrades
+- [ ] 10. Mehr Karten
+- [ ] 11. Schiffe, Häfen nur am Wasser, Flugzeugträger, Seekarte, KI baut Schiffe
+- [ ] 12. Generals-Herausforderung
+- [ ] 13. Kampagne
+- [ ] 14. Feinschliff: Musik, Sounds, Stimmen, Gebäude-Animationen, Handy-Bedienung, Einstellungen, vom Startbildschirm starten
+- [ ] 15. Gesamtprüfung: Balance, Leistung, Downloadgröße, alle Szenarien
+
 ## Fraktionen (Meilenstein 5)
 Eine Fraktion ist ein reines Datenpaket: Farben, Baustil, Einheiten, Boni und Generäle. Neue Fraktionen kommen dazu, ohne den Code zu ändern.
 Jede Fraktion hat ihren eigenen Baustil und baut auch anders, so wie es in den Ländern wirklich üblich ist: zum Beispiel Fertigteile mit Autokran, Beton mit Turmkran und Gerüst oder von Hand mit Holz und Blech. Der Ablauf steckt schon in einer Datentabelle (`src/data/construction.ts`), jede Fraktion bekommt eine eigene.
@@ -94,7 +114,7 @@ Stilrichtung: [`docs/fraktionen-vorschau.png`](docs/fraktionen-vorschau.png)
 |---|---|---|
 | USA | kantig, sandfarben mit Blau, viel Technik | Kampfdrohne |
 | China | massiv, grüne Dächer mit Rot und Gold | Feuerwalze (Flammenpanzer) |
-| Schakale (eigene, erfundene Miliz, früher „Schattenfront“) | rostig und selbst gebaut, mit Violett | bewaffneter Pickup |
+| Global Resistance Front, kurz GRF (eigene, erfundene Miliz, früher „Schattenfront“) | rostig und selbst gebaut, mit Violett | bewaffneter Pickup |
 
 Später einzeln, eine nach der anderen: Türkei, Russland, Europa, Arabische Union, Indien, Pakistan, Japan, Afrikanische Union, Südamerika.
 

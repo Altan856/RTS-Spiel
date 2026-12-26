@@ -83,7 +83,7 @@ export class Lobby {
   private build(): void {
     const country = (c: CountryType): string => `<button data-v="${c}"><canvas data-flag="${c}"></canvas><b>${COUNTRIES[c].name}</b></button>`;
     byId('lands').innerHTML = COUNTRY_TYPES.map(country).join('') +
-      COMING_COUNTRIES.map((name) => `<button class="later" data-soon="${name} kommen als nächstes Land."><span>?</span><b>${name}</b><small>kommt bald</small></button>`).join('');
+      COMING_COUNTRIES.map((name) => `<button class="later" data-soon="${name} kommt als nächstes Land."><span>?</span><b>${name}</b><small>kommt bald</small></button>`).join('');
     byId('foeLand').innerHTML = '<button data-v=""><span>?</span><b>Zufall</b></button>' + COUNTRY_TYPES.map(country).join('');
     byId('gens').innerHTML = GENERAL_TYPES.map((g) => {
       const { title, strengths, weaknesses, unit, superweapon } = GENERALS[g];

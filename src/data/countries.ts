@@ -45,4 +45,4 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
 
 export const COUNTRY_TYPES = Object.keys(COUNTRIES) as CountryType[];
 /** Geplante Länder, im Menü schon zu sehen. */
-export const COMING_COUNTRIES = ['Schakale'];
+export const COMING_COUNTRIES = ['GRF'];
