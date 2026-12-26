@@ -1,6 +1,7 @@
 import type { BuildingDef, BuildingType } from '../data/buildings';
 import type { Difficulty } from '../data/difficulty';
 import type { CountryType } from '../data/countries';
+import type { Stance } from '../data/rules';
 import type { TeamColor } from '../data/teamColors';
 import type { GeneralType } from '../data/generals';
 import type { PowerType } from '../data/powers';
@@ -81,12 +82,15 @@ export interface Unit extends EntityBase {
   /** Noch ausstehende Schüsse der laufenden Salve. */
   burstLeft: number;
   lastHit: number;
+  /** Wann zuletzt Nachbarn zu Hilfe gerufen wurden. */
+  calledAt: number;
   xp: number;
   rank: number;
   cargo: number;
   unloading: boolean;
   /** Bereich, den die Einheit sichert. Ihr Platz darin ist homeX, homeZ. */
   guard: { x: number; z: number; r: number } | null;
+  stance: Stance;
   /** Zuletzt aufgegebenes Vorkommen, weil andere davorstanden. */
   skipOre: number;
   oreIndex: number;

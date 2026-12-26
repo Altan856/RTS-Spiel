@@ -21,6 +21,8 @@
   <div id="perf" hidden></div>
   <div id="goal" hidden></div>
   <div id="supers" hidden><p id="super0" hidden><span></span><b></b></p><p id="super1" class="foe" hidden><span></span><b></b></p></div>
+  <div id="squads" hidden></div>
+  <div id="tip" hidden></div>
   <div id="toast" role="status"></div>
   <div id="place" hidden><button id="pOk" style="background:var(--cu);color:#1d0d04">Hier bauen</button><button id="pNo">Abbrechen</button></div>
   <section id="menu" class="loading" data-page="main">
@@ -96,6 +98,9 @@
       <li><b>Bauen:</b> Gebäude wählen und frei platzieren, der nächste freie Bulldozer fährt hin. Ausfahrten und Wege müssen offen bleiben. Ruht eine Baustelle, Bulldozer wählen und sie antippen (PC: Rechtsklick).</li>
       <li><b>Auswahl:</b> Doppeltippen auf eine Einheit wählt alle gleichen im Bild. Auftrag abbrechen: Karte lange drücken, Rechtsklick oder Umschalt+Taste.</li>
       <li><b>Luft und Boden:</b> Panzer, Schützen und Wachtürme treffen keine Flugzeuge. Dagegen helfen Raketentrupps, Stachel, Flugabwehr und der Jäger Sperber. Jets starten vom Flughafen, fliegen ihren Angriff und kommen zum Nachladen zurück.</li>
+      <li><b>Gebäude anklicken:</b> Kaserne, Fabrik, Flughafen und Hauptquartier zeigen sofort, was sie bauen. Der Auftrag geht dann genau an dieses Gebäude.</li>
+      <li><b>Haltung:</b> Truppen greifen Gegner in der Nähe von selbst an und helfen einander. Mit dem Fadenkreuz-Knopf bleiben sie stattdessen stehen oder schießen nur auf Befehl.</li>
+      <li><b>Gruppen:</b> Truppen wählen und auf „+ Gruppe“ tippen. Ein Tipp auf das Kärtchen wählt sie wieder, ein zweiter springt hin. Am PC auch mit Umschalt + 1 bis 9.</li>
       <li><b>Bereich sichern:</b> Truppen wählen, Schild-Knopf drücken und auf die Karte tippen. Sie bekämpfen jeden Gegner im Kreis und kehren danach auf ihren Platz zurück. Jets kreisen darüber, laden am Flughafen nach und kommen von selbst wieder.</li>
       <li><b>Häuser und Ölpumpen:</b> Soldaten wählen und auf ein leeres Gebäude rechtsklicken (Handy: antippen). Drinnen sind sie geschützt und schießen aus den Fenstern. Besetzte Ölpumpen bringen Kupfer.</li>
       <li><b>General:</b> Abschüsse bringen Ränge und Punkte. Damit schaltest du im Reiter „General“ Fähigkeiten in drei Stufen frei (Umschalt+Taste = nächste Stufe).</li>
@@ -117,11 +122,13 @@
   </section>
 </div>
 <div id="hud" hidden>
-  <div id="cmd">
-    <button id="cArmy"><span>Armee</span></button><button id="cAir" hidden><span>Luftwaffe</span></button><button id="cBox"><span>Rahmen</span></button><button id="cDoz"><span>Bulldozer</span></button><button id="cAm" hidden><span>Angriffsmarsch</span></button><button id="cGuard" hidden><svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M8 1l6.5 2.5V9c0 4-3 6.6-6.5 8C4.5 15.6 1.5 13 1.5 9V3.5z"/></svg><span>Bereich sichern</span></button><button id="cStop" hidden><span>Stopp</span></button><button id="cRep" hidden><span>Reparieren</span></button><button id="cEvac" hidden><span>Haus räumen</span></button><button id="cSell" hidden><span>Verkaufen</span></button><button id="cNone" hidden><span>Abwählen</span></button><button id="cBase"><span>Basis</span></button><span id="sel"></span>
-  </div>
   <div id="radar"><canvas id="map" width="324" height="324" aria-label="Minikarte"></canvas></div>
-  <div><div id="tabs" role="tablist"><button role="tab" data-t="b">Gebäude</button><button role="tab" data-t="u">Boden</button><button role="tab" data-t="a">Luft</button><button role="tab" data-t="g">General<b id="gPts" hidden></b></button></div><div id="cards"></div></div>
+  <div id="build"><div id="tabs" role="tablist"><button role="tab" data-t="b"><span>Gebäude</span></button><button role="tab" data-t="u"><span>Boden</span></button><button role="tab" data-t="a"><span>Luft</span></button><button role="tab" data-t="g"><span>General</span><b id="gPts" hidden></b></button><p id="sel"></p></div><div id="cards"></div></div>
+  <div id="cmd">
+    <button id="cArmy"><span>Armee</span></button><button id="cAir"><span>Luftwaffe</span></button><button id="cDoz"><span>Bulldozer</span></button><button id="cBase"><span>Basis</span></button>
+    <button id="cAm"><span>Angriffsmarsch</span></button><button id="cGuard"><span>Bereich sichern</span></button><button id="cStance"><span>Angreifen</span></button><button id="cStop"><span>Stopp</span></button>
+    <button id="cBox"><span>Rahmen</span></button><button id="cRep"><span>Reparieren</span></button><button id="cEvac"><span>Haus räumen</span></button><button id="cSell"><span>Verkaufen</span></button><button id="cNone"><span>Abwählen</span></button>
+  </div>
   <aside id="info" aria-label="Auswahl"></aside>
 </div>
 </div>

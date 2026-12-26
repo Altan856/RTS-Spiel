@@ -2,6 +2,7 @@
 import { HUMAN, type Session, type Tool } from '../app/session';
 import type { GameAudio } from '../audio/audio';
 import type { BuildingType } from '../data/buildings';
+import { STANCE_TYPES, STANCES } from '../data/rules';
 import { POWERS, type PowerType } from '../data/powers';
 import { SUPERWEAPON_CHARGE } from '../data/superweapons';
 import type { UnitType } from '../data/units';
@@ -39,7 +40,9 @@ const ids = (list: { id: number }[]): number[] => list.map((e) => e.id);
 export const isPower = (tool: Tool): tool is PowerType => tool in POWERS;
 
 export class Actions {
-  private readonly groups = new Map<number, Entity[]>();
+  /** Gespeicherte Gruppen, Nummer 1 bis 9. */
+  readonly groups = new Map<number, Unit[]>();
+  private lastRecall = { n: 0, time: 0 };
   private lastTap = { type: '', time: 0 };
 
   constructor(
@@ -90,13 +93,48 @@ export class Actions {
     this.select(this.session.world.units.filter((u) => u.team === HUMAN && u.def.armor === 'air'));
   }
 
-  saveGroup(n: number): void {
-    this.groups.set(n, this.session.selectedUnits());
+  /** Auswahl als Gruppe merken, ohne Nummer in der nächsten freien. Eine Einheit gehört immer nur zu einer Gruppe. */
+  saveGroup(n?: number): void {
+    const units = this.session.selectedUnits();
+    if (!units.length) return;
+    for (const [k, list] of this.groups) {
+      const rest = list.filter((u) => !u.dead && !units.includes(u));
+      if (rest.length) this.groups.set(k, rest);
+      else this.groups.delete(k);
+    }
+    const free = n ?? [1, 2, 3, 4, 5, 6, 7, 8, 9].find((k) => !this.groups.has(k)) ?? 9;
+    this.groups.set(free, units);
+    this.audio.play('click');
+    this.ui.toast(`Gruppe ${free} gespeichert`, true);
+    this.ui.refresh();
   }
 
+  /** Gruppe wählen, beim zweiten Mal kurz danach auch hinspringen. */
   recallGroup(n: number): void {
-    const group = (this.groups.get(n) ?? []).filter((e) => !e.dead);
-    if (group.length) this.select(group);
+    const group = this.groupOf(n);
+    if (!group.length) return;
+    this.cancelPlacing();
+    this.select(group);
+    const now = performance.now();
+    if (this.lastRecall.n === n && now - this.lastRecall.time < DOUBLE_CLICK_MS * 2) {
+      this.stage.look.x = group.reduce((sum, u) => sum + u.x, 0) / group.length;
+      this.stage.look.z = group.reduce((sum, u) => sum + u.z, 0) / group.length;
+    }
+    this.lastRecall = { n, time: now };
+  }
+
+  groupOf(n: number): Unit[] {
+    return (this.groups.get(n) ?? []).filter((u) => !u.dead);
+  }
+
+  /** Nächste Haltung für die ganze Auswahl. */
+  cycleStance(): void {
+    const units = this.session.selectedUnits().filter((u) => u.def.weapon);
+    if (!units.length) return;
+    const stance = STANCE_TYPES[(STANCE_TYPES.indexOf(units[0]!.stance) + 1) % STANCE_TYPES.length]!;
+    if (!this.command({ type: 'stance', units: ids(units), stance })) return;
+    this.ui.toast(`${STANCES[stance].name}: Die Truppen ${STANCES[stance].text}`, true);
+    this.audio.play('click');
   }
 
   finishDragBox(): void {
@@ -116,21 +154,29 @@ export class Actions {
     this.select(fighters.length ? fighters : inside);
   }
 
-  /** Objekt unter dem Zeiger. Touch hat einen größeren Fangbereich. */
+  /**
+   * Objekt unter dem Zeiger. Soldaten sind klein, deshalb zählt ihr ganzer Umriss vom Fuß bis zum Kopf und ein Rand darum.
+   * Sind eigene Truppen gewählt, gewinnt bei Gedränge der Gegner, sonst die eigene Einheit.
+   */
   private entityAt(px: number, py: number, touch: boolean): Entity | null {
     const { world } = this.session;
+    const commanding = this.session.selectedUnits().length > 0;
+    const margin = touch ? 24 : 13;
     let nearest: Unit | null = null;
-    let nearestDist = touch ? 34 : 20;
+    let nearestScore = Infinity;
     for (const u of world.units) {
       if (!isSeen(world, u)) continue;
-      const [x, y] = this.stage.toScreen(u.x, u.y + 0.9, u.z);
-      const d = Math.hypot(x - px, y - py) - ((u.radius * this.stage.height) / this.stage.distance) * 0.6;
-      if (d < nearestDist) {
-        nearestDist = d;
-        nearest = u;
-      }
+      const tall = u.def.armor === 'infantry' ? 2.1 : 1.5;
+      const [x0, y0] = this.stage.toScreen(u.x, u.y, u.z);
+      const [x1, y1] = this.stage.toScreen(u.x, u.y + tall, u.z);
+      const t = Math.min(1, Math.max(0, ((px - x0) * (x1 - x0) + (py - y0) * (y1 - y0)) / Math.max(1, (x1 - x0) ** 2 + (y1 - y0) ** 2)));
+      const d = Math.hypot(px - x0 - (x1 - x0) * t, py - y0 - (y1 - y0) * t) - u.radius * this.stage.pixelsPerUnit * 0.75;
+      if (d > margin) continue;
+      const wanted = commanding === (u.team !== HUMAN);
+      const score = Math.max(0, d) + (wanted ? 0 : 7);
+      if (score < nearestScore) [nearestScore, nearest] = [score, u];
     }
-    if (nearest && nearestDist < (touch ? 16 : 8)) return nearest;
+    if (nearest && nearestScore < margin * 0.6) return nearest;
     const g = this.stage.groundAt(px, py);
     for (const b of [...world.buildings, ...world.houses]) {
       const r = b.radius;
@@ -357,8 +403,9 @@ export class Actions {
     if (this.command({ type: 'power', power, x, z })) this.session.mark(x, z, TARGET_MARK);
   }
 
-  train(unit: UnitType): void {
-    if (this.command({ type: 'train', unit })) this.audio.play('click');
+  /** `at`: in genau diesem Gebäude. */
+  train(unit: UnitType, at?: number): void {
+    if (this.command({ type: 'train', unit, at })) this.audio.play('click');
   }
 
   cancelTraining(unit: UnitType, name: string): void {
@@ -410,12 +457,14 @@ export class Actions {
   /** Was ein Klick hier bewirken würde, für den Mauszeiger. */
   hover(px: number, py: number): CursorKind {
     const s = this.session;
+    s.hovered = null;
     if (s.ghost) return s.ghostProblem ? 'no' : 'build';
     if (isPower(s.tool) || s.tool === 'super') return 'power';
     if (s.tool === 'box') return 'box';
     if (s.tool === 'attackMove') return 'attackMove';
     if (s.tool === 'guard') return 'guard';
     const target = this.entityAt(px, py, false);
+    s.hovered = target;
     const units = s.selectedUnits();
     if (!units.length) {
       if (target?.team === HUMAN) return 'select';

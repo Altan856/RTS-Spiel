@@ -87,10 +87,10 @@ Multiplayer kommt frühestens nach Meilenstein 6 und nur, wenn das Einzelspiel s
 Vom Nutzer freigegeben: alles bis einschließlich Meilenstein 6 am Stück bauen, danach auf seine Rückmeldung warten. Meilenstein 7 und 8 noch nicht anfangen.
 Nach jedem Punkt: Tests, Bild ansehen, Commit, Push, Haken setzen.
 
-- [ ] 1. Bedienung: Klick auf ein Gebäude zeigt, was es baut. Truppen leichter treffen, Gruppen mit Knöpfen, Haltung (angreifen, Stellung halten, Feuer einstellen)
-- [ ] 2. Wartende Einheiten greifen Bedrohungen in der Nähe an, wehren sich und helfen Nachbarn
-- [ ] 3. Superwaffen mit mehr Reichweite
-- [ ] 4. Bedienfeld schöner, auf Laptop und Handy
+- [x] 1. Bedienung: Klick auf ein Gebäude zeigt, was es baut. Truppen leichter treffen, Gruppen mit Knöpfen, Haltung (angreifen, Stellung halten, Feuer einstellen)
+- [x] 2. Wartende Einheiten greifen Bedrohungen in der Nähe an, wehren sich und helfen Nachbarn
+- [x] 3. Superwaffen mit mehr Reichweite
+- [x] 4. Bedienfeld schöner, auf Laptop und Handy
 - [ ] 5. Grafik: Licht, Leuchten, Boden, Schüsse, Raketen der Hubschrauber, Einschläge
 - [ ] 6. Drittes Land: Global Resistance Front (GRF), braucht keine Energie
 - [ ] 7. Länder unterscheiden sich mehr: eigene Kraftwerke (Name und Art), eigene Abwehr mit Raketen

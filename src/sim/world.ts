@@ -140,9 +140,9 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
     steerOffset: 0, steerPace: 1, steerSide: 1, steerIn: 0, blockedFor: 0, reverseFor: 0, closest: Infinity, noProgressFor: 0, squeezeFor: 0,
     target: null, passingTarget: null, burstLeft: 0, stun: 0,
     cooldown: 0, scanIn: w.rng.next() * 0.3, side: 1,
-    lastHit: -99, xp: 0, rank: 0,
+    lastHit: -99, calledAt: -99, xp: 0, rank: 0,
     cargo: 0, unloading: false, skipOre: -1, oreIndex: -1, buildId: 0, houseId: 0, workSpot: null, workLeft: 0, stayPut: false,
-    guard: null, inWave: false, exit: null, fall: 0,
+    guard: null, stance: 'frei', inWave: false, exit: null, fall: 0,
     flares: def.armor === 'air' ? flaresOf(w, team) : 0, flareIn: 0, evade: 0,
     flight: def.jet
       ? { phase: 'fly', base: 0, slot: -1, ammo: def.jet.ammo, alt: FLIGHT.altitude, prevAlt: FLIGHT.altitude, reload: 0, away: false, loiter: FLIGHT.loiter, wing: null }

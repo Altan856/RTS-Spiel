@@ -223,18 +223,18 @@ export class Effects {
 
   /** Der große Einschlag: Lichtblitz, Feuerwand, mehrere Druckwellen und ein verbrannter Krater. */
   private impact(x: number, y: number, z: number): void {
-    this.fire.add(x, y + 2, z, 0, 0, 0, 0.35, 60, 30, [1, 0.95, 0.85, 1]);
+    this.fire.add(x, y + 2, z, 0, 0, 0, 0.4, 80, 40, [1, 0.95, 0.85, 1]);
     this.glow(x, z, 38, 0.5);
     this.explode(x, y, z, 4.6, 'pilz');
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * TAU + rnd() * 0.3;
-      const r = i % 2 ? 6 + rnd() * 3 : 11 + rnd() * 4;
+    for (let i = 0; i < 30; i++) {
+      const a = (i / 30) * TAU * 2 + rnd() * 0.3;
+      const r = i % 3 === 0 ? 6 + rnd() * 3 : i % 3 === 1 ? 12 + rnd() * 4 : 18 + rnd() * 5;
       const kind = (['oelbrand', 'feuerball', 'pilz', 'granate'] as const)[i % 4]!;
       this.blasts.push({ x: x + Math.cos(a) * r, y, z: z + Math.sin(a) * r, size: 1.5 + rnd() * 1.1, delay: 0.06 + r * 0.028 + rnd() * 0.1, small: false, kind });
     }
-    for (const [reach, delay] of [[14, 0], [22, 0.12], [30, 0.3]] as const) this.waves.push({ x, z, reach, delay });
+    for (const [reach, delay] of [[18, 0], [30, 0.12], [42, 0.3]] as const) this.waves.push({ x, z, reach, delay });
     this.dirtFountain(x, z, 4);
-    for (const size of [34, 24, 14]) this.scorch(x, z, size);
+    for (const size of [48, 34, 20]) this.scorch(x, z, size);
     this.shake += 1.2 * Math.max(0.25, 1 - Math.hypot(x - this.look.x, z - this.look.z) / 90);
   }
 

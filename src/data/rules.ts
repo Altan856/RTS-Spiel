@@ -127,6 +127,29 @@ export const FLARES = {
   evadeSpeed: 7,
 };
 
+/** Haltung einer Einheit: greift von selbst an, bleibt dabei stehen oder schießt nur auf Befehl. */
+export const STANCES = {
+  frei: { name: 'Angreifen', text: 'greifen Gegner in der Nähe von selbst an' },
+  halten: { name: 'Stellung halten', text: 'schießen, bleiben aber stehen' },
+  ruhe: { name: 'Feuer einstellen', text: 'schießen nur auf Befehl' },
+} as const;
+export type Stance = keyof typeof STANCES;
+export const STANCE_TYPES = Object.keys(STANCES) as Stance[];
+
+/** Wartende Einheiten achten auf ihre Umgebung. */
+export const ALERT = {
+  /** So weit über ihre Waffenreichweite hinaus gehen sie auf Bedrohungen los. Weitreichende Artillerie bleibt fast stehen. */
+  reach: 9,
+  reachArtillery: 2,
+  /** Ab dieser Reichweite gilt eine Waffe als Artillerie. */
+  artilleryFrom: 20,
+  /** So weit lassen sie sich von ihrem Platz weglocken, nach einem Treffer weiter. */
+  leash: 20,
+  leashHit: 34,
+  /** In diesem Umkreis helfen Nachbarn einer getroffenen Einheit. */
+  help: 15,
+};
+
 /** Bereich sichern: Radius für Bodentruppen und Hubschrauber, und für Jets, die darüber kreisen. */
 export const GUARD = { radius: 17, jetRadius: 27 };
 

@@ -204,7 +204,7 @@ function airborne(w: World, u: Unit, dt: number): void {
   const g = u.guard;
   const inside = (t: Entity): boolean => !g || Math.hypot(t.x - g.x, t.z - g.z) < g.r;
   if (u.target && g && !inside(u.target)) u.target = null;
-  if (!u.target && u.scanIn <= 0 && u.order !== 'move') {
+  if (!u.target && u.scanIn <= 0 && u.order !== 'move' && u.stance !== 'ruhe') {
     u.scanIn = 0.3;
     u.target = findTarget(w, u, weapon, g ? Math.hypot(u.x - g.x, u.z - g.z) + g.r : weapon.range + 8, inside);
   }

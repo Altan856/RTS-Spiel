@@ -87,6 +87,44 @@ describe('Bereich sichern', () => {
   });
 });
 
+describe('Wachsamkeit und Haltung', () => {
+  it('wartende Truppen greifen Bedrohungen in der Nähe an, lassen harmlose Gebäude weiter weg aber stehen', () => {
+    const w = match();
+    const tank = spawnUnit(w, 'bulle', 0, 80, 172);
+    const foe = spawnUnit(w, 'schuetze', 1, 98, 172);
+    foe.def = { ...foe.def, weapon: { ...foe.def.weapon!, range: 1 } };
+    run(w, 9);
+    expect(foe.dead).toBe(true);
+    run(w, 8);
+    expect(Math.hypot(tank.x - 80, tank.z - 172)).toBeLessThan(5);
+  });
+
+  it('wird einer von weitem beschossen, helfen die Nachbarn', () => {
+    const w = match();
+    const [a, b] = [spawnUnit(w, 'bulle', 0, 80, 172), spawnUnit(w, 'bulle', 0, 74, 172)];
+    const gun = spawnUnit(w, 'haubitze', 1, 105, 172);
+    run(w, 8);
+    expect(gun.hp).toBeLessThan(gun.maxHp);
+    expect(a.x + b.x).toBeGreaterThan(158);
+  });
+
+  it('„Stellung halten“ bleibt stehen, „Feuer einstellen“ schießt gar nicht', () => {
+    const w = match();
+    const [hold, calm] = [spawnUnit(w, 'bulle', 0, 80, 172), spawnUnit(w, 'bulle', 0, 80, 150)];
+    execute(w, 0, { type: 'stance', units: [hold.id], stance: 'halten' });
+    execute(w, 0, { type: 'stance', units: [calm.id], stance: 'ruhe' });
+    const far = spawnUnit(w, 'sammler', 1, 100, 172, { stayPut: true, order: 'idle' });
+    const near = spawnUnit(w, 'sammler', 1, 88, 150, { stayPut: true, order: 'idle' });
+    run(w, 5);
+    expect(Math.hypot(hold.x - 80, hold.z - 172)).toBeLessThan(1.5);
+    expect(far.hp).toBe(far.maxHp);
+    expect(near.hp).toBe(near.maxHp);
+    execute(w, 0, { type: 'attack', units: [calm.id], target: near.id });
+    run(w, 4);
+    expect(near.hp).toBeLessThan(near.maxHp);
+  });
+});
+
 describe('Mitdenken', () => {
   it('drei Bomber werfen auf ein schwaches Ziel nicht alle ihre Bomben ab', () => {
     const w = match();

@@ -281,6 +281,7 @@ export class Game {
     this.session.paused = false;
     this.audio.enabled = true;
     this.menu.close();
+    this.hud.reset();
     this.hud.setVisible(true);
     this.perf.setPlaying(true);
     this.resize();
@@ -465,6 +466,7 @@ export class Game {
     if (this.cursorIn > 0) return;
     this.cursorIn = CURSOR_INTERVAL;
     const { pointer } = this.session;
+    if (!pointer) this.session.hovered = null;
     setCursor(edgeCursor(edgeX, edgeZ) ?? (pointer && this.session.playing ? this.actions.hover(pointer.x, pointer.y) : 'normal'));
   }
 

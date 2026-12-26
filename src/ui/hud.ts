@@ -5,25 +5,26 @@ import { BUILDING_TYPES, type BuildingType } from '../data/buildings';
 import { buildingFor, GENERALS, hasUnit, unitFor } from '../data/generals';
 import { MAX_LEVEL, POWER_TYPES, POWERS, type PowerType } from '../data/powers';
 import { SUPERWEAPON_CHARGE, SUPERWEAPONS } from '../data/superweapons';
-import { RULES } from '../data/rules';
+import { RULES, STANCES } from '../data/rules';
 import { isAircraft, UNIT_TYPES, UNITS, type UnitType } from '../data/units';
-import { CARD_KEYS, type KeyAction } from '../data/keys';
+import { CARD_KEYS, KEY_ACTIONS, type KeyAction } from '../data/keys';
 import type { Actions } from '../input/actions';
 import type { KeyBindings } from '../input/keyBindings';
 import type { EntityType, Pictures } from '../render/thumbnails';
 import { builderAt, buildersOf } from '../sim/builders';
-import { PRODUCERS } from '../sim/commands';
+import { missingForBuilding, PRODUCERS } from '../sim/commands';
 import { ownerOf } from '../sim/houses';
 import { whyNotLearn } from '../sim/career';
 import { superweaponOf, weaponCentre } from '../sim/superweapons';
-import { TEAMS } from '../sim/types';
-import { targetsOf } from '../data/weapons';
+import { TEAMS, type Unit } from '../sim/types';
+import { damagePerSecond, targetsOf } from '../data/weapons';
 import { countUnits, hasBuilding, isSeen, lowPower } from '../sim/world';
 import { byId, setText } from './dom';
-import { POWER_ICONS, SUPER_ICONS } from './icons';
+import { COMMAND_ICONS, POWER_ICONS, STANCE_ICONS, SUPER_ICONS, TAB_ICONS } from './icons';
 import { InfoPanel } from './infoPanel';
 
-export type Tab = 'b' | 'u' | 'a' | 'g';
+/** Gebäude, Boden, Luft, General. `c`: was das gewählte Gebäude ausbildet. */
+export type Tab = 'b' | 'u' | 'a' | 'g' | 'c';
 
 interface Card {
   button: HTMLButtonElement;
@@ -57,6 +58,10 @@ const GOALS: [BuildingType, string][] = [
 export class Hud {
   private cards: Card[] = [];
   private goal = '';
+  /** Zuletzt von Hand gewählter Reiter, und das Gebäude, dessen Karten gerade gezeigt werden. */
+  private tab: Tab = 'b';
+  private producer = 0;
+  private squadsShown = '';
   private readonly info: InfoPanel;
 
   constructor(
@@ -67,6 +72,8 @@ export class Hud {
     private readonly keys: KeyBindings,
   ) {
     this.info = new InfoPanel(session, actions, thumbnails);
+    for (const [id, icon] of Object.entries(COMMAND_ICONS)) document.getElementById(id)?.insertAdjacentHTML('afterbegin', icon);
+    for (const b of document.querySelectorAll<HTMLElement>('#tabs button')) b.insertAdjacentHTML('afterbegin', TAB_ICONS[b.dataset.t as keyof typeof TAB_ICONS]);
     keys.onChange(() => this.showKeys());
     this.showKeys();
     byId('tabs').onclick = (e) => {
@@ -80,6 +87,7 @@ export class Hud {
     byId('cBox').onclick = () => actions.toggleTool('box');
     byId('cAm').onclick = () => actions.toggleTool('attackMove');
     byId('cGuard').onclick = () => actions.toggleTool('guard');
+    byId('cStance').onclick = () => actions.cycleStance();
     byId('cStop').onclick = () => actions.stop();
     byId('cNone').onclick = () => actions.clearSelection();
     byId('cDoz').onclick = () => actions.nextBuilder();
@@ -91,17 +99,27 @@ export class Hud {
     byId('pNo').onclick = () => actions.cancelPlacing();
   }
 
+  /** Neue Partie: alles auf Anfang. */
+  reset(): void {
+    this.producer = 0;
+    this.squadsShown = '-';
+  }
+
   setVisible(visible: boolean): void {
-    for (const id of ['hud', 'top', 'goal', 'supers']) byId(id).hidden = !visible;
-    if (!visible) byId('place').hidden = true;
+    for (const id of ['hud', 'top', 'goal', 'supers', 'squads']) byId(id).hidden = !visible;
+    if (!visible) byId('place').hidden = byId('tip').hidden = true;
   }
 
   /** Tastenkürzel auf Knöpfen und Karten. */
   private showKeys(): void {
     const hints: [string, KeyAction][] = [
-      ['cArmy', 'army'], ['cAir', 'airforce'], ['cBox', 'box'], ['cAm', 'attackMove'], ['cGuard', 'guard'], ['cStop', 'stop'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'],
+      ['cArmy', 'army'], ['cAir', 'airforce'], ['cBox', 'box'], ['cAm', 'attackMove'], ['cGuard', 'guard'], ['cStance', 'stance'], ['cStop', 'stop'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'],
     ];
-    for (const [id, action] of hints) byId(id).dataset.key = this.keys.label(action);
+    for (const [id, action] of hints) {
+      const b = byId(id);
+      b.dataset.key = this.keys.label(action);
+      b.title = `${KEY_ACTIONS[action].label} (${this.keys.label(action)})`;
+    }
     const tabs: Record<string, KeyAction> = { b: 'tabBuildings', u: 'tabUnits', a: 'tabAir', g: 'tabPowers' };
     for (const b of document.querySelectorAll<HTMLElement>('#tabs button')) b.dataset.key = this.keys.label(tabs[b.dataset.t!]!);
     this.cards.forEach((c, i) => {
@@ -118,18 +136,27 @@ export class Hud {
   }
 
   showTab(tab: Tab): void {
+    if (tab !== 'c') this.tab = tab;
+    byId('tip').hidden = true;
     const box = byId('cards');
     box.textContent = '';
-    const general = this.session.world.generals[HUMAN];
-    if (tab === 'b') this.cards = BUILDING_TYPES.filter((t) => general || t !== 'waffe').map((t) => this.buildingCard(box, t));
+    const { generals, countries } = this.session.world;
+    const general = generals[HUMAN];
+    const building = tab === 'c' ? this.session.selectedBuildings().find((b) => b.id === this.producer) : undefined;
+    if (building) {
+      const own = UNIT_CARDS.filter((t) => hasUnit(general, t, countries[HUMAN]) && UNITS[t].builtAt === building.type);
+      this.cards = own.map((t) => this.unitCard(box, t, building.id));
+    } else if (tab === 'b') this.cards = BUILDING_TYPES.filter((t) => general || t !== 'waffe').map((t) => this.buildingCard(box, t));
     else if (tab === 'u' || tab === 'a') this.cards = UNIT_CARDS.filter((t) => hasUnit(general, t, this.session.world.countries[HUMAN]) && isAircraft(t) === (tab === 'a')).map((t) => this.unitCard(box, t));
     else {
       this.cards = POWER_TYPES.map((t) => this.powerCard(box, t));
       if (general) this.cards.push(this.superCard(box));
     }
-    box.scrollLeft = 0;
+    box.classList.toggle('many', this.cards.length > 6);
+    box.scrollLeft = box.scrollTop = 0;
     for (const b of document.querySelectorAll<HTMLElement>('#tabs button')) {
-      b.setAttribute('aria-selected', String(b.dataset.t === tab));
+      const own = building ? (building.type === 'flugfeld' ? 'a' : 'u') : tab;
+      b.setAttribute('aria-selected', String(b.dataset.t === own));
     }
     this.showKeys();
     this.update();
@@ -141,7 +168,9 @@ export class Hud {
     setText(byId('mon'), String(Math.floor(w.money[HUMAN])));
     setText(byId('pw'), `${w.power[HUMAN].used} / ${w.power[HUMAN].made}`);
     byId('pwr').classList.toggle('low', lowPower(w, HUMAN));
+    this.followSelection();
     for (const card of this.cards) card.update();
+    this.updateSquads();
     this.updateButtons();
     this.updateGoal();
     this.updateSupers();
@@ -153,23 +182,73 @@ export class Hud {
     this.info.update();
   }
 
+  /** Klick auf Kaserne, Fabrik, Flughafen oder Hauptquartier zeigt deren Einheiten, danach kommt der alte Reiter zurück. */
+  private followSelection(): void {
+    const building = this.session.selectedBuildings().find((b) => b.done && PRODUCERS.has(b.type));
+    const id = building?.id ?? 0;
+    if (id === this.producer) return;
+    this.producer = id;
+    this.showTab(id ? 'c' : this.tab);
+  }
+
+  /** Kärtchen der gespeicherten Gruppen. */
+  private updateSquads(): void {
+    const groups = [...this.actions.groups.keys()].sort().map((n) => ({ n, units: this.actions.groupOf(n) })).filter((g) => g.units.length);
+    const selected = this.session.selectedUnits();
+    // Schon genau so gespeichert? Dann braucht es keinen neuen Knopf.
+    const saved = groups.find((g) => g.units.length === selected.length && g.units.every((u) => this.session.selection.has(u)));
+    const canSave = selected.length > 1 && !saved && groups.length < 9;
+    const key = groups.map((g) => `${g.n}${g.units[0]!.type}`).join() + canSave;
+    const box = byId('squads');
+    if (key !== this.squadsShown) {
+      this.squadsShown = key;
+      box.innerHTML = groups.map((g) => `<button data-n="${g.n}" aria-label="Gruppe ${g.n}">${this.thumbnail(this.leadOf(g.units))}<b>${g.n}</b><em></em><i></i></button>`).join('') +
+        (canSave ? '<button class="new">+ Gruppe</button>' : '');
+      for (const b of box.querySelectorAll<HTMLElement>('button')) b.onclick = () => (b.dataset.n ? this.actions.recallGroup(Number(b.dataset.n)) : this.actions.saveGroup());
+    }
+    for (const g of groups) {
+      const b = box.querySelector<HTMLElement>(`[data-n="${g.n}"]`)!;
+      setText(b.querySelector('em')!, String(g.units.length));
+      b.querySelector<HTMLElement>('i')!.style.width = `${(100 * g.units.reduce((sum, u) => sum + u.hp / u.maxHp, 0)) / g.units.length}%`;
+      b.classList.toggle('on', g === saved);
+    }
+  }
+
+  /** Häufigste Einheit einer Gruppe, sie gibt ihr das Bild. */
+  private leadOf(units: Unit[]): UnitType {
+    const counts = new Map<UnitType, number>();
+    for (const u of units) counts.set(u.type, (counts.get(u.type) ?? 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1])[0]![0];
+  }
+
   private updateButtons(): void {
     const s = this.session;
     const units = s.selectedUnits();
     const building = s.selectedBuildings()[0];
-    byId('cAm').hidden = byId('cStop').hidden = !units.length;
-    byId('cGuard').hidden = !units.some((u) => u.def.weapon);
-    byId('cGuard').classList.toggle('on', s.tool === 'guard');
     const house = s.selectedHouse();
-    byId('cEvac').hidden = !house || ownerOf(house) !== HUMAN;
-    byId('cAir').hidden = !s.world.units.some((u) => u.team === HUMAN && u.def.armor === 'air');
-    byId('cNone').hidden = !s.selection.size;
-    byId('cRep').hidden = !(building?.done && building.hp < building.maxHp);
-    byId('cSell').hidden = !building || (building.done && building.type === 'hq');
-    setText(byId('cSell').querySelector('span')!, building && !building.done ? 'Bau abbrechen' : 'Verkaufen');
+    const armed = units.filter((u) => u.def.weapon);
+    const needed: Record<string, boolean> = {
+      cArmy: true, cDoz: true, cBase: true, cBox: true,
+      cAir: s.world.units.some((u) => u.team === HUMAN && u.def.armor === 'air'),
+      cAm: armed.length > 0, cGuard: armed.length > 0, cStance: armed.length > 0, cStop: units.length > 0,
+      cNone: s.selection.size > 0, cEvac: house !== null && ownerOf(house) === HUMAN,
+      cRep: building !== undefined && building.done && building.hp < building.maxHp,
+      cSell: building !== undefined && !(building.done && building.type === 'hq'),
+    };
+    for (const [id, on] of Object.entries(needed)) byId(id).classList.toggle('idle', !on);
+    byId('cGuard').classList.toggle('on', s.tool === 'guard');
+    setText(byId('cSell').querySelector('span')!, building && !building.done ? 'Abbrechen' : 'Verkaufen');
     byId('cRep').classList.toggle('on', building?.repairing ?? false);
     byId('cAm').classList.toggle('on', s.tool === 'attackMove');
     byId('cBox').classList.toggle('on', s.tool === 'box');
+    const stance = armed[0]?.stance ?? 'frei';
+    const button = byId('cStance');
+    if (button.dataset.stance !== stance) {
+      button.dataset.stance = stance;
+      button.querySelector('svg')!.outerHTML = STANCE_ICONS[stance];
+      setText(button.querySelector('span')!, STANCES[stance].name);
+      button.title = `Haltung: ${STANCES[stance].name} (${this.keys.label('stance')})`;
+    }
 
     let text = `${countUnits(s.world, HUMAN)} / ${RULES.unitCap} Truppen`;
     if (units.length === 1) text = `${units[0]!.def.name}, ${Math.ceil(units[0]!.hp)} Leben`;
@@ -177,7 +256,7 @@ export class Hud {
     else if (building) {
       const produces = building.done && PRODUCERS.has(building.type);
       const waiting = !building.done && !builderAt(s.world, building);
-      text = building.def.name + (produces ? ', Karte antippen = Sammelpunkt' : waiting ? ' wartet auf einen Bulldozer' : '');
+      text = building.def.name + (produces ? ', Klick auf den Boden = Sammelpunkt' : waiting ? ' wartet auf einen Bulldozer' : '');
     }
     setText(byId('sel'), text);
   }
@@ -210,7 +289,7 @@ export class Hud {
         ? 'Bilde im Hauptquartier einen <b>Bulldozer</b> aus, er errichtet deine Gebäude.'
         : lowPower(w, HUMAN)
         ? 'Energie knapp: Baue ein weiteres <b>Kraftwerk</b>.'
-        : (next?.[1] ?? 'Zerstöre alle Gebäude des <b>Syndikats</b> im Nordosten.'));
+        : (next?.[1] ?? 'Zerstöre alle Gebäude des <b>Gegners</b>.'));
     if (goal === this.goal) return;
     this.goal = goal;
     byId('goal').innerHTML = goal;
@@ -219,13 +298,13 @@ export class Hud {
   /* ---------- Karten ---------- */
 
   private createCard(
-    box: HTMLElement, name: string, price: string, title: string, picture: string,
+    box: HTMLElement, name: string, price: string, title: (() => string) | null, picture: string,
     onClick: (e: MouseEvent) => void, onCancel?: () => void,
   ): CardParts {
     const button = document.createElement('button');
     button.className = 'card';
-    button.title = title;
-    button.innerHTML = `${picture}<u></u><em hidden></em><span></span><small></small><i></i>`;
+    if (title) this.explain(button, title);
+    button.innerHTML = `${picture}<b class="edge"></b><u></u><em hidden></em><span></span><small></small><i></i>`;
     const badge = button.querySelector('em')!;
     const priceLabel = button.querySelector('small')!;
     const bar = button.querySelector('i')!;
@@ -253,6 +332,23 @@ export class Hud {
     return { button, badge, price: priceLabel, bar };
   }
 
+  /** Erklärung über der Karte, solange die Maus darauf steht. */
+  private explain(button: HTMLElement, text: () => string): void {
+    const tip = byId('tip');
+    button.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      tip.innerHTML = text();
+      tip.hidden = false;
+      const x = button.getBoundingClientRect().left - byId('view').getBoundingClientRect().left;
+      tip.style.left = `${Math.max(8, Math.min(x, byId('view').clientWidth - 300))}px`;
+    });
+    button.addEventListener('pointerleave', () => (tip.hidden = true));
+  }
+
+  private tipText(name: string, cost: number | string, text: string, values: [string, string][], missing: string): string {
+    return `<b>${name}<span>${cost}</span></b><p>${text}</p><dl>${values.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${missing ? `<p class="need">${missing}</p>` : ''}`;
+  }
+
   private thumbnail(type: EntityType): string {
     return `<img alt="" src="${this.thumbnails.get(type) ?? ''}">`;
   }
@@ -268,7 +364,12 @@ export class Hud {
 
   private buildingCard(box: HTMLElement, type: BuildingType): Card {
     const def = buildingFor(this.session.world.generals[HUMAN], type);
-    const title = `${def.name}: Energie ${def.power > 0 ? '+' : ''}${def.power}`;
+    const title = (): string => {
+      const values: [string, string][] = [['Leben', String(def.hp)], ['Bauzeit', `${def.buildTime} s`]];
+      if (def.power) values.push(['Energie', `${def.power > 0 ? '+' : ''}${def.power}`]);
+      if (def.weapon) values.push(['Reichweite', String(def.weapon.range)], ['Trifft', targetsOf(def.weapon.kind)]);
+      return this.tipText(def.name, def.cost, def.text, values, missingForBuilding(this.session.world, HUMAN, type));
+    };
     const c = this.createCard(box, def.name, String(def.cost), title, this.thumbnail(type), () =>
       this.actions.toggleBuilding(type),
     );
@@ -287,12 +388,18 @@ export class Hud {
     };
   }
 
-  private unitCard(box: HTMLElement, type: UnitType): Card {
+  /** `at`: Auftrag geht an genau dieses Gebäude, und nur dessen Warteschlange zählt. */
+  private unitCard(box: HTMLElement, type: UnitType, at?: number): Card {
     const def = unitFor(this.session.world.generals[HUMAN], type, this.session.world.countries[HUMAN]);
-    const title = `${def.name}: ${def.hp} Leben${def.weapon ? `, Reichweite ${def.weapon.range}, trifft ${targetsOf(def.weapon.kind)}` : ''}`;
+    const title = (): string => {
+      const values: [string, string][] = [['Leben', String(def.hp)], ['Bauzeit', `${def.buildTime.toFixed(0)} s`]];
+      if (def.weapon) values.push(['Schaden', `${Math.round(damagePerSecond(def.weapon))} /s`], ['Reichweite', String(def.weapon.range)], ['Trifft', targetsOf(def.weapon.kind)]);
+      const lacking = [def.builtAt, def.requires].find((b) => b && !hasBuilding(this.session.world, HUMAN, b));
+      return this.tipText(def.name, def.cost, def.text, values, lacking ? `Braucht: ${buildingFor(null, lacking).name}` : '');
+    };
     const c = this.createCard(
       box, def.name, String(def.cost), title, this.thumbnail(type),
-      () => this.actions.train(type),
+      () => this.actions.train(type, at),
       () => this.actions.cancelTraining(type, def.name),
     );
     return {
@@ -306,7 +413,7 @@ export class Hud {
         let count = 0;
         let progress = 0;
         for (const b of w.buildings) {
-          if (b.team !== HUMAN) continue;
+          if (b.team !== HUMAN || (at && b.id !== at)) continue;
           count += b.queue.filter((q) => q === type).length;
           if (b.queue[0] === type) progress = Math.max(progress, b.queueProgress);
         }
@@ -317,7 +424,7 @@ export class Hud {
 
   private powerCard(box: HTMLElement, type: PowerType): Card {
     const def = POWERS[type];
-    const c = this.createCard(box, def.name, '', '', POWER_ICONS[type], (e) => {
+    const c = this.createCard(box, def.name, '', null, POWER_ICONS[type], (e) => {
       if ((e.target as HTMLElement).closest('.learn')) this.actions.learn(type);
       else this.actions.togglePower(type);
     });
@@ -349,7 +456,7 @@ export class Hud {
 
   private superCard(box: HTMLElement): Card {
     const kind = GENERALS[this.session.world.generals[HUMAN]!].superweapon;
-    const c = this.createCard(box, SUPERWEAPONS[kind].name, '', 'Superwaffe, braucht eine Waffenzentrale', SUPER_ICONS[kind], () => this.actions.toggleSuperweapon());
+    const c = this.createCard(box, SUPERWEAPONS[kind].name, '', () => this.tipText(SUPERWEAPONS[kind].name, 'Superwaffe', 'Verwüstet ein großes Gebiet. Lädt in der Waffenzentrale auf.', [['Radius', String(SUPERWEAPONS[kind].radius)]], ''), SUPER_ICONS[kind], () => this.actions.toggleSuperweapon());
     c.button.classList.add('super');
     return {
       button: c.button,

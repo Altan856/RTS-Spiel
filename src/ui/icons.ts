@@ -29,3 +29,36 @@ export const SUPER_ICONS: Record<SuperweaponType, string> = {
   teppich: card('M50 4l44 34-10 4-20-10-14 14-14-14-20 10-10-4zM24 58l6 14-6 12-6-12zM50 62l6 14-6 12-6-12zM76 58l6 14-6 12-6-12z', RED),
   raketenhagel: card('M30 0l8 14v34l8 12H14l8-12V14zM70 14l8 14v34l8 12H54l8-12V28zM26 66h8v26h-8zM66 80h8v16h-8z', RED),
 };
+
+const line = (path: string): string => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
+
+/** Symbole der Befehlsknöpfe, Schlüssel ist die Nummer des Knopfs. */
+export const COMMAND_ICONS: Record<string, string> = {
+  cArmy: line('<path d="M3 16h18l-2 4H5zM6 11h10l3 4H4zM15 12h7"/>'),
+  cAir: line('<path d="M12 2l2 7 8 5v2l-8-2v4l3 2v2l-5-1-5 1v-2l3-2v-4l-8 2v-2l8-5z"/>'),
+  cBox: line('<path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5" /><path d="M8 12h8M12 8v8"/>'),
+  cDoz: line('<path d="M3 5v14M3 12h4M8 17h12M8 17V9h6l2 4h4v4M9 9V6h4v3"/><circle cx="10" cy="19" r="1.5"/><circle cx="18" cy="19" r="1.5"/>'),
+  cBase: line('<path d="M3 21V10l9-6 9 6v11M9 21v-6h6v6M12 4V1h5v3"/>'),
+  cAm: line('<path d="M4 20L18 6M13 5l7-1-1 7M4 14l6 6M3 21l2-2"/>'),
+  cGuard: line('<path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>'),
+  cStop: line('<path d="M8 2.5h8l5.5 5.5v8L16 21.5H8L2.5 16V8z"/><path d="M8 12h8"/>'),
+  cStance: line('<circle cx="12" cy="12" r="7"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6"/>'),
+  cRep: line('<path d="M14 6a5 5 0 0 1 7-3l-3 3 1 2 2 1 3-3a5 5 0 0 1-7 6L8 21a2.5 2.5 0 0 1-4-4l9-8a5 5 0 0 1 1-3z" transform="translate(-1.5 0)"/>'),
+  cTurn: line('<path d="M20 12a8 8 0 1 1-3-6.2M20 2v5h-5"/>'),
+  cEvac: line('<path d="M10 3H4v18h6M9 12h12M16 7l5 5-5 5"/>'),
+  cSell: line('<circle cx="12" cy="12" r="9"/><path d="M15 8.5c-1-1-5-1.5-5.5.5-.5 2.5 5.5 1.5 5 4-.5 2-4.5 1.5-6 0M12 5v14"/>'),
+  cNone: line('<path d="M5 5l14 14M19 5L5 19"/>'),
+};
+/** Haltung: Fadenkreuz, Schild mit Balken, durchgestrichen. */
+export const STANCE_ICONS = {
+  frei: COMMAND_ICONS.cStance!,
+  halten: line('<circle cx="12" cy="12" r="7"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6M8 12h8"/><path d="M4 23h16"/>'),
+  ruhe: line('<circle cx="12" cy="12" r="9"/><path d="M5.5 5.5l13 13"/>'),
+};
+
+export const TAB_ICONS = {
+  b: line('<path d="M3 21V9l6 4V9l6 4V4h6v17zM7 17h2M12 17h2M17 17h1"/>'),
+  u: COMMAND_ICONS.cArmy!,
+  a: COMMAND_ICONS.cAir!,
+  g: line('<path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21l1.4-7L2 9.3l7-.8z"/>'),
+};

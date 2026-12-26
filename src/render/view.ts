@@ -112,7 +112,8 @@ export class GameView {
 
   private drawRings(s: Session, alpha: number): void {
     this.rings.begin();
-    for (const e of s.selection) {
+    const marked = s.hovered && !s.hovered.dead && !s.selection.has(s.hovered) ? [...s.selection, s.hovered] : s.selection;
+    for (const e of marked) {
       const building = e.kind === 'building';
       const x = building ? e.x : e.prevX + (e.x - e.prevX) * alpha;
       const z = building ? e.z : e.prevZ + (e.z - e.prevZ) * alpha;

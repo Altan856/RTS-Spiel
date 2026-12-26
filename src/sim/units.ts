@@ -1,7 +1,7 @@
 /** Verhalten der Einheiten in einem Zeitschritt: bewegen, kämpfen, sammeln. */
 import { clamp, turnTowards, wrapAngle } from '../core/math';
 import { DIFFICULTIES } from '../data/difficulty';
-import { FLARES, HARVEST, RANKS, STEERING } from '../data/rules';
+import { ALERT, FLARES, HARVEST, RANKS, STEERING } from '../data/rules';
 import { cellAt, heightAt, WORLD } from '../map/terrain';
 import { aimAt, findTarget, isDoomed, reload, shoot, turnTurret } from './combat';
 import { setGoal, standHere } from './orders';
@@ -98,7 +98,7 @@ function stepFighter(w: World, u: Unit, dt: number): void {
     if (u.passingTarget && !u.passingTarget.dead) fight(w, u, u.passingTarget, dt, moving);
     else relaxTurret(u, dt);
   } else if (u.target) {
-    engage(w, u, u.target, dt);
+    engage(w, u, u.target, dt, u.stance === 'halten' && u.order === 'idle');
   } else if (u.order === 'attackMove') {
     if (moveTowards(w, u, u.goalX, u.goalZ, (wide) => fieldToCell(w, u.goalCell, wide), dt)) standHere(u);
     relaxTurret(u, dt);
@@ -112,12 +112,15 @@ function stepFighter(w: World, u: Unit, dt: number): void {
 }
 
 /** Auf Schussweite heranfahren und feuern. */
-function engage(w: World, u: Unit, t: Entity, dt: number): void {
+function engage(w: World, u: Unit, t: Entity, dt: number, hold = false): void {
   const weapon = u.def.weapon!;
   const d = distanceTo(u, t);
   let moving = false;
   if (weapon.minRange && d < weapon.minRange) {
     u.target = null;
+  } else if (hold) {
+    u.speed = 0;
+    if (d > weapon.range) u.target = null;
   } else if (d > weapon.range * 0.93) {
     moving = !moveTowards(w, u, t.x, t.z, (wide) => fieldToEntity(w, t, wide), dt);
     if (!moving && d > weapon.range && u.order === 'idle') u.target = null;
@@ -135,7 +138,7 @@ function stepGuard(w: World, u: Unit, dt: number): void {
   // Wer schon in Schussweite steht, wird auch vom Rand aus bekämpft.
   const inside = (t: Entity): boolean => Math.hypot(t.x - g.x, t.z - g.z) < g.r + 2 || distanceTo(u, t) < weapon.range * 0.93;
   if (u.target && !inside(u.target)) u.target = null;
-  if (u.scanIn <= 0) {
+  if (u.scanIn <= 0 && u.stance !== 'ruhe') {
     u.scanIn = 0.25 + w.rng.next() * 0.12;
     const found = findTarget(w, u, weapon, Math.hypot(u.x - g.x, u.z - g.z) + g.r + 2, inside);
     if (found && (!u.target || distanceTo(u, u.target) > weapon.range)) u.target = found;
@@ -160,15 +163,20 @@ const fieldToEntity = (w: World, t: Entity, wide: boolean): Uint16Array =>
 
 function scan(w: World, u: Unit): void {
   const weapon = u.def.weapon!;
+  if (u.stance === 'ruhe') return;
   if (u.order === 'move') {
     u.passingTarget = findTarget(w, u, weapon, weapon.range);
     return;
   }
   if (u.order === 'attack') return;
-  const found = findTarget(w, u, weapon, weapon.range + (u.order === 'attackMove' ? 5 : 3));
+  const far = weapon.range > ALERT.artilleryFrom ? ALERT.reachArtillery : ALERT.reach;
+  const reach = weapon.range + (u.order === 'idle' && u.stance === 'halten' ? 0 : far);
+  // Weiter weg zählen nur echte Bedrohungen, wegen eines Kraftwerks rückt niemand von selbst aus.
+  const found = findTarget(w, u, weapon, reach, (t) => t.def.weapon !== undefined || (t.kind === 'building' && t.civil) || distanceTo(u, t) < weapon.range + 2);
   if (found && (!u.target || distanceTo(u, u.target) > weapon.range)) u.target = found;
   // Wartende Einheiten lassen sich nicht beliebig weit weglocken.
-  if (u.order === 'idle' && u.target && Math.hypot(u.x - u.homeX, u.z - u.homeZ) > 16) u.target = null;
+  const leash = w.time - u.lastHit < 6 ? ALERT.leashHit : ALERT.leash;
+  if (u.order === 'idle' && u.target && Math.hypot(u.x - u.homeX, u.z - u.homeZ) > leash) u.target = null;
 }
 
 function fight(w: World, u: Unit, t: Entity, dt: number, moving: boolean): void {

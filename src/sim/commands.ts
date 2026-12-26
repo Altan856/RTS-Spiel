@@ -5,7 +5,7 @@
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { buildingFor, hasUnit, unitFor } from '../data/generals';
 import { POWERS, type PowerType } from '../data/powers';
-import { RULES } from '../data/rules';
+import { RULES, type Stance } from '../data/rules';
 import { UNITS, type UnitType } from '../data/units';
 import { builderAt, buildersOf, isBuilder, startBuilding } from './builders';
 import { learn } from './career';
@@ -26,6 +26,7 @@ export type Command =
   /** Bereich sichern: Gegner darin bekämpfen und immer wieder dorthin zurückkehren. */
   | { type: 'guard'; units: number[]; x: number; z: number }
   | { type: 'stop'; units: number[] }
+  | { type: 'stance'; units: number[]; stance: Stance }
   /** Mit `ore`: dort sammeln. Ohne: zur Raffinerie fahren und abladen. */
   | { type: 'harvest'; units: number[]; ore?: number }
   /** `x`, `z`: Mitte des Gebäudes. `units`: Bulldozer, die dafür gewählt sind. Sonst übernimmt der nächste freie. */
@@ -35,7 +36,8 @@ export type Command =
   /** Soldaten besetzen ein Zivilgebäude, oder alle verlassen es wieder. */
   | { type: 'garrison'; units: number[]; house: number }
   | { type: 'evacuate'; house: number }
-  | { type: 'train'; unit: UnitType }
+  /** `at`: in diesem Gebäude, sonst in dem mit der kürzesten Warteschlange. */
+  | { type: 'train'; unit: UnitType; at?: number }
   | { type: 'cancelTraining'; unit: UnitType }
   | { type: 'rally'; buildings: number[]; x: number; z: number }
   | { type: 'repair'; buildings: number[]; on: boolean }
@@ -91,6 +93,12 @@ export function execute(w: World, team: Team, c: Command): string {
       for (const u of units) if (isBuilder(u)) u.stayPut = true;
       return OK;
     }
+    case 'stance':
+      for (const u of ownUnits(w, team, c.units)) {
+        u.stance = c.stance;
+        if (c.stance === 'ruhe' && u.order !== 'attack') u.target = u.passingTarget = null;
+      }
+      return OK;
     case 'harvest':
       return harvest(w, team, c.units, c.ore);
     case 'build':
@@ -120,7 +128,7 @@ export function execute(w: World, team: Team, c: Command): string {
       return OK;
     }
     case 'train':
-      return train(w, team, c.unit);
+      return train(w, team, c.unit, c.at);
     case 'cancelTraining':
       return cancelTraining(w, team, c.unit);
     case 'rally':
@@ -204,7 +212,7 @@ function build(w: World, team: Team, type: BuildingType, x: number, z: number, w
   return OK;
 }
 
-function train(w: World, team: Team, type: UnitType): string {
+function train(w: World, team: Team, type: UnitType, at?: number): string {
   if (!hasUnit(w.generals[team], type, w.countries[team])) return 'Diese Einheit hat dein General nicht';
   const def = unitFor(w.generals[team], type, w.countries[team]);
   for (const needed of [def.builtAt, def.requires]) {
@@ -213,9 +221,8 @@ function train(w: World, team: Team, type: UnitType): string {
   if (w.money[team] < def.cost) return 'Nicht genug Kupfer';
   if (countUnits(w, team) + countQueued(w, team) >= RULES.unitCap) return `Truppenlimit erreicht (${RULES.unitCap})`;
   if (def.jet && openSlots(w, team, (t) => unitFor(w.generals[team], t, w.countries[team]).jet !== undefined) <= 0) return 'Kein freier Stellplatz am Flughafen';
-  const producer = w.buildings
-    .filter((b) => b.team === team && b.done && !b.dead && b.type === def.builtAt)
-    .reduce((a, b) => (b.queue.length < a.queue.length ? b : a));
+  const able = w.buildings.filter((b) => b.team === team && b.done && !b.dead && b.type === def.builtAt);
+  const producer = able.find((b) => b.id === at) ?? able.reduce((a, b) => (b.queue.length < a.queue.length ? b : a));
   w.money[team] -= def.cost;
   producer.queue.push(type);
   return OK;

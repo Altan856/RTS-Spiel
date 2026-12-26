@@ -149,6 +149,7 @@ button:focus-visible {
   font-weight: 700;
   font-size: 19px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .stat small {
   font-size: 13px;
@@ -897,63 +898,107 @@ button:focus-visible {
 #view:has(#supers p:not([hidden])) #perf {
   top: 142px;
 }
+/* ---------- Pult: Radar, Karten, Befehle, Auswahl ---------- */
 #hud {
   position: relative;
-  background:
-    linear-gradient(180deg, rgba(99, 226, 232, 0.1), transparent 34px),
-    repeating-linear-gradient(0deg, rgba(99, 226, 232, 0.028) 0 1px, transparent 1px 4px),
-    linear-gradient(180deg, #0f1e24, #060d11);
-  box-shadow: inset 0 1px 0 var(--glow), inset 0 5px 0 -3px rgba(99, 226, 232, 0.22);
   display: grid;
-  grid-template: auto auto/auto minmax(0, 1fr);
+  grid-template: 'cmd cmd' auto 'radar build' auto / auto minmax(0, 1fr);
   gap: 7px 10px;
-  padding: 9px 8px max(8px, env(safe-area-inset-bottom));
+  padding: 10px 8px max(8px, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(120% 90% at 50% 0, rgba(99, 226, 232, 0.13), transparent 60%),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.012) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, #1a2b32 0, #0c171c 16%, #070e12);
+  box-shadow: inset 0 1px 0 rgba(190, 240, 244, 0.45), inset 0 2px 0 rgba(0, 0, 0, 0.6), inset 0 4px 0 -1px rgba(255, 154, 69, 0.55), 0 -10px 24px rgba(0, 0, 0, 0.35);
+}
+.ico {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
 }
 #cmd {
-  grid-column: 1/-1;
+  grid-area: cmd;
   display: flex;
-  gap: 6px;
-  align-items: center;
+  gap: 5px;
   overflow-x: auto;
   scrollbar-width: none;
   touch-action: pan-x;
 }
 #cmd button {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  --cut: 7px;
+  position: relative;
+  flex: 1 0 54px;
+  max-width: 84px;
+  min-height: 50px;
+  padding: 5px 3px 4px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  color: #a9dfe2;
+  background: linear-gradient(180deg, #1d3a43, #0f2229 60%, #0b1a20);
+  box-shadow: inset 0 0 0 1px #28545e, inset 0 1px 0 rgba(180, 240, 244, 0.35);
+}
+#cmd span {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 11px;
   font-weight: 600;
-  min-height: 40px;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dim);
+  pointer-events: none;
 }
 #cmd button.on {
-  background: linear-gradient(180deg, #ffb469, #e8762a);
   color: #1d0d04;
+  background: linear-gradient(180deg, #ffc27f, #e8762a);
+}
+#cmd button.on span {
+  color: #3a1c08;
 }
 #cAm,
 #cSell {
-  color: #ffc3b5;
+  color: #ff9d86 !important;
+}
+#cStance[data-stance='halten'] {
+  color: var(--warn);
+}
+#cStance[data-stance='ruhe'] {
+  color: var(--bad);
 }
 #sel {
-  flex: 1 0 auto;
+  flex: 1 1 0;
+  margin: 0;
+  align-self: center;
+  overflow: hidden;
   font-size: 14px;
-  color: var(--dim);
+  text-align: right;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 0 4px;
+  color: var(--dim);
 }
 /* Minikarte als Radarschirm mit Eckwinkeln und umlaufendem Strahl */
 #radar {
+  grid-area: radar;
   position: relative;
+  overflow: hidden;
   width: 136px;
   height: 136px;
-  padding: 5px;
-  background: #03080a;
-  box-shadow: inset 0 0 0 1px var(--line);
+  padding: 6px;
+  background: linear-gradient(145deg, #2b4851, #0a1418 45%, #16282e);
+  box-shadow: inset 0 0 0 1px #35636d, inset 0 0 0 5px #050a0d, 0 3px 10px rgba(0, 0, 0, 0.5);
 }
 #radar::before {
   content: '';
   position: absolute;
-  inset: 0;
+  z-index: 1;
+  inset: 3px;
   pointer-events: none;
   background:
     linear-gradient(var(--glow), var(--glow)) 0 0 / 16px 2px,
@@ -969,10 +1014,9 @@ button:focus-visible {
 #radar::after {
   content: '';
   position: absolute;
-  inset: 5px;
+  inset: 6px;
   pointer-events: none;
   background: linear-gradient(180deg, transparent 78%, rgba(99, 226, 232, 0.2) 99%, rgba(99, 226, 232, 0.55));
-  background-size: 100% 100%;
   animation: strahl 4.5s linear infinite;
   mix-blend-mode: screen;
 }
@@ -986,9 +1030,6 @@ button:focus-visible {
     transform: translateY(0);
   }
 }
-#radar {
-  overflow: hidden;
-}
 #map {
   display: block;
   width: 100%;
@@ -997,43 +1038,51 @@ button:focus-visible {
   touch-action: none;
   cursor: var(--zeiger-knopf, pointer);
 }
+#build {
+  grid-area: build;
+}
 #tabs {
   display: flex;
   gap: 4px;
   margin-bottom: 6px;
 }
 #tabs button {
-  flex: 1;
+  position: relative;
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 0 6px;
-  background: #0a151a;
-  color: var(--dim);
+  gap: 7px;
+  max-width: 150px;
+  min-height: 38px;
+  padding: 0 8px;
   font-weight: 600;
-  max-width: 170px;
+  color: var(--dim);
+  background: linear-gradient(180deg, #13242a, #0a151a);
+}
+#tabs .ico {
+  width: 20px;
+  height: 20px;
 }
 #tabs [aria-selected='true'] {
-  background: linear-gradient(180deg, #1f6974, #123f48);
-  box-shadow: inset 0 0 0 1px var(--glow), inset 0 -3px 0 var(--cu);
   color: #fff;
+  background: linear-gradient(180deg, #2a7f8b, #14444e);
+  box-shadow: inset 0 0 0 1px var(--glow), inset 0 -3px 0 var(--cu);
 }
 #cards {
   display: flex;
   gap: 6px;
+  height: 94px;
   overflow-x: auto;
   scrollbar-width: none;
   touch-action: pan-x;
-  height: 94px;
 }
 .card {
+  --cut: 8px;
   position: relative;
   flex: 0 0 88px;
   height: 94px;
   padding: 0;
-  background: #0d1c22;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -1041,6 +1090,18 @@ button:focus-visible {
   text-align: left;
   line-height: 1.15;
   touch-action: pan-x;
+  background: linear-gradient(180deg, #2c5a66, #10242b 70%);
+  box-shadow: inset 0 0 0 1px #32626d;
+}
+/* Rahmen über dem Bild, damit die Kante auch dort zu sehen ist */
+.card > b.edge {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(135deg, transparent 5px, rgba(150, 236, 240, 0.55) 5px 6.4px, transparent 6.4px) 0 0 / 14px 14px no-repeat,
+    linear-gradient(rgba(150, 236, 240, 0.5), rgba(150, 236, 240, 0.12)) 0 0 / 100% 1px no-repeat;
 }
 .card img,
 .card svg {
@@ -1051,20 +1112,21 @@ button:focus-visible {
   object-fit: cover;
   object-position: 50% 30%;
   pointer-events: none;
-  transition: transform 0.18s;
+  transition: transform 0.18s, filter 0.18s;
 }
 @media (hover: hover) {
   .card:hover img {
-    transform: scale(1.06);
+    transform: scale(1.07);
+    filter: brightness(1.15);
   }
 }
 /* Namensschild über dem Bild */
 .card::before {
   content: '';
   position: absolute;
+  z-index: 1;
   inset: 45% 0 0;
   background: linear-gradient(180deg, transparent, rgba(4, 11, 14, 0.86) 48%, rgba(4, 11, 14, 0.96));
-  z-index: 1;
 }
 .card > span,
 .card > small,
@@ -1077,26 +1139,26 @@ button:focus-visible {
   z-index: 1;
 }
 .card span {
+  position: relative;
+  overflow: hidden;
   padding: 0 8px;
   font-size: 13px;
   font-weight: 600;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  position: relative;
 }
 .card small {
+  position: relative;
   padding: 0 8px 6px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--cu);
-  position: relative;
   font-variant-numeric: tabular-nums;
 }
 .card.off img {
   filter: grayscale(1) brightness(0.45);
 }
-.card.off span {
-  color: #64807f;
-}
+.card.off span,
 .card.off small {
   color: #64807f;
 }
@@ -1134,38 +1196,21 @@ button:focus-visible {
   background: linear-gradient(180deg, rgba(232, 118, 42, 0.92), rgba(232, 118, 42, 0));
 }
 .card.super {
-  background: #26130f;
+  background: linear-gradient(180deg, #5c2316, #26130f 70%);
   box-shadow: inset 0 0 0 1px #8a3a28;
 }
 .card.off > svg {
   opacity: 0.32;
 }
 #tabs b {
-  color: #1d0d04;
-  background: var(--cu);
-  border-radius: 2px;
   min-width: 20px;
   padding: 0 5px;
   font-size: 14px;
   line-height: 20px;
+  color: #1d0d04;
+  background: var(--cu);
+  border-radius: 2px;
   animation: puls 1.2s ease-in-out infinite;
-}
-@media (max-width: 899px) {
-  #tabs button {
-    position: relative;
-    flex: 1 1 auto;
-    padding: 0 3px;
-    font-size: 14px;
-  }
-  #tabs b {
-    position: absolute;
-    top: 0;
-    right: 0;
-    min-width: 16px;
-    padding: 0 4px;
-    font-size: 12px;
-    line-height: 16px;
-  }
 }
 /* Fortschritt im Uhrzeigersinn */
 .card u {
@@ -1181,21 +1226,21 @@ button:focus-visible {
   position: absolute;
   left: 0;
   bottom: 0;
+  width: 0;
   height: 4px;
   background: linear-gradient(90deg, var(--ok), #c9ffdb);
-  width: 0;
 }
 .card em {
   position: absolute;
   top: 5px;
   right: 5px;
-  background: var(--cu);
-  color: #1d0d04;
-  font-style: normal;
-  font-weight: 700;
-  border-radius: 2px;
   padding: 0 7px;
   font-size: 14px;
+  font-style: normal;
+  font-weight: 700;
+  color: #1d0d04;
+  background: var(--cu);
+  border-radius: 2px;
 }
 .card[data-key]::after {
   position: absolute;
@@ -1205,45 +1250,259 @@ button:focus-visible {
 .card.act {
   box-shadow: inset 0 0 0 3px var(--cu);
 }
+/* Gespeicherte Gruppen über dem Pult */
+#squads {
+  position: absolute;
+  left: 8px;
+  bottom: 10px;
+  display: flex;
+  flex-wrap: wrap-reverse;
+  gap: 5px;
+  max-width: calc(100% - 16px);
+}
+#squads button {
+  --cut: 6px;
+  position: relative;
+  width: 58px;
+  min-height: 44px;
+  height: 44px;
+  padding: 0;
+  overflow: hidden;
+  background: linear-gradient(180deg, #2c5a66, #10242b);
+}
+#squads img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.85;
+  pointer-events: none;
+}
+#squads b,
+#squads em {
+  position: absolute;
+  top: 2px;
+  padding: 0 5px;
+  font-size: 12px;
+  font-style: normal;
+  line-height: 16px;
+  background: rgba(3, 10, 13, 0.85);
+  pointer-events: none;
+}
+#squads b {
+  left: 7px;
+  color: var(--glow);
+}
+#squads em {
+  right: 2px;
+  color: var(--cu);
+}
+#squads i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  background: var(--ok);
+}
+#squads button.on {
+  box-shadow: inset 0 0 0 2px var(--cu);
+}
+#squads .new {
+  width: auto;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--glow);
+}
+/* Erklärung zur Karte unter der Maus */
+#tip {
+  position: absolute;
+  z-index: 5;
+  bottom: 10px;
+  width: 292px;
+  padding: 12px 14px;
+  background: linear-gradient(160deg, rgba(22, 48, 56, 0.97), rgba(7, 15, 19, 0.97));
+  box-shadow: inset 0 0 0 1px var(--glow);
+  clip-path: var(--shape);
+  font-size: 14px;
+  pointer-events: none;
+}
+#tip b {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 18px;
+}
+#tip b span {
+  color: var(--cu);
+  font-variant-numeric: tabular-nums;
+}
+#tip p {
+  margin: 4px 0 6px;
+  color: var(--dim);
+}
+#tip dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1px 12px;
+  margin: 0;
+}
+#tip dt {
+  color: var(--dim);
+}
+#tip dd {
+  margin: 0;
+  font-weight: 600;
+}
+#tip .need {
+  margin: 6px 0 0;
+  color: var(--bad);
+}
 /* Anzeige der Auswahl, nur auf breiten Bildschirmen */
 #info {
+  grid-area: info;
+  display: none;
+}
+@media (max-width: 899px) {
+  #tabs button {
+    padding: 0 4px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  #tabs .ico {
+    width: 17px;
+    height: 17px;
+  }
+  #tabs b {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 16px;
+    padding: 0 4px;
+    font-size: 12px;
+    line-height: 16px;
+  }
+  #sel {
+    display: none;
+  }
+}
+/* Auf dem Handy erscheinen nur Befehle, die gerade etwas bewirken. Am PC hat jeder seinen festen Platz. */
+#cmd button.idle {
   display: none;
 }
 @media (min-width: 900px) {
   #hud {
-    padding-inline: 16px;
-    column-gap: 16px;
+    grid-template: 'radar build cmd' auto / auto minmax(0, 1fr) auto;
+    gap: 14px;
+    padding: 12px 16px;
   }
   #radar {
-    width: 178px;
-    height: 178px;
+    width: 184px;
+    height: 184px;
   }
   #cards,
   .card {
-    height: 128px;
+    height: 134px;
   }
   .card {
-    flex: 0 1 116px;
-    min-width: 102px;
+    flex: 0 1 118px;
+    min-width: 104px;
+  }
+  /* Viele Karten stehen in zwei Reihen, dann ist alles auf einen Blick da. */
+  #cards.many {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    grid-auto-rows: 64px;
+    overflow-y: auto;
+  }
+  #cards.many .card {
+    height: 64px;
+    min-width: 0;
+  }
+  #cards.many .card span {
+    padding-right: 6px;
+    font-size: 13px;
+  }
+  #cards.many .card small {
+    position: absolute;
+    right: 6px;
+    top: 5px;
+    padding: 0 4px;
+    font-size: 12.5px;
+    background: rgba(3, 10, 13, 0.72);
+  }
+  #cards.many .card span {
+    padding-bottom: 6px;
+  }
+  #cards.many .card em {
+    top: auto;
+    bottom: 24px;
+    right: 6px;
   }
   .card span {
+    padding-inline: 8px;
     font-size: 14.5px;
-    padding-inline: 7px;
+  }
+  .card small {
+    font-size: 14.5px;
+  }
+  #tabs {
+    margin-bottom: 8px;
+  }
+  #tabs button {
+    min-height: 42px;
+  }
+  #cmd {
+    display: grid;
+    grid-template-columns: repeat(4, 54px);
+    grid-auto-rows: 1fr;
+    align-content: stretch;
+    height: 184px;
+    overflow: visible;
+  }
+  #cmd button {
+    min-height: 0;
+    padding: 0;
+    max-width: none;
+  }
+  #cmd button.idle {
+    display: grid;
+    color: #41636a !important;
+    background: #0a1519;
+    box-shadow: inset 0 0 0 1px #17323a;
+    pointer-events: none;
+  }
+  #cmd span {
+    display: none;
+  }
+  #cmd .ico {
+    width: 25px;
+    height: 25px;
+  }
+  #cmd [data-key]::after {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    font-size: 10px;
+    line-height: 13px;
+    min-width: 13px;
+    padding: 0 2px;
+    opacity: 0.8;
   }
 }
 @media (min-width: 1150px) and (min-height: 501px) {
   #hud {
-    grid-template-columns: auto minmax(0, 1fr) 318px;
+    grid-template: 'radar build cmd info' auto / auto minmax(0, 1fr) auto 300px;
   }
   #info {
-    display: block;
-    height: 178px;
-    padding: 12px;
-    background: linear-gradient(160deg, #10252c, #070f13);
-    box-shadow: inset 0 0 0 1px var(--line);
-    clip-path: polygon(16px 0, 100% 0, 100% 100%, 0 100%, 0 16px);
     display: grid;
     align-content: center;
+    height: 184px;
+    padding: 12px 14px;
+    background: linear-gradient(160deg, #17323a, #070f13 70%);
+    box-shadow: inset 0 0 0 1px #32626d;
+    clip-path: polygon(16px 0, 100% 0, 100% 100%, 0 100%, 0 16px);
   }
 }
 #info > img {
@@ -1376,34 +1635,56 @@ button:focus-visible {
 }
 @media (max-height: 500px) and (orientation: landscape) {
   #app {
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr) 252px;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) 268px;
   }
   #hud {
-    grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
-    align-content: start;
+    grid-template: 'radar cmd' auto 'build build' minmax(0, 1fr) / auto minmax(0, 1fr);
+    gap: 8px;
+    padding: 8px;
     overflow: hidden;
   }
-  #cmd {
-    order: 2;
-  }
   #radar {
-    width: 118px;
-    height: 118px;
-    justify-self: center;
+    width: 116px;
+    height: 116px;
   }
-  #cards {
-    height: auto;
-    flex-wrap: wrap;
+  #cmd {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    align-content: start;
+    height: 116px;
     overflow-y: auto;
-    max-height: calc(100dvh - 240px);
-    touch-action: pan-y;
-  }
-  .card {
-    flex-basis: 74px;
     touch-action: pan-y;
   }
   #cmd button {
-    padding: 0 9px;
+    min-height: 44px;
+  }
+  #cmd button.idle,
+  #cmd span,
+  #sel {
+    display: none;
+  }
+  #build {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  #tabs span {
+    display: none;
+  }
+  #cards {
+    flex: 1;
+    flex-wrap: wrap;
+    align-content: start;
+    height: auto;
+    min-height: 0;
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+  .card {
+    flex: 0 0 calc(33.3% - 4px);
+    min-width: 0;
+    height: 84px;
+    touch-action: pan-y;
   }
   #goal {
     top: 52px;

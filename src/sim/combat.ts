@@ -1,7 +1,7 @@
 /** Zielwahl, Schüsse, Schaden, Zerstörung. */
 import { clamp, lerp, turnTowards, wrapAngle } from '../core/math';
 import { FLIGHT } from '../data/airfield';
-import { DAMAGE_STAGES, FACING, FLARES, FOCUS, GARRISON, RANKS, RULES, WRECKS } from '../data/rules';
+import { ALERT, DAMAGE_STAGES, FACING, FLARES, FOCUS, GARRISON, RANKS, RULES, WRECKS } from '../data/rules';
 import { EFFECT, isArcing, isHoming, isInstant, PROJECTILE_SPEED, type Armor, type WeaponDef, type WeaponKind } from '../data/weapons';
 import { cellAt } from '../map/terrain';
 import { earnCareer } from './career';
@@ -243,11 +243,21 @@ export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKi
     const from = source.kind === 'power' ? t : source;
     ai.alarm = { x: from.x, z: from.z, time: w.time };
   }
-  // Wartende Einheiten wehren sich gegen den Angreifer.
-  if (t.kind === 'unit' && t.def.weapon && t.order === 'idle' && !t.target && !t.flight && source.kind !== 'power' && !source.dead) {
-    if (effectOn(t.def.weapon.kind, source)) t.target = source;
-  }
+  if (source.kind !== 'power' && !source.dead) callForHelp(w, t, source);
   if (t.hp <= 0) destroy(w, t, source, kind);
+}
+
+/** Getroffene Einheiten wehren sich, wartende Nachbarn helfen. */
+function callForHelp(w: World, t: Entity, source: Entity): void {
+  // Bei Dauerfeuer reicht es, ab und zu zu rufen.
+  if (t.kind === 'unit' && t.target && w.time - t.calledAt < 1) return;
+  if (t.kind === 'unit') t.calledAt = w.time;
+  for (const u of w.units) {
+    if (u.team !== t.team || u.dead || u.order !== 'idle' || u.target || u.flight || u.stance !== 'frei' || !u.def.weapon) continue;
+    if (u !== t && Math.hypot(u.x - t.x, u.z - t.z) > ALERT.help) continue;
+    if (!effectOn(u.def.weapon.kind, source) || (u.team === 0 && !isSeen(w, source))) continue;
+    u.target = source;
+  }
 }
 
 /** Entfernt ein Objekt aus dem Spiel. Ohne Verursacher zählt es nicht als Abschuss. */

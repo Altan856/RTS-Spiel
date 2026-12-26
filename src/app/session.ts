@@ -47,6 +47,8 @@ export class Session {
   /** Mausposition in der Ansicht, null bei Touch oder außerhalb. */
   pointer: { x: number; y: number } | null = null;
   readonly selection = new Set<Entity>();
+  /** Objekt unter der Maus, wird leicht hervorgehoben. */
+  hovered: Entity | null = null;
   readonly markers: Marker[] = [];
   /** Letzter Alarm, blinkt auf der Minikarte. */
   ping: { x: number; z: number; time: number } | null = null;
@@ -61,6 +63,7 @@ export class Session {
     this.ghost = null;
     this.dragBox = null;
     this.ping = null;
+    this.hovered = null;
   }
 
   get playing(): boolean {

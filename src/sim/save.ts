@@ -3,6 +3,7 @@ import { BUILDINGS, type BuildingType } from '../data/buildings';
 import type { Difficulty } from '../data/difficulty';
 import { COUNTRIES } from '../data/countries';
 import { GENERALS } from '../data/generals';
+import type { Stance } from '../data/rules';
 import type { PowerType } from '../data/powers';
 import { TEAM_COLORS } from '../data/teamColors';
 import { UNITS, type UnitType } from '../data/units';
@@ -11,7 +12,7 @@ import type { AiState, Career, Flight, Occupant, Scan, Team, World } from './typ
 import { addHouse } from './houses';
 import { createWorld, spawnBuilding, spawnUnit, updateVision } from './world';
 
-const VERSION = 10;
+const VERSION = 11;
 
 interface SavedUnit {
   type: UnitType; team: Team; x: number; z: number; heading: number; hp: number;
@@ -19,7 +20,7 @@ interface SavedUnit {
   /** Nur bei Jets: Zustand und Nummer des Flughafens in der gespeicherten Liste, -1 = keiner. */
   flight: Flight | null; field: number;
   /** Gesicherter Bereich und eigener Platz darin. */
-  guard: { x: number; z: number; r: number } | null; homeX: number; homeZ: number;
+  guard: { x: number; z: number; r: number } | null; stance: Stance; homeX: number; homeZ: number;
 }
 
 interface SavedBuilding {
@@ -72,7 +73,7 @@ export function saveWorld(w: World): SaveGame {
     units: w.units.map((u) => ({
       type: u.type, team: u.team, x: round(u.x), z: round(u.z), heading: round(u.heading), hp: u.hp,
       xp: u.xp, rank: u.rank, cargo: u.cargo, inWave: u.inWave, stun: u.stun,
-      flight: u.flight && { ...u.flight }, guard: u.guard, homeX: round(u.homeX), homeZ: round(u.homeZ),
+      flight: u.flight && { ...u.flight }, guard: u.guard, stance: u.stance, homeX: round(u.homeX), homeZ: round(u.homeZ),
       field: w.buildings.findIndex((b) => b.id === u.flight?.base),
     })),
     buildings: w.buildings.map((b) => ({
