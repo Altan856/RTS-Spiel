@@ -111,7 +111,7 @@ Nach jedem Punkt: Tests, Bild ansehen, Commit, Push, Haken setzen.
 - [x] 14c. Sammler zwängen sich an engen Stellen durch, aber nie durch Wände
 - [x] 14d. Reparatur in der Basis: Fahrzeuge fahren zur Fabrik, Soldaten zur Kaserne, Flugzeuge zum Flughafen
 - [ ] 16. Gebäude beim Platzieren drehen (nicht gebaut, siehe 5b)
-- [ ] 15. Gesamtprüfung: Balance, Leistung, Downloadgröße, alle Szenarien
+- [x] 15. Gesamtprüfung: Balance, Leistung, Downloadgröße, alle Szenarien
 
 ## Fraktionen (Meilenstein 5)
 Eine Fraktion ist ein reines Datenpaket: Farben, Baustil, Einheiten, Boni und Generäle. Neue Fraktionen kommen dazu, ohne den Code zu ändern.
