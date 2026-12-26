@@ -12,6 +12,8 @@ export const AI = {
   ] as BuildingType[],
   /** Solange die ersten Gebäude fehlen, spart die KI immer darauf. */
   alwaysSaveSteps: 4,
+  /** Ab so vielen Kampfeinheiten wird auf die Waffenzentrale gespart. */
+  superweaponArmy: 9,
   saveReserve: 500,
   saveToggleChance: 0.12,
   harvestersPerRefinery: 2,

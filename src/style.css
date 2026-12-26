@@ -382,9 +382,16 @@ button:focus-visible {
   min-height: 24px;
 }
 #back {
-  width: 160px;
-  margin-top: 4px;
+  min-height: 40px;
+  margin-bottom: 14px;
+  padding: 0 18px;
   font-weight: 600;
+}
+#back::before {
+  content: '‹';
+  margin-right: 8px;
+  color: var(--cu);
+  font-size: 20px;
 }
 .page:not([hidden]) {
   animation: herein 0.2s ease-out;
@@ -560,6 +567,11 @@ button:focus-visible {
   fill: var(--cu);
 }
 @media (max-width: 640px) {
+  #menu .row button {
+    flex-basis: 74px;
+    padding: 0 6px;
+    font-size: 15px;
+  }
   #gens {
     grid-template-columns: minmax(0, 1fr);
     gap: 6px;
@@ -946,10 +958,11 @@ button:focus-visible {
   }
   .card {
     flex: 0 1 116px;
-    min-width: 92px;
+    min-width: 102px;
   }
   .card span {
-    font-size: 15px;
+    font-size: 14.5px;
+    padding-inline: 7px;
   }
 }
 @media (min-width: 1150px) and (min-height: 501px) {
@@ -1169,7 +1182,12 @@ button:focus-visible {
   background: rgba(6, 13, 17, 0.92);
 }
 /* Während das Menü offen ist, gehört der Platz ihm */
-#app:has(#menu:not([hidden])) #hud,
+#app:has(#menu:not([hidden])) {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+#app:has(#menu:not([hidden])) #hud {
+  display: none;
+}
 #view:has(#menu:not([hidden])) #top {
   visibility: hidden;
 }

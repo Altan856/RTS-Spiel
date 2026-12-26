@@ -88,7 +88,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
     weapon: { kind: 'cannon', damage: 68, cooldown: 0.95, range: 14, muzzle: { forward: 4.9, height: 2.2, side: 0.42 } },
   },
   adler: {
-    name: 'Adler', cost: 1600, buildTime: 17, hp: 480, speed: 9.5, radius: 2, body: { width: 8.2, length: 8.2 },
+    name: 'Adler', cost: 1550, buildTime: 17, hp: 520, speed: 9.5, radius: 2, body: { width: 8.2, length: 8.2 },
     armor: 'air', builtAt: 'fabrik', requires: 'labor', special: true, sight: 13, turnRate: 2.6, aimRate: 3.6,
     weapon: {
       kind: 'rocket', damage: 44, cooldown: 0.75, range: 14.5,

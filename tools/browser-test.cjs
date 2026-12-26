@@ -143,20 +143,21 @@ async function laptop(browser, watch) {
   expect(career.levels.drop === 1 && career.points === 0, `Luftlandung freigeschaltet: ${JSON.stringify(career)}`);
 
   // Superwaffe laden und auslösen.
-  await page.evaluate(async () => {
+  await page.evaluate(() => {
     const w = window.game.session.world;
-    const place = (type, dx, dz) => {
-      const hq = w.buildings.find((b) => b.type === 'hq' && b.team === 0);
-      window.game.actions.command({ type: 'build', building: type, x: hq.x + dx, z: hq.z + dz });
-      const b = w.buildings.at(-1);
-      Object.assign(b, { done: true, progress: 1, hp: b.maxHp });
-      return b;
+    const hq = w.buildings.find((b) => b.type === 'hq' && b.team === 0);
+    // Nächste erlaubte Stelle rund um das Hauptquartier, dort steht das Gebäude sofort fertig.
+    const place = (type) => {
+      for (let i = 0; i < 400; i++) {
+        const r = 12 + i * 0.09;
+        if (!window.game.actions.command({ type: 'build', building: type, x: hq.x + Math.cos(i) * r, z: hq.z + Math.sin(i) * r })) continue;
+        const b = w.buildings.at(-1);
+        Object.assign(b, { done: true, progress: 1, hp: b.maxHp });
+        return;
+      }
+      throw new Error(`Kein Platz für ${type}`);
     };
-    w.generals[0] && place('raffinerie', 14, -10);
-    place('kaserne', 16, 2);
-    place('fabrik', 0, 14);
-    place('labor', 14, 14);
-    place('waffe', 26, 10);
+    for (const type of ['raffinerie', 'kaserne', 'fabrik', 'labor', 'waffe']) place(type);
     w.buildings.find((b) => b.type === 'waffe').charge = 1e3;
     window.game.hud.showTab('g');
   });

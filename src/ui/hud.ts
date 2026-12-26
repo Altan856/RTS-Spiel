@@ -326,7 +326,7 @@ export class Hud {
         pips.forEach((p, i) => p.classList.toggle('on', i < level));
         learn.hidden = problem !== '';
         setText(learn, level ? `+ Stufe ${level + 1}` : 'Freischalten');
-        setText(c.price, !level ? (problem ? `ab Rang ${needed}` : '1 Punkt') : left > 0 ? `${Math.ceil(left)} s` : 'bereit');
+        setText(c.price, !level ? (w.careers[HUMAN].rank < needed! ? `ab Rang ${needed}` : '1 Punkt') : left > 0 ? `${Math.ceil(left)} s` : 'bereit');
         const title = `${def.name}. ${def.levels.map((t, i) => `Stufe ${i + 1} (ab Rang ${def.ranks[i]}): ${t}`).join('. ')}`;
         if (c.button.title !== title) c.button.title = title;
         c.button.classList.toggle('off', !level || left > 0);

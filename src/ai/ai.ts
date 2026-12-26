@@ -63,7 +63,9 @@ function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: B
     const site = findSite(w, team, wanted, base);
     if (site) execute(w, team, { type: 'build', building: wanted, x: site[0], z: site[1] });
   }
-  const save = wanted !== null && (index < AI.alwaysSaveSteps || ai.saving);
+  // Für die Waffenzentrale wird gespart, sobald genug Truppen da sind.
+  const armed = w.units.filter((u) => u.team === team && u.def.weapon).length;
+  const save = wanted !== null && (index < AI.alwaysSaveSteps || ai.saving || (wanted === 'waffe' && armed >= AI.superweaponArmy));
   if (w.rng.next() < AI.saveToggleChance) ai.saving = !ai.saving;
 
   // Ohne Bulldozer steht alles still, deshalb geht er vor.
