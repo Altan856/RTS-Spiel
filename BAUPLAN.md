@@ -73,7 +73,7 @@ Fertig: drei Kampagnen (USA, China, GRF) mit je drei Missionen (`src/data/missio
 
 ### 6. Feinschliff
 Bedienung am Handy neu durchdenken: größere Ziele für den Daumen, schnelle Befehle, weniger Leisten im Bild.
-Mehr Leben in den Gebäuden: Kasernentür, Förderband der Raffinerie, Hangartore, Arbeiter (offen, Punkt 22 der Arbeitsliste).
+Mehr Leben in den Gebäuden: Kasernentür, Förderband der Raffinerie, Arbeiter, drehende Windräder (die Hangars bleiben offen, damit Jets ein- und ausrollen) (offen, Punkt 22 der Arbeitsliste).
 Fertig: Musik je Land (im Code erzeugt), Funkstimmen über die Stimmen des Geräts, Minikarte im Spielfeld am Handy, Leben in den Gebäuden, App-Symbol für den Startbildschirm. Mögliche Verbesserung: echte Sprecher statt Gerätestimmen.
 Eigene Sprachausgabe, Musik, Sounds, Menüs, Einstellungen, als App auf dem Handy-Startbildschirm speicherbar.
 
@@ -117,19 +117,19 @@ Zweite Runde, vom Nutzer am 26.12. freigegeben: alles am Stück durchbauen, ohne
 
 - [x] 17. Echte Klänge und Kriegsmusik aus freien Quellen (nur CC0 oder gleichwertig, Eintrag in `ASSETS.md`)
 - [x] 18. Flugzeugträger schickt seine Jets los, ohne selbst hinzufahren
-- [ ] 19. Schiffe neu: mehrere Geschütztürme, Startzellen, Nahbereichsabwehr, Flugabwehr, Railgun
+- [x] 19. Schiffe neu: mehrere Geschütztürme, Startzellen, Nahbereichsabwehr, Flugabwehr, Railgun
 - [ ] 20. Oberflächen aus echten Fotoaufnahmen: Lack, Stahl, Beton, Gummi, Stoff, für Schiffe, Flugzeuge, Fahrzeuge und Gebäude
-- [ ] 21. Flugzeuge mit mehr Einzelheiten
-- [ ] 22. Mehr Leben in den Gebäuden: Kasernentür, Förderband der Raffinerie, Hangartore, Arbeiter
-- [ ] 23. Türkei
-- [ ] 24. Russland
-- [ ] 25. Europa
-- [ ] 26. Arabische Union
-- [ ] 27. Indien
-- [ ] 28. Pakistan
-- [ ] 29. Japan
-- [ ] 30. Afrikanische Union
-- [ ] 31. Südamerika
+- [x] 21. Flugzeuge mit mehr Einzelheiten
+- [x] 22. Mehr Leben in den Gebäuden: Kasernentür, Förderband der Raffinerie, Arbeiter, drehende Windräder (die Hangars bleiben offen, damit Jets ein- und ausrollen)
+- [x] 23. Türkei
+- [x] 24. Russland
+- [x] 25. Europa
+- [x] 26. Arabische Union
+- [x] 27. Indien
+- [x] 28. Pakistan
+- [x] 29. Japan
+- [x] 30. Afrikanische Union
+- [x] 31. Südamerika
 - [ ] 32. Gesamtprüfung: Balance aller Länder, Leistung, Downloadgröße, alle Szenarien
 
 ## Fraktionen (Meilenstein 5)
