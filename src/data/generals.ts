@@ -86,8 +86,8 @@ function remembered<T extends UnitDef | BuildingDef>(key: string, make: () => T)
 
 /** Werte einer Einheit unter diesem General und Land, mit erforschten Verbesserungen. Ohne alles gelten die Grundwerte. */
 export function unitFor(general: GeneralType | null, type: UnitType, country: CountryType = 'syndikat', upgrades: readonly UpgradeType[] = []): UnitDef {
-  const { cost, sight, pace } = COUNTRIES[country];
-  if (!general && cost === 1 && sight === 1 && pace === 1 && !upgrades.length) return UNITS[type];
+  const { cost, hp, sight, pace } = COUNTRIES[country];
+  if (!general && cost === 1 && hp === 1 && sight === 1 && pace === 1 && !upgrades.length) return UNITS[type];
   return remembered(`${country}/${general}/${type}/${upgrades.join()}`, () => {
     const own = (general && GENERALS[general].units[type]) || {};
     const base = UNITS[type];
@@ -97,7 +97,7 @@ export function unitFor(general: GeneralType | null, type: UnitType, country: Co
     const def = tune(base, {
       ...own,
       cost: (own.cost ?? 1) * cost,
-      hp: (own.hp ?? 1) * (soldier ? (has('westen') ? F.vests : 1) : has('panzerung') ? F.armour : 1),
+      hp: (own.hp ?? 1) * hp * (soldier ? (has('westen') ? F.vests : 1) : has('panzerung') ? F.armour : 1),
       speed: (own.speed ?? 1) * (!soldier && has('antrieb') ? F.speed : 1),
       damage: (own.damage ?? 1) * (has('munition') ? F.damage : 1),
     });

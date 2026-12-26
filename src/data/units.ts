@@ -148,7 +148,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
     weapon: { kind: 'flame', damage: 10, cooldown: 0.2, range: 7.5, splash: 1.9, muzzle: { forward: 2.9, height: 1.72 } },
   },
   technical: {
-    name: 'Kampfwagen', text: 'Pick-up mit Raketenwerfer auf der Ladefläche. Billig, sehr schnell, dünnes Blech.', cost: 480, buildTime: 6, hp: 170, speed: 12.5, radius: 1.3, body: { width: 2.4, length: 4.6 },
+    name: 'Kampfwagen', text: 'Pick-up mit Raketenwerfer auf der Ladefläche. Billig, sehr schnell, dünnes Blech.', cost: 540, buildTime: 7, hp: 160, speed: 12.5, radius: 1.3, body: { width: 2.4, length: 4.6 },
     armor: 'vehicle', builtAt: 'fabrik', special: true, sight: 12, turnRate: 5, aimRate: 4.5,
     weapon: { kind: 'rocket', damage: 30, cooldown: 1.2, range: 14, muzzle: { forward: 0.9, height: 2.35, side: 0.3 } },
   },

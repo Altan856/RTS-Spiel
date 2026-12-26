@@ -2056,3 +2056,74 @@ button:focus-visible {
 .page[data-page='challenge'] {
   max-width: 1240px;
 }
+
+/* ---------- Handy hochkant ---------- */
+
+/* Die Minikarte schwebt unten rechts im Spielfeld. So haben Reiter und Baukarten die volle Breite. */
+@media (max-width: 640px) and (orientation: portrait) {
+  #hud {
+    grid-template: 'cmd' auto 'build' auto / minmax(0, 1fr);
+  }
+
+  #radar {
+    position: absolute;
+    right: 8px;
+    bottom: calc(100% + 8px);
+    width: 116px;
+    height: 116px;
+    opacity: 0.94;
+  }
+
+  #goal {
+    max-width: calc(100% - 172px);
+    font-size: 13px;
+  }
+
+  #supers p {
+    min-width: 146px;
+    gap: 8px;
+    padding: 4px 9px 6px;
+    font-size: 13px;
+    line-height: 1.1;
+  }
+
+  #supers b {
+    font-size: 17px;
+  }
+
+  #squads {
+    max-width: calc(100% - 140px);
+  }
+
+  #place {
+    bottom: 134px;
+  }
+
+  #place button {
+    min-height: 54px;
+    padding: 0 26px;
+  }
+
+  #cmd button {
+    flex-basis: 62px;
+    min-height: 54px;
+  }
+
+  #tabs button {
+    flex: 1 1 0;
+    min-width: 0;
+    flex-direction: column;
+    gap: 1px;
+    min-height: 50px;
+    font-size: 13px;
+  }
+
+  #tabs .ico {
+    width: 22px;
+    height: 22px;
+  }
+
+  .card {
+    flex-basis: calc((100% - 18px) / 4.15);
+  }
+}

@@ -22,6 +22,8 @@ export interface CountryDef {
   /** Faktoren auf alle Einheiten. */
   sight: number;
   cost: number;
+  /** Faktor auf die Lebenspunkte der Einheiten. */
+  hp: number;
   /** Faktor auf die Bauzeit der Einheiten. */
   pace: number;
   /** Zusätzliche Täuschkörper je Flugzeug. */
@@ -34,10 +36,10 @@ export interface CountryDef {
 
 export const COUNTRIES: Record<CountryType, CountryDef> = {
   usa: {
-    name: 'USA', look: 'usa', perk: 'Sieht weiter, mehr Täuschkörper, Kampfdrohne. Einheiten kosten etwas mehr.',
+    name: 'USA', look: 'usa', perk: 'Sieht weiter, mehr Täuschkörper, Kampfdrohne. Einheiten sind zäher, kosten aber etwas mehr.',
     generals: { panzer: 'General Reed', luft: 'General Hayes', artillerie: 'General Mason' },
     superweapons: { panzer: 'partikel', luft: 'teppich', artillerie: 'einschlag' },
-    special: 'drohne', sight: 1.2, cost: 1.04, pace: 1, flares: 1,
+    special: 'drohne', sight: 1.2, cost: 1.04, hp: 1.08, pace: 1, flares: 1,
     buildings: {
       kraftwerk: { name: 'Kernreaktor', text: 'Zwei kleine Reaktoren und Solarflächen liefern viel Energie.', power: 12, cost: 580 },
       turm: {
@@ -51,7 +53,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     name: 'China', look: 'china', perk: 'Baut Einheiten schneller, hat Feuerwalze und Atombombe. Sieht weniger weit.',
     generals: { panzer: 'General Wei', luft: 'General Lin', artillerie: 'General Zhao' },
     superweapons: { panzer: 'atom', luft: 'feuersturm', artillerie: 'raketenhagel' },
-    special: 'walze', sight: 0.9, cost: 1, pace: 0.92, flares: 0,
+    special: 'walze', sight: 0.9, cost: 1, hp: 1, pace: 0.92, flares: 0,
     buildings: {
       kraftwerk: { name: 'Kohlekraftwerk', text: 'Zwei Kühltürme und ein Kohlelager liefern günstig Energie.', power: 10, cost: 480 },
       turm: {
@@ -62,16 +64,16 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     },
   },
   grf: {
-    name: 'GRF', look: 'grf', perk: 'Braucht keinen Strom. Truppen sind billig, aber leichter gepanzert. Kampfwagen und Giftraketen.',
+    name: 'GRF', look: 'grf', perk: 'Braucht keinen Strom. Truppen sind billig, aber leichter gepanzert, Gebäude teurer. Kampfwagen und Giftraketen.',
     generals: { panzer: 'Kommandant Kobra', luft: 'Kommandant Milan', artillerie: 'Kommandant Skorpion' },
     superweapons: { panzer: 'giftsturm', luft: 'drohnenschwarm', artillerie: 'raketenhagel' },
-    special: 'technical', sight: 1, cost: 0.92, pace: 0.95, flares: 0, noPower: true,
+    special: 'technical', sight: 1, cost: 0.95, hp: 0.86, pace: 1, flares: 0, noPower: true,
     buildings: {
       hq: { name: 'Lager', text: 'Kommandozelt der Widerstandsfront. Bildet Bulldozer aus.' },
-      kaserne: { name: 'Ausbildungslager', text: 'Zelte und Übungsplatz, hier entstehen Soldaten.' },
-      fabrik: { name: 'Werkstatt', text: 'Schweißt aus allem Fahrbaren Kampfwagen und Panzer.' },
-      raffinerie: { name: 'Schmelzofen', text: 'Hier laden die Sammler ihr Kupfer ab.' },
-      labor: { name: 'Bastelwerkstatt', text: 'Schaltet schwere Einheiten und Verbesserungen frei.' },
+      kaserne: { name: 'Ausbildungslager', cost: 700, text: 'Zelte und Übungsplatz, hier entstehen Soldaten.' },
+      fabrik: { name: 'Werkstatt', cost: 1900, text: 'Schweißt aus allem Fahrbaren Kampfwagen und Panzer.' },
+      raffinerie: { name: 'Schmelzofen', cost: 1700, text: 'Hier laden die Sammler ihr Kupfer ab.' },
+      labor: { name: 'Bastelwerkstatt', cost: 1700, text: 'Schaltet schwere Einheiten und Verbesserungen frei.' },
       waffe: { name: 'Raketenversteck', text: 'Lädt die Superwaffe deines Kommandanten auf.' },
       werft: { name: 'Fischerhafen', text: 'Rüstet Kutter und Frachter zu Kriegsschiffen um. Muss an tiefem Wasser stehen.' },
       flugfeld: { name: 'Feldflugplatz', text: 'Sandpiste mit Tarnnetzen. Platz für vier Jets.' },
@@ -79,7 +81,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
         name: 'Raketennest', text: 'Schützen mit Raketenwerfern hinter Sandsäcken. Trifft Boden und Luft.', cost: 500,
         weapon: { kind: 'rocket', damage: 34, cooldown: 0.95, range: 16, muzzle: { forward: 1.1, height: 3.2, side: 0.6 } },
       },
-      luftabwehr: { name: 'Flakstellung', text: 'Vierlingsflak gegen Flugzeuge, auch gut gegen Infanterie.', cost: 550, weapon: { kind: 'gatling', damage: 11, cooldown: 0.12, range: 19, muzzle: { forward: 2, height: 3.3, side: 0.5 } } },
+      luftabwehr: { name: 'Flakstellung', text: 'Vierlingsflak gegen Flugzeuge, auch gut gegen Infanterie.', cost: 550, weapon: { kind: 'gatling', damage: 7.5, cooldown: 0.12, range: 18, muzzle: { forward: 2, height: 3.3, side: 0.5 } } },
       handel: { name: 'Schwarzmarkt', text: 'Dauerhaftes Einkommen aus dunklen Geschäften, auch ohne Kupfer.' },
     },
   },
@@ -87,7 +89,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     name: 'Syndikat', look: '', perk: 'Söldner mit robuster Technik zum normalen Preis.',
     generals: { panzer: 'General Stahl', luft: 'General Sturm', artillerie: 'General Donner' },
     superweapons: { panzer: 'einschlag', luft: 'teppich', artillerie: 'raketenhagel' },
-    sight: 1, cost: 1, pace: 1, flares: 0,
+    sight: 1, cost: 1, hp: 1, pace: 1, flares: 0,
     buildings: { kraftwerk: { name: 'Gaskraftwerk', text: 'Gasturbinen mit zwei Kühltürmen liefern Energie.' } },
   },
 };
