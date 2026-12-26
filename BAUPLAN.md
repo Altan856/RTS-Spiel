@@ -61,7 +61,7 @@ Nach dem Spielen dazu gekommen: gut doppelt so große Karte, engeres Bauen, Rech
 **China ist spielbar:** eigene Gebäude, Fahrzeuge, Flugzeuge und Soldaten, Bau mit Bambusgerüsten, die Generäle Wei, Lin und Zhao und die Feuerwalze.
 Dazu: wehende Landesflaggen, frei wählbare Farbe, Startgeld und Spieltempo, neue Flughäfen und ein Fabriktor, das sich öffnet.
 **Die GRF ist spielbar:** Zelte, Lehmbauten und Wellblech, Kampfwagen, braucht keinen Strom, dafür leichter gepanzert und teurere Gebäude.
-Drei Länder als reine Datenpakete: USA, China und die GRF.
+Zwölf Länder als reine Datenpakete: zuerst USA, China und die GRF, in der zweiten Runde neun weitere.
 Jedes Land hat drei Generäle (Heer, Luftwaffe, Artillerie) mit Namen aus dem Land, eigene Gebäude, eine eigene Bauweise und eine Spezialeinheit. Näheres unter „Fraktionen“. Die ersten drei Generäle gehören zum Syndikat, dem ursprünglichen Aussehen.
 
 ### 5b. Tiefe
@@ -145,7 +145,19 @@ Stilrichtung: [`docs/fraktionen-vorschau.png`](docs/fraktionen-vorschau.png)
 | China | massiv, grüne Dächer mit Rot und Gold | Feuerwalze (Flammenpanzer) |
 | Global Resistance Front, kurz GRF (eigene, erfundene Miliz, früher „Schattenfront“) | rostig und selbst gebaut, mit Violett | bewaffneter Pickup |
 
-Später einzeln, eine nach der anderen: Türkei, Russland, Europa, Arabische Union, Indien, Pakistan, Japan, Afrikanische Union, Südamerika.
+| Zweite Runde | Stil | Kraftwerk | Spezialeinheit |
+|---|---|---|---|
+| Türkei | heller Kalkstein, Bleikuppeln, Bögen | Erdwärme | Langstreckendrohne |
+| Russland | Klinker, grüne Blechdächer, Uhrturm mit goldenen Hauben | Gas | Glutwerfer (24 Raketen) |
+| Europa | Ziegeldächer, Glas und Stahl | Windräder, drehen sich | Lichtlanze (Laser), dazu Laserturm |
+| Arabische Union | Lehmputz, Zinnen, Windtürme, goldene Kuppel | Solarturm mit Spiegeln | Wüstenjäger (Buggy) |
+| Indien | roter Sandstein, Pavillons, weiße Kuppeln | Solarpark | Donnerkeil (Überschallraketen) |
+| Pakistan | weiße Kuppeln mit Grün | Staudamm | Bergpanzer |
+| Japan | dunkle, geschwungene Ziegeldächer | Fusionsring | Railgun-Panzer, dazu Railgun-Turm |
+| Afrikanische Union | Lehmbau mit Balkenköpfen | Solar und Speicher | Kampfgespann (Beiwagen) |
+| Südamerika | Kolonialbau, rote Ziegel, Glockengiebel | Biogas | Jaguar (Radpanzer) |
+
+Die Gebäude entstehen aus einem gemeinsamen Baukasten (`tools/models/kit.ts`), Farben und Fahrzeugmischung stehen in `tools/models/nations.ts`.
 
 Keine echten Logos, Abzeichen, Hersteller- oder Modellnamen. Nationalflaggen der spielbaren Länder sind erlaubt und werden im Code gezeichnet (`src/render/flagArt.ts`).
 

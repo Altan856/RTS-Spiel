@@ -79,10 +79,13 @@ export async function loadModel(name: string): Promise<Model> {
 
 /** Ausgebaute Fahrzeuge und Gebäude; Soldaten kommen fertig animiert dazu. */
 export const MODEL_NAMES = [
-  'bulldozer', 'bulle', 'fuchs', 'haubitze', 'sammler', 'falke', 'koloss', 'adler', 'hagel', 'stachel', 'sperber', 'habicht', 'bomber', 'baustelle', 'hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'labor', 'waffe', 'flugfeld', 'luftabwehr',
+  'bulldozer', 'bulle', 'fuchs', 'haubitze', 'sammler', 'falke', 'koloss', 'adler', 'hagel', 'stachel', 'sperber', 'habicht', 'bomber', 'baustelle', 'leben', 'hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'labor', 'waffe', 'flugfeld', 'luftabwehr',
   'wohnhaus', 'hochhaus', 'lagerhalle', 'oelpumpe',
 ] as const;
 const BASE_SOLDIERS = ['schuetze', 'rakete'] as const;
+/** Bauarbeiter, gehören zu keiner Seite. */
+const CIVILIANS = ['arbeiter'] as const;
+const PEOPLE = [...BASE_SOLDIERS, ...CIVILIANS];
 export type SoldierName = 'schuetze' | 'rakete' | 'scharfschuetze' | 'moerser' | 'sanitaeter' | 'pionier' | 'kommando';
 export type ModelName = (typeof MODEL_NAMES)[number];
 
@@ -163,14 +166,14 @@ export interface ModelAssets {
   /** Nachgeladene Länder. */
   looks: Map<Look, LookAssets>;
   models: Record<ModelName, Model>;
-  soldiers: Record<(typeof BASE_SOLDIERS)[number], SoldierModel>;
+  soldiers: Record<(typeof PEOPLE)[number], SoldierModel>;
   arena: ArenaAssets;
 }
 
 /** `progress`: Anteil der geladenen Modelle von 0 bis 1. */
 export async function loadModels(progress: (share: number) => void): Promise<ModelAssets> {
   let done = 0;
-  const total = MODEL_NAMES.length + BASE_SOLDIERS.length + 1;
+  const total = MODEL_NAMES.length + PEOPLE.length + 1;
   const load = async (name: string): Promise<Model> => {
     const model = await loadModel(name);
     progress(++done / total);
@@ -178,15 +181,15 @@ export async function loadModels(progress: (share: number) => void): Promise<Mod
   };
   const [models, soldiers, arena] = await Promise.all([
     Promise.all(MODEL_NAMES.map(load)),
-    Promise.all(BASE_SOLDIERS.map(load)),
+    Promise.all(PEOPLE.map(load)),
     loadArena().then((a) => (progress(++done / total), a)),
   ]);
-  const rifleman = bakeSkeleton(soldiers[BASE_SOLDIERS.indexOf('schuetze')]!);
+  const rifleman = bakeSkeleton(soldiers[PEOPLE.indexOf('schuetze')]!);
   return {
     looks: new Map(),
     arena,
     models: Object.fromEntries(MODEL_NAMES.map((name, i) => [name, models[i]!])) as Record<ModelName, Model>,
-    soldiers: Object.fromEntries(BASE_SOLDIERS.map((name, i) => [name, name === 'schuetze' ? rifleman : bakeSkeleton(soldiers[i]!, rifleman)])) as Record<(typeof BASE_SOLDIERS)[number], SoldierModel>,
+    soldiers: Object.fromEntries(PEOPLE.map((name, i) => [name, name === 'schuetze' ? rifleman : bakeSkeleton(soldiers[i]!, rifleman)])) as Record<(typeof PEOPLE)[number], SoldierModel>,
   };
 }
 

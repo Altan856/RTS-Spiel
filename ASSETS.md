@@ -26,4 +26,6 @@ Alle anderen Modelle, Animationen, Texturen, Explosionen und Symbole entstehen i
 Die Funksprüche sind selbst geschrieben (`src/data/voices.ts`). Gesprochen werden sie von der Sprachausgabe des Geräts, das Spiel enthält keine Aufnahmen.
 
 ## Flaggen
-Die Flaggen der USA und Chinas sind gemeinfreie Hoheitszeichen und werden im Code gezeichnet (`src/render/flagArt.ts`), die Zeichen der GRF und des Syndikats sind erfunden. Vor dem Verkauf in China ist zu prüfen, ob das dortige Flaggengesetz die Verwendung im Spiel und in der Werbung zulässt.
+Die Flaggen der USA, Chinas, der Türkei, Russlands, Indiens, Pakistans und Japans sind Hoheitszeichen und werden im Code gezeichnet (`src/render/flagArt.ts`), es liegen keine fremden Bilddateien bei. Die Zeichen von Europa, Arabischer Union, Afrikanischer Union, Südamerika, GRF und Syndikat sind frei erfunden und absichtlich nicht die Embleme bestehender Organisationen.
+
+Vor dem Verkauf rechtlich prüfen lassen: Einige Staaten regeln die Verwendung ihrer Flagge in Produkten und Werbung (vor allem China, Indien und die Türkei). Lässt sich eine nicht klären, wird sie in `flagArt.ts` durch ein erfundenes Zeichen ersetzt.

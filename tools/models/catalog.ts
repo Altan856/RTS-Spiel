@@ -12,7 +12,7 @@ import type { ModelSource } from './model.ts';
 import { plant } from './plant.ts';
 import { soldier } from './soldier.ts';
 import { tank } from './tank.ts';
-import { rubbleAndBeams } from './staging.ts';
+import { livingParts, rubbleAndBeams } from './staging.ts';
 import type { Livery } from './surface.ts';
 import { USA_LIVERY, USA_SOURCES } from './usa.ts';
 import { USA_VEHICLES } from './usaVehicles.ts';
@@ -43,6 +43,8 @@ function soldiers(): Record<string, () => ModelSource> {
 export const MODELS: Record<string, () => ModelSource> = {
   bulldozer,
   baustelle: rubbleAndBeams,
+  leben: livingParts,
+  arbeiter: () => soldier('arbeiter', 'keine', { kit: 'bau', livery: { camo: ['#44546a', '#2c3745', '#4f5f74'], building: '#888888' } }),
   bulle: tank,
   fuchs: scoutCar,
   haubitze: howitzer,

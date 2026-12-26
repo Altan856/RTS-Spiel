@@ -158,4 +158,21 @@ export function rubbleAndBeams(): ModelSource {
   };
 }
 
+/** Bewegliche Kleinteile: Türflügel, dunkler Eingang, ein Meter Förderband, Erzbrocken. */
+export function livingParts(): ModelSource {
+  const [leaf, dark, belt, lump] = [new Mesh(), new Mesh(), new Mesh(), new Mesh()];
+  leaf.use('lack', '#5a5f58').box(0.98, 0.98, 0.05, { at: [0.49, 0, 0], bevel: 0.02 });
+  for (const y of [0.08, 0.52]) leaf.use('lack', '#474c46').box(0.78, 0.36, 0.02, { at: [0.49, y, 0.026], bevel: 0.01 }).box(0.78, 0.36, 0.02, { at: [0.49, y, -0.026], bevel: 0.01 });
+  leaf.use('metall', '#a5a08c').box(0.05, 0.14, 0.05, { at: [0.88, 0.44, 0.035], bevel: 0.01 });
+  dark.use('gummi', '#0a0a0a').box(0.98, 0.98, 0.02, { bevel: 0 });
+  belt.use('metall', '#4b5154').box(0.09, 0.14, 1, { at: [0.26, -0.1, 0.5], bevel: 0.01 }).box(0.09, 0.14, 1, { at: [-0.26, -0.1, 0.5], bevel: 0.01 });
+  belt.use('gummi', '#1c1b1a').box(0.44, 0.04, 1, { at: [0, 0, 0.5], bevel: 0 });
+  for (let i = 0; i < 6; i++) belt.use('metall', '#6f7678').cylinder(0.045, 0.045, 0.5, 8, { at: [0.25, -0.05, 0.08 + i * 0.17], rot: [0, 0, Math.PI / 2] });
+  lump.use('erde', '#7a4a32').lathe([[0, -0.5], [0.42, -0.34], [0.55, 0.02], [0.36, 0.38], [0, 0.5]], 6, { rot: [0.3, 0.2, 0.4] });
+  return {
+    name: 'leben', parts: [{ name: 'fluegel', mesh: leaf }, { name: 'dunkel', mesh: dark }, { name: 'band', mesh: belt }, { name: 'brocken', mesh: lump }],
+    surface: { resolution: 256, style: 'gebaeude', dustHeight: 0.3, dustAmount: 0.4, reach: 0.3, alone: ['fluegel', 'dunkel', 'band', 'brocken'] },
+  };
+}
+
 const mid = (rnd: () => number): number => rnd() - 0.5;

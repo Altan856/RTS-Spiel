@@ -21,6 +21,7 @@ import {
 } from './animated/soldiers';
 import { JetRenderer, ShipRenderer, SpinningModel } from './animated/structures';
 import { TrackMarks } from './animated/trackMarks';
+import { BuildingLife } from './life';
 import { fireVehicle, isVehicle, moveVehicle, newVehiclePose, type TurretOffset, type VehiclePose, VehicleRenderer, type VehicleType } from './animated/vehicles';
 import { BOMBERS, BY_BOMBER, FALL_SECONDS, SUPERWEAPONS } from '../data/superweapons';
 import { type Effects, JET } from './effects';
@@ -93,6 +94,7 @@ export class EntityRenderer {
   private countries: World['countries'] = ['syndikat', 'syndikat'];
   private readonly helicopters = new Map<string, SpinningModel>();
   private readonly buildings: BuildingRenderer;
+  private readonly life: BuildingLife;
   private readonly jets: [InstanceBatch, InstanceBatch];
   private readonly fighters = new Map<string, JetRenderer>();
   private readonly ships = new Map<string, ShipRenderer>();
@@ -125,6 +127,7 @@ export class EntityRenderer {
     for (const [name, model] of Object.entries(models)) this.addModel('', name, model);
     for (const name of ['schuetze', 'rakete'] as const) this.soldiers.set(name, { renderer: new SoldierRenderer(scene, soldiers[name]), model: soldiers[name] });
     this.buildings = new BuildingRenderer(scene, models);
+    this.life = new BuildingLife(scene, assets);
     const planes = (name: 'habicht' | 'bomber'): [InstanceBatch, InstanceBatch] => {
       const batch = (team: Team): InstanceBatch =>
         new InstanceBatch(scene, models[name].parts.hull!.geometry, surfaceMaterial(mapsFor(models[name], team)), { castShadow: true }, 6);
@@ -200,7 +203,7 @@ export class EntityRenderer {
     this.countries = w.countries;
     this.looks = [COUNTRIES[w.countries[0]].look, COUNTRIES[w.countries[1]].look];
     const all = [
-      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, ...this.fighters.values(), ...this.ships.values(), ...this.jets, ...this.bombers, ...this.chutes, this.rope, this.crate,
+      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), ...this.jets, ...this.bombers, ...this.chutes, this.rope, this.crate,
     ];
     for (const r of all) r.begin();
     this.flags.begin(dt);
@@ -342,6 +345,7 @@ export class EntityRenderer {
         angle: this.time * 0.7 + b.id, radar: this.time * 1.9, spin: b.stun > 0 ? 0 : this.time * 1.5, damage, gate: b.type === 'fabrik' ? this.gateOf(w, b, dt) : 0,
       });
     }
+    this.life.draw(w, b, this.looks[b.team], this.time, dt);
     if (b.done && b.type === 'handel' && this.looks[b.team] === 'usa') this.drawSupplyDrop(b);
     const flag = b.done && this.buildings.flagOf(this.looks[b.team], b.type);
     if (flag) this.flags.draw(this.countries[b.team], b.team, b.x + turned(b.facing, flag[0], flag[2])[0], b.y + flag[1], b.z + turned(b.facing, flag[0], flag[2])[1], b.type === 'hq' ? 1.45 : 1.05);

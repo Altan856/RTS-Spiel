@@ -12,13 +12,13 @@ const FPS = 30;
 const GEAR = '#4a4634';
 const BLACK = '#232323';
 
-export type Weapon = 'gewehr' | 'werfer' | 'scharf' | 'rohr' | 'koffer' | 'tasche' | 'schwer';
+export type Weapon = 'gewehr' | 'werfer' | 'scharf' | 'rohr' | 'koffer' | 'tasche' | 'schwer' | 'keine';
 
 /** Ausrüstung je Land. */
-const KITS = { usa: modernKit, china: fieldKit, grf: rebelKit } satisfies Record<string, (m: Mesh, weapon: Weapon, cloth?: string) => void>;
+const KITS = { usa: modernKit, china: fieldKit, grf: rebelKit, bau: workKit } satisfies Record<string, (m: Mesh, weapon: Weapon, cloth?: string) => void>;
 /** Besonderheiten einer Truppengattung, zusätzlich zur Waffe. */
 const ROLES: Partial<Record<Weapon, (m: Mesh, kit?: keyof typeof KITS) => void>> = { scharf: ghillie, koffer: medic, tasche: engineer, schwer: commando, rohr: shellPack };
-const WEAPONS: Record<Weapon, (m: Mesh) => void> = { gewehr: rifle, werfer: launcher, scharf: sniperRifle, rohr: mortarTube, koffer: medicCase, tasche: breacher, schwer: heavyGun };
+const WEAPONS: Record<Weapon, (m: Mesh) => void> = { gewehr: rifle, werfer: launcher, scharf: sniperRifle, rohr: mortarTube, koffer: medicCase, tasche: breacher, schwer: heavyGun, keine: hammer };
 
 /** `country`: Ausrüstung und Farben eines Landes. */
 export function soldier(name: string, weapon: Weapon, country?: { kit: keyof typeof KITS; livery: Livery; cloth?: string; wrapped?: boolean }): ModelSource {
@@ -168,6 +168,22 @@ function modernKit(m: Mesh, weapon: Weapon, TAN = '#9a8560'): void {
   bone(m, 'chest', 'licht', '#7fdcff').set({ glow: 0.6 }).box(0.11, 0.07, 0.005, { at: [-0.02, 1.612, 0.197], rot: [-0.5, 0, 0], bevel: 0 }).set({ glow: 0 });
   bone(m, 'chest', 'stoff', TAN, 0.92).box(0.3, 0.42, 0.13, { at: [0, 1.36, -0.26], top: [0.88, 0.8], bevel: 0.045 });
   bone(m, 'chest', 'metall', '#1c1f21').rod([0.1, 1.74, -0.27], [0.13, 2.2, -0.3], 0.007, 4).rod([-0.1, 1.74, -0.27], [-0.12, 1.98, -0.29], 0.007, 4);
+}
+
+/** Bauarbeiter: gelber Helm, Warnweste mit Leuchtstreifen, Handschuhe. */
+function workKit(m: Mesh): void {
+  const y = 1.84;
+  bone(m, 'head', 'lack', '#e8b21e').lathe([[0.143, 0], [0.156, 0.02], [0.158, 0.07], [0.144, 0.125], [0.105, 0.172], [0.05, 0.195], [0, 0.2]], 18, { at: [0, y + 0.185, 0] });
+  m.box(0.17, 0.02, 0.1, { at: [0, y + 0.19, 0.17], rot: [0.12, 0, 0], bevel: 0.008 }).box(0.035, 0.03, 0.24, { at: [0, y + 0.375, -0.01], bevel: 0.012 });
+  bone(m, 'chest', 'stoff', '#e8651a', 1.05).tube([[0, 1.3, 0, 0.206, 0.17], [0, 1.4, 0, 0.222, 0.19], [0, 1.6, 0, 0.238, 0.192], [0, 1.71, 0, 0.2, 0.172], [0, 1.76, 0, 0.14, 0.13]], 16, { boxy: 2.4 });
+  for (const h of [1.36, 1.5]) bone(m, 'chest', 'lack', '#e9ecd8').tube([[0, h, 0, 0.23, 0.196], [0, h + 0.045, 0, 0.236, 0.2]], 16, { boxy: 2.4 });
+  for (const s of SIDES) bone(m, 'chest', 'lack', '#e9ecd8').box(0.045, 0.22, 0.02, { at: [s * 0.12, 1.55, 0.185], rot: [-0.1, 0, 0], bevel: 0.004 });
+}
+
+/** Hammer in der rechten Hand. */
+function hammer(m: Mesh): void {
+  bone(m, 'handR', 'holz', '#8a6238').cylinder(0.016, 0.016, 0.34, 7, { at: [-0.33, 0.98, 0.08], rot: [1.2, 0, 0] });
+  bone(m, 'handR', 'metall', '#5b6063').box(0.05, 0.05, 0.13, { at: [-0.33, 1.08, 0.38], rot: [0.4, 0, 0], bevel: 0.01 });
 }
 
 /** Zusätzliche Ausrüstung der chinesischen Soldaten: Schutzbrille auf dem Helm, breite Brusttaschen, Schlafrolle, Feldspaten, Armbinde. */
