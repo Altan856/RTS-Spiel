@@ -118,7 +118,7 @@ Zweite Runde, vom Nutzer am 26.12. freigegeben: alles am Stück durchbauen, ohne
 - [x] 17. Echte Klänge und Kriegsmusik aus freien Quellen (nur CC0 oder gleichwertig, Eintrag in `ASSETS.md`)
 - [x] 18. Flugzeugträger schickt seine Jets los, ohne selbst hinzufahren
 - [x] 19. Schiffe neu: mehrere Geschütztürme, Startzellen, Nahbereichsabwehr, Flugabwehr, Railgun
-- [ ] 20. Oberflächen aus echten Fotoaufnahmen: Lack, Stahl, Beton, Gummi, Stoff, für Schiffe, Flugzeuge, Fahrzeuge und Gebäude
+- [x] 20. Oberflächen aus echten Fotoaufnahmen: Lack, Stahl, Beton, Gummi, Stoff, für Schiffe, Flugzeuge, Fahrzeuge und Gebäude
 - [x] 21. Flugzeuge mit mehr Einzelheiten
 - [x] 22. Mehr Leben in den Gebäuden: Kasernentür, Förderband der Raffinerie, Arbeiter, drehende Windräder (die Hangars bleiben offen, damit Jets ein- und ausrollen)
 - [x] 23. Türkei
@@ -130,7 +130,7 @@ Zweite Runde, vom Nutzer am 26.12. freigegeben: alles am Stück durchbauen, ohne
 - [x] 29. Japan
 - [x] 30. Afrikanische Union
 - [x] 31. Südamerika
-- [ ] 32. Gesamtprüfung: Balance aller Länder, Leistung, Downloadgröße, alle Szenarien
+- [x] 32. Gesamtprüfung: Balance aller Länder, Leistung, Downloadgröße, alle Szenarien
 
 ## Fraktionen (Meilenstein 5)
 Eine Fraktion ist ein reines Datenpaket: Farben, Baustil, Einheiten, Boni und Generäle. Neue Fraktionen kommen dazu, ohne den Code zu ändern.

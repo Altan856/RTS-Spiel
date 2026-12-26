@@ -32,9 +32,11 @@ async function buildOne(name: string): Promise<void> {
       .toFile(`${OUT}${file}.webp`);
     console.log(`  ${file}.webp ${(info.size / 1024).toFixed(0)} kB`);
   };
+  // Modelle ohne Landeskürzel gehören zum ersten Start und müssen kleiner sein
+  const basic = !name.includes('-');
   await Promise.all([
-    save(baked.color, `${name}-farbe`, QUALITY),
-    save(baked.surface, `${name}-relief`, 63),
+    save(baked.color, `${name}-farbe`, basic ? 62 : QUALITY),
+    save(baked.surface, `${name}-relief`, basic ? 54 : 63),
   ]);
 }
 
