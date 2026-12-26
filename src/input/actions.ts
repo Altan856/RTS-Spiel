@@ -1,13 +1,14 @@
 /** Was Klicks, Gesten, Tasten und Knöpfe im Spiel auslösen. Übersetzt alles in Befehle. */
 import { HUMAN, type Session, type Tool } from '../app/session';
 import type { GameAudio } from '../audio/audio';
-import { BUILDINGS, type BuildingType } from '../data/buildings';
+import type { BuildingType } from '../data/buildings';
 import { POWERS, type PowerType } from '../data/powers';
 import type { UnitType } from '../data/units';
-import { CELL, GRID } from '../map/terrain';
+import { cellAt, ROCK_CELLS } from '../map/terrain';
 import type { Stage } from '../render/stage';
-import { builderAt } from '../sim/builders';
-import { canPlace } from '../sim/buildings';
+import type { CursorKind } from '../ui/cursors';
+import { builderAt, buildersOf } from '../sim/builders';
+import { canPlace } from '../sim/placement';
 import { effectOn } from '../sim/combat';
 import { type Command, execute, missingForBuilding, PRODUCERS } from '../sim/commands';
 import type { Building, Entity, Unit } from '../sim/types';
@@ -300,6 +301,58 @@ export class Actions {
     this.stage.look.z = base.z + 2;
   }
 
+  /** Zum Ort des letzten Alarms springen. */
+  showAlarm(): void {
+    const { ping } = this.session;
+    if (!ping) return;
+    this.stage.look.x = ping.x;
+    this.stage.look.z = ping.z;
+  }
+
+  /** Reihum durch die Bulldozer schalten, freie zuerst. */
+  nextBuilder(): void {
+    const all = buildersOf(this.session.world, HUMAN).sort((a, b) => Number(a.order === 'build') - Number(b.order === 'build') || a.id - b.id);
+    if (!all.length) {
+      this.ui.toast('Kein Bulldozer vorhanden');
+      return;
+    }
+    const now = all.findIndex((u) => this.session.selection.has(u));
+    const next = all[(now + 1) % all.length]!;
+    this.select([next]);
+    this.stage.look.x = next.x;
+    this.stage.look.z = next.z;
+  }
+
+  /** Was ein Klick hier bewirken würde, für den Mauszeiger. */
+  hover(px: number, py: number): CursorKind {
+    const s = this.session;
+    if (s.ghost) return s.ghostProblem ? 'no' : 'build';
+    if (isPower(s.tool)) return 'power';
+    if (s.tool === 'box') return 'box';
+    if (s.tool === 'attackMove') return 'attackMove';
+    const target = this.entityAt(px, py, false);
+    const units = s.selectedUnits();
+    if (!units.length) {
+      if (target?.team === HUMAN) return 'select';
+      const producer = s.selectedBuildings().some((b) => b.done && PRODUCERS.has(b.type));
+      return producer && !target ? 'rally' : 'normal';
+    }
+    if (target && target.team !== HUMAN) {
+      const armed = units.filter((u) => u.def.weapon);
+      if (!armed.length) return 'move';
+      return armed.some((u) => effectOn(u.def.weapon!.kind, target)) ? 'attack' : 'no';
+    }
+    if (target) {
+      if (target.kind === 'building' && !target.done && units.some((u) => u.type === 'bulldozer')) return 'build';
+      if (target.type === 'raffinerie' && units.some((u) => u.type === 'sammler')) return 'harvest';
+      return 'select';
+    }
+    const g = this.stage.groundAt(px, py);
+    if (units.some((u) => u.type === 'sammler') && s.world.ore.some((o) => o.amount > 0 && Math.hypot(o.x - g.x, o.z - g.z) < 2.6)) return 'harvest';
+    const flying = units.every((u) => u.def.armor === 'air');
+    return !flying && s.world.vision[cellAt(g.x, g.z)] && ROCK_CELLS[cellAt(g.x, g.z)] ? 'no' : 'move';
+  }
+
   /** Escape: Schritt für Schritt abbrechen. false = es gab nichts abzubrechen. */
   cancel(): boolean {
     const s = this.session;
@@ -332,26 +385,21 @@ export class Actions {
   private startPlacing(type: BuildingType): void {
     const s = this.session;
     const { look } = this.stage;
-    const size = BUILDINGS[type].size;
-    const cx = Math.floor(look.x / CELL);
-    const cz = Math.floor(look.z / CELL);
-    let best: [number, number] | null = null;
-    let bestDist = Infinity;
-    for (let z = 0; z < GRID; z++) {
-      for (let x = 0; x < GRID; x++) {
-        const d = Math.hypot(x + size / 2 - cx, z + size / 2 - cz);
-        if (d < bestDist && canPlace(s.world, HUMAN, type, x, z)) {
-          bestDist = d;
-          best = [x, z];
-        }
+    // Vom Bildmittelpunkt in Kreisen nach außen, bis eine Stelle passt
+    let [x, z] = [look.x, look.z];
+    search: for (let ring = 0; ring < 40; ring++) {
+      const count = Math.max(1, ring * 6);
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2;
+        const [px, pz] = [look.x + Math.cos(a) * ring * 1.5, look.z + Math.sin(a) * ring * 1.5];
+        if (!canPlace(s.world, HUMAN, type, px, pz)) continue;
+        [x, z] = [px, pz];
+        break search;
       }
     }
+    if (Math.hypot(x - look.x, z - look.z) > 18) [look.x, look.z] = [x, z];
     const builders = ids(s.selectedUnits().filter((u) => u.type === 'bulldozer'));
-    s.ghost = { type, cellX: best?.[0] ?? cx, cellZ: best?.[1] ?? cz, builders };
-    if (best && bestDist > 9) {
-      look.x = (best[0] + size / 2) * CELL;
-      look.z = (best[1] + size / 2) * CELL;
-    }
+    s.ghost = { type, x, z, builders };
     s.tool = 'none';
     s.selection.clear();
     this.ui.refresh();
@@ -360,16 +408,15 @@ export class Actions {
   moveGhost(x: number, z: number): void {
     const { ghost } = this.session;
     if (!ghost) return;
-    const size = BUILDINGS[ghost.type].size;
-    ghost.cellX = Math.round(x / CELL - size / 2);
-    ghost.cellZ = Math.round(z / CELL - size / 2);
+    ghost.x = x;
+    ghost.z = z;
   }
 
   confirmPlacing(): void {
     const { ghost } = this.session;
     if (!ghost) return;
-    const { type, cellX, cellZ, builders } = ghost;
-    if (!this.command({ type: 'build', building: type, cellX, cellZ, units: builders })) return;
+    const { type, x, z, builders } = ghost;
+    if (!this.command({ type: 'build', building: type, x, z, units: builders })) return;
     this.cancelPlacing();
     const { world } = this.session;
     if (!builderAt(world, world.buildings.at(-1)!)) this.ui.toast('Der Bulldozer baut das danach', true);

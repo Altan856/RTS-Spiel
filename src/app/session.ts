@@ -9,8 +9,9 @@ export type Tool = 'none' | 'box' | 'attackMove' | PowerType;
 
 export interface Ghost {
   type: BuildingType;
-  cellX: number;
-  cellZ: number;
+  /** Mitte des Gebäudes in Spieleinheiten. */
+  x: number;
+  z: number;
   /** Bulldozer, die beim Start des Platzierens gewählt waren. */
   builders: number[];
 }
@@ -39,6 +40,8 @@ export class Session {
   sandboxHint = '';
   tool: Tool = 'none';
   ghost: Ghost | null = null;
+  /** Warum an der Stelle der Vorschau nicht gebaut werden kann, leer = alles gut. */
+  ghostProblem = '';
   dragBox: Rect | null = null;
   /** Mausposition in der Ansicht, null bei Touch oder außerhalb. */
   pointer: { x: number; y: number } | null = null;

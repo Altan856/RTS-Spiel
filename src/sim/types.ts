@@ -96,7 +96,7 @@ export interface Building extends EntityBase {
   kind: 'building';
   type: BuildingType;
   def: BuildingDef;
-  /** Linke obere Zelle. */
+  /** Linke obere Ecke in Zellen, auch mit Nachkommastellen. */
   cellX: number;
   cellZ: number;
   done: boolean;

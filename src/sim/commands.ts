@@ -7,7 +7,8 @@ import { POWERS, type PowerType } from '../data/powers';
 import { RULES } from '../data/rules';
 import { UNITS, type UnitType } from '../data/units';
 import { builderAt, buildersOf, isBuilder, startBuilding } from './builders';
-import { canPlace } from './buildings';
+import { CELL } from '../map/terrain';
+import { whyNotHere } from './placement';
 import { destroy, effectOn } from './combat';
 import { orderAttack, orderMove, orderStop } from './orders';
 import { usePower } from './powers';
@@ -20,8 +21,8 @@ export type Command =
   | { type: 'stop'; units: number[] }
   /** Mit `ore`: dort sammeln. Ohne: zur Raffinerie fahren und abladen. */
   | { type: 'harvest'; units: number[]; ore?: number }
-  /** `units`: Bulldozer, die dafür gewählt sind. Sonst übernimmt der nächste freie. */
-  | { type: 'build'; building: BuildingType; cellX: number; cellZ: number; units?: number[] }
+  /** `x`, `z`: Mitte des Gebäudes. `units`: Bulldozer, die dafür gewählt sind. Sonst übernimmt der nächste freie. */
+  | { type: 'build'; building: BuildingType; x: number; z: number; units?: number[] }
   /** Bulldozer an einer begonnenen Baustelle weiterarbeiten lassen. */
   | { type: 'construct'; units: number[]; target: number }
   | { type: 'train'; unit: UnitType }
@@ -71,7 +72,7 @@ export function execute(w: World, team: Team, c: Command): string {
     case 'harvest':
       return harvest(w, team, c.units, c.ore);
     case 'build':
-      return build(w, team, c.building, c.cellX, c.cellZ, c.units);
+      return build(w, team, c.building, c.x, c.z, c.units);
     case 'construct': {
       const site = ownBuildings(w, team, [c.target])[0];
       const builder = ownUnits(w, team, c.units).find(isBuilder);
@@ -139,12 +140,14 @@ export function missingForBuilding(w: World, team: Team, type: BuildingType): st
   return OK;
 }
 
-function build(w: World, team: Team, type: BuildingType, cx: number, cz: number, wanted: number[] = []): string {
+function build(w: World, team: Team, type: BuildingType, x: number, z: number, wanted: number[] = []): string {
   const missing = missingForBuilding(w, team, type);
   if (missing) return missing;
-  if (!canPlace(w, team, type, cx, cz)) return 'Hier geht es nicht: blockiert oder noch nicht erkundet';
+  const problem = whyNotHere(w, team, type, x, z);
+  if (problem) return problem;
   w.money[team] -= BUILDINGS[type].cost;
-  const site = spawnBuilding(w, type, team, cx, cz, false);
+  const { size } = BUILDINGS[type];
+  const site = spawnBuilding(w, type, team, x / CELL - size / 2, z / CELL - size / 2, false);
   // Sind alle beschäftigt, wartet die Baustelle, bis ein Bulldozer frei wird.
   const free = buildersOf(w, team).filter((u) => u.order !== 'build');
   const chosen = free.filter((u) => wanted.includes(u.id));

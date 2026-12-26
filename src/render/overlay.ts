@@ -1,7 +1,9 @@
 /** Zweite Zeichenfläche über dem 3D-Bild: Lebensbalken, Rangabzeichen, Auswahlrahmen, Zielmarken. */
 import type { Session } from '../app/session';
 import { clamp, lerp } from '../core/math';
+import { BUILDINGS } from '../data/buildings';
 import { POWERS } from '../data/powers';
+import { CELL } from '../map/terrain';
 import type { Entity } from '../sim/types';
 import { isSeen } from '../sim/world';
 import type { Stage } from './stage';
@@ -33,6 +35,7 @@ export function drawOverlay(overlay: Overlay, stage: Stage, s: Session, dt: numb
   for (const b of w.buildings) if (isSeen(w, b)) drawStatus(ctx, stage, s, b, alpha);
   drawRallyPoints(ctx, stage, s);
   drawMarkers(ctx, stage, s, dt);
+  drawSite(ctx, stage, s);
   drawDragBox(ctx, s);
   drawPowerTarget(ctx, stage, s);
 }
@@ -109,6 +112,36 @@ function drawMarkers(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, dt
     groundCircle(ctx, x, y, r, m.color, 3);
     ctx.globalAlpha = 1;
   }
+}
+
+/** Grundriss, freizuhaltende Ausfahrt und der Grund, falls hier nicht gebaut werden kann. */
+function drawSite(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
+  if (!s.ghost) return;
+  const { type, x, z } = s.ghost;
+  const def = BUILDINGS[type];
+  const half = (def.size * CELL) / 2;
+  const color = s.ghostProblem ? '#ff6b57' : '#7fd694';
+  const outline = (x0: number, z0: number, x1: number, z1: number, dash: number[]): void => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.setLineDash(dash);
+    ctx.beginPath();
+    for (const [px, pz] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as const) ctx.lineTo(...stage.toScreen(px, 0.1, pz));
+    ctx.closePath();
+    ctx.stroke();
+    ctx.setLineDash([]);
+  };
+  outline(x - half, z - half, x + half, z + half, []);
+  if (def.apron) outline(x - half, z + half, x + half, z + half + def.apron * CELL, [7, 6]);
+  if (!s.ghostProblem) return;
+  const [tx, ty] = stage.toScreen(x, def.height + 1, z);
+  ctx.font = "600 15px 'Saira Semi Condensed', sans-serif";
+  ctx.textAlign = 'center';
+  const width = ctx.measureText(s.ghostProblem).width + 20;
+  ctx.fillStyle = 'rgba(74,18,12,.92)';
+  ctx.fillRect(tx - width / 2, ty - 20, width, 26);
+  ctx.fillStyle = '#ffd9d0';
+  ctx.fillText(s.ghostProblem, tx, ty - 2);
 }
 
 function drawDragBox(ctx: CanvasRenderingContext2D, s: Session): void {

@@ -35,7 +35,7 @@ Ein Panzer und ein Soldat in Endqualität, bevor weitere Einheiten entstehen.
 
 ### 3. Kernspiel
 Bulldozer statt Bauen aus dem Nichts, Bau in sichtbaren Schritten für alle Gebäude, größere und abwechslungsreichere Explosionen, bessere KI, Balance.
-Dazu gekommen: möglichst fotorealistisches Aussehen, auch für die Arena (Boden, Klippen, Pflanzen und Wasser aus Fotoscans).
+Dazu gekommen: möglichst fotorealistisches Aussehen, auch für die Arena (Boden, Klippen, Pflanzen und Wasser aus Fotoscans), Fahrzeuge weichen aus statt zu schieben, freies Platzieren mit offenen Wegen, Mauszeiger je Aktion, änderbare Tastenbelegung und eine neue Bedienleiste (vorgezogen aus Meilenstein 6).
 **Fertig, wenn** eine ganze Runde Spaß macht und auf „Leicht“ etwa 15 Minuten dauert.
 
 ### 4. Generäle
@@ -62,6 +62,7 @@ Kommen ganz zuletzt und nur ohne Pay-to-win: Käufe geben nie einen Vorteil im S
 Multiplayer kommt frühestens nach Meilenstein 6 und nur, wenn das Einzelspiel steht.
 
 ## Wünsche für später (noch keinem Meilenstein zugeordnet)
+- Gebäude beim Platzieren drehen
 - Mehr Flugzeuge mit Start und Landung am Flugfeld
 - Schiffe, dafür braucht es Karten mit befahrbarem Wasser
 - Gegnerische Gebäude einnehmen, zusätzlich zu den neutralen aus Meilenstein 5

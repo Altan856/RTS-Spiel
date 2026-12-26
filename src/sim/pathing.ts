@@ -96,13 +96,17 @@ function field(w: World, name: string, seeds: number[], wide: boolean): Uint16Ar
 export const fieldToCell = (w: World, cell: number, wide = false): Uint16Array => field(w, `c${cell}`, [cell], wide);
 export const fieldToBuilding = (w: World, b: Building, wide = false): Uint16Array => field(w, `b${b.id}`, footprint(b), wide);
 
-export function footprint(b: Building): number[] {
+/** Zellen, die ein Quadrat zu mindestens einem Viertel bedeckt. Gebäude stehen frei, Wege rechnen weiter in Zellen. */
+export function cellsUnder(x: number, z: number, half: number): number[] {
   const cells: number[] = [];
-  for (let z = 0; z < b.def.size; z++) {
-    for (let x = 0; x < b.def.size; x++) cells.push((b.cellZ + z) * GRID + b.cellX + x);
-  }
+  const reach = half + CELL * 0.25;
+  const from = (v: number): number => Math.max(0, Math.ceil((v - reach) / CELL - 0.5));
+  const to = (v: number): number => Math.min(GRID - 1, Math.floor((v + reach) / CELL - 0.5));
+  for (let cz = from(z); cz <= to(z); cz++) for (let cx = from(x); cx <= to(x); cx++) cells.push(cz * GRID + cx);
   return cells;
 }
+
+export const footprint = (b: Building): number[] => cellsUnder(b.x, b.z, (b.def.size * CELL) / 2);
 
 /** Nächste freie Zelle, falls die gewünschte belegt ist. */
 export function freeCellNear(w: World, cell: number, maxRadius = 14): number {
@@ -177,6 +181,6 @@ export function nextWaypoint(w: World, x: number, z: number, dist: Uint16Array, 
 }
 
 /** Vorderkante eines Gebäudes. */
-export const frontOf = (b: Building): number => (b.cellZ + b.def.size) * CELL;
+export const frontOf = (b: Building): number => b.z + (b.def.size * CELL) / 2;
 /** Stelle vor dem Tor, an der Sammler abladen, mit Platz für das ganze Fahrzeug. */
 export const doorOf = (b: Building): [number, number] => [b.x, frontOf(b) + 3.4];

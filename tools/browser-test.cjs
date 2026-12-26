@@ -68,6 +68,18 @@ async function laptop(browser, watch) {
   await page.waitForTimeout(400);
   await shot(page, 'laptop-2-auswahl');
 
+  // Taste wählt die Armee, der Mauszeiger zeigt danach „Bewegen“ statt „Normal“.
+  await page.keyboard.press('Escape');
+  const cursor = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--zeiger'));
+  await page.mouse.move(640, 300);
+  await page.waitForTimeout(600);
+  const before = await cursor();
+  await page.keyboard.press('d');
+  await page.waitForTimeout(900);
+  s = await state(page);
+  expect(s.selected >= 5, `Taste D wählt die Armee, ausgewählt: ${s.selected}`);
+  expect((await cursor()) !== before, 'Mauszeiger wechselt mit der Aktion');
+
   // Kraftwerk über die Karte bauen.
   await page.click('.card:first-child');
   await page.waitForTimeout(500);

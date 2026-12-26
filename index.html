@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#0b2329">
+<meta name="theme-color" content="#060d11">
 <title>%GAME_NAME%</title>
 </head>
 <body>
@@ -29,10 +29,15 @@
     <div class="row"><button id="go" disabled>Lädt …</button><button id="cont" hidden>Weiterspielen</button><button id="show" disabled>Animationsprobe</button><button id="snd">Ton: an</button></div>
     <details><summary>Steuerung</summary><ul>
       <li><b>Handy:</b> Wischen bewegt die Karte, zwei Finger zoomen. Tippen wählt aus oder gibt den Befehl. Lange drücken und ziehen wählt mehrere aus.</li>
-      <li><b>PC:</b> Linksklick und Ziehen wählt aus, Rechtsklick befiehlt, Mausrad zoomt, Pfeiltasten oder Bildrand bewegen die Karte. A = Angriffsmarsch, S = Stopp, E = ganze Armee, H = Basis, Umschalt+1–9 speichert eine Gruppe, 1–9 ruft sie auf, F = Bildrate anzeigen, P = Pause.</li>
-      <li><b>Bauen:</b> Gebäude wählen und platzieren, der nächste freie Bulldozer fährt hin. Ruht eine Baustelle, Bulldozer wählen und sie antippen (PC: Rechtsklick). Neue Bulldozer kommen aus dem Hauptquartier.</li>
-      <li>Doppeltippen auf eine Einheit wählt alle gleichen im Bild. Auftrag abbrechen: Karte lange drücken oder Rechtsklick.</li>
+      <li><b>PC:</b> Linksklick und Ziehen wählt aus, Rechtsklick befiehlt, Mausrad zoomt, Pfeiltasten oder Bildrand bewegen die Karte. Umschalt+1–9 speichert eine Gruppe, 1–9 ruft sie auf. Der Mauszeiger zeigt, was ein Klick bewirkt.</li>
+      <li><b>Bauen:</b> Gebäude wählen und frei platzieren, der nächste freie Bulldozer fährt hin. Ausfahrten und Wege müssen offen bleiben. Ruht eine Baustelle, Bulldozer wählen und sie antippen (PC: Rechtsklick).</li>
+      <li>Doppeltippen auf eine Einheit wählt alle gleichen im Bild. Auftrag abbrechen: Karte lange drücken, Rechtsklick oder Umschalt+Taste.</li>
     </ul></details>
+    <details id="keys"><summary>Tastenbelegung</summary>
+      <p id="keyHint">Taste anklicken, dann die neue drücken.</p>
+      <div id="keyList"></div>
+      <div class="row"><button id="keyReset">Vorgabe wiederherstellen</button></div>
+    </details>
     <details id="gfx"><summary>Grafik und Leistung</summary>
       <div class="row" id="quality"><button data-q="auto">Automatisch</button><button data-q="niedrig">Niedrig</button><button data-q="mittel">Mittel</button><button data-q="hoch">Hoch</button></div>
       <p>Die Leistungstests lassen Einheiten %SECONDS% Sekunden lang kämpfen und zeigen danach die Bildrate. Bei „Automatisch“ laufen sie auf Stufe Mittel.</p>
@@ -42,10 +47,11 @@
 </div>
 <div id="hud" hidden>
   <div id="cmd">
-    <button id="cArmy">Armee</button><button id="cBox">Rahmen</button><button id="cAm" hidden>Angriffsmarsch</button><button id="cStop" hidden>Stopp</button><button id="cRep" hidden>Reparieren</button><button id="cSell" hidden>Verkaufen</button><button id="cNone" hidden>Abwählen</button><button id="cBase">Basis</button><span id="sel"></span>
+    <button id="cArmy"><span>Armee</span></button><button id="cBox"><span>Rahmen</span></button><button id="cDoz"><span>Bulldozer</span></button><button id="cAm" hidden><span>Angriffsmarsch</span></button><button id="cStop" hidden><span>Stopp</span></button><button id="cRep" hidden><span>Reparieren</span></button><button id="cSell" hidden><span>Verkaufen</span></button><button id="cNone" hidden><span>Abwählen</span></button><button id="cBase"><span>Basis</span></button><span id="sel"></span>
   </div>
-  <canvas id="map" width="216" height="216" aria-label="Minikarte"></canvas>
+  <div id="radar"><canvas id="map" width="216" height="216" aria-label="Minikarte"></canvas></div>
   <div><div id="tabs" role="tablist"><button role="tab" data-t="b">Gebäude</button><button role="tab" data-t="u">Truppen</button><button role="tab" data-t="g">General</button></div><div id="cards"></div></div>
+  <aside id="info" aria-label="Auswahl"></aside>
 </div>
 </div>
 <script type="module" src="/src/main.ts"></script>

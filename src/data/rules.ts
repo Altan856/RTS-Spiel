@@ -7,8 +7,8 @@ export const RULES = {
   hqIncome: 5,
   /** Baugeschwindigkeit bei Energiemangel. */
   lowPowerFactor: 0.45,
-  /** Freie Zellen um jedes Gebäude, damit auch Panzer dazwischen durchpassen. */
-  buildGap: 2,
+  /** Abstand zwischen Gebäuden in Zellen, damit zwei Fahrzeuge aneinander vorbeikommen. */
+  buildGap: 2.5,
   /** Anteil der Lebenspunkte, mit dem ein Bau beginnt. */
   constructionStartHp: 0.1,
   /** Baustellen nehmen mehr Schaden. */

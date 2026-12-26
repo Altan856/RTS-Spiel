@@ -4,7 +4,7 @@ import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { DIFFICULTIES } from '../data/difficulty';
 import { CELL, HOMES } from '../map/terrain';
 import { buildersOf } from '../sim/builders';
-import { canPlace } from '../sim/buildings';
+import { canPlace } from '../sim/placement';
 import { execute } from '../sim/commands';
 import type { AiState, Building, Team, Unit, World } from '../sim/types';
 import { countUnits, hasBuilding, lowPower } from '../sim/world';
@@ -52,7 +52,7 @@ function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: B
   const wantedCost = wanted ? BUILDINGS[wanted].cost : 0;
   if (wanted && w.money[team] >= wantedCost) {
     const site = findSite(w, team, wanted, base);
-    if (site) execute(w, team, { type: 'build', building: wanted, cellX: site[0], cellZ: site[1] });
+    if (site) execute(w, team, { type: 'build', building: wanted, x: site[0], z: site[1] });
   }
   const save = wanted !== null && (index < AI.alwaysSaveSteps || ai.saving);
   if (w.rng.next() < AI.saveToggleChance) ai.saving = !ai.saving;
@@ -193,17 +193,15 @@ function callAirstrike(w: World, team: Team, ai: AiState, enemy: Building[]): vo
 function findSite(w: World, team: Team, type: BuildingType, base: Building): [number, number] | null {
   const size = BUILDINGS[type].size;
   const enemyHome = HOMES[team === 0 ? 1 : 0];
-  const hx = base.cellX + 2;
-  const hz = base.cellZ + 2;
+  const hx = Math.round(base.x / CELL);
+  const hz = Math.round(base.z / CELL);
   const towardsX = enemyHome[0] - hx;
   const towardsZ = enemyHome[1] - hz;
   const length = Math.hypot(towardsX, towardsZ);
   const ore = w.ore.filter((o) => o.amount > 0);
-  let best: [number, number] | null = null;
-  let bestScore = Infinity;
+  const sites: { x: number; z: number; score: number }[] = [];
   for (let z = hz - AI.buildSearch; z < hz + AI.buildSearch; z++) {
     for (let x = hx - AI.buildSearch; x < hx + AI.buildSearch; x++) {
-      if (!canPlace(w, team, type, x, z)) continue;
       const mx = x + size / 2;
       const mz = z + size / 2;
       let score = Math.hypot(mx - hx, mz - hz) + w.rng.next() * 2;
@@ -215,11 +213,11 @@ function findSite(w: World, team: Team, type: BuildingType, base: Building): [nu
         const forward = ((mx - hx) * towardsX + (mz - hz) * towardsZ) / length;
         score = Math.abs(forward - AI.towerDistance) + w.rng.next() * 5;
       }
-      if (score < bestScore) {
-        bestScore = score;
-        best = [x, z];
-      }
+      sites.push({ x: mx * CELL, z: mz * CELL, score });
     }
   }
-  return best;
+  // Vom besten Platz abwärts, bis einer erlaubt ist
+  sites.sort((a, b) => a.score - b.score);
+  const best = sites.find((s) => canPlace(w, team, type, s.x, s.z));
+  return best ? [best.x, best.z] : null;
 }

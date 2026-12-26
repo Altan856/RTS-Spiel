@@ -1,15 +1,21 @@
-/* Wüste am Spätnachmittag: Petrol als Gerät, Sand als Schrift, Kupfer als Signal. Ein festes Farbschema. */
+/* Lagezentrum: dunkles Gerät, Cyan für Anzeigen, Kupfer für alles, was man auslöst. Ein festes Farbschema. */
 :root {
   color-scheme: dark;
-  --p0: #0b2329;
-  --p1: #12343c;
-  --p2: #1c4a54;
-  --p3: #2f6b76;
-  --sand: #f4e7d0;
-  --dim: #a9c0bd;
-  --cu: #ef8a4c;
-  --ok: #7fd694;
-  --bad: #ff6b57;
+  --p0: #060d11;
+  --p1: #0b171c;
+  --p2: #12262d;
+  --p3: #1d444e;
+  --line: #2a6b76;
+  --glow: #63e2e8;
+  --sand: #e4f4f3;
+  --dim: #8fb0b3;
+  --cu: #ff9a45;
+  --ok: #6dff9e;
+  --warn: #ffd257;
+  --bad: #ff5f4a;
+  --cut: 9px;
+  /* Abgeschrägte Ecken oben links und unten rechts */
+  --shape: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
 }
 * {
   box-sizing: border-box;
@@ -24,8 +30,9 @@ body {
   overscroll-behavior: none;
 }
 body {
-  background: var(--p0);
+  background: #0b2329;
   color: var(--sand);
+  cursor: var(--zeiger-knopf, default);
   font:
     500 15px/1.35 'Saira Semi Condensed',
     'Arial Narrow',
@@ -38,17 +45,31 @@ body {
 button {
   font: inherit;
   color: inherit;
-  background: var(--p2);
+  background: linear-gradient(180deg, #1a363f, #10232a);
   border: 0;
-  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 rgba(99, 226, 232, 0.25);
   min-height: 44px;
-  padding: 0 12px;
-  cursor: pointer;
+  padding: 0 14px;
+  cursor: var(--zeiger-knopf, pointer);
   touch-action: manipulation;
+  clip-path: var(--shape);
+  transition: background 0.12s, color 0.12s;
+}
+@media (hover: hover) {
+  button:hover:not(:disabled) {
+    background: linear-gradient(180deg, #265663, #173640);
+    color: #fff;
+  }
+}
+button:active:not(:disabled) {
+  background: #0c1c22;
+}
+button:disabled {
+  color: #6d8a8d;
 }
 button:focus-visible {
-  outline: 2px solid var(--sand);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--glow);
 }
 [hidden] {
   display: none !important;
@@ -59,6 +80,26 @@ button:focus-visible {
   *::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+/* Tastenkürzel, nur wo es eine Tastatur gibt */
+[data-key]::after {
+  content: attr(data-key);
+  display: none;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 17px;
+  min-width: 17px;
+  padding: 0 4px;
+  text-align: center;
+  color: var(--glow);
+  background: rgba(3, 10, 13, 0.85);
+  box-shadow: inset 0 0 0 1px rgba(99, 226, 232, 0.4);
+  border-radius: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-key]::after {
+    display: inline-block;
   }
 }
 #app {
@@ -78,6 +119,9 @@ button:focus-visible {
   display: block;
   touch-action: none;
 }
+#gl {
+  cursor: var(--zeiger, default);
+}
 #ov {
   pointer-events: none;
 }
@@ -94,15 +138,16 @@ button:focus-visible {
   pointer-events: auto;
 }
 .stat {
-  background: rgba(11, 35, 41, 0.86);
-  border-radius: 4px;
-  padding: 0 10px;
-  height: 40px;
+  background: linear-gradient(180deg, rgba(14, 32, 39, 0.92), rgba(6, 14, 18, 0.92));
+  box-shadow: inset 0 0 0 1px var(--line);
+  clip-path: var(--shape);
+  padding: 0 16px 0 14px;
+  height: 42px;
   display: flex;
   align-items: center;
-  gap: 7px;
-  font-weight: 600;
-  font-size: 17px;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 19px;
   font-variant-numeric: tabular-nums;
 }
 .stat small {
@@ -111,21 +156,28 @@ button:focus-visible {
   color: var(--dim);
 }
 .stat.low {
-  background: #7c2318;
+  background: linear-gradient(180deg, #8a2a1c, #4b130b);
+  box-shadow: inset 0 0 0 1px var(--bad);
+  animation: puls 1.1s ease-in-out infinite;
+}
+@keyframes puls {
+  50% {
+    filter: brightness(1.35);
+  }
 }
 #top button {
-  min-height: 40px;
-  padding: 0 11px;
-  background: rgba(11, 35, 41, 0.86);
+  min-height: 42px;
+  padding: 0 13px;
+  font-weight: 600;
 }
 #goal {
   position: absolute;
   left: 8px;
-  top: 54px;
-  max-width: min(300px, 72%);
-  background: rgba(11, 35, 41, 0.74);
-  border-radius: 4px;
-  padding: 6px 10px;
+  top: 58px;
+  max-width: min(320px, 72%);
+  background: linear-gradient(90deg, rgba(8, 20, 25, 0.9), rgba(8, 20, 25, 0.45));
+  border-left: 3px solid var(--cu);
+  padding: 6px 12px;
   font-size: 14px;
   pointer-events: none;
 }
@@ -137,9 +189,10 @@ button:focus-visible {
   left: 50%;
   top: 104px;
   transform: translateX(-50%);
-  background: #7c2318;
-  border-radius: 4px;
-  padding: 8px 14px;
+  background: linear-gradient(180deg, #8a2a1c, #571509);
+  box-shadow: inset 0 0 0 1px var(--bad);
+  clip-path: var(--shape);
+  padding: 9px 20px;
   font-weight: 600;
   opacity: 0;
   transition: opacity 0.2s;
@@ -152,7 +205,8 @@ button:focus-visible {
   opacity: 1;
 }
 #toast.info {
-  background: var(--p2);
+  background: linear-gradient(180deg, #1a444e, #0e262d);
+  box-shadow: inset 0 0 0 1px var(--glow);
 }
 #place {
   position: absolute;
@@ -165,8 +219,21 @@ button:focus-visible {
   max-width: 94%;
 }
 #place button {
-  padding: 0 18px;
-  font-weight: 600;
+  padding: 0 20px;
+  font-weight: 700;
+}
+#view:has(#menu:not([hidden])) :is(#goal, .stat) {
+  visibility: hidden;
+}
+#pOk,
+#go {
+  background: linear-gradient(180deg, #ffb469, #e8762a) !important;
+  color: #1d0d04 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5) !important;
+}
+#pOk:disabled,
+#go:disabled {
+  filter: grayscale(0.8) brightness(0.6);
 }
 #menu {
   position: absolute;
@@ -175,7 +242,7 @@ button:focus-visible {
   flex-direction: column;
   justify-content: flex-start;
   padding: 20px clamp(18px, 5vw, 64px) clamp(20px, 5vh, 56px);
-  background: linear-gradient(180deg, rgba(11, 35, 41, 0) 22%, rgba(11, 35, 41, 0.93) 68%);
+  background: linear-gradient(180deg, rgba(6, 13, 17, 0) 18%, rgba(6, 13, 17, 0.94) 66%);
   overflow: auto;
   touch-action: pan-y;
 }
@@ -185,6 +252,7 @@ button:focus-visible {
   margin: auto 0 10px;
   font-weight: 700;
   letter-spacing: -0.02em;
+  text-shadow: 0 0 34px rgba(255, 154, 69, 0.35), 0 3px 0 rgba(0, 0, 0, 0.45);
 }
 #menu p {
   margin: 0 0 16px;
@@ -205,12 +273,11 @@ button:focus-visible {
   font-size: 16px;
 }
 #menu [aria-pressed='true'] {
-  background: var(--sand);
-  color: var(--p0);
+  background: linear-gradient(180deg, #1f6974, #123f48);
+  box-shadow: inset 0 0 0 2px var(--glow);
+  color: #fff;
 }
 #go {
-  background: var(--cu) !important;
-  color: #1d0d04;
   font-size: 19px !important;
 }
 #menu details {
@@ -218,9 +285,48 @@ button:focus-visible {
   max-width: 640px;
 }
 #menu summary {
-  cursor: pointer;
+  cursor: var(--zeiger-knopf, pointer);
   padding: 8px 0;
   font-weight: 600;
+}
+#menu summary::marker {
+  color: var(--cu);
+}
+#keys[open] {
+  max-width: 860px;
+}
+#keyHint {
+  color: var(--glow);
+}
+#keyList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 4px 28px;
+  margin-bottom: 14px;
+}
+#keyList h3 {
+  margin: 8px 0 4px;
+  font-size: 14px;
+  color: var(--cu);
+}
+.keyRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0;
+}
+.keyRow button {
+  --cut: 6px;
+  min-height: 34px;
+  min-width: 62px;
+  padding: 0 10px;
+  font-weight: 700;
+  color: var(--glow);
+}
+.keyRow button.on {
+  background: var(--cu);
+  color: #1d0d04;
 }
 #menu ul {
   margin: 0 0 8px;
@@ -228,11 +334,16 @@ button:focus-visible {
 }
 
 #hud {
-  background: var(--p1);
+  position: relative;
+  background:
+    linear-gradient(180deg, rgba(99, 226, 232, 0.1), transparent 34px),
+    repeating-linear-gradient(0deg, rgba(99, 226, 232, 0.028) 0 1px, transparent 1px 4px),
+    linear-gradient(180deg, #0f1e24, #060d11);
+  box-shadow: inset 0 1px 0 var(--glow), inset 0 5px 0 -3px rgba(99, 226, 232, 0.22);
   display: grid;
   grid-template: auto auto/auto minmax(0, 1fr);
-  gap: 6px 8px;
-  padding: 6px 8px max(8px, env(safe-area-inset-bottom));
+  gap: 7px 10px;
+  padding: 9px 8px max(8px, env(safe-area-inset-bottom));
 }
 #cmd {
   grid-column: 1/-1;
@@ -245,12 +356,19 @@ button:focus-visible {
 }
 #cmd button {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-weight: 600;
   min-height: 40px;
 }
 #cmd button.on {
-  background: var(--cu);
+  background: linear-gradient(180deg, #ffb469, #e8762a);
   color: #1d0d04;
+}
+#cAm,
+#cSell {
+  color: #ffc3b5;
 }
 #sel {
   flex: 1 0 auto;
@@ -259,13 +377,61 @@ button:focus-visible {
   white-space: nowrap;
   padding: 0 4px;
 }
-#map {
+/* Minikarte als Radarschirm mit Eckwinkeln und umlaufendem Strahl */
+#radar {
+  position: relative;
   width: 136px;
   height: 136px;
-  border-radius: 4px;
+  padding: 5px;
+  background: #03080a;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+#radar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--glow), var(--glow)) 0 0 / 16px 2px,
+    linear-gradient(var(--glow), var(--glow)) 0 0 / 2px 16px,
+    linear-gradient(var(--glow), var(--glow)) 100% 0 / 16px 2px,
+    linear-gradient(var(--glow), var(--glow)) 100% 0 / 2px 16px,
+    linear-gradient(var(--glow), var(--glow)) 0 100% / 16px 2px,
+    linear-gradient(var(--glow), var(--glow)) 0 100% / 2px 16px,
+    linear-gradient(var(--glow), var(--glow)) 100% 100% / 16px 2px,
+    linear-gradient(var(--glow), var(--glow)) 100% 100% / 2px 16px;
+  background-repeat: no-repeat;
+}
+#radar::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 78%, rgba(99, 226, 232, 0.2) 99%, rgba(99, 226, 232, 0.55));
+  background-size: 100% 100%;
+  animation: strahl 4.5s linear infinite;
+  mix-blend-mode: screen;
+}
+@keyframes strahl {
+  from {
+    clip-path: inset(0 0 100% 0);
+    transform: translateY(-100%);
+  }
+  to {
+    clip-path: inset(0);
+    transform: translateY(0);
+  }
+}
+#radar {
+  overflow: hidden;
+}
+#map {
+  display: block;
+  width: 100%;
+  height: 100%;
   background: #000;
   touch-action: none;
-  cursor: pointer;
+  cursor: var(--zeiger-knopf, pointer);
 }
 #tabs {
   display: flex;
@@ -274,16 +440,21 @@ button:focus-visible {
 }
 #tabs button {
   flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   min-height: 36px;
-  padding: 0 4px;
-  background: var(--p0);
+  padding: 0 6px;
+  background: #0a151a;
   color: var(--dim);
   font-weight: 600;
-  max-width: 150px;
+  max-width: 170px;
 }
 #tabs [aria-selected='true'] {
-  background: var(--p3);
-  color: var(--sand);
+  background: linear-gradient(180deg, #1f6974, #123f48);
+  box-shadow: inset 0 0 0 1px var(--glow), inset 0 -3px 0 var(--cu);
+  color: #fff;
 }
 #cards {
   display: flex;
@@ -298,7 +469,7 @@ button:focus-visible {
   flex: 0 0 88px;
   height: 94px;
   padding: 0;
-  background: var(--p2);
+  background: #0d1c22;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -307,82 +478,250 @@ button:focus-visible {
   line-height: 1.15;
   touch-action: pan-x;
 }
-.card img {
+.card img,
+.card svg {
   position: absolute;
   inset: 0 0 auto;
   width: 100%;
-  height: 62px;
+  height: 100%;
   object-fit: cover;
+  object-position: 50% 30%;
   pointer-events: none;
+  transition: transform 0.18s;
+}
+@media (hover: hover) {
+  .card:hover img {
+    transform: scale(1.06);
+  }
+}
+/* Namensschild über dem Bild */
+.card::before {
+  content: '';
+  position: absolute;
+  inset: 45% 0 0;
+  background: linear-gradient(180deg, transparent, rgba(4, 11, 14, 0.86) 48%, rgba(4, 11, 14, 0.96));
+  z-index: 1;
+}
+.card > span,
+.card > small,
+.card > em,
+.card > i,
+.card[data-key]::after {
+  z-index: 2;
+}
+.card > u {
+  z-index: 1;
 }
 .card span {
-  padding: 0 6px;
+  padding: 0 8px;
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   position: relative;
 }
 .card small {
-  padding: 0 6px 4px;
+  padding: 0 8px 6px;
   font-size: 13px;
-  color: #ffc093;
+  font-weight: 600;
+  color: var(--cu);
   position: relative;
   font-variant-numeric: tabular-nums;
 }
 .card.off img {
-  filter: grayscale(1) brightness(0.5);
+  filter: grayscale(1) brightness(0.45);
 }
 .card.off span {
-  color: var(--dim);
+  color: #64807f;
+}
+.card.off small {
+  color: #64807f;
 }
 .card.poor small {
   color: var(--bad);
+}
+/* Fortschritt im Uhrzeigersinn */
+.card u {
+  position: absolute;
+  inset: 0;
+  display: none;
+  background: conic-gradient(transparent var(--fertig, 0deg), rgba(3, 9, 12, 0.72) 0);
+}
+.card.busy u {
+  display: block;
 }
 .card i {
   position: absolute;
   left: 0;
   bottom: 0;
-  height: 5px;
-  background: var(--ok);
+  height: 4px;
+  background: linear-gradient(90deg, var(--ok), #c9ffdb);
   width: 0;
 }
 .card em {
   position: absolute;
-  top: 4px;
-  right: 4px;
+  top: 5px;
+  right: 5px;
   background: var(--cu);
   color: #1d0d04;
   font-style: normal;
   font-weight: 700;
-  border-radius: 3px;
-  padding: 0 6px;
+  border-radius: 2px;
+  padding: 0 7px;
   font-size: 14px;
+}
+.card[data-key]::after {
+  position: absolute;
+  top: 6px;
+  left: 10px;
 }
 .card.act {
   box-shadow: inset 0 0 0 3px var(--cu);
+}
+/* Anzeige der Auswahl, nur auf breiten Bildschirmen */
+#info {
+  display: none;
 }
 @media (min-width: 900px) {
   #hud {
     padding-inline: 16px;
     column-gap: 16px;
   }
-  #map {
-    width: 168px;
-    height: 168px;
+  #radar {
+    width: 178px;
+    height: 178px;
   }
   #cards,
   .card {
-    height: 120px;
+    height: 128px;
   }
   .card {
-    flex-basis: 112px;
-  }
-  .card img {
-    height: 84px;
+    flex-basis: 116px;
   }
   .card span {
     font-size: 15px;
   }
+}
+@media (min-width: 1150px) and (min-height: 501px) {
+  #hud {
+    grid-template-columns: auto minmax(0, 1fr) 318px;
+  }
+  #info {
+    display: block;
+    height: 178px;
+    padding: 12px;
+    background: linear-gradient(160deg, #10252c, #070f13);
+    box-shadow: inset 0 0 0 1px var(--line);
+    clip-path: polygon(16px 0, 100% 0, 100% 100%, 0 100%, 0 16px);
+    display: grid;
+    align-content: center;
+  }
+}
+#info > img {
+  float: left;
+}
+#info:has(> img) {
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+#info > img {
+  width: 112px;
+  height: 136px;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px var(--line);
+}
+#info .data b {
+  font-size: 19px;
+  line-height: 1.1;
+}
+#info .data p {
+  margin: 5px 0 6px;
+  color: var(--glow);
+  font-size: 14px;
+}
+#info .life {
+  height: 7px;
+  margin-top: 7px;
+  background: #02070a;
+  box-shadow: 0 0 0 1px var(--line);
+}
+#info .life i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #2fae62, var(--ok));
+}
+#info .life i.warn {
+  background: var(--warn);
+}
+#info .life i.bad {
+  background: var(--bad);
+}
+#info dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1px 12px;
+  margin: 0;
+  font-size: 14px;
+}
+#info dt {
+  color: var(--dim);
+}
+#info dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#info .idle {
+  text-align: center;
+  color: #5f7f82;
+}
+#info .idle i {
+  display: block;
+  width: 58px;
+  height: 58px;
+  margin: 0 auto 8px;
+  border-radius: 50%;
+  background:
+    linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat,
+    linear-gradient(currentColor, currentColor) center / 1px 100% no-repeat;
+  box-shadow: inset 0 0 0 1px currentColor, inset 0 0 0 14px transparent, inset 0 0 0 15px currentColor;
+  opacity: 0.6;
+}
+#info .group {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+#info .group button {
+  --cut: 6px;
+  position: relative;
+  height: 70px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+#info .group img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+#info .group em {
+  position: absolute;
+  right: 4px;
+  bottom: 6px;
+  padding: 0 6px;
+  font-style: normal;
+  font-weight: 700;
+  color: #1d0d04;
+  background: var(--cu);
+  border-radius: 2px;
+}
+#info .group i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  background: var(--ok);
 }
 @media (max-height: 500px) and (orientation: landscape) {
   #app {
@@ -396,16 +735,16 @@ button:focus-visible {
   #cmd {
     order: 2;
   }
-  #map {
-    width: 112px;
-    height: 112px;
+  #radar {
+    width: 118px;
+    height: 118px;
     justify-self: center;
   }
   #cards {
     height: auto;
     flex-wrap: wrap;
     overflow-y: auto;
-    max-height: calc(100dvh - 230px);
+    max-height: calc(100dvh - 240px);
     touch-action: pan-y;
   }
   .card {
@@ -424,9 +763,9 @@ button:focus-visible {
 #perf {
   position: absolute;
   right: 8px;
-  top: 54px;
-  background: rgba(11, 35, 41, 0.86);
-  border-radius: 4px;
+  top: 58px;
+  background: linear-gradient(270deg, rgba(8, 20, 25, 0.92), rgba(8, 20, 25, 0.6));
+  border-right: 3px solid var(--glow);
   padding: 6px 10px;
   font-size: 13px;
   line-height: 1.45;
@@ -455,7 +794,7 @@ button:focus-visible {
   white-space: pre-line;
 }
 #menu.solid {
-  background: rgba(11, 35, 41, 0.9);
+  background: rgba(6, 13, 17, 0.92);
 }
 /* Niedriger Bildschirm (Handy quer): kleinerer Titel, damit alles Platz hat. */
 @media (max-height: 500px) {

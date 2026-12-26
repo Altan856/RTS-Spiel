@@ -1,9 +1,8 @@
 /** Die 3D-Ansicht: hält alle Teile der Darstellung zusammen und zeichnet ein Bild. */
 import * as THREE from 'three';
 import type { Session } from '../app/session';
-import { BUILDINGS } from '../data/buildings';
-import { CELL, heightAt } from '../map/terrain';
-import { canPlace } from '../sim/buildings';
+import { heightAt } from '../map/terrain';
+import { whyNotHere } from '../sim/placement';
 import type { GameEvent } from '../sim/types';
 import { Effects, type ExplosionListener } from './effects';
 import { EntityRenderer } from './entities';
@@ -136,11 +135,9 @@ export class GameView {
       }
       this.stage.scene.add(this.ghostModel);
     }
-    const { cellX, cellZ } = s.ghost;
-    const size = BUILDINGS[s.ghost.type].size;
-    const x = (cellX + size / 2) * CELL;
-    const z = (cellZ + size / 2) * CELL;
+    const { x, z } = s.ghost;
     this.ghostModel.position.set(x, heightAt(x, z) + 0.15, z);
-    this.ghostMaterial.color.set(canPlace(s.world, 0, s.ghost.type, cellX, cellZ) ? GHOST_OK : GHOST_BLOCKED);
+    s.ghostProblem = whyNotHere(s.world, 0, s.ghost.type, x, z);
+    this.ghostMaterial.color.set(s.ghostProblem ? GHOST_BLOCKED : GHOST_OK);
   }
 }

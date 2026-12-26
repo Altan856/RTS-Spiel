@@ -1,0 +1,111 @@
+/** Bauplatz prüfen: frei auf der Karte, aber mit Abstand, freien Ausfahrten und offenen Wegen. */
+import { BUILDINGS, type BuildingType } from '../data/buildings';
+import { RULES } from '../data/rules';
+import { CELL, cellAt, GRID, ORE_AT, ROCK_CELLS, WORLD } from '../map/terrain';
+import { cellsUnder, doorOf, isBlocked } from './pathing';
+import type { Building, Team, World } from './types';
+
+/** Leer, wenn hier gebaut werden darf, sonst der Grund. `x`, `z`: Mitte des Gebäudes in Spieleinheiten. */
+export function whyNotHere(w: World, team: Team, type: BuildingType, x: number, z: number): string {
+  const def = BUILDINGS[type];
+  const half = (def.size * CELL) / 2;
+  const apron = (def.apron ?? 0) * CELL;
+  if (x - half < CELL || z - half < CELL || x + half > WORLD - CELL || z + half > WORLD - CELL) return 'Hier endet das Gelände';
+  // Etwas Spiel am Rand, damit eine angeschnittene Felszelle nicht gleich stört
+  const slack = 0.35;
+  for (const c of cellsInside(x - half + slack, z - half + slack, x + half - slack, z + half - slack)) {
+    if (team === 0 && !w.vision[c]) return 'Das Gelände ist noch nicht erkundet';
+    if (ROCK_CELLS[c]) return 'Fels oder Wasser ist im Weg';
+    if (ORE_AT[c]! >= 0 && w.ore[ORE_AT[c]!]!.amount > 0) return 'Hier liegt Kupfer';
+  }
+  // Fahrzeuge brauchen vor dem Tor Platz zum Rangieren.
+  const lane = Math.max(apron, CELL);
+  for (const c of cellsInside(x - half + slack, z + half, x + half - slack, z + half + lane - slack)) {
+    if (ROCK_CELLS[c]) return 'Die Ausfahrt ist versperrt';
+  }
+  for (const b of w.buildings) {
+    if (!b.dead && tooClose(b, x, z, half, apron)) return tooClose(b, x, z, half, apron);
+  }
+  return waysStayOpen(w, cellsUnder(x, z, half)) ? '' : 'Das würde den Weg versperren';
+}
+
+export const canPlace = (w: World, team: Team, type: BuildingType, x: number, z: number): boolean => whyNotHere(w, team, type, x, z) === '';
+
+function tooClose(b: Building, x: number, z: number, half: number, apron: number): string {
+  const other = (b.def.size * CELL) / 2;
+  const gapX = Math.abs(b.x - x) - half - other;
+  const gapZ = Math.abs(b.z - z) - half - other;
+  const least = RULES.buildGap * CELL - 0.01;
+  if (gapX < least && gapZ < least) return 'Zu dicht am nächsten Gebäude';
+  if (gapX >= 0) return '';
+  // Vorplätze bleiben frei, der eigene und der des anderen Gebäudes.
+  if (b.z > z ? gapZ < apron : gapZ < (b.def.apron ?? 0) * CELL) return 'Eine Ausfahrt muss frei bleiben';
+  return '';
+}
+
+function* cellsInside(x0: number, z0: number, x1: number, z1: number): Generator<number> {
+  const at = (v: number): number => Math.min(GRID - 1, Math.max(0, Math.floor(v / CELL)));
+  for (let z = at(z0); z <= at(z1); z++) for (let x = at(x0); x <= at(x1); x++) yield z * GRID + x;
+}
+
+/* ---------- Wege offen halten ---------- */
+
+const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+/** So weit um den Bauplatz wird zuerst geprüft, in Zellen. */
+const AROUND = 4;
+/** Abgeschnittene Ecken bis zu dieser Größe stören niemanden, solange dort nichts Wichtiges liegt. */
+const POCKET = 10;
+
+/**
+ * Bleiben alle Orte für Fahrzeuge erreichbar, wenn diese Zellen bebaut sind?
+ * Meist genügt der Blick auf die nähere Umgebung. Nur wenn sie zerfällt, wird die ganze Karte geprüft.
+ */
+export function waysStayOpen(w: World, covered: number[]): boolean {
+  const taken = new Set(covered);
+  const closed = (x: number, z: number): boolean => x < 0 || z < 0 || x >= GRID || z >= GRID || taken.has(z * GRID + x) || isBlocked(w, z * GRID + x);
+  /** Breit genug für Fahrzeuge: keine Gasse von nur einer Zelle. */
+  const wide = (x: number, z: number): boolean =>
+    !closed(x, z) && !(closed(x - 1, z) && closed(x + 1, z)) && !(closed(x, z - 1) && closed(x, z + 1));
+  const xs = covered.map((c) => c % GRID);
+  const zs = covered.map((c) => Math.floor(c / GRID));
+  const [x0, x1] = [Math.max(0, Math.min(...xs) - AROUND), Math.min(GRID - 1, Math.max(...xs) + AROUND)];
+  const [z0, z1] = [Math.max(0, Math.min(...zs) - AROUND), Math.min(GRID - 1, Math.max(...zs) + AROUND)];
+
+  /** Füllt von einer Zelle aus, begrenzt auf ein Rechteck. */
+  const flood = (start: number, seen: Uint8Array, bx0: number, bz0: number, bx1: number, bz1: number): number[] => {
+    const list = [start];
+    seen[start] = 1;
+    for (let i = 0; i < list.length; i++) {
+      const x = list[i]! % GRID;
+      const z = (list[i]! - x) / GRID;
+      for (const [dx, dz] of STEPS) {
+        const [nx, nz] = [x + dx, z + dz];
+        const n = nz * GRID + nx;
+        if (nx < bx0 || nz < bz0 || nx > bx1 || nz > bz1 || seen[n] || !wide(nx, nz)) continue;
+        seen[n] = 1;
+        list.push(n);
+      }
+    }
+    return list;
+  };
+
+  const seen = new Uint8Array(GRID * GRID);
+  const parts: number[][] = [];
+  for (let z = z0; z <= z1; z++) {
+    // Was vorher schon eng war, zählt nicht.
+    for (let x = x0; x <= x1; x++) if (!seen[z * GRID + x] && wide(x, z) && !w.narrow[z * GRID + x]) parts.push(flood(z * GRID + x, seen, x0, z0, x1, z1));
+  }
+  if (parts.length <= 1) return true;
+  parts.sort((a, b) => b.length - a.length);
+  const all = new Uint8Array(GRID * GRID);
+  flood(parts[0]![0]!, all, 0, 0, GRID - 1, GRID - 1);
+  const matters = (c: number): boolean =>
+    (ORE_AT[c]! >= 0 && w.ore[ORE_AT[c]!]!.amount > 0) || w.buildings.some((b) => !b.dead && cellAt(...doorOf(b)) === c);
+  return parts.every((part) => {
+    if (all[part[0]!]) return true;
+    // Vorher schon getrennt? Dann ist nicht dieses Gebäude schuld.
+    const alone = new Uint8Array(GRID * GRID);
+    const pocket = flood(part[0]!, alone, 0, 0, GRID - 1, GRID - 1);
+    return pocket.length <= POCKET && !pocket.some(matters);
+  });
+}
