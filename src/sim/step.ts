@@ -1,3 +1,5 @@
+import { stepWarnings } from './warning';
+import { stepIntercept } from './jets';
 import { think } from '../ai/ai';
 import { POWER_TYPES } from '../data/powers';
 import { UPGRADE_FACTORS } from '../data/upgrades';
@@ -76,6 +78,8 @@ export function step(w: World): void {
   const beat = Math.round(w.time / dt) % AI_BEATS;
   for (const team of w.teams) if (beat === AI_BEATS - 1 - team * 4) think(w, team);
   if (beat === 0) stepMission(w);
+  if (beat === 15) stepIntercept(w);
+  if (beat === 8) stepWarnings(w);
   if (!w.result && !w.sandbox) {
     // Ein Bündnis steht, solange einer daraus noch ein Gebäude hat. In einer Mission entscheidet die Zielliste über den Sieg.
     const ours = w.buildings.some((b) => allied(w, b.team, 0));

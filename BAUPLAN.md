@@ -153,17 +153,18 @@ Dritte Runde, Feinschliff, vom Nutzer am 26.12. gewünscht. Ebenfalls am Stück,
 - [x] 50. Vorräte statt Kupfer: größere Lager mit Kisten und Containern, günstigere Einheiten
 - [x] 51. Hubschrauber landen zum Einsteigen, Abseilen und Absprung schöner
 - [x] 52. Fehler: Alle Karten zeigen in der Auswahl dasselbe Vorschaubild
-- [ ] 53. Wird einer aus der Gruppe angegriffen, kämpft die ganze Gruppe mit
-- [ ] 54. Flughafen größer und schöner, mit zwei Startbahnen
-- [ ] 55. Jets starten und fliegen zu zweit (auch vom Träger), Bomber zu dritt
-- [ ] 56. Ausweichen mit Rolle und Täuschkörpern, dann Flucht, nicht dauernd. Nach dem Abwurf sofort weg
-- [ ] 57. Jets lassen sich abfangen und leichter abschießen
-- [ ] 58. Größere Explosionen
-- [ ] 59. Karten größer, damit große Gebäude Platz haben
-- [ ] 60. Fähigkeiten je Land und General verschieden, dazu Atomrakete als Fähigkeit
-- [ ] 61. Warnturm je Land: Alarm bei anfliegenden Flugzeugen, Alarm bei Angriff auf die Basis
-- [ ] 62. Minikarte und „Abwählen“ besser platziert, vor allem auf dem Handy
-- [ ] 63. Prüfen, ob schlechtes Internet das Bild verschlechtert
+- [x] 53. Wird einer aus der Gruppe angegriffen, kämpft die ganze Gruppe mit
+- [x] 54. Flughafen größer und schöner, mit zwei Startbahnen
+- [x] 55. Jets starten und fliegen zu zweit (auch vom Träger), Bomber zu dritt
+- [x] 56. Ausweichen mit Rolle und Täuschkörpern, dann Flucht, nicht dauernd. Nach dem Abwurf sofort weg
+- [x] 57. Jets lassen sich abfangen und leichter abschießen
+- [x] 58. Größere Explosionen
+- [x] 59. Karten größer, damit große Gebäude Platz haben
+- [x] 60. Fähigkeiten je Land und General verschieden, dazu Atomrakete als Fähigkeit
+- [x] 61. Warnturm je Land: Alarm bei anfliegenden Flugzeugen, Alarm bei Angriff auf die Basis
+- [x] 62. Minikarte und „Abwählen“ besser platziert, vor allem auf dem Handy
+- [x] 63. Prüfen, ob schlechtes Internet das Bild verschlechtert (nein, aber die Automatik blieb nach einem Ruckler dauerhaft auf niedriger Auflösung. Behoben)
+- [x] 64. Nebel offener: Gelände von Anfang an sichtbar, Gegner nur im Sichtfeld
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

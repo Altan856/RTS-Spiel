@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { DEFAULT_COLORS } from '../src/data/match';
 import { CAMPAIGNS, CHALLENGE } from '../src/data/missions';
-import { useMap } from '../src/map/terrain';
+import { cellAt, useMap } from '../src/map/terrain';
 import { destroy } from '../src/sim/combat';
 import { createMission, missionOf } from '../src/sim/mission';
 import { isBlocked } from '../src/sim/pathing';
@@ -21,7 +21,7 @@ describe('Kampagne', () => {
     expect(new Set(cells).size).toBe(cells.length);
     run(w, 50);
     expect(w.result).toBe(0);
-    expect(w.units.filter((u) => u.def.armor === 'vehicle' && isBlocked(w, Math.floor(u.z / 2) * 108 + Math.floor(u.x / 2))).length).toBeLessThan(2);
+    expect(w.units.filter((u) => u.def.armor === 'vehicle' && isBlocked(w, cellAt(u.x, u.z))).length).toBeLessThan(2);
     const loaded = loadWorld(JSON.parse(JSON.stringify(saveWorld(w))))!;
     expect(loaded.mission).toEqual(w.mission);
   });

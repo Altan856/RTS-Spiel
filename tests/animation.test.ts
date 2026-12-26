@@ -81,8 +81,8 @@ describe('Panzer', () => {
   it('dreht den schweren Turm mit Anlauf und schießt erst, wenn er zielt', () => {
     const w = createWorld(0, 3);
     w.sandbox = w.revealAll = true;
-    const tank = spawnUnit(w, 'bulle', 0, 40, 100, { heading: Math.PI });
-    const enemy = spawnUnit(w, 'sammler', 1, 40, 110);
+    const tank = spawnUnit(w, 'bulle', 0, 52, 200, { heading: Math.PI });
+    const enemy = spawnUnit(w, 'sammler', 1, 52, 210);
     execute(w, 0, { type: 'attack', units: [tank.id], target: enemy.id });
     step(w);
     step(w);

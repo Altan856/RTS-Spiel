@@ -295,7 +295,7 @@ export function missingForBuilding(w: World, team: Team, type: BuildingType): st
 function build(w: World, team: Team, type: BuildingType, x: number, z: number, wanted: number[] = [], facing: Facing = 0): string {
   const missing = missingForBuilding(w, team, type);
   if (missing) return missing;
-  const problem = isFacing(facing) ? whyNotHere(w, team, type, x, z, undefined, facing) : 'Unbekannte Ausrichtung';
+  const problem = isFacing(facing) ? whyNotHere(w, type, x, z, undefined, facing) : 'Unbekannte Ausrichtung';
   if (problem) return problem;
   const { cost, size } = buildingDefOf(w, team, type);
   w.money[team] -= cost;

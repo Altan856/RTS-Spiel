@@ -19,6 +19,7 @@ interface Cloud {
   y: number;
   z: number;
   age: number;
+  size: number;
 }
 /** Lebensdauer der Pilzwolke in Sekunden und ihre volle Höhe. */
 const CLOUD = { life: 17, height: 27, radius: 15 };
@@ -166,9 +167,10 @@ export class Doomsday {
     for (const p of this.patches) p.visible = false;
   }
 
-  nuke(x: number, y: number, z: number): void {
+  /** `size`: 1 = Superwaffe, kleiner für die Atomrakete. */
+  nuke(x: number, y: number, z: number, size = 1): void {
     this.clouds.length = 0;
-    this.clouds.push({ x, y, z, age: 0 });
+    this.clouds.push({ x, y, z, age: 0, size });
   }
 
   update(w: World, dt: number): void {
@@ -186,17 +188,17 @@ export class Doomsday {
     if (c.age > CLOUD.life) this.clouds.length = 0;
     const rise = 1 - Math.exp(-c.age * 0.62);
     this.cloudMesh.position.set(c.x, c.y - 1.5, c.z);
-    this.cloudMesh.scale.set(0.35 + rise * 0.75, 0.12 + rise * 0.98 + c.age * 0.012, 0.35 + rise * 0.75);
+    this.cloudMesh.scale.set((0.35 + rise * 0.75) * c.size, (0.12 + rise * 0.98 + c.age * 0.012) * c.size, (0.35 + rise * 0.75) * c.size);
     this.cloudMesh.material.uniforms.age!.value = c.age;
     if (dt <= 0 || c.age > 9) return;
     // Staub, den der Sog am Boden zum Stiel zieht, und Licht aus dem Hut
     for (let i = 0; i < 3; i++) {
       const a = rnd() * TAU;
-      const r = 9 + rnd() * 13;
+      const r = (9 + rnd() * 13) * c.size;
       const v = c.age < 1.6 ? 15 : -4.5;
       this.smoke.add(c.x + Math.cos(a) * r, heightAt(c.x, c.z) + 0.8, c.z + Math.sin(a) * r, Math.cos(a) * v, 0.8 + rnd(), Math.sin(a) * v, 2 + rnd() * 1.4, 2.4, 6.5, [0.58, 0.47, 0.36, 0.34]);
     }
-    if (c.age < 5) this.glow(c.x, c.z, 60 - c.age * 8, 0.07);
+    if (c.age < 5) this.glow(c.x, c.z, (60 - c.age * 8) * c.size, 0.07);
   }
 
   private drawBeam(w: World, dt: number): void {

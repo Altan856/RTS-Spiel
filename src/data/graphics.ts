@@ -37,6 +37,12 @@ export const AUTO_QUALITY = {
   windowSeconds: 4,
   /** Darunter wird eine Stufe heruntergeschaltet. */
   minFps: 50,
+  /** Erst nach so vielen schlechten Auswertungen hintereinander, damit ein kurzes Ruckeln beim Nachladen nichts verschlechtert. */
+  badWindows: 2,
+  /** Läuft es so viele Auswertungen lang mit dieser Bildrate, geht es wieder eine Stufe hinauf. Klappt das nicht, wird länger gewartet. */
+  goodFps: 57,
+  goodWindows: 6,
+  longerAfterFail: 4,
   /** Bringt das Herunterschalten weniger als diesen Faktor, bremst nicht die Grafik: wieder zurück. */
   minGain: 1.1,
   /** So viele Auswertungen Pause nach einem erfolglosen Versuch. */

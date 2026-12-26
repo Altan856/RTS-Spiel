@@ -13,7 +13,7 @@ import type { Building, Flight, Hazard, Occupant, Scan, Team, Unit, World } from
 import { addHouse } from './houses';
 import { createWorld, spawnBuilding, spawnUnit, updateVision } from './world';
 
-const VERSION = 18;
+const VERSION = 19;
 
 interface SavedUnit {
   type: UnitType; team: Team; x: number; z: number; heading: number; hp: number;

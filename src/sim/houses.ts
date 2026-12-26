@@ -200,8 +200,9 @@ function lead(w: World, chief: Unit): void {
   const leads = chief.def.leads!;
   for (const u of w.units) {
     if (u === chief || u.dead || u.team !== chief.team || !isInfantry(u) || Math.hypot(u.x - chief.x, u.z - chief.z) > leads.radius) continue;
-    u.led = leads;
-    u.ledUntil = w.time + 0.2;
+    // Schutzschirm und Sturmbefehl gehen vor
+    if (u.boost && w.time < u.ledUntil) continue;
+    [u.led, u.ledUntil, u.boost] = [leads, w.time + 0.2, ''];
   }
 }
 

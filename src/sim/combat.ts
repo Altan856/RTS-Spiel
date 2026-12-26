@@ -1,4 +1,5 @@
 /** Zielwahl, Schüsse, Schaden, Zerstörung. */
+import { soundSirens } from './warning';
 import { clamp, lerp, turnTowards, wrapAngle } from '../core/math';
 import { FLIGHT } from '../data/airfield';
 import { ALERT, DAMAGE_STAGES, FACING, FLARES, FOCUS, GARRISON, RANKS, RULES, TRANSPORT, WRECKS } from '../data/rules';
@@ -203,7 +204,8 @@ function counter(w: World, p: Projectile, u: Unit): void {
   }
   p.lost = w.rng.next() < (flare ? FLARES.success : u.flight ? FLARES.dodge.jet : FLARES.dodge.helicopter);
   if (!flare && !p.lost) return;
-  u.evade = FLARES.evadeSeconds;
+  // Rolle nur einmal, nicht bei jeder Rakete wieder
+  if (u.evade <= 0 && (!u.flight || w.time >= (u.flight.calmUntil ?? 0))) u.evade = FLARES.evadeSeconds;
   u.steerSide = w.rng.next() < 0.5 ? 1 : -1;
   escape(w, u, p.source);
   if (p.lost) {
@@ -269,6 +271,7 @@ export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKi
   if (t.kind === 'unit') t.lastHit = w.time;
   if (t.team === 0 && (t.kind === 'building' || !t.def.weapon) && w.time - w.lastAlarm > RULES.alarmPause) {
     w.lastAlarm = w.time;
+    if (t.kind === 'building') soundSirens(w, t.team);
     w.emit({ type: 'underAttack', target: t });
   }
   const ai = w.ai[t.team];
@@ -288,17 +291,24 @@ export function damageRaw(w: World, t: Entity, amount: number, team: Team): void
   if (t.hp <= 0) destroy(w, t, team === t.team ? null : powerSource(team), 'flame');
 }
 
-/** Getroffene Einheiten wehren sich, wartende Nachbarn helfen. */
+/** Getroffene Einheiten wehren sich, und die ganze Gruppe kämpft mit: Nachbarn, der eigene Trupp und alle aus derselben Formation. */
 function callForHelp(w: World, t: Entity, source: Entity): void {
+  // Wer schießt, verrät sich: Auch aus dem Nebel heraus ist der Schütze kurz zu sehen
+  if (source.kind === 'unit') source.spotted = w.time + ALERT.spottedFor;
   // Bei Dauerfeuer reicht es, ab und zu zu rufen.
-  if (t.kind === 'unit' && t.target && w.time - t.calledAt < 1) return;
+  if (t.kind === 'unit' && w.time - t.calledAt < 0.8) return;
   if (t.kind === 'unit') t.calledAt = w.time;
   for (const u of w.units) {
-    // Verbündete Truppen in der Nähe helfen mit
-    if (!allied(w, u.team, t.team) || u.dead || u.order !== 'idle' || u.target || u.flight || u.stance !== 'frei' || !u.def.weapon) continue;
-    if (u !== t && Math.hypot(u.x - t.x, u.z - t.z) > ALERT.help) continue;
-    if (!effectOn(u.def.weapon.kind, source) || (u.team === 0 && !isSeen(w, source))) continue;
-    u.target = source;
+    if (!allied(w, u.team, t.team) || u.dead || u.target || u.flight || u.stance !== 'frei' || !u.def.weapon) continue;
+    // Wer nur fahren soll, fährt weiter. Wartende und kämpfend Vorrückende greifen ein
+    if (u.order !== 'idle' && u.order !== 'attackMove') continue;
+    const away = Math.hypot(u.x - t.x, u.z - t.z);
+    const mate = t.kind === 'unit' && u.team === t.team && ((u.squad !== 0 && u.squad === t.squad) || (u.formation !== '' && t.formation !== ''));
+    if (u !== t && away > (mate ? ALERT.helpMates : ALERT.help)) continue;
+    u.helpUntil = w.time + ALERT.helpFor;
+    if (effectOn(u.def.weapon.kind, source)) u.target = source;
+    // Kann er den Angreifer nicht treffen, sucht er sich sofort ein anderes Ziel in der Nähe
+    else u.scanIn = 0;
   }
 }
 

@@ -4,7 +4,7 @@
  */
 import type { Look } from '../../src/data/construction.ts';
 import { DARK, FORWARD, GLASS, hatch, shell, sight, smoke, station, STEEL } from './armour.ts';
-import { barrel, cooler, crate, dish, flag, floodlight, pipe, sandbags, slab, warningStripes, windowPane } from './buildings.ts';
+import { barrel, cooler, crate, dish, flag, floodlight, pipe, radarBar, sandbags, slab, warningStripes, windowPane } from './buildings.ts';
 import { Mesh, type P2, type P3 } from './mesh.ts';
 import type { ModelSource } from './model.ts';
 import { staged } from './staging.ts';
@@ -547,9 +547,82 @@ function liftHelicopter(s: Style): ModelSource {
   };
 }
 
+const TOWERS: Partial<Record<Style['look'], 'gitter' | 'beton' | 'holz' | 'rund'>> = {
+  usa: 'gitter', russland: 'gitter', pakistan: 'gitter', china: 'beton', europa: 'beton', japan: 'beton', indien: 'beton', grf: 'holz', afrika: 'holz', tuerkei: 'rund', arabien: 'rund', suedamerika: 'rund',
+};
+
+/** Warnturm: Beobachterkanzel auf hohem Schaft, vier große Sirenentrichter, drehendes Radar und rotes Blinklicht. */
+function warnTower(s: Style): ModelSource {
+  const m = new Mesh();
+  ground(m, s, 3.7);
+  const kind = TOWERS[s.look] ?? 'gitter';
+  const top = 6.4;
+  const legs = kind === 'holz' ? '#6e5333' : '#6b7276';
+  if (kind === 'gitter' || kind === 'holz') {
+    // Vier geneigte Beine mit Kreuzstreben
+    const at = (k: number, y: number): [number, number, number] => {
+      const w = 1.25 - (y / top) * 0.55;
+      return [k % 3 ? w : -w, y, k < 2 ? -w : w];
+    };
+    m.use(kind === 'holz' ? 'holz' : 'metall', legs);
+    for (let k = 0; k < 4; k++) m.rod(at(k, 0.15), at(k, top), kind === 'holz' ? 0.13 : 0.085, 7);
+    for (let i = 0; i < 4; i++) {
+      const [a, b] = [0.3 + i * 1.5, 1.8 + i * 1.5];
+      for (let k = 0; k < 4; k++) {
+        const n = (k + 1) % 4;
+        m.rod(at(k, a), at(n, b), 0.045, 5).rod(at(n, a), at(k, b), 0.045, 5).rod(at(k, b), at(n, b), 0.05, 5);
+      }
+    }
+  } else if (kind === 'beton') {
+    m.use('beton', s.wall).box(1.5, top - 0.1, 1.5, { at: [0, 0.15, 0], top: [0.74, 0.74], bevel: 0.07 });
+    for (const x of [-1, 1]) for (const z of [-1, 1]) m.use('beton', s.stone).box(0.24, top - 0.5, 0.24, { at: [x * 0.68, 0.15, z * 0.68], rot: [z * 0.03, 0, -x * 0.03], bevel: 0.03 });
+    for (let i = 0; i < 4; i++) m.use('licht', '#ffe2a6', 1, 0.6).box(0.26, 0.34, 0.05, { at: [0, 1.3 + i * 1.25, 0.76 - i * 0.05], bevel: 0 }).set({ glow: 0 });
+  } else {
+    m.use('beton', s.wall).cylinder(0.86, 0.6, top - 0.1, 20, { at: [0, 0.15, 0], bevel: 0.04 });
+    for (const y of [1.5, 3.4, 5.2]) m.use('beton', s.trim).cylinder(0.84 - y * 0.03, 0.83 - y * 0.03, 0.14, 20, { at: [0, y, 0], bevel: 0.02 });
+    for (let i = 0; i < 4; i++) m.use('licht', '#ffe2a6', 1, 0.6).box(0.2, 0.36, 0.06, { at: [0, 1.1 + i * 1.3, 0.82 - i * 0.05], bevel: 0 }).set({ glow: 0 });
+  }
+  // Leiter, Fußhaus mit Tür und Schaltschrank
+  m.use('metall', '#878d8f').rod([-0.18, 0.15, -1.32], [-0.18, top, -0.78], 0.025, 5).rod([0.18, 0.15, -1.32], [0.18, top, -0.78], 0.025, 5);
+  for (let i = 0; i < 14; i++) m.rod([-0.18, 0.5 + i * 0.43, -1.29 + i * 0.037], [0.18, 0.5 + i * 0.43, -1.29 + i * 0.037], 0.016, 4);
+  m.use('blech', s.roof).box(0.95, 0.95, 0.75, { at: [1.18, 0.15, 1.1], bevel: 0.04 });
+  m.use('lack', 'T').box(0.97, 0.12, 0.77, { at: [1.18, 0.78, 1.1], bevel: 0.01 });
+  m.use('metall', DARK).box(0.34, 0.62, 0.03, { at: [1.1, 0.18, 1.49], bevel: 0 });
+  // Kanzel mit Rundumverglasung und Umlauf
+  const n = kind === 'rund' ? 18 : 8;
+  m.use(kind === 'holz' ? 'holz' : 'beton', kind === 'holz' ? '#7a5c3a' : s.trim).cylinder(1.35, 1.5, 0.2, n, { at: [0, top, 0], bevel: 0.03 });
+  for (let k = 0; k < 14; k++) {
+    const [a, b] = [(k / 14) * Math.PI * 2, ((k + 1) / 14) * Math.PI * 2];
+    const p = (r: number, t: number, y: number): [number, number, number] => [Math.sin(t) * r, y, Math.cos(t) * r];
+    m.use('metall', '#878d8f').rod(p(1.44, a, top + 0.2), p(1.44, a, top + 0.75), 0.02, 4).rod(p(1.44, a, top + 0.75), p(1.44, b, top + 0.75), 0.02, 4);
+  }
+  m.use(kind === 'holz' ? 'holz' : 'blech', kind === 'holz' ? '#86673f' : s.wall).cylinder(0.98, 0.98, 0.55, n, { at: [0, top + 0.2, 0], bevel: 0.03 });
+  m.use('glas', '#17343f', 1, 0.25).cylinder(0.94, 1.02, 0.62, n, { at: [0, top + 0.75, 0], bevel: 0 }).set({ glow: 0 });
+  m.use('blech', s.roof).cylinder(1.38, 1.1, 0.2, n, { at: [0, top + 1.37, 0], bevel: 0.03 }).cylinder(1.05, 0.4, 0.3, n, { at: [0, top + 1.57, 0], bevel: 0.02 });
+  m.use('lack', 'T').cylinder(1.4, 1.4, 0.08, n, { at: [0, top + 1.33, 0], bevel: 0 });
+  // Vier Sirenentrichter, nach außen offen
+  for (let k = 0; k < 4; k++) {
+    const a = (k * Math.PI) / 2 + Math.PI / 4;
+    m.group({ at: [Math.sin(a) * 1.0, top - 0.42, Math.cos(a) * 1.0], rot: [0, a, 0] }, () => {
+      m.use('lack', '#c8402c').tube([[0, 0, 0, 0.1, 0.1], [0, 0.18, 0, 0.13, 0.12], [0, 0.42, 0, 0.24, 0.2], [0, 0.62, 0, 0.42, 0.34], [0, 0.7, 0, 0.47, 0.38]], 14, { rot: [Math.PI / 2, 0, 0] });
+      m.use('metall', '#0d0e0f').cylinder(0.34, 0.34, 0.03, 14, { at: [0, 0, 0.7], rot: [Math.PI / 2, 0, 0], bevel: 0 });
+      m.use('metall', '#878d8f').box(0.1, 0.5, 0.1, { at: [0, 0.05, 0.1], bevel: 0 });
+      return m;
+    });
+  }
+  m.use('metall', '#878d8f').rod([0.62, top + 1.5, -0.5], [0.62, top + 3.2, -0.5], 0.022, 5).rod([-0.6, top + 1.5, -0.55], [-0.6, top + 2.7, -0.55], 0.018, 5);
+  const at: P3 = [0, top + 1.85, 0];
+  const lamp = new Mesh();
+  for (const k of [-1, 1]) lamp.use('licht', '#ff3826', 1, 1.8).box(0.2, 0.2, 0.1, { at: [0, 0, k * 0.1], bevel: 0 }).set({ glow: 0 });
+  return staged({
+    name: nameOf(s, 'warnturm'), parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: radarBar(1.7), at }, { name: 'radar', mesh: lamp, at: [0, 0.62, 0] }],
+    surface: surface(s, { place: { top: at, radar: [0, top + 2.47, 0] }, alone: ['top', 'radar'], decals: [] }),
+  }, 'warnturm', s.look);
+}
+
 export function lateSources(s: Style): Record<string, () => ModelSource> {
   return {
-    [nameOf(s, 'raketen')]: () => rocketSite(s), [nameOf(s, 'bunker')]: () => bunker(s), [nameOf(s, 'handel')]: () => tradePost(s),
+    [nameOf(s, 'raketen')]: () => rocketSite(s), [nameOf(s, 'bunker')]: () => bunker(s), [nameOf(s, 'handel')]: () => tradePost(s), [nameOf(s, 'warnturm')]: () => warnTower(s),
     [nameOf(s, 'transporter')]: () => carrier(s), [nameOf(s, 'taifun')]: () => longRange(s), [nameOf(s, 'lastenheli')]: () => liftHelicopter(s),
   };
 }

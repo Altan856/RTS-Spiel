@@ -2,7 +2,7 @@ import type { WeaponDef } from './weapons';
 
 /** Zivilgebäude der Karte. Niemand baut sie, Soldaten können sie besetzen. */
 export type CivilType = 'wohnhaus' | 'hochhaus' | 'lagerhalle' | 'oelpumpe' | 'buero' | 'laden' | 'tankstelle';
-export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'luftabwehr' | 'raketen' | 'bunker' | 'handel' | 'werft' | CivilType;
+export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'warnturm' | 'luftabwehr' | 'raketen' | 'bunker' | 'handel' | 'werft' | CivilType;
 
 export interface BuildingDef {
   name: string;
@@ -25,6 +25,8 @@ export interface BuildingDef {
   /** Zivilgebäude: Plätze für Soldaten und Kupfer je Sekunde, solange es besetzt ist. */
   civil?: { capacity: number; income?: number };
   /** Eigenes Gebäude mit Plätzen für Soldaten, die von dort schießen. */
+/** Bemerkt feindliche Flugzeuge in diesem Umkreis und macht sie sichtbar. */
+  warns?: number;
   shelter?: number;
   /** Steht halb im Wasser und baut Schiffe. */
   shore?: boolean;
@@ -76,6 +78,10 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
       muzzle: { forward: 1.2, height: 3.7, side: 0.55 },
     },
   },
+  warnturm: {
+    name: 'Warnturm', text: 'Sieht feindliche Flugzeuge von weitem und schlägt Alarm. Heult auch, wenn die Basis angegriffen wird.', cost: 500, size: 2, hp: 900, power: -1, buildTime: 9,
+    requires: 'kaserne', sight: 18, height: 8, warns: 70,
+  },
   bunker: {
     name: 'Bunker', text: 'Fünf Soldaten finden hier Deckung und schießen aus den Scharten.', cost: 400, size: 2, hp: 1500, power: 0, buildTime: 7,
     requires: 'kaserne', sight: 10, height: 3, shelter: 5,
@@ -89,7 +95,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     requires: 'raffinerie', sight: 11, height: 5, shore: true,
   },
   flugfeld: {
-    name: 'Flughafen', text: 'Baut Jets, Hubschrauber und Drohnen. Platz für vier Jets.', cost: 1200, size: 8, hp: 1700, power: -4, buildTime: 16,
+    name: 'Flughafen', text: 'Baut Jets, Hubschrauber und Drohnen. Zwei Startbahnen und Platz für sechs Jets. Jäger steigen von selbst auf, wenn feindliche Flugzeuge kommen.', cost: 1200, size: 11, hp: 2200, power: -4, buildTime: 17,
     requires: 'raffinerie', sight: 11, height: 5,
   },
   waffe: {

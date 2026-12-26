@@ -385,6 +385,7 @@ export class EntityRenderer {
         angle: this.time * 0.7 + b.id, radar: this.time * 1.9, spin: b.stun > 0 ? 0 : this.time * 1.5, damage, gate: b.type === 'fabrik' ? this.gateOf(w, b, dt) : 0,
       });
     }
+    if (b.alertUntil > w.time && dt > 0) this.effects.siren(b.x, b.y + b.def.height + 1.2, b.z, this.time, dt);
     this.life.draw(w, b, this.looks[b.team], this.time, dt);
     if (b.done && b.type === 'handel' && this.looks[b.team] === 'usa') this.drawSupplyDrop(b);
     const flag = b.done && this.buildings.flagOf(this.looks[b.team], b.type);
@@ -470,7 +471,11 @@ export class EntityRenderer {
     const scale = JET_SCALE[type] ?? 1;
     // Das Deck liegt 0,9 unter der Höhe, mit der die Spiellogik rechnet.
     const y = (u.def.crew ? SEA_LEVEL - 0.9 : heightAt(x, z) * Math.max(0, 1 - alt / 6)) + alt + 0.9 * scale;
-    this.pick(this.fighters, u.team, type)?.draw(u.team, x, y, z, b.pitch, heading, b.roll, alt < 4.5, false, scale);
+    // Ausweichmanöver: eine ganze Rolle, dabei fallen Täuschkörper
+    const k = u.evade > 0 ? 1 - u.evade / FLARES.evadeSeconds : 0;
+    const spin = k * k * (3 - 2 * k) * Math.PI * -2 * u.steerSide;
+    if (u.evade > 0 && dt > 0) this.effects.flareTrail(x, y, z, dt);
+    this.pick(this.fighters, u.team, type)?.draw(u.team, x, y, z, b.pitch, heading, b.roll + spin, alt < 4.5, false, scale);
     if (dt <= 0 || u.speed < 4) return;
     // Nachbrenner beim Start, Kondensstreifen an den Flügelspitzen in engen Kurven
     const [sin, cos] = [Math.sin(heading), Math.cos(heading)];

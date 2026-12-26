@@ -68,7 +68,7 @@ describe('Transporthubschrauber', () => {
     const men = Array.from({ length: 8 }, (_, i) => spawnUnit(w, 'schuetze', 0, 90 + i * 1.5, 160));
     expect(execute(w, 0, { type: 'garrison', units: ids(men), house: heli.id })).toBe('');
     let lowest = 1;
-    for (let t = 0; t < 20; t++) {
+    for (let t = 0; t < 36; t++) {
       run(w, 0.5);
       lowest = Math.min(lowest, heli.hover);
       // Solange er in der Luft ist, steigt niemand ein
@@ -122,15 +122,15 @@ describe('Marschordnung', () => {
 
   it('über eine Brücke geht es in einer Kolonne, und alle kommen an', () => {
     const w = match('zweistrom');
-    const units = crowd(w, 105, 190);
+    const units = crowd(w, 123, 223);
     execute(w, 0, { type: 'formation', units: ids(units), on: true });
-    execute(w, 0, { type: 'move', units: ids(units), x: 200, z: 110 });
+    execute(w, 0, { type: 'move', units: ids(units), x: 235, z: 129 });
     let narrow = Infinity;
-    for (let t = 0; t < 90; t++) {
+    for (let t = 0; t < 100; t++) {
       run(w, 1);
       for (const u of units) if (u.march) narrow = Math.min(narrow, u.march.group.width);
     }
     expect(narrow).toBeLessThan(MARCH.fileBelow);
-    for (const u of units) expect(Math.hypot(u.x - 200, u.z - 110), u.type).toBeLessThan(24);
+    for (const u of units) expect(Math.hypot(u.x - 235, u.z - 129), u.type).toBeLessThan(24);
   });
 });

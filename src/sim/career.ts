@@ -1,5 +1,5 @@
 /** Laufbahn der Generäle: Abschüsse bringen Ränge, Ränge bringen Punkte, Punkte schalten Fähigkeiten frei. */
-import { CAREER, MAX_LEVEL, POWER_TYPES, POWERS, type PowerType } from '../data/powers';
+import { CAREER, MAX_LEVEL, POWER_TYPES, POWERS, powersOf, type PowerType } from '../data/powers';
 import type { Career, Team, World } from './types';
 
 export const newCareer = (): Career => ({
@@ -19,6 +19,7 @@ export function earnCareer(w: World, team: Team, value: number): void {
 
 /** Warum die nächste Stufe gerade nicht freigeschaltet werden kann, sonst leer. */
 export function whyNotLearn(w: World, team: Team, power: PowerType): string {
+  if (!powersOf(w.generals[team], w.countries[team]).includes(power)) return 'Diese Fähigkeit hat dein General nicht';
   const c = w.careers[team];
   const level = c.levels[power];
   if (level >= MAX_LEVEL) return 'Schon voll ausgebaut';

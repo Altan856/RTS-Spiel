@@ -147,6 +147,11 @@ export interface Unit extends EntityBase {
   /** Commander in der Nähe bis zu diesem Zeitpunkt, und wie stark er wirkt. */
   ledUntil: number;
   led: { armour: number; haste: number } | null;
+  /** Unter welcher Fähigkeit er gerade steht, für die Darstellung. */
+  boost: 'schild' | 'sturm' | '';
+  /** Hilft Kameraden bis zu diesem Zeitpunkt, und bis wann ihn der Mensch auch im Nebel sieht. */
+  helpUntil: number;
+  spotted: number;
   /** Nummer des Trupps, 0 = keiner. */
   squad: number;
   /** Flugzeugträger: Sekunden bis zum nächsten Ersatzjet. */
@@ -179,6 +184,11 @@ export interface Flight {
   /** Flieht: Richtung und restliche Sekunden. */
   flee?: { angle: number; left: number } | null;
   calmUntil?: number;
+  /** Startbahn (0 oder 1), und ob er am Start steht und auf den Partner wartet, seit so vielen Sekunden. */
+  lane?: number;
+  /** Rollt auf dem Träger: Lage ab der Schiffsmitte, seitlich und nach vorn. */
+  deck?: [number, number];
+  waited?: number;
 }
 
 export interface Building extends EntityBase {
@@ -194,6 +204,8 @@ export interface Building extends EntityBase {
   /** Baufortschritt von 0 bis 1. */
   progress: number;
   queue: UnitType[];
+  /** Warnturm heult und blinkt bis zu diesem Zeitpunkt. */
+  alertUntil: number;
   /** Gehört der Auftrag an dieser Stelle zu einem Trupp? 0 = nein. */
   queueSquad: number[];
   queueProgress: number;
@@ -289,6 +301,8 @@ export interface Strike {
   dropped: number;
   /** Ausbaustufe, ab 0. */
   level: number;
+  /** Brandbomben statt Sprengbomben. */
+  napalm?: boolean;
 }
 
 /** Angriff einer Superwaffe. `t` ist die Zeit ab dem ersten Einschlag, vorher negativ. */
@@ -424,7 +438,11 @@ export interface AiState {
 export type GameEvent =
   | { type: 'shot'; shooter: Entity; weapon: WeaponKind; x: number; y: number; z: number; yaw: number; target: Entity }
   | { type: 'impact'; weapon: WeaponKind; damage: number; x: number; y: number; z: number }
-  | { type: 'bombHit'; kind: BombKind; x: number; z: number }
+  | { type: 'bombHit'; kind: BombKind; x: number; z: number; radius: number }
+  /** Beschuss durch eine Fähigkeit beginnt in `seconds` Sekunden. */
+  | { type: 'barrage'; team: Team; x: number; z: number; radius: number; seconds: number; power: PowerType }
+  | { type: 'boost'; team: Team; x: number; z: number; radius: number; power: 'schild' | 'sturm' }
+  | { type: 'supplies'; team: Team; amount: number }
   /** `weapon`: womit zerstört, null beim Verkauf. `fromX`, `fromZ`: Herkunft des Schadens. */
   | { type: 'killed'; entity: Entity; weapon: WeaponKind | null; fromX: number; fromZ: number }
   /** `dodge`: Manöver ohne Täuschkörper. */
@@ -441,6 +459,8 @@ export type GameEvent =
   | { type: 'squadReady'; squad: number; team: Team }
   | { type: 'promoted'; unit: Unit }
   | { type: 'underAttack'; target: Entity }
+  /** Der Warnturm meldet feindliche Flugzeuge. */
+  | { type: 'airAlert'; team: Team; tower: Building; x: number; z: number; count: number }
   | { type: 'airstrike'; team: Team; x: number; z: number }
   | { type: 'emp'; team: Team; x: number; z: number; radius: number }
   | { type: 'generalRank'; team: Team; rank: number }

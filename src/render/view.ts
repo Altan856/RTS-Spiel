@@ -217,7 +217,7 @@ export class GameView {
     // Weich nachdrehen, damit man sieht, wohin sich das Gebäude dreht
     const { rotation } = this.ghostModel;
     rotation.y += wrapAngle(facingAngle(s.ghost.facing) - rotation.y) * 0.35;
-    s.ghostProblem = whyNotHere(s.world, 0, s.ghost.type, x, z, undefined, s.ghost.facing);
+    s.ghostProblem = whyNotHere(s.world, s.ghost.type, x, z, undefined, s.ghost.facing);
     this.ghostMaterial.color.set(s.ghostProblem ? GHOST_BLOCKED : GHOST_OK);
   }
 }

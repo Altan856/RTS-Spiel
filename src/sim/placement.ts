@@ -4,10 +4,10 @@ import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { RULES } from '../data/rules';
 import { CELL, cellAt, GRID, lakeField, ORE_AT, ROAD_CELLS, ROCK_CELLS, SEA_CELLS, WORLD } from '../map/terrain';
 import { cellsUnder, doorOf, isBlocked } from './pathing';
-import type { Building, Team, World } from './types';
+import type { Building, World } from './types';
 
 /** Leer, wenn hier gebaut werden darf, sonst der Grund. `x`, `z`: Mitte des Gebäudes in Spieleinheiten. */
-export function whyNotHere(w: World, team: Team, type: BuildingType, x: number, z: number, buildGap: number = RULES.buildGap, facing: Facing = 0): string {
+export function whyNotHere(w: World, type: BuildingType, x: number, z: number, buildGap: number = RULES.buildGap, facing: Facing = 0): string {
   const def = BUILDINGS[type];
   const half = (def.size * CELL) / 2;
   const apron = (def.apron ?? 0) * CELL;
@@ -16,7 +16,6 @@ export function whyNotHere(w: World, team: Team, type: BuildingType, x: number, 
   const slack = 0.35;
   let [wet, dry, cells] = [0, 0, 0];
   for (const c of cellsInside(x - half + slack, z - half + slack, x + half - slack, z + half - slack)) {
-    if (team === 0 && !w.vision[c]) return 'Das Gelände ist noch nicht erkundet';
     cells++;
     if (def.shore && isWater(c)) {
       wet++;
@@ -63,8 +62,8 @@ export function launchCell(w: World, x: number, z: number, half: number): number
   return best;
 }
 
-export const canPlace = (w: World, team: Team, type: BuildingType, x: number, z: number, buildGap?: number, facing?: Facing): boolean =>
-  whyNotHere(w, team, type, x, z, buildGap, facing) === '';
+export const canPlace = (w: World, type: BuildingType, x: number, z: number, buildGap?: number, facing?: Facing): boolean =>
+  whyNotHere(w, type, x, z, buildGap, facing) === '';
 
 function tooClose(b: Building, x: number, z: number, half: number, apron: number, buildGap: number, facing: Facing): string {
   const other = (b.def.size * CELL) / 2;

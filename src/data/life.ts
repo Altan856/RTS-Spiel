@@ -22,7 +22,7 @@ export const BELT_MOTION = { speed: 0.75, spacing: 0.34, lump: 0.17 };
 export const WALKS: Partial<Record<BuildingType, readonly (readonly [number, number, number, number])[]>> = {
   raffinerie: [[2.35, 1.55, 2.35, 3.25]],
   fabrik: [[-2.25, 2.35, -2.25, 3.55], [2.2, 3.5, 2.2, 2.4]],
-  flugfeld: [[1.1, -1.5, 1.1, 1.5], [6.2, 1.8, 6.2, -1.8]],
+  flugfeld: [[4.55, -1.2, 4.55, 4.2], [8.3, 3.2, 8.3, -3.2], [-0.15, 4.4, -0.15, 1.2]],
 };
 export const WORKER = { pace: 1.5, workSeconds: 4.5, turn: 7 };
 /** So viele bauen gleichzeitig an einer Baustelle. */

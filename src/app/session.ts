@@ -57,6 +57,8 @@ export class Session {
   /** Objekt, auf das lange gedrückt wird, und wo der Zeiger steht. */
   inspected: { entity: Entity; x: number; y: number } | null = null;
   readonly markers: Marker[] = [];
+  /** Angekündigte Einschläge: Gebiet, Beginn der Warnung und Zeitpunkt des ersten Treffers in Spielzeit. */
+  readonly warnings: { x: number; z: number; radius: number; from: number; until: number }[] = [];
   /** Pfeil auf der Karte in der Einführung. */
   beacon: { x: number; z: number } | null = null;
   /** Letzter Alarm, blinkt auf der Minikarte. */
@@ -67,7 +69,7 @@ export class Session {
   setWorld(w: World): void {
     this.world = w;
     this.selection.clear();
-    this.markers.length = 0;
+    this.markers.length = this.warnings.length = 0;
     this.tool = 'none';
     this.ghost = null;
     this.facing = 0;

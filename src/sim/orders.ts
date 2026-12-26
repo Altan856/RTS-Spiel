@@ -1,4 +1,5 @@
 /** Aufträge an Einheiten verteilen, mit lockerer Formation um den Zielpunkt. */
+import { AIRFIELD } from '../data/airfield';
 import { TAU } from '../core/math';
 import { GUARD, STEERING } from '../data/rules';
 import { cellAt, cellX, cellZ, WORLD } from '../map/terrain';
@@ -104,11 +105,21 @@ export function orderGuard(w: World, units: Unit[], x: number, z: number): void 
   }
 }
 
-/** Gemeinsam losgeschickte Jets bilden eine Formation. */
+/** Gemeinsam losgeschickte Jets fliegen in Rotten: Jäger zu zweit, Bomber zu dritt, wer übrig bleibt, schließt sich an. */
 export function formWing(w: World, units: Unit[]): void {
   const jets = units.filter((u) => u.flight);
-  const id = w.nextId++;
-  jets.forEach((u, index) => (u.flight!.wing = jets.length > 1 ? { id, index, waited: 0 } : null));
+  for (const type of new Set(jets.map((u) => u.type))) {
+    const list = jets.filter((u) => u.type === type).sort((a, b) => a.flight!.base - b.flight!.base || a.flight!.slot - b.flight!.slot);
+    const size = list[0]!.def.weapon?.kind === 'bomb' ? AIRFIELD.bombers : AIRFIELD.pair;
+    for (let i = 0; i < list.length; ) {
+      // Ein Einzelner am Ende fliegt nicht allein, sondern mit der letzten Rotte
+      const rest = list.length - i;
+      const wing = list.slice(i, i + (rest === size + 1 ? size + 1 : size));
+      const id = w.nextId++;
+      wing.forEach((u, index) => (u.flight!.wing = wing.length > 1 ? { id, index, waited: 0 } : null));
+      i += wing.length;
+    }
+  }
 }
 
 export function orderStop(units: Unit[]): void {

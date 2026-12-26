@@ -1,8 +1,12 @@
 /** Nebel des Krieges: eine kleine Textur über die ganze Karte, die alle Materialien mitbenutzen. */
 import * as THREE from 'three';
 import { clamp } from '../core/math';
+import { UNSEEN } from '../data/light';
 import { CELLS, GRID, WORLD } from '../map/terrain';
 import type { World } from '../sim/types';
+
+/** Wert in der Textur für bekanntes, gerade nicht eingesehenes Gelände. */
+const KNOWN = 0.45;
 
 let pixels = new Uint8Array(0);
 let shown = new Float32Array(0);
@@ -32,14 +36,14 @@ export function withoutFog(draw: () => void): void {
   fogUniform.value = texture;
 }
 
-/** Fragment-Code: Unbekanntes wird dunkel, nur Erkundetes gedämpft. Erwartet `vWorldXZ`. */
+/** Fragment-Code: Was gerade niemand sieht, ist leicht gedämpft. Erwartet `vWorldXZ`. */
 export const FOG_FRAGMENT = `
 float fogValue = texture2D(fogMap, vWorldXZ / mapSize).r;
 float cloud = texture2D(cloudMap, vWorldXZ * .0072 + cloudShift).r * .62 + texture2D(cloudMap, vWorldXZ * .019 - cloudShift * .7).r * .38;
 gl_FragColor.rgb *= mix(vec3(1.), vec3(.66, .7, .78), smoothstep(.52, .74, cloud));
 gl_FragColor.rgb = mix(
   vec3(.0033, .0168, .0222),
-  gl_FragColor.rgb * mix(vec3(.2, .26, .32), vec3(1.), smoothstep(.45, 1., fogValue)),
+  gl_FragColor.rgb * mix(vec3(${UNSEEN.tint.join(', ')}), vec3(1.), smoothstep(.45, 1., fogValue)),
   smoothstep(.0, .42, fogValue)
 );`;
 /** Deklarationen zu `FOG_FRAGMENT`. */
@@ -147,15 +151,15 @@ export function withFog<T extends THREE.Material>(material: T, deform?: Deform, 
   return material;
 }
 
-/** Neue Partie: alles beginnt unerkundet. */
+/** Neue Partie: Das Gelände ist bekannt, aber niemand sieht hin. */
 export function resetFog(): void {
   if (shown.length !== CELLS) {
     texture.dispose();
     fogUniform.value = texture = createTexture();
     mapSize.value = WORLD;
   }
-  shown.fill(0);
-  for (let i = 0; i < CELLS; i++) pixels[i * 4] = 0;
+  shown.fill(KNOWN);
+  for (let i = 0; i < CELLS; i++) pixels[i * 4] = KNOWN * 255;
   texture.needsUpdate = true;
 }
 
@@ -164,7 +168,7 @@ export function updateFog(w: World, dt: number): void {
   let changed = false;
   const step = dt * 2.5;
   for (let i = 0; i < CELLS; i++) {
-    const goal = w.revealAll || w.vision[i] === 2 ? 1 : w.vision[i] ? 0.45 : 0;
+    const goal = w.revealAll || w.vision[i] === 2 ? 1 : w.vision[i] ? KNOWN : 0;
     const now = shown[i]!;
     if (Math.abs(goal - now) < 1e-4) continue;
     shown[i] = now + clamp(goal - now, -step, step);

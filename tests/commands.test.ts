@@ -27,7 +27,7 @@ function firstSite(type: 'kraftwerk' | 'raffinerie'): { x: number; z: number } {
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * Math.PI * 2;
       const [x, z] = [base().x + Math.cos(a) * ring * 1.3, base().z + Math.sin(a) * ring * 1.3];
-      if (canPlace(w, 0, type, x, z)) return { x, z };
+      if (canPlace(w, type, x, z)) return { x, z };
     }
   }
   throw new Error('kein Bauplatz');
@@ -76,8 +76,6 @@ describe('Bewegen und Angreifen', () => {
 describe('Bauen und Ausbilden', () => {
   it('verlangt Geld, Voraussetzungen und einen gültigen Platz', () => {
     expect(execute(w, 0, { type: 'build', building: 'fabrik', x: 43, z: 119 })).toContain('Depot');
-    // Mitten im Gelände des Gegners, noch nicht erkundet
-    expect(execute(w, 0, { type: 'build', building: 'kraftwerk', x: 83, z: 23 })).toContain('nicht erkundet');
     w.money[0] = 10;
     expect(execute(w, 0, { type: 'build', building: 'kraftwerk', x: 43, z: 119 })).toContain('Vorräte');
     expect(w.money[0]).toBe(10);

@@ -1,4 +1,5 @@
 /** Was Klicks, Gesten, Tasten und Knöpfe im Spiel auslösen. Übersetzt alles in Befehle. */
+import { AIRFIELD } from '../data/airfield';
 import { canMarch } from '../sim/march';
 import { FORMATIONS, type Shape, SHAPES } from '../data/rules';
 import type { SquadType } from '../data/squads';
@@ -118,6 +119,14 @@ export class Actions {
     const free = [1, 2, 3, 4, 5, 6, 7, 8, 9].find((k) => !this.groupOf(k).length);
     if (free && units.length > 1) this.groups.set(free, units);
     this.ui.toast(free ? `Trupp bereit, Gruppe ${free}` : 'Trupp bereit', true);
+  }
+
+  /** Rotte eines Jets: Jäger zu zweit, Bomber zu dritt, von benachbarten Stellplätzen. */
+  private wingOf(jet: Unit): Unit[] {
+    const same = this.session.world.units.filter((u) => u.team === HUMAN && !u.dead && u.type === jet.type && u.flight?.base === jet.flight!.base).sort((a, b) => a.flight!.slot - b.flight!.slot);
+    const size = jet.def.weapon?.kind === 'bomb' ? AIRFIELD.bombers : AIRFIELD.pair;
+    const from = Math.floor(same.indexOf(jet) / size) * size;
+    return same.slice(from, from + size);
   }
 
   private squadOf(squad: number): Unit[] {
@@ -388,7 +397,7 @@ export class Actions {
     const double = target.kind === 'unit' && this.lastTap.type === target.type && now - this.lastTap.time < DOUBLE_CLICK_MS;
     if (!double) {
       // Ein Tipp wählt den ganzen Trupp, ein zweiter danach nur noch diesen einen Soldaten
-      const squad = target.kind === 'unit' && target.squad ? this.squadOf(target.squad) : [];
+      const squad = target.kind === 'unit' ? (target.flight ? this.wingOf(target) : target.squad ? this.squadOf(target.squad) : []) : [];
       this.select(squad.length > 1 && !squad.every((u) => this.session.selection.has(u)) ? squad : [target], add);
       this.lastTap = { type: target.type, time: now };
       return;
@@ -533,6 +542,10 @@ export class Actions {
       this.audio.play('error');
       return;
     }
+    if (power === 'nachschub') {
+      this.usePower(power, 0, 0);
+      return;
+    }
     this.cancelPlacing();
     this.session.tool = this.session.tool === power ? 'none' : power;
     if (this.session.tool === power) this.ui.toast('Ziel auf der Karte antippen', true);
@@ -541,7 +554,7 @@ export class Actions {
 
   private usePower(power: PowerType, x: number, z: number): void {
     this.session.tool = 'none';
-    if (this.command({ type: 'power', power, x, z })) this.session.mark(x, z, TARGET_MARK);
+    if (this.command({ type: 'power', power, x, z }) && power !== 'nachschub') this.session.mark(x, z, TARGET_MARK);
   }
 
   trainSquad(squad: SquadType, at?: number): void {
@@ -688,7 +701,7 @@ export class Actions {
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2;
         const [px, pz] = [look.x + Math.cos(a) * ring * 1.5, look.z + Math.sin(a) * ring * 1.5];
-        if (!canPlace(s.world, HUMAN, type, px, pz, undefined, s.facing)) continue;
+        if (!canPlace(s.world, type, px, pz, undefined, s.facing)) continue;
         [x, z] = [px, pz];
         break search;
       }

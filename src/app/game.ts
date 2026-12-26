@@ -8,7 +8,7 @@ import type { Look } from '../data/construction';
 import { DEFAULT_COLORS, MODES, SPEEDS } from '../data/match';
 import type { TeamColor } from '../data/teamColors';
 import { GENERAL_TYPES, type GeneralType } from '../data/generals';
-import { CAREER } from '../data/powers';
+import { CAREER, POWERS } from '../data/powers';
 import { UPGRADES } from '../data/upgrades';
 import { SUPERWEAPONS } from '../data/superweapons';
 import { BENCHMARK, type BenchmarkPreset, QUALITY, type QualityLevel, type QualitySetting } from '../data/graphics';
@@ -694,7 +694,10 @@ export class Game {
         break;
       case 'underAttack':
         if (this.session.sandboxHint) break;
-        this.alarm(e.target, e.target.kind === 'building' ? 'Basis wird angegriffen!' : `${e.target.def.name} wird angegriffen!`);
+        this.alarm(
+          e.target, e.target.kind === 'building' ? 'Basis wird angegriffen!' : `${e.target.def.name} wird angegriffen!`,
+          e.target.kind === 'building' && w.buildings.some((b) => b.team === HUMAN && b.def.warns && b.done) ? 'basisalarm' : 'alarm',
+        );
         break;
       case 'airstrike':
         this.audio.play('jet', e);
@@ -747,8 +750,26 @@ export class Game {
         break;
       case 'bombHit':
         if (e.kind === 'einschlag') this.audio.play('mega');
-        if (e.kind === 'atom') this.audio.play('nuke');
-        if (e.kind === 'strahl') this.audio.play('beam', e);
+        if (e.kind === 'atom' || e.kind === 'taktik') this.audio.play('nuke');
+        if (e.kind === 'strahl' || e.kind === 'orbital') this.audio.play('beam', e);
+        break;
+      case 'barrage':
+        // Beide Seiten sehen, wo es gleich einschlägt
+        if (e.team === HUMAN || isVisibleAt(w, e.x, e.z)) this.session.warnings.push({ x: e.x, z: e.z, radius: e.radius, from: w.time, until: w.time + e.seconds });
+        if (!allied(w, e.team, HUMAN)) this.alarm(e, `${POWERS[e.power].name}! Bring deine Truppen weg!`);
+        else if (e.power === 'atomrakete') this.audio.play('alarm');
+        break;
+      case 'airAlert':
+        if (allied(w, e.team, HUMAN)) this.alarm(e, e.count > 1 ? `Luftalarm! ${e.count} feindliche Flugzeuge im Anflug` : 'Luftalarm! Feindliches Flugzeug im Anflug', 'luftalarm');
+        break;
+      case 'supplies':
+        if (e.team === HUMAN) {
+          this.showToast(`Nachschub eingetroffen: +${e.amount.toLocaleString('de-DE')} Vorräte`, true);
+          this.audio.play('done');
+        }
+        break;
+      case 'boost':
+        if (isVisibleAt(w, e.x, e.z)) this.audio.play('order', e);
         break;
       case 'airdrop':
         this.audio.play('jet', e);
@@ -756,11 +777,11 @@ export class Game {
     }
   }
 
-  private alarm(at: { x: number; z: number }, text: string): void {
+  private alarm(at: { x: number; z: number }, text: string, sound: 'alarm' | 'luftalarm' | 'basisalarm' = 'alarm'): void {
     this.session.ping = { x: at.x, z: at.z, time: this.session.world.time };
     this.showToast(text);
     this.lastAlarm = this.session.world.time;
-    this.audio.play('alarm');
+    this.audio.play(sound);
   }
 }
 

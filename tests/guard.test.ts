@@ -90,13 +90,13 @@ describe('Bereich sichern', () => {
 describe('Wachsamkeit und Haltung', () => {
   it('wartende Truppen greifen Bedrohungen in der Nähe an, lassen harmlose Gebäude weiter weg aber stehen', () => {
     const w = match();
-    const tank = spawnUnit(w, 'bulle', 0, 80, 172);
-    const foe = spawnUnit(w, 'schuetze', 1, 98, 172);
+    const tank = spawnUnit(w, 'bulle', 0, 92, 236);
+    const foe = spawnUnit(w, 'schuetze', 1, 110, 236);
     foe.def = { ...foe.def, weapon: { ...foe.def.weapon!, range: 1 } };
     run(w, 9);
     expect(foe.dead).toBe(true);
     run(w, 8);
-    expect(Math.hypot(tank.x - 80, tank.z - 172)).toBeLessThan(5);
+    expect(Math.hypot(tank.x - 92, tank.z - 236)).toBeLessThan(5);
   });
 
   it('wird einer von weitem beschossen, helfen die Nachbarn', () => {

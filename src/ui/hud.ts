@@ -10,7 +10,7 @@ import { BUILDING_TYPES, BUILDINGS, type BuildingType } from '../data/buildings'
 import { COUNTRIES } from '../data/countries';
 import { hasBuildingType, hasUnit, unitFor } from '../data/generals';
 import { UPGRADE_TYPES, UPGRADES, type UpgradeType } from '../data/upgrades';
-import { MAX_LEVEL, POWER_TYPES, POWERS, type PowerType } from '../data/powers';
+import { MAX_LEVEL, POWERS, powersOf, type PowerType } from '../data/powers';
 import { SUPERWEAPON_CHARGE, SUPERWEAPONS } from '../data/superweapons';
 import { STANCES } from '../data/rules';
 import { hasSea } from '../map/terrain';
@@ -118,7 +118,7 @@ export class Hud {
       actions.setFormation(shape as Shape | '');
     };
     byId('cStop').onclick = () => actions.stop();
-    byId('cNone').onclick = () => actions.clearSelection();
+    byId('cNone').onclick = byId('none').onclick = () => actions.clearSelection();
     byId('cDoz').onclick = () => actions.nextBuilder();
     byId('cBase').onclick = () => actions.showBase();
     byId('cRep').onclick = () => actions.toggleRepair();
@@ -182,7 +182,7 @@ export class Hud {
     } else if (tab === 'b') this.cards = BUILDING_TYPES.filter((t) => (general || t !== 'waffe') && hasBuildingType(t, countries[HUMAN]) && (hasSea || !BUILDINGS[t].shore)).map((t) => this.buildingCard(box, t));
     else if (tab === 'u' || tab === 'a' || tab === 's') this.cards = UNIT_CARDS.filter((t) => hasUnit(general, t, this.session.world.countries[HUMAN]) && (isAircraft(t) ? 'a' : isShip(t) ? 's' : 'u') === tab).flatMap((t) => [this.unitCard(box, t), ...(t === SQUADS_AFTER ? this.squadCards(box) : [])]);
     else {
-      this.cards = POWER_TYPES.map((t) => this.powerCard(box, t));
+      this.cards = powersOf(general, countries[HUMAN]).map((t) => this.powerCard(box, t));
       if (general) this.cards.push(this.superCard(box));
       this.cards.push(...UPGRADE_TYPES.map((t) => this.upgradeCard(box, t)));
     }
@@ -277,6 +277,8 @@ export class Hud {
       cSell: building !== undefined && !(building.done && building.type === 'hq'),
     };
     for (const [id, on] of Object.entries(needed)) byId(id).classList.toggle('idle', !on);
+    byId('none').hidden = !s.selection.size;
+    setText(byId('none').querySelector('b')!, s.selection.size > 1 ? String(s.selection.size) : '');
     byId('cGuard').classList.toggle('on', s.tool === 'guard');
     const flying = units.some((u) => u.strike);
     byId('cJets').classList.toggle('on', s.tool === 'strike' || flying);

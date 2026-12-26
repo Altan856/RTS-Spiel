@@ -254,7 +254,7 @@ function scan(w: World, u: Unit): void {
   const found = findTarget(w, u, weapon, reach, (t) => t.def.weapon !== undefined || (t.kind === 'building' && t.civil) || distanceTo(u, t) < weapon.range + 2);
   if (found && (!u.target || distanceTo(u, u.target) > weapon.range)) u.target = found;
   // Wartende Einheiten lassen sich nicht beliebig weit weglocken.
-  const leash = w.time - u.lastHit < 6 ? ALERT.leashHit : ALERT.leash;
+  const leash = w.time < u.helpUntil ? ALERT.leashHelp : w.time - u.lastHit < 6 ? ALERT.leashHit : ALERT.leash;
   if (u.order === 'idle' && u.target && Math.hypot(u.x - u.homeX, u.z - u.homeZ) > leash) u.target = null;
 }
 

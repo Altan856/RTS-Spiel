@@ -1,11 +1,12 @@
 /** Computergegner. Er sieht die ganze Karte, spielt aber nur mit denselben Befehlen wie der Mensch. */
+import type { Entity } from '../sim/types';
 import { AI } from '../data/ai';
 import { COUNTRIES } from '../data/countries';
 import { isAircraft } from '../data/units';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { hasBuildingType, hasUnit } from '../data/generals';
 import { UPGRADES } from '../data/upgrades';
-import { EMP, FIELD_REPAIR, type PowerType } from '../data/powers';
+import { EMP, FIELD_REPAIR, powerRadius, powersOf, type PowerType } from '../data/powers';
 import { SUPERWEAPON_CHARGE, SUPERWEAPONS } from '../data/superweapons';
 import type { UnitType } from '../data/units';
 import { MEND, RULES } from '../data/rules';
@@ -364,24 +365,30 @@ function raid(w: World, team: Team, ai: AiState, home: Unit[]): void {
   ai.nextRaid = w.time + AI.raidEvery;
 }
 
+/** Angriffsfähigkeiten auf die lohnendste Stelle: Gebäude und Truppen dicht beieinander, starke Türme zuerst. */
 function callAirstrike(w: World, team: Team, ai: AiState, enemy: Building[]): void {
   const every = DIFFICULTIES[w.difficulty].airstrikeEvery;
   if (!every || w.time <= ai.nextAirstrike || !enemy.length) return;
-  const target = enemy[Math.floor(w.rng.next() * enemy.length)]!;
-  if (execute(w, team, { type: 'power', power: 'luft', x: target.x, z: target.z }) === '') {
-    ai.nextAirstrike = w.time + every;
-  }
+  const { levels } = w.careers[team];
+  const ready = ATTACK_POWERS.filter((p) => levels[p] > 0 && w.cooldowns[team][p] <= 0);
+  if (!ready.length) return;
+  const power = ready[Math.floor(w.rng.next() * ready.length)]!;
+  const radius = powerRadius(power, levels[power]);
+  const targets = [...enemy, ...w.units.filter((u) => !allied(w, u.team, team) && u.def.armor !== 'air')];
+  // Etwas Zufall, damit nicht immer dasselbe Gebäude getroffen wird
+  const picks = Array.from({ length: Math.min(8, targets.length) }, () => targets[Math.floor(w.rng.next() * targets.length)]!);
+  const value = (at: Entity): number => targets.reduce((sum, t) => sum + (Math.hypot(t.x - at.x, t.z - at.z) < radius ? t.def.cost : 0), 0);
+  const target = picks.map((t) => ({ t, v: value(t) })).sort((a, b) => b.v - a.v)[0]!.t;
+  if (execute(w, team, { type: 'power', power, x: target.x, z: target.z }) === '') ai.nextAirstrike = w.time + every;
 }
+const ATTACK_POWERS: PowerType[] = ['luft', 'sperrfeuer', 'napalm', 'gift', 'drohnen', 'orbital', 'atomrakete'];
 
-/** Gibt Generalspunkte in der geplanten Reihenfolge aus. */
+/** Gibt Generalspunkte reihum für die Fähigkeiten seines Generals aus, die Atomrakete, sobald der Rang reicht. */
 function spendPoints(w: World, team: Team): void {
-  const { points, levels } = w.careers[team];
-  if (!points) return;
-  const planned: Partial<Record<PowerType, number>> = {};
-  for (const power of AI.powerPlan) {
-    const level = (planned[power] = (planned[power] ?? 0) + 1);
-    if (levels[power] < level && execute(w, team, { type: 'learn', power }) === '') return;
-  }
+  if (!w.careers[team].points) return;
+  const { levels } = w.careers[team];
+  const own = powersOf(w.generals[team], w.countries[team]);
+  for (const power of [...own].sort((a, b) => levels[a] - levels[b] || Number(b === 'atomrakete') - Number(a === 'atomrakete'))) if (execute(w, team, { type: 'learn', power }) === '') return;
 }
 
 const centreOf = (list: { x: number; z: number }[]): { x: number; z: number } => ({
@@ -400,7 +407,8 @@ function usePowers(w: World, team: Team): void {
     const group = hurt.map((u) => around(hurt, u, radius)).sort((a, b) => b.length - a.length)[0];
     if (group && group.length >= AI.repairFrom) execute(w, team, { type: 'power', power: 'rep', ...centreOf(group) });
   }
-  // Auf „Leicht“ bleibt es bei der Reparatur.
+  if (ready('nachschub')) execute(w, team, { type: 'power', power: 'nachschub', x: 0, z: 0 });
+  // Auf „Leicht“ bleibt es dabei.
   const wave = army.filter((u) => u.inWave && u.target);
   if (!w.difficulty || wave.length < AI.empFrom) return;
   const front = centreOf(wave);
@@ -413,6 +421,7 @@ function usePowers(w: World, team: Team): void {
     const group = threats.map((e) => around(threats, e, radius)).sort((a, b) => b.length - a.length)[0];
     if (group && group.length >= AI.empFrom) execute(w, team, { type: 'power', power: 'emp', ...centreOf(group) });
   }
+  for (const power of ['schild', 'sturm', 'reserve'] as const) if (ready(power)) execute(w, team, { type: 'power', power, ...front });
   if (ready('drop')) execute(w, team, { type: 'power', power: 'drop', ...front });
 }
 
@@ -459,6 +468,6 @@ function findSite(w: World, team: Team, type: BuildingType, base: Building): [nu
   }
   // Vom besten Platz abwärts, bis einer erlaubt ist
   sites.sort((a, b) => a.score - b.score);
-  const best = sites.find((s) => canPlace(w, team, type, s.x, s.z, RULES.aiBuildGap));
+  const best = sites.find((s) => canPlace(w, type, s.x, s.z, RULES.aiBuildGap));
   return best ? [best.x, best.z] : null;
 }

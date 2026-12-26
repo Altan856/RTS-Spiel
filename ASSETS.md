@@ -13,6 +13,7 @@ Nur Inhalte, die in einem verkauften Spiel verwendet werden dürfen.
 | Pflanzen `quiver_tree_01`, `quiver_tree_02`, `jacaranda_tree`, `searsia_lucida`, `searsia_burchellii`, `wild_rooibos_bush`, als Bilder gerendert | `src/assets/arena/pflanzen*` | https://polyhaven.com | CC0 1.0 |
 | Klänge aus der USC Optical Sound Effects Library und der Sammlung Sunset Editorial (Waffen, Explosionen, Motoren, Flugzeuge, Alarm), geschnitten und bearbeitet mit `tools/sounds/build.ts` | `src/assets/ton/` | https://archive.org/details/SSE_Library_GUNS und weitere, genaue Liste in `tools/sounds/clips.ts` | CC0 1.0 |
 | Musik von Kevin MacLeod, Titel in `src/data/music.ts`, gekürzt und in der Lautstärke angepasst | `src/assets/musik/` | https://incompetech.com | CC BY 4.0 (kommerzielle Nutzung erlaubt, Namensnennung Pflicht: steht unter Optionen, Ton) |
+| Sirenen des Warnturms | `src/assets/ton/luftalarm-0.mp3`, `basisalarm-0.mp3` | selbst erzeugt mit `tools/sounds/siren.ts` | eigenes Werk |
 | Trommelauftakte je Land | `src/assets/musik/auftakt-*.mp3` | selbst erzeugt mit `tools/sounds/drums.ts` | eigenes Werk |
 | Gustav Holst, „Mars“, gespielt von der USAF Heritage of America Band | `src/assets/musik/mars.mp3` | https://archive.org/details/Holst-ThePlanets | gemeinfrei: Werk von 1916, Aufnahme der US-Regierung |
 | Materialaufnahmen für die Modelle (Lack, Rost, Stahl, Beton, Stoff, Holz), Liste in `tools/models/scans.ts` | eingerechnet in `src/assets/models/*.webp` | https://polyhaven.com | CC0 1.0 |

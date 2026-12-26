@@ -51,11 +51,11 @@ describe('Generalspunkte', () => {
   it('schalten Fähigkeiten in Stufen frei, begrenzt durch Rang und Punkte', () => {
     const w = match('luft');
     const at = { x: w.buildings[0]!.x + 20, z: w.buildings[0]!.z };
-    w.cooldowns[0] = { luft: 0, drop: 0, rep: 0, spaeh: 0, emp: 0 };
+    for (const p of POWER_TYPES) w.cooldowns[0][p] = 0;
     expect(execute(w, 0, { type: 'power', power: 'drop', ...at })).toContain('nicht freigeschaltet');
     expect(execute(w, 0, { type: 'learn', power: 'luft' })).toContain('Generalsrang 2');
     expect(execute(w, 0, { type: 'learn', power: 'drop' })).toBe('');
-    expect(execute(w, 0, { type: 'learn', power: 'rep' })).toContain('Kein Generalspunkt');
+    expect(execute(w, 0, { type: 'learn', power: 'spaeh' })).toContain('Kein Generalspunkt');
     const before = w.units.length;
     expect(execute(w, 0, { type: 'power', power: 'drop', ...at })).toBe('');
     expect(w.units.length).toBe(before + 4);

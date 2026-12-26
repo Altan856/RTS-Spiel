@@ -37,3 +37,6 @@ export const LAMPS = {
   yard: { spread: 1, strength: 5, color: '#ffd9a0' },
   beam: { length: 9, width: 5.2, strength: 13, color: '#fff0cf' },
 };
+
+/** Gelände, das gerade niemand einsieht: Helligkeit je Farbkanal, und Deckkraft des Schleiers auf der Minikarte von 0 bis 255. */
+export const UNSEEN = { tint: [0.56, 0.6, 0.66], minimap: 80 } as const;

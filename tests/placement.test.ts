@@ -27,7 +27,7 @@ it('baut an jeder Stelle, nicht nur auf ganzen Feldern', () => {
   const hq = w.buildings.find((b) => b.team === 0)!;
   // Krumme Positionen rund um das Hauptquartier, die erste erlaubte zählt
   const spot = Array.from({ length: 40 }, (_, i) => ({ x: hq.x + Math.cos(i) * (13 + i * 0.37), z: hq.z + Math.sin(i) * (13 + i * 0.37) }))
-    .find((s) => canPlace(w, 0, 'kraftwerk', s.x, s.z))!;
+    .find((s) => canPlace(w, 'kraftwerk', s.x, s.z))!;
   expect(spot).toBeDefined();
   expect(execute(w, 0, { type: 'build', building: 'kraftwerk', ...spot })).toBe('');
   const b = w.buildings.at(-1)!;
@@ -35,16 +35,14 @@ it('baut an jeder Stelle, nicht nur auf ganzen Feldern', () => {
   expect(b.z).toBeCloseTo(spot.z, 6);
   // Für die Wegfindung sind trotzdem ganze Felder belegt.
   expect(footprint(b).length).toBeGreaterThanOrEqual(9);
-  expect(whyNotHere(w, 0, 'kraftwerk', spot.x + 0.4, spot.z)).toContain('Zu dicht');
+  expect(whyNotHere(w, 'kraftwerk', spot.x + 0.4, spot.z)).toContain('Zu dicht');
 });
 
 it('nennt den Grund, wenn ein Platz nicht geht', () => {
   const w = match();
   const ore = w.ore[0]!;
-  expect(whyNotHere(w, 0, 'turm', ore.x, ore.z)).toContain('Vorräte');
-  expect(whyNotHere(w, 0, 'turm', 1, 60)).not.toBe('');
-  w.vision.fill(0);
-  expect(whyNotHere(w, 0, 'turm', 41, 121)).toContain('erkundet');
+  expect(whyNotHere(w, 'turm', ore.x, ore.z)).toContain('Vorräte');
+  expect(whyNotHere(w, 'turm', 1, 60)).not.toBe('');
 });
 
 it('egal wie viel gebaut wird, alle Orte bleiben für Fahrzeuge erreichbar', () => {
@@ -54,9 +52,9 @@ it('egal wie viel gebaut wird, alle Orte bleiben für Fahrzeuge erreichbar', () 
   for (let i = 0; i < 6000; i++) {
     const type = BUILDING_TYPES[Math.floor(rng.next() * BUILDING_TYPES.length)]!;
     const [x, z] = [rng.next() * WORLD, rng.next() * WORLD];
-    const problem = whyNotHere(w, 0, type, x, z);
+    const problem = whyNotHere(w, type, x, z);
     if (problem.includes('Weg')) refused++;
-    if (canPlace(w, 0, type, x, z)) put(w, type, x, z);
+    if (canPlace(w, type, x, z)) put(w, type, x, z);
   }
   // Die Karte ist voll, und es gab Plätze, die einen Weg versperrt hätten.
   expect(w.buildings.length).toBeGreaterThan(60);

@@ -58,6 +58,8 @@ export const SOUNDS = {
   whistle: one('pfeifen', 0.35, { gap: 0.4, carry: 1.6 }),
   // Meldungen
   alarm: one('alarm', 0.4, { gap: 2.5 }),
+  luftalarm: one('luftalarm', 0.5, { gap: 9 }),
+  basisalarm: one('basisalarm', 0.5, { gap: 6 }),
   done: { layers: [{ clip: 'metall', gain: 0.3 }], gap: 0.3 },
   ready: one('durchladen', 0.45, { gap: 0.2 }),
   order: one('durchladen', 0.2, { gap: 0.12, rate: 1.15 }),

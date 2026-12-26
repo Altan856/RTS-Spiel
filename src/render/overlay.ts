@@ -306,6 +306,17 @@ function drawGuards(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): vo
 function drawWarnings(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
   const w = s.world;
   for (const scan of w.scans) if (scan.team === 0) worldCircle(ctx, stage, scan, scan.radius, `rgba(99,226,232,${Math.min(0.7, scan.t * 0.3)})`, 1.5, [4, 8]);
+  for (let i = s.warnings.length; i--; ) {
+    const h = s.warnings[i]!;
+    if (w.time > h.until) {
+      s.warnings.splice(i, 1);
+      continue;
+    }
+    ctx.globalAlpha = 0.6 + 0.4 * Math.sin(w.time * 11);
+    worldCircle(ctx, stage, h, h.radius, '#ff7a45', 3);
+    ctx.globalAlpha = 1;
+    worldCircle(ctx, stage, h, (h.radius * (h.until - w.time)) / Math.max(0.1, h.until - h.from), '#ffd0b0', 2);
+  }
   for (const strike of w.superStrikes) {
     const { radius, duration } = SUPERWEAPONS[strike.kind];
     if (strike.t > duration) continue;

@@ -1,12 +1,18 @@
 /** Flughafen: Lagen in Einheiten ab der Gebäudemitte. Modell und Spiel benutzen dieselben Werte. */
 export const AIRFIELD = {
-  /** Mitte der Startbahn. Sie verläuft in Nord-Süd-Richtung. */
-  runwayX: -5.55,
-  /** Stellplätze rechts der Bahn, je zwei oberhalb und unterhalb des Rollwegs in der Mitte. */
-  slots: [[-0.95, -4.5], [-0.95, 4.5], [4.15, -4.5], [4.15, 4.5]] as const,
+  /** Mitte der beiden Startbahnen. Sie verlaufen in Nord-Süd-Richtung, so starten zwei Jets nebeneinander. */
+  runways: [-6.2, -9.3] as const,
+  /** Stellplätze rechts der Bahnen, je drei oberhalb und unterhalb des Rollwegs in der Mitte. Nachbarn bilden eine Rotte. */
+  slots: [[-2.5, -7.5], [2.2, -7.5], [6.9, -7.5], [-2.5, 7.5], [2.2, 7.5], [6.9, 7.5]] as const,
+  /** Rotte: Jäger fliegen zu zweit, Bomber zu dritt. Wer startklar ist, wartet höchstens so lange auf den Partner. */
+  pair: 2,
+  bombers: 3,
+  waitForPartner: 7,
+  /** Eigene Jäger steigen auf, wenn feindliche Flugzeuge der Basis so nahe kommen. */
+  interceptRange: 75,
   /** Startpunkt und Aufsetzpunkt auf der Bahn, Abstand von der Mitte. */
-  start: 6.3,
-  touchdown: 6.9,
+  start: 9,
+  touchdown: 9.8,
   /** Hier beginnt der Landeanflug. */
   approach: 32,
 };
@@ -15,7 +21,7 @@ export const FLIGHT = {
   /** Reiseflughöhe. Die Felsen sind niedriger. */
   altitude: 12.5,
   climb: 7,
-  taxiSpeed: 6.5,
+  taxiSpeed: 8.5,
   /** Beschleunigung beim Start und Bremsen nach der Landung. */
   thrust: 13,
   brake: 15,
@@ -45,6 +51,8 @@ export const FLIGHT = {
 export const DECK = {
   slots: [[3, -9.6], [3, -5.2], [3, -0.8], [-0.2, -12], [0.1, -7.4], [3, 3.6]] as const,
   height: 3.5,
+  /** Zwei Katapulte nebeneinander, von dort starten beide Jets einer Rotte zugleich. */
+  catapults: [[-2.7, -1.5], [0.4, -1.5]] as const,
   /** Katapult: Beschleunigung, und ab dieser Höhe fliegt der Jet frei. */
   thrust: 26,
   freeAt: 6.5,

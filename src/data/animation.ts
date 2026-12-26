@@ -141,3 +141,6 @@ export const TANK_WRECK = {
   fireFor: 8,
   smokeFor: 13,
 };
+
+/** Explosionen: Größe der Feuerbälle, bei kleinen Treffern und bei großen. Große hinterlassen eine Rauchsäule. */
+export const EXPLOSION = { small: 1.3, large: 1.6, longer: 1.2, debris: 13, columnFrom: 1.15, columnSeconds: 6 };

@@ -1544,6 +1544,57 @@ button:focus-visible {
   width: 30px;
   height: 30px;
 }
+/* Handy: Abwählen liegt immer an derselben Stelle am rechten Daumen. Am PC steht es in der Befehlsleiste. */
+#none {
+  position: absolute;
+  z-index: 4;
+  right: 8px;
+  bottom: 10px;
+  display: grid;
+  grid-template-columns: auto auto;
+  place-content: center;
+  align-items: center;
+  gap: 1px 6px;
+  width: 84px;
+  height: 58px;
+  padding: 0;
+  color: #ffe1d6;
+  background: linear-gradient(180deg, #8a3a26, #3a140b);
+}
+#none[hidden] {
+  display: none;
+}
+#none b {
+  font-size: 17px;
+}
+#none b:empty {
+  display: none;
+}
+#none svg:has(+ b:empty) {
+  grid-column: 1 / -1;
+  justify-self: center;
+}
+#none span {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  text-align: center;
+}
+#view:has(#menu:not([hidden])) #none {
+  display: none;
+}
+@media (min-width: 900px) and (min-height: 501px) {
+  #none {
+    display: none;
+  }
+}
+@media (max-width: 899px), (max-height: 500px) {
+  #cmd #cNone {
+    display: none;
+  }
+  #squads {
+    max-width: calc(100% - 112px);
+  }
+}
 #squads .new {
   width: auto;
   padding: 0 12px;
@@ -2300,12 +2351,30 @@ button:focus-visible {
   }
 
   #radar {
-    position: absolute;
+    /* Oben rechts unter den Knöpfen, so bleibt das Schlachtfeld in der Mitte frei */
+    position: fixed;
+    z-index: 3;
+    top: 58px;
     right: 8px;
-    bottom: calc(100% + 8px);
-    width: 116px;
-    height: 116px;
-    opacity: 0.94;
+    width: 122px;
+    height: 122px;
+  }
+
+  /* In der Einführung gehört der Platz oben dem Trainer */
+  #app:has(#coach:not([hidden])) #radar {
+    position: absolute;
+    top: auto;
+    bottom: calc(100% + 76px);
+  }
+
+  #supers,
+  #perf {
+    top: 188px;
+  }
+
+  #toast,
+  #toast.long {
+    top: 190px;
   }
 
   #goal {
@@ -2323,10 +2392,6 @@ button:focus-visible {
 
   #supers b {
     font-size: 17px;
-  }
-
-  #squads {
-    max-width: calc(100% - 140px);
   }
 
   #place {

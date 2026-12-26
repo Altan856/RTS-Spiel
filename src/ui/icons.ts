@@ -22,6 +22,16 @@ export const POWER_ICONS: Record<PowerType, string> = {
   rep: card('M38 10h24v28h28v24H62v28H38V62H10V38h28z'),
   spaeh: card('M50 22C26 22 10 48 6 52c4 4 20 30 44 30s40-26 44-30C90 48 74 22 50 22zM50 36a16 16 0 1 1 0 32a16 16 0 1 1 0-32z').replace('<path', '<path fill-rule="evenodd"'),
   emp: card('M56 4L20 54h22l-8 42 44-56H54z'),
+  sperrfeuer: card('M28 4c8 8 10 16 10 26v20H18V30C18 20 20 12 28 4zM60 24c8 8 10 16 10 26v20H50V50c0-10 2-18 10-26zM86 0c6 7 8 13 8 22v16H78V22c0-9 2-15 8-22zM6 84l14-8 12 10 14-12 14 12 14-10 20 10v10H6z'),
+  napalm: card('M52 4c4 18 24 26 24 52a26 34 0 0 1-52 0c0-14 8-20 12-32 6 6 8 10 8 16 6-8 10-20 8-36zM50 58c-8 8-12 12-12 20a12 13 0 0 0 24 0c0-8-4-12-12-20z').replace('<path', '<path fill-rule="evenodd"'),
+  gift: card('M50 6a34 32 0 0 1 22 56v14H28V62A34 32 0 0 1 50 6zM36 30a9 9 0 1 0 .1 0zM64 30a9 9 0 1 0 .1 0zM50 48l-6 12h12zM30 82h40v12H30z').replace('<path', '<path fill-rule="evenodd"'),
+  drohnen: card('M50 14l10 20 34-8-26 20 10 12H22l10-12L6 26l34 8zM30 68l5 9 17-4-13 10 5 6H16l5-6L8 73l17 4zM72 68l5 9 17-4-13 10 5 6H58l5-6-13-10 17 4z'),
+  orbital: card('M44 0h12v54H44zM50 56a20 20 0 1 1-.1 0zM50 66a10 10 0 1 0 .1 0zM6 72h16v8H6zM78 72h16v8H78zM18 46l12 10-6 6-12-10zM82 46L70 56l6 6 12-10z').replace('<path', '<path fill-rule="evenodd"'),
+  schild: card('M50 4l40 14v28c0 26-20 40-40 50C30 86 10 72 10 46V18zM50 18L24 27v20c0 16 12 26 26 34 14-8 26-18 26-34V27z').replace('<path', '<path fill-rule="evenodd"'),
+  sturm: card('M8 20l28 30L8 80h20l28-30-28-30zM46 20l28 30-28 30h20l28-30-28-30z'),
+  reserve: card('M10 34h34l8-14h26l10 14v16H10zM52 26l44-10v7L56 34zM4 54h92l-8 26H12zM22 62a6 6 0 1 0 .1 0zM42 62a6 6 0 1 0 .1 0zM62 62a6 6 0 1 0 .1 0zM80 62a6 6 0 1 0 .1 0z').replace('<path', '<path fill-rule="evenodd"'),
+  nachschub: card('M50 4l42 20v46L50 94 8 70V24zM50 16L24 28l26 12 26-12zM18 38v26l26 14V50zM82 38L56 50v28l26-14z').replace('<path', '<path fill-rule="evenodd"'),
+  atomrakete: card('M50 2c12 14 16 28 16 44v20l14 14v10L62 84H38L20 90V80l14-14V46C34 30 38 16 50 2zM50 34a9 9 0 1 0 .1 0zM42 88h16l-8 12z', '#ff8a66').replace('<path', '<path fill-rule="evenodd"'),
 };
 
 const RED = '#ff8a66';

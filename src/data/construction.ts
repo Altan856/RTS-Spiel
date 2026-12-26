@@ -107,6 +107,7 @@ export const SITES: Record<BuildingType, SiteDef> = {
     lifts: [beams(0.45, 0, 1.4, 0, 1.5, 1.4), { load: 'top', lands: TOP_LANDS, x: 0, y: 1.6, z: 0, fromX: -1.5, fromZ: 2.4 }],
     scaffolds: [around(0, 0, 2.9, 2.9, 1.5)],
   },
+  warnturm: { crane: { x: 0, z: -1.95, height: 8.6 }, lifts: [beams(0.4, 0, 3, 0, 1.5, 1.4), beams(0.7, 0, 5.5, 0, 1.5, 1.4)], scaffolds: [around(0, 0, 2.4, 2.4, 6)] },
   bunker: { crane: { x: 0, z: -1.95, height: 6 }, lifts: [beams(0.45, 0, 1.4, 0, 1.5, 1.4)], scaffolds: [around(0, 0, 3, 3, 1.5)] },
   handel: {
     crane: { x: 0.6, z: -2.9, height: 7 },
@@ -119,9 +120,9 @@ export const SITES: Record<BuildingType, SiteDef> = {
     scaffolds: [around(-2.6, -1, 3.2, 4.6, 3.2)],
   },
   flugfeld: {
-    crane: { x: 7.1, z: -2.3, height: 11.3 },
-    lifts: [beams(0.36, 6.85, 2, 0, 3.4, -1.2), beams(0.6, 6.85, 3.4, 0, 3.4, -1.2)],
-    scaffolds: [around(6.85, 0, 1.6, 1.6, 4.8)],
+    crane: { x: 9.8, z: -2.6, height: 12.2 },
+    lifts: [beams(0.36, 9.6, 2, 0, 3.4, -1.2), beams(0.62, 9.6, 3.8, 0, 3.4, -1.2)],
+    scaffolds: [around(9.6, 0, 1.6, 1.6, 5.6)],
   },
   // Zivilgebäude werden nie gebaut, brauchen aber dieselben Angaben.
   wohnhaus: { crane: { x: 0, z: -2.6, height: 7 }, lifts: [], scaffolds: [] },
@@ -162,7 +163,7 @@ export const USA_SITES: Partial<Record<BuildingType, SiteDef>> = {
   labor: { crane: { x: -0.4, z: -2.85, height: 7.8 }, lifts: [prefab(0.3, -1.4, 0.6, -0.5, -2.4, 2.4), prefab(0.55, 0.6, 0.6, 0.4, -2.4, 2.4), ...topOf('labor')], scaffolds: [] },
   waffe: { crane: { x: -0.2, z: -3.65, height: 8.4 }, lifts: [prefab(0.34, -2.35, 1.6, -2.2, -3, 2.4), prefab(0.6, -2.45, 0.6, 0.6, -3, 2.4), ...topOf('waffe')], scaffolds: [] },
   luftabwehr: { crane: { x: 0, z: -1.95, height: 7.2 }, lifts: [prefab(0.45, 0, 0.7, 0, 1.4, 1.4), ...topOf('luftabwehr')], scaffolds: [] },
-  flugfeld: { crane: { x: 7.1, z: -2.3, height: 11.3 }, lifts: [prefab(0.36, 6.85, 0.8, 0, 3.4, -1.2), prefab(0.62, 6.85, 2.2, 0, 3.4, -1.2)], scaffolds: [] },
+  flugfeld: { crane: { x: 9.8, z: -2.6, height: 12.2 }, lifts: [prefab(0.36, 9.6, 0.8, 0, 3.4, -1.2), prefab(0.62, 9.6, 2.4, 0, 3.4, -1.2)], scaffolds: [] },
   hq: { crane: { x: 0.4, z: -3.65, height: 9.2 }, lifts: [prefab(0.24, -2, 0.8, -0.9, 3, -0.6), prefab(0.42, 0.8, 0.8, -0.9, 3, -0.6), prefab(0.62, -1.1, 2.7, -1.1, 3, -0.6), ...topOf('hq')], scaffolds: [] },
 };
 

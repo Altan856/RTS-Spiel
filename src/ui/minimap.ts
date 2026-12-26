@@ -1,3 +1,4 @@
+import { UNSEEN } from '../data/light';
 import type { Session } from '../app/session';
 import { TEAM_COLORS } from '../data/teamColors';
 import { SUPERWEAPONS } from '../data/superweapons';
@@ -111,7 +112,7 @@ export class Minimap {
       if (o.amount > 0 && (w.revealAll || w.vision[o.cell])) ctx.fillRect(o.x * this.perUnit - 2, o.z * this.perUnit - 2, 4, 4);
     }
     if (!w.revealAll) {
-      for (let i = 0; i < CELLS; i++) this.fogPixels.data[i * 4 + 3] = w.vision[i] === 2 ? 0 : w.vision[i] ? 115 : 245;
+      for (let i = 0; i < CELLS; i++) this.fogPixels.data[i * 4 + 3] = w.vision[i] === 2 ? 0 : w.vision[i] ? UNSEEN.minimap : 245;
       this.fog.ctx.putImageData(this.fogPixels, 0, 0);
       ctx.drawImage(this.fog.canvas, 0, 0, SIZE, SIZE);
     }

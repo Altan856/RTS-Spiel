@@ -78,11 +78,11 @@ describe('Kampfjets', () => {
   it.each([0, 1] as Team[])('Seite %i: starten, greifen an, kehren zurück und laden nach', (team) => {
     const w = match();
     const b = field(w, team);
-    for (let i = 0; i < 4; i++) expect(execute(w, team, { type: 'train', unit: 'sperber' })).toBe('');
+    for (let i = 0; i < AIRFIELD.slots.length; i++) expect(execute(w, team, { type: 'train', unit: 'sperber' })).toBe('');
     expect(execute(w, team, { type: 'train', unit: 'sperber' })).toContain('Kein freier Stellplatz');
-    run(w, 60);
+    run(w, 95);
     const jets = w.units.filter((u) => u.flight);
-    expect(jets).toHaveLength(4);
+    expect(jets).toHaveLength(AIRFIELD.slots.length);
     expect(new Set(jets.map((u) => u.flight!.slot)).size).toBe(AIRFIELD.slots.length);
     const target = spawnUnit(w, 'koloss', team ? 0 : 1, 72, 60);
     execute(w, team, { type: 'attack', units: [jets[0]!.id], target: target.id });

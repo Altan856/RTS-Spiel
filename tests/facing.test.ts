@@ -15,7 +15,7 @@ const SIDES = [0, 1, 2, 3] as const;
 function openField(w: World, size: number, facing: Facing): [number, number] {
   for (let z = 30; z < 80; z++) for (let x = 20; x < 85; x++) {
     const [mx, mz] = [(x + size / 2) * CELL, (z + size / 2) * CELL];
-    if (canPlace(w, 0, 'flugfeld', mx, mz, 2, facing) && canPlace(w, 0, 'flugfeld', mx, mz, 2, ((facing + 2) % 4) as Facing)) return [x, z];
+    if (canPlace(w, 'flugfeld', mx, mz, 2, facing) && canPlace(w, 'flugfeld', mx, mz, 2, ((facing + 2) % 4) as Facing)) return [x, z];
   }
   throw new Error('kein Platz');
 }
@@ -99,14 +99,14 @@ describe.each(SIDES)('Ausrichtung %i', (facing) => {
   it('der Vorplatz bleibt auf der richtigen Seite frei', () => {
     const w = match();
     // Ein Platz, um den herum auch ohne Fabrik überall ein Turm stehen dürfte
-    const free = (mx: number, mz: number): boolean => SIDES.every((f) => [0, 11].every((d) => canPlace(w, 0, 'turm', mx + turned(f, 0, d)[0], mz + turned(f, 0, d)[1])));
+    const free = (mx: number, mz: number): boolean => SIDES.every((f) => [0, 11].every((d) => canPlace(w, 'turm', mx + turned(f, 0, d)[0], mz + turned(f, 0, d)[1])));
     let [x, z] = [20, 30];
     while (!free((x + 2) * CELL, (z + 2) * CELL)) if (++x > 85) [x, z] = [20, z + 1];
     const b = spawnBuilding(w, 'fabrik', 0, x, z, true, facing);
     const near = (b.def.size * CELL) / 2 + 2 + 3.4;
     const ask = (side: number, ahead: number): string => {
       const [dx, dz] = turned(facing, side, ahead);
-      return whyNotHere(w, 0, 'turm', b.x + dx, b.z + dz, undefined, facing);
+      return whyNotHere(w, 'turm', b.x + dx, b.z + dz, undefined, facing);
     };
     expect(ask(0, near)).toBe('Eine Ausfahrt muss frei bleiben');
     expect(ask(0, -near)).toBe('');

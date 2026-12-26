@@ -136,12 +136,12 @@ export const UNITS: Record<UnitType, UnitDef> = {
     weapon: { kind: 'gatling', damage: 8, cooldown: 0.13, range: 16, muzzle: { forward: 2.3, height: 2.3, side: 0.75 } },
   },
   sperber: {
-    name: 'Sperber', text: 'Schneller Jäger mit Raketen gegen Luft und Boden. Lädt am Flughafen nach.', cost: 960, buildTime: 13, hp: 230, speed: 25, radius: 1.6, body: { width: 4.4, length: 5.8 },
+    name: 'Sperber', text: 'Schneller Jäger mit Raketen gegen Luft und Boden. Lädt am Flughafen nach.', cost: 960, buildTime: 13, hp: 185, speed: 25, radius: 1.6, body: { width: 4.4, length: 5.8 },
     armor: 'air', builtAt: 'flugfeld', sight: 14, turnRate: 1.9, jet: { ammo: 4, reloadSeconds: 2.2 },
     weapon: { kind: 'rocket', damage: 74, cooldown: 0.45, range: 19, muzzle: { forward: 1, height: -0.2, side: 1.2 } },
   },
   habicht: {
-    name: 'Habicht', text: 'Bomber gegen Gebäude und Panzer. Lädt am Flughafen nach.', cost: 1120, buildTime: 15, hp: 280, speed: 21, radius: 1.6, body: { width: 4.8, length: 5.8 },
+    name: 'Habicht', text: 'Bomber gegen Gebäude und Panzer. Lädt am Flughafen nach.', cost: 1120, buildTime: 15, hp: 235, speed: 21, radius: 1.6, body: { width: 4.8, length: 5.8 },
     armor: 'air', builtAt: 'flugfeld', requires: 'labor', sight: 13, turnRate: 1.6, jet: { ammo: 2, reloadSeconds: 6 },
     weapon: { kind: 'bomb', damage: 330, cooldown: 0.16, range: 15, splash: 5.2, spread: 2.4, muzzle: { forward: 0, height: 0 } },
   },
@@ -278,9 +278,9 @@ export const UNITS: Record<UnitType, UnitDef> = {
     squadron: { type: 'bordjet', count: 6, range: 56, every: 16, patrol: 2 },
   },
   bordjet: {
-    name: 'Bordjet', text: 'Startet vom Flugzeugträger, wirft Raketen ab und landet wieder an Deck.', cost: 0, buildTime: 1, hp: 210, speed: 23, radius: 1.5, body: { width: 4, length: 5 },
+    name: 'Bordjet', text: 'Startet vom Flugzeugträger, wirft Raketen ab und landet wieder an Deck.', cost: 0, buildTime: 1, hp: 165, speed: 23, radius: 1.5, body: { width: 4, length: 5 },
     armor: 'air', builtAt: 'werft', crew: true, sight: 12, turnRate: 2.2, jet: { ammo: 2, reloadSeconds: 5 },
-    weapon: { kind: 'missile', damage: 95, cooldown: 0.5, range: 17, muzzle: { forward: 1.6, height: 0, side: 0.8 } },
+    weapon: { kind: 'rocket', damage: 88, cooldown: 0.5, range: 17, muzzle: { forward: 1.6, height: 0, side: 0.8 } },
   },
 };
 

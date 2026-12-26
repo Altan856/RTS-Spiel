@@ -1,6 +1,5 @@
 import type { BuildingType } from './buildings';
 import type { GeneralType } from './generals';
-import type { PowerType } from './powers';
 import type { UnitType } from './units';
 import type { UpgradeType } from './upgrades';
 
@@ -9,7 +8,7 @@ export const AI = {
   /** Reihenfolge, in der gebaut wird. Verlorenes wird nachgebaut. */
   buildPlan: [
     'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'kraftwerk', 'raffinerie',
-    'flugfeld', 'handel', 'labor', 'kraftwerk', 'waffe', 'turm', 'handel', 'kraftwerk', 'raketen', 'fabrik', 'turm', 'handel', 'kraftwerk', 'raketen', 'handel',
+    'flugfeld', 'handel', 'labor', 'kraftwerk', 'waffe', 'turm', 'handel', 'kraftwerk', 'warnturm', 'raketen', 'fabrik', 'turm', 'handel', 'kraftwerk', 'raketen', 'handel',
   ] as BuildingType[],
   /** Der Luftwaffengeneral baut den Flughafen gleich nach der Fabrik. */
   airfieldFirst: ['luft'] as GeneralType[],
@@ -66,15 +65,13 @@ export const AI = {
   flakPerAircraft: 7,
   /** Jets greifen ab dieser Zahl gemeinsam an. */
   jetsPerRaid: 2,
-  /** Reihenfolge, in der Generalspunkte ausgegeben werden. */
-  powerPlan: ['rep', 'luft', 'luft', 'emp', 'rep', 'drop', 'emp', 'luft', 'emp', 'drop', 'rep', 'drop'] as PowerType[],
   /** Feldreparatur ab so vielen angeschlagenen Einheiten, Störimpuls ab so vielen Gegnern im Kreis. */
   repairFrom: 4,
   empFrom: 3,
   repairBelow: 0.6,
   repairMinMoney: 600,
   /** Lohnende Ziele: So viele Einheiten Umweg nimmt eine Welle dafür in Kauf. Negativ = meiden. */
-  targetValue: { raffinerie: 26, fabrik: 22, kaserne: 14, kraftwerk: 12, labor: 12, hq: 4, turm: -18, waffe: 45, flugfeld: 24, luftabwehr: -6, raketen: 8, bunker: -4, handel: 34, werft: 26 } as Record<BuildingType, number>,
+  targetValue: { raffinerie: 26, fabrik: 22, kaserne: 14, kraftwerk: 12, labor: 12, hq: 4, turm: -18, waffe: 45, flugfeld: 24, luftabwehr: -6, raketen: 8, bunker: -4, warnturm: 9, handel: 34, werft: 26 } as Record<BuildingType, number>,
   /** Planung ab „Normal“, siehe `src/ai/tactics.ts`. */
   tactics: {
     /** Umkreis, in dem feindliche Truppen als Gefahr zählen, Gewicht der Türme und wie stark Gefahr abschreckt. */
@@ -125,7 +122,7 @@ export const AI = {
   /** Suchradius für Bauplätze in Zellen. */
   buildSearch: 15,
   /** Der Flughafen ist groß und darf weiter weg stehen. */
-  airfieldSearch: 26,
+  airfieldSearch: 34,
   /** Ohne Bauplatz geht es mit dem nächsten Gebäude weiter, nach so vielen Sekunden folgt ein neuer Versuch. */
   siteRetry: 60,
   towerDistance: 8,

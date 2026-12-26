@@ -1,9 +1,12 @@
 /** Kampfjets: starten vom Flughafen, fliegen Angriffe im Vorbeiflug und kehren zum Nachladen zurück. */
+import { allied, isSeen } from './world';
+import { EFFECT } from '../data/weapons';
+import { formWing, orderAttack } from './orders';
 import { FLARES } from '../data/rules';
 import { clamp, turnTowards, wrapAngle } from '../core/math';
 import { at, facingAngle, type Facing, unturned } from '../core/facing';
 import { AIRFIELD, DECK, FLIGHT } from '../data/airfield';
-import { WORLD } from '../map/terrain';
+import { CELL, WORLD } from '../map/terrain';
 import { destroy, findTarget, isDoomed, reload, shoot } from './combat';
 import { deckPosition } from './carrier';
 import type { Building, Entity, Flight, Team, Unit, World } from './types';
@@ -45,10 +48,34 @@ const noseIn = (slot: number): number => (AIRFIELD.slots[slot]![1] < 0 ? 0 : Mat
 const wantsToFly = (u: Unit): boolean =>
   (u.order === 'attack' && u.target !== null && !u.target.dead) || u.order === 'move' || u.order === 'attackMove' || u.order === 'guard';
 
-/** Belegt jemand gerade die Bahn? Zum Start darf der Nächste schon vorrollen, während einer abhebt. */
-const runwayBusy = (w: World, u: Unit, starting: boolean): boolean =>
-  w.units.some((o) => o !== u && !o.dead && o.flight?.base === u.flight!.base &&
-    (['out', 'final', 'rollout'].includes(o.flight.phase) || (o.flight.phase === 'roll' && !starting && o.flight.alt < 1)));
+const mates = (w: World, u: Unit): Unit[] => w.units.filter((o) => o !== u && !o.dead && o.flight?.base === u.flight!.base);
+const ON_RUNWAY = new Set(['out', 'final', 'rollout']);
+const atGround = (o: Unit): boolean => o.flight!.phase === 'roll' && o.flight!.alt < 1;
+
+/** Freie Bahn zum Starten. Zwei aus derselben Rotte dürfen zugleich hinaus, sonst wartet man, bis der Platz leer ist. null = besetzt. */
+function laneToStart(w: World, u: Unit): number | null {
+  const wing = u.flight!.wing?.id;
+  const busy = mates(w, u).filter((o) => ON_RUNWAY.has(o.flight!.phase) || atGround(o));
+  if (busy.some((o) => wing === undefined || o.flight!.wing?.id !== wing || o.flight!.phase === 'final' || o.flight!.phase === 'rollout')) return null;
+  const lane = AIRFIELD.runways.findIndex((_, i) => !busy.some((o) => o.flight!.lane === i));
+  return lane < 0 ? null : lane;
+}
+
+/** Freie Bahn zum Landen, zwei können nebeneinander herunterkommen. */
+function laneToLand(w: World, u: Unit): number | null {
+  const others = mates(w, u);
+  if (others.some((o) => o.flight!.phase === 'out' || atGround(o))) return null;
+  const lane = AIRFIELD.runways.findIndex((_, i) => !others.some((o) => (o.flight!.phase === 'final' || o.flight!.phase === 'rollout') && o.flight!.lane === i));
+  return lane < 0 ? null : lane;
+}
+
+/** Am Startpunkt: Rollt der Partner noch dorthin, wird auf ihn gewartet, dann heben beide zugleich ab. */
+function partnerReady(w: World, u: Unit, dt: number): boolean {
+  const f = u.flight!;
+  f.waited = (f.waited ?? 0) + dt;
+  if (!f.wing || f.waited > AIRFIELD.waitForPartner) return true;
+  return !mates(w, u).some((o) => o.flight!.wing?.id === f.wing!.id && ((o.flight!.phase === 'out' && !o.flight!.waited) || (o.flight!.phase === 'parked' && f.wing!.index < 1 && o.flight!.wing!.index === 1 && wantsToFly(o) && o.flight!.ammo >= o.def.jet!.ammo)));
+}
 
 /** Am Boden zu einem Punkt rollen. true = angekommen. */
 function taxi(u: Unit, x: number, z: number, dt: number): boolean {
@@ -104,7 +131,7 @@ function moveJet(w: World, u: Unit, dt: number): void {
   const ship = u.def.crew ? w.units.find((o) => o.id === f.base && !o.dead) : undefined;
   if (ship) {
     if (f.phase === 'fly') airborne(w, u, dt);
-    else onDeck(u, ship, dt);
+    else onDeck(w, u, ship, dt);
     u.turret = u.heading;
     return;
   }
@@ -137,7 +164,7 @@ function rebase(w: World, u: Unit): Building | null {
 }
 
 /** Alles an Bord eines Trägers: mitfahren, vom Katapult starten, von achtern landen. */
-function onDeck(u: Unit, ship: Unit, dt: number): void {
+function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
   const f = u.flight!;
   const [x, z] = deckPosition(ship, f.slot);
   const [sin, cos] = [Math.sin(ship.heading), Math.cos(ship.heading)];
@@ -150,8 +177,27 @@ function onDeck(u: Unit, ship: Unit, dt: number): void {
         f.ammo++;
       }
       if (u.target?.dead) [u.target, u.order] = [null, 'idle'];
-      if (wantsToFly(u) && f.ammo >= u.def.jet!.ammo) f.phase = 'roll';
+      if (wantsToFly(u) && f.ammo >= u.def.jet!.ammo) {
+        const lane = laneToStart(w, u);
+        if (lane === null) return;
+        Object.assign(f, { lane, waited: 0, phase: 'out', deck: [...DECK.slots[f.slot]!] });
+      }
       return;
+    case 'out': {
+      // Zum Katapult rollen, das Schiff fährt dabei weiter
+      const deck = f.deck ?? (f.deck = [...DECK.slots[f.slot]!]);
+      const [tx, tz] = DECK.catapults[f.lane ?? 0]!;
+      const left = Math.hypot(tx - deck[0], tz - deck[1]);
+      const step = Math.min(left, FLIGHT.taxiSpeed * dt);
+      const wanted = left > 0.4 ? ship.heading + Math.atan2(tx - deck[0], tz - deck[1]) : ship.heading;
+      u.heading = turnTowards(u.heading, wanted, 3.4 * dt);
+      if (left > 0.01) [deck[0], deck[1]] = [deck[0] + ((tx - deck[0]) / left) * step, deck[1] + ((tz - deck[1]) / left) * step];
+      [u.x, u.z, f.alt, u.speed] = [ship.x + cos * deck[0] + sin * deck[1], ship.z - sin * deck[0] + cos * deck[1], DECK.height, 0];
+      if (left > 0.2 || Math.abs(wrapAngle(ship.heading - u.heading)) > 0.03 || !partnerReady(w, u, dt)) return;
+      u.heading = ship.heading;
+      f.phase = 'roll';
+      return;
+    }
     case 'roll':
       u.speed = Math.min(u.def.speed, u.speed + DECK.thrust * dt);
       u.x += Math.sin(u.heading) * u.speed * dt;
@@ -193,7 +239,7 @@ function onDeck(u: Unit, ship: Unit, dt: number): void {
 function onRoute(w: World, u: Unit, b: Building, dt: number): void {
   const f = u.flight!;
   const dir = runwayDirection(b);
-  const runway = AIRFIELD.runwayX;
+  const runway = AIRFIELD.runways[f.lane ?? 0]!;
   const [sx, sz] = AIRFIELD.slots[f.slot]!;
   const jet = u.def.jet!;
   switch (f.phase) {
@@ -205,7 +251,13 @@ function onRoute(w: World, u: Unit, b: Building, dt: number): void {
         f.reload = 0;
         f.ammo++;
       }
-      if (wantsToFly(u) && f.ammo >= jet.ammo && b.stun <= 0 && !runwayBusy(w, u, true)) f.phase = 'out';
+      if (wantsToFly(u) && f.ammo >= jet.ammo && b.stun <= 0) {
+        const lane = laneToStart(w, u);
+        if (lane === null) return;
+        f.lane = lane;
+        f.waited = 0;
+        f.phase = 'out';
+      }
       return;
     case 'out':
       // Erst zum Rollweg, dann zur Bahn, dann zum Startpunkt
@@ -216,7 +268,7 @@ function onRoute(w: World, u: Unit, b: Building, dt: number): void {
       if (Math.abs(u.x - runway) > 0.2 && !taxi(u, runway, 0, dt)) return;
       if (!taxi(u, runway, -dir * AIRFIELD.start, dt)) return;
       u.heading = turnTowards(u.heading, dir > 0 ? 0 : Math.PI, 2.6 * dt);
-      if (Math.abs(wrapAngle(u.heading - (dir > 0 ? 0 : Math.PI))) < 0.02) f.phase = 'roll';
+      if (Math.abs(wrapAngle(u.heading - (dir > 0 ? 0 : Math.PI))) < 0.02 && partnerReady(w, u, dt)) f.phase = 'roll';
       return;
     case 'roll':
       u.speed = Math.min(u.def.speed, u.speed + FLIGHT.thrust * dt);
@@ -234,8 +286,13 @@ function onRoute(w: World, u: Unit, b: Building, dt: number): void {
       }
       climbTo(f, 8, dt);
       const pz = dir * AIRFIELD.approach;
-      fly(u, Math.atan2(runway - u.x, pz - u.z), FLIGHT.approachPace, dt);
-      if (Math.hypot(runway - u.x, pz - u.z) < 9 && !runwayBusy(w, u, false)) f.phase = 'final';
+      // Weit weg vom Platz mit vollem Tempo, erst zum Anflug wird gedrosselt
+      const far = Math.hypot(runway - u.x, pz - u.z) > 45;
+      fly(u, Math.atan2(runway - u.x, pz - u.z), far ? 1.15 : FLIGHT.approachPace, dt);
+      if (Math.hypot(runway - u.x, pz - u.z) < 9) {
+        const lane = laneToLand(w, u);
+        if (lane !== null) [f.lane, f.phase] = [lane, 'final'];
+      }
       return;
     }
     case 'final': {
@@ -373,7 +430,12 @@ function attackRun(w: World, u: Unit, dt: number): void {
   const bombs = weapon.kind === 'bomb';
   if (f.away) {
     if (distance > Math.max(24, weapon.range * 1.3)) f.away = false;
-  } else if (distance < (bombs ? 1.5 : 6)) f.away = true;
+  } else if (distance < (bombs ? 1.5 : 6)) {
+    f.away = true;
+    // Waffen sind weg: abdrehen und mit Vollgas aus der Gefahr, möglichst in Richtung Heimat
+    const home = Math.atan2(w.homes[u.team][0] * CELL - u.x, w.homes[u.team][1] * CELL - u.z);
+    f.flee = { angle: u.heading + clamp(wrapAngle(home - u.heading), -1.5, 1.5), left: FLARES.breakAway };
+  }
   // Nahe am Kartenrand wird früher gewendet.
   const edge = Math.min(u.x, u.z, WORLD - u.x, WORLD - u.z) < 5;
   fly(u, f.away && !edge ? u.heading : angle, 1, dt);
@@ -396,4 +458,24 @@ function attackRun(w: World, u: Unit, dt: number): void {
     damage: weapon.damage, radius: weapon.splash ?? 4, from: f.alt, target: t.id,
   });
   w.incoming.set(t.id, (w.incoming.get(t.id) ?? 0) + weapon.damage);
+}
+
+/** Eigene Jäger steigen von selbst auf und fangen feindliche Flugzeuge ab, die sich der Basis nähern. Einmal je Sekunde. */
+export function stepIntercept(w: World): void {
+  for (const team of w.teams) {
+    const fields = airfields(w, team);
+    if (!fields.length) continue;
+    const ready = jetsOf(w, team).filter((u) => u.flight!.phase === 'parked' && u.order === 'idle' && u.stance === 'frei' && u.flight!.ammo >= u.def.jet!.ammo && EFFECT[u.def.weapon!.kind].air > 0);
+    if (ready.length < 1) continue;
+    const raiders = w.units.filter((e) => !e.dead && !allied(w, e.team, team) && e.def.armor === 'air' && (e.flight ? e.flight.alt > 4 : e.hover > 0.5) && (team !== 0 || isSeen(w, e)) &&
+      fields.some((b) => Math.hypot(b.x - e.x, b.z - e.z) < AIRFIELD.interceptRange));
+    for (const e of raiders) {
+      // Eine Rotte je Eindringling, wenn noch niemand hinter ihm her ist
+      if (w.units.some((u) => u.team === team && u.flight && u.target === e)) continue;
+      const pair = ready.splice(0, AIRFIELD.pair);
+      if (!pair.length) return;
+      orderAttack(pair, e);
+      formWing(w, pair);
+    }
+  }
 }

@@ -215,21 +215,23 @@ export const RANKS = {
 export const FLARES = {
   /** Ladungen je Flugzeug und Sekunden, bis eine nachgeladen ist. */
   count: 2,
-  reload: 14,
+  reload: 20,
   /** Ab dieser Entfernung der Rakete wird reagiert. */
   distance: 11,
   /** Wie oft eine Rakete darauf hereinfällt. */
-  success: 0.75,
+  success: 0.5,
   /** Ohne Täuschkörper: Chance, die Rakete auszumanövrieren. */
-  dodge: { jet: 0.4, helicopter: 0.18 },
+  dodge: { jet: 0.12, helicopter: 0.1 },
   /** Dauer des Manövers in Sekunden und seitliches Ausweichen. */
   evadeSeconds: 1.1,
   /** Jets drehen danach ab und fliehen mit Nachbrenner aus der Gefahr, bevor sie wiederkommen. */
   fleeSeconds: 3.4,
   fleePace: 1.35,
   /** Frühestens so viele Sekunden später flieht derselbe Jet wieder. Unter diesen Anteilen an Leben dreht er ab oder fliegt heim. */
-  fleeAgain: 5,
-  fleeBelow: 0.7,
+  fleeAgain: 9,
+  fleeBelow: 0.6,
+  /** Nach dem Abwurf der Waffen: so lange geht es mit Vollgas weg vom Ziel. */
+  breakAway: 2.1,
   homeBelow: 0.35,
   evadeSpeed: 7,
 };
@@ -253,8 +255,16 @@ export const ALERT = {
   /** So weit lassen sie sich von ihrem Platz weglocken, nach einem Treffer weiter. */
   leash: 20,
   leashHit: 34,
-  /** In diesem Umkreis helfen Nachbarn einer getroffenen Einheit. */
-  help: 15,
+  /** Warnturm: So lange heult er, und frühestens so viele Sekunden später gibt es den nächsten Luftalarm. */
+  sirenFor: 7,
+  airAlertEvery: 16,
+  /** In diesem Umkreis helfen Nachbarn einer getroffenen Einheit, Kameraden aus Trupp oder Formation noch von weiter her. */
+  help: 20,
+  helpMates: 48,
+  /** So viele Sekunden setzen Helfer nach, auch weit weg vom eigenen Platz, und so lange ist ein Schütze im Nebel zu sehen. */
+  helpFor: 9,
+  leashHelp: 60,
+  spottedFor: 4,
 };
 
 /** Bereich sichern: Radius für Bodentruppen und Hubschrauber, und für Jets, die darüber kreisen. */
@@ -263,7 +273,7 @@ export const GUARD = { radius: 17, jetRadius: 27 };
 /** Truppen denken mit und verschwenden keine Schüsse. */
 export const FOCUS = {
   /** Lenkraketen gegen Flugzeuge treffen nicht immer, deshalb zählt nur dieser Anteil als sicher. */
-  airCertainty: 0.4,
+  airCertainty: 0.55,
   /** Umweg in Spieleinheiten, den ein Ziel wert ist, das noch niemand beschießt. */
   spread: 6,
 };

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { cellAt, cellX, cellZ, CELLS, GRID, hasSea, landConnected, SEA_CELLS, useMap } from '../src/map/terrain';
+import { cellAt, CELLS, cellX, cellZ, GRID, hasSea, landConnected, SEA_CELLS, useMap, WORLD } from '../src/map/terrain';
 import { crewOf } from '../src/sim/carrier';
 import { execute } from '../src/sim/commands';
 import { whyNotHere } from '../src/sim/placement';
@@ -19,7 +19,7 @@ function harbourSite(w: World): [number, number] {
   const hq = w.buildings[0]!;
   const spots = Array.from({ length: CELLS }, (_, c) => [cellX(c), cellZ(c)] as [number, number]);
   spots.sort((a, b) => Math.hypot(a[0] - hq.x, a[1] - hq.z) - Math.hypot(b[0] - hq.x, b[1] - hq.z));
-  return spots.find(([x, z]) => whyNotHere(w, 0, 'werft', x, z) === '')!;
+  return spots.find(([x, z]) => whyNotHere(w, 'werft', x, z) === '')!;
 }
 /** Stelle mitten im Meer, möglichst weit weg vom Ufer. */
 const openSea = (): [number, number] => [cellX(cellAt(108, 108)), cellZ(cellAt(108, 108))];
@@ -33,8 +33,8 @@ describe('Seekrieg', () => {
     const site = harbourSite(w);
     expect(site).toBeDefined();
     const hq = w.buildings[0]!;
-    expect(whyNotHere(w, 0, 'werft', hq.x + 14, hq.z - 10)).not.toBe('');
-    expect(whyNotHere(w, 0, 'kaserne', site[0], site[1])).not.toBe('');
+    expect(whyNotHere(w, 'werft', hq.x + 14, hq.z - 10)).not.toBe('');
+    expect(whyNotHere(w, 'kaserne', site[0], site[1])).not.toBe('');
   });
 
   it('der Hafen baut Schiffe, sie fahren nur auf dem Wasser', () => {
@@ -67,11 +67,11 @@ describe('Seekrieg', () => {
     expect(execute(w, 0, { type: 'garrison', units: squad.map((u) => u.id), house: boat.id })).toBe('');
     run(w, 45);
     expect(boat.occupants.length).toBeGreaterThan(3);
-    execute(w, 0, { type: 'move', units: [boat.id], x: 108, z: 108 });
-    run(w, 30);
+    execute(w, 0, { type: 'move', units: [boat.id], x: WORLD / 2, z: WORLD / 2 });
+    run(w, 45);
     expect(execute(w, 0, { type: 'evacuate', house: boat.id })).toBe('');
     run(w, 1);
-    expect(w.units.filter((u) => u.type === 'schuetze' && Math.hypot(u.x - 108, u.z - 108) < 24).length).toBeGreaterThan(3);
+    expect(w.units.filter((u) => u.type === 'schuetze' && Math.hypot(u.x - WORLD / 2, u.z - WORLD / 2) < 30).length).toBeGreaterThan(3);
   });
 
   it('der Flugzeugträger schickt seine Jets los und nimmt sie wieder auf', () => {

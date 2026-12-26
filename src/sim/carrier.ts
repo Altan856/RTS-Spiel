@@ -1,4 +1,5 @@
 /** Flugzeugträger: hält eigene Jets bereit, zwei kreisen als Schutz, schickt sie auf Ziele in Reichweite und ersetzt verlorene. */
+import { formWing } from './orders';
 import { DECK } from '../data/airfield';
 import { findTarget, isDoomed } from './combat';
 import type { Building, Entity, Unit, World } from './types';
@@ -42,7 +43,7 @@ export function stepCarrier(w: World, ship: Unit, dt: number): void {
   const ready = jets.filter((j) => j.flight!.phase === 'parked' && j.flight!.ammo >= j.def.jet!.ammo && j.order === 'idle');
   if (!ready.length) return;
   if (ship.strike) {
-    sendJets(ready, ship.strike, quarry);
+    sendJets(w, ready, ship.strike, quarry);
     return;
   }
   if (ship.stance === 'ruhe') return;
@@ -51,29 +52,28 @@ export function stepCarrier(w: World, ship: Unit, dt: number): void {
   const chosen = ship.target && ship.order === 'attack' && distanceTo(ship, ship.target) < range ? ship.target : null;
   const target: Entity | null = chosen ?? findTarget(w, ship, weapon, range, (t) => !isDoomed(w, t));
   if (!target) {
-    if (guards.length < patrol) sendJets(ready.slice(0, patrol - guards.length), ship, null);
+    if (guards.length < patrol) sendJets(w, ready.slice(0, patrol - guards.length), ship, null);
     return;
   }
-  for (const j of ready) {
-    j.order = 'attack';
-    j.target = target;
-  }
+  sendJets(w, ready, target, target);
 }
 
 /** Schickt Bordjets zu einem Ziel oder lässt sie einen Bereich überwachen. */
-function sendJets(jets: Unit[], strike: { x: number; z: number }, target: Entity | null): void {
+function sendJets(w: World, jets: Unit[], strike: { x: number; z: number }, target: Entity | null): void {
   for (const j of jets) {
     j.order = target ? 'attack' : 'guard';
     j.target = target;
     j.guard = target ? null : { x: strike.x, z: strike.z, r: GUARD.jetRadius };
     [j.goalX, j.goalZ] = [strike.x, strike.z];
   }
+  // Immer in Rotten zu zweit
+  formWing(w, jets.filter((j) => j.flight!.phase === 'parked'));
 }
 
 /** Einsatzbefehl für die Bordjets, egal wie weit weg. Wer schon fliegt und noch Munition hat, dreht sofort um. */
 export function orderStrike(w: World, ship: Unit, x: number, z: number, target: Entity | null): void {
   ship.strike = { x, z, target: target?.id ?? 0 };
-  sendJets(crewOf(w, ship).filter((j) => j.flight!.phase === 'fly' && j.flight!.ammo > 0), ship.strike, target);
+  sendJets(w, crewOf(w, ship).filter((j) => j.flight!.phase === 'fly' && j.flight!.ammo > 0), ship.strike, target);
 }
 
 export function recallJets(w: World, ship: Unit): void {

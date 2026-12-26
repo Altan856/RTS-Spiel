@@ -1,7 +1,9 @@
 /** Fähigkeiten des Generals: Luftschlag, Luftlandung, Feldreparatur, Aufklärung, Störimpuls. */
-import { TAU } from '../core/math';
-import { AIRDROP, AIRSTRIKE, EMP, FIELD_REPAIR, POWERS, type PowerType, SCAN } from '../data/powers';
-import { cellAt, cellX, cellZ } from '../map/terrain';
+import { formMarch } from './march';
+import { orderMove } from './orders';
+import { clamp, TAU } from '../core/math';
+import { AIRDROP, AIRSTRIKE, AURAS, BARRAGES, EMP, FIELD_REPAIR, NAPALM, POWERS, type PowerType, RESERVE, SCAN, SUPPLIES, WARHEAD } from '../data/powers';
+import { CELL, cellAt, cellX, cellZ, WORLD } from '../map/terrain';
 import { freeSpot } from './collision';
 import { powerSource, splash } from './combat';
 import { freeCellNear } from './pathing';
@@ -16,7 +18,34 @@ export function usePower(w: World, team: Team, power: PowerType, x: number, z: n
     w.emit({ type: 'airstrike', team, x, z });
   } else if (power === 'rep') {
     w.repairFields.push({ team, x, z, t: FIELD_REPAIR.duration, level });
-  } else if (power === 'spaeh') {
+  } else if (power === 'napalm') {
+    w.strikes.push({ team, x, z, t: -AIRSTRIKE.approach, dropped: 0, level, napalm: true });
+    w.emit({ type: 'airstrike', team, x, z });
+  } else if (power === 'schild' || power === 'sturm') {
+    const { armour, haste, levels } = AURAS[power];
+    const { radius, seconds } = levels[level]!;
+    const boost = { armour, haste };
+    for (const u of w.units) {
+      if (u.dead || !allied(w, u.team, team) || Math.hypot(u.x - x, u.z - z) > radius) continue;
+      [u.led, u.ledUntil, u.boost] = [boost, w.time + seconds, power];
+    }
+    w.emit({ type: 'boost', team, x, z, radius, power });
+  } else if (power === 'nachschub') {
+    w.money[team] += SUPPLIES[level]!;
+    w.emit({ type: 'supplies', team, amount: SUPPLIES[level]! });
+  } else if (power === 'reserve') {
+    // Rollen vom Kartenrand hinter der eigenen Basis an
+    const [hx, hz] = [w.homes[team][0] * CELL, w.homes[team][1] * CELL];
+    const units = RESERVE[level]!.map((type, i) => {
+      const cell = freeCellNear(w, cellAt(clamp(hx + (i - 2) * 5, 4, WORLD - 4), clamp(hz + homeSide(w, team) * 12, 4, WORLD - 4)));
+      const [px, pz] = freeSpot(w, type, cellX(cell), cellZ(cell));
+      return spawnUnit(w, type, team, px, pz, { heading: Math.atan2(x - px, z - pz), formation: 'linie' });
+    });
+    orderMove(w, units, 'attackMove', x, z);
+    formMarch(w, units, 'attackMove', x, z);
+    w.emit({ type: 'airdrop', team, x: units[0]!.x, z: units[0]!.z });
+  } else if (BARRAGES[power]) barrage(w, team, power, level, x, z);
+  else if (power === 'spaeh') {
     const { radius, duration } = SCAN.levels[level]!;
     w.scans.push({ team, x, z, t: duration, radius });
     updateVision(w);
@@ -34,6 +63,28 @@ export function usePower(w: World, team: Team, power: PowerType, x: number, z: n
     });
     w.emit({ type: 'airdrop', team, x, z });
   }
+}
+
+/** Reihe von Einschlägen, jeder mit eigener Zeit bis zum Treffer. Suchende Waffen verteilen sich auf die Gegner im Gebiet. */
+function barrage(w: World, team: Team, power: PowerType, level: number, x: number, z: number): void {
+  const b = BARRAGES[power]!;
+  const count = b.shots[level]!;
+  const radius = b.radius[level]!;
+  const scale = power === 'atomrakete' ? WARHEAD[level]! : 1;
+  const prey = b.prey
+    ? [...w.units.filter((u) => u.def.armor !== 'air'), ...w.buildings].filter((e) => !e.dead && !allied(w, e.team, team) && Math.hypot(e.x - x, e.z - z) < radius).sort((p, q) => q.def.cost - p.def.cost)
+    : [];
+  for (let i = 0; i < count; i++) {
+    const a = w.rng.next() * TAU;
+    const r = i ? Math.sqrt(w.rng.next()) * radius : 0;
+    const e = prey[i % Math.max(1, prey.length)];
+    const [tx, tz] = e ? [e.x + w.rng.centered() * 1.6, e.z + w.rng.centered() * 1.6] : [x + Math.cos(a) * r, z + Math.sin(a) * r];
+    w.bombs.push({
+      team, kind: b.shot, x: clamp(tx, 1, WORLD - 1), z: clamp(tz, 1, WORLD - 1), t: b.delay + (count > 1 ? (i / (count - 1)) * b.seconds : 0),
+      damage: b.damage * scale, radius: b.splash * scale, ...(b.hazard && { hazard: { ...b.hazard, radius: b.hazard.radius * scale } }),
+    });
+  }
+  w.emit({ type: 'barrage', team, x, z, radius: power === 'atomrakete' ? b.splash * scale : radius, seconds: b.delay, power });
 }
 
 /** Legt gegnerische Fahrzeuge und Gebäude im Umkreis lahm. */
@@ -60,13 +111,14 @@ function stepStrikes(w: World, dt: number): void {
   for (const s of w.strikes) {
     s.t += dt;
     const dir = strikeDirection(w, s.team);
-    const { bombs, damage } = AIRSTRIKE.levels[s.level]!;
+    const { bombs, damage } = s.napalm ? { bombs: NAPALM.levels[s.level]!.bombs, damage: NAPALM.damage } : AIRSTRIKE.levels[s.level]!;
     const middle = (bombs / AIRSTRIKE.jets - 1) / 2;
     while (s.dropped < bombs && s.t > AIRSTRIKE.releaseTime + s.dropped * AIRSTRIKE.bombInterval) {
       const column = (s.dropped % AIRSTRIKE.jets) - 1;
       const row = Math.floor(s.dropped / AIRSTRIKE.jets) - middle;
       w.bombs.push({
-        team: s.team, kind: 'jet', damage, radius: AIRSTRIKE.radius,
+        team: s.team, kind: s.napalm ? 'napalm' : 'jet', damage, radius: s.napalm ? NAPALM.radius : AIRSTRIKE.radius,
+        ...(s.napalm && { hazard: { kind: 'feuer' as const, radius: NAPALM.fire, seconds: NAPALM.levels[s.level]!.burn } }),
         x: s.x + column * AIRSTRIKE.spacingAcross + w.rng.next() * AIRSTRIKE.scatter,
         z: s.z + dir * row * AIRSTRIKE.spacingAlong + w.rng.next() * AIRSTRIKE.scatter,
         t: AIRSTRIKE.fallTime + s.dropped * AIRSTRIKE.fallStagger,
@@ -81,7 +133,7 @@ function stepBombs(w: World, dt: number): void {
   for (const b of w.bombs) {
     b.t -= dt;
     if (b.t > 0) continue;
-    w.emit({ type: 'bombHit', kind: b.kind, x: b.x, z: b.z });
+    w.emit({ type: 'bombHit', kind: b.kind, x: b.x, z: b.z, radius: b.radius });
     splash(w, b.x, b.z, b.radius, b.damage, 'bomb', powerSource(b.team));
     if (b.hazard) w.hazards.push({ kind: b.hazard.kind, team: b.team, x: b.x, z: b.z, radius: b.hazard.radius, left: b.hazard.seconds });
   }

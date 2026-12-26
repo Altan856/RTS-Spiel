@@ -44,7 +44,8 @@ export interface MapDef {
   houses: readonly (readonly [CivilType, number, number])[];
 }
 
-export const MAPS: Record<MapType, MapDef> = {
+/** Karten im Grundmaß. Gespielt wird auf den vergrößerten, siehe `enlarge`. */
+const BASE: Record<MapType, MapDef> = {
   rotfels: {
     name: 'Rotfelstal', text: 'Dorf und See in der Mitte, viele Wege', climate: 'wueste',
     seed: 7,
@@ -178,4 +179,49 @@ export const MAPS: Record<MapType, MapDef> = {
     houses: [['oelpumpe', 30, 66], ['oelpumpe', 86, 140], ['oelpumpe', 132, 134], ['wohnhaus', 36, 106], ['tankstelle', 74, 142], ['oelpumpe', 24, 46], ['lagerhalle', 122, 158]],
   },
 };
+/** Kantenlänge, auf die jede Karte wächst, in Zellen. */
+const SIZE: Record<MapType, number> = { rotfels: 140, duenen: 140, frost: 140, bucht: 144, inseln: 144, kreuzstadt: 160, zweistrom: 176, archipel: 176, metropole: 200 };
+/** Umkreis eines Startplatzes, in dem die Vorräte nah an der Basis bleiben, und wie weit sie trotzdem hinausrücken. */
+const NEAR_HOME = { radius: 20, spread: 1.12 };
+
+/**
+ * Zieht eine Karte auseinander: Abstände wachsen, Städte behalten ihre Maße, und Straßen treffen sie weiter an derselben Stelle.
+ * So passen auch große Gebäude wie der Flughafen bequem in die Basis.
+ */
+function enlarge(d: MapDef, grid: number): MapDef {
+  const old = d.grid ?? MAP_GRID;
+  const k = grid / old;
+  const to = (v: number): number => grid / 2 + (v - old / 2) * k;
+  const towns = (d.towns ?? []).map((t) => ({ from: t, x: Math.round(to(t.x) * 2) / 2, z: Math.round(to(t.z) * 2) / 2 }));
+  const homes = d.homes.map(([x, z], i) => {
+    // Der zweite eines Paars liegt genau gespiegelt
+    const [a, b] = d.homes[i - (i % 2)]!;
+    return i % 2 ? [grid - Math.round(to(a)), grid - Math.round(to(b))] as const : [Math.round(to(x)), Math.round(to(z))] as const;
+  });
+  const place = (x: number, z: number): [number, number] => {
+    for (const t of towns) {
+      const [w, h] = [(t.from.nx * (t.from.block + TOWN.street)) / 2 + 3, (t.from.nz * (t.from.block + TOWN.street)) / 2 + 3];
+      if (Math.abs(x - t.from.x) <= w && Math.abs(z - t.from.z) <= h) return [t.x + x - t.from.x, t.z + z - t.from.z];
+      // Dasselbe für die gespiegelte Stadt
+      if (Math.abs(old - x - t.from.x) <= w && Math.abs(old - z - t.from.z) <= h) return [grid - (t.x + old - x - t.from.x), grid - (t.z + old - z - t.from.z)];
+    }
+    return [to(x), to(z)];
+  };
+  const nearHome = (x: number, z: number): [number, number] => {
+    const i = d.homes.findIndex(([a, b]) => Math.hypot(a - x, b - z) < NEAR_HOME.radius);
+    return i < 0 ? place(x, z) : [homes[i]![0] + (x - d.homes[i]![0]) * NEAR_HOME.spread, homes[i]![1] + (z - d.homes[i]![1]) * NEAR_HOME.spread];
+  };
+  const oval = (grow: number) => ([x, z, rx, rz]: Ellipse): Ellipse => [...place(x, z), rx * grow, rz * grow] as unknown as Ellipse;
+  const whole = ([x, z]: [number, number]): [number, number] => [Math.round(x), Math.round(z)];
+  return {
+    ...d, grid, homes,
+    rocks: d.rocks.map(oval(1 + (k - 1) * 0.35)), lakes: d.lakes.map(oval(k)), ...(d.islands && { islands: d.islands.map(oval(k)) }),
+    ...(d.towns && { towns: towns.map((t) => ({ ...t.from, x: t.x, z: t.z })) }),
+    ...(d.roads && { roads: d.roads.map((r) => ({ ...r, path: r.path.map(([x, z]) => place(x, z)) })) }),
+    ore: d.ore.map(([x, z, count, amount]) => [...whole(nearHome(x, z)), count, amount] as const),
+    houses: d.houses.map(([type, x, z]) => [type, ...whole(place(x, z))] as const),
+  };
+}
+
+export const MAPS = Object.fromEntries((Object.keys(BASE) as MapType[]).map((m) => [m, enlarge(BASE[m], SIZE[m])])) as Record<MapType, MapDef>;
 export const MAP_TYPES = Object.keys(MAPS) as MapType[];
