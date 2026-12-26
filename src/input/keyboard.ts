@@ -63,6 +63,7 @@ export class KeyboardInput {
     switch (action) {
       case 'attackMove': return this.actions.toggleTool('attackMove');
       case 'strike': return this.actions.toggleStrike();
+      case 'deck': return this.actions.toggleDeck();
       case 'guard': return this.actions.toggleTool('guard');
       case 'stance': return this.actions.cycleStance();
       case 'formation': return this.actions.cycleFormation();

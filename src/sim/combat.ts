@@ -1,4 +1,6 @@
 /** Zielwahl, Schüsse, Schaden, Zerstörung. */
+import { EVENT_RULES } from '../data/variety';
+import { isEvent } from './variety';
 import { soundSirens } from './warning';
 import { clamp, lerp, turnTowards, wrapAngle } from '../core/math';
 import { FLIGHT } from '../data/airfield';
@@ -269,6 +271,7 @@ export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKi
     return;
   }
   if (t.kind === 'unit') t.lastHit = w.time;
+  else t.struckAt = w.time;
   if (t.team === 0 && (t.kind === 'building' || !t.def.weapon) && w.time - w.lastAlarm > RULES.alarmPause) {
     w.lastAlarm = w.time;
     if (t.kind === 'building') soundSirens(w, t.team);
@@ -325,6 +328,7 @@ export function destroy(w: World, t: Entity, source: DamageSource | null, weapon
     w.kills[source.team]++;
     w.losses[t.team]++;
     earnCareer(w, source.team, t.def.cost);
+    if (isEvent(w, 'kopfgeld')) w.money[source.team] += t.def.cost * EVENT_RULES.bounty;
     if (source.kind === 'unit' && !source.dead) earnXp(w, source, t.def.cost);
   }
   // Wer im Bunker oder Fahrzeug saß, kommt angeschlagen heraus. In der Luft überlebt niemand.

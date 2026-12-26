@@ -6,7 +6,7 @@ import { TRANSPORT } from '../data/rules';
 import { freeCellNear } from './pathing';
 import type { Shape } from '../data/rules';
 import { SQUAD_PRICE, type SquadDef, SQUADS, type SquadType } from '../data/squads';
-import { orderStrike, recallJets } from './carrier';
+import { land, orderStrike, recallJets } from './carrier';
 import { type Facing, isFacing } from '../core/facing';
 import type { BuildingType } from '../data/buildings';
 import { COUNTRIES } from '../data/countries';
@@ -70,6 +70,8 @@ export type Command =
   | { type: 'superweapon'; x: number; z: number };
 
 const OK = '';
+/** Bordjets hören ab jetzt auf ihren eigenen Befehl statt auf den Träger. */
+const setFree = (units: Unit[]): void => units.forEach((u) => u.def.crew && u.flight && (u.flight.free = true));
 /** Gebäude, aus denen Einheiten kommen. */
 export const PRODUCERS: ReadonlySet<BuildingType> = new Set(Object.values(UNITS).map((u) => u.builtAt));
 
@@ -79,6 +81,12 @@ export function execute(w: World, team: Team, c: Command): string {
     case 'move':
     case 'attackMove': {
       const units = ownUnits(w, team, c.units);
+      // Nur Träger gewählt: Beim Angriffsmarsch fliegen die Jets, das Schiff bleibt liegen
+      if (c.type === 'attackMove' && units.length && units.every((u) => u.def.squadron)) {
+        for (const ship of units) orderStrike(w, ship, c.x, c.z, null);
+        return OK;
+      }
+      setFree(units);
       const workers = units.filter((u) => !u.def.weapon && !u.def.heals);
       const fighters = units.filter((u) => u.def.weapon || u.def.heals);
       formWing(w, units);
@@ -99,6 +107,7 @@ export function execute(w: World, team: Team, c: Command): string {
       for (const ship of armed) if (ship.def.squadron) orderStrike(w, ship, target.x, target.z, target);
       const units = armed.filter((u) => !u.def.squadron);
       const able = units.filter((u) => u.def.weapon && effectOn(u.def.weapon.kind, target));
+      setFree(able);
       orderAttack(able, target);
       formWing(w, able);
       // Wer das Ziel nicht treffen kann, begleitet die anderen.
@@ -120,15 +129,22 @@ export function execute(w: World, team: Team, c: Command): string {
       return OK;
     }
     case 'guard': {
-      const units = ownUnits(w, team, c.units).filter((u) => u.def.weapon);
-      if (!units.length) return 'Dafür brauchst du bewaffnete Truppen';
+      const armed = ownUnits(w, team, c.units).filter((u) => u.def.weapon);
+      if (!armed.length) return 'Dafür brauchst du bewaffnete Truppen';
+      // Der Träger selbst bleibt, seine Jets sichern den Bereich
+      for (const ship of armed) if (ship.def.squadron) orderStrike(w, ship, c.x, c.z, null);
+      const units = armed.filter((u) => !u.def.squadron);
+      setFree(units);
       orderGuard(w, units, c.x, c.z);
       formWing(w, units);
       return OK;
     }
     case 'stop': {
       const units = ownUnits(w, team, c.units);
-      orderStop(units);
+      // Jets können nicht in der Luft stehen bleiben, sie fliegen heim
+      orderStop(units.filter((u) => !u.flight));
+      land(units.filter((u) => u.flight));
+      for (const ship of units) if (ship.def.squadron && ship.strike) recallJets(w, ship);
       for (const u of units) if (isBuilder(u)) u.stayPut = true;
       return OK;
     }
@@ -318,7 +334,7 @@ function train(w: World, team: Team, type: UnitType, at?: number): string {
   }
   if (def.limit && countUnits(w, team, type) + w.buildings.reduce((n, b) => n + (b.team === team ? b.queue.filter((q) => q === type).length : 0), 0) >= def.limit) return def.limit === 1 ? `Nur ein ${def.name} erlaubt` : `Höchstens ${def.limit} Einheiten dieser Art`;
   if (w.money[team] < def.cost) return 'Nicht genug Vorräte';
-  if (countUnits(w, team) + countQueued(w, team) >= unitCap(w)) return `Truppenlimit erreicht (${unitCap(w)})`;
+  if (countUnits(w, team) + countQueued(w, team) >= unitCap(w, team)) return `Truppenlimit erreicht (${unitCap(w, team)})`;
   if (def.jet && openSlots(w, team, (t) => defOf(w, team, t).jet !== undefined) <= 0) return 'Kein freier Stellplatz am Flughafen';
   const able = w.buildings.filter((b) => b.team === team && b.done && !b.dead && b.type === def.builtAt);
   const producer = able.find((b) => b.id === at) ?? able.reduce((a, b) => (b.queue.length < a.queue.length ? b : a));
@@ -335,7 +351,7 @@ function trainSquad(w: World, team: Team, squad: SquadType, at?: number): string
   for (const needed of ['kaserne', requires] as const) if (needed && !hasBuilding(w, team, needed)) return `Dafür brauchst du: ${buildingDefOf(w, team, needed).name}`;
   const cost = squadCost(w, team, squad);
   if (w.money[team] < cost) return 'Nicht genug Vorräte';
-  if (countUnits(w, team) + countQueued(w, team) + units.length > unitCap(w)) return `Kein Platz für den ganzen Trupp, Truppenlimit ${unitCap(w)}`;
+  if (countUnits(w, team) + countQueued(w, team) + units.length > unitCap(w, team)) return `Kein Platz für den ganzen Trupp, Truppenlimit ${unitCap(w, team)}`;
   const able = w.buildings.filter((b) => b.team === team && b.done && !b.dead && b.type === 'kaserne');
   const producer = able.find((b) => b.id === at) ?? able.reduce((a, b) => (b.queue.length < a.queue.length ? b : a));
   w.money[team] -= cost;

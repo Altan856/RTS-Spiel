@@ -2,7 +2,7 @@
 import { loadText, saveText } from '../app/storage';
 import { clamp } from '../core/math';
 import type { CountryType } from '../data/countries';
-import { type Beep, type Loop, LOOPS, MAX_VOICES, type Sound, type SoundDef, SOUNDS } from '../data/sounds';
+import { type Beep, type Loop, LOOP_LENGTHS, LOOPS, MAX_VOICES, type Sound, type SoundDef, SOUNDS } from '../data/sounds';
 import type { Line } from '../data/voices';
 import type { Entity } from '../sim/types';
 import { Music } from './music';
@@ -173,7 +173,7 @@ export class GameAudio {
         source.buffer = buffer;
         source.loop = true;
         source.loopStart = LOOP_PAD;
-        source.loopEnd = LOOP_PAD + buffer.duration - LOOP_EXTRA - 0.05;
+        source.loopEnd = LOOP_PAD + (LOOP_LENGTHS[name] ?? buffer.duration - LOOP_EXTRA - 0.05);
         gain = ctx.createGain();
         gain.gain.value = 0;
         source.connect(gain).connect(this.master);

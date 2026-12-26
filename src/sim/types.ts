@@ -1,3 +1,4 @@
+import type { EventType, StyleType, VictoryType } from '../data/variety';
 import type { Shape } from '../data/rules';
 import type { Daytime } from '../data/light';
 import type { BuildingDef, BuildingType } from '../data/buildings';
@@ -189,6 +190,8 @@ export interface Flight {
   /** Rollt auf dem Träger: Lage ab der Schiffsmitte, seitlich und nach vorn. */
   deck?: [number, number];
   waited?: number;
+  /** Bordjet mit eigenem Befehl des Spielers. Er gehört erst wieder zur Decksbereitschaft, wenn der Auftrag endet. */
+  free?: boolean;
 }
 
 export interface Building extends EntityBase {
@@ -204,8 +207,11 @@ export interface Building extends EntityBase {
   /** Baufortschritt von 0 bis 1. */
   progress: number;
   queue: UnitType[];
-  /** Warnturm heult und blinkt bis zu diesem Zeitpunkt. */
+  /** Zuletzt getroffen. */
+  struckAt: number;
+  /** Warnturm heult und blinkt bis zu diesem Zeitpunkt, `alerted` ist der letzte gemeldete Luftalarm. */
   alertUntil: number;
+  alerted: number;
   /** Gehört der Auftrag an dieser Stelle zu einem Trupp? 0 = nein. */
   queueSquad: number[];
   queueProgress: number;
@@ -418,6 +424,8 @@ export interface AttackGroup {
 }
 
 export interface AiState {
+  /** Spielweise in dieser Runde. */
+  style: StyleType;
   /** Plant Angriffe, statt nur in Wellen anzulaufen. */
   tactics: boolean;
   groups: AttackGroup[];
@@ -434,6 +442,39 @@ export interface AiState {
   nextFleet: number;
 }
 
+/** Kiste auf der Karte: Vorräte oder zwei Panzer. */
+export interface Crate {
+  id: number;
+  content: 'vorrat' | 'panzer';
+  x: number;
+  z: number;
+  /** Zeitpunkt der Landung am Schirm und des Verschwindens. */
+  lands: number;
+  until: number;
+}
+
+/** Umkämpfte Stellung. `side`: Bündnis, das sie hält, `claim` nimmt sie gerade ein. */
+export interface Zone {
+  x: number;
+  z: number;
+  name: string;
+  side: number | null;
+  claim: number | null;
+  progress: number;
+}
+
+/** Ereignisse und Siegziel einer Runde. `next`: Zeitpunkt des nächsten Ereignisses, null = aus. */
+export interface Variety {
+  goal: VictoryType;
+  next: number | null;
+  now: { kind: EventType; until: number } | null;
+  last: EventType | null;
+  crates: Crate[];
+  zones: Zone[];
+  /** Punkte je Bündnis. */
+  points: number[];
+}
+
 /** Meldungen der Simulation an Darstellung, Ton und Oberfläche. */
 export type GameEvent =
   | { type: 'shot'; shooter: Entity; weapon: WeaponKind; x: number; y: number; z: number; yaw: number; target: Entity }
@@ -443,6 +484,9 @@ export type GameEvent =
   | { type: 'barrage'; team: Team; x: number; z: number; radius: number; seconds: number; power: PowerType }
   | { type: 'boost'; team: Team; x: number; z: number; radius: number; power: 'schild' | 'sturm' }
   | { type: 'supplies'; team: Team; amount: number }
+  | { type: 'event'; kind: EventType; name: string; text: string; at: { x: number; z: number } | null }
+  | { type: 'crateTaken'; team: Team; content: Crate['content']; amount: number; x: number; z: number }
+  | { type: 'zoneTaken'; side: number; name: string; x: number; z: number }
   /** `weapon`: womit zerstört, null beim Verkauf. `fromX`, `fromZ`: Herkunft des Schadens. */
   | { type: 'killed'; entity: Entity; weapon: WeaponKind | null; fromX: number; fromZ: number }
   /** `dodge`: Manöver ohne Täuschkörper. */
@@ -512,6 +556,8 @@ export interface World {
   repairFields: RepairField[];
   superStrikes: SuperStrike[];
   scans: Scan[];
+  /** Ereignisse und Siegziel, null in Kampagne und Einführung. */
+  variety: Variety | null;
   hazards: Hazard[];
   hazardIn: number;
   /** Erforschte Verbesserungen je Seite. */

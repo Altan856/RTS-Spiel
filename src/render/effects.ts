@@ -496,16 +496,29 @@ export class Effects {
     this.smoke.setDaylight(new THREE.Color(color));
   }
 
-  /** Heulender Warnturm: rotes Licht läuft im Kreis, Wellen gehen von den Trichtern aus. */
+  /** Heulender Warnturm: Rundumlicht, zwei Suchscheinwerfer streichen über den Boden, Schallwellen gehen von den Trichtern aus. */
   siren(x: number, y: number, z: number, time: number, dt: number): void {
-    if (chance(26, dt)) {
-      const a = time * 7;
-      this.fire.add(x + Math.sin(a) * 0.4, y, z + Math.cos(a) * 0.4, 0, 0, 0, 0.12, 2.6, 1.2, [1, 0.2, 0.12, 1]);
-      this.glow(x + Math.sin(a) * 5, z + Math.cos(a) * 5, 7, 0.09);
+    const blink = Math.sin(time * 9) > 0 ? 1 : 0.35;
+    if (chance(40, dt)) {
+      const a = time * 8;
+      this.fire.add(x + Math.sin(a) * 0.5, y, z + Math.cos(a) * 0.5, 0, 0, 0, 0.12, 3.6 * blink, 1.6, [1, 0.16, 0.1, 1]);
+      for (const k of [0, Math.PI]) this.glow(x + Math.sin(a + k) * 8, z + Math.cos(a + k) * 8, 11, 0.07);
     }
-    if (chance(5, dt)) for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * TAU;
-      this.fire.add(x + Math.cos(a), y - 1.6, z + Math.sin(a), Math.cos(a) * 9, 0, Math.sin(a) * 9, 0.4, 0.45, 0.2, [1, 0.45, 0.3, 0.35]);
+    // Lichtkegel der Scheinwerfer: von der Kanzel schräg hinab, gegenläufig
+    if (chance(45, dt)) for (const [k, pace] of [[0, 1.1], [2.4, -0.85]] as const) {
+      const a = k + time * pace;
+      const r = 13 + Math.sin(time * 0.9 + k) * 5;
+      const [tx, tz] = [x + Math.sin(a) * r, z + Math.cos(a) * r];
+      const ground = heightAt(tx, tz) + 0.4;
+      for (let i = 1; i <= 9; i++) {
+        const t = i / 9;
+        this.fire.add(x + (tx - x) * t, y - 1 + (ground - y + 1) * t, z + (tz - z) * t, 0, 0, 0, 0.09, 0.7 + t * 2.3, 0.7 + t * 2.3, [1, 0.95, 0.78, 0.11]);
+      }
+      this.fire.add(tx, ground, tz, 0, 0, 0, 0.09, 4.6, 4.6, [1, 0.95, 0.78, 0.3]);
+    }
+    if (chance(4, dt)) for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * TAU;
+      this.fire.add(x + Math.cos(a) * 1.4, y - 2.6, z + Math.sin(a) * 1.4, Math.cos(a) * 15, 0, Math.sin(a) * 15, 0.6, 0.7, 0.3, [1, 0.4, 0.28, 0.42]);
     }
   }
 

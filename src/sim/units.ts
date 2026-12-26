@@ -1,4 +1,6 @@
 /** Verhalten der Einheiten in einem Zeitschritt: bewegen, kämpfen, sammeln. */
+import { EVENT_RULES } from '../data/variety';
+import { isEvent } from './variety';
 import { laneAhead } from './march';
 import { clamp, lerp, turnTowards, wrapAngle } from '../core/math';
 import { DIFFICULTIES } from '../data/difficulty';
@@ -502,7 +504,7 @@ function unload(w: World, u: Unit, dt: number): void {
   u.speed = 0;
   const amount = Math.min(u.cargo, HARVEST.unloadPerSecond * dt);
   u.cargo -= amount;
-  w.money[u.team] += amount * incomeFactor(w, u.team);
+  w.money[u.team] += amount * incomeFactor(w, u.team) * (isEvent(w, 'boom') ? EVENT_RULES.harvest : 1);
   if (u.cargo > 0) return;
   u.unloading = false;
   refinery.dock = 0;

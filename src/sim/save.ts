@@ -13,7 +13,7 @@ import type { Building, Flight, Hazard, Occupant, Scan, Team, Unit, World } from
 import { addHouse } from './houses';
 import { createWorld, spawnBuilding, spawnUnit, updateVision } from './world';
 
-const VERSION = 19;
+const VERSION = 20;
 
 interface SavedUnit {
   type: UnitType; team: Team; x: number; z: number; heading: number; hp: number;
@@ -43,6 +43,8 @@ export interface SaveGame {
   daytime: Daytime;
   careers: World['careers'];
   scans: Scan[];
+  variety: World['variety'];
+  homes: World['homes'];
   hazards: Hazard[];
   mission: World['mission'];
   challenge: World['challenge'];
@@ -76,6 +78,8 @@ export function saveWorld(w: World): SaveGame {
     daytime: w.daytime,
     careers: w.careers,
     scans: w.scans,
+    variety: w.variety,
+    homes: w.homes,
     hazards: w.hazards,
     mission: w.mission,
     challenge: w.challenge,
@@ -88,7 +92,8 @@ export function saveWorld(w: World): SaveGame {
     kills: w.kills,
     losses: w.losses,
     ai: w.ai,
-    units: w.units.map((u) => ({
+    // Bordjets stellt der Träger nach dem Laden selbst wieder bereit
+    units: w.units.filter((u) => !u.def.crew).map((u) => ({
       type: u.type, team: u.team, x: round(u.x), z: round(u.z), heading: round(u.heading), hp: u.hp,
       xp: u.xp, rank: u.rank, cargo: u.cargo, occupants: u.occupants, inWave: u.inWave, stun: u.stun,
       flight: u.flight && { ...u.flight, base: 0 }, guard: u.guard, stance: u.stance, formation: u.formation, squad: u.squad, homeX: round(u.homeX), homeZ: round(u.homeZ),
@@ -119,6 +124,8 @@ export function loadWorld(raw: unknown): World | null {
   w.speed = s.speed;
   w.careers = s.careers;
   w.scans = s.scans;
+  w.variety = s.variety;
+  w.homes = s.homes;
   w.hazards = s.hazards;
   w.mission = s.mission;
   w.challenge = s.challenge;

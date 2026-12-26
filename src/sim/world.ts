@@ -1,4 +1,6 @@
 /** Spielwelt anlegen, Einheiten und Gebäude erzeugen, Zustand abfragen. */
+import { addVariety } from './variety';
+import { EVENT_RULES, STYLES, STYLE_TYPES, type StyleType, type VictoryType } from '../data/variety';
 import { clamp } from '../core/math';
 import type { Daytime } from '../data/light';
 import { newMounts } from './mounts';
@@ -68,6 +70,7 @@ export function createWorld(difficulty: Difficulty, seed: number, map: MapType =
     repairFields: [],
     superStrikes: [],
     scans: [],
+    variety: null,
     hazards: [],
     hazardIn: 0,
     upgrades: each(() => []),
@@ -100,18 +103,20 @@ export function createWorld(difficulty: Difficulty, seed: number, map: MapType =
 /** Gehören beide zusammen? Man selbst zählt dazu. */
 export const allied = (w: World, a: Team, b: Team): boolean => w.sides[a] === w.sides[b];
 
-export function createAi(difficulty: Difficulty): AiState {
+export function createAi(difficulty: Difficulty, style: StyleType = 'ausgewogen'): AiState {
   const d = DIFFICULTIES[difficulty];
+  const s = STYLES[style];
   return {
+    style,
     tactics: d.tactics,
     groups: [],
-    nextWave: d.firstWave,
-    waveSize: d.waveSize,
+    nextWave: d.firstWave * s.first,
+    waveSize: Math.max(3, Math.round(d.waveSize * s.size)),
     nextAirstrike: d.airstrikeEvery * AI.firstAirstrikeFactor,
     saving: false,
     alarm: null,
     noSite: {},
-    nextRaid: d.firstWave * 0.8, nextFleet: 0,
+    nextRaid: d.firstWave * 0.8 * s.raid, nextFleet: 0,
   };
 }
 
@@ -124,15 +129,21 @@ export interface MatchSetup {
   sides?: readonly number[];
   speed?: number;
   map?: MapType;
+  /** Jede Runde anders: zufällige Startplätze und Spielstile des Computers. */
+  varied?: boolean;
+  /** Ereignisse auf der Karte und Siegziel. */
+  events?: boolean;
+  goal?: VictoryType;
 }
 
 /** Neue Partie mit Startaufstellung. `aiTeams`: welche Seiten der Computer steuert. */
 export function createMatch(
   difficulty: Difficulty, seed: number, aiTeams: readonly Team[] = [1], generals: readonly (GeneralType | null)[] = [null, null],
-  countries: readonly CountryType[] = ['syndikat', 'syndikat'], { money = RULES.startMoney, colors = DEFAULT_COLORS, speed = 1, map = 'rotfels', daytime = 'tag', sides = countries.map((_, i) => i) }: MatchSetup = {},
+  countries: readonly CountryType[] = ['syndikat', 'syndikat'], { money = RULES.startMoney, colors = DEFAULT_COLORS, speed = 1, map = 'rotfels', daytime = 'tag', sides = countries.map((_, i) => i), varied = false, events = false, goal = 'vernichten' }: MatchSetup = {},
 ): World {
   const n = countries.length;
   const w = createWorld(difficulty, seed, map, sides);
+  if (varied) w.homes = perTeam(n, ((places) => (t: Team) => places[t]!)(homesFor(map, sides, w.rng)));
   w.generals = perTeam(n, (t) => generals[t] ?? null);
   w.countries = perTeam(n, (t) => countries[t]!);
   w.money = perTeam(n, () => money);
@@ -148,9 +159,10 @@ export function createMatch(
     }
     spawnUnit(w, 'fuchs', team, (x + s * 4) * CELL, (z - s * 4) * CELL);
     spawnUnit(w, 'bulldozer', team, (x - s * 0.5) * CELL, (z - s * 4.2) * CELL);
-    if (aiTeams.includes(team)) w.ai[team] = createAi(difficulty);
+    if (aiTeams.includes(team)) w.ai[team] = createAi(difficulty, varied ? STYLE_TYPES[Math.floor(w.rng.next() * STYLE_TYPES.length)] : undefined);
   }
   placeHouses(w);
+  if (events || goal !== 'vernichten') addVariety(w, events, goal);
   updateVision(w);
   return w;
 }
@@ -213,7 +225,7 @@ export function newBuilding(w: World, type: BuildingType, team: Team, cx: number
     hp: done ? def.hp : def.hp * RULES.constructionStartHp, maxHp: def.hp,
     radius: def.size * CELL * 0.46, dead: false,
     done, progress: done ? 1 : 0,
-    alertUntil: 0, queue: [], queueSquad: [], queueProgress: 0, rally: null, repairing: false, turretSpeed: 0, dock: 0,
+    struckAt: -99, alertUntil: 0, alerted: -99, queue: [], queueSquad: [], queueProgress: 0, rally: null, repairing: false, turretSpeed: 0, dock: 0,
     known: allied(w, team, 0),
     turret, prevTurret: turret, target: null, cooldown: 0, scanIn: 0, side: 1, stun: 0, charge: 0, occupants: [], burstLeft: 0, research: null, captured: false,
   };
@@ -252,7 +264,8 @@ export function updatePower(w: World): void {
   }
 }
 
-export const unitCap = (w: World): number => RULES.unitCap[w.teams.length]!;
+/** Truppenlimit: nur der Computer hat eins. */
+export const unitCap = (w: World, team: Team): number => (w.ai[team] ? RULES.unitCap[w.teams.length]! : Infinity);
 
 export const lowPower = (w: World, team: Team): boolean => w.power[team].used > w.power[team].made;
 
@@ -286,6 +299,8 @@ export const distanceTo = (from: { x: number; z: number }, to: Entity): number =
 /** Sichtfeld des Menschen neu berechnen. */
 export function updateVision(w: World): void {
   const v = w.vision;
+  // Im Sturm sieht niemand weit
+  const clear = w.variety?.now?.kind === 'sturm' ? EVENT_RULES.stormSight : 1;
   for (let i = 0; i < CELLS; i++) if (v[i] === 2) v[i] = 1;
   const reveal = (e: { x: number; z: number }, sight: number): void => {
     const cx = Math.floor(e.x / CELL);
@@ -298,8 +313,8 @@ export function updateVision(w: World): void {
       }
     }
   };
-  for (const u of w.units) if (allied(w, u.team, 0)) reveal(u, u.def.sight);
-  for (const b of w.buildings) if (allied(w, b.team, 0)) reveal(b, b.done ? b.def.sight : RULES.constructionSight);
+  for (const u of w.units) if (allied(w, u.team, 0)) reveal(u, u.def.sight * clear);
+  for (const b of w.buildings) if (allied(w, b.team, 0)) reveal(b, (b.done ? b.def.sight : RULES.constructionSight) * clear);
   for (const h of w.houses) if (allied(w, h.team, 0) && h.occupants.length) reveal(h, h.def.sight);
   for (const s of w.scans) if (allied(w, s.team, 0)) reveal(s, s.radius / CELL);
   for (const b of w.buildings) if (!b.known && footprint(b).some((c) => v[c] === 2)) b.known = true;

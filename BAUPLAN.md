@@ -165,6 +165,18 @@ Dritte Runde, Feinschliff, vom Nutzer am 26.12. gewünscht. Ebenfalls am Stück,
 - [x] 62. Minikarte und „Abwählen“ besser platziert, vor allem auf dem Handy
 - [x] 63. Prüfen, ob schlechtes Internet das Bild verschlechtert (nein, aber die Automatik blieb nach einem Ruckler dauerhaft auf niedriger Auflösung. Behoben)
 - [x] 64. Nebel offener: Gelände von Anfang an sichtbar, Gegner nur im Sichtfeld
+
+Fünfte Runde, vom Nutzer am 26.12. gewünscht. Meilenstein 7 und 8 bleiben zu.
+
+- [x] 65. Warnturm größer und auffälliger, Dauersirene solange Gefahr besteht, Suchscheinwerfer und roter Bildrand
+- [x] 66. Flugabwehr mit mehr Reichweite
+- [x] 67. Trägerjets selbst steuern: bewegen, angreifen, Bereich sichern, statt nur über den Träger
+- [x] 68. Flugzeugträger nach echtem Vorbild: Schrägdeck, vier Katapulte, Aufzüge, Insel hinten rechts, Decksmannschaft
+- [x] 69. Stopp holt Jets und Bomber nach Hause
+- [x] 70. Kein Truppenlimit mehr für Spieler, nur der Computer hat eins
+- [x] 71. Jede Runde anders: sieben Spielstile des Computers, wechselnde Startplätze, Bericht der Aufklärung
+- [x] 72. Ereignisse: Versorgungsabwurf, verlassene Panzer, Satellitenbild, Kopfgeld, Hochbetrieb, Sturm
+- [x] 73. Zweites Siegziel „Vorherrschaft“ mit drei Stellungen
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

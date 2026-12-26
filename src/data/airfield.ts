@@ -49,13 +49,13 @@ export const FLIGHT = {
 
 /** Deck des Flugzeugträgers: Stellplätze seitlich und nach vorn ab der Schiffsmitte, Höhe über dem Wasser. */
 export const DECK = {
-  slots: [[3, -9.6], [3, -5.2], [3, -0.8], [-0.2, -12], [0.1, -7.4], [3, 3.6]] as const,
+  slots: [[3.1, -14.6], [3.1, -10.2], [3.3, -0.6], [0.2, -12.4], [0.1, -7.8], [3.3, 3.8]] as const,
   height: 3.5,
   /** Zwei Katapulte nebeneinander, von dort starten beide Jets einer Rotte zugleich. */
-  catapults: [[-2.7, -1.5], [0.4, -1.5]] as const,
+  catapults: [[-1.75, 6.4], [1.85, 6.4]] as const,
   /** Katapult: Beschleunigung, und ab dieser Höhe fliegt der Jet frei. */
   thrust: 26,
   freeAt: 6.5,
   /** So weit hinter dem Heck beginnt der Endanflug. */
-  approach: 22,
+  approach: 27,
 };

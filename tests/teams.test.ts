@@ -67,7 +67,7 @@ describe('Teams', () => {
     run(w, 150);
     for (const team of w.teams) {
       expect(w.buildings.filter((b) => b.team === team && b.done).length, `Seite ${team}`).toBeGreaterThan(4);
-      expect(w.units.filter((u) => u.team === team).length, `Seite ${team}`).toBeLessThanOrEqual(unitCap(w) + 12);
+      expect(w.units.filter((u) => u.team === team).length, `Seite ${team}`).toBeLessThanOrEqual(unitCap(w, team) + 12);
     }
     expect(findProblems(w)).toEqual([]);
   }, 60_000);

@@ -1,4 +1,6 @@
 /** Zweite Zeichenfläche über dem 3D-Bild: Lebensbalken, Rangabzeichen, Auswahlrahmen, Zielmarken. */
+import { type World } from '../sim/types';
+import { EVENT_RULES, ZONES } from '../data/variety';
 import { crewOf } from '../sim/carrier';
 import { at } from '../core/facing';
 import type { Session } from '../app/session';
@@ -39,6 +41,7 @@ export function drawOverlay(overlay: Overlay, stage: Stage, s: Session, dt: numb
   for (const u of w.units) if (isSeen(w, u)) drawStatus(ctx, stage, s, u, alpha);
   for (const b of w.buildings) if (isSeen(w, b)) drawStatus(ctx, stage, s, b, alpha);
   for (const h of w.houses) drawHouse(ctx, stage, s, h);
+  drawVariety(ctx, stage, s);
   drawRallyPoints(ctx, stage, s);
   drawMarkers(ctx, stage, s, dt);
   drawSite(ctx, stage, s);
@@ -328,6 +331,45 @@ function drawWarnings(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): 
     if (strike.t < 0) worldCircle(ctx, stage, strike, radius * (-strike.t / SUPERWEAPONS[strike.kind].warning), '#ffb09f', 2);
   }
 }
+
+/** Umkämpfte Stellungen und Kisten: Kreis am Boden, Schild mit Buchstabe oder Restzeit. */
+function drawVariety(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
+  const w = s.world;
+  if (!w.variety) return;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const z of w.variety.zones) {
+    const color = sideColor(w, z.side) ?? '#e9e2cf';
+    worldCircle(ctx, stage, z, ZONES.radius, color, 3, z.side === null ? [12, 9] : []);
+    if (z.progress > 0 && z.claim !== null) worldCircle(ctx, stage, z, (ZONES.radius * z.progress) / ZONES.captureSeconds, sideColor(w, z.claim)!, 3);
+    const [x, y] = stage.toScreen(z.x, 5, z.z);
+    ctx.fillStyle = 'rgba(8,22,26,.85)';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, 17, 0, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.font = '700 19px "Saira Semi Condensed", sans-serif';
+    ctx.fillText(z.name, x, y + 1);
+  }
+  for (const c of w.variety.crates) {
+    const beat = 0.6 + 0.4 * Math.sin(w.time * 5);
+    ctx.globalAlpha = beat;
+    worldCircle(ctx, stage, c, EVENT_RULES.reach, c.content === 'panzer' ? '#7fd0ff' : '#ffd060', 3);
+    ctx.globalAlpha = 1;
+    const [x, y] = stage.toScreen(c.x, 4.4, c.z);
+    ctx.font = '700 14px "Saira Semi Condensed", sans-serif';
+    ctx.fillStyle = 'rgba(8,22,26,.8)';
+    ctx.fillRect(x - 33, y - 11, 66, 22);
+    ctx.fillStyle = c.content === 'panzer' ? '#7fd0ff' : '#ffd060';
+    ctx.fillText(c.content === 'panzer' ? 'Panzer' : 'Vorräte', x, y + 1);
+  }
+}
+
+/** Farbe der ersten Seite eines Bündnisses. */
+export const sideColor = (w: World, side: number | null): string | null => (side === null ? null : TEAM_COLORS[w.colors[w.teams.find((t) => w.sides[t] === side) ?? 0]].ui);
 
 /** Kreis am Boden in Spieleinheiten, mit richtiger Perspektive. */
 function worldCircle(

@@ -217,6 +217,10 @@ export class EntityRenderer {
     for (const r of all) r.begin();
     this.flags.begin(dt);
     for (const h of w.houses) if (this.inView(h.x, h.z)) this.drawHouse(h);
+    for (const c of w.variety?.crates ?? []) {
+      const high = (c.lands - w.time) * PARACHUTE.crateFall;
+      if (high > 0) this.chutes[0].push(pose(c.x, heightAt(c.x, c.z) + high + PARACHUTE.above + 1.2, c.z, PARACHUTE.size * 1.5, PARACHUTE.size * 1.5, PARACHUTE.size * 1.5, 0, c.id, Math.sin(this.time * 2) * PARACHUTE.swing));
+    }
     for (const u of w.units) if (this.inView(u.x, u.z) && isSeen(w, u)) this.drawUnit(w, u, dt, alpha);
     for (const b of w.buildings) if (this.inView(b.x, b.z) && isSeen(w, b)) this.drawBuilding(w, b, dt, alpha);
     for (const r of w.wrecks) if (this.inView(r.x, r.z) && isVisibleAt(w, r.x, r.z)) this.drawWreck(r, dt);

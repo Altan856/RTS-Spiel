@@ -1,4 +1,5 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
+import { STYLES, VICTORY, VICTORY_TYPES } from '../data/variety';
 import { TRAINING } from '../data/training';
 import { createTraining, Training } from './training';
 import { ambience } from '../audio/ambience';
@@ -54,6 +55,9 @@ const SAVE_INTERVAL = 12;
 /** Sekunden zwischen Sieg oder Niederlage und dem Ergebnisbildschirm. */
 const END_DELAY = 2.6;
 const QUALITY_KEY = 'rts-quality';
+
+/** Nach so vielen Sekunden kommt der Bericht der Aufklärung. */
+const SCOUT_AFTER = 22;
 
 export class Game {
   readonly session = new Session(createBackdrop());
@@ -174,12 +178,26 @@ export class Game {
     for (const c of [foeCountry, ...slots.map((s) => s.country)]) countries.push(c ?? any(COUNTRY_TYPES.filter((t) => !countries.includes(t))));
     const colors = colorsOf(choice);
     void this.whenLoaded(countries, colors, map, () => {
-      const setup = { colors, money, speed: SPEEDS[speed]!.factor, map, sides, daytime: choice.daytime };
+      const goal = choice.victory ?? any(VICTORY_TYPES);
+      const setup = { varied: true, events: choice.events, goal, colors, money, speed: SPEEDS[speed]!.factor, map, sides, daytime: choice.daytime };
       const computers = sides.map((_, i) => i as Team).filter((t) => t !== HUMAN);
       this.enterWorld(createMatch(difficulty, Date.now() | 0, computers, generals, countries, setup));
       this.showStart(countries[1]!, generals[1]!);
       if (sides.length > 2) this.showToast(this.lineUp(), true, 7);
+      const chosen = this.session.world.variety?.goal ?? 'vernichten';
+      if (chosen !== 'vernichten') this.showToast(`Siegziel ${VICTORY[chosen].name}: ${VICTORY[chosen].text}`, true, 9);
+      this.scoutAt = SCOUT_AFTER;
     });
+  }
+
+  /** Kurz nach dem Start meldet die Aufklärung, wie der Gegner spielt. */
+  private scoutReport(): void {
+    const w = this.session.world;
+    if (this.scoutAt === null || w.time < this.scoutAt) return;
+    this.scoutAt = null;
+    const foe = w.teams.find((t) => !allied(w, t, HUMAN));
+    const ai = foe === undefined ? null : w.ai[foe];
+    if (ai) this.showToast(`Aufklärung: ${STYLES[ai.style].hint}`, true, 7);
   }
 
   /** Wer mit wem? Für die Meldung zu Beginn. */
@@ -267,6 +285,9 @@ export class Game {
     this.pictures.add(look, renderThumbnails(this.view.stage.renderer, this.models, look));
     this.resize();
   }
+
+  /** Spielzeit, zu der die Aufklärung meldet, null = nichts zu melden. */
+  private scoutAt: number | null = null;
 
   private showStart(rivalCountry: CountryType, rival: GeneralType): void {
     const { look } = this.view.stage;
@@ -561,6 +582,7 @@ export class Game {
       step(this.session.world);
     }
     const simulated = performance.now();
+    this.scoutReport();
     this.training?.update(this.view.stage.look, this.view.stage.distance, dt);
 
     this.uiIn -= dt;
@@ -760,8 +782,27 @@ export class Game {
         else if (e.power === 'atomrakete') this.audio.play('alarm');
         break;
       case 'airAlert':
-        if (allied(w, e.team, HUMAN)) this.alarm(e, e.count > 1 ? `Luftalarm! ${e.count} feindliche Flugzeuge im Anflug` : 'Luftalarm! Feindliches Flugzeug im Anflug', 'luftalarm');
+        if (allied(w, e.team, HUMAN)) this.alarm(e, e.count > 1 ? `Luftalarm! ${e.count} feindliche Flugzeuge im Anflug` : 'Luftalarm! Feindliches Flugzeug im Anflug', null);
         break;
+      case 'event':
+        this.showToast(`${e.name}! ${e.text}`, true, 7);
+        if (e.at) this.session.ping = { ...e.at, time: w.time };
+        this.audio.play(e.kind === 'kopfgeld' || e.kind === 'boom' ? 'rank' : 'done');
+        break;
+      case 'crateTaken':
+        if (e.team === HUMAN) {
+          this.showToast(e.content === 'vorrat' ? `Kiste gesichert: +${e.amount} Vorräte` : `${e.amount} Panzer übernommen!`, true);
+          this.audio.play('rank');
+        } else if (!allied(w, e.team, HUMAN)) this.showToast('Der Gegner hat eine Kiste erreicht', true);
+        break;
+      case 'zoneTaken': {
+        const ours = e.side === w.sides[HUMAN];
+        if (ours) {
+          this.showToast(`Stellung ${e.name} eingenommen!`, true);
+          this.audio.play('rank');
+        } else this.alarm(e, `Stellung ${e.name} ist verloren!`);
+        break;
+      }
       case 'supplies':
         if (e.team === HUMAN) {
           this.showToast(`Nachschub eingetroffen: +${e.amount.toLocaleString('de-DE')} Vorräte`, true);
@@ -777,11 +818,12 @@ export class Game {
     }
   }
 
-  private alarm(at: { x: number; z: number }, text: string, sound: 'alarm' | 'luftalarm' | 'basisalarm' = 'alarm'): void {
+  private alarm(at: { x: number; z: number }, text: string, sound: 'alarm' | 'basisalarm' | null = 'alarm'): void {
     this.session.ping = { x: at.x, z: at.z, time: this.session.world.time };
     this.showToast(text);
     this.lastAlarm = this.session.world.time;
-    this.audio.play(sound);
+    // Beim Luftalarm heult schon die Sirene
+    if (sound) this.audio.play(sound);
   }
 }
 

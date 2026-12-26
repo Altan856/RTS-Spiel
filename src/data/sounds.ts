@@ -58,7 +58,6 @@ export const SOUNDS = {
   whistle: one('pfeifen', 0.35, { gap: 0.4, carry: 1.6 }),
   // Meldungen
   alarm: one('alarm', 0.4, { gap: 2.5 }),
-  luftalarm: one('luftalarm', 0.5, { gap: 9 }),
   basisalarm: one('basisalarm', 0.5, { gap: 6 }),
   done: { layers: [{ clip: 'metall', gain: 0.3 }], gap: 0.3 },
   ready: one('durchladen', 0.45, { gap: 0.2 }),
@@ -75,8 +74,12 @@ export type Sound = keyof typeof SOUNDS | Beep;
 /** Dauerklänge und ihre Lautstärke bei vollem Pegel. */
 export const LOOPS = {
   'l-panzer': 0.34, 'l-laster': 0.22, 'l-hubschrauber': 0.42, 'l-duese': 0.3, 'l-schiff': 0.3, 'l-feuer': 0.36, 'l-front': 0.5, 'l-wind': 0.1, 'l-schneewind': 0.16, 'l-brandung': 0.16,
+  /** Sirene des Warnturms, läuft, solange er heult. */
+  'l-sirene': 0.42,
 } as const;
 export type Loop = keyof typeof LOOPS;
+/** Genaue Länge eines Durchlaufs in Sekunden, wo der Übergang auf die Schwingung passen muss. */
+export const LOOP_LENGTHS: Partial<Record<Loop, number>> = { 'l-sirene': 5.2 };
 
 /** So viele Klänge höchstens gleichzeitig, danach fallen die leisesten weg. */
 export const MAX_VOICES = 34;

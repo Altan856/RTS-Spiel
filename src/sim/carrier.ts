@@ -34,13 +34,15 @@ export function stepCarrier(w: World, ship: Unit, dt: number): void {
       });
     }
   }
+  // Wer seinen eigenen Auftrag erledigt hat, gehört wieder zur Bereitschaft
+  for (const j of jets) if (j.flight!.free && j.flight!.phase === 'parked' && j.order === 'idle') j.flight!.free = false;
   const { strike } = ship;
   const quarry = (strike?.target && findEntity(w, strike.target)) || null;
   if (strike?.target && !quarry) ship.strike = null;
   // Der Schutz kreist über dem Schiff und fährt mit ihm mit
-  const guards = ship.strike ? [] : jets.filter((j) => j.order === 'guard' && j.guard && j.flight!.phase !== 'home');
+  const guards = ship.strike ? [] : jets.filter((j) => !j.flight!.free && j.order === 'guard' && j.guard && j.flight!.phase !== 'home');
   for (const j of guards) [j.guard!.x, j.guard!.z] = [ship.x, ship.z];
-  const ready = jets.filter((j) => j.flight!.phase === 'parked' && j.flight!.ammo >= j.def.jet!.ammo && j.order === 'idle');
+  const ready = jets.filter((j) => j.flight!.phase === 'parked' && j.flight!.ammo >= j.def.jet!.ammo && j.order === 'idle' && !j.flight!.free);
   if (!ready.length) return;
   if (ship.strike) {
     sendJets(w, ready, ship.strike, quarry);
@@ -61,6 +63,7 @@ export function stepCarrier(w: World, ship: Unit, dt: number): void {
 /** Schickt Bordjets zu einem Ziel oder lässt sie einen Bereich überwachen. */
 function sendJets(w: World, jets: Unit[], strike: { x: number; z: number }, target: Entity | null): void {
   for (const j of jets) {
+    j.flight!.free = false;
     j.order = target ? 'attack' : 'guard';
     j.target = target;
     j.guard = target ? null : { x: strike.x, z: strike.z, r: GUARD.jetRadius };
@@ -78,9 +81,17 @@ export function orderStrike(w: World, ship: Unit, x: number, z: number, target: 
 
 export function recallJets(w: World, ship: Unit): void {
   ship.strike = null;
-  for (const j of crewOf(w, ship)) {
+  land(crewOf(w, ship));
+}
+
+/** Jets brechen ab, fliegen heim und landen, auf dem Träger wie auf dem Flughafen. */
+export function land(jets: Unit[]): void {
+  for (const j of jets) {
     j.guard = j.target = null;
     j.order = 'idle';
-    if (j.flight!.phase === 'fly') j.flight!.phase = 'home';
+    j.flight!.free = false;
+    j.march = null;
+    j.flight!.wing = null;
+    if (j.flight!.phase === 'fly' && j.flight!.base) j.flight!.phase = 'home';
   }
 }

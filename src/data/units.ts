@@ -272,7 +272,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
     armor: 'ship', builtAt: 'werft', sight: 11, turnRate: 1.5, acceleration: 1.8, carries: { room: 10 },
   },
   traeger: {
-    name: 'Flugzeugträger', text: 'Schwimmender Flughafen mit sechs eigenen Jets. Tippe auf einen Gegner oder an Land, und sie fliegen hin. Zwei kreisen immer als Schutz.', cost: 3680, buildTime: 36, hp: 3800, speed: 5, radius: 5.8, body: { width: 9.4, length: 29 }, mounts: MOUNTS.traeger,
+    name: 'Flugzeugträger', text: 'Schwimmender Flughafen mit sechs eigenen Jets. Tippe auf einen Gegner oder an Land, und sie fliegen hin. Mit „Jets steuern“ befehligst du sie selbst. Zwei kreisen immer als Schutz.', cost: 3680, buildTime: 36, hp: 3800, speed: 5, radius: 5.8, body: { width: 11, length: 36.4 }, mounts: MOUNTS.traeger,
     armor: 'ship', builtAt: 'werft', requires: 'labor', limit: 2, sight: 16, turnRate: 0.5, acceleration: 0.7, aimRate: 4,
     weapon: { kind: 'gatling', damage: 10, cooldown: 0.11, range: 17, muzzle: { forward: 1.1, height: 3.9, side: 0.05 } },
     squadron: { type: 'bordjet', count: 6, range: 56, every: 16, patrol: 2 },

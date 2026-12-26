@@ -5,7 +5,7 @@ import { execute, squadCost } from '../src/sim/commands';
 import { damageEntity } from '../src/sim/combat';
 import { loadWorld, saveWorld } from '../src/sim/save';
 import type { Unit, World } from '../src/sim/types';
-import { createMatch, spawnBuilding, spawnUnit, unitCap } from '../src/sim/world';
+import { createAi, createMatch, spawnBuilding, spawnUnit, unitCap } from '../src/sim/world';
 import { run } from './helpers';
 
 const match = (map: World['map'] = 'duenen'): World => {
@@ -43,7 +43,10 @@ describe('Trupps', () => {
     const hq = w.buildings.find((b) => b.team === 0)!;
     spawnBuilding(w, 'kaserne', 0, hq.cellX + 9, hq.cellZ, true);
     expect(execute(w, 0, { type: 'trainSquad', squad: 'spezial' })).not.toBe('');
-    for (let i = 0; i < unitCap(w) - 5; i++) spawnUnit(w, 'schuetze', 0, 60 + (i % 10) * 2, 100 + Math.floor(i / 10) * 2);
+    // Nur der Computer hat ein Truppenlimit
+    expect(unitCap(w, 0)).toBe(Infinity);
+    w.ai[0] = createAi(1);
+    for (let i = 0; i < unitCap(w, 0) - 5; i++) spawnUnit(w, 'schuetze', 0, 60 + (i % 10) * 2, 100 + Math.floor(i / 10) * 2);
     const money = w.money[0];
     expect(execute(w, 0, { type: 'trainSquad', squad: 'sturm' })).toContain('Truppenlimit');
     expect(w.money[0]).toBe(money);

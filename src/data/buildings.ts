@@ -64,9 +64,9 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   luftabwehr: {
     name: 'Flugabwehr', text: 'Lenkraketen gegen Flugzeuge und Hubschrauber.', cost: 700, size: 2, hp: 850, power: -2, buildTime: 8,
-    requires: 'kaserne', sight: 13, height: 4.5,
+    requires: 'kaserne', sight: 17, height: 4.5,
     weapon: {
-      kind: 'sam', damage: 82, cooldown: 1.5, range: 25,
+      kind: 'sam', damage: 82, cooldown: 1.5, range: 32,
       muzzle: { forward: 1.3, height: 3.6, side: 0.62 },
     },
   },
@@ -79,8 +79,8 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     },
   },
   warnturm: {
-    name: 'Warnturm', text: 'Sieht feindliche Flugzeuge von weitem und schlägt Alarm. Heult auch, wenn die Basis angegriffen wird.', cost: 500, size: 2, hp: 900, power: -1, buildTime: 9,
-    requires: 'kaserne', sight: 18, height: 8, warns: 70,
+    name: 'Warnturm', text: 'Sieht feindliche Flugzeuge von weitem und schlägt Alarm. Heult auch, wenn die Basis angegriffen wird.', cost: 500, size: 2, hp: 900, power: -1, buildTime: 11,
+    requires: 'kaserne', sight: 20, height: 10, warns: 85,
   },
   bunker: {
     name: 'Bunker', text: 'Fünf Soldaten finden hier Deckung und schießen aus den Scharten.', cost: 400, size: 2, hp: 1500, power: 0, buildTime: 7,

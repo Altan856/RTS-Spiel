@@ -1,9 +1,8 @@
 /** Allgemeine Spielregeln. */
 export const RULES = {
-  /** Truppenlimit je Seite. */
   /** Fahrzeuge auf Straßen: Faktor auf die Geschwindigkeit. */
   roadPace: 1.22,
-  /** Truppenlimit je Seite, nach Zahl der Seiten: Zu sechst sollen zusammen nicht mehr als rund 210 herumfahren. */
+  /** Truppenlimit für den Computer, nach Zahl der Seiten, damit das Spiel flüssig bleibt. Menschen haben keins. */
   unitCap: { 2: 100, 3: 72, 4: 56, 5: 46, 6: 40 } as Record<number, number>,
   startMoney: 4000,
   /** Einkommen pro Sekunde, solange das Hauptquartier steht. */
@@ -255,9 +254,11 @@ export const ALERT = {
   /** So weit lassen sie sich von ihrem Platz weglocken, nach einem Treffer weiter. */
   leash: 20,
   leashHit: 34,
-  /** Warnturm: So lange heult er, und frühestens so viele Sekunden später gibt es den nächsten Luftalarm. */
-  sirenFor: 7,
-  airAlertEvery: 16,
+  /** Warnturm: heult, solange Gefahr besteht, und danach noch so viele Sekunden. Ein Treffer auf ein Gebäude zählt so lange als Gefahr. */
+  sirenFor: 5,
+  sirenAfterHit: 6,
+  /** Frühestens so viele Sekunden nach dem letzten wird ein neuer Luftalarm gemeldet. */
+  airAlertEvery: 30,
   /** In diesem Umkreis helfen Nachbarn einer getroffenen Einheit, Kameraden aus Trupp oder Formation noch von weiter her. */
   help: 20,
   helpMates: 48,

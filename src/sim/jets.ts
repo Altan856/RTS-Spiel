@@ -1,4 +1,5 @@
 /** Kampfjets: starten vom Flughafen, fliegen Angriffe im Vorbeiflug und kehren zum Nachladen zurück. */
+import { isEvent } from './variety';
 import { allied, isSeen } from './world';
 import { EFFECT } from '../data/weapons';
 import { formWing, orderAttack } from './orders';
@@ -54,6 +55,8 @@ const atGround = (o: Unit): boolean => o.flight!.phase === 'roll' && o.flight!.a
 
 /** Freie Bahn zum Starten. Zwei aus derselben Rotte dürfen zugleich hinaus, sonst wartet man, bis der Platz leer ist. null = besetzt. */
 function laneToStart(w: World, u: Unit): number | null {
+  // Im Sturm hebt niemand ab
+  if (isEvent(w, 'sturm')) return null;
   const wing = u.flight!.wing?.id;
   const busy = mates(w, u).filter((o) => ON_RUNWAY.has(o.flight!.phase) || atGround(o));
   if (busy.some((o) => wing === undefined || o.flight!.wing?.id !== wing || o.flight!.phase === 'final' || o.flight!.phase === 'rollout')) return null;
@@ -209,6 +212,10 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
       }
       return;
     case 'home': {
+      if (f.free && wantsToFly(u) && f.ammo > 0) {
+        f.phase = 'fly';
+        return;
+      }
       climbTo(f, 9, dt);
       // Erst hinter das Heck, dann geradeaus aufs Deck
       const [ax, az] = [ship.x - sin * DECK.approach, ship.z - cos * DECK.approach];
@@ -229,8 +236,11 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
       if (left > 0.25) return;
       f.phase = 'parked';
       f.wing = null;
+      u.target = null;
+      // Mit eigenem Bereich geht es nach dem Laden dorthin zurück
+      if (f.free && u.guard) return;
       u.order = 'idle';
-      u.target = u.guard = null;
+      u.guard = null;
     }
   }
 }

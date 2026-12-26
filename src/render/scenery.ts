@@ -1,4 +1,5 @@
 /** Bäume, Büsche, Felsbrocken und Kupfererz aus Fotoscans. */
+import { PARACHUTE } from '../data/animation';
 import * as THREE from 'three';
 import { MapRng } from '../core/rng';
 import { clamp, TAU } from '../core/math';
@@ -286,6 +287,10 @@ export class Scenery {
       const fill = share > 0.62 ? 0 : share > 0.25 ? 1 : 2;
       this.supplies[fill * 3 + (i % 3)]!.push(pose(o.x, heightAt(o.x, o.z), o.z, 1, 1, 1, 0, Math.round(i * 1.7) * (Math.PI / 2) + Math.sin(i * 5.1) * 0.16));
     });
+    for (const c of w.variety?.crates ?? []) {
+      const high = Math.max(0, c.lands - w.time) * PARACHUTE.crateFall;
+      this.supplies[c.id % 3]!.push(pose(c.x, heightAt(c.x, c.z) + high, c.z, 1.35, 1.35, 1.35, 0, c.id + high * 0.05));
+    }
     for (const b of all) b.end();
   }
 

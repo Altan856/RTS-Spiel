@@ -49,7 +49,7 @@ export const MOUNTS = {
     gun([2.35, 1.6, 2.4], PI * 0.5, 1.35), gun([-2.35, 1.6, 2.4], -PI * 0.5, 1.35), gun([2.35, -2.4, 2.4], PI * 0.55, 1.35), gun([-2.35, -2.4, 2.4], -PI * 0.55, 1.35),
     close([1.35, 3.1, 4.5], 0.7, 1.9), close([-1.35, 3.1, 4.5], -0.7, 1.9), rail([0, -4.3, 4.35], PI, 2.5), cells([0, -10, 2.1]),
   ],
-  traeger: [close([-4.15, -8.8, 2.35], -PI * 0.6, 2.2), launcher([4.35, -11.6, 2.35], PI * 0.7, 2.2), launcher([-3.35, 8.6, 2.35], -PI * 0.4, 2.2), cells([4.2, 9.2, 2.6])],
+  traeger: [close([-4.6, -15.2, 2.55], -PI * 0.6, 2.2), launcher([4.7, -16.2, 2.55], PI * 0.7, 2.2), launcher([-4.4, 10.2, 2.55], -PI * 0.4, 2.2), cells([4.75, 10.4, 2.6])],
   landungsboot: ([[1.76, 1.2], [-1.76, -1.2]] as const).map(([x, side]): MountDef => ({
     part: 'mg', at: [x, -1.9, 1.4], rest: side * 0.4, arc: 2, rate: 6, weapon: { kind: 'mg', damage: 8, cooldown: 0.18, range: 13, muzzle: { forward: 0.95, height: 0.45 } },
   })),

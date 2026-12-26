@@ -1,4 +1,5 @@
 /** Was Klicks, Gesten, Tasten und Knöpfe im Spiel auslösen. Übersetzt alles in Befehle. */
+import { crewOf } from '../sim/carrier';
 import { AIRFIELD } from '../data/airfield';
 import { canMarch } from '../sim/march';
 import { FORMATIONS, type Shape, SHAPES } from '../data/rules';
@@ -47,6 +48,9 @@ interface Feedback {
 
 const ids = (list: { id: number }[]): number[] => list.map((e) => e.id);
 export const isPower = (tool: Tool): tool is PowerType => tool in POWERS;
+
+/** Bordjets an Deck gehören zum Träger, in der Luft lassen sie sich einzeln antippen. */
+const onDeck = (u: Unit): boolean => u.def.crew === true && u.flight !== null && u.flight.phase !== 'fly' && u.flight.phase !== 'home';
 
 export class Actions {
   /** Gespeicherte Gruppen, Nummer 1 bis 9. */
@@ -205,7 +209,7 @@ export class Actions {
     const [x0, x1] = [Math.min(box.x0, box.x1), Math.max(box.x0, box.x1)];
     const [y0, y1] = [Math.min(box.y0, box.y1), Math.max(box.y0, box.y1)];
     const inside = this.session.world.units.filter((u) => {
-      if (u.team !== HUMAN || u.def.crew) return false;
+      if (u.team !== HUMAN || onDeck(u)) return false;
       const [x, y] = this.stage.toScreen(u.x, u.y + 0.8, u.z);
       return x >= x0 && x <= x1 && y >= y0 && y <= y1;
     });
@@ -225,7 +229,7 @@ export class Actions {
     let nearest: Unit | null = null;
     let nearestScore = Infinity;
     for (const u of world.units) {
-      if (!isSeen(world, u) || (u.def.crew && u.team === HUMAN)) continue;
+      if (!isSeen(world, u) || (u.team === HUMAN && onDeck(u))) continue;
       const tall = u.def.armor === 'infantry' ? 2.1 : 1.5;
       const [x0, y0] = this.stage.toScreen(u.x, u.y, u.z);
       const [x1, y1] = this.stage.toScreen(u.x, u.y + tall, u.z);
@@ -487,6 +491,23 @@ export class Actions {
     this.audio.play('attack');
   }
 
+  /** Wechselt zwischen dem Träger und seinen Jets. Gewählte Jets hören auf alle Befehle wie andere Flugzeuge. */
+  toggleDeck(): void {
+    const units = this.session.selectedUnits();
+    const { world } = this.session;
+    const ships = units.filter((u) => u.def.squadron);
+    if (ships.length) {
+      const jets = ships.flatMap((ship) => crewOf(world, ship));
+      if (!jets.length) return this.ui.toast('Die Jets werden noch fertig gemacht');
+      this.select(jets);
+      this.ui.toast(`${jets.length} Jets gewählt. Jetzt Ziel antippen oder „Bereich sichern“ drücken.`, true);
+      return;
+    }
+    const homes = new Set(units.filter((u) => u.def.crew).map((u) => u.flight?.base));
+    const carriers = world.units.filter((u) => homes.has(u.id) && !u.dead);
+    if (carriers.length) this.select(carriers);
+  }
+
   /** Knopf am Träger: Ziel wählen, oder laufenden Einsatz beenden. */
   toggleStrike(): void {
     const ships = this.session.selectedUnits().filter((u) => u.def.squadron);
@@ -505,7 +526,7 @@ export class Actions {
     this.cancelPlacing();
     this.session.tool = this.session.tool === tool ? 'none' : tool;
     if (this.session.tool === 'box') this.ui.toast('Über die Einheiten ziehen', true);
-    if (this.session.tool === 'guard') this.ui.toast('Bereich antippen, den die Truppen sichern sollen', true);
+    if (this.session.tool === 'guard') this.ui.toast(this.session.selectedUnits().every((u) => u.def.squadron) ? 'Bereich antippen, den die Jets sichern sollen' : 'Bereich antippen, den die Truppen sichern sollen', true);
     if (this.session.tool === 'strike') this.ui.toast('Ziel oder Ort antippen. Der Träger bleibt liegen, die Jets fliegen hin.', true);
     if (this.session.tool === 'attackMove') this.ui.toast('Ziel antippen: kämpft sich dorthin durch', true);
     this.ui.refresh();

@@ -1,3 +1,5 @@
+import { sideColor } from '../render/overlay';
+import { ZONES } from '../data/variety';
 import { UNSEEN } from '../data/light';
 import type { Session } from '../app/session';
 import { TEAM_COLORS } from '../data/teamColors';
@@ -137,6 +139,22 @@ export class Minimap {
       ctx.beginPath();
       ctx.arc(s.x * this.perUnit, s.z * this.perUnit, SUPERWEAPONS[s.kind].radius * this.perUnit, 0, 7);
       ctx.stroke();
+    }
+    for (const z of w.variety?.zones ?? []) {
+      ctx.strokeStyle = ctx.fillStyle = sideColor(w, z.side) ?? '#fff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(z.x * this.perUnit, z.z * this.perUnit, ZONES.radius * this.perUnit, 0, 7);
+      ctx.stroke();
+      ctx.font = '700 18px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(z.name, z.x * this.perUnit, z.z * this.perUnit);
+    }
+    for (const c of w.variety?.crates ?? []) {
+      const r = 6 + Math.sin(w.time * 6) * 2;
+      ctx.fillStyle = c.content === 'panzer' ? '#7fd0ff' : '#ffd060';
+      ctx.fillRect(c.x * this.perUnit - r, c.z * this.perUnit - r, r * 2, r * 2);
     }
     this.drawCameraFrame();
     this.drawPing();

@@ -1,4 +1,6 @@
 /** Leiste im Spiel: Kupfer, Energie, Ziel, Knöpfe und Karten zum Bauen. */
+import { MAPS } from '../data/map';
+import { EVENTS, STORM_NAMES, ZONES } from '../data/variety';
 import { FORMATIONS, type Shape, SHAPES } from '../data/rules';
 import { COMMAND_HELP } from '../data/help';
 import { type SquadDef, SQUADS, SQUAD_TYPES, type SquadType } from '../data/squads';
@@ -28,7 +30,7 @@ import { whyNotLearn } from '../sim/career';
 import { superweaponOf, weaponCentre } from '../sim/superweapons';
 import { MAX_TEAMS, type Unit } from '../sim/types';
 import { targetsOf } from '../data/weapons';
-import { allied, buildingDefOf, countUnits, defOf, hasBuilding, isSeen, lowPower, unitCap } from '../sim/world';
+import { allied, buildingDefOf, countUnits, defOf, hasBuilding, isSeen, lowPower } from '../sim/world';
 import { byId, press, setText } from './dom';
 import { COMMAND_ICONS, KIND_ICONS, SHAPE_ICONS, POWER_ICONS, STANCE_ICONS, SUPER_ICONS, TAB_ICONS, UPGRADE_ICONS } from './icons';
 import { Dossier } from './dossier';
@@ -104,6 +106,7 @@ export class Hud {
     byId('cBox').onclick = () => actions.toggleTool('box');
     byId('cAm').onclick = () => actions.toggleTool('attackMove');
     byId('cJets').onclick = () => actions.toggleStrike();
+    byId('cDeck').onclick = () => actions.toggleDeck();
     byId('cGuard').onclick = () => actions.toggleTool('guard');
     byId('cStance').onclick = () => actions.cycleStance();
     byId('shapes').innerHTML = SHAPES.map((f) => `<button data-f="${f}">${SHAPE_ICONS[f]}<span>${FORMATIONS[f].name}</span></button>`).join('') + `<button data-f="">${SHAPE_ICONS.aus}<span>Keine</span></button>`;
@@ -145,7 +148,7 @@ export class Hud {
   /** Tastenkürzel auf Knöpfen und Karten. */
   private showKeys(): void {
     const hints: [string, KeyAction][] = [
-      ['cBox', 'box'], ['cAm', 'attackMove'], ['cGuard', 'guard'], ['cJets', 'strike'], ['cStance', 'stance'], ['cForm', 'formation'], ['cStop', 'stop'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'], ['pTurn', 'turn'],
+      ['cBox', 'box'], ['cAm', 'attackMove'], ['cGuard', 'guard'], ['cJets', 'strike'], ['cDeck', 'deck'], ['cStance', 'stance'], ['cForm', 'formation'], ['cStop', 'stop'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'], ['pTurn', 'turn'],
     ];
     for (const [id, action] of hints) {
       const b = byId(id);
@@ -271,7 +274,7 @@ export class Hud {
     const armed = units.filter((u) => u.def.weapon);
     const needed: Record<string, boolean> = {
       cDoz: true, cBase: true, cBox: true,
-      cAm: armed.length > 0, cGuard: armed.length > 0, cJets: units.some((u) => u.def.squadron), cStance: armed.length > 0, cForm: units.filter(canMarch).length > 1, cStop: units.length > 0,
+      cAm: armed.length > 0, cGuard: armed.length > 0, cJets: units.some((u) => u.def.squadron), cDeck: units.some((u) => u.def.squadron || u.def.crew), cStance: armed.length > 0, cForm: units.filter(canMarch).length > 1, cStop: units.length > 0,
       cNone: s.selection.size > 0, cEvac: s.selectedShelter() !== null,
       cRep: units.length ? units.some((u) => isHurt(u) && mendsAt(u) !== null) : building !== undefined && building.done && building.hp < building.maxHp,
       cSell: building !== undefined && !(building.done && building.type === 'hq'),
@@ -283,6 +286,7 @@ export class Hud {
     const flying = units.some((u) => u.strike);
     byId('cJets').classList.toggle('on', s.tool === 'strike' || flying);
     setText(byId('cJets').querySelector('span')!, flying ? 'Jets zurück' : 'Jets schicken');
+    setText(byId('cDeck').querySelector('span')!, units.some((u) => u.def.squadron) ? 'Jets steuern' : 'Zum Träger');
     byId('cForm').classList.toggle('on', inFormation(units));
     if (units.filter(canMarch).length < 2) byId('shapes').hidden = true;
     press('shapes', (b) => b.dataset.f === this.actions.shapeOfSelection());
@@ -299,7 +303,7 @@ export class Hud {
       button.title = `Haltung: ${STANCES[stance].name} (${this.keys.label('stance')})`;
     }
 
-    let text = `${countUnits(s.world, HUMAN)}/${unitCap(s.world)} Truppen`;
+    let text = `${countUnits(s.world, HUMAN)} Truppen`;
     if (units.length === 1) text = `${units[0]!.def.name}, ${Math.ceil(units[0]!.hp)} Leben`;
     else if (units.length) text = `${units.length} ausgewählt`;
     else if (building) {
@@ -346,9 +350,29 @@ export class Hud {
         : lowPower(w, HUMAN)
         ? `Energie knapp. Baue noch einmal: <b>${buildingDefOf(w, HUMAN, 'kraftwerk').name}</b>.`
         : (next?.[1].replace(/<b>.*<\/b>/, `<b>${next && buildingDefOf(w, HUMAN, next[0]).name}</b>`) ?? 'Zerstöre alle Gebäude des <b>Gegners</b>.'));
-    if (goal === this.goal) return;
-    this.goal = goal;
-    byId('goal').innerHTML = goal;
+    const shown = this.varietyLines() + goal;
+    if (shown === this.goal) return;
+    this.goal = shown;
+    byId('goal').innerHTML = shown;
+  }
+
+  /** Punkte und Stellungen bei „Vorherrschaft“, dazu das laufende Ereignis mit Restzeit. */
+  private varietyLines(): string {
+    const w = this.session.world;
+    const v = w.variety;
+    byId('siren').hidden = !w.buildings.some((b) => b.alertUntil > w.time && !b.dead && allied(w, b.team, HUMAN));
+    byId('storm').hidden = v?.now?.kind !== 'sturm';
+    byId('storm').dataset.climate = MAPS[w.map].climate;
+    if (!v) return '';
+    let text = '';
+    if (v.zones.length) {
+      const mine = w.sides[HUMAN]!;
+      const best = Math.max(...w.sides.filter((o) => o !== mine).map((o) => v.points[o] ?? 0));
+      const zones = v.zones.map((z) => `<i class="${z.side === null ? '' : z.side === mine ? 'ours' : 'theirs'}">${z.name}</i>`).join('');
+      text += `<span class="zones">${zones} Du <b>${v.points[mine] ?? 0}</b> : ${best} Gegner, Ziel ${ZONES.points}${w.time < ZONES.opens ? `, zählt in ${Math.ceil(ZONES.opens - w.time)} s` : ''}</span>`;
+    }
+    if (v.now) text += `<span>${v.now.kind === 'sturm' ? STORM_NAMES[MAPS[w.map].climate] : EVENTS[v.now.kind].name}, noch <b>${Math.max(0, Math.ceil(v.now.until - w.time))} s</b></span>`;
+    return text;
   }
 
   /** Zielliste einer Mission mit Haken und Restzeit. */

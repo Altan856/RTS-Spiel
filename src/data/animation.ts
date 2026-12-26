@@ -99,7 +99,9 @@ export const SOLDIER_MOTION = {
 };
 
 /** Fallschirm: Höhe über dem Soldaten, Größe, und wie weit er pendelt. */
-export const PARACHUTE = { above: 4.6, size: 2.5, swing: 0.13 };
+export const PARACHUTE = {
+  /** Fallgeschwindigkeit der Kisten. */
+  crateFall: 5, above: 4.6, size: 2.5, swing: 0.13 };
 
 /** Geschütze auf Gebäuden. */
 export const TURRETS = {

@@ -71,6 +71,7 @@ export const COMMAND_ICONS: Record<string, string> = {
   cBase: line('<path d="M3 21V10l9-6 9 6v11M9 21v-6h6v6M12 4V1h5v3"/>'),
   cAm: line('<path d="M4 20L18 6M13 5l7-1-1 7M4 14l6 6M3 21l2-2"/>'),
   cGuard: line('<path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>'),
+  cDeck: line('<path d="M2 15h20l-3 5H6z"/><path d="M15 15v-4h3v4"/><path d="M4 9h7M8 6l3 3-3 3M20 6h-6"/>'),
   cJets: line('<path d="M2 19h20l-3 3H5zM12 2l1.5 5 6 4v1.6l-6-1.4v2.8l2 1.6v1l-3.500-.8-3.500.8v-1l2-1.6v-2.800l-6 1.400V11l6-4z"/>'),
   cForm: line('<path d="M12 2l3 4H9zM6 10l3 4H3zM18 10l3 4h-6zM6 18l3 4H3zM12 18l3 4H9zM18 18l3 4h-6z"/>'),
   cStop: line('<path d="M8 2.5h8l5.5 5.5v8L16 21.5H8L2.5 16V8z"/><path d="M8 12h8"/>'),

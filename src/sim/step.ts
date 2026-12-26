@@ -1,3 +1,4 @@
+import { stepVariety } from './variety';
 import { stepWarnings } from './warning';
 import { stepIntercept } from './jets';
 import { think } from '../ai/ai';
@@ -80,6 +81,7 @@ export function step(w: World): void {
   if (beat === 0) stepMission(w);
   if (beat === 15) stepIntercept(w);
   if (beat === 8) stepWarnings(w);
+  if (beat === 12) stepVariety(w);
   if (!w.result && !w.sandbox) {
     // Ein Bündnis steht, solange einer daraus noch ein Gebäude hat. In einer Mission entscheidet die Zielliste über den Sieg.
     const ours = w.buildings.some((b) => allied(w, b.team, 0));
