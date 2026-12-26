@@ -1,6 +1,6 @@
 /** Mauszeiger passend zur Aktion, als kleine Vektorbilder im Code. */
 export type CursorKind =
-  | 'normal' | 'select' | 'move' | 'attack' | 'attackMove' | 'no' | 'build' | 'harvest' | 'rally' | 'power' | 'box'
+  | 'normal' | 'select' | 'move' | 'attack' | 'attackMove' | 'no' | 'build' | 'harvest' | 'rally' | 'power' | 'box' | 'enter'
   | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
 
 const [LINE, GOOD, BAD, GOLD] = ['#e9fbff', '#6dff9e', '#ff5a45', '#ffb347'];
@@ -30,6 +30,7 @@ const CURSORS: Record<CursorKind, string> = {
   build: draw(`<path d="M6 26l11-11M14 9l4-4 9 9-4 4z" stroke="${GOLD}"/><path d="M14 9l9 9" stroke="${GOLD}"/>`, [6, 26], 'copy'),
   harvest: draw(`<path d="M16 4l8 7-3 13-5 4-5-4L8 11z" stroke="${GOLD}"/><path d="M16 4v24M8 11h16" stroke="${GOLD}"/>`, [16, 16], 'grab'),
   rally: draw(`<path d="M9 28V5" stroke="${LINE}"/><path d="M9 6h15l-4 5 4 5H9z" fill="${GOLD}" stroke="${GOLD}"/>`, [9, 28], 'cell'),
+  enter: draw(`<path d="M14 5h12v22H14" stroke="${GOOD}"/><path d="M3 16h14M12 10l6 6-6 6" stroke="${GOOD}"/>`, [16, 16], 'pointer'),
   power: draw(`<circle cx="16" cy="16" r="11" stroke="${GOLD}"/><path d="M16 9l6 11H10z" stroke="${BAD}"/><path d="M16 1v5M16 26v5M1 16h5M26 16h5" stroke="${GOLD}"/>`, [16, 16], 'crosshair'),
   box: draw(`${brackets(LINE)}<path d="M16 12v8M12 16h8" stroke="${LINE}"/>`, [16, 16], 'crosshair'),
   n: edge(0), ne: edge(45), e: edge(90), se: edge(135), s: edge(180), sw: edge(225), w: edge(270), nw: edge(315),

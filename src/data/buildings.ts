@@ -1,6 +1,8 @@
 import type { WeaponDef } from './weapons';
 
-export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'luftabwehr';
+/** Zivilgebäude der Karte. Niemand baut sie, Soldaten können sie besetzen. */
+export type CivilType = 'wohnhaus' | 'hochhaus' | 'lagerhalle' | 'oelpumpe';
+export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'luftabwehr' | CivilType;
 
 export interface BuildingDef {
   name: string;
@@ -18,6 +20,8 @@ export interface BuildingDef {
   /** Höhe, nur für die Anzeige. */
   height: number;
   weapon?: WeaponDef;
+  /** Zivilgebäude: Plätze für Soldaten und Kupfer je Sekunde, solange es besetzt ist. */
+  civil?: { capacity: number; income?: number };
   /** Höchstzahl je Seite. */
   limit?: number;
 }
@@ -29,7 +33,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     requires: 'kraftwerk', sight: 8, height: 6,
   },
   kaserne: {
-    name: 'Kaserne', cost: 500, size: 3, hp: 1100, power: -2, buildTime: 7, apron: 2,
+    name: 'Kaserne', cost: 500, size: 3, hp: 1100, power: -2, buildTime: 7, apron: 3,
     requires: 'kraftwerk', sight: 8, height: 4.5,
   },
   fabrik: {
@@ -64,7 +68,13 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     name: 'Waffenzentrale', cost: 3000, size: 4, hp: 2000, power: -8, buildTime: 30, limit: 1,
     requires: 'labor', sight: 9, height: 6,
   },
+  wohnhaus: { name: 'Wohnhaus', cost: 0, size: 3, hp: 1300, power: 0, buildTime: 1, sight: 11, height: 5, civil: { capacity: 6 } },
+  hochhaus: { name: 'Wohnblock', cost: 0, size: 3, hp: 2200, power: 0, buildTime: 1, sight: 15, height: 9.5, civil: { capacity: 10 } },
+  lagerhalle: { name: 'Lagerhalle', cost: 0, size: 4, hp: 1700, power: 0, buildTime: 1, sight: 10, height: 5, civil: { capacity: 8 } },
+  oelpumpe: { name: 'Ölpumpe', cost: 0, size: 3, hp: 1500, power: 0, buildTime: 1, sight: 9, height: 5.5, civil: { capacity: 3, income: 7 } },
   hq: { name: 'Hauptquartier', cost: 2500, size: 4, hp: 3200, power: 6, buildTime: 24, apron: 3, sight: 13, height: 7 },
 };
 
-export const BUILDING_TYPES = Object.keys(BUILDINGS) as BuildingType[];
+/** Alles, was man selbst bauen kann. */
+export const BUILDING_TYPES = (Object.keys(BUILDINGS) as BuildingType[]).filter((t) => !BUILDINGS[t].civil);
+export const CIVIL_TYPES = (Object.keys(BUILDINGS) as BuildingType[]).filter((t) => BUILDINGS[t].civil) as CivilType[];

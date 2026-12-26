@@ -7,14 +7,16 @@ import type { ArenaAssets } from './arenaAssets';
 import { FOG_FRAGMENT, fogUniform, withFog } from './fog';
 import { addDetailLevels, useDetailLevels } from './models/detail';
 
-const SEGMENTS = 288;
+/** Feinheit des Geländes und Kacheln je Seite. Nur sichtbare Kacheln werden gezeichnet. */
+const SEGMENTS = 432;
+const TILES = 6;
 const WATER_LEVEL = -0.75;
 
 export class TerrainMesh {
   private readonly waterTime = { value: 0 };
 
   constructor(scene: THREE.Scene, arena: ArenaAssets) {
-    scene.add(createGround(arena), createWater(this.waterTime));
+    scene.add(...createGround(arena), createWater(this.waterTime));
   }
 
   update(dt: number): void {
@@ -36,7 +38,7 @@ export function visibleHeight(x: number, z: number): number {
   return lerp(h, stepped - Math.max(0, crack) * 0.55 + fbm(x * 0.9, z * 0.9) * 0.4, share);
 }
 
-function createGround(arena: ArenaAssets): THREE.Mesh {
+function createGround(arena: ArenaAssets): THREE.Mesh[] {
   const g = new THREE.PlaneGeometry(WORLD, WORLD, SEGMENTS, SEGMENTS);
   g.rotateX(-Math.PI / 2);
   g.translate(WORLD / 2, 0, WORLD / 2);
@@ -63,7 +65,7 @@ function createGround(arena: ArenaAssets): THREE.Mesh {
   followSlopes(g);
   g.computeVertexNormals();
   const material = new THREE.MeshStandardMaterial({ roughness: 1 });
-  const ground = new THREE.Mesh(g, withFog(material, undefined, {
+  const shaded = withFog(material, undefined, {
     key: 'gelaende',
     patch: (shader) => {
       Object.assign(shader.uniforms, { groundColor: { value: arena.groundColor }, groundRelief: { value: arena.groundRelief } });
@@ -84,13 +86,53 @@ function createGround(arena: ArenaAssets): THREE.Mesh {
         .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(groundNormal, 0.)).xyz);')
         .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= groundCavity; reflectedLight.directDiffuse *= mix(1., groundCavity, .35);');
     },
-  }));
-  ground.receiveShadow = ground.castShadow = true;
-  // Zuletzt gezeichnet: Was unter Panzern liegt, muss die Grafikkarte dann gar nicht erst berechnen.
-  ground.renderOrder = 0.5;
-  // Aus der Höhe und für den Schatten der Berge reicht eine gröbere Form.
-  void addDetailLevels(g).then(() => useDetailLevels(ground, g));
-  return ground;
+  });
+  return cutTiles(g).map((tile) => {
+    const ground = new THREE.Mesh(tile, shaded);
+    ground.receiveShadow = ground.castShadow = true;
+    // Zuletzt gezeichnet: Was unter Panzern liegt, muss die Grafikkarte dann gar nicht erst berechnen.
+    ground.renderOrder = 0.5;
+    // Aus der Höhe und für den Schatten der Berge reicht eine gröbere Form. Die Ränder bleiben, sonst klaffen Ritzen.
+    void addDetailLevels(tile, true).then(() => useDetailLevels(ground, tile));
+    return ground;
+  });
+}
+
+/** Zerlegt das Gelände in quadratische Kacheln mit eigenen Eckpunkten. */
+function cutTiles(g: THREE.BufferGeometry): THREE.BufferGeometry[] {
+  const n = SEGMENTS / TILES;
+  const row = SEGMENTS + 1;
+  const index = g.getIndex()!.array;
+  const tiles: THREE.BufferGeometry[] = [];
+  for (let tz = 0; tz < TILES; tz++) {
+    for (let tx = 0; tx < TILES; tx++) {
+      const tile = new THREE.BufferGeometry();
+      for (const [name, a] of Object.entries(g.attributes)) {
+        if (name === 'uv') continue;
+        const size = a.itemSize;
+        const values = new Float32Array((n + 1) ** 2 * size);
+        for (let z = 0; z <= n; z++) {
+          const from = ((tz * n + z) * row + tx * n) * size;
+          values.set((a.array as Float32Array).subarray(from, from + (n + 1) * size), z * (n + 1) * size);
+        }
+        tile.setAttribute(name, new THREE.BufferAttribute(values, size));
+      }
+      const cells = new Uint16Array(n * n * 6);
+      for (let z = 0; z < n; z++) {
+        for (let x = 0; x < n; x++) {
+          const from = ((tz * n + z) * SEGMENTS + tx * n + x) * 6;
+          for (let k = 0; k < 6; k++) {
+            const v = index[from + k]!;
+            cells[(z * n + x) * 6 + k] = (Math.floor(v / row) - tz * n) * (n + 1) + (v % row) - tx * n;
+          }
+        }
+      }
+      tile.setIndex(new THREE.BufferAttribute(cells, 1));
+      tile.computeBoundingSphere();
+      tiles.push(tile);
+    }
+  }
+  return tiles;
 }
 
 /** Teilt jedes Feld entlang der flacheren Diagonale, sonst bekommen schräge Klippen Zacken. */

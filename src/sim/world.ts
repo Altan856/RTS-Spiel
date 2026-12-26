@@ -6,10 +6,11 @@ import type { BuildingType } from '../data/buildings';
 import { DIFFICULTIES, type Difficulty } from '../data/difficulty';
 import { buildingFor, unitFor } from '../data/generals';
 import { POWER_TYPES, POWERS, type PowerType } from '../data/powers';
-import { RULES } from '../data/rules';
+import { FLARES, RULES } from '../data/rules';
 import type { UnitType } from '../data/units';
 import { CELL, cellAt, CELLS, cellX, cellZ, GRID, heightAt, HOMES, ORE_SPOTS } from '../map/terrain';
 import { newCareer } from './career';
+import { placeHouses } from './houses';
 import { footprint, gridChanged } from './pathing';
 import type { AiState, Building, Entity, Team, Unit, World } from './types';
 import { TEAMS } from './types';
@@ -33,6 +34,7 @@ export function createWorld(difficulty: Difficulty, seed: number): World {
     sandbox: false,
     units: [],
     buildings: [],
+    houses: [],
     wrecks: [],
     projectiles: [],
     strikes: [],
@@ -91,6 +93,7 @@ export function createMatch(
     spawnUnit(w, 'bulldozer', team, (x - s * 0.5) * CELL, (z - s * 4.2) * CELL);
     if (aiTeams.includes(team)) w.ai[team] = createAi(difficulty);
   }
+  placeHouses(w);
   updateVision(w);
   return w;
 }
@@ -111,13 +114,14 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
     speed: 0, turretSpeed: 0,
     order: type === 'sammler' ? 'harvest' : 'idle',
     homeX: x, homeZ: z, goalX: x, goalZ: z, goalCell: cellAt(x, z),
-    waypoint: null, repathIn: 0, stuckFor: 0,
+    waypoint: null, leg: null, repathIn: 0, stuckFor: 0,
     steerOffset: 0, steerPace: 1, steerSide: 1, steerIn: 0, blockedFor: 0, reverseFor: 0, closest: Infinity, noProgressFor: 0, squeezeFor: 0,
     target: null, passingTarget: null, burstLeft: 0, stun: 0,
     cooldown: 0, scanIn: w.rng.next() * 0.3, side: 1,
     lastHit: -99, xp: 0, rank: 0,
-    cargo: 0, unloading: false, skipOre: -1, oreIndex: -1, buildId: 0, workSpot: null, workLeft: 0, stayPut: false,
+    cargo: 0, unloading: false, skipOre: -1, oreIndex: -1, buildId: 0, houseId: 0, workSpot: null, workLeft: 0, stayPut: false,
     inWave: false, exit: null, fall: 0,
+    flares: def.armor === 'air' ? FLARES.count : 0, flareIn: 0, evade: 0,
     flight: def.jet
       ? { phase: 'fly', base: 0, slot: -1, ammo: def.jet.ammo, alt: FLIGHT.altitude, prevAlt: FLIGHT.altitude, reload: 0, away: false, loiter: FLIGHT.loiter }
       : null,
@@ -127,12 +131,13 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
   return unit;
 }
 
-export function spawnBuilding(w: World, type: BuildingType, team: Team, cx: number, cz: number, done: boolean): Building {
+/** Gebäude, das noch nicht auf der Karte steht. */
+export function newBuilding(w: World, type: BuildingType, team: Team, cx: number, cz: number, done: boolean): Building {
   const def = buildingFor(w.generals[team], type);
   const x = (cx + def.size / 2) * CELL;
   const z = (cz + def.size / 2) * CELL;
   const turret = startHeading(team);
-  const b: Building = {
+  return {
     kind: 'building',
     id: w.nextId++,
     type, team, def,
@@ -144,9 +149,18 @@ export function spawnBuilding(w: World, type: BuildingType, team: Team, cx: numb
     known: team === 0,
     turret, prevTurret: turret, target: null, cooldown: 0, scanIn: 0, side: 1, stun: 0, charge: 0,
   };
+}
+
+/** Belegt die Zellen eines neuen Gebäudes. */
+export function gridSettled(w: World, b: Building): void {
   for (const c of footprint(b)) w.occupied[c] = b.id;
-  w.buildings.push(b);
   buildingsChanged(w);
+}
+
+export function spawnBuilding(w: World, type: BuildingType, team: Team, cx: number, cz: number, done: boolean): Building {
+  const b = newBuilding(w, type, team, cx, cz, done);
+  w.buildings.push(b);
+  gridSettled(w, b);
   return b;
 }
 
@@ -178,6 +192,8 @@ export const hasBuilding = (w: World, team: Team, type: BuildingType, includeUnf
 export function countUnits(w: World, team: Team, type?: UnitType): number {
   let n = 0;
   for (const u of w.units) if (u.team === team && !u.dead && (!type || u.type === type)) n++;
+  // Wer in einem Haus sitzt, zählt weiter mit.
+  for (const h of w.houses) if (h.team === team) n += type ? h.occupants.filter((o) => o.type === type).length : h.occupants.length;
   return n;
 }
 
@@ -212,6 +228,7 @@ export function updateVision(w: World): void {
   };
   for (const u of w.units) if (u.team === 0) reveal(u, u.def.sight);
   for (const b of w.buildings) if (b.team === 0) reveal(b, b.done ? b.def.sight : RULES.constructionSight);
+  for (const h of w.houses) if (h.team === 0 && h.occupants.length) reveal(h, h.def.sight);
   for (const s of w.scans) if (s.team === 0) reveal(s, s.radius / CELL);
   for (const b of w.buildings) if (!b.known && footprint(b).some((c) => v[c] === 2)) b.known = true;
 }

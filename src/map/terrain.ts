@@ -61,7 +61,7 @@ export function computeHeight(x: number, z: number): number {
 }
 
 /** Höhenraster, zugleich die Eckpunkte des Geländemodells. */
-export const HEIGHT_SEGMENTS = 200;
+export const HEIGHT_SEGMENTS = 300;
 const HEIGHT_ROW = HEIGHT_SEGMENTS + 1;
 const HEIGHTS = new Float32Array(HEIGHT_ROW * HEIGHT_ROW);
 for (let j = 0; j < HEIGHT_ROW; j++) {
@@ -133,7 +133,7 @@ function placeOre(): OreSpot[] {
     let tries = 0;
     while (placed < count && tries++ < 400) {
       const angle = rng.next() * 7;
-      const dist = Math.sqrt(rng.next()) * 3.4;
+      const dist = Math.sqrt(rng.next()) * 3.6;
       const x = Math.floor(cx + Math.cos(angle) * dist);
       const z = Math.floor(cz + Math.sin(angle) * dist);
       const cell = z * GRID + x;

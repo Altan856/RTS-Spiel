@@ -13,6 +13,7 @@ import type { KeyBindings } from '../input/keyBindings';
 import type { EntityType } from '../render/thumbnails';
 import { builderAt, buildersOf } from '../sim/builders';
 import { PRODUCERS } from '../sim/commands';
+import { ownerOf } from '../sim/houses';
 import { whyNotLearn } from '../sim/career';
 import { superweaponOf, weaponCentre } from '../sim/superweapons';
 import { TEAMS } from '../sim/types';
@@ -83,6 +84,7 @@ export class Hud {
     byId('cDoz').onclick = () => actions.nextBuilder();
     byId('cBase').onclick = () => actions.showBase();
     byId('cRep').onclick = () => actions.toggleRepair();
+    byId('cEvac').onclick = () => actions.evacuate();
     byId('cSell').onclick = () => actions.sell();
     byId('pOk').onclick = () => actions.confirmPlacing();
     byId('pNo').onclick = () => actions.cancelPlacing();
@@ -155,6 +157,8 @@ export class Hud {
     const units = s.selectedUnits();
     const building = s.selectedBuildings()[0];
     byId('cAm').hidden = byId('cStop').hidden = !units.length;
+    const house = s.selectedHouse();
+    byId('cEvac').hidden = !house || ownerOf(house) !== HUMAN;
     byId('cAir').hidden = !s.world.units.some((u) => u.team === HUMAN && u.def.armor === 'air');
     byId('cNone').hidden = !s.selection.size;
     byId('cRep').hidden = !(building?.done && building.hp < building.maxHp);

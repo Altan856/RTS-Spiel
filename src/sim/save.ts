@@ -5,10 +5,11 @@ import { GENERALS } from '../data/generals';
 import type { PowerType } from '../data/powers';
 import { UNITS, type UnitType } from '../data/units';
 import { CELLS } from '../map/terrain';
-import type { AiState, Career, Flight, Scan, Team, World } from './types';
+import type { AiState, Career, Flight, Occupant, Scan, Team, World } from './types';
+import { addHouse } from './houses';
 import { createWorld, spawnBuilding, spawnUnit, updateVision } from './world';
 
-const VERSION = 6;
+const VERSION = 7;
 
 interface SavedUnit {
   type: UnitType; team: Team; x: number; z: number; heading: number; hp: number;
@@ -38,6 +39,7 @@ export interface SaveGame {
   ai: [AiState | null, AiState | null];
   units: SavedUnit[];
   buildings: SavedBuilding[];
+  houses: { type: BuildingType; cellX: number; cellZ: number; hp: number; team: Team; occupants: Occupant[] }[];
   ore: number[];
   /** Ein Zeichen je Zelle, 1 = erkundet. */
   explored: string;
@@ -67,6 +69,7 @@ export function saveWorld(w: World): SaveGame {
       queue: b.queue, queueProgress: b.queueProgress, known: b.known, rally: b.rally,
       charge: b.charge, stun: b.stun,
     })),
+    houses: w.houses.map((h) => ({ type: h.type, cellX: h.cellX, cellZ: h.cellZ, hp: h.hp, team: h.team, occupants: h.occupants })),
     ore: w.ore.map((o) => Math.floor(o.amount)),
     explored: Array.from(w.vision, (v) => (v ? '1' : '0')).join(''),
   };
@@ -98,6 +101,7 @@ export function loadWorld(raw: unknown): World | null {
     const building = spawnBuilding(w, type, team, cellX, cellZ, progress >= 1);
     Object.assign(building, rest, { progress });
   }
+  for (const { type, cellX, cellZ, ...rest } of s.houses) Object.assign(addHouse(w, type, cellX, cellZ), rest);
   for (const u of s.units) {
     const { type, team, x, z, field, ...rest } = u;
     // Gebäude haben beim Laden neue Nummern bekommen.
@@ -118,6 +122,7 @@ function isSaveGame(raw: unknown): raw is SaveGame {
     Array.isArray(s.generals) && s.generals.every((g) => g === null || g in GENERALS) &&
     Array.isArray(s.units) && s.units.every((u) => u.type in UNITS) &&
     Array.isArray(s.buildings) && s.buildings.every((b) => b.type in BUILDINGS) &&
+    Array.isArray(s.houses) && s.houses.every((h) => h.type in BUILDINGS) &&
     Array.isArray(s.ore) && typeof s.explored === 'string' && s.explored.length === CELLS
   );
 }

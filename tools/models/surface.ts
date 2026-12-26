@@ -54,6 +54,8 @@ export interface Seam {
 
 export interface SurfaceSpec {
   resolution: number;
+  /** Gehört niemandem: eine Farbtextur für beide Seiten genügt. */
+  neutral?: boolean;
   /** `fahrzeug`: Tarnung und Kampfspuren, `mensch`: feine Tarnung, `gebaeude`: einfarbig mit Witterung. */
   style: 'fahrzeug' | 'mensch' | 'gebaeude';
   /** Bis zu dieser Höhe liegt Staub. */

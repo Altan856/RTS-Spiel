@@ -1,6 +1,6 @@
 /** Vorschaubilder für die Karten, gerendert aus den echten Modellen. */
 import * as THREE from 'three';
-import { BUILDING_TYPES, type BuildingType } from '../data/buildings';
+import { BUILDING_TYPES, type BuildingType, CIVIL_TYPES } from '../data/buildings';
 import { UNIT_TYPES, type UnitType } from '../data/units';
 import { newSoldierPose, SoldierRenderer } from './animated/soldiers';
 import { isVehicle, newVehiclePose, VehicleRenderer } from './animated/vehicles';
@@ -28,7 +28,7 @@ export function renderThumbnails(renderer: THREE.WebGLRenderer, models: ModelAss
   const ctx = canvas.getContext('2d')!;
 
   const images = new Map<EntityType, string>();
-  for (const type of [...UNIT_TYPES, ...BUILDING_TYPES]) {
+  for (const type of [...UNIT_TYPES, ...BUILDING_TYPES, ...CIVIL_TYPES]) {
     const { model, center, radius } = buildSubject(type, models);
     scene.add(model);
     const distance = (radius / Math.sin((14 * Math.PI) / 180)) * 0.92;

@@ -5,13 +5,15 @@ import { buildingFor, hasUnit, unitFor } from '../data/generals';
 import { EMP, FIELD_REPAIR, type PowerType } from '../data/powers';
 import { SUPERWEAPON_CHARGE, SUPERWEAPONS } from '../data/superweapons';
 import type { UnitType } from '../data/units';
+import { RULES } from '../data/rules';
 import { DIFFICULTIES } from '../data/difficulty';
 import { CELL, HOMES } from '../map/terrain';
 import { buildersOf } from '../sim/builders';
 import { canPlace } from '../sim/placement';
 import { execute } from '../sim/commands';
 import { superweaponOf, weaponCentre } from '../sim/superweapons';
-import type { AiState, Building, Team, Unit, World } from '../sim/types';
+import { isInfantry, ownerOf } from '../sim/houses';
+import type { AiState, Building, House, Team, Unit, World } from '../sim/types';
 import { countUnits, hasBuilding, lowPower } from '../sim/world';
 
 const ids = (list: { id: number }[]): number[] => list.map((e) => e.id);
@@ -180,6 +182,7 @@ function commandArmy(w: World, team: Team, ai: AiState, base: Building, enemy: B
     send([u], target.x, target.z);
   }
   raid(w, team, ai, home);
+  garrison(w, team, base, home);
 }
 
 /** Jets wehren Flugzeuge über der Basis ab, sonst fliegen sie zu mehreren gegen lohnende Ziele. */
@@ -226,6 +229,20 @@ function retreat(w: World, team: Team, ai: AiState, base: Building, army: Unit[]
   execute(w, team, { type: 'move', units: ids(wave), x: base.x + 6, z: base.z + 10 });
   for (const u of wave) u.inWave = false;
   ai.nextWave = Math.max(ai.nextWave, w.time + AI.regroupSeconds);
+}
+
+/** Freie Soldaten besetzen Häuser in der Nähe, Ölpumpen zuerst. */
+function garrison(w: World, team: Team, base: Building, home: Unit[]): void {
+  const inside = w.houses.reduce((n, h) => n + (ownerOf(h) === team ? h.occupants.length : 0), 0);
+  const onTheWay = w.units.filter((u) => u.team === team && u.order === 'enter').length;
+  if (inside + onTheWay >= AI.garrison.most) return;
+  const free = home.filter((u) => isInfantry(u) && u.order === 'idle' && !u.target);
+  if (free.length < AI.garrison.squad + 1) return;
+  const score = (h: House): number => Math.hypot(h.x - base.x, h.z - base.z) - (h.def.civil!.income ? 45 : 0);
+  const house = w.houses
+    .filter((h) => ownerOf(h) !== team && Math.hypot(h.x - base.x, h.z - base.z) < AI.garrison.reach && !w.units.some((u) => u.houseId === h.id && u.order === 'enter' && u.team === team))
+    .sort((a, b) => score(a) - score(b))[0];
+  if (house) execute(w, team, { type: 'garrison', units: ids(free.slice(0, AI.garrison.squad)), house: house.id });
 }
 
 /** Schnelle Spähwagen jagen Sammler und Bulldozer abseits der Türme. */
@@ -338,6 +355,6 @@ function findSite(w: World, team: Team, type: BuildingType, base: Building): [nu
   }
   // Vom besten Platz abwärts, bis einer erlaubt ist
   sites.sort((a, b) => a.score - b.score);
-  const best = sites.find((s) => canPlace(w, team, type, s.x, s.z));
+  const best = sites.find((s) => canPlace(w, team, type, s.x, s.z, RULES.aiBuildGap));
   return best ? [best.x, best.z] : null;
 }

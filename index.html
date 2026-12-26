@@ -80,6 +80,7 @@
       <li><b>Bauen:</b> Gebäude wählen und frei platzieren, der nächste freie Bulldozer fährt hin. Ausfahrten und Wege müssen offen bleiben. Ruht eine Baustelle, Bulldozer wählen und sie antippen (PC: Rechtsklick).</li>
       <li><b>Auswahl:</b> Doppeltippen auf eine Einheit wählt alle gleichen im Bild. Auftrag abbrechen: Karte lange drücken, Rechtsklick oder Umschalt+Taste.</li>
       <li><b>Luft und Boden:</b> Panzer, Schützen und Wachtürme treffen keine Flugzeuge. Dagegen helfen Raketentrupps, Stachel, Flugabwehr und der Jäger Sperber. Jets starten vom Flughafen, fliegen ihren Angriff und kommen zum Nachladen zurück.</li>
+      <li><b>Häuser und Ölpumpen:</b> Soldaten wählen und auf ein leeres Gebäude rechtsklicken (Handy: antippen). Drinnen sind sie geschützt und schießen aus den Fenstern. Besetzte Ölpumpen bringen Kupfer.</li>
       <li><b>General:</b> Abschüsse bringen Ränge und Punkte. Damit schaltest du im Reiter „General“ Fähigkeiten in drei Stufen frei (Umschalt+Taste = nächste Stufe).</li>
       <li><b>Superwaffe:</b> Die Waffenzentrale lädt sie auf, den Countdown sehen beide Seiten. Ein roter Kreis zeigt vorher, wo sie einschlägt.</li>
     </ul></div>
@@ -99,9 +100,9 @@
 </div>
 <div id="hud" hidden>
   <div id="cmd">
-    <button id="cArmy"><span>Armee</span></button><button id="cAir" hidden><span>Luftwaffe</span></button><button id="cBox"><span>Rahmen</span></button><button id="cDoz"><span>Bulldozer</span></button><button id="cAm" hidden><span>Angriffsmarsch</span></button><button id="cStop" hidden><span>Stopp</span></button><button id="cRep" hidden><span>Reparieren</span></button><button id="cSell" hidden><span>Verkaufen</span></button><button id="cNone" hidden><span>Abwählen</span></button><button id="cBase"><span>Basis</span></button><span id="sel"></span>
+    <button id="cArmy"><span>Armee</span></button><button id="cAir" hidden><span>Luftwaffe</span></button><button id="cBox"><span>Rahmen</span></button><button id="cDoz"><span>Bulldozer</span></button><button id="cAm" hidden><span>Angriffsmarsch</span></button><button id="cStop" hidden><span>Stopp</span></button><button id="cRep" hidden><span>Reparieren</span></button><button id="cEvac" hidden><span>Haus räumen</span></button><button id="cSell" hidden><span>Verkaufen</span></button><button id="cNone" hidden><span>Abwählen</span></button><button id="cBase"><span>Basis</span></button><span id="sel"></span>
   </div>
-  <div id="radar"><canvas id="map" width="216" height="216" aria-label="Minikarte"></canvas></div>
+  <div id="radar"><canvas id="map" width="324" height="324" aria-label="Minikarte"></canvas></div>
   <div><div id="tabs" role="tablist"><button role="tab" data-t="b">Gebäude</button><button role="tab" data-t="u">Boden</button><button role="tab" data-t="a">Luft</button><button role="tab" data-t="g">General<b id="gPts" hidden></b></button></div><div id="cards"></div></div>
   <aside id="info" aria-label="Auswahl"></aside>
 </div>

@@ -11,6 +11,7 @@ import { builderAt, buildersOf, isBuilder, startBuilding } from './builders';
 import { learn } from './career';
 import { launchSuperweapon } from './superweapons';
 import { CELL } from '../map/terrain';
+import { capacityOf, evacuate, isInfantry, orderEnter, ownerOf } from './houses';
 import { openSlots } from './jets';
 import { whyNotHere } from './placement';
 import { destroy, effectOn } from './combat';
@@ -29,6 +30,9 @@ export type Command =
   | { type: 'build'; building: BuildingType; x: number; z: number; units?: number[] }
   /** Bulldozer an einer begonnenen Baustelle weiterarbeiten lassen. */
   | { type: 'construct'; units: number[]; target: number }
+  /** Soldaten besetzen ein Zivilgebäude, oder alle verlassen es wieder. */
+  | { type: 'garrison'; units: number[]; house: number }
+  | { type: 'evacuate'; house: number }
   | { type: 'train'; unit: UnitType }
   | { type: 'cancelTraining'; unit: UnitType }
   | { type: 'rally'; buildings: number[]; x: number; z: number }
@@ -89,6 +93,21 @@ export function execute(w: World, team: Team, c: Command): string {
       startBuilding(builder, site);
       return OK;
     }
+    case 'garrison': {
+      const house = w.houses.find((h) => h.id === c.house && !h.dead);
+      const soldiers = ownUnits(w, team, c.units).filter(isInfantry);
+      if (!house || !soldiers.length) return 'Nur Soldaten können Häuser besetzen';
+      const room = ownerOf(house) === team ? capacityOf(house) - house.occupants.length : capacityOf(house);
+      if (room <= 0) return 'Das Haus ist voll';
+      orderEnter(soldiers.slice(0, room), house);
+      return OK;
+    }
+    case 'evacuate': {
+      const house = w.houses.find((h) => h.id === c.house && !h.dead);
+      if (!house || ownerOf(house) !== team) return 'Dieses Haus gehört dir nicht';
+      evacuate(w, house);
+      return OK;
+    }
     case 'train':
       return train(w, team, c.unit);
     case 'cancelTraining':
@@ -126,7 +145,7 @@ function ownBuildings(w: World, team: Team, ids: number[]): Building[] {
 }
 
 const findEntity = (w: World, id: number): Entity | undefined =>
-  w.units.find((u) => u.id === id && !u.dead) ?? w.buildings.find((b) => b.id === id && !b.dead);
+  w.units.find((u) => u.id === id && !u.dead) ?? [...w.buildings, ...w.houses].find((b) => b.id === id && !b.dead);
 
 function harvest(w: World, team: Team, ids: number[], ore?: number): string {
   if (ore !== undefined && !w.ore[ore]) return 'Kein gültiges Ziel';

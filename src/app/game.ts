@@ -484,6 +484,12 @@ export class Game {
         if (e.team === HUMAN) this.showToast(`${SUPERWEAPONS[e.kind].name} ausgelöst`, true);
         else this.alarm(e, `${SUPERWEAPONS[e.kind].name}! Bring deine Truppen weg!`);
         break;
+      case 'garrison':
+        if (e.team === HUMAN) this.audio.play(e.inside ? 'ready' : 'order');
+        break;
+      case 'flare':
+        if (isVisibleAt(w, e.unit.x, e.unit.z)) this.audio.play('pop', e.unit);
+        break;
       case 'bombHit':
         if (e.kind === 'einschlag') this.audio.play('mega');
         break;

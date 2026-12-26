@@ -1,7 +1,8 @@
 /** Zustand der laufenden Sitzung, der nicht zur Simulation gehört: Auswahl, Werkzeug, Markierungen. */
 import type { BuildingType } from '../data/buildings';
 import type { PowerType } from '../data/powers';
-import type { Building, Entity, Unit, World } from '../sim/types';
+import { isHouse } from '../sim/houses';
+import type { Building, Entity, House, Unit, World } from '../sim/types';
 
 export type Mode = 'menu' | 'play' | 'end';
 /** Was der nächste Klick auf die Karte bewirkt. */
@@ -71,7 +72,13 @@ export class Session {
   }
 
   selectedBuildings(): Building[] {
-    return [...this.selection].filter((e): e is Building => e.kind === 'building' && e.team === HUMAN && !e.dead);
+    return [...this.selection].filter((e): e is Building => e.kind === 'building' && !e.civil && e.team === HUMAN && !e.dead);
+  }
+
+  /** Gewähltes Zivilgebäude. */
+  selectedHouse(): House | null {
+    for (const e of this.selection) if (e.kind === 'building' && isHouse(e) && !e.dead) return e;
+    return null;
   }
 
   mark(x: number, z: number, color: string): void {

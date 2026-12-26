@@ -64,6 +64,8 @@ function taxi(u: Unit, x: number, z: number, dt: number): boolean {
 
 /** In der Luft auf einen Winkel zudrehen und vorwärts fliegen. */
 function fly(u: Unit, angle: number, pace: number, dt: number): void {
+  // Ausweichmanöver: hart zur Seite wegziehen
+  if (u.evade > 0) angle = u.heading + u.steerSide * 1.4;
   u.heading = wrapAngle(u.heading + clamp(wrapAngle(angle - u.heading), -u.def.turnRate! * dt, u.def.turnRate! * dt));
   u.speed += (u.def.speed * pace - u.speed) * Math.min(1, dt * 1.6);
   u.x = clamp(u.x + Math.sin(u.heading) * u.speed * dt, 1, WORLD - 1);

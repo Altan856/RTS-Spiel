@@ -12,7 +12,7 @@ export type Team = 0 | 1;
 export const TEAMS: readonly Team[] = [0, 1];
 
 /** Aktueller Auftrag einer Einheit. */
-export type Order = 'idle' | 'move' | 'attackMove' | 'attack' | 'harvest' | 'build';
+export type Order = 'idle' | 'move' | 'attackMove' | 'attack' | 'harvest' | 'build' | 'enter';
 
 interface EntityBase {
   id: number;
@@ -57,6 +57,8 @@ export interface Unit extends EntityBase {
   goalZ: number;
   goalCell: number;
   waypoint: [number, number] | null;
+  /** Aktuelle Teilstrecke eines Fahrzeugs: von x, z nach x, z. Rechts daneben liegt seine Spur. */
+  leg: [number, number, number, number] | null;
   /** Sekunden, bis der Weg neu geprüft wird. */
   repathIn: number;
   stuckFor: number;
@@ -86,6 +88,8 @@ export interface Unit extends EntityBase {
   oreIndex: number;
   /** Baustelle, an der ein Bulldozer arbeitet, seine Stelle dort und die Zeit, bis er weiterrückt. */
   buildId: number;
+  /** Haus, das ein Soldat gerade ansteuert. */
+  houseId: number;
   workSpot: [number, number] | null;
   workLeft: number;
   /** Sammler und Bulldozer bleiben nach dem Fahren stehen, statt sich Arbeit zu suchen. */
@@ -96,6 +100,10 @@ export interface Unit extends EntityBase {
   exit: { building: number; z: number } | null;
   /** Nur bei Kampfjets. */
   flight: Flight | null;
+  /** Flugzeuge: übrige Täuschkörper, Zeit bis zum nächsten, und laufendes Ausweichmanöver (Sekunden, Seite im Vorzeichen). */
+  flares: number;
+  flareIn: number;
+  evade: number;
   /** Restliche Fallhöhe bei einer Luftlandung. */
   fall: number;
 }
@@ -135,10 +143,27 @@ export interface Building extends EntityBase {
   turretSpeed: number;
   /** Sammler, der gerade ablädt oder den Platz angesteuert hat, sonst 0. */
   dock: number;
+  /** Zivilgebäude, siehe `House`. */
+  civil?: true;
   /** Ladung der Superwaffe in Sekunden. */
   charge: number;
   /** Vom Menschen schon entdeckt. */
   known: boolean;
+}
+
+/** Soldat in einem besetzten Haus. */
+export interface Occupant {
+  type: UnitType;
+  hp: number;
+  xp: number;
+  rank: number;
+  cooldown: number;
+}
+
+/** Zivilgebäude. `team` gilt nur, solange jemand drin ist, sonst ist es neutral. */
+export interface House extends Building {
+  civil: true;
+  occupants: Occupant[];
 }
 
 export type Entity = Unit | Building;
@@ -184,6 +209,10 @@ export interface Projectile {
   travelled: number;
   pitch: number;
   yaw: number;
+  /** Von einem Täuschkörper abgelenkt oder ausmanövriert: fliegt ins Leere. */
+  lost: boolean;
+  /** Das Ziel hat schon darauf reagiert. */
+  tried: boolean;
 }
 
 export interface Strike {
@@ -277,6 +306,9 @@ export type GameEvent =
   | { type: 'bombHit'; kind: BombKind; x: number; z: number }
   /** `weapon`: womit zerstört, null beim Verkauf. `fromX`, `fromZ`: Herkunft des Schadens. */
   | { type: 'killed'; entity: Entity; weapon: WeaponKind | null; fromX: number; fromZ: number }
+  /** `dodge`: Manöver ohne Täuschkörper. */
+  | { type: 'flare'; unit: Unit; dodge: boolean }
+  | { type: 'garrison'; house: House; team: Team; inside: boolean }
   /** Ein Gebäude ist auf Stufe 1 (beschädigt) oder 2 (schwer beschädigt) gefallen. */
   | { type: 'damaged'; building: Building; stage: 1 | 2 }
   | { type: 'placed'; building: Building }
@@ -306,6 +338,8 @@ export interface World {
   sandbox: boolean;
   units: Unit[];
   buildings: Building[];
+  /** Leer stehende Zivilgebäude, die Soldaten besetzen können. */
+  houses: House[];
   wrecks: Wreck[];
   projectiles: Projectile[];
   strikes: Strike[];

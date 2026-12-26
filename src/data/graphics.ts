@@ -65,8 +65,8 @@ export const BENCHMARK = {
   } satisfies Record<string, BenchmarkPreset>,
   /** Mittelpunkte der beiden Armeen in Zellen. */
   armies: [
-    [10, 17],
-    [31, 17],
+    [9, 87],
+    [30, 87],
   ] as const,
-  camera: { x: 19.5, z: 18, distance: 78 },
+  camera: { x: 19.5, z: 88, distance: 78 },
 };

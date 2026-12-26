@@ -234,13 +234,14 @@ export function resolveCollisions(w: World): void {
     }
   }
   const wrecks = wreckCapsules(w);
+  const solid = [...w.buildings, ...w.houses];
   const obstacles: { b: Body; wrecks: Capsule[]; buildings: Building[] }[] = [];
   for (const b of order) {
     if (b.air) continue;
     const { u } = b;
     const reach = b.reach + margin;
     const nearWrecks = wrecks.filter((r) => Math.abs(r.x - u.x) < reach + 3 && Math.abs(r.z - u.z) < reach + 3);
-    const nearBuildings = w.buildings.filter((o) => {
+    const nearBuildings = solid.filter((o) => {
       const far = solidHalf(o) + reach;
       return !o.dead && o.id !== u.exit?.building && Math.abs(o.x - u.x) < far && Math.abs(o.z - u.z) < far;
     });
@@ -303,7 +304,7 @@ export function freeSpot(w: World, type: UnitType, x: number, z: number, heading
       const [px, pz] = [x + Math.cos(a) * ring * 1.6, z + Math.sin(a) * ring * 1.6];
       if (px < 3 || pz < 3 || px > WORLD - 3 || pz > WORLD - 3) continue;
       const c = capsuleAt(type, px, pz, heading);
-      if (!air && (isBlocked(w, cellAt(px, pz)) || w.buildings.some((b) => pushFromBuilding(c, b)))) continue;
+      if (!air && (isBlocked(w, cellAt(px, pz)) || [...w.buildings, ...w.houses].some((b) => pushFromBuilding(c, b)))) continue;
       if (others.every((o) => gapBetween(c, o).distance > 0.1)) return [px, pz];
     }
   }

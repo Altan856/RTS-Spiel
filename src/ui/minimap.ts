@@ -1,11 +1,11 @@
 import type { Session } from '../app/session';
 import { SUPERWEAPONS } from '../data/superweapons';
-import { CELLS, GRID, lakeField, ROCK_CELLS, WORLD } from '../map/terrain';
+import { cellAt, CELLS, GRID, lakeField, ROCK_CELLS, WORLD } from '../map/terrain';
 import type { Stage } from '../render/stage';
 import { isSeen } from '../sim/world';
 import { byId } from './dom';
 
-const SIZE = 216;
+const SIZE = 324;
 const PER_CELL = SIZE / GRID;
 const PER_UNIT = SIZE / WORLD;
 const TEAM_COLORS = ['#4fc1ff', '#ff6b57'] as const;
@@ -78,6 +78,11 @@ export class Minimap {
       for (let i = 0; i < CELLS; i++) this.fogPixels.data[i * 4 + 3] = w.vision[i] === 2 ? 0 : w.vision[i] ? 115 : 245;
       this.fog.ctx.putImageData(this.fogPixels, 0, 0);
       ctx.drawImage(this.fog.canvas, 0, 0, SIZE, SIZE);
+    }
+    for (const h of w.houses) {
+      if (!w.revealAll && !w.vision[cellAt(h.x, h.z)]) continue;
+      ctx.fillStyle = h.occupants.length ? TEAM_COLORS[h.team] : h.def.civil!.income ? '#2a2420' : '#efe3c8';
+      ctx.fillRect(h.cellX * PER_CELL, h.cellZ * PER_CELL, h.def.size * PER_CELL, h.def.size * PER_CELL);
     }
     for (const b of w.buildings) {
       if (!isSeen(w, b)) continue;

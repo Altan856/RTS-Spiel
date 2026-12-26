@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AIRFIELD } from '../src/data/airfield';
-import { DAMAGE_STAGES, FACING } from '../src/data/rules';
+import { DAMAGE_STAGES, FACING, FLARES } from '../src/data/rules';
 import { isAircraft, UNIT_TYPES, UNITS } from '../src/data/units';
 import { EFFECT, targetsOf } from '../src/data/weapons';
 import { CELL } from '../src/map/terrain';
@@ -50,9 +50,27 @@ describe('Luft und Boden', () => {
     run(w, 1);
     expect(sam.target).toBe(falke);
     expect(tower.target).toBeNull();
-    run(w, 5);
+    // Täuschkörper retten ihn eine Weile, aber nicht auf Dauer.
+    run(w, 25);
     expect(falke.dead).toBe(true);
     expect(EFFECT.sam.vehicle).toBe(0);
+  });
+});
+
+describe('Täuschkörper', () => {
+  it('lenken die meisten Raketen ab, sind aber begrenzt', () => {
+    const w = match();
+    const events: string[] = [];
+    w.emit = (e) => e.type === 'flare' && events.push(e.dodge ? 'manöver' : 'täuschkörper');
+    const falke = spawnUnit(w, 'falke', 1, 60, 170);
+    falke.hp = falke.maxHp = 1e6;
+    const troops = Array.from({ length: 5 }, (_, i) => spawnUnit(w, 'rakete', 0, 52 + i * 2, 178));
+    for (const t of troops) t.target = falke;
+    run(w, 10);
+    expect(events.filter((e) => e === 'täuschkörper').length).toBeGreaterThanOrEqual(FLARES.count);
+    expect(events.filter((e) => e === 'täuschkörper').length).toBeLessThanOrEqual(FLARES.count + 1);
+    expect(falke.flares).toBeLessThan(FLARES.count);
+    expect(falke.hp).toBeLessThan(falke.maxHp);
   });
 });
 

@@ -3,7 +3,7 @@
  * Alle teilen sich die Eckpunkte: Im Index liegen die Stufen hintereinander.
  */
 import * as THREE from 'three';
-import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
+import { type Flags, MeshoptSimplifier } from 'meshoptimizer/simplifier';
 
 /** Anteil der Dreiecke und erlaubte Abweichung in Spieleinheiten. */
 const FAR = { share: 0.3, tolerance: 0.045 };
@@ -22,7 +22,8 @@ export function setViewDistance(distance: number): void {
   view.far = distance > FAR_FROM;
 }
 
-export async function addDetailLevels(geometry: THREE.BufferGeometry): Promise<void> {
+/** `keepEdges`: offene Ränder bleiben unverändert, damit Nachbarkacheln aneinander passen. */
+export async function addDetailLevels(geometry: THREE.BufferGeometry, keepEdges = false): Promise<void> {
   await MeshoptSimplifier.ready;
   const { index } = geometry;
   const position = geometry.getAttribute('position');
@@ -38,10 +39,11 @@ export async function addDetailLevels(geometry: THREE.BufferGeometry): Promise<v
     if (normal) extra.set([normal.getX(i), normal.getY(i), normal.getZ(i)], i * 5);
     if (uv) extra.set([uv.getX(i), uv.getY(i)], i * 5 + 3);
   }
+  const flags: Flags[] = keepEdges ? ['ErrorAbsolute', 'LockBorder'] : ['ErrorAbsolute', 'Prune', 'Permissive'];
   const all = Uint32Array.from(index.array);
   const target = (share: number): number => Math.floor((all.length * share) / 3) * 3;
-  const [far] = MeshoptSimplifier.simplifyWithAttributes(all, points, 3, extra, 5, [0.12, 0.12, 0.12, 1.2, 1.2], null, target(FAR.share), FAR.tolerance, ['ErrorAbsolute', 'Prune', 'Permissive']);
-  const [low] = MeshoptSimplifier.simplify(all, points, 3, target(SHADOW.share), SHADOW.tolerance, ['ErrorAbsolute', 'Prune', 'Permissive']);
+  const [far] = MeshoptSimplifier.simplifyWithAttributes(all, points, 3, extra, 5, [0.12, 0.12, 0.12, 1.2, 1.2], null, target(FAR.share), FAR.tolerance, flags);
+  const [low] = MeshoptSimplifier.simplify(all, points, 3, target(SHADOW.share), SHADOW.tolerance, flags);
   const joined = n > 65535 ? new Uint32Array(all.length + far.length + low.length) : new Uint16Array(all.length + far.length + low.length);
   joined.set(all);
   joined.set(far, all.length);

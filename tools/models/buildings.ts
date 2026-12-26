@@ -22,13 +22,13 @@ const surface = (o: Partial<SurfaceSpec> = {}): SurfaceSpec => ({
 });
 
 /** Bodenplatte mit Fugen und angeschütteter Erde am Rand. */
-function slab(m: Mesh, size: number): void {
+export function slab(m: Mesh, size: number): void {
   m.use('beton', CONCRETE, 0.92).box(size, 0.32, size, { at: [0, -0.12, 0], bevel: 0.07 });
   m.use('beton', CONCRETE, 0.55);
   for (const p of [-size / 6, size / 6]) m.box(0.035, 0.012, size - 0.2, { at: [p, 0.196, 0], bevel: 0 }).box(size - 0.2, 0.012, 0.035, { at: [0, 0.196, p], bevel: 0 });
 }
 
-function warningStripes(m: Mesh, width: number, z: number): void {
+export function warningStripes(m: Mesh, width: number, z: number): void {
   m.set({ late: true });
   const n = Math.round(width / 0.24);
   for (let i = 0; i < n; i++) m.use('lack', i % 2 ? DARK : YELLOW).box(width / n, 0.02, 0.18, { at: [-width / 2 + (i + 0.5) * (width / n), 0.2, z], bevel: 0 });
@@ -36,7 +36,7 @@ function warningStripes(m: Mesh, width: number, z: number): void {
 }
 
 /** Sandsackreihe zwischen zwei Punkten. */
-function sandbags(m: Mesh, x0: number, z0: number, x1: number, z1: number, rows = 2): void {
+export function sandbags(m: Mesh, x0: number, z0: number, x1: number, z1: number, rows = 2): void {
   m.set({ late: true });
   const length = Math.hypot(x1 - x0, z1 - z0);
   const angle = Math.atan2(x1 - x0, z1 - z0) + Math.PI / 2;
@@ -51,7 +51,7 @@ function sandbags(m: Mesh, x0: number, z0: number, x1: number, z1: number, rows 
   m.set({ late: false });
 }
 
-function windowPane(m: Mesh, x: number, y: number, z: number, w: number, h: number, lit = true): void {
+export function windowPane(m: Mesh, x: number, y: number, z: number, w: number, h: number, lit = true): void {
   m.use('metall', DARK).box(w + 0.1, h + 0.1, 0.06, { at: [x, y - 0.05, z], bevel: 0.015 });
   m.use(lit ? 'licht' : 'glas', lit ? WINDOW : GLASS, 1, lit ? 0.75 : 0);
   const n = Math.max(1, Math.round(w / 0.42));
@@ -60,18 +60,18 @@ function windowPane(m: Mesh, x: number, y: number, z: number, w: number, h: numb
 }
 
 /** Klimagerät mit Lüfter. */
-function cooler(m: Mesh, x: number, y: number, z: number, s = 1): void {
+export function cooler(m: Mesh, x: number, y: number, z: number, s = 1): void {
   m.use('lack', '#8d8f88').box(0.62 * s, 0.34 * s, 0.62 * s, { at: [x, y, z], bevel: 0.035 });
   m.use('metall', DARK).cylinder(0.23 * s, 0.23 * s, 0.04, 14, { at: [x, y + 0.34 * s, z], bevel: 0 });
   for (let k = 0; k < 4; k++) m.use('metall', STEEL).box(0.42 * s, 0.015, 0.06, { at: [x, y + 0.34 * s + 0.045, z], rot: [0, (k * Math.PI) / 4, 0], bevel: 0 });
 }
 
 /** Kleine Satellitenschüssel, von beiden Seiten sichtbar. */
-function dish(m: Mesh, o: Placement): void {
+export function dish(m: Mesh, o: Placement): void {
   m.use('lack', '#a7a599').lathe([[0.02, 0], [0.24, 0.05], [0.36, 0.14]], 14, o).lathe([[0.36, 0.15], [0.24, 0.07], [0.02, 0.02]], 14, o);
 }
 
-function floodlight(m: Mesh, x: number, z: number, height: number): void {
+export function floodlight(m: Mesh, x: number, z: number, height: number): void {
   m.set({ late: true });
   m.use('metall', STEEL).cylinder(0.05, 0.035, height, 7, { at: [x, 0.2, z] });
   for (const s of SIDES) {
@@ -81,34 +81,34 @@ function floodlight(m: Mesh, x: number, z: number, height: number): void {
   m.set({ late: false });
 }
 
-function flag(m: Mesh, x: number, z: number, from: number, top: number): void {
+export function flag(m: Mesh, x: number, z: number, from: number, top: number): void {
   m.set({ late: true });
   m.use('metall', STEEL).cylinder(0.05, 0.03, top - from, 7, { at: [x, from, z] });
   m.use('stoff', 'T').box(0.85, 0.5, 0.025, { at: [x + 0.46, top - 0.62, z], rot: [0, 0.12, 0], bevel: 0 });
   m.set({ late: false });
 }
 
-function crate(m: Mesh, x: number, y: number, z: number, s: number, turn: number, paint = '#55573c'): void {
+export function crate(m: Mesh, x: number, y: number, z: number, s: number, turn: number, paint = '#55573c'): void {
   m.set({ late: true });
   m.use('holz', paint).box(s * 1.3, s, s, { at: [x, y, z], rot: [0, turn, 0], bevel: 0.02 });
   for (const k of SIDES) m.use('metall', DARK).box(s * 0.07, s * 1.02, s * 1.03, { at: [x + Math.cos(turn) * k * s * 0.4, y, z - Math.sin(turn) * k * s * 0.4], rot: [0, turn, 0], bevel: 0 });
   m.set({ late: false });
 }
 
-function barrel(m: Mesh, x: number, z: number, paint: string, y = 0.2): void {
+export function barrel(m: Mesh, x: number, z: number, paint: string, y = 0.2): void {
   m.set({ late: true });
   m.use('lack', paint).cylinder(0.17, 0.17, 0.48, 12, { at: [x, y, z], bevel: 0.02 });
   for (const k of [0.15, 0.31]) m.cylinder(0.18, 0.18, 0.025, 12, { at: [x, y + k, z], bevel: 0 });
   m.set({ late: false });
 }
 
-function pipe(m: Mesh, points: P3[], r: number, paint = '#7d8078'): void {
+export function pipe(m: Mesh, points: P3[], r: number, paint = '#7d8078'): void {
   m.use('metall', paint);
   for (let i = 1; i < points.length; i++) m.rod(points[i - 1]!, points[i]!, r, 9);
   for (const p of points.slice(1, -1)) m.lathe([[0, -r * 1.25], [r * 1.25, 0], [0, r * 1.25]], 9, { at: p });
 }
 
-function ladder(m: Mesh, x: number, z: number, from: number, to: number, dx: number, dz: number): void {
+export function ladder(m: Mesh, x: number, z: number, from: number, to: number, dx: number, dz: number): void {
   m.use('metall', STEEL);
   for (const s of SIDES) m.rod([x + s * dx, from, z + s * dz], [x + s * dx, to, z + s * dz], 0.018, 4);
   for (let y = from + 0.15; y < to; y += 0.24) m.rod([x - dx, y, z - dz], [x + dx, y, z + dz], 0.013, 4);
@@ -457,7 +457,7 @@ function guardTower(): ModelSource {
 }
 
 /** Schmaler Radarbalken auf einem Drehfuß. */
-function radarBar(width: number): Mesh {
+export function radarBar(width: number): Mesh {
   const r = new Mesh();
   r.use('metall', STEEL).cylinder(0.07, 0.05, 0.22, 10, { at: [0, 0, 0] });
   r.use('lack', '#a7a599').box(width, 0.2, 0.1, { at: [0, 0.2, 0.03], rot: [-0.12, 0, 0], bevel: 0.03 });

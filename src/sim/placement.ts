@@ -6,7 +6,7 @@ import { cellsUnder, doorOf, isBlocked } from './pathing';
 import type { Building, Team, World } from './types';
 
 /** Leer, wenn hier gebaut werden darf, sonst der Grund. `x`, `z`: Mitte des Gebäudes in Spieleinheiten. */
-export function whyNotHere(w: World, team: Team, type: BuildingType, x: number, z: number): string {
+export function whyNotHere(w: World, team: Team, type: BuildingType, x: number, z: number, buildGap: number = RULES.buildGap): string {
   const def = BUILDINGS[type];
   const half = (def.size * CELL) / 2;
   const apron = (def.apron ?? 0) * CELL;
@@ -23,19 +23,21 @@ export function whyNotHere(w: World, team: Team, type: BuildingType, x: number, 
   for (const c of cellsInside(x - half + slack, z + half, x + half - slack, z + half + lane - slack)) {
     if (ROCK_CELLS[c]) return 'Die Ausfahrt ist versperrt';
   }
-  for (const b of w.buildings) {
-    if (!b.dead && tooClose(b, x, z, half, apron)) return tooClose(b, x, z, half, apron);
+  for (const b of [...w.buildings, ...w.houses]) {
+    const problem = b.dead ? '' : tooClose(b, x, z, half, apron, buildGap);
+    if (problem) return problem;
   }
   return waysStayOpen(w, cellsUnder(x, z, half)) ? '' : 'Das würde den Weg versperren';
 }
 
-export const canPlace = (w: World, team: Team, type: BuildingType, x: number, z: number): boolean => whyNotHere(w, team, type, x, z) === '';
+export const canPlace = (w: World, team: Team, type: BuildingType, x: number, z: number, buildGap?: number): boolean =>
+  whyNotHere(w, team, type, x, z, buildGap) === '';
 
-function tooClose(b: Building, x: number, z: number, half: number, apron: number): string {
+function tooClose(b: Building, x: number, z: number, half: number, apron: number, buildGap: number): string {
   const other = (b.def.size * CELL) / 2;
   const gapX = Math.abs(b.x - x) - half - other;
   const gapZ = Math.abs(b.z - z) - half - other;
-  const least = RULES.buildGap * CELL - 0.01;
+  const least = buildGap * CELL - 0.01;
   if (gapX < least && gapZ < least) return 'Zu dicht am nächsten Gebäude';
   if (gapX >= 0) return '';
   // Vorplätze bleiben frei, der eigene und der des anderen Gebäudes.

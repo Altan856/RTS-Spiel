@@ -3,13 +3,14 @@ import type * as THREE from 'three';
 import { clamp, lerp, lerpAngle } from '../core/math';
 import { RUIN, SOLDIER_MOTION, TANK_WRECK, TURRETS, VEHICLE_MOTION } from '../data/animation';
 import type { BuildingType } from '../data/buildings';
-import { HARVEST, WRECKS } from '../data/rules';
+import { FLARES, HARVEST, WRECKS } from '../data/rules';
 import type { UnitType } from '../data/units';
 import { CELL, heightAt } from '../map/terrain';
 import { strikeDirection } from '../sim/powers';
-import type { Building, GameEvent, Team, Unit, World, Wreck } from '../sim/types';
+import type { Building, GameEvent, House, Team, Unit, World, Wreck } from '../sim/types';
 import { AIR_HEIGHT, isSeen, isVisibleAt, TICK } from '../sim/world';
 import { type BuildingMotion, BuildingRenderer } from './animated/buildings';
+import { FlagRenderer } from './animated/flags';
 import {
   advanceDeath, type ClipName, dieSoldier, fireSoldier, moveSoldier, newSoldierPose, type SoldierPose, SoldierRenderer,
 } from './animated/soldiers';
@@ -73,6 +74,7 @@ export class EntityRenderer {
   private turrets = new WeakMap<Building, { pitch: number; since: [number, number] }>();
   private readonly bombers: [InstanceBatch, InstanceBatch];
   private readonly marks: TrackMarks;
+  private readonly flags: FlagRenderer;
 
   private vehiclePoses = new WeakMap<Unit, VehiclePose>();
   private soldierPoses = new WeakMap<Unit, SoldierPose>();
@@ -106,6 +108,7 @@ export class EntityRenderer {
     this.fighters = each(JETS, (name) => new JetRenderer(scene, models[name]));
     this.bombers = planes('bomber');
     this.marks = new TrackMarks(scene);
+    this.flags = new FlagRenderer(scene);
   }
 
   clear(): void {
@@ -136,6 +139,8 @@ export class EntityRenderer {
       ...Object.values(this.vehicles), ...Object.values(this.soldiers), ...Object.values(this.helicopters), this.buildings, ...Object.values(this.fighters), ...this.jets, ...this.bombers,
     ];
     for (const r of all) r.begin();
+    this.flags.begin(dt);
+    for (const h of w.houses) if (this.inView(h.x, h.z)) this.drawHouse(h);
     for (const u of w.units) if (this.inView(u.x, u.z) && isSeen(w, u)) this.drawUnit(u, dt, alpha);
     for (const b of w.buildings) if (this.inView(b.x, b.z) && isSeen(w, b)) this.drawBuilding(b, dt, alpha);
     for (const r of w.wrecks) if (this.inView(r.x, r.z) && isVisibleAt(w, r.x, r.z)) this.drawWreck(r, dt);
@@ -144,6 +149,7 @@ export class EntityRenderer {
     this.drawJets(w, dt, alpha);
     this.drawBombers(w, dt, alpha);
     for (const r of all) r.end();
+    this.flags.end();
     this.marks.update(dt);
   }
 
@@ -197,7 +203,9 @@ export class EntityRenderer {
     b.pitch += (u.speed * 0.024 - b.pitch) * share;
     b.heading = heading;
     const y = AIR_HEIGHT + Math.sin(this.time * 1.8 + u.id) * 0.25;
-    this.helicopters[type].draw(u.team, x, y, z, b.pitch, heading, b.roll, this.time * (type === 'adler' ? 19 : 26) + u.id);
+    // Beim Ausweichen legt er sich auf die Seite
+    const dodge = u.evade > 0 ? Math.sin((u.evade / FLARES.evadeSeconds) * Math.PI) * -0.75 * u.steerSide : 0;
+    this.helicopters[type].draw(u.team, x, y, z, b.pitch, heading, b.roll + dodge, this.time * (type === 'adler' ? 19 : 26) + u.id);
   }
 
   /* ---------- Gebäude ---------- */
@@ -207,6 +215,15 @@ export class EntityRenderer {
     if (b.type === 'turm' || b.type === 'luftabwehr') {
       this.buildings.draw(b.type, b.team, b.x, b.y + 0.02, b.z, b.progress, { ...this.aimTurret(b, b.type, dt, alpha), damage });
     } else this.buildings.draw(b.type, b.team, b.x, b.y + 0.02, b.z, b.progress, { angle: this.time * 0.7 + b.id, damage });
+  }
+
+  /** Zivilgebäude. Ölpumpen nicken nur, wenn jemand sie betreibt. */
+  private drawHouse(h: House): void {
+    const damage = clamp((0.74 - h.hp / h.maxHp) / 0.62, 0, 1);
+    const taken = h.occupants.length > 0;
+    const pitch = h.type === 'oelpumpe' ? 0.12 + (taken ? Math.sin(this.time * 1.5 + h.id) * 0.3 : 0.12) : 0;
+    this.buildings.draw(h.type, 0, h.x, h.y + 0.02, h.z, 1, { angle: 0, pitch, damage });
+    if (taken) this.flags.draw(h.team, h.x + h.def.size * 0.55, h.y + h.def.height * (h.type === 'oelpumpe' ? 0.36 : 0.86), h.z - h.def.size * 0.4);
   }
 
   private turretOf(b: Building): { pitch: number; since: [number, number] } {
@@ -249,7 +266,9 @@ export class EntityRenderer {
     b.heading = heading;
     const alt = lerp(f.prevAlt, f.alt, alpha);
     const y = heightAt(x, z) * Math.max(0, 1 - alt / 6) + alt + 0.9;
-    this.fighters[type].draw(u.team, x, y, z, b.pitch, heading, b.roll, alt < 4.5);
+    // Ausweichmanöver: eine ganze Rolle
+    const spin = u.evade > 0 ? (1 - u.evade / FLARES.evadeSeconds) * Math.PI * -2 * u.steerSide : 0;
+    this.fighters[type].draw(u.team, x, y, z, b.pitch, heading, b.roll + spin, alt < 4.5);
     if (dt <= 0 || u.speed < 4) return;
     // Nachbrenner beim Start, Kondensstreifen an den Flügelspitzen in engen Kurven
     const [sin, cos] = [Math.sin(heading), Math.cos(heading)];

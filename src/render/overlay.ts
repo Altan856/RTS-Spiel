@@ -4,8 +4,8 @@ import { clamp, lerp } from '../core/math';
 import { BUILDINGS } from '../data/buildings';
 import { POWERS, powerRadius, type PowerType } from '../data/powers';
 import { SUPERWEAPONS } from '../data/superweapons';
-import { CELL } from '../map/terrain';
-import type { Entity } from '../sim/types';
+import { CELL, cellAt } from '../map/terrain';
+import type { Entity, House } from '../sim/types';
 import { superweaponOf } from '../sim/superweapons';
 import { isSeen } from '../sim/world';
 import type { Stage } from './stage';
@@ -34,6 +34,7 @@ export function drawOverlay(overlay: Overlay, stage: Stage, s: Session, dt: numb
   const w = s.world;
   for (const u of w.units) if (isSeen(w, u)) drawStatus(ctx, stage, s, u, alpha);
   for (const b of w.buildings) if (isSeen(w, b)) drawStatus(ctx, stage, s, b, alpha);
+  for (const h of w.houses) drawHouse(ctx, stage, s, h);
   drawRallyPoints(ctx, stage, s);
   drawMarkers(ctx, stage, s, dt);
   drawSite(ctx, stage, s);
@@ -86,6 +87,30 @@ function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: 
     ctx.lineTo(x, y - 8 - i * 4);
     ctx.lineTo(x + 5, y - 4 - i * 4);
     ctx.stroke();
+  }
+}
+
+/** Zivilgebäude: Lebensbalken bei Schaden, darüber je Soldat ein Kästchen in der Farbe der Besatzung. */
+function drawHouse(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, h: House): void {
+  const selected = s.selection.has(h);
+  if (!selected && !h.occupants.length && h.hp > h.maxHp * 0.995) return;
+  if (!s.world.revealAll && !s.world.vision[cellAt(h.x, h.z)]) return;
+  const [x, y] = stage.toScreen(h.x, h.y + h.def.height + 1, h.z);
+  if (x < -40 || x > stage.width + 40 || y < -20 || y > stage.height + 20) return;
+  const width = Math.max(44, h.radius * 1.4 * stage.pixelsPerUnit);
+  const health = clamp(h.hp / h.maxHp, 0, 1);
+  ctx.fillStyle = BAR_BACK;
+  ctx.fillRect(x - width / 2 - 1, y - 1, width + 2, 6);
+  ctx.fillStyle = health > 0.6 ? '#7fd694' : health > 0.3 ? '#f2c14e' : '#ff5a45';
+  ctx.fillRect(x - width / 2, y, width * health, 4);
+  const places = h.def.civil!.capacity;
+  for (let i = 0; i < places; i++) {
+    const px = x - (places * 8) / 2 + i * 8;
+    ctx.fillStyle = BAR_BACK;
+    ctx.fillRect(px, y - 12, 7, 8);
+    if (i >= h.occupants.length) continue;
+    ctx.fillStyle = h.team ? '#ff6b57' : '#4fc1ff';
+    ctx.fillRect(px + 1, y - 11, 5, 6);
   }
 }
 

@@ -12,7 +12,8 @@ import { builderAt, buildersOf } from '../sim/builders';
 import { canPlace } from '../sim/placement';
 import { effectOn } from '../sim/combat';
 import { type Command, execute, missingForBuilding, PRODUCERS } from '../sim/commands';
-import type { Building, Entity, Unit } from '../sim/types';
+import { isHouse, isInfantry, ownerOf } from '../sim/houses';
+import type { Building, Entity, House, Unit } from '../sim/types';
 import { weaponCentre } from '../sim/superweapons';
 import { isSeen } from '../sim/world';
 
@@ -131,7 +132,7 @@ export class Actions {
     }
     if (nearest && nearestDist < (touch ? 16 : 8)) return nearest;
     const g = this.stage.groundAt(px, py);
-    for (const b of world.buildings) {
+    for (const b of [...world.buildings, ...world.houses]) {
       const r = b.radius;
       if (isSeen(world, b) && Math.abs(g.x - b.x) < r + 0.6 && g.z > b.z - r - 2.5 && g.z < b.z + r + 0.6) return b;
     }
@@ -164,6 +165,10 @@ export class Actions {
       this.sendAttack(units, target, ground);
       return;
     }
+    if (target?.kind === 'building' && isHouse(target)) {
+      this.tapHouse(target, units, o);
+      return;
+    }
     // Bulldozer gewählt und eine Baustelle angetippt: dort weiterbauen
     if (target && this.continueSite(units, target, o)) return;
     if (target?.team === HUMAN && !o.right) {
@@ -181,6 +186,33 @@ export class Actions {
       s.selection.clear();
       this.ui.refresh();
     }
+  }
+
+  /** Zivilgebäude: Soldaten hineinschicken, sonst auswählen. Vom Gegner besetzte Häuser werden beschossen oder gestürmt. */
+  private tapHouse(h: House, units: Unit[], o: TapOptions): void {
+    const soldiers = units.filter(isInfantry);
+    const foe = ownerOf(h) !== null && h.team !== HUMAN;
+    if (!(o.touch || o.right) || !units.length) {
+      if (!foe) this.select([h]);
+      return;
+    }
+    if (foe && soldiers.length < units.length) {
+      this.giveOrder(units, h, h);
+      return;
+    }
+    if (!soldiers.length) {
+      this.ui.toast('Nur Soldaten können Häuser besetzen', true);
+      return;
+    }
+    if (!this.command({ type: 'garrison', units: ids(soldiers), house: h.id })) return;
+    this.session.mark(h.x, h.z, foe ? ATTACK_MARK : MOVE_MARK);
+    this.audio.play(foe ? 'attack' : 'order');
+  }
+
+  /** Alle Soldaten verlassen das gewählte Haus. */
+  evacuate(): void {
+    const h = this.session.selectedHouse();
+    if (h) this.command({ type: 'evacuate', house: h.id });
   }
 
   private continueSite(units: Unit[], target: Entity, o: TapOptions): boolean {
@@ -374,6 +406,11 @@ export class Actions {
       if (target?.team === HUMAN) return 'select';
       const producer = s.selectedBuildings().some((b) => b.done && PRODUCERS.has(b.type));
       return producer && !target ? 'rally' : 'normal';
+    }
+    if (target?.kind === 'building' && isHouse(target)) {
+      const foe = ownerOf(target) !== null && target.team !== HUMAN;
+      if (units.every(isInfantry)) return 'enter';
+      return foe ? 'attack' : units.some(isInfantry) ? 'enter' : 'move';
     }
     if (target && target.team !== HUMAN) {
       const armed = units.filter((u) => u.def.weapon);

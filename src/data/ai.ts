@@ -62,6 +62,8 @@ export const AI = {
   retreatBelow: 0.45,
   /** Zurückgezogene Einheiten bleiben so lange bei der Basis. */
   regroupSeconds: 25,
+  /** Häuser: höchstens so viele Soldaten insgesamt, so weit weg von der Basis, je Haus ein Trupp dieser Größe. */
+  garrison: { most: 7, reach: 80, squad: 2 },
   /** Störtrupp aus Spähwagen gegen Sammler und Bulldozer. */
   raidSize: 2,
   raidEvery: 95,

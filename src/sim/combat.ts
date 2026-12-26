@@ -1,10 +1,11 @@
 /** Zielwahl, Schüsse, Schaden, Zerstörung. */
 import { clamp, lerp, turnTowards, wrapAngle } from '../core/math';
 import { FLIGHT } from '../data/airfield';
-import { DAMAGE_STAGES, FACING, RANKS, RULES, WRECKS } from '../data/rules';
+import { DAMAGE_STAGES, FACING, FLARES, GARRISON, RANKS, RULES, WRECKS } from '../data/rules';
 import { EFFECT, isArcing, isHoming, isInstant, PROJECTILE_SPEED, type Armor, type WeaponDef, type WeaponKind } from '../data/weapons';
 import { cellAt } from '../map/terrain';
 import { earnCareer } from './career';
+import { evacuate, isHouse } from './houses';
 import { footprint } from './pathing';
 import type { Building, DamageSource, Entity, Projectile, Team, Unit, World, Wreck } from './types';
 import { buildingsChanged, distanceTo, isSeen } from './world';
@@ -27,7 +28,7 @@ export function findTarget(w: World, shooter: Entity, weapon: WeaponDef, radius:
     const d = distanceTo(shooter, t);
     if (d > radius || (weapon.minRange && d < weapon.minRange)) return;
     if (shooter.team === 0 && !isSeen(w, t)) return;
-    const penalty = t.kind === 'building' ? (t.def.weapon ? 2 : 14) : !t.def.weapon ? 4 : 0;
+    const penalty = t.kind === 'building' ? (t.def.weapon || t.civil ? 2 : 14) : !t.def.weapon ? 4 : 0;
     const score = d / effect + penalty;
     if (score < bestScore) {
       bestScore = score;
@@ -36,6 +37,7 @@ export function findTarget(w: World, shooter: Entity, weapon: WeaponDef, radius:
   };
   for (const u of w.units) consider(u);
   for (const b of w.buildings) consider(b);
+  for (const h of w.houses) if (h.occupants.length) consider(h);
   return best;
 }
 
@@ -96,7 +98,7 @@ export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponD
     damage, splash: weapon.splash ?? 0,
     speed: PROJECTILE_SPEED[weapon.kind as Projectile['kind']],
     distance: Math.max(Math.hypot(target.x - x, target.z - z), 1), travelled: 0,
-    pitch: 0, yaw: shooter.turret,
+    pitch: 0, yaw: shooter.turret, tried: false, lost: false,
   });
 }
 
@@ -108,10 +110,11 @@ export function stepProjectiles(w: World, dt: number): void {
     p.prevX = p.x;
     p.prevY = p.y;
     p.prevZ = p.z;
-    if (isHoming(p.kind) && !p.target.dead) {
+    if (isHoming(p.kind) && !p.target.dead && !p.lost) {
       p.targetX = p.target.x;
       p.targetZ = p.target.z;
       p.targetY = p.target.y + 1;
+      if (!p.tried && p.target.kind === 'unit' && armorOf(p.target) === 'air') counter(w, p, p.target);
     }
     const dx = p.targetX - p.x;
     const dz = p.targetZ - p.z;
@@ -121,7 +124,7 @@ export function stepProjectiles(w: World, dt: number): void {
       w.projectiles.splice(i, 1);
       w.emit({ type: 'impact', weapon: p.kind, x: p.targetX, y: p.targetY, z: p.targetZ });
       if (p.splash) splash(w, p.targetX, p.targetZ, p.splash, p.damage, p.kind, p.source);
-      else if (!p.target.dead && Math.hypot(p.target.x - p.targetX, p.target.z - p.targetZ) < p.target.radius + 1.6) {
+      else if (!p.lost && !p.target.dead && Math.hypot(p.target.x - p.targetX, p.target.z - p.targetZ) < p.target.radius + 1.6) {
         damageEntity(w, p.target, p.damage, p.kind, p.source);
       }
       continue;
@@ -139,6 +142,29 @@ export function stepProjectiles(w: World, dt: number): void {
   }
 }
 
+/** Flugzeug bemerkt eine Lenkrakete: Täuschkörper werfen oder sie ausmanövrieren. */
+function counter(w: World, p: Projectile, u: Unit): void {
+  if (Math.hypot(p.targetX - p.x, p.targetZ - p.z) > FLARES.distance) return;
+  p.tried = true;
+  const flare = u.flares > 0;
+  if (flare) {
+    if (u.flares === FLARES.count) u.flareIn = FLARES.reload;
+    u.flares--;
+  }
+  p.lost = w.rng.next() < (flare ? FLARES.success : u.flight ? FLARES.dodge.jet : FLARES.dodge.helicopter);
+  if (!flare && !p.lost) return;
+  u.evade = FLARES.evadeSeconds;
+  u.steerSide = w.rng.next() < 0.5 ? 1 : -1;
+  if (p.lost) {
+    // Die Rakete fliegt dem Täuschkörper nach oder schießt am Flugzeug vorbei.
+    const back = flare ? -4 : 9;
+    p.targetX = u.x + Math.sin(u.heading) * back + w.rng.centered() * 6;
+    p.targetZ = u.z + Math.cos(u.heading) * back + w.rng.centered() * 6;
+    p.targetY = u.y - (flare ? 3 : 0);
+  }
+  w.emit({ type: 'flare', unit: u, dodge: !flare });
+}
+
 /** Flächenschaden gegen alles am Boden, das nicht zur eigenen Seite gehört. */
 export function splash(
   w: World, x: number, z: number, radius: number, damage: number, kind: WeaponKind, source: DamageSource,
@@ -150,6 +176,12 @@ export function splash(
   };
   for (const u of w.units) hit(u);
   for (const b of w.buildings) hit(b);
+  // Leere Häuser trifft es immer, besetzte nur, wenn der Gegner drin ist.
+  for (const h of w.houses) {
+    if (h.dead || (h.occupants.length && h.team === source.team)) continue;
+    const d = Math.max(0, Math.hypot(h.x - x, h.z - z) - h.radius * 0.7);
+    if (d < radius) damageEntity(w, h, damage * (1 - (0.6 * d) / radius), kind, source);
+  }
 }
 
 /** Fahrzeuge sind vorn am stärksten gepanzert. Kanonen und Raketen richten von hinten mehr an. */
@@ -168,6 +200,10 @@ export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKi
     DAMAGE_STAGES.forEach((share, i) => {
       if (before > t.maxHp * share && t.hp <= t.maxHp * share) w.emit({ type: 'damaged', building: t, stage: (i + 1) as 1 | 2 });
     });
+  }
+  if (t.kind === 'building' && isHouse(t)) {
+    if (t.hp <= 0) destroy(w, t, source, kind);
+    return;
   }
   if (t.kind === 'unit') t.lastHit = w.time;
   if (t.team === 0 && (t.kind === 'building' || !t.def.weapon) && w.time - w.lastAlarm > RULES.alarmPause) {
@@ -189,6 +225,12 @@ export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKi
 /** Entfernt ein Objekt aus dem Spiel. Ohne Verursacher zählt es nicht als Abschuss. */
 export function destroy(w: World, t: Entity, source: DamageSource | null, weapon: WeaponKind | null = null): void {
   t.dead = true;
+  if (t.kind === 'building' && isHouse(t)) {
+    w.emit({ type: 'killed', entity: t, weapon, fromX: t.x, fromZ: t.z });
+    freeCells(w, t);
+    evacuate(w, t, GARRISON.survivors);
+    return;
+  }
   if (source) {
     w.kills[source.team]++;
     w.losses[t.team]++;

@@ -1,12 +1,13 @@
 /** Verhalten der Einheiten in einem Zeitschritt: bewegen, kämpfen, sammeln. */
 import { clamp, turnTowards, wrapAngle } from '../core/math';
 import { DIFFICULTIES } from '../data/difficulty';
-import { HARVEST, RANKS } from '../data/rules';
+import { FLARES, HARVEST, RANKS, STEERING } from '../data/rules';
 import { cellAt, heightAt, WORLD } from '../map/terrain';
 import { aimAt, findTarget, reload, shoot, turnTurret } from './combat';
 import { setGoal, standHere } from './orders';
 import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint } from './pathing';
 import { isBuilder, stepBuilder } from './builders';
+import { stepEnter } from './houses';
 import { stepJet } from './jets';
 import { steer } from './steering';
 import type { Building, Entity, Unit, World } from './types';
@@ -20,6 +21,7 @@ const isWide = (u: Unit): boolean => u.def.body.width > 2;
 export const flies = (u: Unit): boolean => u.def.armor === 'air';
 
 export function stepUnit(w: World, u: Unit, dt: number): void {
+  if (u.def.armor === 'air') stepFlares(u, dt);
   if (!u.flight) {
     u.cooldown -= dt;
     u.scanIn -= dt;
@@ -36,7 +38,24 @@ export function stepUnit(w: World, u: Unit, dt: number): void {
   else if (u.exit) leaveBuilding(u, dt);
   else if (u.type === 'sammler') stepHarvester(w, u, dt);
   else if (isBuilder(u)) stepBuilder(w, u, dt);
+  else if (u.order === 'enter') stepEnter(w, u, dt);
   else stepFighter(w, u, dt);
+  if (u.evade > 0 && !u.flight) dodgeSideways(w, u, dt);
+}
+
+function stepFlares(u: Unit, dt: number): void {
+  u.evade = Math.max(0, u.evade - dt);
+  if (u.flares >= FLARES.count) return;
+  u.flareIn -= dt;
+  if (u.flareIn > 0) return;
+  u.flares++;
+  u.flareIn = FLARES.reload;
+}
+
+/** Hubschrauber reißen zur Seite aus. */
+function dodgeSideways(w: World, u: Unit, dt: number): void {
+  const speed = FLARES.evadeSpeed * Math.sin((u.evade / FLARES.evadeSeconds) * Math.PI) * u.steerSide;
+  shift(w, u, Math.cos(u.heading) * speed * dt, -Math.sin(u.heading) * speed * dt);
 }
 
 /** Geradeaus durch das Tor, bis die ganze Einheit draußen ist. */
@@ -164,7 +183,7 @@ export function moveTowards(
       u.speed = 0;
       return true;
     }
-    [wx, wz] = u.waypoint;
+    [wx, wz] = u.def.turnRate ? keepRight(w, u, u.waypoint, goalDist) : u.waypoint;
     if (Math.hypot(wx - u.x, wz - u.z) < 0.35) u.repathIn = 0;
   }
   if (u.def.turnRate && u.reverseFor > 0) {
@@ -207,6 +226,27 @@ export function moveTowards(
     u.repathIn = 0;
   }
   return false;
+}
+
+/**
+ * Fahrzeuge halten sich rechts der direkten Linie. So fahren Hin- und Rückweg nebeneinander her,
+ * statt sich auf derselben Spur zu begegnen. Vor dem Ziel und in engen Gassen gilt der gerade Weg.
+ */
+function keepRight(w: World, u: Unit, [wx, wz]: [number, number], goalDist: number): [number, number] {
+  if (!u.leg || Math.hypot(u.leg[2] - wx, u.leg[3] - wz) > 2.5) u.leg = [u.x, u.z, wx, wz];
+  const [sx, sz] = u.leg;
+  const length = Math.hypot(wx - sx, wz - sz);
+  const left = Math.hypot(wx - u.x, wz - u.z);
+  if (left < 4 || goalDist < STEERING.laneFrom || length < 5) return [wx, wz];
+  const [dx, dz] = [(wx - sx) / length, (wz - sz) / length];
+  const along = (u.x - sx) * dx + (u.z - sz) * dz;
+  // Sanft auf die eigene Spur und vor dem Ziel wieder zurück
+  const offset = STEERING.laneOffset * Math.min(1, 0.4 + Math.max(0, along) / 8, (goalDist - STEERING.laneFrom) / 6);
+  const ahead = Math.min(length, along + STEERING.laneLook);
+  // Rechts aus Sicht des Fahrers
+  const [x, z] = [sx + dx * ahead - dz * offset, sz + dz * ahead + dx * offset];
+  if (x < 3 || z < 3 || x > WORLD - 3 || z > WORLD - 3) return [wx, wz];
+  return lineIsFree(w, u.x, u.z, x, z, u.def.body.width / 2) ? [x, z] : [wx, wz];
 }
 
 /** Ein Stück zurücksetzen, dabei leicht einlenken. */

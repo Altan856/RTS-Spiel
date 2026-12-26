@@ -9,13 +9,14 @@ import { UNITS } from '../data/units';
 import type { Actions } from '../input/actions';
 import type { EntityType } from '../render/thumbnails';
 import { builderAt } from '../sim/builders';
+import { capacityOf, isHouse } from '../sim/houses';
 import { rankProgress } from '../sim/career';
 import type { Building, Flight, Unit } from '../sim/types';
 import { byId, setText } from './dom';
 import { GENERAL_ICONS } from './icons';
 
 const ORDERS: Record<Unit['order'], string> = {
-  idle: 'Wartet', move: 'Unterwegs', attackMove: 'Rückt kämpfend vor', attack: 'Greift an', harvest: 'Sammelt Kupfer', build: 'Baut',
+  idle: 'Wartet', move: 'Unterwegs', attackMove: 'Rückt kämpfend vor', attack: 'Greift an', harvest: 'Sammelt Kupfer', build: 'Baut', enter: 'Besetzt ein Haus',
 };
 const FLIGHT_STATES: Partial<Record<Flight['phase'], string>> = {
   parked: 'Am Stellplatz', out: 'Rollt zum Start', roll: 'Startet', home: 'Kehrt zurück', final: 'Landet', rollout: 'Landet', in: 'Rollt zum Stellplatz',
@@ -36,9 +37,10 @@ export class InfoPanel {
   update(): void {
     const units = this.session.selectedUnits();
     const building = this.session.selectedBuildings()[0];
+    const house = this.session.selectedHouse();
     if (units.length > 1) this.showGroup(units);
     else if (units.length) this.showOne(units[0]!);
-    else if (building) this.showOne(building);
+    else if (building ?? house) this.showOne((building ?? house)!);
     else this.showGeneral();
   }
 
@@ -91,7 +93,10 @@ export class InfoPanel {
     if (e.kind === 'unit' && weapon) values.push(['Rang', RANK_NAMES[e.rank]!]);
     if (e.kind === 'unit' && e.flight) values.splice(2, 0, ['Munition', `${e.flight.ammo} / ${e.def.jet!.ammo}`]);
     if (e.type === 'sammler') values.push(['Ladung', String(Math.floor((e as Unit).cargo))]);
-    if (e.kind === 'building') values.push(['Energie', `${e.def.power > 0 ? '+' : ''}${e.def.power}`]);
+    if (e.kind === 'building' && isHouse(e)) {
+      values.push(['Besatzung', `${e.occupants.length} / ${capacityOf(e)}`]);
+      if (e.def.civil!.income) values.push(['Kupfer', `+${e.def.civil!.income} /s`]);
+    } else if (e.kind === 'building') values.push(['Energie', `${e.def.power > 0 ? '+' : ''}${e.def.power}`]);
     const list = this.root.querySelector('dl')!;
     if (list.children.length !== values.length * 2) {
       list.textContent = '';
@@ -108,6 +113,7 @@ export class InfoPanel {
   }
 
   private buildingState(b: Building): string {
+    if (isHouse(b)) return b.occupants.length ? 'Besetzt' : 'Leer, Soldaten können hinein';
     if (b.stun > 0) return `Lahmgelegt, noch ${Math.ceil(b.stun)} s`;
     if (!b.done) return builderAt(this.session.world, b) ? `Im Bau: ${Math.floor(b.progress * 100)} %` : 'Wartet auf einen Bulldozer';
     if (b.queue.length) return `Bildet aus: ${UNITS[b.queue[0]!].name}${b.queue.length > 1 ? ` und ${b.queue.length - 1} weitere` : ''}`;

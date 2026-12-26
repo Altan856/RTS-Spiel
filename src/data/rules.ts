@@ -1,14 +1,18 @@
 /** Allgemeine Spielregeln. */
 export const RULES = {
   /** Truppenlimit je Seite. */
-  unitCap: 50,
+  unitCap: 70,
   startMoney: 4000,
   /** Einkommen pro Sekunde, solange das Hauptquartier steht. */
   hqIncome: 5,
   /** Baugeschwindigkeit bei Energiemangel. */
   lowPowerFactor: 0.45,
-  /** Abstand zwischen Gebäuden in Zellen, damit zwei Fahrzeuge aneinander vorbeikommen. */
-  buildGap: 2.5,
+  /**
+   * Kleinster Abstand zwischen Gebäuden in Zellen. Dicht an dicht ist erlaubt, solange Wege und Ausfahrten offen bleiben.
+   * Der Computer baut lockerer, dann hat er es beim Fahren leichter.
+   */
+  buildGap: 0.75,
+  aiBuildGap: 2.5,
   /** Anteil der Lebenspunkte, mit dem ein Bau beginnt. */
   constructionStartHp: 0.1,
   /** Baustellen nehmen mehr Schaden. */
@@ -66,6 +70,12 @@ export const STEERING = {
   /** Kommt ein Fahrzeug bei Gegenverkehr so viele Sekunden nicht voran, drängt es sich kurz vorbei. */
   patience: 4,
   squeezeSeconds: 3.5,
+  /** So weit rechts von der geraden Linie wird gefahren. Dann treffen sich Hin- und Rückweg gar nicht erst. */
+  laneOffset: 2.1,
+  /** So weit voraus wird die Spur angepeilt. */
+  laneLook: 9,
+  /** Erst ab dieser Entfernung zum Ziel, und nur, wo rechts Platz ist. */
+  laneFrom: 9,
   /** Abstand zwischen Fahrzeugen in einer Aufstellung. */
   parkingRoom: 0.85,
 };
@@ -99,4 +109,32 @@ export const RANKS = {
   /** Höchster Rang heilt sich langsam selbst, wenn er einige Sekunden nicht getroffen wurde. */
   selfHealPerSecond: 0.015,
   selfHealDelay: 4,
+};
+
+/** Täuschkörper und Ausweichmanöver von Hubschraubern und Jets gegen Lenkraketen. */
+export const FLARES = {
+  /** Ladungen je Flugzeug und Sekunden, bis eine nachgeladen ist. */
+  count: 2,
+  reload: 14,
+  /** Ab dieser Entfernung der Rakete wird reagiert. */
+  distance: 11,
+  /** Wie oft eine Rakete darauf hereinfällt. */
+  success: 0.75,
+  /** Ohne Täuschkörper: Chance, die Rakete auszumanövrieren. */
+  dodge: { jet: 0.4, helicopter: 0.18 },
+  /** Dauer des Manövers in Sekunden und seitliches Ausweichen. */
+  evadeSeconds: 1.1,
+  evadeSpeed: 7,
+};
+
+/** Zivilgebäude besetzen. */
+export const GARRISON = {
+  /** So nah muss ein Soldat an die Wand. */
+  reach: 2.4,
+  /** Anteil der Lebenspunkte, mit dem die Besatzung aus einem einstürzenden Haus kommt. */
+  survivors: 0.45,
+  /** Zusätzliche Reichweite aus dem Fenster. */
+  rangeBonus: 3,
+  /** Schutz: So viel Schaden nimmt das Haus durch Infanteriewaffen. */
+  lookEvery: 0.35,
 };

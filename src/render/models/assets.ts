@@ -63,7 +63,8 @@ export async function loadModel(name: string): Promise<Model> {
   const [gltf, relief, ...colors] = await Promise.all([
     loader.loadAsync(urlOf(`${name}.glb`)),
     loadTexture(urlOf(`${name}-relief.webp`), THREE.NoColorSpace),
-    ...LIVERIES.map((l) => loadTexture(urlOf(`${name}-${l}.webp`), THREE.SRGBColorSpace)),
+    // Zivilgebäude haben nur eine Farbtextur.
+    ...LIVERIES.filter((l) => FILES[`../../assets/models/${name}-${l}.webp`]).map((l) => loadTexture(urlOf(`${name}-${l}.webp`), THREE.SRGBColorSpace)),
   ]);
   const parts: Record<string, ModelPart> = {};
   gltf.scene.traverse((o) => {
@@ -75,12 +76,13 @@ export async function loadModel(name: string): Promise<Model> {
     parts[o.name] = { geometry, at: o.position.clone(), extras: o.userData };
   });
   await Promise.all(Object.values(parts).map((p) => addDetailLevels(p.geometry)));
-  return { name, gltf, parts, maps: [{ color: colors[0]!, relief }, { color: colors[1]!, relief }] };
+  return { name, gltf, parts, maps: [{ color: colors[0]!, relief }, { color: colors[1] ?? colors[0]!, relief }] };
 }
 
 /** Ausgebaute Fahrzeuge und Gebäude; Soldaten kommen fertig animiert dazu. */
 export const MODEL_NAMES = [
   'bulldozer', 'bulle', 'fuchs', 'haubitze', 'sammler', 'falke', 'koloss', 'adler', 'hagel', 'stachel', 'sperber', 'habicht', 'bomber', 'baustelle', 'hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'labor', 'waffe', 'flugfeld', 'luftabwehr',
+  'wohnhaus', 'hochhaus', 'lagerhalle', 'oelpumpe',
 ] as const;
 export const SOLDIER_NAMES = ['schuetze', 'rakete'] as const;
 export type ModelName = (typeof MODEL_NAMES)[number];

@@ -89,6 +89,8 @@ export class Effects {
   private readonly blasts: DelayedBlast[] = [];
   private readonly waves: DelayedWave[] = [];
   private readonly glows: GroundGlow[] = [];
+  /** Brennende Täuschkörper in der Luft. */
+  private readonly burning: { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number }[] = [];
   private readonly glowBatch: InstanceBatch;
 
   constructor(
@@ -151,7 +153,7 @@ export class Effects {
     this.fireballs.clear();
     this.smoke.clear();
     this.fire.clear();
-    this.tracers.length = this.debris.length = this.blasts.length = this.waves.length = this.glows.length = 0;
+    this.tracers.length = this.debris.length = this.blasts.length = this.waves.length = this.glows.length = this.burning.length = 0;
     this.shake = 0;
     for (let i = 0; i < MAX_SCORCH; i++) this.scorchMarks.setMatrixAt(i, HIDDEN);
     this.scorchMarks.instanceMatrix.needsUpdate = true;
@@ -189,6 +191,9 @@ export class Effects {
         if (centre && isVisibleAt(w, centre.x, centre.z)) this.launchPlume(centre);
         break;
       }
+      case 'flare':
+        if (!e.dodge && isVisibleAt(w, e.unit.x, e.unit.z)) this.flares(e.unit);
+        break;
       case 'damaged':
         if (isVisibleAt(w, e.building.x, e.building.z)) this.breach(e.building, e.stage);
         break;
@@ -415,6 +420,43 @@ export class Effects {
     }
   }
 
+  /** Täuschkörper: zwei Fächer heller Lichter, die mit Rauchfahnen nach unten sinken. */
+  private flares(u: Unit): void {
+    const [sin, cos] = [Math.sin(u.heading), Math.cos(u.heading)];
+    const y = u.y + 0.3;
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 6; i++) {
+        const out = side * (3 + i * 1.6);
+        const back = -3 - i * 0.6 + u.speed * 0.35;
+        const [vx, vz] = [sin * back + cos * out, cos * back - sin * out];
+        this.burning.push({ x: u.x - sin * 1.4, y, z: u.z - cos * 1.4, vx, vy: 1.6 - i * 0.35 + rnd() * 0.6, vz, life: 1.5 + rnd() * 0.5 });
+      }
+    }
+    this.fire.add(u.x - sin, y, u.z - cos, 0, 0, 0, 0.16, 5, 3, [1, 0.95, 0.8, 0.9]);
+  }
+
+  private drawFlares(dt: number): void {
+    for (let i = this.burning.length; i--; ) {
+      const f = this.burning[i]!;
+      f.life -= dt;
+      if (f.life <= 0) {
+        this.burning.splice(i, 1);
+        continue;
+      }
+      f.vy -= 5 * dt;
+      const drag = Math.exp(-dt * 1.1);
+      f.vx *= drag;
+      f.vz *= drag;
+      f.x += f.vx * dt;
+      f.y = Math.max(heightAt(f.x, f.z) + 0.2, f.y + f.vy * dt);
+      f.z += f.vz * dt;
+      const glow = Math.min(1, f.life * 2);
+      this.fire.add(f.x, f.y, f.z, 0, 0, 0, 0.05, 1.5 * glow, 1.3 * glow, [1, 0.93, 0.72, 1]);
+      this.fire.add(f.x, f.y, f.z, 0, 0, 0, 0.09, 0.8, 0.3, [1, 0.6, 0.25, 0.9]);
+      if (chance(34, dt)) this.smoke.add(f.x, f.y, f.z, mid() * 0.4, 0.3, mid() * 0.4, 1.3 + rnd() * 0.5, 0.28, 1.1, [0.94, 0.92, 0.88, 0.42]);
+    }
+  }
+
   /** Aufschlag eines Flugzeugs. */
   crash(x: number, z: number): void {
     const y = heightAt(x, z) + 0.5;
@@ -502,6 +544,7 @@ export class Effects {
       for (const b of w.buildings) if (isVisibleAt(w, b.x, b.z)) this.buildingSmoke(b, dt);
       this.repairSparks(w, dt);
       this.updateBlasts(dt);
+      this.drawFlares(dt);
     }
     this.drawGlows(dt);
     this.drawTracers(dt);

@@ -61,7 +61,7 @@ export class Scenery {
     const byKind = (kind: PlantSprite['kind']): number[] => this.arena.plants.sprites.flatMap((s, i) => (s.kind === kind ? [i] : []));
     const kinds = { baum: byKind('baum'), akazie: byKind('akazie'), busch: byKind('busch') };
     const count = { baum: 0, akazie: 0, busch: 0, fels: 0 };
-    for (let i = 0; i < 4200; i++) {
+    for (let i = 0; i < 9500; i++) {
       const x = rng.next() * WORLD;
       const z = rng.next() * WORLD;
       const cell = cellAt(x, z);
@@ -75,17 +75,17 @@ export class Scenery {
         count[kind]++;
         this.addPlant(list[Math.floor(rng.next() * list.length)]!, x, z, rng.next());
       };
-      if (lake > -0.7 && roll < 0.35 && count.akazie < 22) plant('akazie');
-      else if (lake > -0.9 && roll < 0.8 && count.busch < 190) plant('busch');
-      else if (cliff > -0.4 && roll < 0.06 && count.baum < 34) plant('baum');
-      else if (roll < 0.012 && count.baum < 34) plant('baum');
-      else if (cliff > -0.6 && roll < 0.3 && count.fels < 150) {
+      if (lake > -0.7 && roll < 0.35 && count.akazie < 34) plant('akazie');
+      else if (lake > -0.9 && roll < 0.8 && count.busch < 420) plant('busch');
+      else if (cliff > -0.4 && roll < 0.06 && count.baum < 76) plant('baum');
+      else if (roll < 0.012 && count.baum < 76) plant('baum');
+      else if (cliff > -0.6 && roll < 0.3 && count.fels < 320) {
         count.fels++;
         this.addRock(rng, x, z, 0.28 + rng.next() ** 2 * 0.62);
-      } else if (roll > 0.94 && count.busch < 190) plant('busch');
+      } else if (roll > 0.94 && count.busch < 420) plant('busch');
     }
     // Große Brocken am Fuß und auf den Klippen, wo niemand fahren kann
-    for (let i = 0, placed = 0; i < 9000 && placed < 230; i++) {
+    for (let i = 0, placed = 0; i < 20000 && placed < 420; i++) {
       const [x, z] = [rng.next() * WORLD, rng.next() * WORLD];
       const cliff = rockField(x / CELL, z / CELL);
       if (cliff < 0.1 || cliff > 0.75 || !ROCK_CELLS[cellAt(x, z)]) continue;
@@ -125,7 +125,7 @@ export class Scenery {
   /** Deko unter Gebäuden und dicht daneben ausblenden, damit nichts in die Bodenplatte ragt. */
   updateProps(w: World): void {
     for (const p of [...this.rocks, ...this.plants]) {
-      p.hidden = w.buildings.some((b) => {
+      p.hidden = [...w.buildings, ...w.houses].some((b) => {
         const half = (b.def.size * CELL) / 2 + p.reach;
         return !b.dead && Math.abs(p.x - b.x) < half && Math.abs(p.z - b.z) < half;
       });
