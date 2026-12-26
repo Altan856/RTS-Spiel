@@ -53,14 +53,16 @@ Dazu gekommen: Hauptmenü mit Einzelspieler, Mehrspieler und Optionen (vorgezoge
 ### 4b. Luftwaffe und Schäden
 Flughafen mit Startbahn und vier Stellplätzen, Kampfjets Sperber (Jäger) und Habicht (Bomber), Hubschrauber kommen ebenfalls von dort. Luft und Boden sind getrennt: Nur Raketentrupps, Stachel, Flugabwehr und Sperber treffen Flugzeuge.
 Dazu Panzerung je nach Seite, sichtbare Schadensstufen an Gebäuden und ein lebendig animierter Wachturm.
+Nach dem Spielen dazu gekommen: gut doppelt so große Karte, engeres Bauen, Rechtsverkehr, Täuschkörper mit Ausweichmanövern, Bereich sichern, Jets in Formation, Truppen sparen unnötige Schüsse.
 **Fertig, wenn** Luftangriffe und ihre Abwehr Spaß machen.
 
 ### 5. Länder
+**USA sind spielbar:** zehn eigene Gebäude, Bau mit Fertigteilen, eigene Soldaten, drei Generäle (Reed, Hayes, Mason) und die Kampfdrohne. Eigene Panzer und Fahrzeuge fehlen noch.
 Drei Länder als reine Datenpakete: USA, China und die Schattenfront. Sie kommen einzeln, das nächste erst nach Freigabe des vorigen.
-Jedes Land hat drei Generäle (Heer, Luftwaffe, Artillerie) mit Namen aus dem Land, eigene Gebäude, eine eigene Bauweise und eine Spezialeinheit. Näheres unter „Fraktionen“. Die heutigen drei Generäle gehen darin auf.
+Jedes Land hat drei Generäle (Heer, Luftwaffe, Artillerie) mit Namen aus dem Land, eigene Gebäude, eine eigene Bauweise und eine Spezialeinheit. Näheres unter „Fraktionen“. Die ersten drei Generäle gehören zum Syndikat, dem ursprünglichen Aussehen.
 
 ### 5b. Tiefe
-Ölpumpen, besetzbare Häuser, gegnerische Gebäude einnehmen, Gebäude beim Platzieren drehen, Upgrades, drei Karten, Generals-Herausforderung gegen alle KI-Generäle nacheinander.
+Schon fertig: Ölpumpen und besetzbare Häuser. Noch offen: gegnerische Gebäude einnehmen, Gebäude beim Platzieren drehen, Upgrades, drei Karten, Generals-Herausforderung gegen alle KI-Generäle nacheinander.
 
 ### 5c. Kampagne und Schiffe
 Kampagne mit zusammenhängenden Missionen und Geschichte. Schiffe auf Karten mit befahrbarem Wasser.

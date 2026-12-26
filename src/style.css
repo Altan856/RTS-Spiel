@@ -415,6 +415,18 @@ button:focus-visible {
   font-weight: 600;
   font-size: 16px;
 }
+/* Der Startknopf bleibt auch bei langen Seiten sichtbar */
+#menu .start {
+  position: sticky;
+  bottom: calc(-1 * clamp(18px, 4vh, 40px));
+  margin: 0;
+  padding: 6px 0 14px;
+  background: linear-gradient(0deg, rgba(5, 12, 16, 0.95) 70%, transparent);
+}
+#perk {
+  margin: 0 0 14px !important;
+  color: var(--glow);
+}
 #menu .row #go {
   max-width: 320px;
   min-height: 58px;
