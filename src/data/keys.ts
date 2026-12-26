@@ -9,6 +9,7 @@ export const KEY_ACTIONS = {
   airforce: { label: 'Alle Flugzeuge wählen', group: 'Truppen', code: 'KeyF' },
   box: { label: 'Auswahlrahmen', group: 'Truppen', code: 'KeyG' },
   builder: { label: 'Nächster Bulldozer', group: 'Bauen', code: 'Tab' },
+  turn: { label: 'Gebäude drehen (beim Platzieren)', group: 'Bauen', code: 'KeyK' },
   repair: { label: 'Reparieren', group: 'Bauen', code: 'KeyT' },
   sell: { label: 'Verkaufen oder Bau abbrechen', group: 'Bauen', code: 'Delete' },
   tabBuildings: { label: 'Leiste: Gebäude', group: 'Leiste', code: 'KeyQ' },

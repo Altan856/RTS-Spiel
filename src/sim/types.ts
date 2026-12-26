@@ -9,6 +9,7 @@ import type { HazardKind, ShotKind, SuperweaponType } from '../data/superweapons
 import type { UpgradeType } from '../data/upgrades';
 import type { UnitDef, UnitType } from '../data/units';
 import type { WeaponKind } from '../data/weapons';
+import type { Facing } from '../core/facing';
 import type { MissionState } from './mission';
 import type { MapType } from '../data/map';
 import type { Rng } from '../core/rng';
@@ -117,8 +118,8 @@ export interface Unit extends EntityBase {
   stayPut: boolean;
   /** Gehört zu einer Angriffswelle der KI. */
   inWave: boolean;
-  /** Fährt gerade aus einem Gebäude: dessen Nummer und die z-Lage, ab der es draußen ist. */
-  exit: { building: number; z: number } | null;
+  /** Fährt gerade aus einem Gebäude: dessen Nummer, die Richtung und der Weg, der noch fehlt. */
+  exit: { building: number; facing: Facing; left: number } | null;
   /** Nur bei Kampfjets. */
   flight: Flight | null;
   /** Flugzeuge: übrige Täuschkörper, Zeit bis zum nächsten, und laufendes Ausweichmanöver (Sekunden, Seite im Vorzeichen). */
@@ -163,6 +164,8 @@ export interface Building extends EntityBase {
   /** Linke obere Ecke in Zellen, auch mit Nachkommastellen. */
   cellX: number;
   cellZ: number;
+  /** Wohin das Tor zeigt. */
+  facing: Facing;
   done: boolean;
   /** Baufortschritt von 0 bis 1. */
   progress: number;

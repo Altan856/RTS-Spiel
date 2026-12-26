@@ -2,6 +2,7 @@
  * Alle Eingriffe ins Spiel laufen über Befehle. Mensch und KI benutzen dieselben.
  * Befehle enthalten nur einfache Werte, damit man sie später auch über ein Netz schicken kann.
  */
+import { type Facing, isFacing } from '../core/facing';
 import type { BuildingType } from '../data/buildings';
 import { COUNTRIES } from '../data/countries';
 import { hasBuildingType, hasUnit } from '../data/generals';
@@ -38,7 +39,7 @@ export type Command =
   /** Mit `ore`: dort sammeln. Ohne: zur Raffinerie fahren und abladen. */
   | { type: 'harvest'; units: number[]; ore?: number }
   /** `x`, `z`: Mitte des Gebäudes. `units`: Bulldozer, die dafür gewählt sind. Sonst übernimmt der nächste freie. */
-  | { type: 'build'; building: BuildingType; x: number; z: number; units?: number[] }
+  | { type: 'build'; building: BuildingType; x: number; z: number; units?: number[]; facing?: Facing }
   /** Bulldozer an einer begonnenen Baustelle weiterarbeiten lassen. */
   | { type: 'construct'; units: number[]; target: number }
   /** Soldaten besetzen ein Zivilgebäude, oder alle verlassen es wieder. */
@@ -147,7 +148,7 @@ export function execute(w: World, team: Team, c: Command): string {
     case 'harvest':
       return harvest(w, team, c.units, c.ore);
     case 'build':
-      return build(w, team, c.building, c.x, c.z, c.units);
+      return build(w, team, c.building, c.x, c.z, c.units, c.facing);
     case 'construct': {
       const site = ownBuildings(w, team, [c.target])[0];
       const builder = ownUnits(w, team, c.units).find(isBuilder);
@@ -256,14 +257,14 @@ export function missingForBuilding(w: World, team: Team, type: BuildingType): st
   return OK;
 }
 
-function build(w: World, team: Team, type: BuildingType, x: number, z: number, wanted: number[] = []): string {
+function build(w: World, team: Team, type: BuildingType, x: number, z: number, wanted: number[] = [], facing: Facing = 0): string {
   const missing = missingForBuilding(w, team, type);
   if (missing) return missing;
-  const problem = whyNotHere(w, team, type, x, z);
+  const problem = isFacing(facing) ? whyNotHere(w, team, type, x, z, undefined, facing) : 'Unbekannte Ausrichtung';
   if (problem) return problem;
   const { cost, size } = buildingDefOf(w, team, type);
   w.money[team] -= cost;
-  const site = spawnBuilding(w, type, team, x / CELL - size / 2, z / CELL - size / 2, false);
+  const site = spawnBuilding(w, type, team, x / CELL - size / 2, z / CELL - size / 2, false, facing);
   // Sind alle beschäftigt, wartet die Baustelle, bis ein Bulldozer frei wird.
   const free = buildersOf(w, team).filter((u) => u.order !== 'build');
   const chosen = free.filter((u) => wanted.includes(u.id));

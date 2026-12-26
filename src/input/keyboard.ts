@@ -70,6 +70,7 @@ export class KeyboardInput {
       case 'airforce': return this.actions.selectAirforce();
       case 'box': return this.actions.toggleTool('box');
       case 'builder': return this.actions.nextBuilder();
+      case 'turn': return this.actions.turnGhost();
       case 'repair': return this.actions.toggleRepair();
       case 'sell': return this.actions.sell();
       case 'tabBuildings': return this.hooks.showTab('b');

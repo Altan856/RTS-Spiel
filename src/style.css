@@ -2145,7 +2145,12 @@ button:focus-visible {
 
 /* Schmale Laptops: Name vor Symbol, sonst werden die Reiter abgeschnitten */
 @media (min-width: 900px) and (max-width: 1439px) {
-  #tabs .ico {
+  #tabs .ico,
+  #sel {
     display: none;
   }
+}
+
+#pTurn[data-key]::after {
+  margin-left: 10px;
 }

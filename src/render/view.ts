@@ -1,4 +1,6 @@
 /** Die 3D-Ansicht: hält alle Teile der Darstellung zusammen und zeichnet ein Bild. */
+import { facingAngle } from '../core/facing';
+import { wrapAngle } from '../core/math';
 import * as THREE from 'three';
 import type { Session } from '../app/session';
 import type { Look } from '../data/construction';
@@ -168,11 +170,15 @@ export class GameView {
         top.position.copy(parts.top.at);
         this.ghostModel.add(top);
       }
+      this.ghostModel.rotation.y = facingAngle(s.ghost.facing);
       this.stage.scene.add(this.ghostModel);
     }
     const { x, z } = s.ghost;
     this.ghostModel.position.set(x, heightAt(x, z) + 0.15, z);
-    s.ghostProblem = whyNotHere(s.world, 0, s.ghost.type, x, z);
+    // Weich nachdrehen, damit man sieht, wohin sich das Gebäude dreht
+    const { rotation } = this.ghostModel;
+    rotation.y += wrapAngle(facingAngle(s.ghost.facing) - rotation.y) * 0.35;
+    s.ghostProblem = whyNotHere(s.world, 0, s.ghost.type, x, z, undefined, s.ghost.facing);
     this.ghostMaterial.color.set(s.ghostProblem ? GHOST_BLOCKED : GHOST_OK);
   }
 }

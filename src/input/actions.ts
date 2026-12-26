@@ -15,6 +15,7 @@ import { canPlace } from '../sim/placement';
 import { effectOn } from '../sim/combat';
 import { type Command, execute, missingForBuilding, PRODUCERS } from '../sim/commands';
 import { capacityOf, isHouse, isInfantry, ownerOf } from '../sim/houses';
+import { nextFacing } from '../core/facing';
 import { inFormation } from '../sim/march';
 import { isHurt, mendsAt } from '../sim/mend';
 import type { Building, Entity, House, Unit } from '../sim/types';
@@ -609,14 +610,14 @@ export class Actions {
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2;
         const [px, pz] = [look.x + Math.cos(a) * ring * 1.5, look.z + Math.sin(a) * ring * 1.5];
-        if (!canPlace(s.world, HUMAN, type, px, pz)) continue;
+        if (!canPlace(s.world, HUMAN, type, px, pz, undefined, s.facing)) continue;
         [x, z] = [px, pz];
         break search;
       }
     }
     if (Math.hypot(x - look.x, z - look.z) > 18) [look.x, look.z] = [x, z];
     const builders = ids(s.selectedUnits().filter((u) => u.type === 'bulldozer'));
-    s.ghost = { type, x, z, builders };
+    s.ghost = { type, x, z, facing: s.facing, builders };
     s.tool = 'none';
     s.selection.clear();
     this.ui.refresh();
@@ -629,11 +630,20 @@ export class Actions {
     ghost.z = z;
   }
 
+  /** Gebäude beim Platzieren um eine Vierteldrehung weiterdrehen. */
+  turnGhost(): void {
+    const { ghost } = this.session;
+    if (!ghost) return;
+    ghost.facing = this.session.facing = nextFacing(ghost.facing);
+    this.audio.play('click');
+    this.ui.refresh();
+  }
+
   confirmPlacing(): void {
     const { ghost } = this.session;
     if (!ghost) return;
-    const { type, x, z, builders } = ghost;
-    if (!this.command({ type: 'build', building: type, x, z, units: builders })) return;
+    const { type, x, z, facing, builders } = ghost;
+    if (!this.command({ type: 'build', building: type, x, z, facing, units: builders })) return;
     this.cancelPlacing();
     const { world } = this.session;
     if (!builderAt(world, world.buildings.at(-1)!)) this.ui.toast('Der Bulldozer baut das danach', true);

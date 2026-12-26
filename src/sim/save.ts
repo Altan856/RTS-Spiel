@@ -13,7 +13,7 @@ import type { AiState, Building, Career, Flight, Hazard, Occupant, Scan, Team, W
 import { addHouse } from './houses';
 import { createWorld, spawnBuilding, spawnUnit, updateVision } from './world';
 
-const VERSION = 12;
+const VERSION = 13;
 
 interface SavedUnit {
   type: UnitType; team: Team; x: number; z: number; heading: number; hp: number;
@@ -28,7 +28,7 @@ interface SavedUnit {
 interface SavedBuilding {
   type: BuildingType; team: Team; cellX: number; cellZ: number; hp: number; progress: number;
   queue: UnitType[]; queueProgress: number; known: boolean; rally: [number, number] | null;
-  charge: number; stun: number; captured: boolean; occupants: Occupant[]; research: Building['research'];
+  charge: number; stun: number; facing: Building['facing']; captured: boolean; occupants: Occupant[]; research: Building['research'];
 }
 
 export interface SaveGame {
@@ -93,7 +93,7 @@ export function saveWorld(w: World): SaveGame {
     buildings: w.buildings.map((b) => ({
       type: b.type, team: b.team, cellX: b.cellX, cellZ: b.cellZ, hp: b.hp, progress: b.progress,
       queue: b.queue, queueProgress: b.queueProgress, known: b.known, rally: b.rally,
-      charge: b.charge, stun: b.stun, captured: b.captured, occupants: b.occupants, research: b.research,
+      charge: b.charge, stun: b.stun, facing: b.facing, captured: b.captured, occupants: b.occupants, research: b.research,
     })),
     houses: w.houses.map((h) => ({ type: h.type, cellX: h.cellX, cellZ: h.cellZ, hp: h.hp, team: h.team, occupants: h.occupants })),
     ore: w.ore.map((o) => Math.floor(o.amount)),

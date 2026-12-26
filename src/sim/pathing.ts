@@ -1,4 +1,5 @@
 /** Wegfindung: ein Flussfeld je Ziel, das sich alle Einheiten mit diesem Ziel teilen. */
+import { at } from '../core/facing';
 import { CELL, CELLS, cellAt, cellX, cellZ, GRID, hasSea, ROCK_CELLS, SEA_CELLS } from '../map/terrain';
 import type { Building, World } from './types';
 
@@ -193,7 +194,7 @@ export function nextWaypoint(w: World, x: number, z: number, dist: Uint16Array, 
   return best;
 }
 
-/** Vorderkante eines Gebäudes. */
-export const frontOf = (b: Building): number => b.z + (b.def.size * CELL) / 2;
+/** Punkt vor dem Tor: `out` ab der Vorderkante, `side` zur Seite. */
+export const inFront = (b: Building, out: number, side = 0): [number, number] => at(b, side, (b.def.size * CELL) / 2 + out);
 /** Stelle vor dem Tor, an der Sammler abladen, mit Platz für das ganze Fahrzeug. */
-export const doorOf = (b: Building): [number, number] => [b.x, frontOf(b) + 3.4];
+export const doorOf = (b: Building): [number, number] => inFront(b, 3.4);

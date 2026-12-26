@@ -1,4 +1,5 @@
 /** Zweite Zeichenfläche über dem 3D-Bild: Lebensbalken, Rangabzeichen, Auswahlrahmen, Zielmarken. */
+import { at } from '../core/facing';
 import type { Session } from '../app/session';
 import { clamp, lerp } from '../core/math';
 import { BUILDINGS } from '../data/buildings';
@@ -155,22 +156,31 @@ function drawMarkers(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, dt
 /** Grundriss, freizuhaltende Ausfahrt und der Grund, falls hier nicht gebaut werden kann. */
 function drawSite(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
   if (!s.ghost) return;
-  const { type, x, z } = s.ghost;
+  const { type, x, z, facing } = s.ghost;
   const def = BUILDINGS[type];
   const half = (def.size * CELL) / 2;
   const color = s.ghostProblem ? '#ff6b57' : '#7fd694';
-  const outline = (x0: number, z0: number, x1: number, z1: number, dash: number[]): void => {
+  /** Punkte ab der Gebäudemitte, drehen sich mit. */
+  const line = (points: readonly (readonly [number, number])[], dash: number[]): void => {
     ctx.strokeStyle = color;
     ctx.lineWidth = 2;
     ctx.setLineDash(dash);
     ctx.beginPath();
-    for (const [px, pz] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as const) ctx.lineTo(...stage.toScreen(px, 0.1, pz));
+    for (const [side, ahead] of points) {
+      const [px, pz] = at({ x, z, facing }, side, ahead);
+      ctx.lineTo(...stage.toScreen(px, 0.1, pz));
+    }
     ctx.closePath();
     ctx.stroke();
     ctx.setLineDash([]);
   };
-  outline(x - half, z - half, x + half, z + half, []);
-  if (def.apron) outline(x - half, z + half, x + half, z + half + def.apron * CELL, [7, 6]);
+  line([[-half, -half], [half, -half], [half, half], [-half, half]], []);
+  if (def.apron) {
+    const out = half + def.apron * CELL;
+    line([[-half, half], [half, half], [half, out], [-half, out]], [7, 6]);
+  }
+  // Pfeil: Hier ist vorn
+  line([[-0.5, half + 0.5], [0.5, half + 0.5], [0.5, half + 1.7], [1.1, half + 1.7], [0, half + 2.9], [-1.1, half + 1.7], [-0.5, half + 1.7]], []);
   if (!s.ghostProblem) return;
   const [tx, ty] = stage.toScreen(x, def.height + 1, z);
   ctx.font = "600 15px 'Saira Semi Condensed', sans-serif";

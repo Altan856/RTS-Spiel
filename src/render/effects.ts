@@ -1,4 +1,5 @@
 /** Kurzlebige Effekte: Mündungsfeuer, Geschosse, Explosionen, Trümmer, Brandflecken, Rauch. */
+import { at } from '../core/facing';
 import * as THREE from 'three';
 import { lerp, TAU } from '../core/math';
 import { RUIN, TANK_WRECK } from '../data/animation';
@@ -351,7 +352,7 @@ export class Effects {
 
   /** Start aus der Waffenzentrale: Feuerstrahl und Qualmsäule über dem Schacht. */
   private launchPlume(b: Building): void {
-    const [x, z] = [b.x + 0.95, b.z + 0.35];
+    const [x, z] = at(b, 0.95, 0.35);
     for (let i = 0; i < 46; i++) {
       const v = 6 + rnd() * 26;
       this.smoke.add(x + mid(), b.y + 2, z + mid(), mid() * 2, v, mid() * 2, 1.8 + rnd() * 1.6, 1, 4.5, [0.86, 0.82, 0.76, 0.5]);
@@ -791,17 +792,20 @@ export class Effects {
         const s = list[Math.floor(rnd() * list.length)] ?? { x: rnd() < 0.5 ? -1.35 : 1.35, z: -0.95, width: 2, depth: 2, to: 4.4 };
         const edge = rnd() < 0.5;
         const [sx, sz] = edge ? [mid() * s.width, (rnd() < 0.5 ? -0.5 : 0.5) * s.depth] : [(rnd() < 0.5 ? -0.5 : 0.5) * s.width, mid() * s.depth];
-        this.sparks(b.x + s.x + sx, b.y + 0.5 + rnd() * b.progress * (s.to - 0.4), b.z + s.z + sz, 4);
+        const [x, z] = at(b, s.x + sx, s.z + sz);
+        this.sparks(x, b.y + 0.5 + rnd() * b.progress * (s.to - 0.4), z, 4);
       }
       return;
     }
     this.workSmoke(b, dt);
     if (b.type === 'kraftwerk' && look !== 'usa' && chance(5, dt)) {
       const side = rnd() < 0.5 ? -1.35 : 1.35;
-      this.smoke.add(b.x + side, b.y + 4.6, b.z - 1, 0.5, 1.7, 0, 2.6, 1, 3.4, [0.95, 0.93, 0.9, 0.26]);
+      const [x, z] = at(b, side, -1);
+      this.smoke.add(x, b.y + 4.6, z, 0.5, 1.7, 0, 2.6, 1, 3.4, [0.95, 0.93, 0.9, 0.26]);
     }
     if (b.type === 'raffinerie' && look !== 'grf' && chance(4, dt)) {
-      this.smoke.add(b.x - 3, b.y + 5.9, b.z - 2.85, 0.6, 1.6, 0, 2, 0.5, 2, [0.35, 0.32, 0.3, 0.4]);
+      const [x, z] = at(b, -3, -2.85);
+      this.smoke.add(x, b.y + 5.9, z, 0.6, 1.6, 0, 2, 0.5, 2, [0.35, 0.32, 0.3, 0.4]);
     }
     if (b.hp < b.maxHp * 0.55 && chance(12, dt)) {
       const x = b.x + mid() * b.radius;
@@ -813,15 +817,21 @@ export class Effects {
 
   /** Feuerschalen der GRF, glühender Schmelzofen, Funken aus arbeitenden Fabriken. */
   private workSmoke(b: Building, dt: number): void {
-    for (const [x, y, z, size] of FIRES[b.def.name] ?? []) {
-      if (chance(16, dt)) this.fire.add(b.x + x + mid() * 0.15, b.y + y, b.z + z + mid() * 0.15, 0, 1.3 + rnd() * 0.9, 0, 0.35 + rnd() * 0.25, 0.55 * size, 0.16, [1, 0.55 + rnd() * 0.15, 0.16, 0.85]);
-      if (chance(1.6, dt)) this.smoke.add(b.x + x, b.y + y + 0.7, b.z + z, 0.3, 1.5, 0, 1.6, 0.3 * size, 1.5 * size, [0.22, 0.2, 0.18, 0.28]);
+    for (const [side, y, ahead, size] of FIRES[b.def.name] ?? []) {
+      const [x, z] = at(b, side, ahead);
+      if (chance(16, dt)) this.fire.add(x + mid() * 0.15, b.y + y, z + mid() * 0.15, 0, 1.3 + rnd() * 0.9, 0, 0.35 + rnd() * 0.25, 0.55 * size, 0.16, [1, 0.55 + rnd() * 0.15, 0.16, 0.85]);
+      if (chance(1.6, dt)) this.smoke.add(x, b.y + y + 0.7, z, 0.3, 1.5, 0, 1.6, 0.3 * size, 1.5 * size, [0.22, 0.2, 0.18, 0.28]);
     }
     if (!b.queue.length) return;
     if (b.type === 'fabrik') {
-      if (chance(2.4, dt)) this.sparks(b.x + mid() * 3, b.y + 1 + rnd(), b.z + 0.6 + mid() * 2, 6);
-      if (chance(4, dt)) this.smoke.add(b.x + (rnd() < 0.5 ? -2.9 : 2.9), b.y + 5.9, b.z - 3.1, 0.6, 1.7, 0, 2.2, 0.5, 2.2, [0.3, 0.28, 0.26, 0.42]);
-    } else if (b.type === 'werft' && chance(2.4, dt)) this.sparks(b.x - 2.3 + mid(), b.y + 1.3, b.z + mid() * 3, 6);
+      const [x, z] = at(b, mid() * 3, 0.6 + mid() * 2);
+      if (chance(2.4, dt)) this.sparks(x, b.y + 1 + rnd(), z, 6);
+      const [cx, cz] = at(b, rnd() < 0.5 ? -2.9 : 2.9, -3.1);
+      if (chance(4, dt)) this.smoke.add(cx, b.y + 5.9, cz, 0.6, 1.7, 0, 2.2, 0.5, 2.2, [0.3, 0.28, 0.26, 0.42]);
+    } else if (b.type === 'werft' && chance(2.4, dt)) {
+      const [x, z] = at(b, mid() - 2.3, mid() * 3);
+      this.sparks(x, b.y + 1.3, z, 6);
+    }
   }
 
   wreckSmoke(x: number, z: number, dt: number): void {

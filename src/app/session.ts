@@ -1,4 +1,5 @@
 /** Zustand der laufenden Sitzung, der nicht zur Simulation gehört: Auswahl, Werkzeug, Markierungen. */
+import type { Facing } from '../core/facing';
 import type { BuildingType } from '../data/buildings';
 import type { PowerType } from '../data/powers';
 import { isHouse } from '../sim/houses';
@@ -13,6 +14,8 @@ export interface Ghost {
   /** Mitte des Gebäudes in Spieleinheiten. */
   x: number;
   z: number;
+  /** Wohin das Tor zeigt. */
+  facing: Facing;
   /** Bulldozer, die beim Start des Platzierens gewählt waren. */
   builders: number[];
 }
@@ -41,6 +44,8 @@ export class Session {
   sandboxHint = '';
   tool: Tool = 'none';
   ghost: Ghost | null = null;
+  /** Zuletzt gewählte Ausrichtung, gilt auch für das nächste Gebäude. */
+  facing: Facing = 0;
   /** Warum an der Stelle der Vorschau nicht gebaut werden kann, leer = alles gut. */
   ghostProblem = '';
   dragBox: Rect | null = null;
@@ -63,6 +68,7 @@ export class Session {
     this.markers.length = 0;
     this.tool = 'none';
     this.ghost = null;
+    this.facing = 0;
     this.dragBox = null;
     this.ping = null;
     this.hovered = this.inspected = null;

@@ -10,6 +10,7 @@ import { SEA_LEVEL } from '../data/map';
 import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint, onWater } from './pathing';
 import { isBuilder, stepBuilder } from './builders';
 import { stepCapture, stepEnter } from './houses';
+import { type Facing, turned } from '../core/facing';
 import { stepCarrier } from './carrier';
 import { stepMend } from './mend';
 import { stepJet } from './jets';
@@ -81,10 +82,15 @@ function dodgeSideways(w: World, u: Unit, dt: number): void {
 /** Geradeaus durch das Tor, bis die ganze Einheit draußen ist. */
 function leaveBuilding(u: Unit, dt: number): void {
   u.speed += (u.def.speed * 0.7 - u.speed) * Math.min(1, dt * 4);
-  u.z += u.speed * dt;
+  const exit = u.exit!;
+  const way = u.speed * dt;
+  const [dx, dz] = turned(exit.facing, 0, way);
+  u.x += dx;
+  u.z += dz;
   u.homeX = u.x;
   u.homeZ = u.z;
-  if (u.z >= u.exit!.z) u.exit = null;
+  exit.left -= way;
+  if (exit.left <= 0) u.exit = null;
 }
 
 /** Höhe nach der Bewegung nachführen. */
@@ -429,11 +435,15 @@ function stepHarvester(w: World, u: Unit, dt: number): void {
 const WAIT_SPOTS: [number, number][] = [[7.5, 3.5], [-7.5, 3.5], [4, 9.5], [-4, 9.5], [11, 8], [-11, 8], [0, 14], [13, 1], [-13, 1]];
 
 /** Freier Warteplatz Nummer `place`, der weder in Fels noch hinter einer Wand liegt. */
-function waitingSpot(w: World, u: Unit, x: number, z: number, place: number): [number, number] {
-  const free = WAIT_SPOTS.map(([dx, dz]) => [x + dx, z + dz] as [number, number]).filter(
+function waitingSpot(w: World, u: Unit, facing: Facing, x: number, z: number, place: number): [number, number] {
+  const spot = (sx: number, sz: number): [number, number] => {
+    const [dx, dz] = turned(facing, sx, sz);
+    return [x + dx, z + dz];
+  };
+  const free = WAIT_SPOTS.map(([sx, sz]) => spot(sx, sz)).filter(
     ([px, pz]) => px > 4 && pz > 4 && px < WORLD - 4 && pz < WORLD - 4 && lineIsFree(w, x, z, px, pz, u.def.body.width / 2),
   );
-  return free[Math.min(place, free.length - 1)] ?? [x, z + 8];
+  return free[Math.min(place, free.length - 1)] ?? spot(0, 8);
 }
 
 function unload(w: World, u: Unit, dt: number): void {
@@ -449,7 +459,7 @@ function unload(w: World, u: Unit, dt: number): void {
     if (busy) {
       // Hinten anstellen: Platz nach der Reihenfolge der Nummern
       const place = w.units.filter((o) => o !== holder && o.team === u.team && o.unloading && o.id < u.id).length;
-      const [qx, qz] = waitingSpot(w, u, x, z, place);
+      const [qx, qz] = waitingSpot(w, u, refinery.facing, x, z, place);
       moveTowards(w, u, qx, qz, (wide) => fieldToCell(w, freeCellNear(w, cellAt(qx, qz)), wide), dt, 1.5);
       return;
     }

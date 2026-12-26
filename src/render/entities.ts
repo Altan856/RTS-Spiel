@@ -1,4 +1,5 @@
 /** Zeichnet alle Einheiten, Gebäude, Wracks und Jets. Gleiche Modelle liegen in gemeinsamen Stapeln. */
+import { at, type Facing, facingAngle, turned, unturned } from '../core/facing';
 import * as THREE from 'three';
 import { clamp, lerp, lerpAngle, wrapAngle } from '../core/math';
 import { FLAG_MOUNTS, GATE, RUIN, PARACHUTE, SOLDIER_MOTION, TANK_WRECK, TURRETS } from '../data/animation';
@@ -65,6 +66,7 @@ interface Fallen {
 
 interface Ruin {
   type: BuildingType;
+  facing: Facing;
   team: Team;
   x: number;
   y: number;
@@ -333,22 +335,22 @@ export class EntityRenderer {
   private drawBuilding(w: World, b: Building, dt: number, alpha: number): void {
     const damage = b.done ? clamp((0.74 - b.hp / b.maxHp) / 0.62, 0, 1) : 0;
     if (b.type === 'turm' || b.type === 'luftabwehr' || b.type === 'raketen') {
-      this.buildings.draw(this.looks[b.team], b.type, b.team, b.x, b.y + 0.02, b.z, b.progress, { ...this.aimTurret(b, b.type, dt, alpha), damage });
+      this.buildings.draw(this.looks[b.team], b.type, b.team, b.x, b.y + 0.02, b.z, b.facing, b.progress, { ...this.aimTurret(b, b.type, dt, alpha), damage });
     } else {
-      this.buildings.draw(this.looks[b.team], b.type, b.team, b.x, b.y + 0.02, b.z, b.progress, {
+      this.buildings.draw(this.looks[b.team], b.type, b.team, b.x, b.y + 0.02, b.z, b.facing, b.progress, {
         angle: this.time * 0.7 + b.id, radar: this.time * 1.9, damage, gate: b.type === 'fabrik' ? this.gateOf(w, b, dt) : 0,
       });
     }
     if (b.done && b.type === 'handel' && this.looks[b.team] === 'usa') this.drawSupplyDrop(b);
     const flag = b.done && this.buildings.flagOf(this.looks[b.team], b.type);
-    if (flag) this.flags.draw(this.countries[b.team], b.team, b.x + flag[0], b.y + flag[1], b.z + flag[2], b.type === 'hq' ? 1.45 : 1.05);
+    if (flag) this.flags.draw(this.countries[b.team], b.team, b.x + turned(b.facing, flag[0], flag[2])[0], b.y + flag[1], b.z + turned(b.facing, flag[0], flag[2])[1], b.type === 'hq' ? 1.45 : 1.05);
   }
 
   /** Versorgungszentrum: Alle paar Sekunden schwebt eine Kiste am Fallschirm auf den Landekreis. */
   private drawSupplyDrop(b: Building): void {
     const t = (this.time + b.id * 3.7) % DROP.every;
     if (t > DROP.falls + 1.6) return;
-    const [x, z] = [b.x + 0.75, b.z + 0.85];
+    const [x, z] = at(b, 0.75, 0.85);
     const k = Math.min(1, t / DROP.falls);
     const sway = Math.sin(t * 1.7) * (1 - k);
     const y = b.y + 0.25 + (1 - k) * DROP.height;
@@ -361,7 +363,10 @@ export class EntityRenderer {
   /** Das Fabriktor geht auf, kurz bevor ein Fahrzeug fertig ist, und schließt, sobald die Einfahrt frei ist. */
   private gateOf(w: World, b: Building, dt: number): number {
     const waiting = b.queue.length > 0 && b.queueProgress > GATE.opensAt;
-    const passing = w.units.some((u) => Math.abs(u.x - b.x) < 2.6 && u.z > b.z - 3 && u.z < b.z + GATE.clear && u.def.armor === 'vehicle');
+    const passing = w.units.some((u) => {
+      const [side, ahead] = unturned(b.facing, u.x - b.x, u.z - b.z);
+      return u.def.armor === 'vehicle' && Math.abs(side) < 2.6 && ahead > -3 && ahead < GATE.clear;
+    });
     const now = this.gates.get(b) ?? 0;
     const next = clamp(now + (waiting || passing ? dt / GATE.opening : -dt / GATE.closing), 0, 1);
     this.gates.set(b, next);
@@ -373,7 +378,7 @@ export class EntityRenderer {
     const damage = clamp((0.74 - h.hp / h.maxHp) / 0.62, 0, 1);
     const taken = h.occupants.length > 0;
     const pitch = h.type === 'oelpumpe' ? 0.12 + (taken ? Math.sin(this.time * 1.5 + h.id) * 0.3 : 0.12) : 0;
-    this.buildings.draw('', h.type, 0, h.x, h.y + 0.02, h.z, 1, { angle: 0, pitch, damage });
+    this.buildings.draw('', h.type, 0, h.x, h.y + 0.02, h.z, 0, 1, { angle: 0, pitch, damage });
     if (taken) this.flags.drawWithPole(this.countries[h.team], h.team, h.x + h.def.size * 0.55, h.y + h.def.height * (h.type === 'oelpumpe' ? 0.36 : 0.86), h.z - h.def.size * 0.4);
   }
 
@@ -400,7 +405,8 @@ export class EntityRenderer {
       const k = clamp((s - T.back) / T.forth, 0, 1);
       return T.recoil * (1 - k * k * (3 - 2 * k));
     }) as [number, number];
-    return { angle: lerpAngle(b.prevTurret, b.turret, alpha), pitch: state.pitch, recoil, radar: b.stun > 0 ? 0 : this.time * TURRETS.radar + b.id };
+    // Das Geschütz zielt auf der Karte, gezeichnet wird es ab der Drehung des Gebäudes.
+    return { angle: lerpAngle(b.prevTurret, b.turret, alpha) - facingAngle(b.facing), pitch: state.pitch, recoil, radar: b.stun > 0 ? 0 : this.time * TURRETS.radar + b.id };
   }
 
   /* ---------- Kampfjets ---------- */
@@ -438,7 +444,7 @@ export class EntityRenderer {
       r.age += dt;
       if (!this.inView(r.x, r.z) || !isVisibleAt(w, r.x, r.z)) continue;
       const t = Math.min(1, r.age / RUIN.collapse);
-      if (t < 1) this.buildings.draw(this.looks[r.team], r.type, r.team, r.x, r.y - t * t * r.height, r.z, r.progress, { angle: r.turret, damage: 1, lean: t * t * r.lean || 0.0001 });
+      if (t < 1) this.buildings.draw(this.looks[r.team], r.type, r.team, r.x, r.y - t * t * r.height, r.z, r.facing, r.progress, { angle: r.turret - facingAngle(r.facing), damage: 1, lean: t * t * r.lean || 0.0001 });
       const rise = Math.min(1, Math.max(0, (r.age - RUIN.collapse * 0.45) / (RUIN.collapse * 0.5)));
       const sink = Math.max(0, r.age - RUIN.lieFor) * RUIN.sinkSpeed;
       if (rise > 0) this.buildings.drawRubble(r.x, r.y - 0.9 * (1 - rise) - sink, r.z, r.size, r.turn);
@@ -454,7 +460,7 @@ export class EntityRenderer {
   private killed(e: Killed): void {
     const { entity: t } = e;
     if (t.kind === 'building') {
-      this.ruins.push({ type: t.type, team: t.team, x: t.x, y: t.y, z: t.z, height: t.def.height, progress: Math.min(t.progress, 0.9999), turret: t.turret, size: t.def.size * CELL, turn: Math.random() * 6.28, lean: (Math.random() - 0.5) * 0.5, age: 0 });
+      this.ruins.push({ type: t.type, facing: t.facing, team: t.team, x: t.x, y: t.y, z: t.z, height: t.def.height, progress: Math.min(t.progress, 0.9999), turret: t.turret, size: t.def.size * CELL, turn: Math.random() * 6.28, lean: (Math.random() - 0.5) * 0.5, age: 0 });
       return;
     }
     if (!isSoldier(t.type) || t.fall > 1) return;

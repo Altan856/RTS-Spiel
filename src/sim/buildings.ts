@@ -7,7 +7,8 @@ import { freeSpot } from './collision';
 import { launchCell } from './placement';
 import { orderMove } from './orders';
 import { freeSlot, parkedFlight, parkHeading, slotPosition } from './jets';
-import { doorOf, frontOf } from './pathing';
+import { at, facingAngle } from '../core/facing';
+import { doorOf, inFront } from './pathing';
 import { chargeSuperweapon } from './superweapons';
 import type { Building, World } from './types';
 import { defOf, distanceTo, isSeen, lowPower, spawnUnit, updatePower } from './world';
@@ -59,7 +60,7 @@ export function construct(w: World, b: Building, dt: number): void {
   // Jede Raffinerie bringt einen Sammler mit.
   if (b.type === 'raffinerie') {
     const [x, z] = doorOf(b);
-    spawnUnit(w, 'sammler', b.team, x, z, { heading: 0 });
+    spawnUnit(w, 'sammler', b.team, x, z, { heading: facingAngle(b.facing) });
   }
   w.emit({ type: 'built', building: b });
 }
@@ -118,7 +119,7 @@ function produce(w: World, b: Building, dt: number): void {
   b.queue.shift();
   if (jet && parking) {
     const [x, z] = slotPosition(parking.base, parking.slot);
-    const unit = spawnUnit(w, type, b.team, x, z, { heading: parkHeading(parking.slot), flight: parkedFlight(parking.base, parking.slot, jet.ammo) });
+    const unit = spawnUnit(w, type, b.team, x, z, { heading: parkHeading(parking.base, parking.slot), flight: parkedFlight(parking.base, parking.slot, jet.ammo) });
     w.emit({ type: 'trained', unit });
     return;
   }
@@ -134,11 +135,12 @@ function produce(w: World, b: Building, dt: number): void {
   // Bodeneinheiten entstehen im Gebäude und kommen durch das Tor heraus.
   const { length } = body;
   const air = armor === 'air';
-  const front = frontOf(b);
-  const exit = air ? null : { building: b.id, z: front + length / 2 + 0.4 };
-  const unit = spawnUnit(w, type, b.team, b.x, b.z - (air ? 0 : 0.6), { heading: 0, exit });
+  const inset = air ? 0 : 0.6;
+  const exit = air ? null : { building: b.id, facing: b.facing, left: inset + (b.def.size * CELL) / 2 + length / 2 + 0.4 };
+  const unit = spawnUnit(w, type, b.team, ...at(b, 0, -inset), { heading: facingAngle(b.facing), exit });
   if (type !== 'sammler') {
-    const [gx, gz] = b.rally ?? [b.x + w.rng.centered() * 12, front + 6 + w.rng.next() * 6];
+    const side = w.rng.centered() * 12;
+    const [gx, gz] = b.rally ?? inFront(b, 6 + w.rng.next() * 6, side);
     orderMove(w, [unit], unit.def.weapon ? 'attackMove' : 'move', gx, gz);
   }
   w.emit({ type: 'trained', unit });

@@ -3,7 +3,7 @@ import { MEND } from '../data/rules';
 import type { BuildingType } from '../data/buildings';
 import { CELL, cellAt } from '../map/terrain';
 import { standHere } from './orders';
-import { fieldToBuilding, fieldToCell, freeCellNear, frontOf } from './pathing';
+import { fieldToBuilding, fieldToCell, freeCellNear, inFront } from './pathing';
 import type { Building, Unit, World } from './types';
 import { moveTowards, swims } from './units';
 
@@ -52,7 +52,7 @@ export function stepMend(w: World, u: Unit, dt: number): void {
     return;
   }
   // Vor dem Tor ist Platz, jeder stellt sich etwas versetzt hin.
-  const [x, z] = [b.x + ((u.id % 5) - 2) * 2.6, frontOf(b) + MEND.reach * 0.55];
+  const [x, z] = inFront(b, MEND.reach * 0.55, ((u.id % 5) - 2) * 2.6);
   const cell = freeCellNear(w, cellAt(x, z));
   const field = swims(u) || u.def.armor === 'air' ? (wide: boolean) => fieldToCell(w, cell, wide) : (wide: boolean) => fieldToBuilding(w, b, wide);
   if (moveTowards(w, u, x, z, field, dt) && distanceToEdge(u, b) > MEND.reach) standHere(u);

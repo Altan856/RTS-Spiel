@@ -1,4 +1,5 @@
 /** Bauplatz prüfen: frei auf der Karte, aber mit Abstand, freien Ausfahrten und offenen Wegen. */
+import { type Facing, turned, unturned } from '../core/facing';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { RULES } from '../data/rules';
 import { CELL, cellAt, GRID, lakeField, ORE_AT, ROCK_CELLS, SEA_CELLS, WORLD } from '../map/terrain';
@@ -6,7 +7,7 @@ import { cellsUnder, doorOf, isBlocked } from './pathing';
 import type { Building, Team, World } from './types';
 
 /** Leer, wenn hier gebaut werden darf, sonst der Grund. `x`, `z`: Mitte des Gebäudes in Spieleinheiten. */
-export function whyNotHere(w: World, team: Team, type: BuildingType, x: number, z: number, buildGap: number = RULES.buildGap): string {
+export function whyNotHere(w: World, team: Team, type: BuildingType, x: number, z: number, buildGap: number = RULES.buildGap, facing: Facing = 0): string {
   const def = BUILDINGS[type];
   const half = (def.size * CELL) / 2;
   const apron = (def.apron ?? 0) * CELL;
@@ -31,11 +32,15 @@ export function whyNotHere(w: World, team: Team, type: BuildingType, x: number, 
   }
   // Fahrzeuge brauchen vor dem Tor Platz zum Rangieren.
   const lane = Math.max(apron, CELL);
-  if (!def.shore) for (const c of cellsInside(x - half + slack, z + half, x + half - slack, z + half + lane - slack)) {
-    if (ROCK_CELLS[c]) return 'Die Ausfahrt ist versperrt';
+  if (!def.shore) {
+    const [ax, az] = turned(facing, -half + slack, half);
+    const [bx, bz] = turned(facing, half - slack, half + lane - slack);
+    for (const c of cellsInside(x + Math.min(ax, bx), z + Math.min(az, bz), x + Math.max(ax, bx), z + Math.max(az, bz))) {
+      if (ROCK_CELLS[c]) return 'Die Ausfahrt ist versperrt';
+    }
   }
   for (const b of [...w.buildings, ...w.houses]) {
-    const problem = b.dead ? '' : tooClose(b, x, z, half, apron, buildGap);
+    const problem = b.dead ? '' : tooClose(b, x, z, half, apron, buildGap, facing);
     if (problem) return problem;
   }
   return waysStayOpen(w, cellsUnder(x, z, half)) ? '' : 'Das würde den Weg versperren';
@@ -57,19 +62,24 @@ export function launchCell(w: World, x: number, z: number, half: number): number
   return best;
 }
 
-export const canPlace = (w: World, team: Team, type: BuildingType, x: number, z: number, buildGap?: number): boolean =>
-  whyNotHere(w, team, type, x, z, buildGap) === '';
+export const canPlace = (w: World, team: Team, type: BuildingType, x: number, z: number, buildGap?: number, facing?: Facing): boolean =>
+  whyNotHere(w, team, type, x, z, buildGap, facing) === '';
 
-function tooClose(b: Building, x: number, z: number, half: number, apron: number, buildGap: number): string {
+function tooClose(b: Building, x: number, z: number, half: number, apron: number, buildGap: number, facing: Facing): string {
   const other = (b.def.size * CELL) / 2;
   const gapX = Math.abs(b.x - x) - half - other;
   const gapZ = Math.abs(b.z - z) - half - other;
   const least = buildGap * CELL - 0.01;
   if (gapX < least && gapZ < least) return 'Zu dicht am nächsten Gebäude';
-  if (gapX >= 0) return '';
   // Vorplätze bleiben frei, der eigene und der des anderen Gebäudes.
-  if (b.z > z ? gapZ < apron : gapZ < (b.def.apron ?? 0) * CELL) return 'Eine Ausfahrt muss frei bleiben';
-  return '';
+  const blocked = coversApron(x, z, half, apron, facing, b.x, b.z, other) || coversApron(b.x, b.z, other, (b.def.apron ?? 0) * CELL, b.facing, x, z, half);
+  return blocked ? 'Eine Ausfahrt muss frei bleiben' : '';
+}
+
+/** Steht ein Quadrat (Mitte `ox`, `oz`, halbe Kante `other`) auf dem Vorplatz eines Gebäudes? */
+function coversApron(x: number, z: number, half: number, apron: number, facing: Facing, ox: number, oz: number, other: number): boolean {
+  const [side, ahead] = unturned(facing, ox - x, oz - z);
+  return apron > 0 && ahead > 0 && Math.abs(side) < half + other && ahead - half - other < apron;
 }
 
 function* cellsInside(x0: number, z0: number, x1: number, z1: number): Generator<number> {

@@ -1,5 +1,6 @@
 /** Kampfjets: starten vom Flughafen, fliegen Angriffe im Vorbeiflug und kehren zum Nachladen zurück. */
 import { clamp, turnTowards, wrapAngle } from '../core/math';
+import { at, facingAngle, type Facing, unturned } from '../core/facing';
 import { AIRFIELD, DECK, FLIGHT } from '../data/airfield';
 import { WORLD } from '../map/terrain';
 import { destroy, findTarget, isDoomed, reload, shoot } from './combat';
@@ -7,7 +8,8 @@ import { deckPosition } from './carrier';
 import type { Building, Entity, Flight, Team, Unit, World } from './types';
 
 /** Startrichtung: immer zur Kartenmitte hin. Gelandet wird aus derselben Richtung. */
-export const runwayDirection = (b: { z: number }): 1 | -1 => (b.z > WORLD / 2 ? -1 : 1);
+export const runwayDirection = (b: { x: number; z: number; facing: Facing }): 1 | -1 =>
+  (unturned(b.facing, WORLD / 2 - b.x, WORLD / 2 - b.z)[1] < 0 ? -1 : 1);
 
 const airfields = (w: World, team: Team): Building[] =>
   w.buildings.filter((b) => b.team === team && b.type === 'flugfeld' && b.done && !b.dead);
@@ -34,9 +36,10 @@ export function openSlots(w: World, team: Team, isJetType: (type: Unit['type']) 
 export const parkedFlight = (base: Building, slot: number, ammo: number): Flight => ({
   phase: 'parked', base: base.id, slot, ammo, alt: 0, prevAlt: 0, reload: 0, away: false, loiter: 0, wing: null,
 });
-export const slotPosition = (b: Building, slot: number): [number, number] => [b.x + AIRFIELD.slots[slot]![0], b.z + AIRFIELD.slots[slot]![1]];
+export const slotPosition = (b: Building, slot: number): [number, number] => at(b, AIRFIELD.slots[slot]![0], AIRFIELD.slots[slot]![1]);
 /** Geparkt zeigt die Nase zum Rollweg. */
-export const parkHeading = (slot: number): number => (AIRFIELD.slots[slot]![1] < 0 ? 0 : Math.PI);
+export const parkHeading = (b: Building, slot: number): number => wrapAngle(facingAngle(b.facing) + noseIn(slot));
+const noseIn = (slot: number): number => (AIRFIELD.slots[slot]![1] < 0 ? 0 : Math.PI);
 
 const wantsToFly = (u: Unit): boolean =>
   (u.order === 'attack' && u.target !== null && !u.target.dead) || u.order === 'move' || u.order === 'attackMove' || u.order === 'guard';
@@ -69,8 +72,8 @@ function fly(u: Unit, angle: number, pace: number, dt: number): void {
   if (u.evade > 0) angle = u.heading + u.steerSide * 1.4;
   u.heading = wrapAngle(u.heading + clamp(wrapAngle(angle - u.heading), -u.def.turnRate! * dt, u.def.turnRate! * dt));
   u.speed += (u.def.speed * pace - u.speed) * Math.min(1, dt * 1.6);
-  u.x = clamp(u.x + Math.sin(u.heading) * u.speed * dt, 1, WORLD - 1);
-  u.z = clamp(u.z + Math.cos(u.heading) * u.speed * dt, 1, WORLD - 1);
+  u.x += Math.sin(u.heading) * u.speed * dt;
+  u.z += Math.cos(u.heading) * u.speed * dt;
 }
 
 const climbTo = (f: Flight, alt: number, dt: number): void => {
@@ -78,6 +81,12 @@ const climbTo = (f: Flight, alt: number, dt: number): void => {
 };
 
 export function stepJet(w: World, u: Unit, dt: number): void {
+  moveJet(w, u, dt);
+  u.x = clamp(u.x, 1, WORLD - 1);
+  u.z = clamp(u.z, 1, WORLD - 1);
+}
+
+function moveJet(w: World, u: Unit, dt: number): void {
   const f = u.flight!;
   f.prevAlt = f.alt;
   u.cooldown -= dt;
@@ -96,7 +105,15 @@ export function stepJet(w: World, u: Unit, dt: number): void {
     if (u.hp <= 0) destroy(w, u, null);
     else airborne(w, u, dt);
   } else if (f.phase === 'fly') airborne(w, u, dt);
-  else onRoute(w, u, base, dt);
+  else {
+    // Am Flughafen wird gerechnet, als wäre er nicht gedreht: hin- und wieder zurückdrehen.
+    const angle = facingAngle(base.facing);
+    const [lx, lz] = unturned(base.facing, u.x - base.x, u.z - base.z);
+    [u.x, u.z, u.heading] = [lx, lz, wrapAngle(u.heading - angle)];
+    onRoute(w, u, base, dt);
+    [u.x, u.z] = at(base, u.x, u.z);
+    u.heading = wrapAngle(u.heading + angle);
+  }
   u.turret = u.heading;
 }
 
@@ -162,17 +179,17 @@ function onDeck(u: Unit, ship: Unit, dt: number): void {
   }
 }
 
-/** Alles rund um den Flughafen: parken, rollen, starten, landen. */
+/** Alles rund um den Flughafen: parken, rollen, starten, landen. `u` steht hier in Lagen ab der Mitte des Flughafens. */
 function onRoute(w: World, u: Unit, b: Building, dt: number): void {
   const f = u.flight!;
   const dir = runwayDirection(b);
-  const runway = b.x + AIRFIELD.runwayX;
-  const [sx, sz] = slotPosition(b, f.slot);
+  const runway = AIRFIELD.runwayX;
+  const [sx, sz] = AIRFIELD.slots[f.slot]!;
   const jet = u.def.jet!;
   switch (f.phase) {
     case 'parked':
       [u.x, u.z, u.speed, f.alt] = [sx, sz, 0, 0];
-      u.heading = turnTowards(u.heading, parkHeading(f.slot), 1.6 * dt);
+      u.heading = turnTowards(u.heading, noseIn(f.slot), 1.6 * dt);
       u.hp = Math.min(u.maxHp, u.hp + u.maxHp * FLIGHT.repairRate * dt);
       if (f.ammo < jet.ammo && (f.reload += dt) >= jet.reloadSeconds) {
         f.reload = 0;
@@ -182,12 +199,12 @@ function onRoute(w: World, u: Unit, b: Building, dt: number): void {
       return;
     case 'out':
       // Erst zum Rollweg, dann zur Bahn, dann zum Startpunkt
-      if (Math.abs(u.x - sx) < 0.2 && Math.abs(u.z - b.z) > 0.2) {
-        taxi(u, sx, b.z, dt);
+      if (Math.abs(u.x - sx) < 0.2 && Math.abs(u.z) > 0.2) {
+        taxi(u, sx, 0, dt);
         return;
       }
-      if (Math.abs(u.x - runway) > 0.2 && !taxi(u, runway, b.z, dt)) return;
-      if (!taxi(u, runway, b.z - dir * AIRFIELD.start, dt)) return;
+      if (Math.abs(u.x - runway) > 0.2 && !taxi(u, runway, 0, dt)) return;
+      if (!taxi(u, runway, -dir * AIRFIELD.start, dt)) return;
       u.heading = turnTowards(u.heading, dir > 0 ? 0 : Math.PI, 2.6 * dt);
       if (Math.abs(wrapAngle(u.heading - (dir > 0 ? 0 : Math.PI))) < 0.02) f.phase = 'roll';
       return;
@@ -206,13 +223,13 @@ function onRoute(w: World, u: Unit, b: Building, dt: number): void {
         return;
       }
       climbTo(f, 8, dt);
-      const pz = b.z + dir * AIRFIELD.approach;
+      const pz = dir * AIRFIELD.approach;
       fly(u, Math.atan2(runway - u.x, pz - u.z), FLIGHT.approachPace, dt);
       if (Math.hypot(runway - u.x, pz - u.z) < 9 && !runwayBusy(w, u, false)) f.phase = 'final';
       return;
     }
     case 'final': {
-      const touch = b.z + dir * AIRFIELD.touchdown;
+      const touch = dir * AIRFIELD.touchdown;
       const left = dir * (u.z - touch);
       u.x += (runway - u.x) * Math.min(1, dt * 2);
       fly(u, dir > 0 ? Math.PI : 0, FLIGHT.approachPace, dt);
@@ -226,14 +243,14 @@ function onRoute(w: World, u: Unit, b: Building, dt: number): void {
     case 'rollout': {
       u.x += (runway - u.x) * Math.min(1, dt * 6);
       u.heading = turnTowards(u.heading, dir > 0 ? Math.PI : 0, 3 * dt);
-      const left = dir * (u.z - b.z);
+      const left = dir * u.z;
       u.speed = Math.max(Math.min(u.speed, 2.5), u.speed - FLIGHT.brake * dt);
       u.z -= dir * Math.min(Math.max(left, 0), u.speed * dt);
       if (left < 0.1) f.phase = 'in';
       return;
     }
     case 'in':
-      if (Math.abs(u.x - sx) > 0.2) taxi(u, sx, b.z, dt);
+      if (Math.abs(u.x - sx) > 0.2) taxi(u, sx, 0, dt);
       else if (taxi(u, sx, sz, dt)) {
         f.phase = 'parked';
         f.wing = null;
@@ -311,7 +328,7 @@ function inFormation(w: World, u: Unit, dt: number): boolean {
   const base = w.buildings.find((b) => b.id === f.base);
   if (coming && base && wing.waited < FLIGHT.assembleSeconds) {
     wing.waited += dt;
-    const [ax, az] = [base.x, base.z + runwayDirection(base) * 26];
+    const [ax, az] = at(base, 0, runwayDirection(base) * 26);
     const angle = Math.atan2(ax - u.x, az - u.z);
     fly(u, Math.hypot(ax - u.x, az - u.z) > 13 ? angle : angle + Math.PI / 2, 0.7, dt);
     return true;

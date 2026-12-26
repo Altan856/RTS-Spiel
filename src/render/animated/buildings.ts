@@ -1,5 +1,6 @@
 /** Gebäude: wachsen Teil für Teil mit Gerüst und arbeitendem Kran, danach drehen sich Radar und Geschütz. */
 import * as THREE from 'three';
+import { type Facing, facingAngle } from '../../core/facing';
 import { smoothstep } from '../../core/math';
 import type { BuildingType } from '../../data/buildings';
 import { CRANE, type CraneLift, type Look, type SiteDef, SITES, siteOf, TOP_LANDS } from '../../data/construction';
@@ -154,12 +155,12 @@ export class BuildingRenderer {
     return this.flags.get(look + type) ?? this.flags.get(type);
   }
 
-  draw(look: Look, type: BuildingType, team: Team, x: number, y: number, z: number, progress: number, motion: BuildingMotion): void {
+  draw(look: Look, type: BuildingType, team: Team, x: number, y: number, z: number, facing: Facing, progress: number, motion: BuildingMotion): void {
     const lean = motion.lean ?? 0;
     // Ist das Land noch nicht geladen, hilft das allgemeine Aussehen.
     const key = this.buildings.has(look + type) ? look + type : type;
     const batch = this.buildings.get(key)![team];
-    pose(x, y, z, 1, 1, 1, lean, 0, lean * 0.6, base);
+    pose(x, y, z, 1, 1, 1, lean, facingAngle(facing), lean * 0.6, base);
     batch.body.push(base, progress, motion.damage ?? 0);
     const top = this.tops[key]?.top;
     const topIsThere = progress >= TOP_LANDS;
@@ -171,7 +172,7 @@ export class BuildingRenderer {
     }
     if (progress >= 1 || lean) return;
     batch.site.push(base, progress, 0);
-    this.drawCrane(key, siteOf(type, look), batch, x, y, z, progress);
+    this.drawCrane(key, siteOf(type, look), batch, progress);
   }
 
   /** Oberteil samt Rohren und Radar an einer beliebigen Stelle, auch am Kranhaken. */
@@ -187,29 +188,30 @@ export class BuildingRenderer {
     if (radar) batch.radar?.push(part.makeRotationY(motion.radar ?? 0).setPosition(radar).premultiply(at));
   }
 
-  private drawCrane(key: string, site: SiteDef, batch: TeamBatches, x: number, y: number, z: number, progress: number): void {
-    const [cx, cz] = [x + site.crane.x, z + site.crane.z];
+  /** Alle Lagen ab der Gebäudemitte, `base` dreht und verschiebt sie auf die Karte. */
+  private drawCrane(key: string, site: SiteDef, batch: TeamBatches, progress: number): void {
+    const { x: cx, z: cz } = site.crane;
     const tall = site.crane.height / CRANE.height;
-    this.crane.mast.push(pose(cx, y, cz, 1, tall, 1), progress, 0);
+    this.crane.mast.push(pose(cx, 0, cz, 1, tall, 1).premultiply(base), progress, 0);
 
     const state = craneAt(progress, site);
     // Beim Auf- und Abbau fährt der Ausleger mit dem Mast hoch und herunter.
     const up = smoothstep(CRANE.rises[0], CRANE.rises[1], progress) * (1 - smoothstep(CRANE.leaves[0], CRANE.leaves[1], progress));
     if (up < 0.15) return;
-    const top = y + site.crane.height * (state ? 1 : up);
+    const top = site.crane.height * (state ? 1 : up);
     const angle = state?.angle ?? 0;
     const reach = state?.reach ?? 2.2;
-    const hookY = state ? y + state.hookY : top - 1.4;
+    const hookY = state ? state.hookY : top - 1.4;
     const [hx, hz] = [cx + Math.sin(angle) * reach, cz + Math.cos(angle) * reach];
     const long = Math.max(1, ...site.lifts.map((l) => farthest(l, site.crane) / 4.3), site.scaffolds.length ? 3.4 / JIB_FOR : 1);
-    this.crane.jib.push(pose(cx, top, cz, 1, 1, long, 0, angle));
-    this.crane.trolley.push(pose(hx, top, hz, 1, 1, 1, 0, angle));
-    this.crane.cable.push(pose(hx, top - 0.15, hz, 1, Math.max(0.05, top - 0.35 - hookY), 1, 0, angle));
-    this.crane.hook.push(pose(hx, hookY, hz, 1, 1, 1, 0, angle));
+    this.crane.jib.push(pose(cx, top, cz, 1, 1, long, 0, angle).premultiply(base));
+    this.crane.trolley.push(pose(hx, top, hz, 1, 1, 1, 0, angle).premultiply(base));
+    this.crane.cable.push(pose(hx, top - 0.15, hz, 1, Math.max(0.05, top - 0.35 - hookY), 1, 0, angle).premultiply(base));
+    this.crane.hook.push(pose(hx, hookY, hz, 1, 1, 1, 0, angle).premultiply(base));
     if (!state?.load) return;
     const loadY = hookY - state.sling;
-    if (state.load === 'top') this.drawTop(key, batch, pose(hx, loadY, hz, 1, 1, 1, 0, 0, 0, local), { angle: 0 });
-    else this.crane[state.load]?.push(pose(hx, loadY, hz, 1, 1, 1, 0, state.load === 'ring' ? 0 : angle + 0.6));
+    if (state.load === 'top') this.drawTop(key, batch, pose(hx, loadY, hz, 1, 1, 1, 0, 0, 0, local).premultiply(base), { angle: 0 });
+    else this.crane[state.load]?.push(pose(hx, loadY, hz, 1, 1, 1, 0, state.load === 'ring' ? 0 : angle + 0.6).premultiply(base));
   }
 
   /** Trümmerhaufen eines zerstörten Gebäudes. `size`: Kantenlänge in Einheiten. */

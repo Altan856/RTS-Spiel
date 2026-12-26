@@ -1,4 +1,5 @@
 /** Spielwelt anlegen, Einheiten und Gebäude erzeugen, Zustand abfragen. */
+import type { Facing } from '../core/facing';
 import { Rng } from '../core/rng';
 import { AI } from '../data/ai';
 import { FLIGHT } from '../data/airfield';
@@ -171,7 +172,7 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
 }
 
 /** Gebäude, das noch nicht auf der Karte steht. */
-export function newBuilding(w: World, type: BuildingType, team: Team, cx: number, cz: number, done: boolean): Building {
+export function newBuilding(w: World, type: BuildingType, team: Team, cx: number, cz: number, done: boolean, facing: Facing = 0): Building {
   const def = buildingDefOf(w, team, type);
   const x = (cx + def.size / 2) * CELL;
   const z = (cz + def.size / 2) * CELL;
@@ -180,7 +181,7 @@ export function newBuilding(w: World, type: BuildingType, team: Team, cx: number
     kind: 'building',
     id: w.nextId++,
     type, team, def,
-    cellX: cx, cellZ: cz, x, z, y: def.shore ? Math.max(0, heightAt(x, z)) : heightAt(x, z),
+    cellX: cx, cellZ: cz, facing, x, z, y: def.shore ? Math.max(0, heightAt(x, z)) : heightAt(x, z),
     hp: done ? def.hp : def.hp * RULES.constructionStartHp, maxHp: def.hp,
     radius: def.size * CELL * 0.46, dead: false,
     done, progress: done ? 1 : 0,
@@ -196,8 +197,8 @@ export function gridSettled(w: World, b: Building): void {
   buildingsChanged(w);
 }
 
-export function spawnBuilding(w: World, type: BuildingType, team: Team, cx: number, cz: number, done: boolean): Building {
-  const b = newBuilding(w, type, team, cx, cz, done);
+export function spawnBuilding(w: World, type: BuildingType, team: Team, cx: number, cz: number, done: boolean, facing: Facing = 0): Building {
+  const b = newBuilding(w, type, team, cx, cz, done, facing);
   w.buildings.push(b);
   gridSettled(w, b);
   return b;
