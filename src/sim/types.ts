@@ -1,6 +1,7 @@
 import type { BuildingDef, BuildingType } from '../data/buildings';
 import type { Difficulty } from '../data/difficulty';
 import type { CountryType } from '../data/countries';
+import type { TeamColor } from '../data/teamColors';
 import type { GeneralType } from '../data/generals';
 import type { PowerType } from '../data/powers';
 import type { SuperweaponType } from '../data/superweapons';
@@ -193,7 +194,7 @@ export interface Wreck {
 }
 
 export interface Projectile {
-  kind: Exclude<WeaponKind, 'mg' | 'gatling' | 'bomb'>;
+  kind: Exclude<WeaponKind, 'mg' | 'gatling' | 'bomb' | 'flame'>;
   x: number;
   y: number;
   z: number;
@@ -337,6 +338,9 @@ export interface World {
   /** Gewählte Generäle. null = Grundwerte ohne eigene Einheit und Superwaffe. */
   generals: [GeneralType | null, GeneralType | null];
   countries: [CountryType, CountryType];
+  /** Gewählte Farben und Spieltempo. Die Simulation selbst benutzt beides nicht, es gehört aber zum Spielstand. */
+  colors: [TeamColor, TeamColor];
+  speed: number;
   careers: [Career, Career];
   rng: Rng;
   time: number;

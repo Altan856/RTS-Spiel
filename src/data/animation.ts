@@ -34,6 +34,7 @@ const TANK: VehicleMotion = {
 
 export const VEHICLE_MOTION = {
   bulle: TANK,
+  walze: { ...TANK, shotKick: 0.02, recoil: 0 },
   haubitze: { ...TANK, shotKick: 1.7, recoil: 0.85, recoilBack: 0.07, recoilReturn: 1.1, barrelTilt: 0.42, exhaust: [0.9, 1.5, -0.6] },
   fuchs: {
     ...TANK, stiffness: 48, damping: 5, pitchPerAccel: 0.009, rollPerTurn: 0.008, shotKick: 0.1, recoil: 0,
@@ -88,6 +89,15 @@ export const RUIN = {
   lieFor: 40,
   burnFor: 14,
   sinkSpeed: 0.25,
+};
+
+/** Rolltor der Fabrik: ab diesem Baufortschritt geht es auf, Dauer in Sekunden, und so weit muss ein Fahrzeug draußen sein. */
+export const GATE = { opensAt: 0.9, opening: 1.1, closing: 1.6, clear: 6.4 };
+
+/** Kleine Flagge am Fahrzeug: seitlich, Höhe, vorn, gemessen von der Mitte in Turmrichtung. */
+export const FLAG_MOUNTS: Partial<Record<string, readonly [number, number, number]>> = {
+  bulle: [0.62, 3.35, -1.35],
+  koloss: [0.9, 4.2, -1.85],
 };
 
 /** Hebewinkel des Bulldozer-Schilds beim Fahren. */

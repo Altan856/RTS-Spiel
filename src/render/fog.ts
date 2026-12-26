@@ -10,7 +10,17 @@ const texture = new THREE.DataTexture(pixels, GRID, GRID);
 texture.magFilter = texture.minFilter = THREE.LinearFilter;
 texture.needsUpdate = true;
 
-export const fogUniform = { value: texture };
+export const fogUniform: { value: THREE.Texture } = { value: texture };
+
+const clear = new THREE.DataTexture(new Uint8Array(4).fill(255), 1, 1);
+clear.needsUpdate = true;
+
+/** Führt `draw` ohne Nebel aus, zum Beispiel für Vorschaubilder. */
+export function withoutFog(draw: () => void): void {
+  fogUniform.value = clear;
+  draw();
+  fogUniform.value = texture;
+}
 
 /** Fragment-Code: Unbekanntes wird dunkel, nur Erkundetes gedämpft. Erwartet `vWorldXZ`. */
 export const FOG_FRAGMENT = `

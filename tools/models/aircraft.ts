@@ -1,7 +1,7 @@
 /** Kampfjets Sperber und Habicht, dazu der Flugabwehrpanzer Stachel. Vorne ist +z. */
 import { Mesh, type P2, type P3 } from './mesh.ts';
 import type { ModelSource } from './model.ts';
-import type { Decal } from './surface.ts';
+import type { Decal, Livery } from './surface.ts';
 import { buildRunningGear, SIDES } from './tank.ts';
 import { lamp, number, vehicleSurface } from './vehicles.ts';
 
@@ -10,10 +10,10 @@ const STEEL = '#55544f';
 const GLASS = '#101c21';
 const FORWARD = [Math.PI / 2, 0, 0] as const;
 const along = { rot: FORWARD };
-const mirror = (points: P2[], s: 1 | -1): P2[] => (s > 0 ? points : points.map(([x, z]): P2 => [-x, z]).reverse());
+export const mirror = (points: P2[], s: 1 | -1): P2[] => (s > 0 ? points : points.map(([x, z]): P2 => [-x, z]).reverse());
 
 /** Fahrwerk: ein Bugrad, zwei Haupträder. Eigenes Teil, weil es im Flug verschwindet. */
-function landingGear(nose: number, main: number, x: number, drop: number): Mesh {
+export function landingGear(nose: number, main: number, x: number, drop: number): Mesh {
   const g = new Mesh();
   const leg = (px: number, z: number, r: number): void => {
     g.use('metall', STEEL).rod([px, 0, z], [px, -drop + r, z], 0.035, 6);
@@ -107,11 +107,11 @@ export function strikeJet(): ModelSource {
   ], [[0.52, 0.48, -2.1], [-0.52, 0.48, -2.1]]);
 }
 
-function jetSource(name: string, hull: Mesh, gear: Mesh, decals: Decal[], nozzles: P3[]): ModelSource {
+export function jetSource(name: string, hull: Mesh, gear: Mesh, decals: Decal[], nozzles: P3[], livery?: Livery): ModelSource {
   return {
     name, parts: [{ name: 'hull', mesh: hull }, { name: 'gear', mesh: gear }],
     surface: vehicleSurface({
-      dustHeight: -9, dustAmount: 0.12, alone: ['gear'],
+      livery, dustHeight: -9, dustAmount: 0.12, alone: ['gear'],
       soot: nozzles.map((at) => ({ part: 'hull', at, radius: 0.6, strength: 0.75 })), decals,
       seams: [0.75, -0.9, -1.6].map((z) => ({ part: 'hull', normal: [0, 0, 1] as P3, offset: z, min: [-2.4, -0.5, -3] as P3, max: [2.4, 0.7, 2] as P3 })),
     }),

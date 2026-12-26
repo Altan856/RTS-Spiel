@@ -284,6 +284,10 @@ export class Effects {
     }
     const sin = Math.sin(shooter.turret);
     const cos = Math.cos(shooter.turret);
+    if (e.weapon === 'flame') {
+      this.flameJet(x, y, z, sin, cos, Math.hypot(t.x - x, t.z - z));
+      return;
+    }
     if (e.weapon === 'cannon' || e.weapon === 'artillery' || e.weapon === 'tower') {
       this.cannonBlast(x, y, z, sin, cos);
       return;
@@ -292,6 +296,23 @@ export class Effects {
       this.fire.add(x, y, z, sin * 6 * rnd(), rnd(), cos * 6 * rnd(), 0.12, 1.8, 0.6, [1, 0.7, 0.25, 0.9]);
       this.smoke.add(x, y, z, sin * 3 * rnd(), 1 + rnd(), cos * 3 * rnd(), 0.7, 0.7, 2, [0.8, 0.74, 0.66, 0.35]);
     }
+  }
+
+  /** Feuerstrahl: aus zwei Düsen, wird nach vorn breiter, senkt sich und endet in Qualm. */
+  private flameJet(x: number, y: number, z: number, sin: number, cos: number, distance: number): void {
+    const speed = Math.max(3, distance) / 0.36;
+    for (let i = 0; i < 9; i++) {
+      const side = i % 2 ? 0.3 : -0.3;
+      const v = speed * (0.75 + rnd() * 0.4);
+      const [px, pz] = [x + cos * side, z - sin * side];
+      const drift = mid() * 2.6;
+      this.fire.add(px + sin * rnd() * 0.8, y, pz + cos * rnd() * 0.8, sin * v + cos * drift, -1.6 + mid() * 1.6, cos * v - sin * drift, 0.3 + rnd() * 0.16, 0.5, 2.7, [1, 0.42 + rnd() * 0.25, 0.1, 0.85]);
+    }
+    const [tx, tz] = [x + sin * distance, z + cos * distance];
+    for (let i = 0; i < 3; i++) this.fire.add(tx + mid() * 2.2, 0.4 + rnd() * 0.5, tz + mid() * 2.2, mid(), 2 + rnd() * 2, mid(), 0.45 + rnd() * 0.3, 1.5, 0.6, [1, 0.5, 0.15, 0.8]);
+    this.smoke.add(tx + mid() * 2, 1.4, tz + mid() * 2, mid(), 2.4, mid(), 1.3, 0.9, 2.8, [0.12, 0.1, 0.09, 0.4]);
+    this.glow(tx, tz, 9, 0.2);
+    this.glow(x + sin * 2, z + cos * 2, 5, 0.2);
   }
 
   /** Mündungsfeuer einer Panzerkanone: Stichflamme, zwei Seitenstrahlen der Mündungsbremse, Staubring am Boden. */

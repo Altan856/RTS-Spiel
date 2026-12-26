@@ -91,7 +91,7 @@ export async function loadArena(): Promise<ArenaAssets> {
     groundColor, groundRelief,
     rocks: [0, 1, 2, 3].map((i) => shapes.get(`fels${i}`)!),
     ore: shapes.get('erz')!,
-    rockMaps: { color: rockColor, relief: rockRelief },
+    rockMaps: { color: rockColor, relief: rockRelief, team: 0 },
     plantColor, plantShadow, blast,
     plants: plants as ArenaAssets['plants'],
   };

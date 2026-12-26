@@ -5,6 +5,7 @@ import { UNIT_TYPES, type UnitType } from '../data/units';
 import { newSoldierPose, SoldierRenderer } from './animated/soldiers';
 import { isVehicle, newVehiclePose, VehicleRenderer } from './animated/vehicles';
 import type { Look } from '../data/construction';
+import { withoutFog } from './fog';
 import { mapsFor, type ModelAssets, type ModelName } from './models/assets';
 import { surfaceMaterial } from './surface';
 
@@ -23,7 +24,12 @@ export class Pictures {
   }
 
   get(type: EntityType): string | undefined {
-    return this.images.get(this.look + type) ?? this.images.get(type);
+    return this.of(this.look, type);
+  }
+
+  /** Bild aus einem bestimmten Land, sonst das allgemeine. */
+  of(look: Look, type: EntityType): string | undefined {
+    return this.images.get(look + type) ?? this.images.get(type);
   }
 }
 
@@ -45,13 +51,13 @@ export function renderThumbnails(renderer: THREE.WebGLRenderer, models: ModelAss
   const images = new Map<EntityType, string>();
   const own = models.looks.get(look);
   const all: EntityType[] = [...UNIT_TYPES, ...BUILDING_TYPES, ...CIVIL_TYPES];
-  for (const type of all.filter((t) => (own ? own.models.has(t) || own.soldiers.has(t) : t !== 'drohne'))) {
+  for (const type of all.filter((t) => (own ? own.models.has(t) || own.soldiers.has(t) : t in models.models || t in models.soldiers))) {
     const { model, center, radius } = buildSubject(type, models, look);
     scene.add(model);
     const distance = (radius / Math.sin((14 * Math.PI) / 180)) * 0.92;
     camera.position.set(distance * 0.55, distance * 0.42, distance * 0.72).add(center);
     camera.lookAt(center);
-    renderer.render(scene, camera);
+    withoutFog(() => renderer.render(scene, camera));
     ctx.drawImage(renderer.domElement, 0, 0, WIDTH, HEIGHT);
     images.set(type, canvas.toDataURL('image/jpeg', 0.86));
     scene.remove(model);
@@ -76,7 +82,7 @@ function buildSubject(type: EntityType, assets: ModelAssets, look: Look): Subjec
     return { model, center: new THREE.Vector3(0, 1.5, 0.1), radius: 0.7 };
   }
   if (isVehicle(type)) {
-    const vehicles = new VehicleRenderer(model, assets.models[type]);
+    const vehicles = new VehicleRenderer(model, own?.models.get(type) ?? assets.models[type as ModelName]);
     vehicles.begin();
     vehicles.draw(0, { ...newVehiclePose(type, 0, 0, 0, 0.3), ground: 0, groundPitch: 0, groundRoll: 0 }, 1);
     vehicles.end();

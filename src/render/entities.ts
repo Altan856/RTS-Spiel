@@ -1,7 +1,7 @@
 /** Zeichnet alle Einheiten, Gebäude, Wracks und Jets. Gleiche Modelle liegen in gemeinsamen Stapeln. */
 import type * as THREE from 'three';
 import { clamp, lerp, lerpAngle } from '../core/math';
-import { RUIN, SOLDIER_MOTION, TANK_WRECK, TURRETS, VEHICLE_MOTION } from '../data/animation';
+import { FLAG_MOUNTS, GATE, RUIN, SOLDIER_MOTION, TANK_WRECK, TURRETS } from '../data/animation';
 import type { BuildingType } from '../data/buildings';
 import type { Look } from '../data/construction';
 import { COUNTRIES } from '../data/countries';
@@ -22,7 +22,7 @@ import { fireVehicle, isVehicle, moveVehicle, newVehiclePose, type TurretOffset,
 import { BOMBERS, FALL_SECONDS, SUPERWEAPONS } from '../data/superweapons';
 import { type Effects, JET } from './effects';
 import { InstanceBatch, pose } from './instances';
-import { mapsFor, type ModelAssets, type SoldierName } from './models/assets';
+import { mapsFor, type Model, type ModelAssets, type SoldierName } from './models/assets';
 import type { SoldierModel } from './models/skeletonBake';
 import { surfaceMaterial } from './surface';
 
@@ -38,7 +38,7 @@ const isJet = (type: UnitType): type is JetType => (JETS as readonly string[]).i
 type HelicopterType = (typeof HELICOPTERS)[number];
 const isHelicopter = (type: UnitType): type is HelicopterType => (HELICOPTERS as readonly string[]).includes(type);
 /** Diese Fahrzeuge hinterlassen Kettenspuren. */
-const TRACKED: ReadonlySet<UnitType> = new Set(['bulle', 'koloss', 'haubitze', 'stachel', 'bulldozer']);
+const TRACKED: ReadonlySet<UnitType> = new Set(['bulle', 'walze', 'koloss', 'haubitze', 'stachel', 'bulldozer']);
 
 interface Fallen {
   type: SoldierName;
@@ -70,14 +70,16 @@ const MAX_JUMP = 3;
 const CRASH_SECONDS = 1.1;
 
 export class EntityRenderer {
-  private readonly vehicles: Record<VehicleType, VehicleRenderer>;
-  /** Schlüssel: Aussehen des Landes und Art. */
+  /** Schlüssel überall: Aussehen des Landes und Art, ohne Aussehen gilt das Modell des Syndikats. */
+  private readonly vehicles = new Map<string, VehicleRenderer>();
   private readonly soldiers = new Map<string, { renderer: SoldierRenderer; model: SoldierModel }>();
   private looks: [Look, Look] = ['', ''];
-  private readonly helicopters: Partial<Record<HelicopterType, SpinningModel>>;
+  private countries: World['countries'] = ['syndikat', 'syndikat'];
+  private readonly helicopters = new Map<string, SpinningModel>();
   private readonly buildings: BuildingRenderer;
   private readonly jets: [InstanceBatch, InstanceBatch];
-  private readonly fighters: Record<JetType, JetRenderer>;
+  private readonly fighters = new Map<string, JetRenderer>();
+  private readonly gates = new WeakMap<Building, number>();
   private turrets = new WeakMap<Building, { pitch: number; since: [number, number] }>();
   private readonly bombers: [InstanceBatch, InstanceBatch];
   private readonly marks: TrackMarks;
@@ -100,11 +102,8 @@ export class EntityRenderer {
     private readonly inView: (x: number, z: number) => boolean,
   ) {
     const { models, soldiers } = assets;
-    const each = <K extends string, V>(names: readonly K[], make: (name: K) => V): Record<K, V> =>
-      Object.fromEntries(names.map((name) => [name, make(name)])) as Record<K, V>;
-    this.vehicles = each(Object.keys(VEHICLE_MOTION) as VehicleType[], (name) => new VehicleRenderer(scene, models[name]));
+    for (const [name, model] of Object.entries(models)) this.addModel('', name, model);
     for (const name of ['schuetze', 'rakete'] as const) this.soldiers.set(name, { renderer: new SoldierRenderer(scene, soldiers[name]), model: soldiers[name] });
-    this.helicopters = each(['falke', 'adler'] as const, (name) => new SpinningModel(scene, models[name], 'hull', 'rotor'));
     this.buildings = new BuildingRenderer(scene, models);
     const planes = (name: 'habicht' | 'bomber'): [InstanceBatch, InstanceBatch] => {
       const batch = (team: Team): InstanceBatch =>
@@ -112,10 +111,21 @@ export class EntityRenderer {
       return [batch(0), batch(1)];
     };
     this.jets = planes('habicht');
-    this.fighters = each(JETS, (name) => new JetRenderer(scene, models[name]));
     this.bombers = planes('bomber');
     this.marks = new TrackMarks(scene);
     this.flags = new FlagRenderer(scene);
+  }
+
+  /** Nimmt ein Fahrzeug oder Flugzeug auf. Anderes wird übergangen. */
+  private addModel(look: Look, type: string, model: Model): void {
+    if (isVehicle(type)) this.vehicles.set(look + type, new VehicleRenderer(this.scene, model));
+    else if (isHelicopter(type as UnitType)) this.helicopters.set(look + type, new SpinningModel(this.scene, model, 'hull', 'rotor'));
+    else if (isJet(type as UnitType)) this.fighters.set(look + type, new JetRenderer(this.scene, model));
+  }
+
+  /** Modell einer Einheit im Aussehen ihres Landes. */
+  private pick<T>(from: Map<string, T>, team: Team, type: string): T | undefined {
+    return from.get(this.looks[team] + type) ?? from.get(type);
   }
 
   /** Modelle eines nachgeladenen Landes aufnehmen. */
@@ -124,12 +134,11 @@ export class EntityRenderer {
     if (!assets) return;
     this.buildings.addLook(look, assets);
     for (const [type, model] of assets.soldiers) this.soldiers.set(look + type, { renderer: new SoldierRenderer(this.scene, model), model });
-    const drone = assets.models.get('drohne');
-    if (drone) this.helicopters.drohne = new SpinningModel(this.scene, drone, 'hull', 'rotor');
+    for (const [type, model] of assets.models) this.addModel(look, type, model);
   }
 
   private soldierOf(team: Team, type: SoldierName): { renderer: SoldierRenderer; model: SoldierModel } {
-    return this.soldiers.get(this.looks[team] + type) ?? this.soldiers.get(type)!;
+    return this.pick(this.soldiers, team, type)!;
   }
 
   clear(): void {
@@ -156,15 +165,16 @@ export class EntityRenderer {
 
   update(w: World, dt: number, alpha: number): void {
     this.time += dt;
+    this.countries = w.countries;
     this.looks = [COUNTRIES[w.countries[0]].look, COUNTRIES[w.countries[1]].look];
     const all = [
-      ...Object.values(this.vehicles), ...[...this.soldiers.values()].map((s) => s.renderer), ...Object.values(this.helicopters), this.buildings, ...Object.values(this.fighters), ...this.jets, ...this.bombers,
+      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, ...this.fighters.values(), ...this.jets, ...this.bombers,
     ];
     for (const r of all) r.begin();
     this.flags.begin(dt);
     for (const h of w.houses) if (this.inView(h.x, h.z)) this.drawHouse(h);
     for (const u of w.units) if (this.inView(u.x, u.z) && isSeen(w, u)) this.drawUnit(u, dt, alpha);
-    for (const b of w.buildings) if (this.inView(b.x, b.z) && isSeen(w, b)) this.drawBuilding(b, dt, alpha);
+    for (const b of w.buildings) if (this.inView(b.x, b.z) && isSeen(w, b)) this.drawBuilding(w, b, dt, alpha);
     for (const r of w.wrecks) if (this.inView(r.x, r.z) && isVisibleAt(w, r.x, r.z)) this.drawWreck(r, dt);
     this.drawFallen(w, dt);
     this.drawRuins(w, dt);
@@ -205,7 +215,14 @@ export class EntityRenderer {
     this.effects.vehicleDust(p, dt, p.velocity - before);
     // Der Bulldozer senkt sein Schild nur an der Baustelle.
     const load = type === 'bulldozer' ? this.bladeOf(u, dt) : u.cargo / HARVEST.capacity;
-    this.vehicles[type].draw(u.team, p, load);
+    this.pick(this.vehicles, u.team, type)?.draw(u.team, p, load);
+    const mount = FLAG_MOUNTS[type];
+    if (mount) {
+      // Kleine Landesflagge an der Antenne, sie weht nach hinten und dreht mit dem Turm.
+      const [sin, cos] = [Math.sin(turret), Math.cos(turret)];
+      const [side, height, forward] = mount;
+      this.flags.draw(this.countries[u.team], u.team, x + sin * forward + cos * side, p.ground + height, z + cos * forward - sin * side, 0.52, heading + Math.PI / 2 + 0.25);
+    }
   }
 
   private bladeOf(u: Unit, dt: number): number {
@@ -228,16 +245,32 @@ export class EntityRenderer {
     const y = AIR_HEIGHT + Math.sin(this.time * 1.8 + u.id) * 0.25;
     // Beim Ausweichen legt er sich auf die Seite
     const dodge = u.evade > 0 ? Math.sin((u.evade / FLARES.evadeSeconds) * Math.PI) * -0.75 * u.steerSide : 0;
-    this.helicopters[type]?.draw(u.team, x, y, z, b.pitch, heading, b.roll + dodge, this.time * ROTOR_SPEED[type] + u.id);
+    this.pick(this.helicopters, u.team, type)?.draw(u.team, x, y, z, b.pitch, heading, b.roll + dodge, this.time * ROTOR_SPEED[type] + u.id);
   }
 
   /* ---------- Gebäude ---------- */
 
-  private drawBuilding(b: Building, dt: number, alpha: number): void {
+  private drawBuilding(w: World, b: Building, dt: number, alpha: number): void {
     const damage = b.done ? clamp((0.74 - b.hp / b.maxHp) / 0.62, 0, 1) : 0;
     if (b.type === 'turm' || b.type === 'luftabwehr') {
       this.buildings.draw(this.looks[b.team], b.type, b.team, b.x, b.y + 0.02, b.z, b.progress, { ...this.aimTurret(b, b.type, dt, alpha), damage });
-    } else this.buildings.draw(this.looks[b.team], b.type, b.team, b.x, b.y + 0.02, b.z, b.progress, { angle: this.time * 0.7 + b.id, damage });
+    } else {
+      this.buildings.draw(this.looks[b.team], b.type, b.team, b.x, b.y + 0.02, b.z, b.progress, {
+        angle: this.time * 0.7 + b.id, radar: this.time * 1.9, damage, gate: b.type === 'fabrik' ? this.gateOf(w, b, dt) : 0,
+      });
+    }
+    const flag = b.done && this.buildings.flagOf(this.looks[b.team], b.type);
+    if (flag) this.flags.draw(this.countries[b.team], b.team, b.x + flag[0], b.y + flag[1], b.z + flag[2], b.type === 'hq' ? 1.45 : 1.05);
+  }
+
+  /** Das Fabriktor geht auf, kurz bevor ein Fahrzeug fertig ist, und schließt, sobald die Einfahrt frei ist. */
+  private gateOf(w: World, b: Building, dt: number): number {
+    const waiting = b.queue.length > 0 && b.queueProgress > GATE.opensAt;
+    const passing = w.units.some((u) => Math.abs(u.x - b.x) < 2.6 && u.z > b.z - 3 && u.z < b.z + GATE.clear && u.def.armor === 'vehicle');
+    const now = this.gates.get(b) ?? 0;
+    const next = clamp(now + (waiting || passing ? dt / GATE.opening : -dt / GATE.closing), 0, 1);
+    this.gates.set(b, next);
+    return next * next * (3 - 2 * next);
   }
 
   /** Zivilgebäude. Ölpumpen nicken nur, wenn jemand sie betreibt. */
@@ -246,7 +279,7 @@ export class EntityRenderer {
     const taken = h.occupants.length > 0;
     const pitch = h.type === 'oelpumpe' ? 0.12 + (taken ? Math.sin(this.time * 1.5 + h.id) * 0.3 : 0.12) : 0;
     this.buildings.draw('', h.type, 0, h.x, h.y + 0.02, h.z, 1, { angle: 0, pitch, damage });
-    if (taken) this.flags.draw(h.team, h.x + h.def.size * 0.55, h.y + h.def.height * (h.type === 'oelpumpe' ? 0.36 : 0.86), h.z - h.def.size * 0.4);
+    if (taken) this.flags.drawWithPole(this.countries[h.team], h.team, h.x + h.def.size * 0.55, h.y + h.def.height * (h.type === 'oelpumpe' ? 0.36 : 0.86), h.z - h.def.size * 0.4);
   }
 
   private turretOf(b: Building): { pitch: number; since: [number, number] } {
@@ -291,7 +324,7 @@ export class EntityRenderer {
     const y = heightAt(x, z) * Math.max(0, 1 - alt / 6) + alt + 0.9;
     // Ausweichmanöver: eine ganze Rolle
     const spin = u.evade > 0 ? (1 - u.evade / FLARES.evadeSeconds) * Math.PI * -2 * u.steerSide : 0;
-    this.fighters[type].draw(u.team, x, y, z, b.pitch, heading, b.roll + spin, alt < 4.5);
+    this.pick(this.fighters, u.team, type)?.draw(u.team, x, y, z, b.pitch, heading, b.roll + spin, alt < 4.5);
     if (dt <= 0 || u.speed < 4) return;
     // Nachbrenner beim Start, Kondensstreifen an den Flügelspitzen in engen Kurven
     const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
@@ -368,7 +401,7 @@ export class EntityRenderer {
     let p = this.wreckPoses.get(r);
     if (!p) this.wreckPoses.set(r, (p = newVehiclePose(r.type, r.x, r.z, r.heading, r.heading + r.turretAngle)));
     moveVehicle(p, r.x, r.z, r.heading, r.heading + r.turretAngle, dt);
-    this.vehicles[r.type].draw(r.team, p, 0, { sink, turret: this.turretOffset(r, p) });
+    this.pick(this.vehicles, r.team, r.type)?.draw(r.team, p, 0, { sink, turret: this.turretOffset(r, p) });
     if (dt > 0) this.effects.burningWreck(r.x, p.ground, r.z, r.age, dt);
   }
 
@@ -378,7 +411,7 @@ export class EntityRenderer {
     const t = Math.min(1, r.age / CRASH_SECONDS);
     const ground = heightAt(r.x, r.z) + 0.35;
     const [x, y, z] = [lerp(from.x, r.x, t), lerp(from.y, ground, t * t) - sink, lerp(from.z, r.z, t)];
-    this.fighters[type].draw(r.team, x, y, z, r.crash ? 0.5 * t * (1.2 - t) + 0.08 * t : 0, r.heading, r.crash ? t * 5.6 : 0.1, false, true);
+    this.pick(this.fighters, r.team, type)?.draw(r.team, x, y, z, r.crash ? 0.5 * t * (1.2 - t) + 0.08 * t : 0, r.heading, r.crash ? t * 5.6 : 0.1, false, true);
     if (t >= 1 && !this.landed.has(r)) {
       this.landed.add(r);
       if (r.crash) this.effects.crash(r.x, r.z);
@@ -411,7 +444,7 @@ export class EntityRenderer {
     const ground = heightAt(r.x, r.z) + 0.55;
     const y = lerp(AIR_HEIGHT, ground, t * t) - sink;
     const spin = r.heading + (1 - (1 - t) ** 2) * 2.4;
-    this.helicopters[type]?.draw(r.team, r.x, y, r.z, 0.14 * t, spin, 0.3 * t, r.age < CRASH_SECONDS ? r.age * 14 : 14 * CRASH_SECONDS, true);
+    this.pick(this.helicopters, r.team, type)?.draw(r.team, r.x, y, r.z, 0.14 * t, spin, 0.3 * t, r.age < CRASH_SECONDS ? r.age * 14 : 14 * CRASH_SECONDS, true);
     if (t >= 1 && !this.landed.has(r)) {
       this.landed.add(r);
       this.effects.thud(r.x, r.z);

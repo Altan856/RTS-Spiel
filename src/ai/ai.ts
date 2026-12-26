@@ -119,10 +119,10 @@ function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: B
     }
     if (b.type === 'fabrik') {
       const flak = enemyAircraft(w, team) * AI.flakPerAircraft;
-      execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.vehicles[general], stachel: flak }) });
+      execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.vehicles[general], walze: AI.special.walze, stachel: flak }) });
     }
     if (b.type === 'flugfeld' && w.units.filter((u) => u.team === team && u.def.armor === 'air').length < AI.aircraftMax[general]) {
-      execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.aircraft[general], drohne: AI.drone }) });
+      execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.aircraft[general], drohne: AI.special.drohne }) });
     }
   }
 }

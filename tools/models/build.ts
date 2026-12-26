@@ -7,7 +7,7 @@ import { availableParallelism } from 'node:os';
 import sharp from 'sharp';
 import { MODELS } from './catalog.ts';
 import { writeGlb } from './glb.ts';
-import { bakeSurface, LIVERIES } from './surface.ts';
+import { bakeSurface } from './surface.ts';
 
 const OUT = new URL('../../src/assets/models/', import.meta.url).pathname;
 /** WebP-Qualität. So gewählt, dass der erste Start unter 25 MB bleibt. */
@@ -30,7 +30,7 @@ async function buildOne(name: string): Promise<void> {
     console.log(`  ${file}.webp ${(info.size / 1024).toFixed(0)} kB`);
   };
   await Promise.all([
-    ...(surface.neutral ? LIVERIES.slice(0, 1) : LIVERIES).map((l, i) => save(baked.color[i]!, `${name}-${l.name}`, QUALITY)),
+    save(baked.color, `${name}-farbe`, QUALITY),
     save(baked.surface, `${name}-relief`, 63),
   ]);
 }

@@ -103,7 +103,7 @@ export const SITES: Record<BuildingType, SiteDef> = {
     scaffolds: [around(0, 0, 2.9, 2.9, 1.7)],
   },
   flugfeld: {
-    crane: { x: 6.1, z: -2.2, height: 9 },
+    crane: { x: 6.1, z: -2.2, height: 11 },
     lifts: [beams(0.36, 5.95, 2, 0, 3, -5.6), beams(0.6, 5.95, 3.4, 0, 3, -5.6)],
     scaffolds: [around(5.95, 0, 1.6, 1.6, 4.2)],
   },
@@ -128,7 +128,7 @@ export const SITES: Record<BuildingType, SiteDef> = {
 };
 
 /** Eigenes Aussehen eines Landes. Leer = die Bauweise des Syndikats. */
-export type Look = '' | 'usa';
+export type Look = '' | 'usa' | 'china';
 
 const prefab = (lands: number, x: number, y: number, z: number, fromX: number, fromZ: number): CraneLift => ({ load: 'modul', lands, x, y, z, fromX, fromZ });
 const topOf = (type: BuildingType): CraneLift[] => SITES[type].lifts.filter((l) => l.load === 'top');
@@ -143,8 +143,23 @@ export const USA_SITES: Partial<Record<BuildingType, SiteDef>> = {
   labor: { crane: { x: -0.4, z: -2.85, height: 7.8 }, lifts: [prefab(0.3, -1.4, 0.6, -0.5, -2.4, 2.4), prefab(0.55, 0.6, 0.6, 0.4, -2.4, 2.4), ...topOf('labor')], scaffolds: [] },
   waffe: { crane: { x: -0.2, z: -3.65, height: 8.4 }, lifts: [prefab(0.34, -2.35, 1.6, -2.2, -3, 2.4), prefab(0.6, -2.45, 0.6, 0.6, -3, 2.4), ...topOf('waffe')], scaffolds: [] },
   luftabwehr: { crane: { x: 0, z: -1.95, height: 7.2 }, lifts: [prefab(0.45, 0, 0.7, 0, 1.4, 1.4), ...topOf('luftabwehr')], scaffolds: [] },
-  flugfeld: { crane: { x: 6.1, z: -2.2, height: 9 }, lifts: [prefab(0.36, 5.95, 0.8, 0, 3, -5.4), prefab(0.62, 5.95, 2.2, 0, 3, -5.4)], scaffolds: [] },
+  flugfeld: { crane: { x: 6.1, z: -2.2, height: 11 }, lifts: [prefab(0.36, 5.95, 0.8, 0, 3, -5.4), prefab(0.62, 5.95, 2.2, 0, 3, -5.4)], scaffolds: [] },
   hq: { crane: { x: 0.4, z: -3.65, height: 9.2 }, lifts: [prefab(0.24, -2, 0.8, -0.9, 3, -0.6), prefab(0.42, 0.8, 0.8, -0.9, 3, -0.6), prefab(0.62, -1.1, 2.7, -1.1, 3, -0.6), ...topOf('hq')], scaffolds: [] },
 };
 
-export const siteOf = (type: BuildingType, look: Look): SiteDef => (look === 'usa' && USA_SITES[type]) || SITES[type];
+/** China: dichte Bambusgerüste um das ganze Gebäude, der Kran bringt nur die schweren Teile. */
+export const CHINA_SCAFFOLDS: Partial<Record<BuildingType, Scaffold[]>> = {
+  hq: [around(-0.3, -0.9, 6, 4.5, 2.4), around(-1.15, -1, 3.3, 3.1, 4.6, 2.4)],
+  kraftwerk: [around(-1.35, -0.95, 2.1, 2.1, 4.4), around(1.35, -0.95, 2.1, 2.1, 4.4), around(-0.25, 1.35, 4.1, 1.4, 1.9)],
+  raffinerie: [around(-1.85, -1.5, 3.5, 3.5, 3.1), around(1.05, -2.45, 1.9, 1.9, 2.6), around(2.7, -0.5, 0.9, 0.9, 4.2)],
+  kaserne: [around(0, -1.6, 5, 1.8, 2.8), around(-1.85, 0.35, 1.3, 2.1, 1.7), around(1.85, 0.35, 1.3, 2.1, 1.7)],
+  fabrik: [around(0, -0.95, 6.9, 5.3, 3.9)],
+  labor: [around(0, -0.35, 4.7, 4.2, 1.7), around(-0.6, -0.4, 2.9, 2.9, 4.4, 1.7), around(1.6, -1.6, 1.35, 1.35, 4.2, 1.7)],
+  waffe: [around(-2.35, -2.2, 1.8, 1.8, 4), around(-2.45, 0.7, 1.9, 2.9, 1.9)],
+};
+
+export function siteOf(type: BuildingType, look: Look): SiteDef {
+  if (look === 'usa') return USA_SITES[type] ?? SITES[type];
+  if (look === 'china') return { ...SITES[type], scaffolds: CHINA_SCAFFOLDS[type] ?? SITES[type].scaffolds };
+  return SITES[type];
+}

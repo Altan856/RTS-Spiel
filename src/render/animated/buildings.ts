@@ -46,6 +46,8 @@ interface TeamBatches {
   gun: InstanceBatch | null;
   gun2: InstanceBatch | null;
   radar: InstanceBatch | null;
+  /** Rolltor, das nach oben eingezogen wird. */
+  gate: InstanceBatch | null;
 }
 
 /** Bewegte Teile eines Gebäudes in diesem Bild. */
@@ -55,6 +57,8 @@ export interface BuildingMotion {
   pitch?: number;
   recoil?: readonly [number, number];
   radar?: number;
+  /** Wie weit das Tor offen steht, 0 bis 1. */
+  gate?: number;
   /** Sichtbarer Schaden von 0 bis 1. */
   damage?: number;
   /** Neigung beim Einstürzen. */
@@ -71,6 +75,9 @@ export class BuildingRenderer {
   private readonly buildings = new Map<string, [TeamBatches, TeamBatches]>();
   private readonly crane: Record<(typeof CRANE_PARTS)[number] | 'ring' | 'traeger', InstanceBatch> & { modul?: InstanceBatch };
   private readonly rubble: InstanceBatch;
+  private readonly gates = new Map<string, THREE.Vector3>();
+  /** Oberes Ende der Fahnenmasten. */
+  private readonly flags = new Map<string, [number, number, number]>();
   private readonly tops: Partial<Record<string, { top: THREE.Vector3; gun?: THREE.Vector3; radar?: THREE.Vector3 }>> = {};
 
   constructor(private readonly scene: THREE.Scene, models: Record<ModelName, Model>) {
@@ -109,9 +116,12 @@ export class BuildingRenderer {
       return {
         body: new InstanceBatch(scene, (parts.body ?? parts.building!).geometry, phased, phasing, 4),
         site: new InstanceBatch(scene, parts.site!.geometry, phased, phasing, 4),
-        top: moving('top'), gun: moving('gun'), gun2: moving('gun2'), radar: moving('radar'),
+        top: moving('top'), gun: moving('gun'), gun2: moving('gun2'), radar: moving('radar'), gate: moving('gate'),
       };
     };
+    if (parts.gate) this.gates.set(look + type, parts.gate.at);
+    const flag = (parts.body ?? parts.building!).extras.flag as [number, number, number] | undefined;
+    if (flag) this.flags.set(look + type, flag);
     if (parts.top) this.tops[look + type] = { top: parts.top.at, gun: parts.gun?.at, radar: parts.radar?.at };
     this.buildings.set(look + type, [batches(0), batches(1)]);
   }
@@ -127,7 +137,7 @@ export class BuildingRenderer {
   }
 
   private all(): InstanceBatch[] {
-    const own = [...this.buildings.values()].flat().flatMap((b) => [b.body, b.site, b.top, b.gun, b.gun2, b.radar]).filter((b) => b !== null);
+    const own = [...this.buildings.values()].flat().flatMap((b) => [b.body, b.site, b.top, b.gun, b.gun2, b.radar, b.gate]).filter((b) => b !== null);
     return [...own, ...Object.values(this.crane), this.rubble];
   }
 
@@ -137,6 +147,11 @@ export class BuildingRenderer {
 
   end(): void {
     for (const b of this.all()) b.end();
+  }
+
+  /** Wo an diesem Gebäude die Flagge weht, relativ zur Mitte. */
+  flagOf(look: Look, type: BuildingType): [number, number, number] | undefined {
+    return this.flags.get(look + type) ?? this.flags.get(type);
   }
 
   draw(look: Look, type: BuildingType, team: Team, x: number, y: number, z: number, progress: number, motion: BuildingMotion): void {
@@ -149,6 +164,11 @@ export class BuildingRenderer {
     const top = this.tops[key]?.top;
     const topIsThere = progress >= TOP_LANDS;
     if (top && topIsThere) this.drawTop(key, batch, pose(top.x, top.y, top.z, 1, 1, 1, 0, progress < 1 ? 0 : motion.angle, 0, local).premultiply(base), motion);
+    const gate = this.gates.get(key);
+    if (gate && batch.gate && topIsThere) {
+      // Drehpunkt ist die Oberkante: Beim Öffnen rollt sich das Tor dort auf.
+      batch.gate.push(pose(gate.x, gate.y, gate.z, 1, 1 - 0.93 * (motion.gate ?? 0), 1, 0, 0, 0, local).premultiply(base));
+    }
     if (progress >= 1 || lean) return;
     batch.site.push(base, progress, 0);
     this.drawCrane(key, siteOf(type, look), batch, x, y, z, progress);

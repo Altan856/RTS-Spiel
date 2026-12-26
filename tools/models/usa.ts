@@ -2,8 +2,8 @@
  * Gebäude der USA: vorgefertigte, kantige Module in Sand mit blauem Licht, Solarflächen, Radarkuppeln und Schutzkörben.
  * Lagen von Toren, Drehkränzen und Mündungen stimmen mit den übrigen Ländern überein, damit das Spiel nichts umrechnen muss.
  */
-import { AIRFIELD } from '../../src/data/airfield.ts';
-import { cooler, crate, dish, ladder, pipe, radarBar } from './buildings.ts';
+import { airbase } from './airbase.ts';
+import { cooler, crate, dish, flag, ladder, pipe, radarBar, rollerDoor } from './buildings.ts';
 import { Mesh, type P2, type P3 } from './mesh.ts';
 import type { Part as ModelPart } from './glb.ts';
 import type { ModelSource } from './model.ts';
@@ -16,20 +16,16 @@ const DEEP = '#8a7d63';
 const DARK = '#25292c';
 const STEEL = '#6a7074';
 const PAD = '#a9a596';
-const GLASS = '#0f2833';
 const CYAN = '#7fdcff';
 const WHITE = '#d9dad2';
 const SIDES = [-1, 1] as const;
 const FORWARD = [Math.PI / 2, 0, 0] as const;
 
-/** Blau und Rot nur als Kennfarbe, der Anstrich bleibt derselbe. */
-export const USA_LIVERIES: [Livery, Livery] = [
-  { name: 'oliv', team: '#1f6fd0', camo: ['#a8946d', '#7d6a4b', '#c4b48f'], building: PANEL },
-  { name: 'wueste', team: '#b02a1c', camo: ['#a8946d', '#7d6a4b', '#c4b48f'], building: PANEL },
-];
+/** Sand und Hellgrau. */
+export const USA_LIVERY: Livery = { camo: ['#b09c74', '#8a7552', '#c9b993'], building: PANEL };
 
 const surface = (o: Partial<SurfaceSpec> = {}): SurfaceSpec => ({
-  resolution: 1024, style: 'gebaeude', dustHeight: 0.9, dustAmount: 0.6, reach: 0.95, noBottom: ['body'], liveries: USA_LIVERIES, ...o,
+  resolution: 1024, style: 'gebaeude', dustHeight: 0.9, dustAmount: 0.6, reach: 0.95, noBottom: ['body'], livery: USA_LIVERY, ...o,
 });
 const usa = (type: string, parts: ModelPart[], o: Partial<SurfaceSpec>): ModelSource => staged({ name: `usa-${type}`, parts, surface: surface(o) }, type, 'usa');
 const band = (part: string, at: P3, size: [number, number]): Decal => ({ part, at, normal: [0, 1, 0], up: [0, 0, 1], size, shape: 'streifen', color: 'team' });
@@ -125,14 +121,6 @@ function mast(m: Mesh, x: number, z: number, h: number, y = 0.2): void {
   m.set({ late: false });
 }
 
-function flagPole(m: Mesh, x: number, z: number, top: number): void {
-  m.set({ late: true });
-  m.use('metall', '#a9adad').cylinder(0.05, 0.03, top - 0.2, 7, { at: [x, 0.2, z] });
-  m.use('stoff', 'T').box(0.95, 0.56, 0.025, { at: [x + 0.5, top - 0.68, z], rot: [0, 0.12, 0], bevel: 0 });
-  m.use('stoff', WHITE).box(0.95, 0.07, 0.03, { at: [x + 0.5, top - 0.44, z], rot: [0, 0.12, 0], bevel: 0 });
-  m.set({ late: false });
-}
-
 /** Sektionaltor mit Lichtleiste. */
 function gate(m: Mesh, x: number, z: number, w: number, h: number, open = 0): void {
   m.use('metall', DARK).box(w + 0.3, h + 0.2, 0.16, { at: [x, 0.2, z], bevel: 0.03 });
@@ -173,7 +161,7 @@ function command(): ModelSource {
   bastion(m, 1.2, 3.45, 3.5, 3.45);
   bastion(m, -3.55, 2.8, -3.55, 1.6);
   mast(m, -3.4, -3.3, 4.8);
-  flagPole(m, 2.2, 2.85, 4.4);
+  flag(m, 2.2, 2.85, 0.2, 5.6);
   crate(m, -2.6, 0.2, 2.5, 0.42, 0.2, '#8a7a55');
   crate(m, -2.05, 0.2, 2.65, 0.34, -0.3, '#8a7a55');
 
@@ -220,7 +208,7 @@ function reactor(): ModelSource {
   m.use('licht', '#ffcf5a', 1, 1).box(0.02, 0.1, 0.16, { at: [2.71, 0.7, 0.4], bevel: 0 }).set({ glow: 0 });
   bastion(m, -2.6, 2.6, -1.0, 2.6);
   mast(m, -2.6, -2.6, 3.4);
-  flagPole(m, 2.55, 2.5, 3.3);
+  flag(m, 2.55, 2.5, 0.2, 3.3);
   return usa('kraftwerk', [{ name: 'body', mesh: m }], {
     decals: [band('body', [-0.3, 1.72, 1.78], [3.6, 0.14]), star('body', [-2.0, 0.9, 1.95], [0, 0, 1], 0.36)],
     soot: SIDES.map((s) => ({ part: 'body', at: [s * 1.35, 4.5, -0.95] as P3, radius: 0.5, strength: 0.5 })),
@@ -266,7 +254,7 @@ function refinery(): ModelSource {
   m.use('licht', CYAN, 1, 0.9).box(3.2, 0.05, 0.05, { at: [-0.1, 2.42, 3.53], bevel: 0 }).set({ glow: 0 });
   bastion(m, -3.55, 3.4, -3.55, 1.6);
   mast(m, 3.5, -3.5, 4.6);
-  flagPole(m, 3.45, 2.6, 3.7);
+  flag(m, 3.45, 2.6, 0.2, 3.7);
   return usa('raffinerie', [{ name: 'body', mesh: m }], {
     decals: [band('body', [-1.85, 2.76, 0.05], [3.2, 0.18]), star('body', [-1.85, 2.76, -0.45], [0, 1, 0], 0.5)],
     soot: [{ part: 'body', at: [-3, 5.8, -2.85], radius: 0.5, strength: 0.8 }],
@@ -301,7 +289,7 @@ function barracks(): ModelSource {
   for (let i = 0; i < 3; i++) m.use('metall', DARK).box(0.05, 0.62, 0.05, { at: [1.5 + i * 0.2, 0.2, 1.6], rot: [0.18, 0, 0], bevel: 0 });
   m.use('metall', STEEL).rod([1.4, 0.65, 1.62], [2.0, 0.65, 1.62], 0.025, 5);
   mast(m, 2.55, -2.6, 3.8);
-  flagPole(m, 2.3, 0.85, 4.1);
+  flag(m, 2.3, 0.85, 0.2, 4.1);
   return usa('kaserne', [{ name: 'body', mesh: m }], {
     decals: [band('body', [0, 3.2, -0.66], [4.0, 0.14]), star('body', [0, 1.72, 1.36], [0, 0, 1], 0.3), star('body', [0, 1.98, 0.1], [0, 1, 0], 0.6)],
   });
@@ -353,9 +341,11 @@ function factory(): ModelSource {
   bastion(m, 2.6, 3.4, 3.6, 3.4);
   for (let i = 0; i < 9; i++) m.use('lack', i % 2 ? DARK : '#d9b23c').box(0.42, 0.02, 0.18, { at: [-1.68 + i * 0.42, 0.2, 3.3], bevel: 0 });
   mast(m, 3.6, -3.6, 4.4);
-  flagPole(m, 3.35, 2.5, 3.8);
+  flag(m, 3.35, 2.5, 0.2, 3.8);
   crate(m, -3.2, 0.2, 2.6, 0.46, 0.2, '#8a7a55');
-  return usa('fabrik', [{ name: 'body', mesh: m }], {
+  const door: P3 = [0, 2.52, front - 0.06];
+  return usa('fabrik', [{ name: 'body', mesh: m }, rollerDoor(4.4, 2.32, door, '#a9adaa', '#d9b23c')], {
+    place: { gate: door }, alone: ['gate'],
     decals: [band('body', [0, 3.18, front + 0.05], [4.6, 0.2]), star('body', [0, 2.86, front + 0.27], [0, 0, 1], 0.42)],
   });
 }
@@ -426,7 +416,7 @@ function laboratory(): ModelSource {
   for (const x of [-2.55, -2.1]) m.use('lack', WHITE).cylinder(0.19, 0.19, 1.1, 14, { at: [x, 0.2, -2.6], bevel: 0.03 }).lathe([[0.19, 0], [0.12, 0.08], [0, 0.11]], 14, { at: [x, 1.3, -2.6] });
   bastion(m, 0.4, 2.6, 2.6, 2.6);
   mast(m, 2.6, 0.4, 3.6);
-  flagPole(m, 2.55, 1.7, 3.5);
+  flag(m, 2.55, 1.7, 0.2, 3.5);
   const top = new Mesh();
   top.use('metall', STEEL).cylinder(0.16, 0.1, 0.5, 12, { at: [0, -0.05, 0] }).box(0.34, 0.28, 0.34, { at: [0, 0.38, 0], bevel: 0.05 });
   top.use('lack', WHITE).box(1.9, 0.85, 0.12, { at: [0, 0.42, 0.2], rot: [-0.25, 0, 0], bevel: 0.05 });
@@ -472,7 +462,7 @@ function weaponCentre(): ModelSource {
   bastion(m, -0.8, 3.5, 3.5, 3.5);
   bastion(m, 3.55, 3.2, 3.55, -1.4);
   mast(m, -3.5, 3.4, 4.0);
-  flagPole(m, -1.2, 2.9, 4.0);
+  flag(m, -1.2, 2.9, 0.2, 4.0);
   const top = new Mesh();
   top.use('metall', STEEL).cylinder(0.22, 0.16, 0.6, 12, { at: [0, -0.05, 0] }).box(0.5, 0.36, 0.44, { at: [0, 0.48, 0], bevel: 0.05 });
   top.use('lack', WHITE).box(2.1, 1.3, 0.16, { at: [0, 0.6, 0.25], rot: [-0.35, 0, 0], bevel: 0.05 });
@@ -524,51 +514,10 @@ function airDefence(): ModelSource {
   });
 }
 
-function airfield(): ModelSource {
-  const m = new Mesh();
-  const half = 6.85;
-  m.use('beton', PAD, 0.95).box(half * 2, 0.3, half * 2, { at: [0, -0.14, 0], bevel: 0.07 });
-  m.use('beton', PAD, 0.6);
-  for (let i = -1; i <= 3; i++) m.box(0.03, 0.01, half * 2 - 0.2, { at: [-1.0 + i * 1.9, 0.16, 0], bevel: 0 });
-  for (let i = -3; i <= 3; i++) m.box(9.4, 0.01, 0.03, { at: [2.1, 0.16, i * 1.95], bevel: 0 });
-  const rx = AIRFIELD.runwayX;
-  m.use('beton', '#34383a').box(3.5, 0.05, half * 2 - 0.1, { at: [rx, 0.14, 0], bevel: 0.01 });
-  m.use('lack', '#e4e2d8');
-  for (let i = 0; i < 6; i++) m.box(0.13, 0.012, 1.1, { at: [rx, 0.19, -4.6 + i * 1.84], bevel: 0 });
-  for (const s of SIDES) {
-    for (let i = 0; i < 4; i++) for (const e of SIDES) m.use('lack', '#e4e2d8').box(0.2, 0.012, 0.85, { at: [rx + s * (0.35 + i * 0.36), 0.19, e * 6.15], bevel: 0 });
-    // Durchgehende Lichtleisten statt einzelner Lampen
-    m.use('licht', CYAN, 1, 1).box(0.07, 0.05, half * 2 - 0.8, { at: [rx + s * 1.8, 0.16, 0], bevel: 0 }).set({ glow: 0 });
-  }
-  m.use('lack', '#3f8fd0').box(7.9, 0.012, 0.1, { at: [0.5, 0.17, 0], bevel: 0 });
-  for (const [x, z] of AIRFIELD.slots) {
-    const out = z < 0 ? -1 : 1;
-    m.use('lack', '#3f8fd0').box(0.1, 0.012, 5.4, { at: [x, 0.17, out * 2.8], bevel: 0 });
-    for (const s of SIDES) m.box(0.08, 0.012, 1.3, { at: [x + s * 1.9, 0.17, z + out * 0.6], bevel: 0 });
-    // Strahlabweiser und Versorgungssäule
-    m.use('metall', '#7e868a').box(4.0, 1.25, 0.1, { at: [x, 0.15, out * 6.35], rot: [out * 0.5, 0, 0], bevel: 0.02 });
-    for (let i = 0; i < 5; i++) m.use('metall', STEEL).rod([x - 1.7 + i * 0.85, 0.15, out * 6.75], [x - 1.7 + i * 0.85, 1.15, out * 6.62], 0.04, 5);
-    m.use('blech', LIGHT).box(0.42, 0.8, 0.36, { at: [x + 2.1, 0.15, out * 5.3], bevel: 0.05 });
-    m.use('licht', CYAN, 1, 1).box(0.24, 0.05, 0.03, { at: [x + 2.1, 0.8, out * 5.3 - out * 0.19], bevel: 0 }).set({ glow: 0 });
-  }
-  const tx = 5.95;
-  m.use('blech', PANEL).loft([[tx - 0.75, -0.75], [tx + 0.75, -0.75], [tx + 0.75, 0.75], [tx - 0.75, 0.75]], 0.15, [[tx - 0.5, -0.5], [tx + 0.5, -0.5], [tx + 0.5, 0.5], [tx - 0.5, 0.5]], 3.2, { bevel: 0.06 });
-  lightBand(m, tx, 1.6, 0.66, 0.6, 0, 0.9);
-  m.use('blech', LIGHT).cylinder(0.8, 1.12, 0.35, 6, { at: [tx, 3.15, 0], bevel: 0.03 });
-  m.use('glas', GLASS, 1, 0.2).cylinder(1.05, 1.2, 0.62, 6, { at: [tx, 3.5, 0], bevel: 0 }).set({ glow: 0 });
-  m.use('blech', LIGHT).cylinder(1.3, 1.1, 0.18, 6, { at: [tx, 4.12, 0], bevel: 0.03 });
-  radome(m, tx - 0.35, 4.3, -0.35, 0.32);
-  bastion(m, 6.5, 1.3, 6.5, 2.6);
-  crate(m, 6.3, 0.15, -1.6, 0.42, 0.3, '#8a7a55');
-  mast(m, -2.6, 6.4, 3.0, 0.15);
-  flagPole(m, -2.6, -6.4, 3.5);
-  const at: P3 = [tx + 0.1, 4.3, 0.25];
-  return usa('flugfeld', [{ name: 'body', mesh: m }, { name: 'top', mesh: radarBar(1.3), at }], {
-    resolution: 1536, place: { top: at }, alone: ['top'],
-    soot: [...SIDES.map((s) => ({ part: 'body', at: [rx, 0.2, s * 5.6] as P3, radius: 1.4, strength: 0.35 })), ...AIRFIELD.slots.map(([x, z]) => ({ part: 'body', at: [x, 0.5, z < 0 ? -6.3 : 6.3] as P3, radius: 1.0, strength: 0.6 }))],
-    decals: [star('body', [1.7, 0.2, 0], [0, 1, 0], 1.1)],
-  });
-}
+const airfield = (): ModelSource => airbase('usa', {
+  pad: PAD, asphalt: '#34383a', wall: PANEL, roof: LIGHT, trim: DARK, light: CYAN, line: '#3f8fd0', tower: 'schlank', livery: USA_LIVERY,
+  arch: [[-1, 0], [-1, 2.1], [-0.62, 3.05], [0.62, 3.05], [1, 2.1], [1, 0]],
+});
 
 /** Fertigteil am Kranhaken: Wandmodul mit Lichtband. */
 export function prefab(): ModelSource {
@@ -578,7 +527,7 @@ export function prefab(): ModelSource {
   for (const s of SIDES) lightBand(m, s * 0.75, 0.45, 0, 1.2, (s * Math.PI) / 2, 0.2);
   m.use('metall', DARK);
   for (const x of [-0.7, 0.7]) for (const z of [-0.9, 0.9]) m.rod([x, 1.08, z], [0, 1.9, 0], 0.014, 4);
-  return { name: 'usa-modul', parts: [{ name: 'modul', mesh: m }], surface: surface({ resolution: 256, noBottom: [], neutral: true }) };
+  return { name: 'usa-modul', parts: [{ name: 'modul', mesh: m }], surface: surface({ resolution: 256, noBottom: [] }) };
 }
 
 export const USA_SOURCES: Record<string, () => ModelSource> = {

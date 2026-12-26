@@ -61,11 +61,14 @@ async function laptop(browser, watch) {
   expect((await page.textContent('#soon')).includes('Mehrspieler'), 'Mehrspieler sagt, dass er später kommt');
   await page.keyboard.press('Escape');
   await openSkirmish(page);
-  await page.click('#lands [data-c="usa"]');
-  await page.click('#foeLand [data-c="syndikat"]');
-  await page.click('[data-g="luft"]');
-  await page.click('[data-f="panzer"]');
-  await page.click('[data-d="0"]');
+  await page.click('#lands [data-v="usa"]');
+  await page.click('#gens [data-v="luft"]');
+  await page.click('#color [data-v="gruen"]');
+  await page.click('#foeLand [data-v="china"]');
+  await page.click('#foe [data-v="panzer"]');
+  await page.click('#diff [data-d="0"]');
+  await page.click('#money [data-v="20000"]');
+  await page.click('#speed [data-v="2"]');
   await page.waitForTimeout(400);
   await shot(page, 'laptop-1b-gefecht');
   await startMatch(page);
@@ -73,7 +76,12 @@ async function laptop(browser, watch) {
   const generals = await page.evaluate(() => window.game.session.world.generals);
   expect(generals.join() === 'luft,panzer', `Gewählte Generäle: ${generals}`);
   const countries = await page.evaluate(() => window.game.session.world.countries);
-  expect(countries.join() === 'usa,syndikat', `Gewählte Länder: ${countries}`);
+  expect(countries.join() === 'usa,china', `Gewählte Länder: ${countries}`);
+  const setup = await page.evaluate(() => {
+    const { colors, speed, money } = window.game.session.world;
+    return `${colors} ${speed} ${money[1] >= 15000}`;
+  });
+  expect(setup === 'gruen,rot 1.4 true', `Farben, Tempo und Startgeld: ${setup}`);
   await page.keyboard.press('j');
 
   // Einheit anklicken, Rechtsklick schickt sie los.
@@ -306,6 +314,12 @@ async function phone(browser, watch, name, device) {
   await openSkirmish(page, 'tap');
   await page.waitForTimeout(400);
   await shot(page, `${name}-1b-gefecht`);
+  await page.tap('#steps [data-step="foe"]');
+  await page.waitForTimeout(400);
+  await shot(page, `${name}-1c-gegner`);
+  await page.tap('#steps [data-step="rules"]');
+  await page.waitForTimeout(400);
+  await shot(page, `${name}-1d-regeln`);
   await startMatch(page, 'tap');
   await page.waitForTimeout(1500);
   await page.tap('#bPerf');

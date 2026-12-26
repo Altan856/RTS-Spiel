@@ -41,11 +41,26 @@
       <button id="show"><b>Animationsprobe</b><small>Alle Einheiten im Dauergefecht ansehen</small></button>
     </nav>
     <div class="page" data-page="skirmish" data-title="Gefecht" data-up="solo" hidden>
-      <div class="pick"><h2>Dein Land</h2><div class="row" id="lands"></div><p id="perk"></p></div>
-      <h2>Dein General</h2><div id="gens"></div>
-      <div class="pick"><h2>Gegner</h2><div class="row" id="foeLand"></div><div class="row" id="foe"></div></div>
-      <div class="pick"><h2>Schwierigkeit</h2><div class="row" id="diff"><button data-d="0">Leicht</button><button data-d="1" aria-pressed="true">Normal</button><button data-d="2">Schwer</button></div></div>
-      <div class="row start"><button id="go">Gefecht starten</button></div>
+      <div id="steps" role="tablist"><button data-step="you" aria-pressed="true">Du</button><button data-step="foe">Gegner</button><button data-step="rules">Regeln</button></div>
+      <div id="lobby" data-step="you">
+        <section class="side" data-part="you">
+          <h2>Dein Land</h2><div class="lands" id="lands"></div><p id="perk"></p>
+          <h2>Dein General</h2><div id="gens"></div>
+          <h2>Deine Farbe</h2><div class="colors" id="color"></div>
+        </section>
+        <section class="side" data-part="foe">
+          <h2>Gegner</h2><div class="lands small" id="foeLand"></div>
+          <div class="row" id="foe"></div>
+          <h2>Farbe des Gegners</h2><div class="colors" id="foeColor"></div>
+          <h2>Schwierigkeit</h2><div class="row" id="diff"><button data-d="0">Leicht</button><button data-d="1">Normal</button><button data-d="2">Schwer</button></div>
+        </section>
+        <section class="side" data-part="rules">
+          <h2>Karte</h2><div id="mapPick"><canvas id="mapView" width="216" height="216"></canvas><div><b id="mapName"></b><p id="mapText"></p><small>Weitere Karten folgen.</small></div></div>
+          <h2>Startgeld</h2><div class="row" id="money"></div>
+          <h2>Spieltempo</h2><div class="row" id="speed"></div>
+        </section>
+      </div>
+      <div class="start"><p id="versus"></p><button id="go">Gefecht starten</button></div>
     </div>
     <nav class="page list" data-page="multi" data-title="Mehrspieler" hidden>
       <button data-soon="Mehrspieler kommt erst, wenn das Einzelspiel fertig ist."><b>Spiel erstellen</b><small>Eigenen Raum öffnen und Freunde einladen</small></button>
@@ -88,6 +103,7 @@
     </ul></div>
     <nav class="page list" data-page="pause" hidden>
       <button id="resume" class="first"><b>Weiterspielen</b></button>
+      <div id="pauseSpeed"><b>Spieltempo</b><div class="row" id="speedNow"></div></div>
       <button data-go="options"><b>Optionen</b></button>
       <button data-go="help"><b>So wird gespielt</b></button>
       <button data-go="skirmish"><b>Neues Gefecht</b></button>

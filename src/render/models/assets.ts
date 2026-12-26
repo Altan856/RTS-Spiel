@@ -16,9 +16,6 @@ const urlOf = (file: string): string => {
   return url;
 };
 
-/** Farbvariante je Seite, wie sie `tools/models/surface.ts` erzeugt. */
-const LIVERIES = ['oliv', 'wueste'] as const;
-
 export interface ModelPart {
   geometry: THREE.BufferGeometry;
   /** Drehpunkt im Modell. */
@@ -30,6 +27,7 @@ export interface Model {
   name: string;
   gltf: GLTF;
   parts: Record<string, ModelPart>;
+  /** Texturen je Seite. Sie unterscheiden sich nur in der Teamfarbe, die der Shader einsetzt. */
   maps: [SurfaceMaps, SurfaceMaps];
 }
 
@@ -61,11 +59,10 @@ export async function loadTexture(url: string, colorSpace: THREE.ColorSpace): Pr
 }
 
 export async function loadModel(name: string): Promise<Model> {
-  const [gltf, relief, ...colors] = await Promise.all([
+  const [gltf, relief, color] = await Promise.all([
     loader.loadAsync(urlOf(`${name}.glb`)),
     loadTexture(urlOf(`${name}-relief.webp`), THREE.NoColorSpace),
-    // Zivilgebäude haben nur eine Farbtextur.
-    ...LIVERIES.filter((l) => FILES[`../../assets/models/${name}-${l}.webp`]).map((l) => loadTexture(urlOf(`${name}-${l}.webp`), THREE.SRGBColorSpace)),
+    loadTexture(urlOf(`${name}-farbe.webp`), THREE.SRGBColorSpace),
   ]);
   const parts: Record<string, ModelPart> = {};
   gltf.scene.traverse((o) => {
@@ -77,7 +74,7 @@ export async function loadModel(name: string): Promise<Model> {
     parts[o.name] = { geometry, at: o.position.clone(), extras: o.userData };
   });
   await Promise.all(Object.values(parts).map((p) => addDetailLevels(p.geometry)));
-  return { name, gltf, parts, maps: [{ color: colors[0]!, relief }, { color: colors[1] ?? colors[0]!, relief }] };
+  return { name, gltf, parts, maps: [{ color, relief, team: 0 }, { color, relief, team: 1 }] };
 }
 
 /** Ausgebaute Fahrzeuge und Gebäude; Soldaten kommen fertig animiert dazu. */
@@ -96,8 +93,12 @@ export interface LookAssets {
   soldiers: Map<string, SoldierModel>;
 }
 
+const BUILDINGS = ['hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'labor', 'waffe', 'luftabwehr', 'flugfeld'];
+const VEHICLES = ['bulldozer', 'bulle', 'fuchs', 'haubitze', 'sammler', 'falke', 'koloss', 'adler', 'hagel', 'stachel', 'sperber', 'habicht'];
+
 const LOOK_MODELS: Record<Exclude<Look, ''>, { own: string[]; shared: string[] }> = {
-  usa: { own: ['hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'labor', 'waffe', 'luftabwehr', 'flugfeld', 'modul'], shared: ['drohne'] },
+  usa: { own: [...BUILDINGS, ...VEHICLES, 'modul'], shared: ['drohne'] },
+  china: { own: [...BUILDINGS, ...VEHICLES], shared: ['walze'] },
 };
 
 /** Lädt das Aussehen eines Landes nach. `progress`: Anteil von 0 bis 1. */
@@ -116,6 +117,17 @@ export async function loadLook(assets: ModelAssets, look: Look, progress: (share
     Promise.all(SOLDIER_NAMES.map((t) => load(t, `${look}-${t}`))),
   ]);
   assets.looks.set(look, { models: new Map(models), soldiers: new Map(soldiers.map(([t, m]) => [t, bakeSkeleton(m)])) });
+}
+
+/** Gibt den Grafikspeicher der Länder frei, die nicht mitspielen. Wird ein Modell doch gebraucht, lädt Three.js es von selbst neu hoch. */
+export function freeUnused(assets: ModelAssets, used: readonly Look[]): void {
+  const idle: Model[] = [];
+  for (const [look, own] of assets.looks) if (!used.includes(look)) idle.push(...own.models.values(), ...[...own.soldiers.values()].map((s) => s.model));
+  if (!used.includes('')) idle.push(...Object.values(assets.models), ...Object.values(assets.soldiers).map((s) => s.model));
+  for (const { maps } of idle) {
+    maps[0].color.dispose();
+    maps[0].relief.dispose();
+  }
 }
 
 export interface ModelAssets {

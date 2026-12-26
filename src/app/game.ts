@@ -1,6 +1,9 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
 import { GameAudio } from '../audio/audio';
 import { COUNTRIES, COUNTRY_TYPES, type CountryType } from '../data/countries';
+import type { Look } from '../data/construction';
+import { DEFAULT_COLORS, SPEEDS } from '../data/match';
+import type { TeamColor } from '../data/teamColors';
 import { GENERAL_TYPES, type GeneralType } from '../data/generals';
 import { CAREER } from '../data/powers';
 import { SUPERWEAPONS } from '../data/superweapons';
@@ -11,8 +14,9 @@ import { KeyBindings } from '../input/keyBindings';
 import { KeyboardInput } from '../input/keyboard';
 import { PointerInput } from '../input/pointer';
 import { AutoQuality } from '../render/autoQuality';
-import { loadLook, type ModelAssets } from '../render/models/assets';
+import { freeUnused, loadLook, type ModelAssets } from '../render/models/assets';
 import { Pictures, renderThumbnails } from '../render/thumbnails';
+import { setTeamColors } from '../render/surface';
 import { GameView } from '../render/view';
 import { step } from '../sim/step';
 import type { GameEvent, World } from '../sim/types';
@@ -21,7 +25,8 @@ import { byId } from '../ui/dom';
 import { edgeCursor, initCursors, setCursor } from '../ui/cursors';
 import { Hud } from '../ui/hud';
 import { KeyEditor } from '../ui/keyEditor';
-import { type MatchChoice, Menu } from '../ui/menu';
+import type { MatchChoice } from '../ui/lobby';
+import { Menu } from '../ui/menu';
 import { Minimap } from '../ui/minimap';
 import { PerfPanel } from '../ui/perfPanel';
 import { Toast } from '../ui/toast';
@@ -74,6 +79,7 @@ export class Game {
 
   /** Vorschaubilder für Karten und Anzeigen. */
   private readonly pictures = new Pictures();
+  private pictureColor: TeamColor = DEFAULT_COLORS[HUMAN];
 
   constructor(private readonly models: ModelAssets) {
     this.view = new GameView(byId<HTMLCanvasElement>('gl'), byId<HTMLCanvasElement>('ov'), models, (x, z, size, small) =>
@@ -104,6 +110,10 @@ export class Game {
       startShowcase: () => this.startShowcase(),
       home: () => this.home(),
       setQuality: (setting) => this.setQuality(setting),
+      setSpeed: (factor) => {
+        this.session.world.speed = factor;
+        storeGame(this.session.world);
+      },
     }, this.pictures);
     new KeyEditor(this.keys);
     initCursors();
@@ -135,27 +145,34 @@ export class Game {
 
   /* ---------- Ablauf ---------- */
 
-  start({ difficulty, country, general, foeCountry, foe }: MatchChoice): void {
+  start({ difficulty, country, general, foeCountry, foe, colors, money, speed }: MatchChoice): void {
     this.audio.unlock();
     const any = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
     const rival = foe ?? any(GENERAL_TYPES);
     const rivalCountry = foeCountry ?? any(COUNTRY_TYPES);
-    void this.whenLoaded([country, rivalCountry], () => {
-      this.enterWorld(createMatch(difficulty, Date.now() | 0, [1], [general, rival], [country, rivalCountry]));
+    void this.whenLoaded([country, rivalCountry], colors, () => {
+      const setup = { colors, money, speed: SPEEDS[speed]!.factor };
+      this.enterWorld(createMatch(difficulty, Date.now() | 0, [1], [general, rival], [country, rivalCountry], setup));
       this.showStart(rivalCountry, rival);
     });
   }
 
   /** Holt fehlende Modelle der beteiligten Länder und macht dann weiter. */
-  private async whenLoaded(countries: CountryType[], then: () => void): Promise<void> {
+  private async whenLoaded(countries: CountryType[], colors: World['colors'], then: () => void): Promise<void> {
+    // Neue eigene Farbe: Vorschaubilder neu zeichnen, damit sie zu den Truppen passen.
+    const repaint = colors[HUMAN] !== this.pictureColor;
+    setTeamColors(colors);
+    this.pictureColor = colors[HUMAN];
+    const { look } = COUNTRIES[countries[HUMAN]!];
+    if (repaint && this.models.looks.has(look)) this.drawPictures(look);
+    if (repaint) this.drawPictures('');
     const missing = [...new Set(countries.map((c) => COUNTRIES[c].look))].filter((look) => look && !this.models.looks.has(look));
     try {
       for (const [i, look] of missing.entries()) {
         this.menu.showLoading(i / missing.length);
         await loadLook(this.models, look, (share) => this.menu.showLoading((i + share) / missing.length));
         this.view.addLook(look);
-        this.pictures.add(look, renderThumbnails(this.view.stage.renderer, this.models, look));
-        this.resize();
+        this.drawPictures(look);
       }
     } catch (error) {
       this.menu.showLoading(null);
@@ -163,8 +180,14 @@ export class Game {
       throw error;
     }
     if (missing.length) this.menu.showLoading(null);
-    this.pictures.look = COUNTRIES[countries[HUMAN]!].look;
+    this.pictures.look = look;
+    freeUnused(this.models, countries.map((c) => COUNTRIES[c].look));
     then();
+  }
+
+  private drawPictures(look: Look): void {
+    this.pictures.add(look, renderThumbnails(this.view.stage.renderer, this.models, look));
+    this.resize();
   }
 
   private showStart(rivalCountry: CountryType, rival: GeneralType): void {
@@ -187,7 +210,7 @@ export class Game {
       this.menu.open('result', false, 'Spielstand defekt', 'Der gespeicherte Stand lässt sich nicht laden.');
       return;
     }
-    void this.whenLoaded(w.countries, () => {
+    void this.whenLoaded(w.countries, w.colors, () => {
       this.enterWorld(w);
       this.actions.showBase();
       this.play();
@@ -236,6 +259,7 @@ export class Game {
     this.session.paused = true;
     this.pointer.reset();
     storeGame(this.session.world);
+    this.menu.showSpeed(this.session.world.speed);
     this.menu.open('pause', true, 'Pause', 'Dein Spielstand ist auf diesem Gerät gespeichert.');
   }
 
@@ -270,7 +294,7 @@ export class Game {
     const w = this.session.world;
     const minutes = Math.floor(w.time / 60);
     const seconds = String(Math.floor(w.time % 60)).padStart(2, '0');
-    const outcome = w.result > 0 ? 'Das Syndikat ist vom Pass vertrieben.' : 'Deine Basis ist gefallen.';
+    const outcome = w.result > 0 ? 'Der Gegner ist vom Pass vertrieben.' : 'Deine Basis ist gefallen.';
     this.showResult(
       w.result > 0 ? 'Sieg' : 'Niederlage',
       `${outcome} Spielzeit ${minutes}:${seconds}, ${w.kills[HUMAN]} Abschüsse, ${w.losses[HUMAN]} Verluste.`,
@@ -299,6 +323,7 @@ export class Game {
     this.showcase = null;
     this.session.sandboxHint = '';
     this.session.setWorld(w);
+    setTeamColors(w.colors);
     w.emit = (e) => this.handle(e);
     this.view.reset();
     this.actions.reset();
@@ -365,7 +390,7 @@ export class Game {
     this.scroll(dt);
 
     const started = performance.now();
-    this.accumulator += dt;
+    this.accumulator += dt * this.session.world.speed;
     while (this.accumulator >= TICK) {
       this.accumulator -= TICK;
       this.benchmark?.beforeStep();
@@ -381,7 +406,8 @@ export class Game {
       this.minimap.draw();
       if (this.perf.visible) this.updatePerfPanel();
     }
-    this.view.draw(this.session, dt, this.accumulator / TICK);
+    // Bewegungen und Effekte laufen im selben Tempo wie die Simulation.
+    this.view.draw(this.session, dt * this.session.world.speed, this.accumulator / TICK);
     this.simMs += (simulated - started - this.simMs) * 0.05;
     this.drawMs += (performance.now() - simulated - this.drawMs) * 0.05;
 

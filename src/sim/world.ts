@@ -7,6 +7,7 @@ import { DIFFICULTIES, type Difficulty } from '../data/difficulty';
 import { buildingFor, unitFor } from '../data/generals';
 import { POWER_TYPES, POWERS, type PowerType } from '../data/powers';
 import { COUNTRIES } from '../data/countries';
+import { DEFAULT_COLORS } from '../data/match';
 import { FLARES, RULES } from '../data/rules';
 import type { UnitType } from '../data/units';
 import { CELL, cellAt, CELLS, cellX, cellZ, GRID, heightAt, HOMES, ORE_SPOTS } from '../map/terrain';
@@ -29,6 +30,8 @@ export function createWorld(difficulty: Difficulty, seed: number): World {
     difficulty,
     generals: [null, null],
     countries: ['syndikat', 'syndikat'],
+    colors: [...DEFAULT_COLORS],
+    speed: 1,
     careers: [newCareer(), newCareer()],
     rng: new Rng(seed),
     time: 0,
@@ -80,14 +83,24 @@ export function createAi(difficulty: Difficulty): AiState {
   };
 }
 
+/** Einstellungen vor dem Start. Ohne Angabe gelten die Vorgaben. */
+export interface MatchSetup {
+  money?: number;
+  colors?: World['colors'];
+  speed?: number;
+}
+
 /** Neue Partie mit Startaufstellung. `aiTeams`: welche Seiten der Computer steuert. */
 export function createMatch(
   difficulty: Difficulty, seed: number, aiTeams: Team[] = [1], generals: World['generals'] = [null, null],
-  countries: World['countries'] = ['syndikat', 'syndikat'],
+  countries: World['countries'] = ['syndikat', 'syndikat'], { money = RULES.startMoney, colors = DEFAULT_COLORS, speed = 1 }: MatchSetup = {},
 ): World {
   const w = createWorld(difficulty, seed);
   w.generals = [...generals];
   w.countries = [...countries];
+  w.money = [money, money];
+  w.colors = [...colors];
+  w.speed = speed;
   for (const team of TEAMS) {
     const [x, z] = HOMES[team];
     const s = team === 0 ? 1 : -1;

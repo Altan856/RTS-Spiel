@@ -47,7 +47,9 @@ function addPhases(m: Mesh): void {
   }
 }
 
-function scaffold(m: Mesh, s: Scaffold): void {
+/** Stangengerüst mit Brettern. `bamboo`: Bambusrohre und grüne Netze, wie in China üblich. */
+function scaffold(m: Mesh, s: Scaffold, bamboo: boolean): void {
+  const [pole, brace, material] = bamboo ? (['#c2a25a', '#a98a48', 'holz'] as const) : (['#8b9296', '#a7adb0', 'metall'] as const);
   const gap = 0.32;
   const levels = Math.max(1, Math.round((s.to - s.from) / 1.45));
   const step = (s.to - s.from) / levels;
@@ -68,13 +70,13 @@ function scaffold(m: Mesh, s: Scaffold): void {
     posts.forEach(([x, z], i) => {
       const [nx, nz] = posts[(i + 1) % posts.length]!;
       const at = (px: number, dy: number, pz: number): P3 => [px, y + dy, pz];
-      m.use('metall', '#8b9296').rod(at(x, 0, z), at(x, step, z), 0.028, 4);
+      m.use(material, pole).rod(at(x, 0, z), at(x, step, z), bamboo ? 0.04 : 0.028, 4);
       m.rod(at(x, step, z), at(nx, step, nz), 0.02, 4).rod(at(x, step * 0.55, z), at(nx, step * 0.55, nz), 0.016, 4);
-      if (i % 3 === level % 3) m.use('metall', '#a7adb0').rod(at(x, 0, z), at(nx, step, nz), 0.016, 4);
+      if (bamboo || i % 3 === level % 3) m.use(material, brace).rod(at(x, 0, z), at(nx, step, nz), 0.016, 4);
       const length = Math.hypot(nx - x, nz - z);
       m.use('holz', '#a87c4a', 0.88 + ((i * 7) % 5) * 0.05)
         .box(length, 0.035, 0.26, { at: at((x + nx) / 2, step - 0.04, (z + nz) / 2), rot: [0, -Math.atan2(nz - z, nx - x), 0], bevel: 0 });
-      if ((i * 5 + level) % 7 === 0) {
+      if ((i * 5 + level) % (bamboo ? 3 : 7) === 0) {
         m.use('stoff', '#4d6a4a', 0.9).box(length * 0.9, step * 0.8, 0.02, { at: at((x + nx) / 2, 0.12, (z + nz) / 2), rot: [0, -Math.atan2(nz - z, nx - x), 0], bevel: 0 });
       }
     });
@@ -98,7 +100,7 @@ export function staged(source: ModelSource, type = source.name, look: Look = '')
   const body = source.parts.find((p) => p.name === 'body')!.mesh;
   addPhases(body);
   const extra = new Mesh();
-  for (const s of site.scaffolds) scaffold(extra, s);
+  for (const s of site.scaffolds) scaffold(extra, s, look === 'china');
   supplies(extra, Math.max(...body.v.filter((v) => v.p.y < 0.2).map((v) => v.p.x)));
   return {
     ...source,

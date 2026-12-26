@@ -86,12 +86,13 @@ function remembered<T extends UnitDef | BuildingDef>(key: string, make: () => T)
 
 /** Werte einer Einheit unter diesem General und Land. Ohne beides (Tests, Leistungstest) gelten die Grundwerte. */
 export function unitFor(general: GeneralType | null, type: UnitType, country: CountryType = 'syndikat'): UnitDef {
-  const { cost, sight } = COUNTRIES[country];
-  if (!general && cost === 1 && sight === 1) return UNITS[type];
+  const { cost, sight, pace } = COUNTRIES[country];
+  if (!general && cost === 1 && sight === 1 && pace === 1) return UNITS[type];
   return remembered(`${country}/${general}/${type}`, () => {
     const own = (general && GENERALS[general].units[type]) || {};
     const def = tune(UNITS[type], { ...own, cost: (own.cost ?? 1) * cost });
     def.sight = Math.round(def.sight * sight);
+    def.buildTime *= pace;
     return def;
   });
 }

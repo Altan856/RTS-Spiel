@@ -111,7 +111,7 @@ button:focus-visible {
   position: relative;
   overflow: hidden;
 }
-#view canvas {
+#view > canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -418,20 +418,197 @@ button:focus-visible {
 /* Der Startknopf bleibt auch bei langen Seiten sichtbar */
 #menu .start {
   position: sticky;
+  z-index: 2;
   bottom: calc(-1 * clamp(18px, 4vh, 40px));
-  margin: 0;
-  padding: 6px 0 14px;
-  background: linear-gradient(0deg, rgba(5, 12, 16, 0.95) 70%, transparent);
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 10px 0 16px;
+  background: linear-gradient(0deg, rgba(5, 12, 16, 0.97) 72%, transparent);
 }
-#perk {
-  margin: 0 0 14px !important;
-  color: var(--glow);
-}
-#menu .row #go {
-  max-width: 320px;
+#go {
+  order: -1;
+  flex: 0 0 auto;
+  min-width: 300px;
   min-height: 58px;
   font-size: 21px;
-  margin-top: 6px;
+}
+#versus {
+  margin: 0 !important;
+  font-weight: 600;
+}
+#versus em {
+  font-style: normal;
+  color: var(--dim);
+  margin: 0 6px;
+}
+#versus i {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin-right: 7px;
+  vertical-align: -1px;
+  background: var(--farbe);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
+}
+
+/* Gefecht: links du, rechts Gegner und Regeln */
+#lobby {
+  display: grid;
+  grid-template: 'you foe' auto 'you rules' 1fr / minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 0 36px;
+  max-width: 1320px;
+}
+#menu.sub[data-page='skirmish'] {
+  background: linear-gradient(90deg, rgba(5, 12, 16, 0.95) 0, rgba(5, 12, 16, 0.9) 1100px, rgba(5, 12, 16, 0.6) 1700px);
+}
+.side[data-part='you'] {
+  grid-area: you;
+}
+.side[data-part='foe'] {
+  grid-area: foe;
+}
+.side[data-part='rules'] {
+  grid-area: rules;
+}
+/* Titel neben dem Zurück-Knopf, das spart Höhe */
+#menu.sub[data-page='skirmish'] header {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+#menu.sub[data-page='skirmish'] {
+  padding-top: clamp(14px, 3vh, 36px);
+}
+@media (min-width: 1240px) {
+  #lobby {
+    grid-template: 'you foe rules' auto / minmax(0, 1.5fr) minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 0 32px;
+    max-width: 1560px;
+  }
+}
+#steps {
+  display: none;
+}
+.lands {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.lands button {
+  --cut: 12px;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  justify-items: center;
+  align-content: end;
+  gap: 4px;
+  min-height: 128px;
+  padding: 10px 10px 9px;
+}
+.lands canvas {
+  width: 100%;
+  max-width: 138px;
+  height: auto;
+  filter: drop-shadow(0 5px 7px rgba(0, 0, 0, 0.5)) saturate(0.85) brightness(0.85);
+  pointer-events: none;
+}
+.lands [aria-pressed='true'] canvas {
+  filter: drop-shadow(0 5px 9px rgba(0, 0, 0, 0.6));
+}
+.lands b {
+  font-size: 17px;
+  pointer-events: none;
+}
+.lands span {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 46px;
+  height: 46px;
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--dim);
+  box-shadow: inset 0 0 0 1px var(--line);
+  pointer-events: none;
+}
+.lands .later {
+  opacity: 0.6;
+}
+.lands .later small {
+  font-size: 13px;
+  color: var(--dim);
+}
+.lands.small {
+  margin-bottom: 10px;
+}
+.lands.small button {
+  min-height: 92px;
+  padding: 8px 8px 7px;
+}
+.lands.small canvas {
+  max-width: 92px;
+}
+.lands.small span {
+  width: 36px;
+  height: 36px;
+  font-size: 20px;
+}
+.lands.small b {
+  font-size: 15px;
+}
+.colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.colors button {
+  --cut: 8px;
+  width: 46px;
+  height: 46px;
+  min-height: 0;
+  padding: 0;
+  background: var(--farbe) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+.colors [aria-pressed='true'] {
+  box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 6px #08151a !important;
+}
+#mapPick {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+#mapView {
+  width: 148px;
+  height: 148px;
+  image-rendering: pixelated;
+  box-shadow: 0 0 0 1px var(--glow);
+}
+#mapPick b {
+  font-size: 20px;
+}
+#mapPick p {
+  margin: 4px 0 8px;
+  font-size: 15px;
+}
+#mapPick small {
+  color: var(--dim);
+}
+#perk {
+  max-width: none !important;
+  margin: 10px 0 14px !important;
+  color: var(--glow);
+}
+#pauseSpeed {
+  padding: 4px 0 2px;
+}
+#pauseSpeed b {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--cu);
 }
 #menu [aria-pressed='true'] {
   background: linear-gradient(180deg, #1f6974, #123f48);
@@ -442,9 +619,6 @@ button:focus-visible {
   margin: 0 0 8px;
   font-size: 17px;
   color: var(--cu);
-}
-.pick {
-  max-width: 706px;
 }
 #volume {
   display: grid;
@@ -509,7 +683,7 @@ button:focus-visible {
 /* Auswahl des Generals */
 #gens {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 230px));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 12px;
 }
@@ -577,6 +751,57 @@ button:focus-visible {
 }
 #gens [aria-pressed='true'] .badge {
   fill: var(--cu);
+}
+/* Schmal oder niedrig: ein Schritt nach dem anderen */
+@media (max-width: 900px), (max-height: 520px) {
+  #steps {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+  #steps button {
+    min-height: 46px;
+    font-weight: 700;
+  }
+  #lobby {
+    display: block;
+  }
+  #lobby[data-step='you'] .side:not([data-part='you']),
+  #lobby[data-step='foe'] .side:not([data-part='foe']),
+  #lobby[data-step='rules'] .side:not([data-part='rules']) {
+    display: none;
+  }
+  .lands,
+  .lands.small {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .lands button {
+    min-height: 96px;
+    padding: 6px 4px;
+  }
+  .lands b {
+    font-size: 14px;
+  }
+  .colors button {
+    flex: 1 0 20%;
+    height: 48px;
+  }
+  #go {
+    flex: 1;
+    min-width: 0;
+  }
+  #menu .start {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  #versus {
+    order: -2;
+    font-size: 14px;
+    text-align: center;
+  }
 }
 @media (max-width: 640px) {
   #menu .row button {

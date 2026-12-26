@@ -57,17 +57,22 @@ Nach dem Spielen dazu gekommen: gut doppelt so große Karte, engeres Bauen, Rech
 **Fertig, wenn** Luftangriffe und ihre Abwehr Spaß machen.
 
 ### 5. Länder
-**USA sind spielbar:** zehn eigene Gebäude, Bau mit Fertigteilen, eigene Soldaten, drei Generäle (Reed, Hayes, Mason) und die Kampfdrohne. Eigene Panzer und Fahrzeuge fehlen noch.
-Drei Länder als reine Datenpakete: USA, China und die Schattenfront. Sie kommen einzeln, das nächste erst nach Freigabe des vorigen.
+**USA sind spielbar:** eigene Gebäude, Fahrzeuge, Flugzeuge und Soldaten, Bau mit Fertigteilen, die Generäle Reed, Hayes und Mason und die Kampfdrohne.
+**China ist spielbar:** eigene Gebäude, Fahrzeuge, Flugzeuge und Soldaten, Bau mit Bambusgerüsten, die Generäle Wei, Lin und Zhao und die Feuerwalze.
+Dazu: wehende Landesflaggen, frei wählbare Farbe, Startgeld und Spieltempo, neue Flughäfen und ein Fabriktor, das sich öffnet.
+**Als Nächstes:** die Schakale.
+Drei Länder als reine Datenpakete: USA, China und die Schakale. Sie kommen einzeln, das nächste erst nach Freigabe des vorigen.
 Jedes Land hat drei Generäle (Heer, Luftwaffe, Artillerie) mit Namen aus dem Land, eigene Gebäude, eine eigene Bauweise und eine Spezialeinheit. Näheres unter „Fraktionen“. Die ersten drei Generäle gehören zum Syndikat, dem ursprünglichen Aussehen.
 
 ### 5b. Tiefe
-Schon fertig: Ölpumpen und besetzbare Häuser. Noch offen: gegnerische Gebäude einnehmen, Gebäude beim Platzieren drehen, Upgrades, drei Karten, Generals-Herausforderung gegen alle KI-Generäle nacheinander.
+Schon fertig: Ölpumpen und besetzbare Häuser. Noch offen: gegnerische Gebäude einnehmen, Gebäude beim Platzieren drehen, Upgrades, drei Karten (die Auswahl im Menü ist vorbereitet), Generals-Herausforderung gegen alle KI-Generäle nacheinander.
 
 ### 5c. Kampagne und Schiffe
 Kampagne mit zusammenhängenden Missionen und Geschichte. Schiffe auf Karten mit befahrbarem Wasser.
 
 ### 6. Feinschliff
+Bedienung am Handy neu durchdenken: größere Ziele für den Daumen, schnelle Befehle, weniger Leisten im Bild.
+Mehr Leben in den Gebäuden: Kasernentür, Förderband der Raffinerie, Hangartore, Antennen, Arbeiter.
 Eigene Sprachausgabe, Musik, Sounds, Menüs, Einstellungen, als App auf dem Handy-Startbildschirm speicherbar.
 
 ### 7. Veröffentlichung
@@ -88,12 +93,12 @@ Stilrichtung: [`docs/fraktionen-vorschau.png`](docs/fraktionen-vorschau.png)
 | Zum Start | Stil | Spezialeinheit |
 |---|---|---|
 | USA | kantig, sandfarben mit Blau, viel Technik | Kampfdrohne |
-| China | massiv, olivgrün mit Rot | Raketenwerfer |
-| Schattenfront (eigene, erfundene Miliz) | rostig und selbst gebaut, mit Violett | bewaffneter Pickup |
+| China | massiv, grüne Dächer mit Rot und Gold | Feuerwalze (Flammenpanzer) |
+| Schakale (eigene, erfundene Miliz, früher „Schattenfront“) | rostig und selbst gebaut, mit Violett | bewaffneter Pickup |
 
 Später einzeln, eine nach der anderen: Türkei, Russland, Europa, Arabische Union, Indien, Pakistan, Japan, Afrikanische Union, Südamerika.
 
-Keine echten Logos, Abzeichen, Hersteller- oder Modellnamen.
+Keine echten Logos, Abzeichen, Hersteller- oder Modellnamen. Nationalflaggen der spielbaren Länder sind erlaubt und werden im Code gezeichnet (`src/render/flagArt.ts`).
 
 ## Woher Modelle und Animationen kommen
 - Seit Meilenstein 2: eigene Modelle und Bewegungen, per Skript erzeugt (`tools/models/`, Befehl `npm run models`). Sie sind frei von fremden Rechten und passen zum Stil der Fraktionen.

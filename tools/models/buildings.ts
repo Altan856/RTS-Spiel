@@ -1,6 +1,7 @@
 /** Gebäude außer dem Kraftwerk. Das Tor zeigt nach +z, der Boden liegt bei y = 0. */
-import { AIRFIELD } from '../../src/data/airfield.ts';
+import { airbase } from './airbase.ts';
 import { Mesh, type P3, type Placement } from './mesh.ts';
+import type { Part } from './glb.ts';
 import type { ModelSource } from './model.ts';
 import { staged } from './staging.ts';
 import type { Decal, SurfaceSpec } from './surface.ts';
@@ -81,11 +82,26 @@ export function floodlight(m: Mesh, x: number, z: number, height: number): void 
   m.set({ late: false });
 }
 
+/** Fahnenmast. Die Flagge selbst weht erst im Spiel, siehe `flags.ts`. */
 export function flag(m: Mesh, x: number, z: number, from: number, top: number): void {
   m.set({ late: true });
-  m.use('metall', STEEL).cylinder(0.05, 0.03, top - from, 7, { at: [x, from, z] });
-  m.use('stoff', 'T').box(0.85, 0.5, 0.025, { at: [x + 0.46, top - 0.62, z], rot: [0, 0.12, 0], bevel: 0 });
+  m.use('metall', '#a9adad').cylinder(0.06, 0.035, top - from, 7, { at: [x, from, z] }).lathe([[0.06, 0], [0.05, 0.05], [0, 0.08]], 8, { at: [x, top, z] });
+  m.flag = [x, top, z];
   m.set({ late: false });
+}
+
+/** Rolltor als eigenes Teil. Drehpunkt ist die Oberkante, im Spiel wird es nach oben eingezogen. */
+export function rollerDoor(width: number, height: number, at: P3, paint: string, stripe: string): Part {
+  const g = new Mesh();
+  const rows = 8;
+  const h = height / rows;
+  for (let i = 0; i < rows; i++) {
+    g.use('blech', paint, i % 2 ? 0.93 : 1.02).box(width, h - 0.02, 0.09, { at: [0, -height + i * h, 0], bevel: 0.02 });
+    if (i === 4) for (let k = 0; k < 4; k++) g.use('glas', GLASS, 1, 0.15).box(width * 0.17, h * 0.5, 0.02, { at: [(k - 1.5) * width * 0.23, -height + i * h + h * 0.22, 0.05], bevel: 0 }).set({ glow: 0 });
+  }
+  const n = Math.round(width / 0.3);
+  for (let i = 0; i < n; i++) g.use('lack', i % 2 ? DARK : stripe).box(width / n, h * 0.8, 0.02, { at: [-width / 2 + (i + 0.5) * (width / n), -height + 0.03, 0.05], bevel: 0 });
+  return { name: 'gate', mesh: g, at };
 }
 
 export function crate(m: Mesh, x: number, y: number, z: number, s: number, turn: number, paint = '#55573c'): void {
@@ -159,7 +175,7 @@ function headquarters(): ModelSource {
   dish(m, { at: [-2.62, 5.6, -2.45], rot: [1.3, 0.3, 0] });
   dish(m, { at: [-2.95, 6.3, -2.6], rot: [1.3, -0.9, 0] });
   m.use('licht', '#ff4030', 1, 1).box(0.08, 0.1, 0.08, { at: [-2.7, 7.6, -2.7], bevel: 0 }).set({ glow: 0 });
-  flag(m, -3.35, 2.9, 0.2, 4.4);
+  flag(m, -3.35, 2.9, 0.2, 5.4);
   sandbags(m, -3.3, 3.35, -1.6, 3.35);
   sandbags(m, 0.9, 3.35, 2.4, 3.35);
   crate(m, 3.1, 0.2, -0.6, 0.55, 0.2);
@@ -372,8 +388,9 @@ function factory(): ModelSource {
   for (let i = 0; i < 4; i++) m.use('metall', RUSTY).box(1.5, 0.09, 0.1, { at: [-2.5, 0.2 + Math.floor(i / 2) * 0.1, 2.15 + (i % 2) * 0.16], rot: [0, 0.05 * i, 0], bevel: 0 });
   flag(m, 3.5, 3.45, 0.2, 3.7);
   return staged({
-    name: 'fabrik', parts: [{ name: 'body', mesh: m }],
+    name: 'fabrik', parts: [{ name: 'body', mesh: m }, rollerDoor(3.7, 2.2, [0, 2.4, z + d / 2 + 0.02], '#8a8878', YELLOW)],
     surface: surface({
+      place: { gate: [0, 2.4, z + d / 2 + 0.02] }, alone: ['gate'],
       decals: [{ part: 'body', at: [0, 2.55, 1.77], normal: [0, 0, 1], up: [0, 1, 0], size: [2.8, 0.16], shape: 'streifen', color: 'team' }, { part: 'body', at: [-2.7, 0.95, 1.77], normal: [0, 0, 1], up: [0, 1, 0], size: [0.5, 0.5], shape: 'raute', color: 'team' }],
       soot: [{ part: 'body', at: [-2.9, 5.6, -2.75], radius: 0.9, strength: 0.85 }, { part: 'body', at: [2.9, 5.6, -2.75], radius: 0.9, strength: 0.85 }],
     }),
@@ -526,70 +543,11 @@ function airDefence(): ModelSource {
   });
 }
 
-/** Flughafen: Startbahn, vier Stellplätze mit Splitterschutz, Rollweg und Kontrollturm. Maße in `src/data/airfield.ts`. */
-function airfield(): ModelSource {
-  const m = new Mesh();
-  const half = 6.85;
-  m.use('beton', CONCRETE, 0.9).box(half * 2, 0.3, half * 2, { at: [0, -0.14, 0], bevel: 0.07 });
-  // Plattenfugen auf dem Vorfeld
-  m.use('beton', CONCRETE, 0.55);
-  for (let i = -1; i <= 3; i++) m.box(0.03, 0.01, half * 2 - 0.2, { at: [-0.6 + i * 1.9 - 0.4, 0.16, 0], bevel: 0 });
-  for (let i = -3; i <= 3; i++) m.box(9.4, 0.01, 0.03, { at: [2.1, 0.16, i * 1.95], bevel: 0 });
-  // Startbahn aus Asphalt mit Markierung und Randfeuern
-  const rx = AIRFIELD.runwayX;
-  m.use('beton', '#3d3d3c').box(3.5, 0.05, half * 2 - 0.1, { at: [rx, 0.14, 0], bevel: 0.01 });
-  m.use('lack', '#d9d5c6');
-  for (let i = 0; i < 6; i++) m.box(0.13, 0.012, 1.1, { at: [rx, 0.19, -4.6 + i * 1.84], bevel: 0 });
-  for (const s of SIDES) {
-    for (let i = 0; i < 4; i++) for (const e of SIDES) m.box(0.2, 0.012, 0.85, { at: [rx + s * (0.35 + i * 0.36), 0.19, e * 6.15], bevel: 0 });
-    m.box(0.08, 0.012, half * 2 - 0.5, { at: [rx + s * 1.62, 0.19, 0], bevel: 0 });
-    for (let i = 0; i < 8; i++) m.use('licht', i % 7 ? '#ffe9b8' : '#ff5038', 1, 1).box(0.1, 0.07, 0.1, { at: [rx + s * 1.86, 0.16, -6.3 + i * 1.8], bevel: 0 }).set({ glow: 0 });
-    m.use('lack', '#d9d5c6');
-  }
-  // Rollweg und Stellplätze mit gelber Leitlinie
-  m.use('lack', YELLOW).box(7.9, 0.012, 0.09, { at: [0.5, 0.17, 0], bevel: 0 });
-  for (const [x, z] of AIRFIELD.slots) {
-    const out = z < 0 ? -1 : 1;
-    m.use('lack', YELLOW).box(0.09, 0.012, 5.4, { at: [x, 0.17, out * 2.8], bevel: 0 }).box(1.0, 0.012, 0.09, { at: [x, 0.17, z + out * 1.6], bevel: 0 });
-    // Splitterschutz hinter dem Jet
-    m.use('beton', LIGHT_CONCRETE).box(4.1, 1.15, 0.42, { at: [x, 0.15, out * 6.62], top: [1, 0.6], bevel: 0.05 });
-    for (const s of SIDES) m.use('beton', LIGHT_CONCRETE, 0.95).box(0.32, 0.85, 1.3, { at: [x + s * 2.24, 0.15, out * 5.95], top: [0.6, 1], bevel: 0.05 });
-    m.use('metall', DARK).box(0.5, 0.3, 0.36, { at: [x + 1.75, 0.15, out * 6.1], bevel: 0.04 });
-    m.use('licht', '#6fd0ff', 1, 0.9).box(0.08, 0.06, 0.08, { at: [x - 1.6, 0.16, out * 1.5], bevel: 0 }).set({ glow: 0 });
-  }
-  // Kontrollturm
-  const tx = 5.95;
-  m.use('beton', LIGHT_CONCRETE).box(1.45, 3.1, 1.45, { at: [tx, 0.15, 0], top: [0.86, 0.86], bevel: 0.07 });
-  m.use('metall', DARK).box(0.55, 0.95, 0.08, { at: [tx - 0.74, 0.15, 0.2], rot: [0, Math.PI / 2, 0.06], bevel: 0.02 });
-  for (const y of [1.3, 2.1]) windowPane(m, tx, y, 0.68, 0.7, 0.26);
-  m.use('beton', CONCRETE).cylinder(0.95, 1.05, 0.22, 8, { at: [tx, 3.22, 0], bevel: 0.03 });
-  m.use('glas', '#18323c', 1, 0.12).cylinder(0.92, 1.08, 0.72, 8, { at: [tx, 3.44, 0], bevel: 0 }).set({ glow: 0 });
-  for (let k = 0; k < 8; k++) {
-    const a = ((k + 0.5) / 8) * Math.PI * 2;
-    m.use('metall', STEEL).rod([tx + Math.sin(a) * 0.93, 3.44, Math.cos(a) * 0.93], [tx + Math.sin(a) * 1.09, 4.16, Math.cos(a) * 1.09], 0.035, 5);
-  }
-  m.use('blech', '#5d5a52').cylinder(1.22, 1.14, 0.14, 8, { at: [tx, 4.16, 0], bevel: 0.03 });
-  cooler(m, tx - 0.25, 4.3, -0.4, 0.7);
-  m.use('metall', STEEL).rod([tx + 0.5, 4.3, -0.4], [tx + 0.5, 5.7, -0.4], 0.02, 5);
-  m.use('licht', '#ff4030', 1, 1.2).box(0.09, 0.09, 0.09, { at: [tx + 0.5, 5.68, -0.4], bevel: 0 }).set({ glow: 0 });
-  // Tankwagenplatz: Fässer und Kisten, Windsack, Fahne
-  for (const [x, z] of [[6.35, 1.45], [6.0, 1.6], [6.4, -1.5]] as const) barrel(m, x, z, '#8a3a2c');
-  crate(m, 5.9, 0.15, -1.45, 0.42, 0.3, '#6d7068');
-  m.use('metall', STEEL).cylinder(0.04, 0.03, 2.3, 6, { at: [-2.7, 0.15, 6.4] });
-  m.use('stoff', '#d9763a').tube([[0, 0, 0, 0.17, 0.17], [0, 0.45, 0, 0.13, 0.13], [0, 0.95, 0, 0.07, 0.07]], 8, { at: [-2.7, 2.35, 6.4], rot: [0, 0, -1.35] });
-  flag(m, -2.6, -6.4, 0.15, 3.4);
-  const top = radarBar(1.3);
-  const at: P3 = [tx + 0.1, 4.3, 0.25];
-  return staged({
-    name: 'flugfeld', parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }],
-    surface: surface({
-      resolution: 1536, place: { top: at }, alone: ['top'],
-      soot: [...SIDES.map((s) => ({ part: 'body', at: [rx, 0.2, s * 5.6] as P3, radius: 1.6, strength: 0.45 })), ...AIRFIELD.slots.map(([x, z]) => ({ part: 'body', at: [x, 0.2, z + (z < 0 ? -2 : 2)] as P3, radius: 1.2, strength: 0.4 }))],
-      decals: [{ part: 'body', at: [1.7, 0.2, 0], normal: [0, 1, 0], up: [0, 0, -1], size: [0.9, 0.9], shape: 'raute', color: 'team' }],
-    }),
-  });
-}
-
+/** Betonbögen mit rostigen Rippen. */
+const airfield = (): ModelSource => airbase('', {
+  pad: CONCRETE, asphalt: '#3d3d3c', wall: LIGHT_CONCRETE, roof: '#6d6c5e', trim: '#4c4a42', light: '#ffe2a8', line: YELLOW, tower: 'eckig',
+  arch: Array.from({ length: 9 }, (_, i) => [-Math.cos((i / 8) * Math.PI), Math.sin((i / 8) * Math.PI) ** 0.8 * 3.1]),
+});
 
 /* ---------- Techzentrum ---------- */
 

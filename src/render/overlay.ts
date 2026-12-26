@@ -4,6 +4,7 @@ import { clamp, lerp } from '../core/math';
 import { BUILDINGS } from '../data/buildings';
 import { POWERS, powerRadius, type PowerType } from '../data/powers';
 import { GUARD } from '../data/rules';
+import { TEAM_COLORS } from '../data/teamColors';
 import { SUPERWEAPONS } from '../data/superweapons';
 import { CELL, cellAt } from '../map/terrain';
 import type { Entity, House } from '../sim/types';
@@ -111,7 +112,7 @@ function drawHouse(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, h: H
     ctx.fillStyle = BAR_BACK;
     ctx.fillRect(px, y - 12, 7, 8);
     if (i >= h.occupants.length) continue;
-    ctx.fillStyle = h.team ? '#ff6b57' : '#4fc1ff';
+    ctx.fillStyle = TEAM_COLORS[s.world.colors[h.team]].ui;
     ctx.fillRect(px + 1, y - 11, 5, 6);
   }
 }

@@ -1,6 +1,6 @@
 import type { Armor, WeaponDef } from './weapons';
 
-export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke' | 'koloss' | 'adler' | 'hagel' | 'stachel' | 'sperber' | 'habicht' | 'drohne';
+export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke' | 'koloss' | 'adler' | 'hagel' | 'stachel' | 'sperber' | 'habicht' | 'drohne' | 'walze';
 
 export interface UnitDef {
   name: string;
@@ -125,6 +125,11 @@ export const UNITS: Record<UnitType, UnitDef> = {
     name: 'Kampfdrohne', cost: 650, buildTime: 8, hp: 110, speed: 13, radius: 1.2, body: { width: 4, length: 4 },
     armor: 'air', builtAt: 'flugfeld', special: true, sight: 15, turnRate: 4.2, aimRate: 5,
     weapon: { kind: 'missile', damage: 26, cooldown: 1.3, range: 13, muzzle: { forward: 0.6, height: -0.2, side: 0.9 } },
+  },
+  walze: {
+    name: 'Feuerwalze', cost: 750, buildTime: 9, hp: 520, speed: 6.6, radius: 1.85, body: { width: 3.5, length: 5.1 },
+    armor: 'vehicle', builtAt: 'fabrik', special: true, sight: 9, turnRate: 2.8, acceleration: 3.2, aimRate: 4,
+    weapon: { kind: 'flame', damage: 10, cooldown: 0.2, range: 7.5, splash: 1.9, muzzle: { forward: 2.9, height: 1.72 } },
   },
 };
 

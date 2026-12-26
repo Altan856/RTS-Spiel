@@ -1,12 +1,23 @@
 /** Material für alle Modelle mit gebackenen Texturen: Farbe, Verdeckung, Relief, Rauheit und Metall. */
 import * as THREE from 'three';
+import { TEAM_COLORS, type TeamColor } from '../data/teamColors';
+import type { Team } from '../sim/types';
 import { type Deform, withFog } from './fog';
+
+/** Lackfarbe beider Seiten. Alle Materialien teilen sich diese Werte, ein Wechsel wirkt sofort überall. */
+export const TEAM_PAINT = [{ value: new THREE.Color(TEAM_COLORS.blau.paint) }, { value: new THREE.Color(TEAM_COLORS.rot.paint) }] as const;
+
+export function setTeamColors(colors: readonly [TeamColor, TeamColor]): void {
+  colors.forEach((c, i) => TEAM_PAINT[i as Team].value.set(TEAM_COLORS[c].paint));
+}
 
 export interface SurfaceMaps {
   /** RGB Farbe, A Verdeckung (Schatten in Ecken). */
   color: THREE.Texture;
   /** RG Relief, B Rauheit, A Metall. */
   relief: THREE.Texture;
+  /** Wessen Farbe eingesetzt wird. */
+  team: Team;
 }
 
 export interface SurfaceOptions {
@@ -32,6 +43,8 @@ export function surfaceMaterial(maps: SurfaceMaps, o: SurfaceOptions = {}): THRE
   return withFog(material, o.deform, {
     key: o.burnt ? 'oberflaeche-verbrannt' : o.damage ? 'oberflaeche-schaden' : 'oberflaeche',
     patch: (shader) => {
+      shader.uniforms.teamPaint = TEAM_PAINT[maps.team];
+      shader.fragmentShader = `uniform vec3 teamPaint;\n${shader.fragmentShader}`;
       if (o.damage) shader.fragmentShader = DAMAGE_NOISE + shader.fragmentShader;
       shader.fragmentShader = shader.fragmentShader
         .replace(
@@ -39,6 +52,9 @@ export function surfaceMaterial(maps: SurfaceMaps, o: SurfaceOptions = {}): THRE
           `vec4 baseSample = texture2D(map, vMapUv);
           vec4 reliefSample = texture2D(normalMap, vNormalMapUv);
           float cavity = baseSample.a;
+          // Magenta in der Textur steht für die Teamfarbe (TEAM_KEY in tools/models/surface.ts).
+          float key = max(0., min(baseSample.r, baseSample.b) - baseSample.g - .004);
+          baseSample.rgb = max(baseSample.rgb - vec3(key, 0., key), 0.) * (1. - min(key * 1.5, .8)) + teamPaint * key * 1.75;
           ${o.burnt ? BURNT : 'diffuseColor.rgb *= baseSample.rgb;'}
           ${o.damage ? DAMAGED : ''}`,
         )

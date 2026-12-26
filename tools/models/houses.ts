@@ -17,7 +17,7 @@ const STEEL = '#62625c';
 const SIDES = [-1, 1] as const;
 
 const surface = (o: Partial<SurfaceSpec> = {}): SurfaceSpec => ({
-  resolution: 1024, style: 'gebaeude', dustHeight: 1.6, dustAmount: 1, reach: 0.9, noBottom: ['body'], neutral: true, ...o,
+  resolution: 1024, style: 'gebaeude', dustHeight: 1.6, dustAmount: 1, reach: 0.9, noBottom: ['body'], ...o,
 });
 
 function plot(m: Mesh, size: number): void {

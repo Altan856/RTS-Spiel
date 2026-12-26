@@ -4,13 +4,14 @@ import type { Difficulty } from '../data/difficulty';
 import { COUNTRIES } from '../data/countries';
 import { GENERALS } from '../data/generals';
 import type { PowerType } from '../data/powers';
+import { TEAM_COLORS } from '../data/teamColors';
 import { UNITS, type UnitType } from '../data/units';
 import { cellAt, CELLS } from '../map/terrain';
 import type { AiState, Career, Flight, Occupant, Scan, Team, World } from './types';
 import { addHouse } from './houses';
 import { createWorld, spawnBuilding, spawnUnit, updateVision } from './world';
 
-const VERSION = 9;
+const VERSION = 10;
 
 interface SavedUnit {
   type: UnitType; team: Team; x: number; z: number; heading: number; hp: number;
@@ -32,6 +33,8 @@ export interface SaveGame {
   difficulty: Difficulty;
   generals: World['generals'];
   countries: World['countries'];
+  colors: World['colors'];
+  speed: number;
   careers: [Career, Career];
   scans: Scan[];
   time: number;
@@ -55,6 +58,8 @@ export function saveWorld(w: World): SaveGame {
     difficulty: w.difficulty,
     generals: w.generals,
     countries: w.countries,
+    colors: w.colors,
+    speed: w.speed,
     careers: w.careers,
     scans: w.scans,
     time: w.time,
@@ -91,6 +96,8 @@ export function loadWorld(raw: unknown): World | null {
   const w = createWorld(s.difficulty, s.rng);
   w.generals = s.generals;
   w.countries = s.countries;
+  w.colors = s.colors;
+  w.speed = s.speed;
   w.careers = s.careers;
   w.scans = s.scans;
   w.time = s.time;
@@ -128,6 +135,7 @@ function isSaveGame(raw: unknown): raw is SaveGame {
     [0, 1, 2].includes(s.difficulty) &&
     Array.isArray(s.generals) && s.generals.every((g) => g === null || g in GENERALS) &&
     Array.isArray(s.countries) && s.countries.every((c) => c in COUNTRIES) &&
+    Array.isArray(s.colors) && s.colors.every((c) => c in TEAM_COLORS) && typeof s.speed === 'number' &&
     Array.isArray(s.units) && s.units.every((u) => u.type in UNITS) &&
     Array.isArray(s.buildings) && s.buildings.every((b) => b.type in BUILDINGS) &&
     Array.isArray(s.houses) && s.houses.every((h) => h.type in BUILDINGS) &&

@@ -109,7 +109,9 @@ export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponD
   const y = shooter.y + height;
   w.emit({ type: 'shot', shooter, weapon: weapon.kind, x, y, z, target });
   if (isInstant(weapon.kind) || weapon.kind === 'bomb') {
-    damageEntity(w, target, damage, weapon.kind, shooter);
+    // Flammen erfassen alles rund um das Ziel.
+    if (weapon.splash) splash(w, target.x, target.z, weapon.splash, damage, weapon.kind, shooter);
+    else damageEntity(w, target, damage, weapon.kind, shooter);
     return;
   }
   add(w.incoming, target.id, promise(target, damage, weapon.kind));

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Rig } from './glb.ts';
 import { type Kind, Mesh, type P2, type Paint } from './mesh.ts';
 import type { ModelSource } from './model.ts';
-import type { SurfaceSpec } from './surface.ts';
+import type { Livery } from './surface.ts';
 import { type Bone, boneIndex, restOf, rigBones, solve } from './skeleton.ts';
 import { CLIPS, RUN_STRIDE } from './soldierClips.ts';
 
@@ -14,20 +14,23 @@ const BLACK = '#232323';
 
 export type Weapon = 'gewehr' | 'werfer';
 
-/** `liveries`: Farben eines Landes. Dann trägt der Soldat auch dessen Ausrüstung. */
-export function soldier(name: string, weapon: Weapon, liveries?: SurfaceSpec['liveries']): ModelSource {
+/** Ausrüstung je Land. */
+const KITS = { usa: modernKit, china: fieldKit };
+
+/** `country`: Ausrüstung und Farben eines Landes. */
+export function soldier(name: string, weapon: Weapon, country?: { kit: keyof typeof KITS; livery: Livery }): ModelSource {
   const m = new Mesh();
   torso(m, weapon);
   head(m);
   for (const s of SIDES) limbs(m, s);
-  if (liveries) modernKit(m);
+  if (country) KITS[country.kit](m);
   if (weapon === 'gewehr') rifle(m);
   else launcher(m);
   return {
     name,
     parts: [{ name: 'soldier', mesh: m, extras: { stride: RUN_STRIDE } }],
     rig: { bones: rigBones, clips: bakeClips() },
-    surface: { resolution: 512, style: 'mensch', dustHeight: 0.75, dustAmount: 0.8, reach: 0.3, ...(liveries && { liveries }) },
+    surface: { resolution: 512, style: 'mensch', dustHeight: 0.75, dustAmount: 0.8, reach: 0.3, livery: country?.livery },
   };
 }
 
@@ -155,6 +158,27 @@ function modernKit(m: Mesh): void {
   bone(m, 'chest', 'licht', '#7fdcff').set({ glow: 0.6 }).box(0.11, 0.07, 0.005, { at: [-0.02, 1.612, 0.197], rot: [-0.5, 0, 0], bevel: 0 }).set({ glow: 0 });
   bone(m, 'chest', 'stoff', TAN, 0.92).box(0.3, 0.42, 0.13, { at: [0, 1.36, -0.26], top: [0.88, 0.8], bevel: 0.045 });
   bone(m, 'chest', 'metall', '#1c1f21').rod([0.1, 1.74, -0.27], [0.13, 2.2, -0.3], 0.007, 4).rod([-0.1, 1.74, -0.27], [-0.12, 1.98, -0.29], 0.007, 4);
+}
+
+/** Zusätzliche Ausrüstung der chinesischen Soldaten: Schutzbrille auf dem Helm, breite Brusttaschen, Schlafrolle, Feldspaten, Armbinde. */
+function fieldKit(m: Mesh): void {
+  const y = 1.84;
+  const GREEN = '#59633c';
+  bone(m, 'head', 'gummi', '#1b1d1a').box(0.2, 0.06, 0.05, { at: [0, y + 0.24, 0.135], rot: [-0.35, 0, 0], bevel: 0.015 });
+  bone(m, 'head', 'glas', '#3a2c14').box(0.17, 0.042, 0.02, { at: [0, y + 0.25, 0.165], rot: [-0.35, 0, 0], bevel: 0.006 });
+  // Umlaufender Helmrand mit Tarnband
+  bone(m, 'head', 'stoff', GREEN, 0.8).tube([[0, y + 0.165, -0.005, 0.158, 0.178], [0, y + 0.2, -0.005, 0.152, 0.172]], 16, {});
+  for (const s of SIDES) {
+    const [side, arm] = [s > 0 ? 'L' : 'R', s * 0.285] as const;
+    bone(m, `upperArm${side}`, 'stoff', 'T').box(0.135, 0.08, 0.15, { at: [arm - s * 0.012, 1.55, 0], rot: [0, 0, -s * 0.18], bevel: 0.03 });
+    bone(m, `shin${side}`, 'stoff', GREEN, 0.85).box(0.13, 0.17, 0.05, { at: [s * 0.12, 0.525, 0.09], top: [0.85, 0.7], bevel: 0.025 });
+    bone(m, 'chest', 'stoff', GREEN, 0.92).box(0.1, 0.17, 0.08, { at: [s * 0.13, 1.38, 0.2], bevel: 0.025 });
+    bone(m, `thigh${side}`, 'stoff', GREEN, 0.8).box(0.06, 0.18, 0.15, { at: [s * 0.23, 0.8, 0.01], bevel: 0.025 });
+  }
+  bone(m, 'chest', 'stoff', '#6d6a47').tube([[-0.25, 0, 0, 0.075, 0.075], [0.25, 0, 0, 0.075, 0.075]], 10, { at: [0.0, 1.76, -0.27], rot: [0, 0, 0] });
+  bone(m, 'chest', 'stoff', GREEN, 0.95).box(0.34, 0.36, 0.17, { at: [0, 1.36, -0.27], top: [0.9, 0.82], bevel: 0.05 });
+  bone(m, 'chest', 'holz', '#6b5232').box(0.035, 0.34, 0.035, { at: [0.2, 1.34, -0.3], bevel: 0.008 });
+  bone(m, 'chest', 'metall', '#2c2f2c').box(0.12, 0.15, 0.02, { at: [0.2, 1.22, -0.31], bevel: 0.01 });
 }
 
 /** Sturmgewehr. Der Waffenknochen sitzt am Pistolengriff, der Lauf zeigt nach +z. */

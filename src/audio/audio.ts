@@ -2,7 +2,7 @@
 import { loadText, saveText } from '../app/storage';
 
 export type Sound =
-  | 'mg' | 'cannon' | 'tower' | 'rocket' | 'artillery' | 'boom' | 'pop' | 'jet' | 'alarm' | 'done'
+  | 'mg' | 'flame' | 'cannon' | 'tower' | 'rocket' | 'artillery' | 'boom' | 'pop' | 'jet' | 'alarm' | 'done'
   | 'ready' | 'rank' | 'click' | 'order' | 'attack' | 'error' | 'place' | 'salvo' | 'launch' | 'mega' | 'emp' | 'gatling' | 'sam' | 'missile';
 
 interface Listener {
@@ -131,6 +131,7 @@ export class GameAudio {
     switch (sound) {
       case 'mg': noise(3800, 900, 0.07, 0.22); break;
       case 'gatling': noise(4600, 700, 0.09, 0.26); tone(210, 90, 0.05, 0.2, 'square'); break;
+      case 'flame': noise(700, 320, 0.34, 0.3, 0.7, 'bandpass'); break;
       case 'sam': noise(700, 3600, 0.8, 0.42, 1.6, 'bandpass'); noise(400, 80, 0.3, 0.4); break;
       case 'missile': noise(900, 2800, 0.5, 0.32, 2, 'bandpass'); break;
       case 'cannon': noise(1500, 120, 0.28, 0.7); tone(140, 40, 0.22, 0.6); break;

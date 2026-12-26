@@ -178,6 +178,8 @@ function hall(m: Mesh): void {
 
 /** Rohre zwischen Türmen und Halle, Trafos, Geländer. */
 function yard(m: Mesh): void {
+  phase(m, 0.88, 0.92).set({ kind: 'metall', paint: '#a9adad' }).cylinder(0.06, 0.035, 3.5, 7, { at: [-2.6, 0.2, 2.5] });
+  m.flag = [-2.6, 3.7, 2.5];
   for (const s of SIDES) {
     phase(m, 0.72, 0.8, 0.3).set({ paint: '#7d8a8c', shade: 1 });
     m.rod([s * 1.0, 0.72, 0.2], [s * 1.0, 0.72, 0.72], 0.15, 10).rod([s * 1.55, 0.5, 0.15], [s * 1.55, 0.5, 0.72], 0.1, 8);
