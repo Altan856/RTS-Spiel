@@ -15,6 +15,7 @@ import { capacityOf, evacuate, isInfantry, orderEnter, ownerOf } from './houses'
 import { openSlots } from './jets';
 import { whyNotHere } from './placement';
 import { destroy, effectOn } from './combat';
+import { canMarch, formMarch } from './march';
 import { formWing, orderAttack, orderGuard, orderMove, orderStop } from './orders';
 import { usePower } from './powers';
 import type { Building, Entity, Team, Unit, World } from './types';
@@ -26,6 +27,8 @@ export type Command =
   /** Bereich sichern: Gegner darin bekämpfen und immer wieder dorthin zurückkehren. */
   | { type: 'guard'; units: number[]; x: number; z: number }
   | { type: 'stop'; units: number[] }
+  /** Formation ein- oder ausschalten. */
+  | { type: 'formation'; units: number[]; on: boolean }
   | { type: 'stance'; units: number[]; stance: Stance }
   /** Mit `ore`: dort sammeln. Ohne: zur Raffinerie fahren und abladen. */
   | { type: 'harvest'; units: number[]; ore?: number }
@@ -66,6 +69,7 @@ export function execute(w: World, team: Team, c: Command): string {
         orderMove(w, workers, 'move', c.x, c.z);
       }
       for (const u of workers) u.stayPut = true;
+      formMarch(w, fighters, c.type, c.x, c.z);
       return OK;
     }
     case 'attack': {
@@ -78,6 +82,7 @@ export function execute(w: World, team: Team, c: Command): string {
       // Wer das Ziel nicht treffen kann, begleitet die anderen.
       const others = units.filter((u) => !able.includes(u));
       if (others.length) orderMove(w, others, 'attackMove', target.x, target.z);
+      formMarch(w, able, 'attack', target.x, target.z);
       return OK;
     }
     case 'guard': {
@@ -91,6 +96,22 @@ export function execute(w: World, team: Team, c: Command): string {
       const units = ownUnits(w, team, c.units);
       orderStop(units);
       for (const u of units) if (isBuilder(u)) u.stayPut = true;
+      return OK;
+    }
+    case 'formation': {
+      const units = ownUnits(w, team, c.units).filter(canMarch);
+      if (c.on && units.length < 2) return 'Für eine Formation brauchst du mindestens zwei bewaffnete Truppen';
+      for (const u of units) {
+        u.formation = c.on;
+        if (!c.on) u.march = null;
+      }
+      // Wer gerade nichts tut, stellt sich sofort auf.
+      if (c.on && units.every((u) => u.order === 'idle' && !u.target)) {
+        const x = units.reduce((sum, u) => sum + u.x, 0) / units.length;
+        const z = units.reduce((sum, u) => sum + u.z, 0) / units.length;
+        orderMove(w, units, 'attackMove', x, z);
+        formMarch(w, units, 'attackMove', x, z);
+      }
       return OK;
     }
     case 'stance':

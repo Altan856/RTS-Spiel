@@ -25,6 +25,7 @@ export function setGoal(w: World, u: Unit, x: number, z: number, kind: MoveKind,
   u.stuckFor = u.blockedFor = u.reverseFor = u.steerIn = u.noProgressFor = u.squeezeFor = 0;
   u.closest = Infinity;
   u.waypoint = null;
+  u.march = null;
 }
 
 /** Halber Platzbedarf einer Einheit in einer Aufstellung. */
@@ -82,6 +83,7 @@ export function orderAttack(units: Unit[], target: Entity): void {
   for (const u of units) {
     u.order = 'attack';
     u.guard = null;
+    u.march = null;
     u.target = target;
     u.repathIn = 0;
     u.stuckFor = 0;
@@ -113,6 +115,7 @@ export function orderStop(units: Unit[]): void {
 export function standHere(u: Unit): void {
   u.order = 'idle';
   u.guard = null;
+  u.march = null;
   u.target = null;
   u.homeX = u.x;
   u.homeZ = u.z;

@@ -8,7 +8,7 @@ import { type Capsule, capsuleOf, freeSpot, gapBetween, wreckCapsules } from './
 import { setGoal } from './orders';
 import { lineIsFree } from './pathing';
 import type { Unit, World } from './types';
-import { flies } from './units';
+import { flies, squeezes } from './units';
 
 interface Neighbour {
   c: Capsule;
@@ -176,7 +176,7 @@ function freeWay(w: World, u: Unit, neighbours: Neighbour[], a: number, offset: 
   path.r = r;
   for (const n of neighbours) {
     if (n.u && n.u === u.target && n.u.team !== u.team) continue;
-    if (u.squeezeFor > 0 && n.u?.team === u.team) continue;
+    if (u.squeezeFor > 0 && (n.u ? n.u.team === u.team : squeezes(u))) continue;
     const dx = n.c.x - u.x;
     const dz = n.c.z - u.z;
     const along = dx * sin + dz * cos;

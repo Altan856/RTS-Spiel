@@ -1,7 +1,7 @@
 /** Verhalten der Einheiten in einem Zeitschritt: bewegen, kämpfen, sammeln. */
 import { clamp, turnTowards, wrapAngle } from '../core/math';
 import { DIFFICULTIES } from '../data/difficulty';
-import { ALERT, FLARES, HARVEST, RANKS, STEERING } from '../data/rules';
+import { ALERT, FLARES, HARVEST, RANKS, STEERING, SQUEEZE } from '../data/rules';
 import { cellAt, heightAt, WORLD } from '../map/terrain';
 import { aimAt, findTarget, isDoomed, reload, shoot, turnTurret } from './combat';
 import { setGoal, standHere } from './orders';
@@ -92,6 +92,11 @@ function stepFighter(w: World, u: Unit, dt: number): void {
     stepGuard(w, u, dt);
     return;
   }
+  // Erst aufstellen, dann gemeinsam los
+  if (u.march?.group.gathering && (!u.target || u.order === 'attack')) {
+    gather(w, u, dt);
+    return;
+  }
   if (u.order === 'move') {
     const moving = !moveTowards(w, u, u.goalX, u.goalZ, (wide) => fieldToCell(w, u.goalCell, wide), dt);
     if (!moving) standHere(u);
@@ -109,6 +114,16 @@ function stepFighter(w: World, u: Unit, dt: number): void {
     u.speed = 0;
     relaxTurret(u, dt);
   }
+}
+
+/** Auf den eigenen Platz in der Formation und dort warten, bis alle stehen. Wer dabei beschossen werden kann, schießt. */
+function gather(w: World, u: Unit, dt: number): void {
+  const { x, z } = u.march!;
+  const cell = freeCellNear(w, cellAt(x, z));
+  if (moveTowards(w, u, x, z, (wide) => fieldToCell(w, cell, wide), dt, 0.6)) u.speed = 0;
+  const near = u.order === 'attack' ? u.target : u.passingTarget;
+  if (near && !near.dead) fight(w, u, near, dt, u.speed > 0.3);
+  else relaxTurret(u, dt);
 }
 
 /** Auf Schussweite heranfahren und feuern. */
@@ -210,20 +225,31 @@ export function moveTowards(
   const goalDist = Math.hypot(tx - u.x, tz - u.z);
   if (goalDist < arrive) {
     u.speed = 0;
+    [u.probeX, u.probeZ, u.probeFor] = [u.x, u.z, 0];
     return true;
   }
+  // In Formation gilt das Tempo der Gruppe. Wer zu weit vorn ist, wartet.
+  const top = u.march ? Math.min(u.def.speed, u.march.speed) : u.def.speed;
+  if (top < 0.05) {
+    u.speed *= Math.max(0, 1 - dt * 6);
+    shift(w, u, Math.sin(u.heading) * u.speed * dt, Math.cos(u.heading) * u.speed * dt);
+    return false;
+  }
+  if (canSqueeze(u)) probe(u, dt);
+  const forced = squeezes(u);
   let wx = tx;
   let wz = tz;
   if (!flies(u)) {
     u.repathIn -= dt;
     if (u.repathIn <= 0 || !u.waypoint) {
       u.repathIn = 0.16 + w.rng.next() * 0.06;
-      const width = isWide(u) ? u.def.body.width / 2 : 0.6;
+      const roomy = isWide(u) && !forced;
+      const width = roomy ? u.def.body.width / 2 : 0.6;
       let point: [number, number] | null = [tx, tz];
       if (!lineIsFree(w, u.x, u.z, tx, tz, width)) {
-        point = nextWaypoint(w, u.x, u.z, field(isWide(u)), width);
+        point = nextWaypoint(w, u.x, u.z, field(roomy), width);
         // Steht das Fahrzeug selbst in einer Engstelle, gibt es keinen breiten Weg. Dann den schmalen nehmen.
-        if (!point && isWide(u)) point = nextWaypoint(w, u.x, u.z, field(false));
+        if (!point && roomy) point = nextWaypoint(w, u.x, u.z, field(false));
       }
       u.waypoint = point;
     }
@@ -250,14 +276,14 @@ export function moveTowards(
     // Fahrzeuge bremsen in Kurven und vor dem Ziel. Sie fahren dorthin, wohin sie zeigen, nie seitwärts.
     const alignment = Math.max(0, Math.cos(turn)) ** 2;
     const braking = goalDist < 3 ? Math.max(0.35, goalDist / 3) : 1;
-    const wanted = u.def.speed * alignment * braking * way.pace;
+    const wanted = top * alignment * braking * way.pace;
     // Bremsen geht schneller als Anfahren.
     const rate = (u.def.acceleration ?? DEFAULT_ACCELERATION) * (wanted < u.speed ? 2.2 : 1);
     u.speed += (wanted - u.speed) * Math.min(1, dt * rate);
     shift(w, u, Math.sin(u.heading) * u.speed * dt, Math.cos(u.heading) * u.speed * dt);
   } else {
     u.heading = wrapAngle(u.heading + clamp(turn, -9 * dt, 9 * dt));
-    u.speed += (u.def.speed * way.pace - u.speed) * Math.min(1, dt * DEFAULT_ACCELERATION);
+    u.speed += (top * way.pace - u.speed) * Math.min(1, dt * DEFAULT_ACCELERATION);
     const stepLength = Math.min(u.speed * dt, length);
     shift(w, u, Math.sin(way.angle) * stepLength, Math.cos(way.angle) * stepLength);
   }
@@ -265,7 +291,7 @@ export function moveTowards(
   const moved = Math.hypot(u.x - oldX, u.z - oldZ);
   // Kreist nur noch um einen besetzten Platz herum
   const circling = goalDist < 8 && Math.abs(u.steerOffset) > 0.9;
-  if (circling || (moved < u.def.speed * dt * 0.15 && Math.abs(turn) < 0.8)) u.stuckFor += dt;
+  if (circling || (moved < top * dt * 0.15 && Math.abs(turn) < 0.8)) u.stuckFor += dt;
   else u.stuckFor = Math.max(0, u.stuckFor - dt * 0.5);
   if (u.stuckFor > 1.2) {
     u.stuckFor = 0;
@@ -274,6 +300,22 @@ export function moveTowards(
     u.repathIn = 0;
   }
   return false;
+}
+
+/** Sammler und Bulldozer dürfen sich an engen Stellen durchzwängen. */
+const canSqueeze = (u: Unit): boolean => !u.def.weapon && u.def.turnRate !== undefined && !flies(u);
+export const squeezes = (u: Unit): boolean => u.squeezeFor > 0 && canSqueeze(u);
+
+/** Kommt das Fahrzeug trotz Auftrag kaum vom Fleck, macht es sich für kurze Zeit schmal. */
+function probe(u: Unit, dt: number): void {
+  u.probeFor += dt;
+  if (u.probeFor < SQUEEZE.every) return;
+  // Nach einer Pause, zum Beispiel beim Abladen, zählt die alte Messung nicht.
+  if (Math.hypot(u.x - u.probeX, u.z - u.probeZ) < SQUEEZE.least) {
+    u.squeezeFor = SQUEEZE.seconds;
+    u.reverseFor = u.stuckFor = u.repathIn = 0;
+  }
+  [u.probeX, u.probeZ, u.probeFor] = [u.x, u.z, 0];
 }
 
 /**

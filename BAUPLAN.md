@@ -105,6 +105,9 @@ Nach jedem Punkt: Tests, Bild ansehen, Commit, Push, Haken setzen.
 - [ ] 12. Generals-Herausforderung
 - [ ] 13. Kampagne
 - [ ] 14. Feinschliff: Musik, Sounds, Stimmen, Gebäude-Animationen, Handy-Bedienung, Einstellungen, vom Startbildschirm starten
+- [ ] 14b. Formation: Gruppe stellt sich auf, marschiert im gleichen Tempo, wartet auf Nachzügler und greift gemeinsam an (Code steht, Prüfung offen)
+- [ ] 14c. Sammler zwängen sich an engen Stellen durch, aber nie durch Wände (Code steht, Prüfung offen)
+- [ ] 14d. Reparatur in der Basis: Fahrzeuge fahren zur Fabrik, Soldaten zur Kaserne, Flugzeuge zum Flughafen
 - [ ] 15. Gesamtprüfung: Balance, Leistung, Downloadgröße, alle Szenarien
 
 ## Fraktionen (Meilenstein 5)

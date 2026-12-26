@@ -6,6 +6,7 @@ import { countFire, stepProjectiles } from './combat';
 import { stepPowers } from './powers';
 import { buildNeighbourhood } from './steering';
 import { stepHouses } from './houses';
+import { stepMarches } from './march';
 import { stepSuperweapons } from './superweapons';
 import { TEAMS, type World } from './types';
 import { resolveCollisions } from './collision';
@@ -33,6 +34,7 @@ export function step(w: World): void {
   }
 
   buildNeighbourhood(w);
+  stepMarches(w, dt);
   countFire(w);
   // In diesem Schritt neu entstandene Einheiten sind erst beim nächsten Mal an der Reihe.
   const unitCount = w.units.length;

@@ -14,6 +14,7 @@ import type { EntityType, Pictures } from '../render/thumbnails';
 import { builderAt, buildersOf } from '../sim/builders';
 import { missingForBuilding, PRODUCERS } from '../sim/commands';
 import { ownerOf } from '../sim/houses';
+import { canMarch, inFormation } from '../sim/march';
 import { whyNotLearn } from '../sim/career';
 import { superweaponOf, weaponCentre } from '../sim/superweapons';
 import { TEAMS, type Unit } from '../sim/types';
@@ -88,6 +89,7 @@ export class Hud {
     byId('cAm').onclick = () => actions.toggleTool('attackMove');
     byId('cGuard').onclick = () => actions.toggleTool('guard');
     byId('cStance').onclick = () => actions.cycleStance();
+    byId('cForm').onclick = () => actions.toggleFormation();
     byId('cStop').onclick = () => actions.stop();
     byId('cNone').onclick = () => actions.clearSelection();
     byId('cDoz').onclick = () => actions.nextBuilder();
@@ -113,7 +115,7 @@ export class Hud {
   /** Tastenkürzel auf Knöpfen und Karten. */
   private showKeys(): void {
     const hints: [string, KeyAction][] = [
-      ['cArmy', 'army'], ['cAir', 'airforce'], ['cBox', 'box'], ['cAm', 'attackMove'], ['cGuard', 'guard'], ['cStance', 'stance'], ['cStop', 'stop'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'],
+      ['cArmy', 'army'], ['cAir', 'airforce'], ['cBox', 'box'], ['cAm', 'attackMove'], ['cGuard', 'guard'], ['cStance', 'stance'], ['cForm', 'formation'], ['cStop', 'stop'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'],
     ];
     for (const [id, action] of hints) {
       const b = byId(id);
@@ -230,13 +232,14 @@ export class Hud {
     const needed: Record<string, boolean> = {
       cArmy: true, cDoz: true, cBase: true, cBox: true,
       cAir: s.world.units.some((u) => u.team === HUMAN && u.def.armor === 'air'),
-      cAm: armed.length > 0, cGuard: armed.length > 0, cStance: armed.length > 0, cStop: units.length > 0,
+      cAm: armed.length > 0, cGuard: armed.length > 0, cStance: armed.length > 0, cForm: units.filter(canMarch).length > 1, cStop: units.length > 0,
       cNone: s.selection.size > 0, cEvac: house !== null && ownerOf(house) === HUMAN,
       cRep: building !== undefined && building.done && building.hp < building.maxHp,
       cSell: building !== undefined && !(building.done && building.type === 'hq'),
     };
     for (const [id, on] of Object.entries(needed)) byId(id).classList.toggle('idle', !on);
     byId('cGuard').classList.toggle('on', s.tool === 'guard');
+    byId('cForm').classList.toggle('on', inFormation(units));
     setText(byId('cSell').querySelector('span')!, building && !building.done ? 'Abbrechen' : 'Verkaufen');
     byId('cRep').classList.toggle('on', building?.repairing ?? false);
     byId('cAm').classList.toggle('on', s.tool === 'attackMove');

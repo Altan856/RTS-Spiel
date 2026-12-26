@@ -3,11 +3,11 @@
  * Jedes Fahrzeug ist eine Kapsel in Fahrtrichtung: eine Strecke mit runden Enden.
  */
 import { UNITS, type UnitType } from '../data/units';
-import { WRECKS } from '../data/rules';
+import { SQUEEZE, WRECKS } from '../data/rules';
 import { CELL, cellAt, GRID, ROCK_CELLS, WORLD } from '../map/terrain';
 import { isBlocked } from './pathing';
 import type { Building, Unit, World } from './types';
-import { flies, shift } from './units';
+import { flies, shift, squeezes } from './units';
 import { TICK } from './world';
 
 export interface Capsule {
@@ -235,6 +235,8 @@ export function resolveCollisions(w: World): void {
   }
   const wrecks = wreckCapsules(w);
   const solid = [...w.buildings, ...w.houses];
+  /** Schmalerer Umriss, solange sich das Fahrzeug durchzwängt. */
+  const slim = (c: Capsule, less: number): Capsule => ({ ...c, r: Math.max(0.3, c.r - less) });
   const obstacles: { b: Body; wrecks: Capsule[]; buildings: Building[] }[] = [];
   for (const b of order) {
     if (b.air) continue;
@@ -255,7 +257,10 @@ export function resolveCollisions(w: World): void {
       touching = true;
       const { nx, nz } = gap;
       const share = yieldShare(a, b);
-      const push = -gap.distance * 0.9;
+      // Wer sich durchzwängt, darf eigene Einheiten streifen.
+      const slack = a.u.team === b.u.team && (squeezes(a.u) || squeezes(b.u)) ? SQUEEZE.units : 0;
+      const push = Math.max(0, -gap.distance - slack) * 0.9;
+      if (!push) continue;
       // Wer sich an einer Engstelle vorbeidrängt, rutscht seitlich am anderen entlang.
       const slip = a.u.squeezeFor > 0 || b.u.squeezeFor > 0 ? push * 0.6 : 0;
       move(w, a, (-nx * push - nz * slip) * share, (-nz * push + nx * slip) * share);
@@ -263,12 +268,12 @@ export function resolveCollisions(w: World): void {
     }
     for (const o of obstacles) {
       for (const r of o.wrecks) {
-        if (!touches(o.b, r, 12)) continue;
+        if (!touches(o.b, squeezes(o.b.u) ? slim(r, SQUEEZE.wrecks) : r, 12)) continue;
         touching = true;
         move(w, o.b, gap.nx * gap.distance, gap.nz * gap.distance);
       }
       for (const b of o.buildings) {
-        const push = pushFromBuilding(o.b.c, b);
+        const push = pushFromBuilding(squeezes(o.b.u) ? slim(o.b.c, SQUEEZE.buildings) : o.b.c, b);
         if (!push) continue;
         touching = true;
         move(w, o.b, push[0], push[1]);
@@ -278,7 +283,7 @@ export function resolveCollisions(w: World): void {
   }
   for (const b of order) {
     if (b.air || !b.u.def.turnRate || b.u.exit) continue;
-    const push = pushFromRock(b.c);
+    const push = squeezes(b.u) ? null : pushFromRock(b.c);
     if (push) move(w, b, push[0], push[1]);
   }
   // Wer gegen andere anfährt, wird langsamer, statt sich in sie hineinzudrücken.

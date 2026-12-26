@@ -14,6 +14,7 @@ import { canPlace } from '../sim/placement';
 import { effectOn } from '../sim/combat';
 import { type Command, execute, missingForBuilding, PRODUCERS } from '../sim/commands';
 import { isHouse, isInfantry, ownerOf } from '../sim/houses';
+import { inFormation } from '../sim/march';
 import type { Building, Entity, House, Unit } from '../sim/types';
 import { weaponCentre } from '../sim/superweapons';
 import { isSeen } from '../sim/world';
@@ -134,6 +135,15 @@ export class Actions {
     const stance = STANCE_TYPES[(STANCE_TYPES.indexOf(units[0]!.stance) + 1) % STANCE_TYPES.length]!;
     if (!this.command({ type: 'stance', units: ids(units), stance })) return;
     this.ui.toast(`${STANCES[stance].name}: Die Truppen ${STANCES[stance].text}`, true);
+    this.audio.play('click');
+  }
+
+  /** Formation für die Auswahl ein- oder ausschalten. */
+  toggleFormation(): void {
+    const units = this.session.selectedUnits();
+    const on = !inFormation(units);
+    if (!this.command({ type: 'formation', units: ids(units), on })) return;
+    this.ui.toast(on ? 'Formation: Alle marschieren im gleichen Tempo und warten aufeinander' : 'Formation aufgelöst', true);
     this.audio.play('click');
   }
 

@@ -91,6 +91,42 @@ export const BUILDER = {
   lookEvery: 0.5,
 };
 
+/** Formation am Boden, Zeiten in Sekunden und Wege in Einheiten. */
+export const MARCH = {
+  /** So oft wird das Tempo der Gruppe abgestimmt. */
+  every: 0.2,
+  /** Ab dieser Entfernung stellt sich die Gruppe erst auf. */
+  gatherFrom: 16,
+  /** Höchstdauer der Aufstellung und Zugabe zur errechneten Zeit. */
+  gatherMost: 12,
+  gatherSpare: 1.5,
+  /** So nah am eigenen Platz gilt man als aufgestellt. */
+  inPlace: 1.6,
+  /** So weit darf der Vorderste dem Letzten voraus sein, dann wartet er. */
+  spread: 5,
+  /** So lange wartet die Gruppe auf einen Nachzügler. */
+  patience: 9,
+  /** Auf dem letzten Stück sucht jeder nur noch seinen Platz. */
+  releaseAt: 5,
+  /** Fahrzeuge ab so vielen Lebenspunkten fahren vorn. */
+  heavyFrom: 350,
+  /** Größer = breitere, flachere Aufstellung. */
+  wideness: 2.4,
+  infantryGap: 0.45,
+};
+
+/** Unbewaffnete Fahrzeuge zwängen sich an engen Stellen durch. Durch Wände und Fels geht es nie. */
+export const SQUEEZE = {
+  /** So oft wird geprüft, ob das Fahrzeug vom Fleck kommt, und wie weit es dabei mindestens kommen muss. */
+  every: 1.6,
+  least: 1.4,
+  seconds: 2.6,
+  /** So viel schmaler gilt das Fahrzeug solange, gegenüber eigenen Einheiten, Wracks und Gebäudekanten. */
+  units: 1.1,
+  wrecks: 1.2,
+  buildings: 0.7,
+};
+
 export const HARVEST = {
   capacity: 300,
   minePerSecond: 78,

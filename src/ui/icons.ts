@@ -41,6 +41,7 @@ export const COMMAND_ICONS: Record<string, string> = {
   cBase: line('<path d="M3 21V10l9-6 9 6v11M9 21v-6h6v6M12 4V1h5v3"/>'),
   cAm: line('<path d="M4 20L18 6M13 5l7-1-1 7M4 14l6 6M3 21l2-2"/>'),
   cGuard: line('<path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>'),
+  cForm: line('<path d="M12 2l3 4H9zM6 10l3 4H3zM18 10l3 4h-6zM6 18l3 4H3zM12 18l3 4H9zM18 18l3 4h-6z"/>'),
   cStop: line('<path d="M8 2.5h8l5.5 5.5v8L16 21.5H8L2.5 16V8z"/><path d="M8 12h8"/>'),
   cStance: line('<circle cx="12" cy="12" r="7"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6"/>'),
   cRep: line('<path d="M14 6a5 5 0 0 1 7-3l-3 3 1 2 2 1 3-3a5 5 0 0 1-7 6L8 21a2.5 2.5 0 0 1-4-4l9-8a5 5 0 0 1 1-3z" transform="translate(-1.5 0)"/>'),

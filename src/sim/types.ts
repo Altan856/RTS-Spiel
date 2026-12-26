@@ -77,6 +77,14 @@ export interface Unit extends EntityBase {
   closest: number;
   noProgressFor: number;
   squeezeFor: number;
+  /** Letzte Prüfung, ob das Fahrzeug vorankommt: Ort und Sekunden seitdem. */
+  probeX: number;
+  probeZ: number;
+  probeFor: number;
+  /** Soll in Formation marschieren, sobald die Gruppe einen Auftrag bekommt. */
+  formation: boolean;
+  /** Laufender Marsch: Gruppe, Platz bei der Aufstellung, Abstand nach hinten und erlaubtes Tempo. */
+  march: { group: March; x: number; z: number; back: number; speed: number } | null;
   /** Ziel, auf das im Vorbeifahren geschossen wird. */
   passingTarget: Entity | null;
   /** Noch ausstehende Schüsse der laufenden Salve. */
@@ -299,6 +307,22 @@ export interface Ore {
   max: number;
 }
 
+/** Gruppe, die gemeinsam in Formation unterwegs ist. */
+export interface March {
+  order: 'move' | 'attackMove' | 'attack';
+  x: number;
+  z: number;
+  cell: number;
+  /** Tempo des Langsamsten. */
+  pace: number;
+  /** Stellt sich noch auf, seit `time` Sekunden und höchstens `limit`. */
+  gathering: boolean;
+  time: number;
+  limit: number;
+  /** So lange wartet die Gruppe schon auf Nachzügler. */
+  waited: number;
+}
+
 export interface AiState {
   nextWave: number;
   waveSize: number;
@@ -386,6 +410,7 @@ export interface World {
   focus: Map<number, number>;
   revealAll: boolean;
   nextId: number;
+  marchIn: number;
   visionIn: number;
   aiIn: number;
   lastAlarm: number;
