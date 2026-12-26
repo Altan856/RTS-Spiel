@@ -16,7 +16,12 @@ const PHASES: Deform = {
     attribute vec4 _a; // Beginn, Ende, Fußhöhe, Fallhöhe
     attribute vec2 _b; // Abbau: Beginn, Ende
     attribute float iProgress;
+    attribute float iDamage;
+    varying float vDamage;
+    varying vec3 vLocal;
     void deform(inout vec3 p, inout vec3 n) {
+      vDamage = iDamage;
+      vLocal = p;
       glowScale = smoothstep(.965, .995, iProgress);
       // Noch nicht da oder schon abgebaut: alle Ecken in einen Punkt, dann ist nichts zu sehen
       if (iProgress < _a.x || iProgress >= _b.y) { p = vec3(0., -3., 0.); return; }
@@ -37,30 +42,51 @@ interface TeamBatches {
   body: InstanceBatch;
   site: InstanceBatch;
   top: InstanceBatch | null;
+  /** Rohre oder Werfer, die sich mit dem Oberteil drehen und einzeln heben, dazu das kreisende Radar. */
+  gun: InstanceBatch | null;
+  gun2: InstanceBatch | null;
+  radar: InstanceBatch | null;
+}
+
+/** Bewegte Teile eines Gebäudes in diesem Bild. */
+export interface BuildingMotion {
+  /** Drehung von Radar oder Geschütz. */
+  angle: number;
+  pitch?: number;
+  recoil?: readonly [number, number];
+  radar?: number;
+  /** Sichtbarer Schaden von 0 bis 1. */
+  damage?: number;
+  /** Neigung beim Einstürzen. */
+  lean?: number;
 }
 
 const base = new THREE.Matrix4();
 const local = new THREE.Matrix4();
+const part = new THREE.Matrix4();
+const barrel = new THREE.Matrix4();
 
 export class BuildingRenderer {
   private readonly buildings: Record<BuildingType, [TeamBatches, TeamBatches]>;
   private readonly crane: Record<(typeof CRANE_PARTS)[number] | 'ring' | 'traeger', InstanceBatch>;
   private readonly rubble: InstanceBatch;
-  private readonly tops: Partial<Record<BuildingType, THREE.Vector3>> = {};
+  private readonly tops: Partial<Record<BuildingType, { top: THREE.Vector3; gun?: THREE.Vector3; radar?: THREE.Vector3 }>> = {};
 
   constructor(scene: THREE.Scene, models: Record<ModelName, Model>) {
     const depthMaterial = shadowMaterial(PHASES);
     const shadows = { castShadow: true, receiveShadow: true };
-    const phasing = { ...shadows, depthMaterial, attributes: { iProgress: 1 } };
+    const phasing = { ...shadows, depthMaterial, attributes: { iProgress: 1, iDamage: 1 } };
     const batches = (type: BuildingType, team: Team): TeamBatches => {
       const { parts } = models[type];
       const maps = mapsFor(models[type], team);
-      const phased = surfaceMaterial(maps, { deform: PHASES });
-      if (parts.top) this.tops[type] = parts.top.at;
+      const phased = surfaceMaterial(maps, { deform: PHASES, damage: true });
+      const solid = surfaceMaterial(maps);
+      const moving = (name: string): InstanceBatch | null => (parts[name] ? new InstanceBatch(scene, parts[name].geometry, solid, shadows, 4) : null);
+      if (parts.top) this.tops[type] = { top: parts.top.at, gun: parts.gun?.at, radar: parts.radar?.at };
       return {
         body: new InstanceBatch(scene, (parts.body ?? parts.building!).geometry, phased, phasing, 4),
         site: new InstanceBatch(scene, parts.site!.geometry, phased, phasing, 4),
-        top: parts.top ? new InstanceBatch(scene, parts.top.geometry, surfaceMaterial(maps), shadows, 4) : null,
+        top: moving('top'), gun: moving('gun'), gun2: moving('gun2'), radar: moving('radar'),
       };
     };
     this.buildings = Object.fromEntries(
@@ -82,7 +108,7 @@ export class BuildingRenderer {
   }
 
   private all(): InstanceBatch[] {
-    const own = Object.values(this.buildings).flat().flatMap((b) => [b.body, b.site, ...(b.top ? [b.top] : [])]);
+    const own = Object.values(this.buildings).flat().flatMap((b) => [b.body, b.site, b.top, b.gun, b.gun2, b.radar]).filter((b) => b !== null);
     return [...own, ...Object.values(this.crane), this.rubble];
   }
 
@@ -94,24 +120,37 @@ export class BuildingRenderer {
     for (const b of this.all()) b.end();
   }
 
-  /** `angle`: Drehung von Radar oder Geschütz. `lean`: Neigung beim Einstürzen. */
-  draw(type: BuildingType, team: Team, x: number, y: number, z: number, progress: number, angle: number, lean = 0): void {
+  draw(type: BuildingType, team: Team, x: number, y: number, z: number, progress: number, motion: BuildingMotion): void {
+    const lean = motion.lean ?? 0;
     const batch = this.buildings[type][team];
     pose(x, y, z, 1, 1, 1, lean, 0, lean * 0.6, base);
-    batch.body.push(base, progress);
-    const top = this.tops[type];
+    batch.body.push(base, progress, motion.damage ?? 0);
+    const top = this.tops[type]?.top;
     const topIsThere = progress >= TOP_LANDS;
-    if (top && topIsThere) batch.top!.push(pose(top.x, top.y, top.z, 1, 1, 1, 0, progress < 1 ? 0 : angle, 0, local).premultiply(base));
+    if (top && topIsThere) this.drawTop(type, batch, pose(top.x, top.y, top.z, 1, 1, 1, 0, progress < 1 ? 0 : motion.angle, 0, local).premultiply(base), motion);
     if (progress >= 1 || lean) return;
-    batch.site.push(base, progress);
+    batch.site.push(base, progress, 0);
     this.drawCrane(type, batch, x, y, z, progress);
+  }
+
+  /** Oberteil samt Rohren und Radar an einer beliebigen Stelle, auch am Kranhaken. */
+  private drawTop(type: BuildingType, batch: TeamBatches, at: THREE.Matrix4, motion: BuildingMotion): void {
+    batch.top!.push(at);
+    const { gun, radar } = this.tops[type]!;
+    if (gun) {
+      const [right, left] = motion.recoil ?? [0, 0];
+      part.makeRotationX(-(motion.pitch ?? 0)).setPosition(gun).premultiply(at);
+      batch.gun?.push(barrel.makeTranslation(0, 0, -right).premultiply(part));
+      batch.gun2?.push(barrel.makeTranslation(0, 0, -left).premultiply(part));
+    }
+    if (radar) batch.radar?.push(part.makeRotationY(motion.radar ?? 0).setPosition(radar).premultiply(at));
   }
 
   private drawCrane(type: BuildingType, batch: TeamBatches, x: number, y: number, z: number, progress: number): void {
     const site = SITES[type];
     const [cx, cz] = [x + site.crane.x, z + site.crane.z];
     const tall = site.crane.height / CRANE.height;
-    this.crane.mast.push(pose(cx, y, cz, 1, tall, 1), progress);
+    this.crane.mast.push(pose(cx, y, cz, 1, tall, 1), progress, 0);
 
     const state = craneAt(progress, site);
     // Beim Auf- und Abbau fährt der Ausleger mit dem Mast hoch und herunter.
@@ -129,7 +168,7 @@ export class BuildingRenderer {
     this.crane.hook.push(pose(hx, hookY, hz, 1, 1, 1, 0, angle));
     if (!state?.load) return;
     const loadY = hookY - state.sling;
-    if (state.load === 'top') batch.top?.push(pose(hx, loadY, hz, 1, 1, 1));
+    if (state.load === 'top') this.drawTop(type, batch, pose(hx, loadY, hz, 1, 1, 1, 0, 0, 0, local), { angle: 0 });
     else this.crane[state.load].push(pose(hx, loadY, hz, 1, 1, 1, 0, state.load === 'ring' ? 0 : angle + 0.6));
   }
 

@@ -1,6 +1,6 @@
 import type { WeaponDef } from './weapons';
 
-export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe';
+export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'luftabwehr';
 
 export interface BuildingDef {
   name: string;
@@ -47,6 +47,18 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   labor: {
     name: 'Techzentrum', cost: 1200, size: 3, hp: 1000, power: -4, buildTime: 12,
     requires: 'fabrik', sight: 9, height: 6,
+  },
+  luftabwehr: {
+    name: 'Flugabwehr', cost: 700, size: 2, hp: 850, power: -2, buildTime: 8,
+    requires: 'kaserne', sight: 13, height: 4.5,
+    weapon: {
+      kind: 'sam', damage: 82, cooldown: 1.5, range: 25,
+      muzzle: { forward: 1.3, height: 3.6, side: 0.62 },
+    },
+  },
+  flugfeld: {
+    name: 'Flughafen', cost: 1200, size: 7, hp: 1700, power: -4, buildTime: 16,
+    requires: 'raffinerie', sight: 11, height: 5,
   },
   waffe: {
     name: 'Waffenzentrale', cost: 3000, size: 4, hp: 2000, power: -8, buildTime: 30, limit: 1,

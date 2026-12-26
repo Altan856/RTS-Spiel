@@ -6,7 +6,7 @@ import type { KeyBindings } from './keyBindings';
 interface KeyboardHooks {
   togglePause(): void;
   togglePerfPanel(): void;
-  showTab(tab: 'b' | 'u' | 'g'): void;
+  showTab(tab: 'b' | 'u' | 'a' | 'g'): void;
   /** Karte in der Leiste auslösen, wie ein Klick. `cancel`: letzten Auftrag abbrechen. */
   pressCard(index: number, cancel: boolean): void;
 }
@@ -64,12 +64,14 @@ export class KeyboardInput {
       case 'attackMove': return this.actions.toggleTool('attackMove');
       case 'stop': return this.actions.stop();
       case 'army': return this.actions.selectArmy();
+      case 'airforce': return this.actions.selectAirforce();
       case 'box': return this.actions.toggleTool('box');
       case 'builder': return this.actions.nextBuilder();
       case 'repair': return this.actions.toggleRepair();
       case 'sell': return this.actions.sell();
       case 'tabBuildings': return this.hooks.showTab('b');
       case 'tabUnits': return this.hooks.showTab('u');
+      case 'tabAir': return this.hooks.showTab('a');
       case 'tabPowers': return this.hooks.showTab('g');
       case 'base': return this.actions.showBase();
       case 'alarm': return this.actions.showAlarm();

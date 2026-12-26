@@ -11,6 +11,8 @@ export interface SurfaceMaps {
 
 export interface SurfaceOptions {
   deform?: Deform;
+  /** Zeigt Brandspuren und Löcher nach dem Wert `vDamage` (0 bis 1), den die Bewegung im Shader liefert. */
+  damage?: boolean;
   /** Ausgebranntes Wrack. */
   burnt?: boolean;
 }
@@ -28,18 +30,20 @@ export function surfaceMaterial(maps: SurfaceMaps, o: SurfaceOptions = {}): THRE
     shadowSide: THREE.DoubleSide,
   });
   return withFog(material, o.deform, {
-    key: o.burnt ? 'oberflaeche-verbrannt' : 'oberflaeche',
+    key: o.burnt ? 'oberflaeche-verbrannt' : o.damage ? 'oberflaeche-schaden' : 'oberflaeche',
     patch: (shader) => {
+      if (o.damage) shader.fragmentShader = DAMAGE_NOISE + shader.fragmentShader;
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <map_fragment>',
           `vec4 baseSample = texture2D(map, vMapUv);
           vec4 reliefSample = texture2D(normalMap, vNormalMapUv);
           float cavity = baseSample.a;
-          ${o.burnt ? BURNT : 'diffuseColor.rgb *= baseSample.rgb;'}`,
+          ${o.burnt ? BURNT : 'diffuseColor.rgb *= baseSample.rgb;'}
+          ${o.damage ? DAMAGED : ''}`,
         )
-        .replace('#include <roughnessmap_fragment>', `float roughnessFactor = ${o.burnt ? 'mix(.8, 1., reliefSample.b)' : 'reliefSample.b'};`)
-        .replace('#include <metalnessmap_fragment>', `float metalnessFactor = reliefSample.a${o.burnt ? ' * .35' : ''};`)
+        .replace('#include <roughnessmap_fragment>', `float roughnessFactor = ${o.burnt ? 'mix(.8, 1., reliefSample.b)' : o.damage ? 'mix(reliefSample.b, 1., burn)' : 'reliefSample.b'};`)
+        .replace('#include <metalnessmap_fragment>', `float metalnessFactor = reliefSample.a${o.burnt ? ' * .35' : o.damage ? ' * (1. - burn * .8)' : ''};`)
         .replace(
           '#include <normal_fragment_maps>',
           `vec3 reliefNormal = vec3(reliefSample.xy * 2. - 1., 0.);
@@ -61,3 +65,30 @@ export function surfaceMaterial(maps: SurfaceMaps, o: SurfaceOptions = {}): THRE
 const BURNT = `
   float ash = dot(baseSample.rgb, vec3(.33));
   diffuseColor.rgb *= mix(vec3(.018, .015, .013), vec3(.13, .105, .085), smoothstep(.12, .5, ash) * cavity);`;
+
+const DAMAGE_NOISE = `
+varying float vDamage;
+varying vec3 vLocal;
+float hash13(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float noise3(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3. - 2. * f);
+  return mix(
+    mix(mix(hash13(i), hash13(i + vec3(1, 0, 0)), f.x), mix(hash13(i + vec3(0, 1, 0)), hash13(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(hash13(i + vec3(0, 0, 1)), hash13(i + vec3(1, 0, 1)), f.x), mix(hash13(i + vec3(0, 1, 1)), hash13(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+`;
+
+/** Ruß, der sich mit dem Schaden ausbreitet, darin durchschlagene Stellen mit glimmendem Rand. */
+const DAMAGED = `
+  float burn = 0.;
+  if (vDamage > .01) {
+    float n = noise3(vLocal * .95 + 7.) * .56 + noise3(vLocal * 2.6) * .29 + noise3(vLocal * 7.) * .15;
+    float edge = mix(.86, .5, vDamage);
+    burn = smoothstep(edge - .1, edge + .1, n);
+    float hole = smoothstep(edge + .13, edge + .15, n);
+    float ember = smoothstep(edge + .1, edge + .135, n) * (1. - hole);
+    diffuseColor.rgb *= mix(vec3(1.), vec3(.17, .15, .135), burn * .92);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012, .01, .009), hole);
+    totalEmissiveRadiance += vec3(1., .28, .05) * ember * smoothstep(.5, 1., vDamage) * noise3(vLocal * 1.7 + 3.) * .55;
+  }`;

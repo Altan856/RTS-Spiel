@@ -6,7 +6,7 @@ import { buildingFor, GENERALS, hasUnit, unitFor } from '../data/generals';
 import { MAX_LEVEL, POWER_TYPES, POWERS, type PowerType } from '../data/powers';
 import { SUPERWEAPON_CHARGE, SUPERWEAPONS } from '../data/superweapons';
 import { RULES } from '../data/rules';
-import { UNIT_TYPES, UNITS, type UnitType } from '../data/units';
+import { isAircraft, UNIT_TYPES, UNITS, type UnitType } from '../data/units';
 import { CARD_KEYS, type KeyAction } from '../data/keys';
 import type { Actions } from '../input/actions';
 import type { KeyBindings } from '../input/keyBindings';
@@ -16,12 +16,13 @@ import { PRODUCERS } from '../sim/commands';
 import { whyNotLearn } from '../sim/career';
 import { superweaponOf, weaponCentre } from '../sim/superweapons';
 import { TEAMS } from '../sim/types';
+import { targetsOf } from '../data/weapons';
 import { countUnits, hasBuilding, isSeen, lowPower } from '../sim/world';
 import { byId, setText } from './dom';
 import { POWER_ICONS, SUPER_ICONS } from './icons';
 import { InfoPanel } from './infoPanel';
 
-type Tab = 'b' | 'u' | 'g';
+export type Tab = 'b' | 'u' | 'a' | 'g';
 
 interface Card {
   button: HTMLButtonElement;
@@ -38,7 +39,7 @@ interface CardParts {
 
 const HOLD_MS = 480;
 /** Reihenfolge der Truppenkarten, die eigene Einheit des Generals steht vorn bei den Panzern. */
-const UNIT_CARDS = UNIT_TYPES.filter((t) => !UNITS[t].special).flatMap((t) => (t === 'bulle' ? [t, ...UNIT_TYPES.filter((u) => UNITS[u].special)] : [t]));
+const UNIT_CARDS = UNIT_TYPES.filter((t) => !UNITS[t].special).flatMap((t) => (t === 'bulle' ? [t, ...UNIT_TYPES.filter((u) => UNITS[u].special && !isAircraft(u))] : t === 'falke' ? [t, 'adler' as const] : [t]));
 
 /** Hinweise für den Anfang, der Reihe nach. */
 const GOALS: [BuildingType, string][] = [
@@ -46,6 +47,7 @@ const GOALS: [BuildingType, string][] = [
   ['raffinerie', 'Baue eine <b>Raffinerie</b> nah am Kupfer.'],
   ['kaserne', 'Baue eine <b>Kaserne</b> für Infanterie.'],
   ['fabrik', 'Baue eine <b>Fabrik</b> für Panzer.'],
+  ['flugfeld', 'Baue einen <b>Flughafen</b> für Jets und Hubschrauber.'],
   ['turm', 'Schütze die Basis mit einem <b>Wachturm</b>.'],
   ['labor', 'Baue ein <b>Techzentrum</b> für schwere Einheiten.'],
   ['waffe', 'Baue eine <b>Waffenzentrale</b> für deine Superwaffe.'],
@@ -73,6 +75,7 @@ export class Hud {
       this.audio.play('click');
     };
     byId('cArmy').onclick = () => actions.selectArmy();
+    byId('cAir').onclick = () => actions.selectAirforce();
     byId('cBox').onclick = () => actions.toggleTool('box');
     byId('cAm').onclick = () => actions.toggleTool('attackMove');
     byId('cStop').onclick = () => actions.stop();
@@ -93,10 +96,10 @@ export class Hud {
   /** Tastenkürzel auf Knöpfen und Karten. */
   private showKeys(): void {
     const hints: [string, KeyAction][] = [
-      ['cArmy', 'army'], ['cBox', 'box'], ['cAm', 'attackMove'], ['cStop', 'stop'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'],
+      ['cArmy', 'army'], ['cAir', 'airforce'], ['cBox', 'box'], ['cAm', 'attackMove'], ['cStop', 'stop'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'],
     ];
     for (const [id, action] of hints) byId(id).dataset.key = this.keys.label(action);
-    const tabs: Record<string, KeyAction> = { b: 'tabBuildings', u: 'tabUnits', g: 'tabPowers' };
+    const tabs: Record<string, KeyAction> = { b: 'tabBuildings', u: 'tabUnits', a: 'tabAir', g: 'tabPowers' };
     for (const b of document.querySelectorAll<HTMLElement>('#tabs button')) b.dataset.key = this.keys.label(tabs[b.dataset.t!]!);
     this.cards.forEach((c, i) => {
       if (CARD_KEYS[i]) c.button.dataset.key = this.keys.label(CARD_KEYS[i]);
@@ -116,7 +119,7 @@ export class Hud {
     box.textContent = '';
     const general = this.session.world.generals[HUMAN];
     if (tab === 'b') this.cards = BUILDING_TYPES.filter((t) => general || t !== 'waffe').map((t) => this.buildingCard(box, t));
-    else if (tab === 'u') this.cards = UNIT_CARDS.filter((t) => hasUnit(general, t)).map((t) => this.unitCard(box, t));
+    else if (tab === 'u' || tab === 'a') this.cards = UNIT_CARDS.filter((t) => hasUnit(general, t) && isAircraft(t) === (tab === 'a')).map((t) => this.unitCard(box, t));
     else {
       this.cards = POWER_TYPES.map((t) => this.powerCard(box, t));
       if (general) this.cards.push(this.superCard(box));
@@ -152,6 +155,7 @@ export class Hud {
     const units = s.selectedUnits();
     const building = s.selectedBuildings()[0];
     byId('cAm').hidden = byId('cStop').hidden = !units.length;
+    byId('cAir').hidden = !s.world.units.some((u) => u.team === HUMAN && u.def.armor === 'air');
     byId('cNone').hidden = !s.selection.size;
     byId('cRep').hidden = !(building?.done && building.hp < building.maxHp);
     byId('cSell').hidden = !building || (building.done && building.type === 'hq');
@@ -278,7 +282,7 @@ export class Hud {
 
   private unitCard(box: HTMLElement, type: UnitType): Card {
     const def = unitFor(this.session.world.generals[HUMAN], type);
-    const title = `${def.name}: ${def.hp} Leben${def.weapon ? `, Reichweite ${def.weapon.range}` : ''}`;
+    const title = `${def.name}: ${def.hp} Leben${def.weapon ? `, Reichweite ${def.weapon.range}, trifft ${targetsOf(def.weapon.kind)}` : ''}`;
     const c = this.createCard(
       box, def.name, String(def.cost), title, this.thumbnail(type),
       () => this.actions.train(type),

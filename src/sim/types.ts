@@ -94,8 +94,27 @@ export interface Unit extends EntityBase {
   inWave: boolean;
   /** Fährt gerade aus einem Gebäude: dessen Nummer und die z-Lage, ab der es draußen ist. */
   exit: { building: number; z: number } | null;
+  /** Nur bei Kampfjets. */
+  flight: Flight | null;
   /** Restliche Fallhöhe bei einer Luftlandung. */
   fall: number;
+}
+
+/** Zustand eines Kampfjets. */
+export interface Flight {
+  /** Geparkt, zur Bahn, Start, freier Flug, Rückflug, Landeanflug, Ausrollen, zum Stellplatz. */
+  phase: 'parked' | 'out' | 'roll' | 'fly' | 'home' | 'final' | 'rollout' | 'in';
+  /** Nummer des Flughafens und Stellplatz dort. 0 und -1 = heimatlos. */
+  base: number;
+  slot: number;
+  ammo: number;
+  /** Höhe über dem Boden, jetzt und vor dem letzten Schritt. */
+  alt: number;
+  prevAlt: number;
+  reload: number;
+  /** Fliegt nach einem Angriff erst weiter, bevor er wendet. */
+  away: boolean;
+  loiter: number;
 }
 
 export interface Building extends EntityBase {
@@ -112,6 +131,8 @@ export interface Building extends EntityBase {
   queueProgress: number;
   rally: [number, number] | null;
   repairing: boolean;
+  /** Drehgeschwindigkeit des Geschützes. */
+  turretSpeed: number;
   /** Sammler, der gerade ablädt oder den Platz angesteuert hat, sonst 0. */
   dock: number;
   /** Ladung der Superwaffe in Sekunden. */
@@ -137,10 +158,12 @@ export interface Wreck {
   age: number;
   /** Hier landet der abgesprengte Turm, null = bleibt auf der Wanne. */
   turret: { x: number; z: number; upsideDown: boolean } | null;
+  /** Abgeschossenes Flugzeug: Hier wurde es getroffen, von dort stürzt es zur Wrackstelle. */
+  crash?: { x: number; y: number; z: number };
 }
 
 export interface Projectile {
-  kind: Exclude<WeaponKind, 'mg' | 'bomb'>;
+  kind: Exclude<WeaponKind, 'mg' | 'gatling' | 'bomb'>;
   x: number;
   y: number;
   z: number;
@@ -215,6 +238,8 @@ export interface Bomb {
   t: number;
   damage: number;
   radius: number;
+  /** Abwurfhöhe, nur für die Darstellung. */
+  from?: number;
 }
 
 export interface RepairField {
@@ -239,6 +264,8 @@ export interface AiState {
   nextAirstrike: number;
   saving: boolean;
   alarm: { x: number; z: number; time: number } | null;
+  /** Für diese Gebäude gab es zuletzt keinen Bauplatz: Zeitpunkt des nächsten Versuchs. */
+  noSite: Partial<Record<BuildingType, number>>;
   /** Nächster Störangriff auf Sammler und Bulldozer. */
   nextRaid: number;
 }
@@ -250,6 +277,8 @@ export type GameEvent =
   | { type: 'bombHit'; kind: BombKind; x: number; z: number }
   /** `weapon`: womit zerstört, null beim Verkauf. `fromX`, `fromZ`: Herkunft des Schadens. */
   | { type: 'killed'; entity: Entity; weapon: WeaponKind | null; fromX: number; fromZ: number }
+  /** Ein Gebäude ist auf Stufe 1 (beschädigt) oder 2 (schwer beschädigt) gefallen. */
+  | { type: 'damaged'; building: Building; stage: 1 | 2 }
   | { type: 'placed'; building: Building }
   | { type: 'built'; building: Building }
   | { type: 'trained'; unit: Unit }

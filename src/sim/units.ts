@@ -7,6 +7,7 @@ import { aimAt, findTarget, reload, shoot, turnTurret } from './combat';
 import { setGoal, standHere } from './orders';
 import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint } from './pathing';
 import { isBuilder, stepBuilder } from './builders';
+import { stepJet } from './jets';
 import { steer } from './steering';
 import type { Building, Entity, Unit, World } from './types';
 import { AIR_HEIGHT, distanceTo, isSeen } from './world';
@@ -19,8 +20,10 @@ const isWide = (u: Unit): boolean => u.def.body.width > 2;
 export const flies = (u: Unit): boolean => u.def.armor === 'air';
 
 export function stepUnit(w: World, u: Unit, dt: number): void {
-  u.cooldown -= dt;
-  u.scanIn -= dt;
+  if (!u.flight) {
+    u.cooldown -= dt;
+    u.scanIn -= dt;
+  }
   if (u.stun > 0) {
     u.stun -= dt;
     u.speed = 0;
@@ -29,7 +32,8 @@ export function stepUnit(w: World, u: Unit, dt: number): void {
   if (u.rank === RANKS.thresholds.length && w.time - u.lastHit > RANKS.selfHealDelay) {
     u.hp = Math.min(u.maxHp, u.hp + u.maxHp * RANKS.selfHealPerSecond * dt);
   }
-  if (u.exit) leaveBuilding(u, dt);
+  if (u.flight) stepJet(w, u, dt);
+  else if (u.exit) leaveBuilding(u, dt);
   else if (u.type === 'sammler') stepHarvester(w, u, dt);
   else if (isBuilder(u)) stepBuilder(w, u, dt);
   else stepFighter(w, u, dt);
@@ -46,6 +50,11 @@ function leaveBuilding(u: Unit, dt: number): void {
 
 /** Höhe nach der Bewegung nachführen. */
 export function updateHeight(u: Unit): void {
+  if (u.flight) {
+    // Am Boden folgt der Jet dem Gelände, in der Luft nicht mehr.
+    u.y = heightAt(u.x, u.z) * Math.max(0, 1 - u.flight.alt / 6) + u.flight.alt;
+    return;
+  }
   u.y = flies(u) ? AIR_HEIGHT : heightAt(u.x, u.z) + Math.max(0, u.fall);
 }
 

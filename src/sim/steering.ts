@@ -28,7 +28,7 @@ export function buildNeighbourhood(w: World): void {
     const z = Math.min(COLUMNS - 1, Math.max(0, Math.floor(n.c.z / CELL)));
     grid[z * COLUMNS + x]!.push(n);
   };
-  for (const u of w.units) if (!u.dead) add({ c: capsuleOf(u), u });
+  for (const u of w.units) if (!u.dead && !u.flight) add({ c: capsuleOf(u), u });
   for (const c of wreckCapsules(w)) add({ c, u: null });
 }
 

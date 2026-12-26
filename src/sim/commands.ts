@@ -11,6 +11,7 @@ import { builderAt, buildersOf, isBuilder, startBuilding } from './builders';
 import { learn } from './career';
 import { launchSuperweapon } from './superweapons';
 import { CELL } from '../map/terrain';
+import { openSlots } from './jets';
 import { whyNotHere } from './placement';
 import { destroy, effectOn } from './combat';
 import { orderAttack, orderMove, orderStop } from './orders';
@@ -181,6 +182,7 @@ function train(w: World, team: Team, type: UnitType): string {
   }
   if (w.money[team] < def.cost) return 'Nicht genug Kupfer';
   if (countUnits(w, team) + countQueued(w, team) >= RULES.unitCap) return `Truppenlimit erreicht (${RULES.unitCap})`;
+  if (def.jet && openSlots(w, team, (t) => unitFor(w.generals[team], t).jet !== undefined) <= 0) return 'Kein freier Stellplatz am Flughafen';
   const producer = w.buildings
     .filter((b) => b.team === team && b.done && !b.dead && b.type === def.builtAt)
     .reduce((a, b) => (b.queue.length < a.queue.length ? b : a));

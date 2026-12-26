@@ -62,14 +62,17 @@ function buildSubject(type: EntityType, assets: ModelAssets): Subject {
     vehicles.begin();
     vehicles.draw(0, { ...newVehiclePose(type, 0, 0, 0, 0.3), ground: 0, groundPitch: 0, groundRoll: 0 }, 1);
     vehicles.end();
-    return { model, center: new THREE.Vector3(0, type === 'hagel' ? 1.7 : 1.3, type === 'fuchs' || type === 'hagel' ? 0 : 0.4), radius: { fuchs: 2.2, koloss: 3.5, hagel: 3.4 }[type as string] ?? 2.9 };
+    return { model, center: new THREE.Vector3(0, type === 'hagel' ? 1.7 : 1.3, type === 'fuchs' || type === 'hagel' ? 0 : 0.4), radius: { fuchs: 2.2, koloss: 3.5, hagel: 3.4, stachel: 2.9 }[type as string] ?? 2.9 };
   }
   const material = surfaceMaterial(mapsFor(assets.models[type], 0));
   const { parts } = assets.models[type];
-  for (const part of [parts.body ?? parts.building ?? parts.hull!, parts.top ?? parts.rotor]) {
+  for (const part of [parts.body ?? parts.building ?? parts.hull!, parts.top ?? parts.rotor, parts.gun, parts.gun2, parts.radar]) {
     if (!part) continue;
     const mesh = new THREE.Mesh(part.geometry, material);
     mesh.position.copy(part.at);
+    // Rohre und Radar sitzen auf dem Oberteil.
+    if (part === parts.gun || part === parts.gun2 || part === parts.radar) mesh.position.add(parts.top!.at);
+    if (part === parts.gun && type === 'luftabwehr') mesh.rotation.x = -0.45;
     if (part === parts.rotor) mesh.rotation.y = 0.5;
     model.add(mesh);
   }
@@ -77,6 +80,6 @@ function buildSubject(type: EntityType, assets: ModelAssets): Subject {
   return {
     model,
     center: bounds.getCenter(new THREE.Vector3()),
-    radius: bounds.getSize(new THREE.Vector3()).length() * (type === 'falke' || type === 'adler' ? 0.33 : 0.46),
+    radius: bounds.getSize(new THREE.Vector3()).length() * (type === 'falke' || type === 'adler' ? 0.33 : type === 'sperber' || type === 'habicht' ? 0.4 : 0.46),
   };
 }

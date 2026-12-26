@@ -6,7 +6,7 @@ it('vergibt in der Vorgabe jede Taste nur einmal und keine reservierte', () => {
   const codes = KEY_ACTION_NAMES.map((a) => KEY_ACTIONS[a].code);
   expect(new Set(codes).size).toBe(codes.length);
   for (const c of codes) expect(RESERVED_CODES.has(c)).toBe(false);
-  expect(CARD_KEYS.length).toBe(9);
+  expect(CARD_KEYS.length).toBe(10);
 });
 
 it('tauscht belegte Tasten, statt sie doppelt zu vergeben', () => {

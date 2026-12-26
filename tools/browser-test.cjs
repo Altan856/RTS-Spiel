@@ -65,7 +65,7 @@ async function laptop(browser, watch) {
   await page.waitForTimeout(1500);
   const generals = await page.evaluate(() => window.game.session.world.generals);
   expect(generals.join() === 'luft,panzer', `Gewählte Generäle: ${generals}`);
-  await page.keyboard.press('f');
+  await page.keyboard.press('j');
 
   // Einheit anklicken, Rechtsklick schickt sie los.
   await page.mouse.click(...(await locate(page, 'fuchs')));

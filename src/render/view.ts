@@ -110,7 +110,9 @@ export class GameView {
       const x = building ? e.x : e.prevX + (e.x - e.prevX) * alpha;
       const z = building ? e.z : e.prevZ + (e.z - e.prevZ) * alpha;
       const r = building ? e.radius * 1.35 : e.radius * 1.15 + 0.3;
-      this.rings.push(pose(x, (building ? e.y : heightAt(x, z)) + 0.2, z, r, 1, r));
+      // Bei Flugzeugen schwebt der Ring mit, sonst sähe man nicht, zu wem er gehört.
+      const y = building ? e.y : e.def.armor === 'air' && e.y > 2 ? e.y - 0.5 : heightAt(x, z);
+      this.rings.push(pose(x, y + 0.2, z, r, 1, r));
     }
     this.rings.end();
   }

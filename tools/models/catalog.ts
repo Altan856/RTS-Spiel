@@ -1,3 +1,4 @@
+import { flakTank, interceptor, strikeJet } from './aircraft.ts';
 import { BUILDING_SOURCES } from './buildings.ts';
 import { bomber, gunship, heavyTank, rocketLauncher } from './generals.ts';
 import type { ModelSource } from './model.ts';
@@ -5,7 +6,7 @@ import { plant } from './plant.ts';
 import { soldier } from './soldier.ts';
 import { tank } from './tank.ts';
 import { rubbleAndBeams } from './staging.ts';
-import { bulldozer, harvester, helicopter, howitzer, jet, scoutCar } from './vehicles.ts';
+import { bulldozer, harvester, helicopter, howitzer, scoutCar } from './vehicles.ts';
 
 /** Alle Modelle, die `npm run models` erzeugt. */
 export const MODELS: Record<string, () => ModelSource> = {
@@ -16,7 +17,9 @@ export const MODELS: Record<string, () => ModelSource> = {
   haubitze: howitzer,
   sammler: harvester,
   falke: helicopter,
-  jet,
+  sperber: interceptor,
+  habicht: strikeJet,
+  stachel: flakTank,
   koloss: heavyTank,
   adler: gunship,
   hagel: rocketLauncher,

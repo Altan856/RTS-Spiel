@@ -1,6 +1,6 @@
 import type { Armor, WeaponDef } from './weapons';
 
-export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke' | 'koloss' | 'adler' | 'hagel';
+export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke' | 'koloss' | 'adler' | 'hagel' | 'stachel' | 'sperber' | 'habicht';
 
 export interface UnitDef {
   name: string;
@@ -15,7 +15,7 @@ export interface UnitDef {
   body: { width: number; length: number };
   armor: Exclude<Armor, 'building'>;
   /** Gebäude, in dem die Einheit entsteht. */
-  builtAt: 'hq' | 'kaserne' | 'fabrik';
+  builtAt: 'hq' | 'kaserne' | 'fabrik' | 'flugfeld';
   /** Zusätzlich nötiges Gebäude. */
   requires?: 'labor';
   /** Sichtweite in Kartenzellen. */
@@ -29,6 +29,8 @@ export interface UnitDef {
   /** Träger Turm, der erst Schwung holen und wieder abbremsen muss. Schießt erst, wenn er so genau zielt. */
   heavyTurret?: { acceleration: number; tolerance: number };
   weapon?: WeaponDef;
+  /** Kampfjet: Schuss je Einsatz und Sekunden zum Nachladen je Schuss. Braucht einen Stellplatz am Flughafen. */
+  jet?: { ammo: number; reloadSeconds: number };
   /** Gibt es nur bei einem bestimmten General, siehe `generals.ts`. */
   special?: boolean;
 }
@@ -75,9 +77,9 @@ export const UNITS: Record<UnitType, UnitDef> = {
   },
   falke: {
     name: 'Falke', cost: 1100, buildTime: 14, hp: 210, speed: 11.5, radius: 1.6, body: { width: 7.0, length: 7.0 },
-    armor: 'air', builtAt: 'fabrik', requires: 'labor', sight: 13, turnRate: 3.4, aimRate: 4.5,
+    armor: 'air', builtAt: 'flugfeld', requires: 'labor', sight: 13, turnRate: 3.4, aimRate: 4.5,
     weapon: {
-      kind: 'rocket', damage: 34, cooldown: 1.1, range: 13,
+      kind: 'missile', damage: 34, cooldown: 1.1, range: 13,
       muzzle: { forward: 0.6, height: 0, side: 1.4 },
     },
   },
@@ -89,9 +91,9 @@ export const UNITS: Record<UnitType, UnitDef> = {
   },
   adler: {
     name: 'Adler', cost: 1550, buildTime: 17, hp: 520, speed: 9.5, radius: 2, body: { width: 8.2, length: 8.2 },
-    armor: 'air', builtAt: 'fabrik', requires: 'labor', special: true, sight: 13, turnRate: 2.6, aimRate: 3.6,
+    armor: 'air', builtAt: 'flugfeld', requires: 'labor', special: true, sight: 13, turnRate: 2.6, aimRate: 3.6,
     weapon: {
-      kind: 'rocket', damage: 44, cooldown: 0.75, range: 14.5,
+      kind: 'missile', damage: 44, cooldown: 0.75, range: 14.5,
       muzzle: { forward: 0.8, height: -0.1, side: 1.9 },
     },
   },
@@ -104,6 +106,24 @@ export const UNITS: Record<UnitType, UnitDef> = {
       burst: { count: 10, interval: 0.17 }, muzzle: { forward: 1.2, height: 3.5, side: 0.5 },
     },
   },
+  stachel: {
+    name: 'Stachel', cost: 700, buildTime: 9, hp: 270, speed: 8, radius: 1.6, body: { width: 3.2, length: 5.1 },
+    armor: 'vehicle', builtAt: 'fabrik', sight: 12, turnRate: 3, acceleration: 3.5, aimRate: 5,
+    weapon: { kind: 'gatling', damage: 8, cooldown: 0.13, range: 16, muzzle: { forward: 2.3, height: 2.3, side: 0.75 } },
+  },
+  sperber: {
+    name: 'Sperber', cost: 1200, buildTime: 13, hp: 230, speed: 25, radius: 1.6, body: { width: 4.4, length: 5.8 },
+    armor: 'air', builtAt: 'flugfeld', sight: 14, turnRate: 1.9, jet: { ammo: 4, reloadSeconds: 2.2 },
+    weapon: { kind: 'rocket', damage: 74, cooldown: 0.45, range: 19, muzzle: { forward: 1, height: -0.2, side: 1.2 } },
+  },
+  habicht: {
+    name: 'Habicht', cost: 1400, buildTime: 15, hp: 280, speed: 21, radius: 1.6, body: { width: 4.8, length: 5.8 },
+    armor: 'air', builtAt: 'flugfeld', requires: 'labor', sight: 13, turnRate: 1.6, jet: { ammo: 2, reloadSeconds: 6 },
+    weapon: { kind: 'bomb', damage: 330, cooldown: 0.16, range: 15, splash: 5.2, spread: 2.4, muzzle: { forward: 0, height: 0 } },
+  },
 };
 
 export const UNIT_TYPES = Object.keys(UNITS) as UnitType[];
+
+/** Flugzeuge und Hubschrauber haben eine eigene Karte in der Leiste. */
+export const isAircraft = (type: UnitType): boolean => UNITS[type].armor === 'air';

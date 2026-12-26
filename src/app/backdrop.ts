@@ -30,6 +30,7 @@ export function createBackdrop(): World {
   place('falke', x + 9, z - 3);
   place('falke', x + 12, z - 5);
   place('haubitze', x + 3, z - 2);
+  spawnBuilding(w, 'luftabwehr', 0, x + 8, z + 5, true);
   place('koloss', x + 14, z + 1, Math.PI * 0.7);
   return w;
 }

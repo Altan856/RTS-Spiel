@@ -1,8 +1,10 @@
 /** Gebäude: Baufortschritt, Produktion, Reparatur, Türme. */
 import { RULES } from '../data/rules';
-import { aimAt, findTarget, reload, shoot } from './combat';
+import { clamp, wrapAngle } from '../core/math';
+import { findTarget, reload, shoot } from './combat';
 import { unitFor } from '../data/generals';
 import { orderMove } from './orders';
+import { freeSlot, parkedFlight, parkHeading, slotPosition } from './jets';
 import { doorOf, frontOf } from './pathing';
 import { chargeSuperweapon } from './superweapons';
 import type { Building, World } from './types';
@@ -57,19 +59,46 @@ function defend(w: World, b: Building, dt: number): void {
     b.scanIn = 0.25;
     b.target = findTarget(w, b, weapon, weapon.range);
   }
-  if (b.target && aimAt(b, b.target, dt, RULES.towerTurnRate) && b.cooldown <= 0) {
+  if (!b.target) {
+    // Ohne Ziel sucht das Geschütz langsam die Gegend ab.
+    const { angle, speed, turnRate } = RULES.towerSweep;
+    const home = b.team ? Math.PI * 1.25 : Math.PI * 0.25;
+    turnBarrels(b, home + Math.sin(w.time * speed + b.id) * angle, turnRate, dt);
+  } else if (turnBarrels(b, Math.atan2(b.target.x - b.x, b.target.z - b.z), RULES.towerTurnRate, dt) && b.cooldown <= 0) {
     reload(b, weapon.cooldown, dt);
     shoot(w, b, b.target, weapon);
   }
 }
 
+/** Dreht das Geschütz mit Schwung und bremst rechtzeitig ab. true = zeigt aufs Ziel. */
+function turnBarrels(b: Building, angle: number, rate: number, dt: number): boolean {
+  const off = wrapAngle(angle - b.turret);
+  const wanted = Math.sign(off) * Math.min(rate, Math.sqrt(2 * RULES.towerAcceleration * Math.abs(off)));
+  b.turretSpeed += clamp(wanted - b.turretSpeed, -RULES.towerAcceleration * dt, RULES.towerAcceleration * dt);
+  const move = b.turretSpeed * dt;
+  b.turret = wrapAngle(b.turret + (Math.abs(move) > Math.abs(off) && Math.sign(move) === Math.sign(off) ? off : move));
+  return Math.abs(off) < 0.12;
+}
+
 function produce(w: World, b: Building, dt: number): void {
   const type = b.queue[0]!;
-  const { buildTime, body, armor } = unitFor(w.generals[b.team], type);
+  const { buildTime, body, armor, jet } = unitFor(w.generals[b.team], type);
   b.queueProgress += (dt / buildTime) * (lowPower(w, b.team) ? RULES.lowPowerFactor : 1);
   if (b.queueProgress < 1) return;
+  const parking = jet ? freeSlot(w, b.team, b) : null;
+  // Kein Stellplatz frei: Der fertige Jet wartet im Hangar.
+  if (jet && !parking) {
+    b.queueProgress = 1;
+    return;
+  }
   b.queueProgress = 0;
   b.queue.shift();
+  if (jet && parking) {
+    const [x, z] = slotPosition(parking.base, parking.slot);
+    const unit = spawnUnit(w, type, b.team, x, z, { heading: parkHeading(parking.slot), flight: parkedFlight(parking.base, parking.slot, jet.ammo) });
+    w.emit({ type: 'trained', unit });
+    return;
+  }
   // Bodeneinheiten entstehen im Gebäude und kommen durch das Tor heraus.
   const { length } = body;
   const air = armor === 'air';

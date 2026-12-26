@@ -2,7 +2,7 @@
 import { HUMAN, type Session } from '../app/session';
 import { GENERALS } from '../data/generals';
 import { CAREER } from '../data/powers';
-import { damagePerSecond } from '../data/weapons';
+import { damagePerSecond, targetsOf } from '../data/weapons';
 import { RANKS } from '../data/rules';
 import type { UnitType } from '../data/units';
 import { UNITS } from '../data/units';
@@ -10,12 +10,15 @@ import type { Actions } from '../input/actions';
 import type { EntityType } from '../render/thumbnails';
 import { builderAt } from '../sim/builders';
 import { rankProgress } from '../sim/career';
-import type { Building, Unit } from '../sim/types';
+import type { Building, Flight, Unit } from '../sim/types';
 import { byId, setText } from './dom';
 import { GENERAL_ICONS } from './icons';
 
 const ORDERS: Record<Unit['order'], string> = {
   idle: 'Wartet', move: 'Unterwegs', attackMove: 'Rückt kämpfend vor', attack: 'Greift an', harvest: 'Sammelt Kupfer', build: 'Baut',
+};
+const FLIGHT_STATES: Partial<Record<Flight['phase'], string>> = {
+  parked: 'Am Stellplatz', out: 'Rollt zum Start', roll: 'Startet', home: 'Kehrt zurück', final: 'Landet', rollout: 'Landet', in: 'Rollt zum Stellplatz',
 };
 const RANK_NAMES = ['Rekrut', 'Veteran', 'Elite'];
 
@@ -83,9 +86,10 @@ export class InfoPanel {
     const weapon = e.def.weapon;
     if (weapon) {
       const rank = e.kind === 'unit' ? RANKS.damage[e.rank]! : 1;
-      values.push(['Schaden', String(Math.round(damagePerSecond(weapon) * rank)) + ' /s'], ['Reichweite', String(weapon.range)]);
+      values.push(['Schaden', String(Math.round(damagePerSecond(weapon) * rank)) + ' /s'], ['Reichweite', String(weapon.range)], ['Trifft', targetsOf(weapon.kind)]);
     }
     if (e.kind === 'unit' && weapon) values.push(['Rang', RANK_NAMES[e.rank]!]);
+    if (e.kind === 'unit' && e.flight) values.splice(2, 0, ['Munition', `${e.flight.ammo} / ${e.def.jet!.ammo}`]);
     if (e.type === 'sammler') values.push(['Ladung', String(Math.floor((e as Unit).cargo))]);
     if (e.kind === 'building') values.push(['Energie', `${e.def.power > 0 ? '+' : ''}${e.def.power}`]);
     const list = this.root.querySelector('dl')!;
@@ -98,6 +102,7 @@ export class InfoPanel {
 
   private unitState(u: Unit): string {
     if (u.stun > 0) return `Lahmgelegt, noch ${Math.ceil(u.stun)} s`;
+    if (u.flight && FLIGHT_STATES[u.flight.phase]) return FLIGHT_STATES[u.flight.phase]!;
     if (u.target && u.order !== 'harvest') return 'Im Gefecht';
     return ORDERS[u.order];
   }

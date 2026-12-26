@@ -14,7 +14,7 @@ export const SHOWCASE = {
   /** Linke obere Zelle des Bauplatzes. */
   site: [11, 9] as const,
   /** Reihenfolge der gezeigten Gebäude. */
-  buildings: ['kraftwerk', 'fabrik', 'hq', 'raffinerie', 'turm', 'kaserne', 'labor'] as BuildingType[],
+  buildings: ['kraftwerk', 'fabrik', 'hq', 'raffinerie', 'turm', 'luftabwehr', 'kaserne', 'labor'] as BuildingType[],
   /** Sekunden, die ein fertiges Gebäude steht, und Pause nach der Sprengung. */
   stands: 6,
   pause: 5,

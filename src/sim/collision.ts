@@ -32,7 +32,7 @@ export function wreckCapsules(w: World): Capsule[] {
   const list: Capsule[] = [];
   for (const r of w.wrecks) {
     // Ein Hubschrauberwrack ist so breit wie sein Rumpf, nicht wie der Rotor.
-    if (r.type === 'falke') list.push({ x: r.x, z: r.z, hx: Math.sin(r.heading) * 2.2, hz: Math.cos(r.heading) * 2.2, r: 1 });
+    if (UNITS[r.type].armor === 'air') list.push({ x: r.x, z: r.z, hx: Math.sin(r.heading) * 2.2, hz: Math.cos(r.heading) * 2.2, r: 1 });
     else list.push(capsuleAt(r.type, r.x, r.z, r.heading));
     if (r.turret && r.age > WRECKS.turretFlight) list.push({ x: r.turret.x, z: r.turret.z, hx: 0, hz: 0, r: WRECKS.turretRadius });
   }
@@ -217,7 +217,7 @@ function yieldShare(a: Body, b: Body): number {
 }
 
 export function resolveCollisions(w: World): void {
-  const units = w.units.filter((u) => !u.dead);
+  const units = w.units.filter((u) => !u.dead && !u.flight);
   const before = units.map((u) => [u.x, u.z] as const);
   // Erst grob: Wer kann sich in diesem Schritt überhaupt berühren?
   const margin = 2 * PASSES * MAX_PUSH;
@@ -294,7 +294,7 @@ export function resolveCollisions(w: World): void {
 /** Freie Stelle für eine neue Einheit, möglichst nah am gewünschten Ort. */
 export function freeSpot(w: World, type: UnitType, x: number, z: number, heading = 0): [number, number] {
   const air = UNITS[type].armor === 'air';
-  const others = w.units.filter((u) => !u.dead && flies(u) === air).map(capsuleOf);
+  const others = w.units.filter((u) => !u.dead && !u.flight && flies(u) === air).map(capsuleOf);
   if (!air) others.push(...wreckCapsules(w));
   for (let ring = 0; ring < 16; ring++) {
     const count = ring ? ring * 6 : 1;

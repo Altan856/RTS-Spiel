@@ -50,8 +50,20 @@ Dazu Generalspunkte und fünf Fähigkeiten in bis zu drei Stufen: Luftschlag, Lu
 Die Superwaffe lädt in einer eigenen Waffenzentrale. Der Computergegner spielt ebenfalls einen General.
 Dazu gekommen: Hauptmenü mit Einzelspieler, Mehrspieler und Optionen (vorgezogen aus Meilenstein 6). Kampagne, Herausforderung und Mehrspieler stehen dort schon als „kommt später“.
 
-### 5. Tiefe
-Ölpumpen, besetzbare Häuser, Upgrades, drei Karten, Generals-Herausforderung gegen alle KI-Generäle nacheinander.
+### 4b. Luftwaffe und Schäden
+Flughafen mit Startbahn und vier Stellplätzen, Kampfjets Sperber (Jäger) und Habicht (Bomber), Hubschrauber kommen ebenfalls von dort. Luft und Boden sind getrennt: Nur Raketentrupps, Stachel, Flugabwehr und Sperber treffen Flugzeuge.
+Dazu Panzerung je nach Seite, sichtbare Schadensstufen an Gebäuden und ein lebendig animierter Wachturm.
+**Fertig, wenn** Luftangriffe und ihre Abwehr Spaß machen.
+
+### 5. Länder
+Drei Länder als reine Datenpakete: USA, China und die Schattenfront. Sie kommen einzeln, das nächste erst nach Freigabe des vorigen.
+Jedes Land hat drei Generäle (Heer, Luftwaffe, Artillerie) mit Namen aus dem Land, eigene Gebäude, eine eigene Bauweise und eine Spezialeinheit. Näheres unter „Fraktionen“. Die heutigen drei Generäle gehen darin auf.
+
+### 5b. Tiefe
+Ölpumpen, besetzbare Häuser, gegnerische Gebäude einnehmen, Gebäude beim Platzieren drehen, Upgrades, drei Karten, Generals-Herausforderung gegen alle KI-Generäle nacheinander.
+
+### 5c. Kampagne und Schiffe
+Kampagne mit zusammenhängenden Missionen und Geschichte. Schiffe auf Karten mit befahrbarem Wasser.
 
 ### 6. Feinschliff
 Eigene Sprachausgabe, Musik, Sounds, Menüs, Einstellungen, als App auf dem Handy-Startbildschirm speicherbar.
@@ -64,14 +76,7 @@ Kommen ganz zuletzt und nur ohne Pay-to-win: Käufe geben nie einen Vorteil im S
 
 Multiplayer kommt frühestens nach Meilenstein 6 und nur, wenn das Einzelspiel steht.
 
-## Wünsche für später (noch keinem Meilenstein zugeordnet)
-- Kampagne mit zusammenhängenden Missionen und Geschichte (Platz im Hauptmenü ist da)
-- Gebäude beim Platzieren drehen
-- Mehr Flugzeuge mit Start und Landung am Flugfeld
-- Schiffe, dafür braucht es Karten mit befahrbarem Wasser
-- Gegnerische Gebäude einnehmen, zusätzlich zu den neutralen aus Meilenstein 5
-
-## Fraktionen (später, noch nicht bauen)
+## Fraktionen (Meilenstein 5)
 Eine Fraktion ist ein reines Datenpaket: Farben, Baustil, Einheiten, Boni und Generäle. Neue Fraktionen kommen dazu, ohne den Code zu ändern.
 Jede Fraktion hat ihren eigenen Baustil und baut auch anders, so wie es in den Ländern wirklich üblich ist: zum Beispiel Fertigteile mit Autokran, Beton mit Turmkran und Gerüst oder von Hand mit Holz und Blech. Der Ablauf steckt schon in einer Datentabelle (`src/data/construction.ts`), jede Fraktion bekommt eine eigene.
 Alle Fraktionen sind spielbar und können in jeder Kombination gegeneinander antreten.

@@ -5,14 +5,16 @@ import { GENERALS } from '../data/generals';
 import type { PowerType } from '../data/powers';
 import { UNITS, type UnitType } from '../data/units';
 import { CELLS } from '../map/terrain';
-import type { AiState, Career, Scan, Team, World } from './types';
+import type { AiState, Career, Flight, Scan, Team, World } from './types';
 import { createWorld, spawnBuilding, spawnUnit, updateVision } from './world';
 
-const VERSION = 5;
+const VERSION = 6;
 
 interface SavedUnit {
   type: UnitType; team: Team; x: number; z: number; heading: number; hp: number;
   xp: number; rank: number; cargo: number; inWave: boolean; stun: number;
+  /** Nur bei Jets: Zustand und Nummer des Flughafens in der gespeicherten Liste, -1 = keiner. */
+  flight: Flight | null; field: number;
 }
 
 interface SavedBuilding {
@@ -58,6 +60,7 @@ export function saveWorld(w: World): SaveGame {
     units: w.units.map((u) => ({
       type: u.type, team: u.team, x: round(u.x), z: round(u.z), heading: round(u.heading), hp: u.hp,
       xp: u.xp, rank: u.rank, cargo: u.cargo, inWave: u.inWave, stun: u.stun,
+      flight: u.flight && { ...u.flight }, field: w.buildings.findIndex((b) => b.id === u.flight?.base),
     })),
     buildings: w.buildings.map((b) => ({
       type: b.type, team: b.team, cellX: b.cellX, cellZ: b.cellZ, hp: b.hp, progress: b.progress,
@@ -96,7 +99,9 @@ export function loadWorld(raw: unknown): World | null {
     Object.assign(building, rest, { progress });
   }
   for (const u of s.units) {
-    const { type, team, x, z, ...rest } = u;
+    const { type, team, x, z, field, ...rest } = u;
+    // Gebäude haben beim Laden neue Nummern bekommen.
+    if (rest.flight) rest.flight.base = w.buildings[field]?.id ?? 0;
     spawnUnit(w, type, team, x, z, rest);
   }
   updateVision(w);

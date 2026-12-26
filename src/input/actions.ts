@@ -80,7 +80,13 @@ export class Actions {
 
   selectArmy(): void {
     this.cancelPlacing();
-    this.select(this.session.world.units.filter((u) => u.team === HUMAN && u.def.weapon));
+    this.select(this.session.world.units.filter((u) => u.team === HUMAN && u.def.weapon && u.def.armor !== 'air'));
+  }
+
+  /** Alle Jets und Hubschrauber, getrennt von den Bodentruppen. */
+  selectAirforce(): void {
+    this.cancelPlacing();
+    this.select(this.session.world.units.filter((u) => u.team === HUMAN && u.def.armor === 'air'));
   }
 
   saveGroup(n: number): void {

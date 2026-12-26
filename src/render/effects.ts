@@ -174,7 +174,8 @@ export class Effects {
           this.explode(e.x, e.y, e.z, 0.95, rnd() < 0.5 ? 'granate' : 'feuerball', true);
           this.dirtFountain(e.x, e.z, 0.6);
           this.scorch(e.x, e.z, 2.8);
-        } else if (e.weapon === 'rocket') this.explode(e.x, e.y, e.z, 0.6, 'feuerball', true);
+        } else if (e.weapon === 'sam') this.explode(e.x, e.y, e.z, 0.85, 'feuerball');
+        else if (e.weapon === 'rocket' || e.weapon === 'missile') this.explode(e.x, e.y, e.z, 0.6, 'feuerball', true);
         else this.explode(e.x, e.y, e.z, 0.5, 'granate', true);
         break;
       case 'bombHit':
@@ -188,6 +189,9 @@ export class Effects {
         if (centre && isVisibleAt(w, centre.x, centre.z)) this.launchPlume(centre);
         break;
       }
+      case 'damaged':
+        if (isVisibleAt(w, e.building.x, e.building.z)) this.breach(e.building, e.stage);
+        break;
       case 'killed':
         if (isVisibleAt(w, e.entity.x, e.entity.z)) this.death(e.entity);
         break;
@@ -265,7 +269,7 @@ export class Effects {
 
   private muzzleFlash(e: Extract<GameEvent, { type: 'shot' }>): void {
     const { x, y, z, target: t, shooter } = e;
-    if (e.weapon === 'mg') {
+    if (e.weapon === 'mg' || e.weapon === 'gatling') {
       const ty = aimHeight(t);
       if (this.tracers.length < 160) this.tracers.push({ x, y, z, tx: t.x + mid(), ty, tz: t.z + mid(), life: 0.07 });
       this.fire.add(x, y, z, 0, 0, 0, 0.07, 1.5, 0.9, FLASH, { sprite: SPRITE.flash });
@@ -398,6 +402,30 @@ export class Effects {
         this.blasts.push({ x: e.x + mid() * 2, y: e.y + 0.8, z: e.z + mid() * 2, size: 0.45 + rnd() * 0.45, delay: 0.3 + i * 0.35 + rnd() * 0.4, small: true, kind: rnd() < 0.5 ? 'feuerball' : 'granate' });
       }
     }
+  }
+
+  /** Ein Gebäude verliert eine Schadensstufe: Treffer im Inneren, Trümmer fliegen heraus. */
+  private breach(b: Building, stage: 1 | 2): void {
+    const r = b.radius;
+    for (let i = 0; i < 2 + stage * 2; i++) {
+      this.blasts.push({ x: b.x + mid() * r * 1.6, y: b.y + 0.8 + rnd() * b.def.height * 0.5, z: b.z + mid() * r * 1.6, size: 0.55 + stage * 0.2 + rnd() * 0.4, delay: i * 0.13, small: i > 0, kind: i % 2 ? 'oelbrand' : 'feuerball' });
+    }
+    for (let i = 0; i < 6 * stage && this.debris.length < 120; i++) {
+      this.debris.push({ x: b.x + mid() * r, y: b.y + b.def.height * 0.5, z: b.z + mid() * r, vx: mid() * 11, vy: 4 + rnd() * 6, vz: mid() * 11, life: 1.5 + rnd(), angle: rnd() * 7, size: 0.5 + rnd(), burning: rnd() < 0.5 });
+    }
+  }
+
+  /** Aufschlag eines Flugzeugs. */
+  crash(x: number, z: number): void {
+    const y = heightAt(x, z) + 0.5;
+    this.explode(x, y, z, 1.5, 'oelbrand');
+    this.dirtFountain(x, z, 1);
+    this.scorch(x, z, 6);
+  }
+
+  /** Kondensstreifen an den Flügelspitzen. */
+  vapour(x: number, y: number, z: number, dt: number): void {
+    if (chance(40, dt)) this.smoke.add(x, y, z, 0, 0, 0, 0.7, 0.18, 0.5, [0.95, 0.96, 1, 0.4]);
   }
 
   /** Gebäude: Kette kleiner Explosionen, dann die große, die alles einstürzen lässt. */
@@ -623,8 +651,8 @@ export class Effects {
       const t = b.t + (1 - alpha) * TICK;
       const ground = heightAt(b.x, b.z);
       if (b.kind === 'bombe') {
-        const fallen = 1 - t / FALL_SECONDS.bombe;
-        this.bombBatch.push(pose(b.x, ground + BOMBERS.height * (1 - fallen * fallen), b.z, 1, 1, 1, Math.PI / 2 - 0.5 * (1 - fallen)));
+        const fallen = 1 - t / (b.from ? 0.75 : FALL_SECONDS.bombe);
+        this.bombBatch.push(pose(b.x, ground + (b.from ?? BOMBERS.height) * (1 - fallen * fallen), b.z, 1, 1, 1, Math.PI / 2 - 0.5 * (1 - fallen)));
         continue;
       }
       // Kommt schräg aus der Richtung der eigenen Basis

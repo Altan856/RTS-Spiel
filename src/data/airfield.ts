@@ -1,0 +1,32 @@
+/** Flughafen: Lagen in Einheiten ab der Gebäudemitte. Modell und Spiel benutzen dieselben Werte. */
+export const AIRFIELD = {
+  /** Mitte der Startbahn. Sie verläuft in Nord-Süd-Richtung. */
+  runwayX: -4.7,
+  /** Stellplätze rechts der Bahn, je zwei oberhalb und unterhalb des Rollwegs in der Mitte. */
+  slots: [[-0.7, -3.9], [-0.7, 3.9], [4.1, -3.9], [4.1, 3.9]] as const,
+  /** Startpunkt und Aufsetzpunkt auf der Bahn, Abstand von der Mitte. */
+  start: 5.4,
+  touchdown: 6,
+  /** Hier beginnt der Landeanflug. */
+  approach: 32,
+};
+
+export const FLIGHT = {
+  /** Reiseflughöhe. Die Felsen sind niedriger. */
+  altitude: 12.5,
+  climb: 7,
+  taxiSpeed: 6.5,
+  /** Beschleunigung beim Start und Bremsen nach der Landung. */
+  thrust: 13,
+  brake: 15,
+  /** Anteil des Höchsttempos beim Anflug. */
+  approachPace: 0.62,
+  /** So lange kreist ein Jet ohne Auftrag, bevor er heimfliegt. */
+  loiter: 9,
+  /** Reparatur auf dem Stellplatz, Anteil je Sekunde. */
+  repairRate: 0.05,
+  /** Ohne Flughafen geht der Treibstoff aus: Verlust je Sekunde. */
+  strandedLoss: 0.035,
+  /** Unter dieser Höhe treffen auch Bodenwaffen. */
+  groundedBelow: 1.6,
+};

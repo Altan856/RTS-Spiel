@@ -37,7 +37,7 @@ export const GENERALS: Record<GeneralType, GeneralDef> = {
     strengths: ['Panzer billiger und zäher'],
     weaknesses: ['teure Flugzeuge'],
     unit: 'koloss', superweapon: 'einschlag',
-    units: { bulle: { cost: 0.92, hp: 1.06 }, falke: { cost: 1.35 } },
+    units: { bulle: { cost: 0.92, hp: 1.06 }, falke: { cost: 1.35 }, sperber: { cost: 1.25 }, habicht: { cost: 1.25 } },
     buildings: {},
   },
   luft: {
@@ -45,7 +45,7 @@ export const GENERALS: Record<GeneralType, GeneralDef> = {
     strengths: ['Flugzeuge billiger und ohne Techzentrum'],
     weaknesses: ['schwache Panzer'],
     unit: 'adler', superweapon: 'teppich',
-    units: { falke: { cost: 0.75, hp: 1.25, early: true }, bulle: { hp: 0.9 } },
+    units: { falke: { cost: 0.75, hp: 1.25, early: true }, sperber: { cost: 0.8, hp: 1.1 }, habicht: { cost: 0.8, early: true }, bulle: { hp: 0.9 } },
     buildings: {},
   },
   artillerie: {
@@ -55,9 +55,9 @@ export const GENERALS: Record<GeneralType, GeneralDef> = {
     unit: 'hagel', superweapon: 'raketenhagel',
     units: {
       haubitze: { cost: 0.85, range: 1.2 },
-      bulle: { speed: 0.86, damage: 0.94 }, fuchs: { speed: 0.88, damage: 0.88 }, schuetze: { damage: 0.9 },
+      bulle: { speed: 0.86, damage: 0.94 }, fuchs: { speed: 0.88, damage: 0.88 }, stachel: { range: 1.12 }, schuetze: { damage: 0.9 },
     },
-    buildings: { turm: { cost: 0.9, hp: 1.2, damage: 1.1, range: 1.15 } },
+    buildings: { luftabwehr: { range: 1.12 }, turm: { cost: 0.9, hp: 1.2, damage: 1.1, range: 1.15 } },
   },
 };
 

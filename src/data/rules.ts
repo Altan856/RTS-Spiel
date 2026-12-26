@@ -22,10 +22,19 @@ export const RULES = {
   repairCostPerSecond: 40,
   repairHpPerMoney: 3.2,
   /** Drehgeschwindigkeit eines Turmgeschützes. */
-  towerTurnRate: 3.5,
+  towerTurnRate: 3.2,
+  /** Wie schnell das Geschütz Schwung holt, und wie weit und schnell es ohne Ziel die Gegend absucht. */
+  towerAcceleration: 9,
+  towerSweep: { angle: 1.15, speed: 0.55, turnRate: 0.7 },
   /** Sekunden, bis erneut vor einem Angriff auf die Basis gewarnt wird. */
   alarmPause: 14,
 };
+
+/** Panzerung: Faktor auf Schaden durch Kanonen und Raketen, je nachdem, wo ein Fahrzeug getroffen wird. */
+export const FACING = { front: 0.85, side: 1.08, rear: 1.4 };
+
+/** Gebäude: Unter diesen Anteilen der Lebenspunkte sind sie beschädigt und schwer beschädigt. */
+export const DAMAGE_STAGES = [0.66, 0.33] as const;
 
 /** Wracks von Fahrzeugen bleiben eine Weile als Hindernis liegen. */
 export const WRECKS = {

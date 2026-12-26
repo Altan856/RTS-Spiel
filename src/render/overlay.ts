@@ -70,6 +70,14 @@ function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: 
     ctx.fillStyle = '#ffc093';
     ctx.fillRect(x - width / 2, y + 7, width * e.queueProgress, 3);
   }
+  // Restliche Schüsse eines eigenen Jets
+  if (selected && e.kind === 'unit' && e.flight && e.team === 0) {
+    const all = e.def.jet!.ammo;
+    for (let i = 0; i < all; i++) {
+      ctx.fillStyle = i < e.flight.ammo ? '#ffb347' : 'rgba(8,22,26,.8)';
+      ctx.fillRect(x - (all * 7) / 2 + i * 7, y + 8, 5, 5);
+    }
+  }
   for (let i = 0; i < rank; i++) {
     ctx.strokeStyle = '#ffd76a';
     ctx.lineWidth = 2;

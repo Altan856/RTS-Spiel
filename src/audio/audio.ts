@@ -3,7 +3,7 @@ import { loadText, saveText } from '../app/storage';
 
 export type Sound =
   | 'mg' | 'cannon' | 'tower' | 'rocket' | 'artillery' | 'boom' | 'pop' | 'jet' | 'alarm' | 'done'
-  | 'ready' | 'rank' | 'click' | 'order' | 'attack' | 'error' | 'place' | 'salvo' | 'launch' | 'mega' | 'emp';
+  | 'ready' | 'rank' | 'click' | 'order' | 'attack' | 'error' | 'place' | 'salvo' | 'launch' | 'mega' | 'emp' | 'gatling' | 'sam' | 'missile';
 
 interface Listener {
   x: number;
@@ -13,7 +13,7 @@ interface Listener {
 
 /** Mindestabstand zwischen zwei gleichen Tönen in Sekunden. */
 const MIN_GAP: Partial<Record<Sound, number>> = {
-  mg: 0.05, cannon: 0.06, rocket: 0.08, artillery: 0.1, boom: 0.06, pop: 0.06, jet: 1, salvo: 0.08, mega: 0.5,
+  mg: 0.05, cannon: 0.06, rocket: 0.08, artillery: 0.1, boom: 0.06, pop: 0.06, jet: 1, salvo: 0.08, gatling: 0.07, sam: 0.1, missile: 0.08, mega: 0.5,
 };
 const LOUDEST = 0.8;
 const MUTE_KEY = 'rts-mute';
@@ -130,6 +130,9 @@ export class GameAudio {
     };
     switch (sound) {
       case 'mg': noise(3800, 900, 0.07, 0.22); break;
+      case 'gatling': noise(4600, 700, 0.09, 0.26); tone(210, 90, 0.05, 0.2, 'square'); break;
+      case 'sam': noise(700, 3600, 0.8, 0.42, 1.6, 'bandpass'); noise(400, 80, 0.3, 0.4); break;
+      case 'missile': noise(900, 2800, 0.5, 0.32, 2, 'bandpass'); break;
       case 'cannon': noise(1500, 120, 0.28, 0.7); tone(140, 40, 0.22, 0.6); break;
       case 'tower': noise(1500, 120, 0.2, 0.5); break;
       case 'rocket': noise(900, 2600, 0.45, 0.28, 2, 'bandpass'); break;
