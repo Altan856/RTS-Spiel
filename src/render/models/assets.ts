@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import type { Look } from '../../data/construction';
 import type { Team } from '../../sim/types';
 import type { SurfaceMaps } from '../surface';
 import { type ArenaAssets, loadArena } from '../arenaAssets';
@@ -15,9 +16,6 @@ const urlOf = (file: string): string => {
   return url;
 };
 
-/** Farbvariante je Seite, wie sie `tools/models/surface.ts` erzeugt. */
-const LIVERIES = ['oliv', 'wueste'] as const;
-
 export interface ModelPart {
   geometry: THREE.BufferGeometry;
   /** Drehpunkt im Modell. */
@@ -29,6 +27,7 @@ export interface Model {
   name: string;
   gltf: GLTF;
   parts: Record<string, ModelPart>;
+  /** Texturen je Seite. Sie unterscheiden sich nur in der Teamfarbe, die der Shader einsetzt. */
   maps: [SurfaceMaps, SurfaceMaps];
 }
 
@@ -60,10 +59,10 @@ export async function loadTexture(url: string, colorSpace: THREE.ColorSpace): Pr
 }
 
 export async function loadModel(name: string): Promise<Model> {
-  const [gltf, relief, ...colors] = await Promise.all([
+  const [gltf, relief, color] = await Promise.all([
     loader.loadAsync(urlOf(`${name}.glb`)),
     loadTexture(urlOf(`${name}-relief.webp`), THREE.NoColorSpace),
-    ...LIVERIES.map((l) => loadTexture(urlOf(`${name}-${l}.webp`), THREE.SRGBColorSpace)),
+    loadTexture(urlOf(`${name}-farbe.webp`), THREE.SRGBColorSpace),
   ]);
   const parts: Record<string, ModelPart> = {};
   gltf.scene.traverse((o) => {
@@ -75,27 +74,98 @@ export async function loadModel(name: string): Promise<Model> {
     parts[o.name] = { geometry, at: o.position.clone(), extras: o.userData };
   });
   await Promise.all(Object.values(parts).map((p) => addDetailLevels(p.geometry)));
-  return { name, gltf, parts, maps: [{ color: colors[0]!, relief }, { color: colors[1]!, relief }] };
+  return { name, gltf, parts, maps: [{ color, relief, team: 0 }, { color, relief, team: 1 }] };
 }
 
 /** Ausgebaute Fahrzeuge und Gebäude; Soldaten kommen fertig animiert dazu. */
 export const MODEL_NAMES = [
-  'bulldozer', 'bulle', 'fuchs', 'haubitze', 'sammler', 'falke', 'jet', 'baustelle', 'hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'labor',
+  'bulldozer', 'bulle', 'fuchs', 'haubitze', 'sammler', 'falke', 'koloss', 'adler', 'hagel', 'stachel', 'sperber', 'habicht', 'bomber', 'baustelle', 'hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'labor', 'waffe', 'flugfeld', 'luftabwehr',
+  'wohnhaus', 'hochhaus', 'lagerhalle', 'oelpumpe',
 ] as const;
-export const SOLDIER_NAMES = ['schuetze', 'rakete'] as const;
+const BASE_SOLDIERS = ['schuetze', 'rakete'] as const;
+export type SoldierName = 'schuetze' | 'rakete' | 'scharfschuetze' | 'moerser' | 'sanitaeter' | 'pionier' | 'kommando';
 export type ModelName = (typeof MODEL_NAMES)[number];
-export type SoldierName = (typeof SOLDIER_NAMES)[number];
+
+/** Modelle eines Landes. Sie werden erst geladen, wenn es mitspielt. */
+export interface LookAssets {
+  /** Schlüssel ist die Art, also zum Beispiel `hq`, `schuetze` oder `drohne`. */
+  models: Map<string, Model>;
+  soldiers: Map<string, SoldierModel>;
+}
+
+/** Soldaten, die mit dem Land nachgeladen werden. Alle bewegen sich mit den Animationen des Schützen. */
+const TROOPS: SoldierName[] = ['scharfschuetze', 'moerser', 'sanitaeter', 'pionier', 'kommando'];
+/** Neuere Modelle, die auch das Syndikat erst beim Spielstart lädt. */
+const LATE = ['raketen', 'bunker', 'handel', 'transporter', 'taifun', 'lastenheli'];
+
+/** Schiffe und Hafen, geladen nur für Karten mit Meer. */
+const NAVAL = ['patrouille', 'zerstoerer', 'kreuzer', 'landungsboot', 'traeger', 'werft'];
+
+const BUILDINGS = ['hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'labor', 'waffe', 'luftabwehr', 'flugfeld'];
+const VEHICLES = ['bulldozer', 'bulle', 'fuchs', 'haubitze', 'sammler', 'falke', 'koloss', 'adler', 'hagel', 'stachel', 'sperber', 'habicht'];
+
+const LOOK_MODELS: Record<Look, { own: string[]; shared: string[]; soldiers: SoldierName[] }> = {
+  '': { own: LATE, shared: [], soldiers: TROOPS },
+  usa: { own: [...BUILDINGS, ...VEHICLES, ...LATE, 'modul'], shared: ['drohne'], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
+  china: { own: [...BUILDINGS, ...VEHICLES, ...LATE], shared: ['walze'], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
+  grf: { own: [...BUILDINGS.filter((b) => b !== 'kraftwerk'), ...VEHICLES, ...LATE, 'technical'], shared: [], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
+};
+
+/** Lädt das Aussehen eines Landes nach. `progress`: Anteil von 0 bis 1. */
+export async function loadLook(assets: ModelAssets, look: Look, progress: (share: number) => void): Promise<void> {
+  if (assets.looks.has(look)) return;
+  const { own, shared, soldiers: troops } = LOOK_MODELS[look];
+  const total = own.length + shared.length + troops.length;
+  let done = 0;
+  const load = async (type: string, file: string): Promise<[string, Model]> => {
+    const model = await loadModel(file);
+    progress(++done / total);
+    return [type, model];
+  };
+  const [models, soldiers] = await Promise.all([
+    Promise.all([...own.map((t) => load(t, look ? `${look}-${t}` : t)), ...shared.map((t) => load(t, t))]),
+    Promise.all(troops.map((t) => load(t, look ? `${look}-${t}` : t))),
+  ]);
+  assets.looks.set(look, { models: new Map(models), soldiers: new Map(soldiers.map(([t, m]) => [t, bakeSkeleton(m, assets.soldiers.schuetze)])) });
+}
+
+/** Lädt die Schiffe eines Landes zu einem schon geladenen Aussehen. Liefert, was neu dazukam. */
+export async function loadFleet(assets: ModelAssets, look: Look, progress: (share: number) => void): Promise<Map<string, Model> | null> {
+  const own = assets.looks.get(look);
+  if (!own || own.models.has('werft')) return null;
+  let done = 0;
+  const models = await Promise.all(NAVAL.map(async (t): Promise<[string, Model]> => {
+    const model = await loadModel(look ? `${look}-${t}` : t);
+    progress(++done / NAVAL.length);
+    return [t, model];
+  }));
+  for (const [t, m] of models) own.models.set(t, m);
+  return new Map(models);
+}
+
+/** Gibt den Grafikspeicher der Länder frei, die nicht mitspielen. Wird ein Modell doch gebraucht, lädt Three.js es von selbst neu hoch. */
+export function freeUnused(assets: ModelAssets, used: readonly Look[]): void {
+  const idle: Model[] = [];
+  for (const [look, own] of assets.looks) if (!used.includes(look)) idle.push(...own.models.values(), ...[...own.soldiers.values()].map((s) => s.model));
+  if (!used.includes('')) idle.push(...Object.values(assets.models), ...Object.values(assets.soldiers).map((s) => s.model));
+  for (const { maps } of idle) {
+    maps[0].color.dispose();
+    maps[0].relief.dispose();
+  }
+}
 
 export interface ModelAssets {
+  /** Nachgeladene Länder. */
+  looks: Map<Look, LookAssets>;
   models: Record<ModelName, Model>;
-  soldiers: Record<SoldierName, SoldierModel>;
+  soldiers: Record<(typeof BASE_SOLDIERS)[number], SoldierModel>;
   arena: ArenaAssets;
 }
 
 /** `progress`: Anteil der geladenen Modelle von 0 bis 1. */
 export async function loadModels(progress: (share: number) => void): Promise<ModelAssets> {
   let done = 0;
-  const total = MODEL_NAMES.length + SOLDIER_NAMES.length + 1;
+  const total = MODEL_NAMES.length + BASE_SOLDIERS.length + 1;
   const load = async (name: string): Promise<Model> => {
     const model = await loadModel(name);
     progress(++done / total);
@@ -103,13 +173,15 @@ export async function loadModels(progress: (share: number) => void): Promise<Mod
   };
   const [models, soldiers, arena] = await Promise.all([
     Promise.all(MODEL_NAMES.map(load)),
-    Promise.all(SOLDIER_NAMES.map(load)),
+    Promise.all(BASE_SOLDIERS.map(load)),
     loadArena().then((a) => (progress(++done / total), a)),
   ]);
+  const rifleman = bakeSkeleton(soldiers[BASE_SOLDIERS.indexOf('schuetze')]!);
   return {
+    looks: new Map(),
     arena,
     models: Object.fromEntries(MODEL_NAMES.map((name, i) => [name, models[i]!])) as Record<ModelName, Model>,
-    soldiers: Object.fromEntries(SOLDIER_NAMES.map((name, i) => [name, bakeSkeleton(soldiers[i]!)])) as Record<SoldierName, SoldierModel>,
+    soldiers: Object.fromEntries(BASE_SOLDIERS.map((name, i) => [name, name === 'schuetze' ? rifleman : bakeSkeleton(soldiers[i]!, rifleman)])) as Record<(typeof BASE_SOLDIERS)[number], SoldierModel>,
   };
 }
 

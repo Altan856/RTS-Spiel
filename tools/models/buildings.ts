@@ -1,5 +1,7 @@
 /** Gebäude außer dem Kraftwerk. Das Tor zeigt nach +z, der Boden liegt bei y = 0. */
+import { airbase } from './airbase.ts';
 import { Mesh, type P3, type Placement } from './mesh.ts';
+import type { Part } from './glb.ts';
 import type { ModelSource } from './model.ts';
 import { staged } from './staging.ts';
 import type { Decal, SurfaceSpec } from './surface.ts';
@@ -21,13 +23,13 @@ const surface = (o: Partial<SurfaceSpec> = {}): SurfaceSpec => ({
 });
 
 /** Bodenplatte mit Fugen und angeschütteter Erde am Rand. */
-function slab(m: Mesh, size: number): void {
+export function slab(m: Mesh, size: number): void {
   m.use('beton', CONCRETE, 0.92).box(size, 0.32, size, { at: [0, -0.12, 0], bevel: 0.07 });
   m.use('beton', CONCRETE, 0.55);
   for (const p of [-size / 6, size / 6]) m.box(0.035, 0.012, size - 0.2, { at: [p, 0.196, 0], bevel: 0 }).box(size - 0.2, 0.012, 0.035, { at: [0, 0.196, p], bevel: 0 });
 }
 
-function warningStripes(m: Mesh, width: number, z: number): void {
+export function warningStripes(m: Mesh, width: number, z: number): void {
   m.set({ late: true });
   const n = Math.round(width / 0.24);
   for (let i = 0; i < n; i++) m.use('lack', i % 2 ? DARK : YELLOW).box(width / n, 0.02, 0.18, { at: [-width / 2 + (i + 0.5) * (width / n), 0.2, z], bevel: 0 });
@@ -35,7 +37,7 @@ function warningStripes(m: Mesh, width: number, z: number): void {
 }
 
 /** Sandsackreihe zwischen zwei Punkten. */
-function sandbags(m: Mesh, x0: number, z0: number, x1: number, z1: number, rows = 2): void {
+export function sandbags(m: Mesh, x0: number, z0: number, x1: number, z1: number, rows = 2): void {
   m.set({ late: true });
   const length = Math.hypot(x1 - x0, z1 - z0);
   const angle = Math.atan2(x1 - x0, z1 - z0) + Math.PI / 2;
@@ -50,7 +52,7 @@ function sandbags(m: Mesh, x0: number, z0: number, x1: number, z1: number, rows 
   m.set({ late: false });
 }
 
-function windowPane(m: Mesh, x: number, y: number, z: number, w: number, h: number, lit = true): void {
+export function windowPane(m: Mesh, x: number, y: number, z: number, w: number, h: number, lit = true): void {
   m.use('metall', DARK).box(w + 0.1, h + 0.1, 0.06, { at: [x, y - 0.05, z], bevel: 0.015 });
   m.use(lit ? 'licht' : 'glas', lit ? WINDOW : GLASS, 1, lit ? 0.75 : 0);
   const n = Math.max(1, Math.round(w / 0.42));
@@ -59,18 +61,18 @@ function windowPane(m: Mesh, x: number, y: number, z: number, w: number, h: numb
 }
 
 /** Klimagerät mit Lüfter. */
-function cooler(m: Mesh, x: number, y: number, z: number, s = 1): void {
+export function cooler(m: Mesh, x: number, y: number, z: number, s = 1): void {
   m.use('lack', '#8d8f88').box(0.62 * s, 0.34 * s, 0.62 * s, { at: [x, y, z], bevel: 0.035 });
   m.use('metall', DARK).cylinder(0.23 * s, 0.23 * s, 0.04, 14, { at: [x, y + 0.34 * s, z], bevel: 0 });
   for (let k = 0; k < 4; k++) m.use('metall', STEEL).box(0.42 * s, 0.015, 0.06, { at: [x, y + 0.34 * s + 0.045, z], rot: [0, (k * Math.PI) / 4, 0], bevel: 0 });
 }
 
 /** Kleine Satellitenschüssel, von beiden Seiten sichtbar. */
-function dish(m: Mesh, o: Placement): void {
+export function dish(m: Mesh, o: Placement): void {
   m.use('lack', '#a7a599').lathe([[0.02, 0], [0.24, 0.05], [0.36, 0.14]], 14, o).lathe([[0.36, 0.15], [0.24, 0.07], [0.02, 0.02]], 14, o);
 }
 
-function floodlight(m: Mesh, x: number, z: number, height: number): void {
+export function floodlight(m: Mesh, x: number, z: number, height: number): void {
   m.set({ late: true });
   m.use('metall', STEEL).cylinder(0.05, 0.035, height, 7, { at: [x, 0.2, z] });
   for (const s of SIDES) {
@@ -80,34 +82,49 @@ function floodlight(m: Mesh, x: number, z: number, height: number): void {
   m.set({ late: false });
 }
 
-function flag(m: Mesh, x: number, z: number, from: number, top: number): void {
+/** Fahnenmast. Die Flagge selbst weht erst im Spiel, siehe `flags.ts`. */
+export function flag(m: Mesh, x: number, z: number, from: number, top: number): void {
   m.set({ late: true });
-  m.use('metall', STEEL).cylinder(0.05, 0.03, top - from, 7, { at: [x, from, z] });
-  m.use('stoff', 'T').box(0.85, 0.5, 0.025, { at: [x + 0.46, top - 0.62, z], rot: [0, 0.12, 0], bevel: 0 });
+  m.use('metall', '#a9adad').cylinder(0.06, 0.035, top - from, 7, { at: [x, from, z] }).lathe([[0.06, 0], [0.05, 0.05], [0, 0.08]], 8, { at: [x, top, z] });
+  m.flag = [x, top, z];
   m.set({ late: false });
 }
 
-function crate(m: Mesh, x: number, y: number, z: number, s: number, turn: number, paint = '#55573c'): void {
+/** Rolltor als eigenes Teil. Drehpunkt ist die Oberkante, im Spiel wird es nach oben eingezogen. */
+export function rollerDoor(width: number, height: number, at: P3, paint: string, stripe: string): Part {
+  const g = new Mesh();
+  const rows = 8;
+  const h = height / rows;
+  for (let i = 0; i < rows; i++) {
+    g.use('blech', paint, i % 2 ? 0.93 : 1.02).box(width, h - 0.02, 0.09, { at: [0, -height + i * h, 0], bevel: 0.02 });
+    if (i === 4) for (let k = 0; k < 4; k++) g.use('glas', GLASS, 1, 0.15).box(width * 0.17, h * 0.5, 0.02, { at: [(k - 1.5) * width * 0.23, -height + i * h + h * 0.22, 0.05], bevel: 0 }).set({ glow: 0 });
+  }
+  const n = Math.round(width / 0.3);
+  for (let i = 0; i < n; i++) g.use('lack', i % 2 ? DARK : stripe).box(width / n, h * 0.8, 0.02, { at: [-width / 2 + (i + 0.5) * (width / n), -height + 0.03, 0.05], bevel: 0 });
+  return { name: 'gate', mesh: g, at };
+}
+
+export function crate(m: Mesh, x: number, y: number, z: number, s: number, turn: number, paint = '#55573c'): void {
   m.set({ late: true });
   m.use('holz', paint).box(s * 1.3, s, s, { at: [x, y, z], rot: [0, turn, 0], bevel: 0.02 });
   for (const k of SIDES) m.use('metall', DARK).box(s * 0.07, s * 1.02, s * 1.03, { at: [x + Math.cos(turn) * k * s * 0.4, y, z - Math.sin(turn) * k * s * 0.4], rot: [0, turn, 0], bevel: 0 });
   m.set({ late: false });
 }
 
-function barrel(m: Mesh, x: number, z: number, paint: string, y = 0.2): void {
+export function barrel(m: Mesh, x: number, z: number, paint: string, y = 0.2): void {
   m.set({ late: true });
   m.use('lack', paint).cylinder(0.17, 0.17, 0.48, 12, { at: [x, y, z], bevel: 0.02 });
   for (const k of [0.15, 0.31]) m.cylinder(0.18, 0.18, 0.025, 12, { at: [x, y + k, z], bevel: 0 });
   m.set({ late: false });
 }
 
-function pipe(m: Mesh, points: P3[], r: number, paint = '#7d8078'): void {
+export function pipe(m: Mesh, points: P3[], r: number, paint = '#7d8078'): void {
   m.use('metall', paint);
   for (let i = 1; i < points.length; i++) m.rod(points[i - 1]!, points[i]!, r, 9);
   for (const p of points.slice(1, -1)) m.lathe([[0, -r * 1.25], [r * 1.25, 0], [0, r * 1.25]], 9, { at: p });
 }
 
-function ladder(m: Mesh, x: number, z: number, from: number, to: number, dx: number, dz: number): void {
+export function ladder(m: Mesh, x: number, z: number, from: number, to: number, dx: number, dz: number): void {
   m.use('metall', STEEL);
   for (const s of SIDES) m.rod([x + s * dx, from, z + s * dz], [x + s * dx, to, z + s * dz], 0.018, 4);
   for (let y = from + 0.15; y < to; y += 0.24) m.rod([x - dx, y, z - dz], [x + dx, y, z + dz], 0.013, 4);
@@ -158,7 +175,7 @@ function headquarters(): ModelSource {
   dish(m, { at: [-2.62, 5.6, -2.45], rot: [1.3, 0.3, 0] });
   dish(m, { at: [-2.95, 6.3, -2.6], rot: [1.3, -0.9, 0] });
   m.use('licht', '#ff4030', 1, 1).box(0.08, 0.1, 0.08, { at: [-2.7, 7.6, -2.7], bevel: 0 }).set({ glow: 0 });
-  flag(m, -3.35, 2.9, 0.2, 4.4);
+  flag(m, -3.35, 2.9, 0.2, 5.4);
   sandbags(m, -3.3, 3.35, -1.6, 3.35);
   sandbags(m, 0.9, 3.35, 2.4, 3.35);
   crate(m, 3.1, 0.2, -0.6, 0.55, 0.2);
@@ -371,8 +388,9 @@ function factory(): ModelSource {
   for (let i = 0; i < 4; i++) m.use('metall', RUSTY).box(1.5, 0.09, 0.1, { at: [-2.5, 0.2 + Math.floor(i / 2) * 0.1, 2.15 + (i % 2) * 0.16], rot: [0, 0.05 * i, 0], bevel: 0 });
   flag(m, 3.5, 3.45, 0.2, 3.7);
   return staged({
-    name: 'fabrik', parts: [{ name: 'body', mesh: m }],
+    name: 'fabrik', parts: [{ name: 'body', mesh: m }, rollerDoor(3.7, 2.2, [0, 2.4, z + d / 2 + 0.02], '#8a8878', YELLOW)],
     surface: surface({
+      place: { gate: [0, 2.4, z + d / 2 + 0.02] }, alone: ['gate'],
       decals: [{ part: 'body', at: [0, 2.55, 1.77], normal: [0, 0, 1], up: [0, 1, 0], size: [2.8, 0.16], shape: 'streifen', color: 'team' }, { part: 'body', at: [-2.7, 0.95, 1.77], normal: [0, 0, 1], up: [0, 1, 0], size: [0.5, 0.5], shape: 'raute', color: 'team' }],
       soot: [{ part: 'body', at: [-2.9, 5.6, -2.75], radius: 0.9, strength: 0.85 }, { part: 'body', at: [2.9, 5.6, -2.75], radius: 0.9, strength: 0.85 }],
     }),
@@ -405,28 +423,131 @@ function guardTower(): ModelSource {
   crate(m, -1.45, 0.2, 0.4, 0.4, 1.5);
   barrel(m, -1.5, -0.5, '#8a3a2c');
 
+  // Turm mit schräger Panzerung, Munitionskästen, Optik und Nebelwerfern
   const top = new Mesh();
-  top.use('metall', STEEL).cylinder(0.9, 0.84, 0.14, 20, { at: [0, -0.02, 0] });
-  top.use('lack', 'H').loft([[-0.85, -1.05], [0.85, -1.05], [0.9, 0.45], [0.5, 0.95], [-0.5, 0.95], [-0.9, 0.45]], 0.12, [[-0.62, -0.95], [0.62, -0.95], [0.6, 0.25], [0.34, 0.5], [-0.34, 0.5], [-0.6, 0.25]], 1.08, { bevel: 0.06 });
+  top.use('metall', STEEL).cylinder(0.94, 0.88, 0.14, 24, { at: [0, -0.02, 0] });
+  for (let k = 0; k < 16; k++) top.use('metall', DARK).box(0.07, 0.06, 0.07, { at: [Math.sin((k / 16) * 6.283) * 0.86, 0.1, Math.cos((k / 16) * 6.283) * 0.86], bevel: 0 });
+  top.use('lack', 'H').loft([[-0.98, -1.15], [0.98, -1.15], [1.04, 0.3], [0.62, 0.78], [-0.62, 0.78], [-1.04, 0.3]], 0.12, [[-0.7, -1.02], [0.7, -1.02], [0.7, 0.1], [0.44, 0.38], [-0.44, 0.38], [-0.7, 0.1]], 1.12, { bevel: 0.06 });
   for (const s of SIDES) {
-    top.use('metall', DARK).box(0.3, 0.34, 0.5, { at: [s * 0.34, 0.5, 0.72], bevel: 0.05 });
-    top.cylinder(0.1, 0.09, 1.5, 12, { at: [s * 0.32, 0.68, 0.95], rot: FORWARD }).cylinder(0.075, 0.07, 0.75, 12, { at: [s * 0.32, 0.68, 2.0], rot: FORWARD }).cylinder(0.115, 0.115, 0.16, 12, { at: [s * 0.32, 0.68, 2.68], rot: FORWARD });
-    top.use('lack', 'D').box(0.24, 0.5, 0.8, { at: [s * 0.92, 0.3, -0.35], bevel: 0.04 });
-    for (let i = 0; i < 3; i++) top.use('metall', DARK).cylinder(0.05, 0.05, 0.2, 7, { at: [s * (0.78 - i * 0.05), 0.92, 0.05 + i * 0.13], rot: [0.8, 0, -s * 0.8] });
+    top.use('lack', 'H', 0.93).box(0.08, 0.62, 0.9, { at: [s * 0.94, 0.26, -0.3], rot: [0, 0, s * 0.3], bevel: 0.03 });
+    top.use('lack', 'D').box(0.3, 0.46, 0.7, { at: [s * 1.14, 0.22, -0.72], bevel: 0.04 });
+    // Gurtzuführung vom Kasten zur Waffe
+    for (let i = 0; i < 6; i++) top.use('metall', '#7a6a3a').box(0.1, 0.13, 0.07, { at: [s * (1.02 - i * 0.05), 0.62 + Math.sin(i * 0.5) * 0.06, -0.3 + i * 0.14], rot: [0.2, 0, s * 0.3], bevel: 0 });
+    for (let i = 0; i < 4; i++) top.use('metall', DARK).cylinder(0.05, 0.055, 0.22, 7, { at: [s * (0.86 - (i % 2) * 0.03), 0.8 + (i >> 1) * 0.13, 0.05 + (i % 2) * 0.16], rot: [0.8, 0, -s * 0.85] });
+    top.use('metall', STEEL).rod([s * 0.62, 1.12, -0.95], [s * 0.62, 1.32, -0.95], 0.02, 4).rod([s * 0.62, 1.32, -0.95], [s * 0.62, 1.32, -0.3], 0.02, 4).rod([s * 0.62, 1.32, -0.3], [s * 0.62, 1.12, -0.3], 0.02, 4);
   }
-  top.use('lack', 'D').cylinder(0.26, 0.24, 0.12, 14, { at: [-0.25, 1.06, -0.45] });
-  top.use('glas', GLASS).box(0.26, 0.12, 0.04, { at: [0.28, 1.14, 0.12], bevel: 0 });
-  top.use('metall', DARK).box(0.34, 0.2, 0.3, { at: [0.28, 1.08, -0.05], bevel: 0.03 }).rod([0.5, 1.05, -0.8], [0.55, 2.3, -0.9], 0.012, 4);
+  top.use('lack', 'D').cylinder(0.27, 0.25, 0.13, 16, { at: [-0.3, 1.1, -0.4] }).box(0.9, 0.62, 0.4, { at: [0, 0.32, 0.62], bevel: 0.07 });
+  // Optik mit Laserauge
+  top.use('metall', DARK).box(0.36, 0.3, 0.34, { at: [0.3, 1.1, -0.08], bevel: 0.04 });
+  top.use('glas', '#1c4a5c', 1, 0.2).box(0.24, 0.14, 0.03, { at: [0.3, 1.19, 0.1], bevel: 0 });
+  top.use('licht', '#ff4030', 1, 1).box(0.05, 0.05, 0.03, { at: [0.45, 1.13, 0.1], bevel: 0 }).set({ glow: 0 });
+  top.use('metall', DARK).rod([-0.62, 1.1, -0.95], [-0.68, 2.5, -1.05], 0.012, 4);
   const at: P3 = [0, 3.1, 0];
+
+  /** Ein Rohr, Drehpunkt in der Blende. Beide laufen beim Schuss einzeln zurück. */
+  const gun = (s: 1 | -1): Mesh => {
+    const g = new Mesh();
+    const x = s * 0.32;
+    g.use('lack', 'D').box(0.34, 0.38, 0.4, { at: [x, -0.19, 0.12], bevel: 0.06 });
+    g.use('metall', DARK).cylinder(0.125, 0.11, 0.5, 14, { at: [x, 0, 0.45], rot: FORWARD }).cylinder(0.075, 0.068, 1.25, 12, { at: [x, 0, 0.9], rot: FORWARD });
+    g.use('metall', STEEL);
+    for (let i = 0; i < 6; i++) g.cylinder(0.1, 0.1, 0.035, 12, { at: [x, 0, 0.98 + i * 0.12], rot: FORWARD, bevel: 0 });
+    g.use('metall', DARK).cylinder(0.105, 0.105, 0.1, 12, { at: [x, 0, 2.02], rot: FORWARD }).cylinder(0.07, 0.07, 0.06, 10, { at: [x, 0, 2.11], rot: FORWARD, bevel: 0 }).cylinder(0.105, 0.1, 0.1, 12, { at: [x, 0, 2.16], rot: FORWARD });
+    g.use('metall', '#0a0a0a').cylinder(0.05, 0.05, 0.012, 10, { at: [x, 0, 2.258], rot: FORWARD, bevel: 0 });
+    return g;
+  };
+  const gunAt: P3 = [0, 0.68, 0.62];
+  const gunWorld: P3 = [0, 3.78, 0.62];
+  const radar = radarBar(1.05);
+  const radarAt: P3 = [0.05, 1.26, -0.72];
   return staged({
-    name: 'turm', parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }],
+    name: 'turm',
+    parts: [
+      { name: 'body', mesh: m }, { name: 'top', mesh: top, at }, { name: 'gun', mesh: gun(1), at: gunAt }, { name: 'gun2', mesh: gun(-1), at: gunAt }, { name: 'radar', mesh: radar, at: radarAt },
+    ],
     surface: surface({
-      place: { top: at },
-      soot: [{ part: 'top', at: [0.32, 3.78, 2.8], radius: 0.55, strength: 0.9 }, { part: 'top', at: [-0.32, 3.78, 2.8], radius: 0.55, strength: 0.9 }],
-      decals: [roofBand('top', [0, 4.18, -0.78], [1.2, 0.15]), { part: 'body', at: [0.92, 2.1, 1.0], normal: [0, 0.2, 1], up: [0, 1, 0], size: [0.3, 0.3], shape: 'winkel', color: 'team' }],
+      place: { top: at, gun: gunWorld, gun2: gunWorld, radar: [0.05, 4.36, -0.72] }, alone: ['gun', 'gun2', 'radar'],
+      soot: [{ part: 'gun', at: [0.32, 3.78, 2.8], radius: 0.6, strength: 0.95 }, { part: 'gun2', at: [-0.32, 3.78, 2.8], radius: 0.6, strength: 0.95 }],
+      decals: [roofBand('top', [0, 4.22, -0.86], [1.3, 0.15]), { part: 'body', at: [0.92, 2.1, 1.0], normal: [0, 0.2, 1], up: [0, 1, 0], size: [0.3, 0.3], shape: 'winkel', color: 'team' }],
     }),
   });
 }
+
+/** Schmaler Radarbalken auf einem Drehfuß. */
+export function radarBar(width: number): Mesh {
+  const r = new Mesh();
+  r.use('metall', STEEL).cylinder(0.07, 0.05, 0.22, 10, { at: [0, 0, 0] });
+  r.use('lack', '#a7a599').box(width, 0.2, 0.1, { at: [0, 0.2, 0.03], rot: [-0.12, 0, 0], bevel: 0.03 });
+  r.use('metall', DARK).box(width * 0.92, 0.12, 0.02, { at: [0, 0.24, 0.09], rot: [-0.12, 0, 0], bevel: 0 }).box(0.16, 0.12, 0.16, { at: [0, 0.18, -0.08], bevel: 0.02 });
+  return r;
+}
+
+/** Flugabwehr: Werfer mit vier Rohren, der sich dreht und hebt, dazu ein Suchradar. */
+function airDefence(): ModelSource {
+  const m = new Mesh();
+  slab(m, 3.7);
+  m.use('beton', LIGHT_CONCRETE).box(2.9, 1.3, 2.9, { at: [0, 0.2, 0], top: [0.82, 0.82], bevel: 0.12 });
+  m.use('beton', CONCRETE).box(2.5, 0.2, 2.5, { at: [0, 1.5, 0], bevel: 0.06 });
+  m.use('metall', DARK).cylinder(0.95, 0.9, 0.18, 24, { at: [0, 1.7, 0] });
+  m.use('metall', STEEL).box(0.6, 0.9, 0.1, { at: [0.6, 0.2, 1.42], rot: [-0.17, 0, 0], bevel: 0.03 });
+  windowPane(m, -0.5, 0.8, 1.37, 0.7, 0.26);
+  ladder(m, -1.44, 0.2, 0.2, 1.7, 0.12, 0.1);
+  for (const s of SIDES) {
+    m.use('metall', STEEL).rod([s * 1.18, 2.0, -1.18], [s * 1.18, 2.0, 1.18], 0.02, 4).rod([-1.18, 2.0, s * 1.18], [1.18, 2.0, s * 1.18], 0.02, 4);
+    for (const z of [-1.18, 0, 1.18]) m.rod([s * 1.18, 1.7, z], [s * 1.18, 2.0, z], 0.02, 4);
+  }
+  // Ersatzraketen, Stromkasten, Kabel
+  for (let i = 0; i < 3; i++) m.use('lack', '#b9b4a4').cylinder(0.09, 0.09, 1.1, 10, { at: [-1.62, 0.34 + (i === 2 ? 0.17 : 0), -0.2 + (i === 2 ? 0.1 : i * 0.2)], rot: FORWARD }).lathe([[0.09, 0], [0.05, 0.12], [0, 0.18]], 10, { at: [-1.62, 0.34 + (i === 2 ? 0.17 : 0), 0.9 + (i === 2 ? 0.1 : i * 0.2)], rot: FORWARD });
+  m.use('blech', '#58665f').box(0.5, 0.75, 0.7, { at: [1.6, 0.2, -1.0], bevel: 0.03 });
+  m.use('licht', '#6dff9e', 1, 0.9).box(0.02, 0.05, 0.3, { at: [1.34, 0.7, -1.0], bevel: 0 }).set({ glow: 0 });
+  pipe(m, [[1.6, 0.3, -0.65], [1.6, 0.3, 0.4], [1.3, 0.3, 0.6]], 0.04, '#2a2c2e');
+  sandbags(m, -1.5, 1.62, -0.6, 1.62);
+  sandbags(m, 1.62, 0.7, 1.62, 1.5);
+  crate(m, 1.5, 0.2, -1.6, 0.36, 0.3, '#6d7068');
+
+  const top = new Mesh();
+  top.use('metall', STEEL).cylinder(0.84, 0.8, 0.14, 24, { at: [0, -0.02, 0] });
+  top.use('lack', 'H').box(1.3, 0.5, 1.5, { at: [0, 0.1, -0.1], top: [0.86, 0.86], bevel: 0.06 });
+  for (const s of SIDES) {
+    top.use('lack', 'H', 0.94).loft([[s * 0.5 - 0.1, -0.5], [s * 0.5 + 0.1, -0.5], [s * 0.5 + 0.1, 0.4], [s * 0.5 - 0.1, 0.4]], 0.55, [[s * 0.5 - 0.09, -0.22], [s * 0.5 + 0.09, -0.22], [s * 0.5 + 0.09, 0.16], [s * 0.5 - 0.09, 0.16]], 1.55, { bevel: 0.03 });
+    top.use('metall', DARK).cylinder(0.17, 0.17, 0.12, 14, { at: [s * 0.5 - (s > 0 ? 0 : 0.12) + 0.0, 1.4, -0.03], rot: [0, 0, -Math.PI / 2] });
+    top.use('metall', STEEL).rod([s * 0.3, 0.55, 0.45], [s * 0.3, 1.1, 0.35], 0.045, 7);
+  }
+  top.use('metall', DARK).box(0.34, 0.26, 0.3, { at: [0, 0.6, 0.55], bevel: 0.04 });
+  top.use('glas', '#1c4a5c', 1, 0.25).box(0.22, 0.13, 0.03, { at: [0, 0.68, 0.71], bevel: 0 }).set({ glow: 0 });
+  top.use('lack', 'D').box(0.8, 0.5, 0.35, { at: [0, 0.35, -0.85], bevel: 0.05 });
+
+  const launcher = new Mesh();
+  launcher.use('metall', DARK).rod([-0.52, 0, 0], [0.52, 0, 0], 0.09, 8);
+  launcher.use('lack', 'D').box(0.8, 0.16, 1.5, { at: [0, -0.1, 0], bevel: 0.03 });
+  for (const x of [-0.62, 0.62]) {
+    launcher.use('lack', 'D').box(0.62, 0.12, 1.3, { at: [x * 0.96, -0.08, 0], bevel: 0.02 });
+    for (const y of [0.2, 0.55]) for (const dx of [-0.16, 0.16]) {
+      launcher.use('lack', 'H').cylinder(0.15, 0.15, 2.1, 14, { at: [x + dx, y, -0.95], rot: FORWARD, bevel: 0.01 });
+      launcher.use('metall', DARK).cylinder(0.165, 0.165, 0.07, 14, { at: [x + dx, y, 1.08], rot: FORWARD, bevel: 0 }).cylinder(0.165, 0.165, 0.07, 14, { at: [x + dx, y, -0.98], rot: FORWARD, bevel: 0 });
+      launcher.use('metall', '#0b0b0b').cylinder(0.125, 0.125, 0.012, 12, { at: [x + dx, y, 1.152], rot: FORWARD, bevel: 0 });
+      launcher.use('lack', '#c8c2b2').lathe([[0.1, 0], [0.06, 0.12], [0, 0.17]], 10, { at: [x + dx, y, 1.12], rot: FORWARD });
+    }
+  }
+  const at: P3 = [0, 1.9, 0];
+  const gunAt: P3 = [0, 1.4, -0.03];
+  const radarAt: P3 = [0, 0.85, -0.85];
+  return staged({
+    name: 'luftabwehr',
+    parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }, { name: 'gun', mesh: launcher, at: gunAt }, { name: 'radar', mesh: radarBar(1.5), at: radarAt }],
+    surface: surface({
+      place: { top: at, gun: [0, 3.3, -0.03], radar: [0, 2.75, -0.85] }, alone: ['gun', 'radar'],
+      soot: [{ part: 'gun', at: [0.6, 3.7, -1.1], radius: 0.7, strength: 0.85 }, { part: 'gun', at: [-0.6, 3.7, -1.1], radius: 0.7, strength: 0.85 }],
+      decals: [...SIDES.map((s): Decal => ({ part: 'gun', at: [s * 0.62, 4.0, -0.3], normal: [0, 1, 0], up: [0, 0, 1], size: [0.62, 0.18], shape: 'streifen', color: 'team' })), { part: 'body', at: [0.0, 1.1, 1.3], normal: [0, 0.2, 1], up: [0, 1, 0], size: [0.34, 0.34], shape: 'raute', color: 'team' }],
+    }),
+  });
+}
+
+/** Betonbögen mit rostigen Rippen. */
+const airfield = (): ModelSource => airbase('', {
+  pad: CONCRETE, asphalt: '#3d3d3c', wall: LIGHT_CONCRETE, roof: '#6d6c5e', trim: '#4c4a42', light: '#ffe2a8', line: YELLOW, tower: 'eckig',
+  arch: Array.from({ length: 9 }, (_, i) => [-Math.cos((i / 8) * Math.PI), Math.sin((i / 8) * Math.PI) ** 0.8 * 3.1]),
+});
 
 /* ---------- Techzentrum ---------- */
 
@@ -493,6 +614,84 @@ function laboratory(): ModelSource {
   });
 }
 
+/** Waffenzentrale: Startschacht mit offenen Panzertoren, Leitstand und drehendes Radar. */
+function weaponCentre(): ModelSource {
+  const m = new Mesh();
+  slab(m, 7.7);
+  const [cx, cz] = [0.95, 0.35];
+  // Abgeschrägter Betonsockel rund um den Schacht
+  const ring = (r: number): [number, number][] => Array.from({ length: 8 }, (_, i) => {
+    const a = ((i + 0.5) / 8) * Math.PI * 2;
+    return [cx - Math.sin(a) * r, cz + Math.cos(a) * r];
+  });
+  m.use('beton', LIGHT_CONCRETE).loft(ring(2.55), 0.2, ring(2.05), 1.5, { bevel: 0.08 });
+  m.use('beton', CONCRETE).cylinder(1.75, 1.75, 0.18, 32, { at: [cx, 1.5, cz], bevel: 0.04 });
+  m.use('metall', '#0b0c0d').cylinder(1.38, 1.38, 0.03, 28, { at: [cx, 1.68, cz], bevel: 0 });
+  m.use('metall', STEEL);
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2;
+    m.box(0.2, 0.1, 0.16, { at: [cx + Math.sin(a) * 1.56, 1.67, cz + Math.cos(a) * 1.56], rot: [0, a, 0], bevel: 0.02 });
+  }
+  // Im Schacht steht der Flugkörper bereit
+  m.use('lack', '#b9b4a4').cylinder(0.62, 0.62, 0.5, 18, { at: [cx, 1.7, cz], bevel: 0.02 }).lathe([[0.62, 0], [0.55, 0.45], [0.34, 0.95], [0, 1.35]], 18, { at: [cx, 2.2, cz] });
+  m.use('lack', '#a8402c').cylinder(0.635, 0.635, 0.14, 18, { at: [cx, 1.98, cz], bevel: 0 });
+  m.use('licht', '#ff6a3a', 1, 0.9);
+  for (let k = 0; k < 8; k++) {
+    const a = ((k + 0.5) / 8) * Math.PI * 2;
+    m.box(0.12, 0.05, 0.12, { at: [cx + Math.sin(a) * 1.18, 1.71, cz + Math.cos(a) * 1.18], bevel: 0 });
+  }
+  m.set({ glow: 0 });
+  // Aufgeklappte Tore auf Hydraulikstempeln
+  for (const s of SIDES) {
+    m.use('blech', '#5d615c').box(0.26, 2.0, 2.5, { at: [cx + s * 1.98, 1.55, cz], rot: [0, 0, -s * 0.42], bevel: 0.05 });
+    m.use('metall', DARK);
+    for (const z of [-0.8, 0, 0.8]) m.box(0.12, 1.8, 0.16, { at: [cx + s * 2.1, 1.62, cz + z], rot: [0, 0, -s * 0.42], bevel: 0.02 });
+    m.use('lack', YELLOW).box(0.28, 0.14, 2.5, { at: [cx + s * 2.72, 3.28, cz], rot: [0, 0, -s * 0.42], bevel: 0.02 });
+    for (const z of [-1.0, 1.0]) m.use('metall', STEEL).rod([cx + s * 2.25, 0.9, cz + z], [cx + s * 2.42, 2.4, cz + z], 0.08, 7);
+  }
+  // Leitstand mit Turm
+  m.use('beton', LIGHT_CONCRETE, 0.97).box(1.8, 4.0, 1.8, { at: [-2.35, 0.2, -2.2], bevel: 0.08 });
+  m.use('beton', CONCRETE).box(2.1, 0.2, 2.1, { at: [-2.35, 3.6, -2.2], bevel: 0.05 });
+  windowPane(m, -2.35, 2.75, -1.28, 1.3, 0.44);
+  windowPane(m, -2.35, 1.7, -1.28, 0.8, 0.3);
+  m.use('beton', LIGHT_CONCRETE).box(1.9, 1.5, 3.3, { at: [-2.45, 0.2, 0.45], bevel: 0.08 });
+  m.use('beton', CONCRETE).box(2.05, 0.16, 3.45, { at: [-2.45, 1.7, 0.45], bevel: 0.05 });
+  m.use('metall', DARK).box(0.95, 1.15, 0.1, { at: [-2.5, 0.2, 2.1], bevel: 0.03 });
+  m.use('blech', '#5d5a52').box(1.3, 0.08, 0.6, { at: [-2.5, 1.4, 2.35], bevel: 0.02 });
+  cooler(m, -2.8, 1.86, 1.3, 1.0);
+  cooler(m, -2.0, 1.86, 1.3, 1.0);
+  cooler(m, -2.4, 1.86, 0.2, 1.0);
+  ladder(m, -1.41, -2.5, 0.2, 3.7, 0, 0.14);
+  // Treibstofftanks und Leitungen
+  for (const x of [0.2, 1.55, 2.9]) {
+    m.use('lack', '#8f9189').tube([[0, 0, 0, 0.05, 0.05], [0, 0.12, 0, 0.42, 0.42], [0, 1.0, 0, 0.42, 0.42], [0, 1.12, 0, 0.05, 0.05]], 14, { at: [x + 0.56, 0.72, -2.95], rot: [0, 0, Math.PI / 2] });
+    m.use('metall', DARK).box(0.12, 0.35, 0.7, { at: [x - 0.25, 0.2, -2.95], bevel: 0 }).box(0.12, 0.35, 0.7, { at: [x + 0.25, 0.2, -2.95], bevel: 0 });
+  }
+  pipe(m, [[0.2, 1.2, -2.95], [0.2, 1.35, -2.3], [0.6, 1.35, -1.8]], 0.07);
+  pipe(m, [[1.6, 1.2, -2.95], [1.6, 1.35, -2.3], [1.4, 1.35, -1.8]], 0.07, '#a8402c');
+  warningStripes(m, 4.4, 3.2);
+  sandbags(m, -3.5, 3.3, -1.4, 3.45);
+  crate(m, 3.3, 0.2, 2.9, 0.5, 0.3, '#6d7068');
+  crate(m, 3.25, 0.2, -1.7, 0.42, -0.2, '#6d7068');
+  floodlight(m, 3.5, 3.5, 3.0);
+  floodlight(m, -3.5, -3.5, 3.0);
+  flag(m, -3.5, 2.6, 0.2, 3.9);
+
+  const top = new Mesh();
+  top.use('metall', STEEL).cylinder(0.2, 0.14, 0.6, 12, { at: [0, -0.05, 0] }).box(0.44, 0.34, 0.44, { at: [0, 0.45, 0], bevel: 0.05 });
+  top.use('lack', '#a7a599').lathe([[0.03, 0], [0.55, 0.1], [0.95, 0.32], [1.12, 0.52]], 20, { at: [0, 0.75, 0.25], rot: [1.05, 0, 0] }).lathe([[1.12, 0.54], [0.95, 0.35], [0.55, 0.13], [0.03, 0.03]], 20, { at: [0, 0.75, 0.25], rot: [1.05, 0, 0] });
+  top.use('metall', DARK).rod([0, 0.75, 0.25], [0, 1.2, 1.05], 0.035, 5).box(0.16, 0.16, 0.16, { at: [0, 1.14, 1.05], bevel: 0.03 });
+  const at: P3 = [-2.35, 4.2, -2.2];
+  return staged({
+    name: 'waffe', parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }],
+    surface: surface({
+      place: { top: at }, alone: ['top'],
+      soot: [{ part: 'body', at: [cx, 1.7, cz], radius: 1.9, strength: 0.55 }],
+      decals: [roofBand('body', [-2.45, 1.86, 1.85], [1.9, 0.16]), { part: 'body', at: [-2.35, 3.35, -1.3], normal: [0, 0, 1], up: [0, 1, 0], size: [0.4, 0.4], shape: 'raute', color: 'team' }],
+    }),
+  });
+}
+
 export const BUILDING_SOURCES: Record<string, () => ModelSource> = {
-  hq: headquarters, raffinerie: refinery, kaserne: barracks, fabrik: factory, turm: guardTower, labor: laboratory,
+  hq: headquarters, raffinerie: refinery, kaserne: barracks, fabrik: factory, turm: guardTower, luftabwehr: airDefence, flugfeld: airfield, labor: laboratory, waffe: weaponCentre,
 };

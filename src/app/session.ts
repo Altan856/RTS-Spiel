@@ -1,17 +1,21 @@
 /** Zustand der laufenden Sitzung, der nicht zur Simulation gehört: Auswahl, Werkzeug, Markierungen. */
+import type { Facing } from '../core/facing';
 import type { BuildingType } from '../data/buildings';
 import type { PowerType } from '../data/powers';
-import type { Building, Entity, Unit, World } from '../sim/types';
+import { isHouse } from '../sim/houses';
+import type { Building, Entity, House, Unit, World } from '../sim/types';
 
 export type Mode = 'menu' | 'play' | 'end';
 /** Was der nächste Klick auf die Karte bewirkt. */
-export type Tool = 'none' | 'box' | 'attackMove' | PowerType;
+export type Tool = 'none' | 'box' | 'attackMove' | 'guard' | 'super' | PowerType;
 
 export interface Ghost {
   type: BuildingType;
   /** Mitte des Gebäudes in Spieleinheiten. */
   x: number;
   z: number;
+  /** Wohin das Tor zeigt. */
+  facing: Facing;
   /** Bulldozer, die beim Start des Platzierens gewählt waren. */
   builders: number[];
 }
@@ -40,12 +44,18 @@ export class Session {
   sandboxHint = '';
   tool: Tool = 'none';
   ghost: Ghost | null = null;
+  /** Zuletzt gewählte Ausrichtung, gilt auch für das nächste Gebäude. */
+  facing: Facing = 0;
   /** Warum an der Stelle der Vorschau nicht gebaut werden kann, leer = alles gut. */
   ghostProblem = '';
   dragBox: Rect | null = null;
   /** Mausposition in der Ansicht, null bei Touch oder außerhalb. */
   pointer: { x: number; y: number } | null = null;
   readonly selection = new Set<Entity>();
+  /** Objekt unter der Maus, wird leicht hervorgehoben. */
+  hovered: Entity | null = null;
+  /** Objekt, auf das lange gedrückt wird, und wo der Zeiger steht. */
+  inspected: { entity: Entity; x: number; y: number } | null = null;
   readonly markers: Marker[] = [];
   /** Letzter Alarm, blinkt auf der Minikarte. */
   ping: { x: number; z: number; time: number } | null = null;
@@ -58,8 +68,10 @@ export class Session {
     this.markers.length = 0;
     this.tool = 'none';
     this.ghost = null;
+    this.facing = 0;
     this.dragBox = null;
     this.ping = null;
+    this.hovered = this.inspected = null;
   }
 
   get playing(): boolean {
@@ -71,7 +83,19 @@ export class Session {
   }
 
   selectedBuildings(): Building[] {
-    return [...this.selection].filter((e): e is Building => e.kind === 'building' && e.team === HUMAN && !e.dead);
+    return [...this.selection].filter((e): e is Building => e.kind === 'building' && !e.civil && e.team === HUMAN && !e.dead);
+  }
+
+  /** Gewähltes Zivilgebäude. */
+  selectedHouse(): House | null {
+    for (const e of this.selection) if (e.kind === 'building' && isHouse(e) && !e.dead) return e;
+    return null;
+  }
+
+  /** Gewähltes eigenes Haus, Bunker oder Fahrzeug mit Soldaten darin. */
+  selectedShelter(): Entity | null {
+    for (const e of this.selection) if (!e.dead && e.team === HUMAN && e.occupants.length) return e;
+    return null;
   }
 
   mark(x: number, z: number, color: string): void {

@@ -55,6 +55,8 @@ export class Mesh {
   bone = 0;
   /** Für Kleinkram, der beim Bauen zuletzt aufgestellt wird: Kisten, Sandsäcke, Fahnen. */
   late = false;
+  /** Hier weht im Spiel die Flagge des Landes: oberes Ende des Masts. Der Stoff gehört nicht zum Modell. */
+  flag: P3 | null = null;
   private piece = 0;
   /** Weiche Übergänge an Gelenken: liefert Knochen und Gewicht für einen Punkt. */
   skin: ((p: THREE.Vector3) => { joints: P2; weight: number }) | null = null;

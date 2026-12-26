@@ -6,7 +6,7 @@ import type { KeyBindings } from './keyBindings';
 interface KeyboardHooks {
   togglePause(): void;
   togglePerfPanel(): void;
-  showTab(tab: 'b' | 'u' | 'g'): void;
+  showTab(tab: 'b' | 'u' | 'a' | 's' | 'g'): void;
   /** Karte in der Leiste auslösen, wie ein Klick. `cancel`: letzten Auftrag abbrechen. */
   pressCard(index: number, cancel: boolean): void;
 }
@@ -62,14 +62,21 @@ export class KeyboardInput {
     }
     switch (action) {
       case 'attackMove': return this.actions.toggleTool('attackMove');
+      case 'guard': return this.actions.toggleTool('guard');
+      case 'stance': return this.actions.cycleStance();
+      case 'formation': return this.actions.toggleFormation();
       case 'stop': return this.actions.stop();
       case 'army': return this.actions.selectArmy();
+      case 'airforce': return this.actions.selectAirforce();
       case 'box': return this.actions.toggleTool('box');
       case 'builder': return this.actions.nextBuilder();
+      case 'turn': return this.actions.turnGhost();
       case 'repair': return this.actions.toggleRepair();
       case 'sell': return this.actions.sell();
       case 'tabBuildings': return this.hooks.showTab('b');
       case 'tabUnits': return this.hooks.showTab('u');
+      case 'tabAir': return this.hooks.showTab('a');
+      case 'tabSea': return this.hooks.showTab('s');
       case 'tabPowers': return this.hooks.showTab('g');
       case 'base': return this.actions.showBase();
       case 'alarm': return this.actions.showAlarm();

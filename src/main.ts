@@ -6,6 +6,7 @@ import './style.css';
 import { Game } from './app/game';
 import { loadModels } from './render/models/assets';
 import { byId } from './ui/dom';
+import { showProgress } from './ui/menu';
 
 declare global {
   interface Window {
@@ -15,10 +16,10 @@ declare global {
 }
 
 try {
-  window.game = new Game(await loadModels((share) => (byId('go').textContent = `Lädt … ${Math.round(share * 100)} %`)));
+  window.game = new Game(await loadModels(showProgress));
   window.game.run();
 } catch (error) {
-  // Kein WebGL oder Modelle nicht geladen. Ohne Meldung bliebe der Knopf ewig auf „Lädt …“.
-  byId('go').textContent = 'Laden fehlgeschlagen';
+  // Kein WebGL oder Modelle nicht geladen. Ohne Meldung bliebe die Anzeige ewig auf „Lädt …“.
+  byId('load').querySelector('span')!.textContent = 'Laden fehlgeschlagen';
   throw error;
 }

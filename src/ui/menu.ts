@@ -1,36 +1,69 @@
-/** Startbildschirm, Pause und Ergebnis in einem. */
+/** Hauptmenü mit Unterseiten, dazu Pause und Ergebnis. Der Aufbau der Seiten steht in index.html. */
 import type { GameAudio } from '../audio/audio';
-import type { Difficulty } from '../data/difficulty';
+import { SPEEDS } from '../data/match';
 import { BENCHMARK, type BenchmarkPreset, type QualitySetting } from '../data/graphics';
-import { byId, setText } from './dom';
+import type { Pictures } from '../render/thumbnails';
+import type { Ladder } from '../app/progress';
+import { CampaignPages } from './campaign';
+import { byId, press, setText } from './dom';
+import { Lobby, type MatchChoice } from './lobby';
+
+/** Füllt den Ladebalken. */
+export function showProgress(share: number): void {
+  const bar = byId('load');
+  bar.style.setProperty('--anteil', `${share * 100}%`);
+  setText(bar.querySelector('span')!, `Lädt … ${Math.round(share * 100)} %`);
+}
 
 interface MenuHooks {
-  start(difficulty: Difficulty): void;
+  start(choice: MatchChoice): void;
   resume(): void;
   startBenchmark(preset: BenchmarkPreset): void;
   startShowcase(): void;
+  /** Zurück zum Hauptmenü. */
+  home(): void;
   setQuality(setting: QualitySetting): void;
+  /** Tempo der laufenden Partie. */
+  setSpeed(factor: number): void;
+  mission(campaign: number, index: number): void;
+  challenge(l: Ladder): void;
 }
 
-interface MenuPage {
-  title: string;
-  text: string;
-  startLabel: string;
-  canResume: boolean;
-}
+/** Seiten, mit denen das Menü beginnen kann. */
+type StartPage = 'main' | 'pause' | 'result';
 
 export class Menu {
-  private difficulty: Difficulty = 1;
+  private readonly root = byId('menu');
+  private readonly pages = [...this.root.querySelectorAll<HTMLElement>('.page')];
+  private readonly lobby: Lobby;
+  private readonly campaign: CampaignPages;
+  /** Weg von der Startseite bis zur gezeigten Seite. */
+  private path: string[] = ['main'];
+  /** Überschrift und Text der Startseite dieses Menüs. */
+  private title = byId('mT').textContent ?? '';
+  private text = byId('mP').textContent ?? '';
+  private readonly mainTitle = this.title;
+  private readonly mainText = this.text;
 
-  constructor(audio: GameAudio, hooks: MenuHooks) {
-    byId('diff').onclick = (e) => {
-      const d = (e.target as HTMLElement).dataset.d;
-      if (!d) return;
-      this.difficulty = Number(d) as Difficulty;
-      press('diff', (b) => b.dataset.d === d);
+  constructor(private readonly audio: GameAudio, hooks: MenuHooks, thumbnails: Pictures) {
+    this.lobby = new Lobby(thumbnails, (choice) => hooks.start(choice));
+    this.campaign = new CampaignPages(hooks);
+    this.root.addEventListener('click', (e) => this.click(e, hooks));
+    byId('back').onclick = () => this.back();
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && !this.root.hidden && this.path.length > 1) {
+        e.stopImmediatePropagation();
+        this.back();
+      }
+    }, true);
+    byId('speedNow').innerHTML = SPEEDS.map((x, i) => `<button data-v="${i}">${x.name}</button>`).join('');
+    byId('speedNow').onclick = (e) => {
+      const v = (e.target as HTMLElement).dataset.v;
+      if (v === undefined) return;
+      hooks.setSpeed(SPEEDS[Number(v)]!.factor);
+      this.showSpeed(SPEEDS[Number(v)]!.factor);
     };
-    byId('go').onclick = () => hooks.start(this.difficulty);
-    byId('cont').onclick = () => hooks.resume();
+    for (const id of ['cont', 'load1', 'resume']) byId(id).onclick = () => hooks.resume();
     byId('bench').onclick = () => hooks.startBenchmark(BENCHMARK.presets.gemischt);
     byId('benchTanks').onclick = () => hooks.startBenchmark(BENCHMARK.presets.panzer);
     byId('show').onclick = () => hooks.startShowcase();
@@ -38,40 +71,124 @@ export class Menu {
       const q = (e.target as HTMLElement).dataset.q as QualitySetting | undefined;
       if (q) hooks.setQuality(q);
     };
-    const showSound = (): void => setText(byId('snd'), `Ton: ${audio.muted ? 'aus' : 'an'}`);
-    byId('snd').onclick = () => {
-      audio.setMuted(!audio.muted);
-      showSound();
+    this.bindSound();
+  }
+
+  private bindSound(): void {
+    const { audio } = this;
+    const slider = byId<HTMLInputElement>('vol');
+    const show = (): void => {
+      setText(byId('snd'), `Ton: ${audio.muted ? 'aus' : 'an'}`);
+      slider.value = String(Math.round(audio.volume * 100));
+      setText(byId('volume').querySelector('output')!, `${slider.value} %`);
     };
-    showSound();
+    byId('snd').onclick = () => {
+      audio.unlock();
+      audio.setMuted(!audio.muted);
+      show();
+    };
+    slider.oninput = () => {
+      audio.unlock();
+      audio.setVolume(Number(slider.value) / 100);
+      show();
+    };
+    slider.onchange = () => audio.preview();
+    const showVoices = (): void => setText(byId('voices'), `Funkstimmen: ${audio.voice.on ? 'an' : 'aus'}`);
+    byId('voices').onclick = () => {
+      audio.voice.setOn(!audio.voice.on);
+      showVoices();
+    };
+    showVoices();
+    const music = byId<HTMLInputElement>('volMusic');
+    const showMusic = (): void => {
+      music.value = String(Math.round(audio.musicVolume * 100));
+      setText(byId('musicVolume').querySelector('output')!, `${music.value} %`);
+    };
+    music.oninput = () => {
+      audio.unlock();
+      audio.setMusicVolume(Number(music.value) / 100);
+      showMusic();
+    };
+    showMusic();
+    show();
+  }
+
+  private click(e: MouseEvent, hooks: MenuHooks): void {
+    const button = (e.target as HTMLElement).closest('button');
+    if (!button) return;
+    const { go, soon } = button.dataset;
+    setText(byId('soon'), soon ?? '');
+    if (go) this.show([...this.path, go]);
+    else if ('home' in button.dataset) hooks.home();
+  }
+
+  private back(): void {
+    this.show(this.path.slice(0, -1));
+  }
+
+  private show(path: string[]): void {
+    this.path = path;
+    const name = path.at(-1)!;
+    setText(byId('soon'), '');
+    for (const p of this.pages) p.hidden = p.dataset.page !== name;
+    const page = this.pages.find((p) => !p.hidden)!;
+    const start = path.length === 1;
+    this.root.dataset.page = name;
+    this.root.classList.toggle('sub', !start);
+    setText(byId('mT'), start ? this.title : page.dataset.title!);
+    setText(byId('mP'), start ? this.text : '');
+    byId('back').hidden = start;
+    this.root.scrollTop = 0;
+    if (name === 'skirmish') this.lobby.open();
+    if (name === 'campaign') this.campaign.showCampaign();
+    if (name === 'challenge') this.campaign.showChallenge();
+  }
+
+  /** Ladebalken, während die Modelle eines Landes geholt werden. */
+  showLoading(share: number | null): void {
+    this.root.classList.toggle('loading', share !== null);
+    if (share !== null) showProgress(share);
   }
 
   /** Laden ist abgeschlossen. */
   ready(canResume: boolean): void {
-    setText(byId('go'), 'Spiel starten');
-    for (const id of ['go', 'bench', 'benchTanks', 'show']) byId<HTMLButtonElement>(id).disabled = false;
-    byId('cont').hidden = !canResume;
+    this.root.classList.remove('loading');
+    this.showSaved(canResume);
+  }
+
+  private showSaved(canResume: boolean): void {
+    byId('cont').hidden = byId('load1').hidden = !canResume;
+  }
+
+  showSpeed(factor: number): void {
+    press('speedNow', (b) => SPEEDS[Number(b.dataset.v)]!.factor === factor);
   }
 
   showQuality(setting: QualitySetting): void {
     press('quality', (b) => b.dataset.q === setting);
   }
 
-  open(page: MenuPage): void {
-    setText(byId('mT'), page.title);
-    setText(byId('mP'), page.text);
-    setText(byId('go'), page.startLabel);
-    byId('cont').hidden = !page.canResume;
+  open(page: 'main', canResume: boolean): void;
+  open(page: 'pause' | 'result', canResume: boolean, title: string, text: string): void;
+  open(page: StartPage, canResume: boolean, title = this.mainTitle, text = this.mainText): void {
+    this.title = title;
+    this.text = text;
+    this.showSaved(canResume);
     // Mehrzeilige Ergebnisse brauchen einen ruhigen Hintergrund.
-    byId('menu').classList.toggle('solid', page.text.includes('\n'));
-    byId('menu').hidden = false;
+    this.root.classList.toggle('solid', text.includes('\n'));
+    this.show([page]);
+    this.root.hidden = false;
+  }
+
+  /** Großer Knopf nach einer Mission oder Runde: nächste oder noch einmal. */
+  offerNext(label: string | null, act: () => void = () => undefined): void {
+    const b = byId('nextOne');
+    b.hidden = label === null;
+    setText(b.querySelector('b')!, label ?? '');
+    b.onclick = act;
   }
 
   close(): void {
-    byId('menu').hidden = true;
+    this.root.hidden = true;
   }
-}
-
-function press(rowId: string, active: (b: HTMLElement) => boolean): void {
-  for (const b of byId(rowId).children) b.setAttribute('aria-pressed', String(active(b as HTMLElement)));
 }

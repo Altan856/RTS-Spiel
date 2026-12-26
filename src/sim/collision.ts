@@ -3,11 +3,11 @@
  * Jedes Fahrzeug ist eine Kapsel in Fahrtrichtung: eine Strecke mit runden Enden.
  */
 import { UNITS, type UnitType } from '../data/units';
-import { WRECKS } from '../data/rules';
+import { SQUEEZE, WRECKS } from '../data/rules';
 import { CELL, cellAt, GRID, ROCK_CELLS, WORLD } from '../map/terrain';
-import { isBlocked } from './pathing';
+import { isBlocked, onWater } from './pathing';
 import type { Building, Unit, World } from './types';
-import { flies, shift } from './units';
+import { flies, type Layer, layerOf, shift, squeezes, swims } from './units';
 import { TICK } from './world';
 
 export interface Capsule {
@@ -31,8 +31,10 @@ export const capsuleOf = (u: Unit): Capsule => capsuleAt(u.type, u.x, u.z, u.hea
 export function wreckCapsules(w: World): Capsule[] {
   const list: Capsule[] = [];
   for (const r of w.wrecks) {
+    // Schiffe sinken, da bleibt nichts im Weg.
+    if (UNITS[r.type].armor === 'ship') continue;
     // Ein Hubschrauberwrack ist so breit wie sein Rumpf, nicht wie der Rotor.
-    if (r.type === 'falke') list.push({ x: r.x, z: r.z, hx: Math.sin(r.heading) * 2.2, hz: Math.cos(r.heading) * 2.2, r: 1 });
+    if (UNITS[r.type].armor === 'air') list.push({ x: r.x, z: r.z, hx: Math.sin(r.heading) * 2.2, hz: Math.cos(r.heading) * 2.2, r: 1 });
     else list.push(capsuleAt(r.type, r.x, r.z, r.heading));
     if (r.turret && r.age > WRECKS.turretFlight) list.push({ x: r.turret.x, z: r.turret.z, hx: 0, hz: 0, r: WRECKS.turretRadius });
   }
@@ -180,6 +182,7 @@ interface Body {
   reach: number;
   mass: number;
   air: boolean;
+  layer: Layer;
   /** Wer wartet, wird nicht weggeschoben. */
   still: boolean;
   parked: boolean;
@@ -187,7 +190,7 @@ interface Body {
 
 function bodyOf(u: Unit): Body {
   const { width, length } = u.def.body;
-  return { u, c: capsuleOf(u), reach: length / 2, mass: width * length, air: flies(u), still: Math.abs(u.speed) < 0.4, parked: u.order === 'idle' && !u.target };
+  return { u, c: capsuleOf(u), reach: length / 2, mass: width * length, air: flies(u), layer: layerOf(u), still: Math.abs(u.speed) < 0.4, parked: u.order === 'idle' && !u.target };
 }
 
 const limited = (d: number): number => Math.max(-MAX_PUSH, Math.min(MAX_PUSH, d));
@@ -217,7 +220,7 @@ function yieldShare(a: Body, b: Body): number {
 }
 
 export function resolveCollisions(w: World): void {
-  const units = w.units.filter((u) => !u.dead);
+  const units = w.units.filter((u) => !u.dead && !u.flight);
   const before = units.map((u) => [u.x, u.z] as const);
   // Erst grob: Wer kann sich in diesem Schritt überhaupt berühren?
   const margin = 2 * PASSES * MAX_PUSH;
@@ -228,19 +231,22 @@ export function resolveCollisions(w: World): void {
     for (let j = i + 1; j < order.length; j++) {
       const b = order[j]!;
       const dx = b.u.x - a.u.x;
-      if (dx > 7 + margin) break;
+      if (dx > 26 + margin) break;
       const reach = a.reach + b.reach + margin;
-      if (dx < reach && Math.abs(b.u.z - a.u.z) < reach && a.air === b.air) pairs.push([a, b]);
+      if (dx < reach && Math.abs(b.u.z - a.u.z) < reach && a.layer === b.layer) pairs.push([a, b]);
     }
   }
   const wrecks = wreckCapsules(w);
+  const solid = [...w.buildings, ...w.houses];
+  /** Schmalerer Umriss, solange sich das Fahrzeug durchzwängt. */
+  const slim = (c: Capsule, less: number): Capsule => ({ ...c, r: Math.max(0.3, c.r - less) });
   const obstacles: { b: Body; wrecks: Capsule[]; buildings: Building[] }[] = [];
   for (const b of order) {
-    if (b.air) continue;
+    if (b.air || b.layer === 'sea') continue;
     const { u } = b;
     const reach = b.reach + margin;
     const nearWrecks = wrecks.filter((r) => Math.abs(r.x - u.x) < reach + 3 && Math.abs(r.z - u.z) < reach + 3);
-    const nearBuildings = w.buildings.filter((o) => {
+    const nearBuildings = solid.filter((o) => {
       const far = solidHalf(o) + reach;
       return !o.dead && o.id !== u.exit?.building && Math.abs(o.x - u.x) < far && Math.abs(o.z - u.z) < far;
     });
@@ -254,7 +260,10 @@ export function resolveCollisions(w: World): void {
       touching = true;
       const { nx, nz } = gap;
       const share = yieldShare(a, b);
-      const push = -gap.distance * 0.9;
+      // Wer sich durchzwängt, darf eigene Einheiten streifen.
+      const slack = a.u.team === b.u.team && (squeezes(a.u) || squeezes(b.u)) ? SQUEEZE.units : 0;
+      const push = Math.max(0, -gap.distance - slack) * 0.9;
+      if (!push) continue;
       // Wer sich an einer Engstelle vorbeidrängt, rutscht seitlich am anderen entlang.
       const slip = a.u.squeezeFor > 0 || b.u.squeezeFor > 0 ? push * 0.6 : 0;
       move(w, a, (-nx * push - nz * slip) * share, (-nz * push + nx * slip) * share);
@@ -262,12 +271,12 @@ export function resolveCollisions(w: World): void {
     }
     for (const o of obstacles) {
       for (const r of o.wrecks) {
-        if (!touches(o.b, r, 12)) continue;
+        if (!touches(o.b, squeezes(o.b.u) ? slim(r, SQUEEZE.wrecks) : r, 12)) continue;
         touching = true;
         move(w, o.b, gap.nx * gap.distance, gap.nz * gap.distance);
       }
       for (const b of o.buildings) {
-        const push = pushFromBuilding(o.b.c, b);
+        const push = pushFromBuilding(squeezes(o.b.u) ? slim(o.b.c, SQUEEZE.buildings) : o.b.c, b);
         if (!push) continue;
         touching = true;
         move(w, o.b, push[0], push[1]);
@@ -276,8 +285,8 @@ export function resolveCollisions(w: World): void {
     if (!touching) break;
   }
   for (const b of order) {
-    if (b.air || !b.u.def.turnRate || b.u.exit) continue;
-    const push = pushFromRock(b.c);
+    if (b.layer !== 'land' || !b.u.def.turnRate || b.u.exit) continue;
+    const push = squeezes(b.u) ? null : pushFromRock(b.c);
     if (push) move(w, b, push[0], push[1]);
   }
   // Wer gegen andere anfährt, wird langsamer, statt sich in sie hineinzudrücken.
@@ -293,8 +302,12 @@ export function resolveCollisions(w: World): void {
 
 /** Freie Stelle für eine neue Einheit, möglichst nah am gewünschten Ort. */
 export function freeSpot(w: World, type: UnitType, x: number, z: number, heading = 0): [number, number] {
+  return onWater(UNITS[type].armor === 'ship', () => searchSpot(w, type, x, z, heading));
+}
+
+function searchSpot(w: World, type: UnitType, x: number, z: number, heading = 0): [number, number] {
   const air = UNITS[type].armor === 'air';
-  const others = w.units.filter((u) => !u.dead && flies(u) === air).map(capsuleOf);
+  const others = w.units.filter((u) => !u.dead && !u.flight && flies(u) === air && swims(u) === (UNITS[type].armor === 'ship')).map(capsuleOf);
   if (!air) others.push(...wreckCapsules(w));
   for (let ring = 0; ring < 16; ring++) {
     const count = ring ? ring * 6 : 1;
@@ -303,7 +316,7 @@ export function freeSpot(w: World, type: UnitType, x: number, z: number, heading
       const [px, pz] = [x + Math.cos(a) * ring * 1.6, z + Math.sin(a) * ring * 1.6];
       if (px < 3 || pz < 3 || px > WORLD - 3 || pz > WORLD - 3) continue;
       const c = capsuleAt(type, px, pz, heading);
-      if (!air && (isBlocked(w, cellAt(px, pz)) || w.buildings.some((b) => pushFromBuilding(c, b)))) continue;
+      if (!air && (isBlocked(w, cellAt(px, pz)) || [...w.buildings, ...w.houses].some((b) => pushFromBuilding(c, b)))) continue;
       if (others.every((o) => gapBetween(c, o).distance > 0.1)) return [px, pz];
     }
   }

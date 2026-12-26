@@ -86,12 +86,12 @@ export async function loadArena(): Promise<ArenaAssets> {
   gltf.scene.traverse((o) => {
     if (o instanceof THREE.Mesh) shapes.set(o.name, o.geometry as THREE.BufferGeometry);
   });
-  await Promise.all([...shapes.values()].map(addDetailLevels));
+  await Promise.all([...shapes.values()].map((g) => addDetailLevels(g)));
   return {
     groundColor, groundRelief,
     rocks: [0, 1, 2, 3].map((i) => shapes.get(`fels${i}`)!),
     ore: shapes.get('erz')!,
-    rockMaps: { color: rockColor, relief: rockRelief },
+    rockMaps: { color: rockColor, relief: rockRelief, team: 0 },
     plantColor, plantShadow, blast,
     plants: plants as ArenaAssets['plants'],
   };

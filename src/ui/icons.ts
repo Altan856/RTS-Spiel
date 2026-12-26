@@ -1,0 +1,82 @@
+/** Symbole als SVG: Abzeichen der Generäle, Fähigkeiten und Superwaffen. */
+import type { GeneralType } from '../data/generals';
+import type { PowerType } from '../data/powers';
+import type { SuperweaponType } from '../data/superweapons';
+import type { UpgradeType } from '../data/upgrades';
+
+const badge = (path: string): string => `<svg class="badge" viewBox="0 0 64 64" aria-hidden="true">${path}</svg>`;
+
+/** Abzeichen: Kette mit Turm, Schwinge, gekreuzte Geschossbahnen. */
+export const GENERAL_ICONS: Record<GeneralType, string> = {
+  panzer: badge('<path d="M8 40h48l-6 12H14zM16 26h26l6 10H12zM38 28h22v5H42z"/><circle cx="18" cy="46" r="3" class="cut"/><circle cx="32" cy="46" r="3" class="cut"/><circle cx="46" cy="46" r="3" class="cut"/>'),
+  luft: badge('<path d="M32 8l5 16 23 14v6l-22-6-1 12 7 5v4l-12-3-12 3v-4l7-5-1-12-22 6v-6l23-14z"/>'),
+  artillerie: badge('<path d="M12 8l10 4 22 30-8 6L14 18zM52 8l-10 4-22 30 8 6 22-30zM10 52h44v6H10z"/>'),
+};
+
+const card = (path: string, color = '#d9f3f2'): string =>
+  `<svg viewBox="-35 -14 170 150"><path d="${path}" fill="${color}" stroke="${color}" stroke-width="2" stroke-linejoin="round"/></svg>`;
+
+export const POWER_ICONS: Record<PowerType, string> = {
+  luft: card('M10 60L70 34l18-22 8 3-8 24 10 34-9 3-22-26-20 9 2 14-8 3-7-14-15-6z'),
+  drop: card('M50 8C26 8 10 24 10 40c8-6 14-6 20 0 6-6 14-6 20 0 6-6 14-6 20 0 6-6 12-6 20 0C90 24 74 8 50 8zM12 42l34 30M88 42L54 72M50 42v28M42 70h16v18H42z'),
+  rep: card('M38 10h24v28h28v24H62v28H38V62H10V38h28z'),
+  spaeh: card('M50 22C26 22 10 48 6 52c4 4 20 30 44 30s40-26 44-30C90 48 74 22 50 22zM50 36a16 16 0 1 1 0 32a16 16 0 1 1 0-32z').replace('<path', '<path fill-rule="evenodd"'),
+  emp: card('M56 4L20 54h22l-8 42 44-56H54z'),
+};
+
+const RED = '#ff8a66';
+const SOFT = '#ffd98a';
+export const SUPER_ICONS: Record<SuperweaponType, string> = {
+  einschlag: card('M62 0l-8 44 14-10-6 22 20-6-16 18 28 6-28 6 14 16-20-8-2 22-10-20-16 14 6-20-26 2 22-12-18-14 22 4z', RED),
+  teppich: card('M50 4l44 34-10 4-20-10-14 14-14-14-20 10-10-4zM24 58l6 14-6 12-6-12zM50 62l6 14-6 12-6-12zM76 58l6 14-6 12-6-12z', RED),
+  partikel: card('M46 0h8l6 62h-20zM50 58l34 22-26-2 6 22-14-16-14 16 6-22-26 2z', RED),
+  atom: card('M50 6c22 0 36 12 36 26 0 10-8 16-18 18H58c0 14 4 26 14 36H28c10-10 14-22 14-36H32c-10-2-18-8-18-18C14 18 28 6 50 6zM18 92h64v6H18z', RED),
+  feuersturm: card('M52 4c4 18 24 26 24 52a26 34 0 0 1-52 0c0-14 8-20 12-32 6 6 8 10 8 16 6-8 10-20 8-36zM50 62c-8 8-10 12-10 18a10 12 0 0 0 20 0c0-6-4-10-10-18z', RED),
+  giftsturm: card('M50 10a26 24 0 0 1 14 44l2 12H34l2-12a26 24 0 0 1 14-44zM40 30a6 6 0 1 0 .1 0zM60 30a6 6 0 1 0 .1 0zM18 72l64 18-3 7-64-18zM82 72L18 90l3 7 64-18z', RED),
+  drohnenschwarm: card('M30 10l22 16-22 6-22-6zM74 22l20 14-20 6-20-6zM44 50l26 18-26 8-26-8zM80 60l16 12-16 5-16-5z', RED),
+  raketenhagel: card('M30 0l8 14v34l8 12H14l8-12V14zM70 14l8 14v34l8 12H54l8-12V28zM26 66h8v26h-8zM66 80h8v16h-8z', RED),
+};
+
+const line = (path: string): string => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
+
+/** Symbole der Befehlsknöpfe, Schlüssel ist die Nummer des Knopfs. */
+export const COMMAND_ICONS: Record<string, string> = {
+  cArmy: line('<path d="M3 16h18l-2 4H5zM6 11h10l3 4H4zM15 12h7"/>'),
+  cAir: line('<path d="M12 2l2 7 8 5v2l-8-2v4l3 2v2l-5-1-5 1v-2l3-2v-4l-8 2v-2l8-5z"/>'),
+  cBox: line('<path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5" /><path d="M8 12h8M12 8v8"/>'),
+  cDoz: line('<path d="M3 5v14M3 12h4M8 17h12M8 17V9h6l2 4h4v4M9 9V6h4v3"/><circle cx="10" cy="19" r="1.5"/><circle cx="18" cy="19" r="1.5"/>'),
+  cBase: line('<path d="M3 21V10l9-6 9 6v11M9 21v-6h6v6M12 4V1h5v3"/>'),
+  cAm: line('<path d="M4 20L18 6M13 5l7-1-1 7M4 14l6 6M3 21l2-2"/>'),
+  cGuard: line('<path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>'),
+  cForm: line('<path d="M12 2l3 4H9zM6 10l3 4H3zM18 10l3 4h-6zM6 18l3 4H3zM12 18l3 4H9zM18 18l3 4h-6z"/>'),
+  cStop: line('<path d="M8 2.5h8l5.5 5.5v8L16 21.5H8L2.5 16V8z"/><path d="M8 12h8"/>'),
+  cStance: line('<circle cx="12" cy="12" r="7"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6"/>'),
+  cRep: line('<path d="M14 6a5 5 0 0 1 7-3l-3 3 1 2 2 1 3-3a5 5 0 0 1-7 6L8 21a2.5 2.5 0 0 1-4-4l9-8a5 5 0 0 1 1-3z" transform="translate(-1.5 0)"/>'),
+  cTurn: line('<path d="M20 12a8 8 0 1 1-3-6.2M20 2v5h-5"/>'),
+  cEvac: line('<path d="M10 3H4v18h6M9 12h12M16 7l5 5-5 5"/>'),
+  cSell: line('<circle cx="12" cy="12" r="9"/><path d="M15 8.5c-1-1-5-1.5-5.5.5-.5 2.5 5.5 1.5 5 4-.5 2-4.5 1.5-6 0M12 5v14"/>'),
+  cNone: line('<path d="M5 5l14 14M19 5L5 19"/>'),
+};
+/** Haltung: Fadenkreuz, Schild mit Balken, durchgestrichen. */
+export const STANCE_ICONS = {
+  frei: COMMAND_ICONS.cStance!,
+  halten: line('<circle cx="12" cy="12" r="7"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6M8 12h8"/><path d="M4 23h16"/>'),
+  ruhe: line('<circle cx="12" cy="12" r="9"/><path d="M5.5 5.5l13 13"/>'),
+};
+
+export const TAB_ICONS = {
+  b: line('<path d="M3 21V9l6 4V9l6 4V4h6v17zM7 17h2M12 17h2M17 17h1"/>'),
+  u: COMMAND_ICONS.cArmy!,
+  a: COMMAND_ICONS.cAir!,
+  s: line('<path d="M3 14h18l-3 6H6zM7 14V9h7l3 5M10 9V4h2v5M2 22c2-1.5 4-1.5 6 0 2-1.5 4-1.5 6 0 2-1.5 4-1.5 6 0"/>'),
+  g: line('<path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21l1.4-7L2 9.3l7-.8z"/>'),
+};
+
+/** Verbesserungen im Techzentrum. */
+export const UPGRADE_ICONS: Record<UpgradeType, string> = {
+  munition: card('M40 8c10 10 14 22 14 34v46H26V42C26 30 30 18 40 8zM68 24c7 8 10 16 10 26v38H60V50c0-10 2-18 8-26z', SOFT),
+  panzerung: card('M50 6l38 14v28c0 24-18 38-38 46C30 86 12 72 12 48V20z', SOFT),
+  antrieb: card('M50 14a36 36 0 1 0 .1 0zM50 30l8 16 18 4-18 6-8 16-8-16-18-6 18-4z', SOFT),
+  westen: card('M28 10l12 8h20l12-8 14 16-8 14v48H22V40l-8-14zM42 34h16v36H42z', SOFT),
+  nachschub: card('M12 30l38-18 38 18v42L50 90 12 72zM50 48L18 33v35l32 15zM56 48v35l26-15V33z', SOFT),
+};

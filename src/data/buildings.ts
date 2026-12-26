@@ -1,9 +1,13 @@
 import type { WeaponDef } from './weapons';
 
-export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor';
+/** Zivilgebäude der Karte. Niemand baut sie, Soldaten können sie besetzen. */
+export type CivilType = 'wohnhaus' | 'hochhaus' | 'lagerhalle' | 'oelpumpe';
+export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'luftabwehr' | 'raketen' | 'bunker' | 'handel' | 'werft' | CivilType;
 
 export interface BuildingDef {
   name: string;
+  /** Erklärung in einem Satz, für die Karte im Pult. */
+  text: string;
   cost: number;
   /** Kantenlänge in Kartenzellen. */
   size: number;
@@ -18,24 +22,34 @@ export interface BuildingDef {
   /** Höhe, nur für die Anzeige. */
   height: number;
   weapon?: WeaponDef;
+  /** Zivilgebäude: Plätze für Soldaten und Kupfer je Sekunde, solange es besetzt ist. */
+  civil?: { capacity: number; income?: number };
+  /** Eigenes Gebäude mit Plätzen für Soldaten, die von dort schießen. */
+  shelter?: number;
+  /** Steht halb im Wasser und baut Schiffe. */
+  shore?: boolean;
+  /** Kupfer je Sekunde, dauerhaft. */
+  income?: number;
+  /** Höchstzahl je Seite. */
+  limit?: number;
 }
 
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
-  kraftwerk: { name: 'Kraftwerk', cost: 500, size: 3, hp: 900, power: 10, buildTime: 8, sight: 8, height: 6 },
+  kraftwerk: { name: 'Kraftwerk', text: 'Liefert Energie für die Basis.', cost: 500, size: 3, hp: 900, power: 10, buildTime: 8, sight: 8, height: 6 },
   raffinerie: {
-    name: 'Raffinerie', cost: 1400, size: 4, hp: 1500, power: -3, buildTime: 10, apron: 4,
+    name: 'Raffinerie', text: 'Hier laden die Sammler ihr Kupfer ab.', cost: 1400, size: 4, hp: 1500, power: -3, buildTime: 10, apron: 4,
     requires: 'kraftwerk', sight: 8, height: 6,
   },
   kaserne: {
-    name: 'Kaserne', cost: 500, size: 3, hp: 1100, power: -2, buildTime: 7, apron: 2,
+    name: 'Kaserne', text: 'Bildet Soldaten aus.', cost: 500, size: 3, hp: 1100, power: -2, buildTime: 7, apron: 3,
     requires: 'kraftwerk', sight: 8, height: 4.5,
   },
   fabrik: {
-    name: 'Fabrik', cost: 1500, size: 4, hp: 1600, power: -4, buildTime: 12, apron: 4,
+    name: 'Fabrik', text: 'Baut Panzer und Fahrzeuge.', cost: 1500, size: 4, hp: 1600, power: -4, buildTime: 12, apron: 4,
     requires: 'raffinerie', sight: 8, height: 6,
   },
   turm: {
-    name: 'Wachturm', cost: 650, size: 2, hp: 950, power: -2, buildTime: 8,
+    name: 'Wachturm', text: 'Geschützturm gegen Bodentruppen.', cost: 650, size: 2, hp: 950, power: -2, buildTime: 8,
     requires: 'kaserne', sight: 12, height: 5,
     weapon: {
       kind: 'tower', damage: 34, cooldown: 0.85, range: 17,
@@ -43,10 +57,52 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     },
   },
   labor: {
-    name: 'Techzentrum', cost: 1200, size: 3, hp: 1000, power: -4, buildTime: 12,
+    name: 'Techzentrum', text: 'Schaltet schwere Einheiten frei.', cost: 1200, size: 3, hp: 1000, power: -4, buildTime: 12,
     requires: 'fabrik', sight: 9, height: 6,
   },
-  hq: { name: 'Hauptquartier', cost: 2500, size: 4, hp: 3200, power: 6, buildTime: 24, apron: 3, sight: 13, height: 7 },
+  luftabwehr: {
+    name: 'Flugabwehr', text: 'Lenkraketen gegen Flugzeuge und Hubschrauber.', cost: 700, size: 2, hp: 850, power: -2, buildTime: 8,
+    requires: 'kaserne', sight: 13, height: 4.5,
+    weapon: {
+      kind: 'sam', damage: 82, cooldown: 1.5, range: 25,
+      muzzle: { forward: 1.3, height: 3.6, side: 0.62 },
+    },
+  },
+  raketen: {
+    name: 'Raketenstellung', text: 'Schießt Raketensalven weit ins Vorfeld. Braucht Abstand zum Ziel.', cost: 1300, size: 2, hp: 900, power: -3, buildTime: 12,
+    requires: 'labor', sight: 13, height: 4.5,
+    weapon: {
+      kind: 'salvo', damage: 38, cooldown: 6, range: 30, minRange: 8, splash: 3, spread: 5, burst: { count: 8, interval: 0.16 },
+      muzzle: { forward: 1.2, height: 3.7, side: 0.55 },
+    },
+  },
+  bunker: {
+    name: 'Bunker', text: 'Fünf Soldaten finden hier Deckung und schießen aus den Scharten.', cost: 400, size: 2, hp: 1500, power: 0, buildTime: 7,
+    requires: 'kaserne', sight: 10, height: 3, shelter: 5,
+  },
+  handel: {
+    name: 'Handelsposten', text: 'Dauerhaftes Einkommen, auch wenn das Kupfer verbraucht ist.', cost: 2000, size: 3, hp: 900, power: -2, buildTime: 14,
+    requires: 'raffinerie', sight: 8, height: 4.5, income: 13, limit: 5,
+  },
+  werft: {
+    name: 'Hafen', text: 'Baut Schiffe. Muss an tiefem Wasser stehen, halb an Land und halb im Meer.', cost: 1400, size: 5, hp: 1600, power: -4, buildTime: 16,
+    requires: 'raffinerie', sight: 11, height: 5, shore: true,
+  },
+  flugfeld: {
+    name: 'Flughafen', text: 'Baut Jets, Hubschrauber und Drohnen. Platz für vier Jets.', cost: 1200, size: 8, hp: 1700, power: -4, buildTime: 16,
+    requires: 'raffinerie', sight: 11, height: 5,
+  },
+  waffe: {
+    name: 'Waffenzentrale', text: 'Lädt die Superwaffe deines Generals auf.', cost: 3000, size: 4, hp: 2000, power: -8, buildTime: 30, limit: 1,
+    requires: 'labor', sight: 9, height: 6,
+  },
+  wohnhaus: { name: 'Wohnhaus', text: 'Leeres Haus, bietet Soldaten Deckung.', cost: 0, size: 3, hp: 1300, power: 0, buildTime: 1, sight: 11, height: 5, civil: { capacity: 6 } },
+  hochhaus: { name: 'Wohnblock', text: 'Hoher Wohnblock mit weiter Sicht.', cost: 0, size: 3, hp: 2200, power: 0, buildTime: 1, sight: 15, height: 9.5, civil: { capacity: 10 } },
+  lagerhalle: { name: 'Lagerhalle', text: 'Große Halle, bietet Soldaten Deckung.', cost: 0, size: 4, hp: 1700, power: 0, buildTime: 1, sight: 10, height: 5, civil: { capacity: 8 } },
+  oelpumpe: { name: 'Ölpumpe', text: 'Bringt Kupfer, solange sie besetzt ist.', cost: 0, size: 3, hp: 1500, power: 0, buildTime: 1, sight: 9, height: 5.5, civil: { capacity: 3, income: 7 } },
+  hq: { name: 'Hauptquartier', text: 'Herz der Basis. Bildet Bulldozer aus.', cost: 2500, size: 4, hp: 3200, power: 6, buildTime: 24, apron: 3, sight: 13, height: 7 },
 };
 
-export const BUILDING_TYPES = Object.keys(BUILDINGS) as BuildingType[];
+/** Alles, was man selbst bauen kann. */
+export const BUILDING_TYPES = (Object.keys(BUILDINGS) as BuildingType[]).filter((t) => !BUILDINGS[t].civil);
+export const CIVIL_TYPES = (Object.keys(BUILDINGS) as BuildingType[]).filter((t) => BUILDINGS[t].civil) as CivilType[];

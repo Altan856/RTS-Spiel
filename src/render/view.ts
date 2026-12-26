@@ -1,14 +1,20 @@
 /** Die 3D-Ansicht: hält alle Teile der Darstellung zusammen und zeichnet ein Bild. */
+import { facingAngle } from '../core/facing';
+import { wrapAngle } from '../core/math';
 import * as THREE from 'three';
 import type { Session } from '../app/session';
-import { heightAt } from '../map/terrain';
+import type { Look } from '../data/construction';
+import { COUNTRIES } from '../data/countries';
+import { CLIMATES } from '../data/climate';
+import { heightAt, MAP, mapType } from '../map/terrain';
 import { whyNotHere } from '../sim/placement';
 import type { GameEvent } from '../sim/types';
 import { Effects, type ExplosionListener } from './effects';
 import { EntityRenderer } from './entities';
-import { resetFog, updateFog } from './fog';
+import { ContactShadows } from './contact';
+import { resetFog, driftClouds, updateFog } from './fog';
 import { InstanceBatch, pose } from './instances';
-import type { ModelAssets } from './models/assets';
+import type { Model, ModelAssets, ModelName } from './models/assets';
 import { setViewDistance } from './models/detail';
 import { drawOverlay, Overlay } from './overlay';
 import { Scenery } from './scenery';
@@ -24,11 +30,13 @@ const GHOST_BLOCKED = '#ff5a45';
 export class GameView {
   readonly stage: Stage;
   private readonly overlay: Overlay;
-  private readonly terrain: TerrainMesh;
-  private readonly scenery: Scenery;
+  private shownMap = mapType;
+  private terrain: TerrainMesh;
+  private scenery: Scenery;
   private readonly effects: Effects;
   private readonly entities: EntityRenderer;
   private readonly rings: InstanceBatch;
+  private readonly contacts: ContactShadows;
   private readonly ghostMaterial = new THREE.MeshStandardMaterial({
     color: GHOST_OK, transparent: true, opacity: 0.6, depthWrite: false,
   });
@@ -50,6 +58,7 @@ export class GameView {
     this.scenery = new Scenery(scene, models.arena);
     this.effects = new Effects(scene, models.arena.blast, this.stage.look, onExplosion);
     this.entities = new EntityRenderer(scene, this.effects, models, this.stage.inView);
+    this.contacts = new ContactShadows(scene);
     this.rings = new InstanceBatch(
       scene,
       new THREE.RingGeometry(0.86, 1, 36).rotateX(-Math.PI / 2),
@@ -58,6 +67,28 @@ export class GameView {
       }),
       { renderOrder: 2 },
     );
+  }
+
+  /** Modelle eines nachgeladenen Landes übernehmen. */
+  addLook(look: Look): void {
+    this.entities.addLook(look);
+  }
+
+  addFleet(look: Look, models: Map<string, Model>): void {
+    this.entities.addFleet(look, models);
+  }
+
+  /** Baut Gelände, Bewuchs und Licht für die geladene Karte neu auf. false = sie steht schon. */
+  setMap(): boolean {
+    if (this.shownMap === mapType) return false;
+    this.shownMap = mapType;
+    this.terrain.dispose();
+    this.scenery.dispose();
+    this.terrain = new TerrainMesh(this.stage.scene, this.models.arena);
+    this.scenery = new Scenery(this.stage.scene, this.models.arena);
+    this.stage.setClimate(CLIMATES[MAP.climate]);
+    this.propsDirty = true;
+    return true;
   }
 
   /** Nach dem Wechsel zu einer anderen Welt aufrufen. */
@@ -97,6 +128,8 @@ export class GameView {
     this.drawRings(s, alpha);
     this.drawGhost(s);
     updateFog(w, dt);
+    driftClouds(dt);
+    this.contacts.draw(w, alpha, this.stage.inView);
     this.stage.updateCamera();
     setViewDistance(this.stage.distance);
     this.stage.render();
@@ -105,12 +138,15 @@ export class GameView {
 
   private drawRings(s: Session, alpha: number): void {
     this.rings.begin();
-    for (const e of s.selection) {
+    const marked = s.hovered && !s.hovered.dead && !s.selection.has(s.hovered) ? [...s.selection, s.hovered] : s.selection;
+    for (const e of marked) {
       const building = e.kind === 'building';
       const x = building ? e.x : e.prevX + (e.x - e.prevX) * alpha;
       const z = building ? e.z : e.prevZ + (e.z - e.prevZ) * alpha;
       const r = building ? e.radius * 1.35 : e.radius * 1.15 + 0.3;
-      this.rings.push(pose(x, (building ? e.y : heightAt(x, z)) + 0.2, z, r, 1, r));
+      // Bei Flugzeugen schwebt der Ring mit, sonst sähe man nicht, zu wem er gehört.
+      const y = building ? e.y : e.def.armor === 'air' && e.y > 2 ? e.y - 0.5 : heightAt(x, z);
+      this.rings.push(pose(x, y + 0.2, z, r, 1, r));
     }
     this.rings.end();
   }
@@ -125,7 +161,8 @@ export class GameView {
     }
     if (!s.ghost) return;
     if (!this.ghostModel) {
-      const { parts } = this.models.models[s.ghost.type];
+      const { look } = COUNTRIES[s.world.countries[0]];
+      const { parts } = this.models.looks.get(look)?.models.get(s.ghost.type) ?? this.models.models[s.ghost.type as ModelName];
       const body = parts.body ?? parts.building!;
       this.ghostModel = new THREE.Group().add(new THREE.Mesh(body.geometry, this.ghostMaterial));
       if (parts.top) {
@@ -133,11 +170,15 @@ export class GameView {
         top.position.copy(parts.top.at);
         this.ghostModel.add(top);
       }
+      this.ghostModel.rotation.y = facingAngle(s.ghost.facing);
       this.stage.scene.add(this.ghostModel);
     }
     const { x, z } = s.ghost;
     this.ghostModel.position.set(x, heightAt(x, z) + 0.15, z);
-    s.ghostProblem = whyNotHere(s.world, 0, s.ghost.type, x, z);
+    // Weich nachdrehen, damit man sieht, wohin sich das Gebäude dreht
+    const { rotation } = this.ghostModel;
+    rotation.y += wrapAngle(facingAngle(s.ghost.facing) - rotation.y) * 0.35;
+    s.ghostProblem = whyNotHere(s.world, 0, s.ghost.type, x, z, undefined, s.ghost.facing);
     this.ghostMaterial.color.set(s.ghostProblem ? GHOST_BLOCKED : GHOST_OK);
   }
 }

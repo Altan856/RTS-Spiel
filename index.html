@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#060d11">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="%GAME_NAME%">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="icon" type="image/png" href="/symbol-192.png">
+<link rel="apple-touch-icon" href="/symbol-192.png">
 <title>%GAME_NAME%</title>
 </head>
 <body>
@@ -16,41 +23,133 @@
     <span style="flex:1"></span>
     <button id="bFull" aria-label="Vollbild"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 6V1h5M10 1h5v5M15 10v5h-5M6 15H1v-5"/></svg></button>
     <button id="bPerf" aria-label="Bildrate anzeigen" aria-pressed="false">FPS</button>
-    <button id="bPause">Pause</button>
+    <button id="bPause">Menü</button>
   </div>
   <div id="perf" hidden></div>
   <div id="goal" hidden></div>
+  <div id="supers" hidden><p id="super0" hidden><span></span><b></b></p><p id="super1" class="foe" hidden><span></span><b></b></p></div>
+  <div id="squads" hidden></div>
+  <div id="dossier" hidden></div><div id="tip" hidden></div>
   <div id="toast" role="status"></div>
-  <div id="place" hidden><button id="pOk" style="background:var(--cu);color:#1d0d04">Hier bauen</button><button id="pNo">Abbrechen</button></div>
-  <section id="menu">
-    <h1 id="mT">%GAME_NAME%</h1>
-    <p id="mP">Bau deine Basis, sichere das Kupfer und zerstöre das Hauptquartier des Syndikats im Nordosten.</p>
-    <div class="row" id="diff"><button data-d="0">Leicht</button><button data-d="1" aria-pressed="true">Normal</button><button data-d="2">Schwer</button></div>
-    <div class="row"><button id="go" disabled>Lädt …</button><button id="cont" hidden>Weiterspielen</button><button id="show" disabled>Animationsprobe</button><button id="snd">Ton: an</button></div>
-    <details><summary>Steuerung</summary><ul>
-      <li><b>Handy:</b> Wischen bewegt die Karte, zwei Finger zoomen. Tippen wählt aus oder gibt den Befehl. Lange drücken und ziehen wählt mehrere aus.</li>
-      <li><b>PC:</b> Linksklick und Ziehen wählt aus, Rechtsklick befiehlt, Mausrad zoomt, Pfeiltasten oder Bildrand bewegen die Karte. Umschalt+1–9 speichert eine Gruppe, 1–9 ruft sie auf. Der Mauszeiger zeigt, was ein Klick bewirkt.</li>
-      <li><b>Bauen:</b> Gebäude wählen und frei platzieren, der nächste freie Bulldozer fährt hin. Ausfahrten und Wege müssen offen bleiben. Ruht eine Baustelle, Bulldozer wählen und sie antippen (PC: Rechtsklick).</li>
-      <li>Doppeltippen auf eine Einheit wählt alle gleichen im Bild. Auftrag abbrechen: Karte lange drücken, Rechtsklick oder Umschalt+Taste.</li>
-    </ul></details>
-    <details id="keys"><summary>Tastenbelegung</summary>
+  <div id="place" hidden><button id="pOk" style="background:var(--cu);color:#1d0d04">Hier bauen</button><button id="pTurn">Drehen</button><button id="pNo">Abbrechen</button></div>
+  <section id="menu" class="loading" data-page="main">
+    <header><button id="back" hidden>Zurück</button><h1 id="mT">%GAME_NAME%</h1><p id="mP">Sichere das Kupfer und vertreibe das Syndikat vom Pass.</p></header>
+    <div id="load" role="progressbar" aria-label="Laden"><i></i><span>Lädt …</span></div>
+    <nav class="page list" data-page="main">
+      <button id="cont" class="first" hidden><b>Weiterspielen</b><small>Dein letztes Gefecht</small></button>
+      <button data-go="solo"><b>Einzelspieler</b><small>Gefecht, Kampagne, Herausforderung</small></button>
+      <button data-go="multi"><b>Mehrspieler</b><small>Gegen Freunde und online</small></button>
+      <button data-go="options"><b>Optionen</b><small>Grafik, Ton, Tasten, Leistungstest</small></button>
+      <button data-go="help"><b>So wird gespielt</b><small>Steuerung und Tipps</small></button>
+    </nav>
+    <nav class="page list" data-page="solo" data-title="Einzelspieler" hidden>
+      <button data-go="skirmish"><b>Gefecht</b><small>General wählen und gegen den Computer antreten</small></button>
+      <button data-go="campaign"><b>Kampagne</b><small>Missionen mit Geschichte</small></button>
+      <button data-go="challenge"><b>Generals-Herausforderung</b><small>Besiege alle Generäle nacheinander</small></button>
+      <button id="load1" hidden><b>Spiel laden</b><small>Letzten Spielstand fortsetzen</small></button>
+      <button id="show"><b>Animationsprobe</b><small>Alle Einheiten im Dauergefecht ansehen</small></button>
+    </nav>
+    <div class="page" data-page="skirmish" data-title="Gefecht" data-up="solo" hidden>
+      <div id="steps" role="tablist"><button data-step="you" aria-pressed="true">Du</button><button data-step="foe">Gegner</button><button data-step="rules">Regeln</button></div>
+      <div id="lobby" data-step="you">
+        <section class="side" data-part="you">
+          <h2>Dein Land</h2><div class="lands" id="lands"></div><p id="perk"></p>
+          <h2>Dein General</h2><div id="gens"></div>
+          <h2>Deine Farbe</h2><div class="colors" id="color"></div>
+        </section>
+        <section class="side" data-part="foe">
+          <h2>Gegner</h2><div class="lands small" id="foeLand"></div>
+          <div class="row" id="foe"></div>
+          <h2>Farbe des Gegners</h2><div class="colors" id="foeColor"></div>
+          <h2>Schwierigkeit</h2><div class="row" id="diff"><button data-d="0">Leicht</button><button data-d="1">Normal</button><button data-d="2">Schwer</button></div>
+        </section>
+        <section class="side" data-part="rules">
+          <h2>Karte</h2><div id="mapPick"><canvas id="mapView" width="216" height="216"></canvas><div><b id="mapName"></b><p id="mapText"></p></div></div><div id="maps"></div>
+          <h2>Startgeld</h2><div class="row" id="money"></div>
+          <h2>Spieltempo</h2><div class="row" id="speed"></div>
+        </section>
+      </div>
+      <div class="start"><p id="versus"></p><button id="go">Gefecht starten</button></div>
+    </div>
+    <div class="page" data-page="campaign" data-title="Kampagne" hidden><div id="campaigns"></div></div>
+    <div class="page" data-page="challenge" data-title="Generals-Herausforderung" hidden><div id="challenge"></div></div>
+    <nav class="page list" data-page="multi" data-title="Mehrspieler" hidden>
+      <button data-soon="Mehrspieler kommt erst, wenn das Einzelspiel fertig ist."><b>Spiel erstellen</b><small>Eigenen Raum öffnen und Freunde einladen</small></button>
+      <button data-soon="Mehrspieler kommt erst, wenn das Einzelspiel fertig ist."><b>Spiel beitreten</b><small>Mit einem Code in einen Raum gehen</small></button>
+      <button data-soon="Mehrspieler kommt erst, wenn das Einzelspiel fertig ist."><b>Schnelles Spiel</b><small>Online einen Gegner suchen</small></button>
+    </nav>
+    <nav class="page list" data-page="options" data-title="Optionen" hidden>
+      <button data-go="graphics"><b>Grafik</b><small>Grafikstufe wählen</small></button>
+      <button data-go="sound"><b>Ton</b><small>Lautstärke</small></button>
+      <button data-go="keys"><b>Tastenbelegung</b><small>Alle Tasten ansehen und ändern</small></button>
+      <button data-go="perftest"><b>Leistungstest</b><small>Misst die Bildrate auf deinem Gerät</small></button>
+    </nav>
+    <div class="page" data-page="graphics" data-title="Grafik" data-up="options" hidden>
+      <div class="row" id="quality"><button data-q="auto">Automatisch</button><button data-q="niedrig">Niedrig</button><button data-q="mittel">Mittel</button><button data-q="hoch">Hoch</button></div>
+      <p>„Automatisch“ passt Stufe und Auflösung laufend an dein Gerät an.</p>
+    </div>
+    <div class="page" data-page="sound" data-title="Ton" data-up="options" hidden>
+      <label id="volume"><span>Lautstärke</span><input id="vol" type="range" min="0" max="100" step="5"><output></output></label>
+      <label id="musicVolume"><span>Musik</span><input id="volMusic" type="range" min="0" max="100" step="5"><output></output></label>
+      <div class="row"><button id="snd">Ton: an</button><button id="voices">Funkstimmen: an</button></div>
+      <p>Die Funkstimmen kommen von deinem Gerät. Hat es keine deutsche Stimme, bleiben sie stumm.</p>
+    </div>
+    <div class="page" data-page="keys" data-title="Tastenbelegung" data-up="options" hidden>
       <p id="keyHint">Taste anklicken, dann die neue drücken.</p>
       <div id="keyList"></div>
       <div class="row"><button id="keyReset">Vorgabe wiederherstellen</button></div>
-    </details>
-    <details id="gfx"><summary>Grafik und Leistung</summary>
-      <div class="row" id="quality"><button data-q="auto">Automatisch</button><button data-q="niedrig">Niedrig</button><button data-q="mittel">Mittel</button><button data-q="hoch">Hoch</button></div>
-      <p>Die Leistungstests lassen Einheiten %SECONDS% Sekunden lang kämpfen und zeigen danach die Bildrate. Bei „Automatisch“ laufen sie auf Stufe Mittel.</p>
-      <div class="row"><button id="bench" disabled>Test: %UNITS% Einheiten</button><button id="benchTanks" disabled>Test: 50 Panzer</button></div>
-    </details>
+    </div>
+    <div class="page" data-page="perftest" data-title="Leistungstest" data-up="options" hidden>
+      <p>Einheiten kämpfen %SECONDS% Sekunden lang, danach siehst du die Bildrate. Bei „Automatisch“ läuft der Test auf Stufe Mittel.</p>
+      <div class="row"><button id="bench">%UNITS% Einheiten</button><button id="benchTanks">50 Panzer</button></div>
+    </div>
+    <div class="page" data-page="help" data-title="So wird gespielt" hidden><ul>
+      <li><b>PC:</b> Linksklick und Ziehen wählt aus, Rechtsklick befiehlt, Mausrad zoomt, Pfeiltasten oder Bildrand bewegen die Karte. Umschalt+1–9 speichert eine Gruppe, 1–9 ruft sie auf.</li>
+      <li><b>Handy:</b> Wischen bewegt die Karte, zwei Finger zoomen. Tippen wählt aus oder gibt den Befehl. Lange drücken und ziehen wählt mehrere aus.</li>
+      <li><b>Bauen:</b> Gebäude wählen und frei platzieren, der nächste freie Bulldozer fährt hin. Ausfahrten und Wege müssen offen bleiben. Ruht eine Baustelle, Bulldozer wählen und sie antippen (PC: Rechtsklick).</li>
+      <li><b>Drehen:</b> Beim Platzieren dreht der Knopf „Drehen“ (Taste K) das Gebäude. Der Pfeil zeigt, wo die Fahrzeuge herauskommen.</li>
+      <li><b>Auswahl:</b> Doppeltippen auf eine Einheit wählt alle gleichen im Bild. Auftrag abbrechen: Karte lange drücken, Rechtsklick oder Umschalt+Taste.</li>
+      <li><b>Luft und Boden:</b> Panzer, Schützen und Wachtürme treffen keine Flugzeuge. Dagegen helfen Raketentrupps, Stachel, Flugabwehr und der Jäger Sperber. Jets starten vom Flughafen, fliegen ihren Angriff und kommen zum Nachladen zurück.</li>
+      <li><b>Gebäude anklicken:</b> Kaserne, Fabrik, Flughafen und Hauptquartier zeigen sofort, was sie bauen. Der Auftrag geht dann genau an dieses Gebäude.</li>
+      <li><b>Haltung:</b> Truppen greifen Gegner in der Nähe von selbst an und helfen einander. Mit dem Fadenkreuz-Knopf bleiben sie stattdessen stehen oder schießen nur auf Befehl.</li>
+      <li><b>Gruppen:</b> Truppen wählen und auf „+ Gruppe“ tippen. Ein Tipp auf das Kärtchen wählt sie wieder, ein zweiter springt hin. Am PC auch mit Umschalt + 1 bis 9.</li>
+      <li><b>Reparieren:</b> Beschädigte Truppen wählen und den Schraubenschlüssel drücken, oder direkt auf das Gebäude rechtsklicken. Fahrzeuge fahren zur Fabrik, Soldaten zur Kaserne, Hubschrauber zum Flughafen, Schiffe zum Hafen. Jets werden am Stellplatz repariert.</li>
+      <li><b>Formation:</b> Truppen wählen und den Formations-Knopf drücken. Sie stellen sich auf, marschieren im gleichen Tempo, warten aufeinander und greifen gemeinsam an.</li>
+      <li><b>Werte ansehen:</b> Lange auf eine Einheit oder ein Gebäude drücken zeigt Feuerkraft, Schutz, Tempo und Reichweite.</li>
+      <li><b>Einsteigen:</b> Soldaten wählen und auf Transporter, Hubschrauber, Landungsboot oder Bunker rechtsklicken. Der Knopf mit dem Pfeil lässt sie aussteigen, aus dem Hubschrauber seilen sie sich ab.</li>
+      <li><b>Einnehmen:</b> Pioniere übernehmen feindliche Gebäude. Einfach auf das Gebäude rechtsklicken.</li>
+      <li><b>Geld im späten Spiel:</b> Kupfer wächst langsam nach. Handelsposten (je Land anders benannt) und besetzte Ölpumpen bringen dauerhaft Geld.</li>
+      <li><b>Forschung:</b> Das Techzentrum anklicken: Verbesserungen für alle Truppen, zum Beispiel dickere Panzerung.</li>
+      <li><b>See:</b> Auf Karten mit Meer steht der Hafen halb im Wasser. Flugzeugträger bringen vier eigene Jets mit.</li>
+      <li><b>Bereich sichern:</b> Truppen wählen, Schild-Knopf drücken und auf die Karte tippen. Sie bekämpfen jeden Gegner im Kreis und kehren danach auf ihren Platz zurück. Jets kreisen darüber, laden am Flughafen nach und kommen von selbst wieder.</li>
+      <li><b>Häuser und Ölpumpen:</b> Soldaten wählen und auf ein leeres Gebäude rechtsklicken (Handy: antippen). Drinnen sind sie geschützt und schießen aus den Fenstern. Besetzte Ölpumpen bringen Kupfer.</li>
+      <li><b>General:</b> Abschüsse bringen Ränge und Punkte. Damit schaltest du im Reiter „General“ Fähigkeiten in drei Stufen frei (Umschalt+Taste = nächste Stufe).</li>
+      <li><b>Superwaffe:</b> Die Waffenzentrale lädt sie auf, den Countdown sehen beide Seiten. Ein roter Kreis zeigt vorher, wo sie einschlägt.</li>
+    </ul></div>
+    <nav class="page list" data-page="pause" hidden>
+      <button id="resume" class="first"><b>Weiterspielen</b></button>
+      <div id="pauseSpeed"><b>Spieltempo</b><div class="row" id="speedNow"></div></div>
+      <button data-go="options"><b>Optionen</b></button>
+      <button data-go="help"><b>So wird gespielt</b></button>
+      <button data-go="skirmish"><b>Neues Gefecht</b></button>
+      <button data-home><b>Hauptmenü</b><small>Dein Spielstand bleibt gespeichert</small></button>
+    </nav>
+    <nav class="page list" data-page="result" hidden>
+      <button id="nextOne" class="first" hidden><b></b></button>
+      <button data-go="skirmish" class="first"><b>Neues Gefecht</b></button>
+      <button data-home><b>Hauptmenü</b></button>
+    </nav>
+    <p id="soon" role="status"></p>
   </section>
 </div>
 <div id="hud" hidden>
+  <div id="radar"><canvas id="map" width="324" height="324" aria-label="Minikarte"></canvas></div>
+  <div id="build"><div id="tabs" role="tablist"><button role="tab" data-t="b"><span>Gebäude</span></button><button role="tab" data-t="u"><span>Boden</span></button><button role="tab" data-t="a"><span>Luft</span></button><button role="tab" data-t="s" hidden><span>See</span></button><button role="tab" data-t="g"><span>General</span><b id="gPts" hidden></b></button><p id="sel"></p></div><div id="cards"></div></div>
   <div id="cmd">
-    <button id="cArmy"><span>Armee</span></button><button id="cBox"><span>Rahmen</span></button><button id="cDoz"><span>Bulldozer</span></button><button id="cAm" hidden><span>Angriffsmarsch</span></button><button id="cStop" hidden><span>Stopp</span></button><button id="cRep" hidden><span>Reparieren</span></button><button id="cSell" hidden><span>Verkaufen</span></button><button id="cNone" hidden><span>Abwählen</span></button><button id="cBase"><span>Basis</span></button><span id="sel"></span>
+    <button id="cArmy"><span>Armee</span></button><button id="cAir"><span>Luftwaffe</span></button><button id="cDoz"><span>Bulldozer</span></button><button id="cBase"><span>Basis</span></button>
+    <button id="cAm"><span>Angriffsmarsch</span></button><button id="cGuard"><span>Bereich sichern</span></button><button id="cStance"><span>Angreifen</span></button><button id="cForm"><span>Formation</span></button><button id="cStop"><span>Stopp</span></button>
+    <button id="cBox"><span>Rahmen</span></button><button id="cRep"><span>Reparieren</span></button><button id="cEvac"><span>Aussteigen</span></button><button id="cSell"><span>Verkaufen</span></button><button id="cNone"><span>Abwählen</span></button>
   </div>
-  <div id="radar"><canvas id="map" width="216" height="216" aria-label="Minikarte"></canvas></div>
-  <div><div id="tabs" role="tablist"><button role="tab" data-t="b">Gebäude</button><button role="tab" data-t="u">Truppen</button><button role="tab" data-t="g">General</button></div><div id="cards"></div></div>
   <aside id="info" aria-label="Auswahl"></aside>
 </div>
 </div>

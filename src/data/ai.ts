@@ -1,14 +1,25 @@
 import type { BuildingType } from './buildings';
+import type { GeneralType } from './generals';
+import type { PowerType } from './powers';
+import type { UnitType } from './units';
+import type { UpgradeType } from './upgrades';
 
 /** Verhalten des Computergegners. */
 export const AI = {
   /** Reihenfolge, in der gebaut wird. Verlorenes wird nachgebaut. */
   buildPlan: [
     'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'kraftwerk', 'raffinerie',
-    'turm', 'labor', 'kraftwerk', 'turm', 'fabrik', 'turm', 'kraftwerk',
+    'flugfeld', 'handel', 'labor', 'kraftwerk', 'waffe', 'turm', 'handel', 'kraftwerk', 'raketen', 'fabrik', 'turm', 'handel', 'kraftwerk', 'raketen', 'handel',
   ] as BuildingType[],
+  /** Der Luftwaffengeneral baut den Flughafen gleich nach der Fabrik. */
+  airfieldFirst: ['luft'] as GeneralType[],
+  /** Flugabwehr: höchstens so viele Stellungen, eine je so viele feindliche Flugzeuge. */
+  airDefenceMax: 3,
+  airDefencePer: 3,
   /** Solange die ersten Gebäude fehlen, spart die KI immer darauf. */
   alwaysSaveSteps: 4,
+  /** Ab so vielen Kampfeinheiten wird auf die Waffenzentrale gespart. */
+  superweaponArmy: 7,
   saveReserve: 500,
   saveToggleChance: 0.12,
   harvestersPerRefinery: 2,
@@ -18,20 +29,59 @@ export const AI = {
   infantryBase: 5,
   infantryPerVehicle: 1.3,
   infantryWithoutFactory: 6,
-  rifleShare: 0.6,
-  /** Anteile in der Fabrik (Haubitze und Falke nur mit Techzentrum), Rest: Bulle. */
-  howitzerShare: 0.18,
-  hawkShare: 0.18,
-  foxShare: 0.19,
+  /** Gewichte in der Fabrik. Was noch nicht gebaut werden kann, fällt heraus. */
+  vehicles: {
+    keiner: { bulle: 50, fuchs: 20, haubitze: 18 },
+    panzer: { bulle: 48, koloss: 24, fuchs: 14, haubitze: 14 },
+    luft: { bulle: 60, fuchs: 25, haubitze: 15 },
+    artillerie: { bulle: 34, haubitze: 24, hagel: 20, fuchs: 14 },
+  } as Record<GeneralType | 'keiner', Partial<Record<UnitType, number>>>,
+  /** Dasselbe für den Flughafen, dazu die größte Zahl an Flugzeugen. */
+  aircraft: {
+    keiner: { sperber: 40, habicht: 30, falke: 30 },
+    panzer: { sperber: 55, habicht: 25, falke: 20 },
+    luft: { falke: 26, adler: 24, sperber: 26, habicht: 24 },
+    artillerie: { sperber: 55, habicht: 25, falke: 20 },
+  } as Record<GeneralType | 'keiner', Partial<Record<UnitType, number>>>,
+  /** Gewicht der Einheiten, die nur ein Land hat. */
+  special: { drohne: 30, walze: 18, technical: 34 },
+  /** Gewichte in der Kaserne. Sanitäter und Kommando höchstens in dieser Zahl. */
+  infantry: { schuetze: 46, rakete: 28, scharfschuetze: 8, moerser: 9, sanitaeter: 6, kommando: 7, pionier: 3 } as Partial<Record<UnitType, number>>,
+  infantryMost: { sanitaeter: 2, pionier: 1 } as Partial<Record<UnitType, number>>,
+  /** Schwere Raketenwerfer in der Fabrik, zusätzlich zu den übrigen Gewichten. */
+  taifun: 7,
+  /** Seekrieg: Gewichte im Hafen, größte Flotte, ab so vielen Schiffen läuft sie aus, und so weit weg darf der Hafen stehen. */
+  ships: { patrouille: 34, zerstoerer: 38, kreuzer: 20, traeger: 9 } as Partial<Record<UnitType, number>>,
+  fleetMost: 12,
+  fleetFrom: 4,
+  fleetEvery: 70,
+  shoreSearch: 36,
+  /** Auf Inselkarten zählt die Luftwaffe doppelt, Bodentruppen dienen nur der Verteidigung. */
+  islandGarrison: 10,
+  /** Forschung in dieser Reihenfolge, sobald so viel Geld übrig ist. */
+  research: ['nachschub', 'panzerung', 'munition', 'westen', 'antrieb'] as UpgradeType[],
+  researchReserve: 900,
+  aircraftMax: { keiner: 5, panzer: 3, luft: 14, artillerie: 4 } as Record<GeneralType | 'keiner', number>,
+  /** Zusätzliches Gewicht für den Flugabwehrpanzer je feindlichem Flugzeug. */
+  flakPerAircraft: 7,
+  /** Jets greifen ab dieser Zahl gemeinsam an. */
+  jetsPerRaid: 2,
+  /** Reihenfolge, in der Generalspunkte ausgegeben werden. */
+  powerPlan: ['rep', 'luft', 'luft', 'emp', 'rep', 'drop', 'emp', 'luft', 'emp', 'drop', 'rep', 'drop'] as PowerType[],
+  /** Feldreparatur ab so vielen angeschlagenen Einheiten, Störimpuls ab so vielen Gegnern im Kreis. */
+  repairFrom: 4,
+  empFrom: 3,
   repairBelow: 0.6,
   repairMinMoney: 600,
   /** Lohnende Ziele: So viele Einheiten Umweg nimmt eine Welle dafür in Kauf. Negativ = meiden. */
-  targetValue: { raffinerie: 26, fabrik: 22, kaserne: 14, kraftwerk: 12, labor: 12, hq: 4, turm: -18 } as Record<BuildingType, number>,
+  targetValue: { raffinerie: 26, fabrik: 22, kaserne: 14, kraftwerk: 12, labor: 12, hq: 4, turm: -18, waffe: 45, flugfeld: 24, luftabwehr: -6, raketen: 8, bunker: -4, handel: 34, werft: 26 } as Record<BuildingType, number>,
   /** Eine Welle zieht sich zurück, wenn sie im Umkreis so deutlich unterlegen ist. */
   retreatRadius: 22,
   retreatBelow: 0.45,
   /** Zurückgezogene Einheiten bleiben so lange bei der Basis. */
   regroupSeconds: 25,
+  /** Häuser: höchstens so viele Soldaten insgesamt, so weit weg von der Basis, je Haus ein Trupp dieser Größe. */
+  garrison: { most: 7, reach: 80, squad: 2 },
   /** Störtrupp aus Spähwagen gegen Sammler und Bulldozer. */
   raidSize: 2,
   raidEvery: 95,
@@ -42,5 +92,9 @@ export const AI = {
   alarmMemory: 4,
   /** Suchradius für Bauplätze in Zellen. */
   buildSearch: 15,
+  /** Der Flughafen ist groß und darf weiter weg stehen. */
+  airfieldSearch: 26,
+  /** Ohne Bauplatz geht es mit dem nächsten Gebäude weiter, nach so vielen Sekunden folgt ein neuer Versuch. */
+  siteRetry: 60,
   towerDistance: 8,
 };

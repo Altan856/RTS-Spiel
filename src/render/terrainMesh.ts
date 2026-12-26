@@ -1,20 +1,36 @@
 /** Gelände aus Fototexturen: Sand, Geröll, Klippen und Gras gehen nach Höhe und Hang ineinander über. Dazu Wasser. */
 import * as THREE from 'three';
 import { lerp, smoothstep } from '../core/math';
+import { SEA_LEVEL } from '../data/map';
+import { CLIMATES } from '../data/climate';
 import { SUN } from '../data/light';
-import { CELL, computeHeight, fbm, heightAt, lakeField, rockField, WORLD } from '../map/terrain';
+import { CELL, computeHeight, fbm, heightAt, lakeField, MAP, rockField, WORLD } from '../map/terrain';
 import type { ArenaAssets } from './arenaAssets';
-import { FOG_FRAGMENT, fogUniform, withFog } from './fog';
+import { FOG_FRAGMENT, FOG_PARS, fogUniforms, withFog } from './fog';
 import { addDetailLevels, useDetailLevels } from './models/detail';
 
-const SEGMENTS = 288;
-const WATER_LEVEL = -0.75;
+/** Feinheit des Geländes und Kacheln je Seite. Nur sichtbare Kacheln werden gezeichnet. */
+const SEGMENTS = 432;
+const TILES = 6;
+const WATER_LEVEL = SEA_LEVEL;
 
 export class TerrainMesh {
   private readonly waterTime = { value: 0 };
 
-  constructor(scene: THREE.Scene, arena: ArenaAssets) {
-    scene.add(createGround(arena), createWater(this.waterTime));
+  private readonly meshes: THREE.Mesh[];
+
+  constructor(private readonly scene: THREE.Scene, arena: ArenaAssets) {
+    this.meshes = [...createGround(arena), createWater(this.waterTime)];
+    scene.add(...this.meshes);
+  }
+
+  /** Gibt den Grafikspeicher frei, wenn eine andere Karte geladen wird. */
+  dispose(): void {
+    this.scene.remove(...this.meshes);
+    for (const m of this.meshes) {
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+    }
   }
 
   update(dt: number): void {
@@ -36,7 +52,8 @@ export function visibleHeight(x: number, z: number): number {
   return lerp(h, stepped - Math.max(0, crack) * 0.55 + fbm(x * 0.9, z * 0.9) * 0.4, share);
 }
 
-function createGround(arena: ArenaAssets): THREE.Mesh {
+function createGround(arena: ArenaAssets): THREE.Mesh[] {
+  const climate = CLIMATES[MAP.climate];
   const g = new THREE.PlaneGeometry(WORLD, WORLD, SEGMENTS, SEGMENTS);
   g.rotateX(-Math.PI / 2);
   g.translate(WORLD / 2, 0, WORLD / 2);
@@ -52,9 +69,11 @@ function createGround(arena: ArenaAssets): THREE.Mesh {
     const rock = rockField(x / CELL, z / CELL);
     const n = fbm(x * 0.09 + 3, z * 0.09);
     const patches = smoothstep(0.1, 0.55, fbm(x * 0.045 + 20, z * 0.045) + n * 0.25);
-    splat[i * 4] = Math.max(patches * 0.85, smoothstep(-0.55, -0.1, rock + n * 0.25) * 0.9);
+    splat[i * 4] = climate.gravel * Math.max(patches * 0.85, smoothstep(-0.55, -0.1, rock + n * 0.25) * 0.9);
     splat[i * 4 + 1] = smoothstep(-0.06, 0.05, rock);
     splat[i * 4 + 2] = lake > -1.3 ? smoothstep(-1.05, -0.35, lake + n * 0.45) * (1 - smoothstep(-0.14, -0.02, lake)) : 0;
+    // Tropen: Gras überall, am Strand und auf ausgetretenen Stellen bleibt Sand
+    if (climate.lush) splat[i * 4 + 2] = Math.max(splat[i * 4 + 2]! * 0.4, climate.lush * smoothstep(-0.28, 0.12, fbm(x * 0.05 + 60, z * 0.05) + n * 0.4 + 0.12) * (1 - smoothstep(-0.42, -0.16, lake)) * (1 - smoothstep(-0.1, 0.1, rock) * 0.6));
     splat[i * 4 + 3] = smoothstep(-0.22, -0.04, lake);
     tint[i] = 1 + fbm(x * 0.03 + 11, z * 0.03 + 4) * 0.16 + n * 0.06;
   }
@@ -63,10 +82,10 @@ function createGround(arena: ArenaAssets): THREE.Mesh {
   followSlopes(g);
   g.computeVertexNormals();
   const material = new THREE.MeshStandardMaterial({ roughness: 1 });
-  const ground = new THREE.Mesh(g, withFog(material, undefined, {
+  const shaded = withFog(material, undefined, {
     key: 'gelaende',
     patch: (shader) => {
-      Object.assign(shader.uniforms, { groundColor: { value: arena.groundColor }, groundRelief: { value: arena.groundRelief } });
+      Object.assign(shader.uniforms, { groundColor: { value: arena.groundColor }, groundRelief: { value: arena.groundRelief }, climateTint: { value: new THREE.Vector3(...climate.tint) }, snowAmount: { value: climate.snow }, rockGrey: { value: climate.grey } });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
           attribute vec4 splat;
@@ -84,13 +103,53 @@ function createGround(arena: ArenaAssets): THREE.Mesh {
         .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(groundNormal, 0.)).xyz);')
         .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= groundCavity; reflectedLight.directDiffuse *= mix(1., groundCavity, .35);');
     },
-  }));
-  ground.receiveShadow = ground.castShadow = true;
-  // Zuletzt gezeichnet: Was unter Panzern liegt, muss die Grafikkarte dann gar nicht erst berechnen.
-  ground.renderOrder = 0.5;
-  // Aus der Höhe und für den Schatten der Berge reicht eine gröbere Form.
-  void addDetailLevels(g).then(() => useDetailLevels(ground, g));
-  return ground;
+  });
+  return cutTiles(g).map((tile) => {
+    const ground = new THREE.Mesh(tile, shaded);
+    ground.receiveShadow = ground.castShadow = true;
+    // Zuletzt gezeichnet: Was unter Panzern liegt, muss die Grafikkarte dann gar nicht erst berechnen.
+    ground.renderOrder = 0.5;
+    // Aus der Höhe und für den Schatten der Berge reicht eine gröbere Form. Die Ränder bleiben, sonst klaffen Ritzen.
+    void addDetailLevels(tile, true).then(() => useDetailLevels(ground, tile));
+    return ground;
+  });
+}
+
+/** Zerlegt das Gelände in quadratische Kacheln mit eigenen Eckpunkten. */
+function cutTiles(g: THREE.BufferGeometry): THREE.BufferGeometry[] {
+  const n = SEGMENTS / TILES;
+  const row = SEGMENTS + 1;
+  const index = g.getIndex()!.array;
+  const tiles: THREE.BufferGeometry[] = [];
+  for (let tz = 0; tz < TILES; tz++) {
+    for (let tx = 0; tx < TILES; tx++) {
+      const tile = new THREE.BufferGeometry();
+      for (const [name, a] of Object.entries(g.attributes)) {
+        if (name === 'uv') continue;
+        const size = a.itemSize;
+        const values = new Float32Array((n + 1) ** 2 * size);
+        for (let z = 0; z <= n; z++) {
+          const from = ((tz * n + z) * row + tx * n) * size;
+          values.set((a.array as Float32Array).subarray(from, from + (n + 1) * size), z * (n + 1) * size);
+        }
+        tile.setAttribute(name, new THREE.BufferAttribute(values, size));
+      }
+      const cells = new Uint16Array(n * n * 6);
+      for (let z = 0; z < n; z++) {
+        for (let x = 0; x < n; x++) {
+          const from = ((tz * n + z) * SEGMENTS + tx * n + x) * 6;
+          for (let k = 0; k < 6; k++) {
+            const v = index[from + k]!;
+            cells[(z * n + x) * 6 + k] = (Math.floor(v / row) - tz * n) * (n + 1) + (v % row) - tx * n;
+          }
+        }
+      }
+      tile.setIndex(new THREE.BufferAttribute(cells, 1));
+      tile.computeBoundingSphere();
+      tiles.push(tile);
+    }
+  }
+  return tiles;
 }
 
 /** Teilt jedes Feld entlang der flacheren Diagonale, sonst bekommen schräge Klippen Zacken. */
@@ -115,6 +174,9 @@ const LAYERS = `
   precision highp sampler2DArray;
   uniform sampler2DArray groundColor;
   uniform sampler2DArray groundRelief;
+  uniform vec3 climateTint;
+  uniform float snowAmount;
+  uniform float rockGrey;
   varying vec4 vSplat;
   varying float vTint;
   varying vec3 vPlace;
@@ -179,20 +241,30 @@ const BLEND = `
     groundRough = mix(groundRough, lx.relief.z * side.x + lz.relief.z * side.y, k);
     groundCavity = mix(groundCavity, lx.relief.w * side.x + lz.relief.w * side.y, k);
   }
-  groundTone *= vTint * mix(1., .5, wet);
+  groundTone = mix(groundTone, vec3(dot(groundTone, vec3(.4, .45, .15))) * vec3(.92, .98, 1.08), rockGrey * max(cliff, max(gravel * .8, wet * .6)));
+  groundTone *= vTint * mix(1., .5, wet) * climateTint;
+  if (snowAmount > 0.) {
+    // Schnee liegt auf flachen Stellen, auf Steinen und Kanten bleibt er dünn, an Steilwänden fällt er ab
+    float drift = .5 + .5 * sin(q.x * .13 + sin(q.y * .1) * 2.2) * sin(q.y * .12 + sin(q.x * .08) * 1.7);
+    float cover = snowAmount * smoothstep(.72, .93, slope.y + (ground.color.a - .5) * .1) * (1. - wet) * smoothstep(.02, .3, drift + .42 - ground.color.a * .55 - gravel * .12);
+    vec3 snow = mix(vec3(.62, .7, .83), vec3(.86, .89, .94), .5 + .5 * drift + bump.y * .3);
+    groundTone = mix(groundTone, snow, cover * .94);
+    groundNormal = normalize(mix(groundNormal, slope, cover * .62));
+    groundRough = mix(groundRough, .62, cover);
+    groundCavity = mix(groundCavity, 1., cover * .7);
+  }
   diffuseColor.rgb *= groundTone;
 `;
 
 /* ---------- Wasser ---------- */
 
 function createWater(time: { value: number }): THREE.Mesh {
-  const [width, depth] = [36, 30];
-  const [x0, z0] = [WORLD / 2 - width / 2, WORLD / 2 - depth / 2];
-  // Wassertiefe als kleine Textur, für Uferfarbe und Schaum
-  const size = 96;
+  const climate = CLIMATES[MAP.climate];
+  // Wassertiefe der ganzen Karte als kleine Textur, für Uferfarbe und Schaum
+  const size = 432;
   const data = new Uint8Array(size * size * 4);
   for (let i = 0; i < size * size; i++) {
-    const h = heightAt(x0 + (((i % size) + 0.5) / size) * width, z0 + ((Math.floor(i / size) + 0.5) / size) * depth);
+    const h = heightAt((((i % size) + 0.5) / size) * WORLD, ((Math.floor(i / size) + 0.5) / size) * WORLD);
     data[i * 4] = Math.max(0, Math.min(255, (WATER_LEVEL - h + 0.3) * 120));
   }
   const depths = new THREE.DataTexture(data, size, size);
@@ -200,7 +272,8 @@ function createWater(time: { value: number }): THREE.Mesh {
   depths.needsUpdate = true;
   const material = new THREE.ShaderMaterial({
     uniforms: {
-      fogMap: fogUniform, time, depths: { value: depths },
+      ...fogUniforms, time, depths: { value: depths },
+      shallowTone: { value: new THREE.Vector3(...climate.shallow) }, deepTone: { value: new THREE.Vector3(...climate.deep) },
       toSun: { value: new THREE.Vector3(...SUN.from).normalize() },
     },
     transparent: true,
@@ -213,15 +286,16 @@ function createWater(time: { value: number }): THREE.Mesh {
         vec4 p = modelMatrix * vec4(position, 1.);
         vWorldXZ = p.xz;
         vPlace = p.xyz;
-        vUv = (p.xz - vec2(${x0.toFixed(2)}, ${z0.toFixed(2)})) / vec2(${width.toFixed(1)}, ${depth.toFixed(1)});
+        vUv = p.xz / ${WORLD.toFixed(1)};
         gl_Position = projectionMatrix * viewMatrix * p;
       }`,
     fragmentShader: `
-      uniform sampler2D fogMap;
+      ${FOG_PARS}
       uniform sampler2D depths;
       uniform float time;
       uniform vec3 toSun;
-      varying vec2 vWorldXZ;
+      uniform vec3 shallowTone;
+      uniform vec3 deepTone;
       varying vec2 vUv;
       varying vec3 vPlace;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -245,7 +319,10 @@ function createWater(time: { value: number }): THREE.Mesh {
         float fresnel = .03 + .97 * pow(1. - max(0., dot(n, view)), 5.);
         vec3 bounce = reflect(-view, n);
         vec3 sky = mix(vec3(.55, .57, .54), vec3(.16, .26, .37), smoothstep(0., .8, bounce.y));
-        vec3 body = mix(vec3(.2, .23, .15), vec3(.015, .062, .066), smoothstep(0., 1.3, deep));
+        vec3 body = mix(shallowTone, deepTone, smoothstep(0., 1.3, deep));
+        // Dünung: große, langsame Wellen auf offener See
+        float swell = noise(vWorldXZ * .09 + vec2(time * .12, -time * .07));
+        body *= .82 + swell * .4;
         vec3 c = mix(body, sky, fresnel + .07);
         c += vec3(1., .88, .68) * pow(max(0., dot(bounce, toSun)), 260.) * 3.;
         float foam = smoothstep(.16, .0, deep + (noise(vWorldXZ * 3. + time * .3) - .5) * .16) * smoothstep(-.06, .02, deep);
@@ -257,7 +334,7 @@ function createWater(time: { value: number }): THREE.Mesh {
         ${FOG_FRAGMENT}
       }`,
   });
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2), material);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(MAP.islands ? WORLD * 2 : WORLD, MAP.islands ? WORLD * 2 : WORLD).rotateX(-Math.PI / 2), material);
   water.position.set(WORLD / 2, WATER_LEVEL, WORLD / 2);
   return water;
 }

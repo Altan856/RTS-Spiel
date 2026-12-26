@@ -1,25 +1,41 @@
-/** Waffenarten: MG, Kanone, Rakete, Artillerie, Turmgeschütz, Fliegerbombe. */
-export type WeaponKind = 'mg' | 'cannon' | 'rocket' | 'artillery' | 'tower' | 'bomb';
+/** Waffenarten: MG, Kanone, Rakete, Artillerie, Turmgeschütz, Fliegerbombe, Raketensalve, Flugabwehrkanone, Flugabwehrrakete, Luft-Boden-Rakete, Flammenwerfer, Scharfschützengewehr, Mörser, ballistische Rakete. */
+export type WeaponKind = 'mg' | 'cannon' | 'rocket' | 'artillery' | 'tower' | 'bomb' | 'salvo' | 'gatling' | 'sam' | 'missile' | 'flame' | 'sniper' | 'mortar' | 'ballistic';
 
-/** Panzerungsarten: Infanterie, Fahrzeug, Gebäude, Luft. */
-export type Armor = 'infantry' | 'vehicle' | 'building' | 'air';
+/** Panzerungsarten: Infanterie, Fahrzeug, Gebäude, Luft, Schiff. */
+export type Armor = 'infantry' | 'vehicle' | 'building' | 'air' | 'ship';
 
-/** Wirkung je Waffenart gegen jede Panzerung. 0 heißt: kann dieses Ziel nicht treffen. */
+/**
+ * Wirkung je Waffenart gegen jede Panzerung. 0 heißt: kann dieses Ziel nicht treffen.
+ * Luft und Boden sind getrennt: Gegen Flugzeuge helfen nur Raketentrupps, Flugabwehr und Jäger.
+ */
 export const EFFECT: Record<WeaponKind, Record<Armor, number>> = {
-  mg: { infantry: 1, vehicle: 0.35, building: 0.2, air: 0.7 },
-  cannon: { infantry: 0.5, vehicle: 1, building: 0.75, air: 0 },
-  rocket: { infantry: 0.35, vehicle: 1.25, building: 0.9, air: 1.4 },
-  artillery: { infantry: 1, vehicle: 0.8, building: 1.7, air: 0 },
-  tower: { infantry: 0.9, vehicle: 1, building: 1, air: 1 },
-  bomb: { infantry: 1, vehicle: 1, building: 1.3, air: 0 },
+  mg: { infantry: 1, vehicle: 0.35, building: 0.2, air: 0, ship: 0.15 },
+  cannon: { infantry: 0.5, vehicle: 1, building: 0.75, air: 0, ship: 0.9 },
+  rocket: { infantry: 0.35, vehicle: 1.25, building: 0.9, air: 1.4, ship: 1.2 },
+  artillery: { infantry: 1, vehicle: 0.8, building: 1.7, air: 0, ship: 0.9 },
+  tower: { infantry: 0.9, vehicle: 1, building: 1, air: 0, ship: 1 },
+  bomb: { infantry: 1, vehicle: 1, building: 1.3, air: 0, ship: 1.5 },
+  salvo: { infantry: 1, vehicle: 0.8, building: 1.2, air: 0, ship: 0.9 },
+  gatling: { infantry: 0.9, vehicle: 0.3, building: 0.15, air: 1.3, ship: 0.15 },
+  sam: { infantry: 0, vehicle: 0, building: 0, air: 1, ship: 0 },
+  missile: { infantry: 0.35, vehicle: 1.25, building: 0.9, air: 0, ship: 1.4 },
+  sniper: { infantry: 1.6, vehicle: 0.08, building: 0.04, air: 0, ship: 0 },
+  mortar: { infantry: 1.1, vehicle: 0.6, building: 0.9, air: 0, ship: 0.3 },
+  ballistic: { infantry: 1, vehicle: 1, building: 1.8, air: 0, ship: 1 },
+  flame: { infantry: 1.4, vehicle: 0.45, building: 0.75, air: 0, ship: 0.2 },
 };
 
-/** Fluggeschwindigkeit der Geschosse. Das MG trifft sofort und hat deshalb keins. */
-export const PROJECTILE_SPEED: Record<Exclude<WeaponKind, 'mg' | 'bomb'>, number> = {
+/** Fluggeschwindigkeit der Geschosse. MG, Flugabwehrkanone und Flammen treffen sofort und haben deshalb keins. */
+export const PROJECTILE_SPEED: Record<Exclude<WeaponKind, 'mg' | 'gatling' | 'bomb' | 'flame' | 'sniper'>, number> = {
+  mortar: 19,
+  ballistic: 24,
   cannon: 62,
   rocket: 27,
   artillery: 21,
   tower: 62,
+  salvo: 26,
+  sam: 44,
+  missile: 34,
 };
 
 export interface WeaponDef {
@@ -31,8 +47,31 @@ export interface WeaponDef {
   minRange?: number;
   /** Radius des Flächenschadens. */
   splash?: number;
+  /** Streuung um das Ziel. */
+  spread?: number;
+  /** Salve: so viele Schüsse in diesem Abstand, erst danach wird nachgeladen. */
+  burst?: { count: number; interval: number };
   /** Kann nur im Stehen schießen. */
   stationary?: boolean;
   /** Lage der Mündung. `side`: Es schießen abwechselnd zwei Rohre mit diesem Abstand zur Mitte. */
   muzzle: { forward: number; height: number; side?: number };
+}
+
+/** Treffer ohne Geschoss, nur mit Leuchtspur oder Feuerstrahl. */
+export const isInstant = (kind: WeaponKind): boolean => kind === 'mg' || kind === 'gatling' || kind === 'flame' || kind === 'sniper';
+/** Verfolgt ein bewegtes Ziel. */
+export const isHoming = (kind: WeaponKind): boolean => kind === 'rocket' || kind === 'sam' || kind === 'missile';
+
+/** Im hohen Bogen fliegende Geschosse. */
+export const isArcing = (kind: WeaponKind): boolean => kind === 'artillery' || kind === 'salvo' || kind === 'mortar' || kind === 'ballistic';
+
+/** Schaden pro Sekunde gegen ein Ziel ohne Abzug. */
+export const damagePerSecond = ({ damage, cooldown, burst }: WeaponDef): number =>
+  burst ? (damage * burst.count) / (cooldown + (burst.count - 1) * burst.interval) : damage / cooldown;
+
+/** Wogegen eine Waffe hilft, in Worten. */
+export function targetsOf(kind: WeaponKind): string {
+  const { air, ...ground } = EFFECT[kind];
+  const down = Object.values(ground).some((v) => v > 0);
+  return air > 0 ? (down ? 'Boden und Luft' : 'nur Luft') : 'nur Boden';
 }

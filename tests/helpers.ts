@@ -1,8 +1,10 @@
+import { harvestRoom } from '../src/sim/units';
 import { cellAt, WORLD } from '../src/map/terrain';
 import { isBlocked } from '../src/sim/pathing';
 import { step } from '../src/sim/step';
 import type { World } from '../src/sim/types';
 import type { Difficulty } from '../src/data/difficulty';
+import { GENERAL_TYPES } from '../src/data/generals';
 import { createMatch, TICK } from '../src/sim/world';
 
 /** Rechnet die Welt um die angegebene Spielzeit weiter. */
@@ -19,7 +21,7 @@ export function findProblems(w: World): string[] {
     if (![u.x, u.y, u.z, u.heading, u.turret, u.hp, u.speed].every(Number.isFinite)) problems.push(`${name}: keine Zahl`);
     if (u.x < 0 || u.z < 0 || u.x > WORLD || u.z > WORLD) problems.push(`${name}: außerhalb der Karte`);
     if (u.hp > u.maxHp + 0.001) problems.push(`${name}: zu viele Lebenspunkte`);
-    if (u.cargo < 0 || u.cargo > 300.001) problems.push(`${name}: Ladung ${u.cargo}`);
+    if (u.cargo < 0 || u.cargo > harvestRoom(w, u) + 0.001) problems.push(`${name}: Ladung ${u.cargo}`);
   }
   for (const team of [0, 1] as const) {
     if (!(w.money[team] >= -0.001)) problems.push(`Seite ${team}: Kupfer ${w.money[team]}`);
@@ -43,7 +45,8 @@ const MAX_SECONDS = 3600;
 
 /** Lässt zwei Computergegner gegeneinander spielen, bis einer gewinnt oder die Zeit um ist. */
 export function playMatch(difficulty: Difficulty, seed: number): { world: World; problems: string[]; mostUnits: number } {
-  const world = createMatch(difficulty, seed, [0, 1]);
+  // Alle Paarungen der Generäle kommen reihum vor.
+  const world = createMatch(difficulty, seed, [0, 1], [GENERAL_TYPES[seed % 3]!, GENERAL_TYPES[(seed * 2 + 1) % 3]!]);
   const problems: string[] = [];
   let mostUnits = 0;
   for (let i = 0; !world.result && world.time < MAX_SECONDS; i++) {

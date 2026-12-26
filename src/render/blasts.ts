@@ -69,10 +69,10 @@ export class Blasts {
           float i = floor(vFrame.x);
           vec4 s = mix(frameAt(i), frameAt(min(i + 1., ${FRAMES - 1}.)), fract(vFrame.x));
           if (s.a < .004) discard;
-          gl_FragColor = vec4(pow(s.rgb, vec3(2.2)) * 3., 1.);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-          gl_FragColor.a = s.a;
+          vec3 c = pow(s.rgb, vec3(2.2)) * 3.;
+          // Der Kern glüht weit heller als der Rauch.
+          c *= 1. + smoothstep(1.2, 2.6, c.r) * 2.4;
+          gl_FragColor = vec4(c, s.a);
         }`,
     });
     const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);

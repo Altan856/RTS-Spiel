@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { BUILDINGS } from '../src/data/buildings';
-import { POWERS } from '../src/data/powers';
+import { AIRDROP, POWERS } from '../src/data/powers';
 import { RULES } from '../src/data/rules';
 import { UNITS } from '../src/data/units';
 import { canPlace } from '../src/sim/placement';
@@ -188,6 +188,11 @@ describe('Bulldozer', () => {
 });
 
 describe('Fähigkeiten', () => {
+  // Seit den Generalspunkten müssen sie erst freigeschaltet werden, siehe `generals.test.ts`.
+  beforeEach(() => {
+    w.careers[0].levels.luft = w.careers[0].levels.drop = 2;
+  });
+
   it('sind erst nach der Wartezeit bereit', () => {
     expect(execute(w, 0, { type: 'power', power: 'luft', x: 100, z: 40 })).toContain('nicht bereit');
     run(w, POWERS.luft.firstReady + 1);
@@ -206,12 +211,12 @@ describe('Fähigkeiten', () => {
     expect(friend.hp).toBeGreaterThan(friend.maxHp * 0.5);
   });
 
-  it('Luftlandung bringt sechs Soldaten', () => {
+  it('Luftlandung bringt je Stufe mehr Soldaten', () => {
     const before = w.units.length;
     w.cooldowns[0].drop = 0;
     execute(w, 0, { type: 'power', power: 'drop', x: 40, z: 100 });
     run(w, 5);
-    expect(w.units.length).toBe(before + 6);
+    expect(w.units.length).toBe(before + AIRDROP.levels[1]!.length);
     expect(w.units.every((u) => u.fall <= 0)).toBe(true);
   });
 });

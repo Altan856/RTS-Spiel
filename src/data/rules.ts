@@ -1,14 +1,18 @@
 /** Allgemeine Spielregeln. */
 export const RULES = {
   /** Truppenlimit je Seite. */
-  unitCap: 50,
+  unitCap: 80,
   startMoney: 4000,
   /** Einkommen pro Sekunde, solange das Hauptquartier steht. */
   hqIncome: 5,
   /** Baugeschwindigkeit bei Energiemangel. */
   lowPowerFactor: 0.45,
-  /** Abstand zwischen Gebäuden in Zellen, damit zwei Fahrzeuge aneinander vorbeikommen. */
-  buildGap: 2.5,
+  /**
+   * Kleinster Abstand zwischen Gebäuden in Zellen. Dicht an dicht ist erlaubt, solange Wege und Ausfahrten offen bleiben.
+   * Der Computer baut lockerer, dann hat er es beim Fahren leichter.
+   */
+  buildGap: 0.75,
+  aiBuildGap: 2.5,
   /** Anteil der Lebenspunkte, mit dem ein Bau beginnt. */
   constructionStartHp: 0.1,
   /** Baustellen nehmen mehr Schaden. */
@@ -22,10 +26,19 @@ export const RULES = {
   repairCostPerSecond: 40,
   repairHpPerMoney: 3.2,
   /** Drehgeschwindigkeit eines Turmgeschützes. */
-  towerTurnRate: 3.5,
+  towerTurnRate: 3.2,
+  /** Wie schnell das Geschütz Schwung holt, und wie weit und schnell es ohne Ziel die Gegend absucht. */
+  towerAcceleration: 9,
+  towerSweep: { angle: 1.15, speed: 0.55, turnRate: 0.7 },
   /** Sekunden, bis erneut vor einem Angriff auf die Basis gewarnt wird. */
   alarmPause: 14,
 };
+
+/** Panzerung: Faktor auf Schaden durch Kanonen und Raketen, je nachdem, wo ein Fahrzeug getroffen wird. */
+export const FACING = { front: 0.85, side: 1.08, rear: 1.4 };
+
+/** Gebäude: Unter diesen Anteilen der Lebenspunkte sind sie beschädigt und schwer beschädigt. */
+export const DAMAGE_STAGES = [0.66, 0.33] as const;
 
 /** Wracks von Fahrzeugen bleiben eine Weile als Hindernis liegen. */
 export const WRECKS = {
@@ -57,6 +70,12 @@ export const STEERING = {
   /** Kommt ein Fahrzeug bei Gegenverkehr so viele Sekunden nicht voran, drängt es sich kurz vorbei. */
   patience: 4,
   squeezeSeconds: 3.5,
+  /** So weit rechts von der geraden Linie wird gefahren. Dann treffen sich Hin- und Rückweg gar nicht erst. */
+  laneOffset: 2.1,
+  /** So weit voraus wird die Spur angepeilt. */
+  laneLook: 9,
+  /** Erst ab dieser Entfernung zum Ziel, und nur, wo rechts Platz ist. */
+  laneFrom: 9,
   /** Abstand zwischen Fahrzeugen in einer Aufstellung. */
   parkingRoom: 0.85,
 };
@@ -72,6 +91,46 @@ export const BUILDER = {
   lookEvery: 0.5,
 };
 
+/** Formation am Boden, Zeiten in Sekunden und Wege in Einheiten. */
+export const MARCH = {
+  /** So oft wird das Tempo der Gruppe abgestimmt. */
+  every: 0.2,
+  /** Ab dieser Entfernung stellt sich die Gruppe erst auf. */
+  gatherFrom: 16,
+  /** Höchstdauer der Aufstellung und Zugabe zur errechneten Zeit. */
+  gatherMost: 12,
+  gatherSpare: 1.5,
+  /** So nah am eigenen Platz gilt man als aufgestellt. */
+  inPlace: 1.6,
+  /** So weit darf der Vorderste dem Letzten voraus sein, dann wartet er. */
+  spread: 5,
+  /** So lange wartet die Gruppe auf einen Nachzügler. */
+  patience: 9,
+  /** Auf dem letzten Stück sucht jeder nur noch seinen Platz. */
+  releaseAt: 5,
+  /** Fahrzeuge ab so vielen Lebenspunkten fahren vorn. */
+  heavyFrom: 350,
+  /** Größer = breitere, flachere Aufstellung. */
+  wideness: 2.4,
+  infantryGap: 0.45,
+};
+
+/** Unbewaffnete Fahrzeuge zwängen sich an engen Stellen durch. Durch Wände und Fels geht es nie. */
+export const SQUEEZE = {
+  /** So oft wird geprüft, ob das Fahrzeug vom Fleck kommt, und wie weit es dabei mindestens kommen muss. */
+  every: 2.8,
+  least: 0.9,
+  /** Das Gleiche über einen längeren Zeitraum, falls es nur hin und her rangiert. */
+  leastLong: 5,
+  seconds: 3.2,
+  /** Nur auf dem Weg, nicht beim Warten kurz vor dem Ziel. */
+  notBefore: 7,
+  /** So viel schmaler gilt das Fahrzeug solange, gegenüber eigenen Einheiten, Wracks und Gebäudekanten. */
+  units: 0.95,
+  wrecks: 1.2,
+  buildings: 0.5,
+};
+
 export const HARVEST = {
   capacity: 300,
   minePerSecond: 78,
@@ -82,6 +141,36 @@ export const HARVEST = {
   unloadReach: 2.6,
 };
 
+/** Erschöpftes Kupfer wächst langsam nach: Anteil der vollen Menge je Sekunde, und ab diesem Anteil lohnt sich das Sammeln wieder. */
+export const REGROW = { perSecond: 0.0016, from: 0.25 };
+
+/** Reparatur neben Fabrik, Kaserne, Flughafen und Hafen. */
+export const MEND = {
+  /** Abstand zum Gebäude, in dem geholfen wird. */
+  reach: 8,
+  /** Anteil der vollen Lebenspunkte je Sekunde. */
+  perSecond: 0.07,
+  /** Preis einer vollen Reparatur im Verhältnis zum Kaufpreis. */
+  price: 0.2,
+  /** Erst so viele Sekunden nach dem letzten Treffer. */
+  calm: 3,
+  /** Unter diesem Anteil schickt der Computer seine Einheiten zur Reparatur. */
+  aiBelow: 0.55,
+};
+
+/** Ein- und Aussteigen bei Fahrzeugen und Hubschraubern. */
+export const TRANSPORT = {
+  /** So nah muss ein Soldat an das Fahrzeug. */
+  reach: 2.6,
+  reachShip: 7.5,
+  /** Sekunden zwischen zwei aussteigenden Soldaten. */
+  every: 0.45,
+  /** Anteil der Lebenspunkte, der nach der Zerstörung des Fahrzeugs bleibt. */
+  survivors: 0.4,
+  /** Tempo beim Abseilen. */
+  ropeSpeed: 6,
+};
+
 /** Beförderung: verdiente Punkte (Wert der Abschüsse) im Verhältnis zum eigenen Preis. */
 export const RANKS = {
   thresholds: [1.6, 5],
@@ -90,4 +179,66 @@ export const RANKS = {
   /** Höchster Rang heilt sich langsam selbst, wenn er einige Sekunden nicht getroffen wurde. */
   selfHealPerSecond: 0.015,
   selfHealDelay: 4,
+};
+
+/** Täuschkörper und Ausweichmanöver von Hubschraubern und Jets gegen Lenkraketen. */
+export const FLARES = {
+  /** Ladungen je Flugzeug und Sekunden, bis eine nachgeladen ist. */
+  count: 2,
+  reload: 14,
+  /** Ab dieser Entfernung der Rakete wird reagiert. */
+  distance: 11,
+  /** Wie oft eine Rakete darauf hereinfällt. */
+  success: 0.75,
+  /** Ohne Täuschkörper: Chance, die Rakete auszumanövrieren. */
+  dodge: { jet: 0.4, helicopter: 0.18 },
+  /** Dauer des Manövers in Sekunden und seitliches Ausweichen. */
+  evadeSeconds: 1.1,
+  evadeSpeed: 7,
+};
+
+/** Haltung einer Einheit: greift von selbst an, bleibt dabei stehen oder schießt nur auf Befehl. */
+export const STANCES = {
+  frei: { name: 'Angreifen', text: 'greifen Gegner in der Nähe von selbst an' },
+  halten: { name: 'Stellung halten', text: 'schießen, bleiben aber stehen' },
+  ruhe: { name: 'Feuer einstellen', text: 'schießen nur auf Befehl' },
+} as const;
+export type Stance = keyof typeof STANCES;
+export const STANCE_TYPES = Object.keys(STANCES) as Stance[];
+
+/** Wartende Einheiten achten auf ihre Umgebung. */
+export const ALERT = {
+  /** So weit über ihre Waffenreichweite hinaus gehen sie auf Bedrohungen los. Weitreichende Artillerie bleibt fast stehen. */
+  reach: 9,
+  reachArtillery: 2,
+  /** Ab dieser Reichweite gilt eine Waffe als Artillerie. */
+  artilleryFrom: 20,
+  /** So weit lassen sie sich von ihrem Platz weglocken, nach einem Treffer weiter. */
+  leash: 20,
+  leashHit: 34,
+  /** In diesem Umkreis helfen Nachbarn einer getroffenen Einheit. */
+  help: 15,
+};
+
+/** Bereich sichern: Radius für Bodentruppen und Hubschrauber, und für Jets, die darüber kreisen. */
+export const GUARD = { radius: 17, jetRadius: 27 };
+
+/** Truppen denken mit und verschwenden keine Schüsse. */
+export const FOCUS = {
+  /** Lenkraketen gegen Flugzeuge treffen nicht immer, deshalb zählt nur dieser Anteil als sicher. */
+  airCertainty: 0.4,
+  /** Umweg in Spieleinheiten, den ein Ziel wert ist, das noch niemand beschießt. */
+  spread: 6,
+};
+
+/** Zivilgebäude besetzen. */
+export const GARRISON = {
+  /** So nah muss ein Soldat an die Wand. */
+  reach: 2.4,
+  /** Anteil der Lebenspunkte, mit dem die Besatzung aus einem einstürzenden Haus kommt. */
+  survivors: 0.45,
+  /** Zusätzliche Reichweite aus dem Fenster. */
+  rangeBonus: 3,
+  /** Schutz: So viel Schaden nimmt das Haus durch Infanteriewaffen. */
+  lookEvery: 0.35,
 };

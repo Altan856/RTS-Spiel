@@ -4,12 +4,14 @@ import { Showcase } from '../src/app/showcase';
 import { BENCHMARK } from '../src/data/graphics';
 import { capsuleOf, gapBetween, pushFromBuilding, wreckCapsules } from '../src/sim/collision';
 import { step } from '../src/sim/step';
+import { squeezes } from '../src/sim/units';
 import type { World } from '../src/sim/types';
 import { createMatch } from '../src/sim/world';
 
 /** Anteil der Einheiten, die mehr als `limit` in etwas anderem stecken. */
 function overlapping(w: World, limit = 0.3): [stuck: number, all: number] {
-  const units = w.units.filter((u) => u.fall <= 0);
+  // Sammler und Bulldozer dürfen sich an engen Stellen kurz durchzwängen, das zählt nicht.
+  const units = w.units.filter((u) => u.fall <= 0 && !squeezes(u));
   const shapes = units.map(capsuleOf);
   const wrecks = wreckCapsules(w);
   let stuck = 0;

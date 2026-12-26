@@ -5,6 +5,7 @@ import type { Stage } from '../render/stage';
 import type { Actions } from './actions';
 
 const LONG_PRESS_MS = 330;
+const LONG_PRESS_MOUSE_MS = 420;
 const DRAG_START_TOUCH = 11;
 const DRAG_START_MOUSE = 5;
 const RIGHT_BUTTON = 2;
@@ -14,7 +15,7 @@ type Point = [x: number, y: number];
 
 type Gesture =
   /** Noch unentschieden: wird ein Klick oder eine Bewegung. */
-  | { kind: 'tap' | 'pan' | 'box' | 'none'; start: Point; ground: { x: number; z: number }; touch: boolean; button: number; shift: boolean }
+  | { kind: 'tap' | 'pan' | 'box' | 'inspect' | 'none'; start: Point; ground: { x: number; z: number }; touch: boolean; button: number; shift: boolean }
   | { kind: 'pinch'; distance: number; zoom: number; ground: { x: number; z: number } };
 
 export class PointerInput {
@@ -50,7 +51,7 @@ export class PointerInput {
     clearTimeout(this.longPress);
     this.points.clear();
     this.gesture = null;
-    this.session.dragBox = null;
+    this.session.dragBox = this.session.inspected = null;
   }
 
   /** Richtung, in die der Mauszeiger am Bildrand schiebt. */
@@ -98,13 +99,20 @@ export class PointerInput {
     this.gesture = gesture;
     if (!touch && e.button === MIDDLE_BUTTON) gesture.kind = 'pan';
     else if (touch && this.session.tool === 'box') gesture.kind = 'box';
-    else if (touch && !this.session.ghost) {
+    else if (!this.session.ghost && e.button !== RIGHT_BUTTON) {
       this.longPress = window.setTimeout(() => {
         if (this.gesture !== gesture || gesture.kind !== 'tap') return;
+        // Auf einer Einheit zeigt langes Drücken ihre Werte, auf freiem Boden zieht der Finger einen Rahmen.
+        if (this.actions.inspect(p[0], p[1], touch)) {
+          gesture.kind = 'inspect';
+          navigator.vibrate?.(10);
+          return;
+        }
+        if (!touch) return;
         gesture.kind = 'box';
         navigator.vibrate?.(15);
         this.session.dragBox = { x0: p[0], y0: p[1], x1: p[0], y1: p[1] };
-      }, LONG_PRESS_MS);
+      }, touch ? LONG_PRESS_MS : LONG_PRESS_MOUSE_MS);
     }
   }
 
@@ -160,10 +168,11 @@ export class PointerInput {
     if (this.points.size) return;
     this.gesture = null;
     if (e.type === 'pointercancel' || !this.session.playing) {
-      this.session.dragBox = null;
+      this.session.dragBox = this.session.inspected = null;
       return;
     }
-    if (g.kind === 'box') this.actions.finishDragBox();
+    if (g.kind === 'inspect') this.actions.endInspect();
+    else if (g.kind === 'box') this.actions.finishDragBox();
     else if (g.kind === 'tap') this.tap(g);
   }
 

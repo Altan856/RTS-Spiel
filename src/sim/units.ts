@@ -1,15 +1,22 @@
 /** Verhalten der Einheiten in einem Zeitschritt: bewegen, kämpfen, sammeln. */
 import { clamp, turnTowards, wrapAngle } from '../core/math';
 import { DIFFICULTIES } from '../data/difficulty';
-import { HARVEST, RANKS } from '../data/rules';
+import { ALERT, FLARES, HARVEST, RANKS, STEERING, SQUEEZE } from '../data/rules';
+import { UPGRADE_FACTORS } from '../data/upgrades';
 import { cellAt, heightAt, WORLD } from '../map/terrain';
-import { aimAt, findTarget, reload, shoot, turnTurret } from './combat';
+import { aimAt, findTarget, isDoomed, reload, shoot, turnTurret } from './combat';
 import { setGoal, standHere } from './orders';
-import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint } from './pathing';
+import { SEA_LEVEL } from '../data/map';
+import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint, onWater } from './pathing';
 import { isBuilder, stepBuilder } from './builders';
+import { stepCapture, stepEnter } from './houses';
+import { type Facing, turned } from '../core/facing';
+import { stepCarrier } from './carrier';
+import { stepMend } from './mend';
+import { stepJet } from './jets';
 import { steer } from './steering';
 import type { Building, Entity, Unit, World } from './types';
-import { AIR_HEIGHT, distanceTo, isSeen } from './world';
+import { AIR_HEIGHT, distanceTo, flaresOf, isSeen } from './world';
 
 const DEFAULT_AIM_RATE = 4.5;
 const DEFAULT_ACCELERATION = 5;
@@ -17,64 +24,122 @@ const DEFAULT_ACCELERATION = 5;
 /** Fahrzeuge brauchen breitere Wege als Soldaten. */
 const isWide = (u: Unit): boolean => u.def.body.width > 2;
 export const flies = (u: Unit): boolean => u.def.armor === 'air';
+export const swims = (u: Unit): boolean => u.def.armor === 'ship';
+/** Wo sich die Einheit bewegt. Einheiten auf verschiedenen Ebenen stehen sich nie im Weg. */
+export const layerOf = (u: Unit): Layer => (flies(u) ? 'air' : swims(u) ? 'sea' : 'land');
+export type Layer = 'land' | 'sea' | 'air';
+export const LAYERS: Layer[] = ['land', 'sea', 'air'];
 
 export function stepUnit(w: World, u: Unit, dt: number): void {
-  u.cooldown -= dt;
-  u.scanIn -= dt;
+  onWater(swims(u), () => stepAnyUnit(w, u, dt));
+}
+
+function stepAnyUnit(w: World, u: Unit, dt: number): void {
+  u.squeezeFor = Math.max(0, u.squeezeFor - dt);
+  if (u.def.armor === 'air') stepFlares(w, u, dt);
+  if (!u.flight) {
+    u.cooldown -= dt;
+    u.scanIn -= dt;
+  }
+  if (u.stun > 0) {
+    u.stun -= dt;
+    u.speed = 0;
+    return;
+  }
   if (u.rank === RANKS.thresholds.length && w.time - u.lastHit > RANKS.selfHealDelay) {
     u.hp = Math.min(u.maxHp, u.hp + u.maxHp * RANKS.selfHealPerSecond * dt);
   }
-  if (u.exit) leaveBuilding(u, dt);
+  if (u.flight) stepJet(w, u, dt);
+  else if (u.exit) leaveBuilding(u, dt);
   else if (u.type === 'sammler') stepHarvester(w, u, dt);
   else if (isBuilder(u)) stepBuilder(w, u, dt);
-  else stepFighter(w, u, dt);
+  else if (u.order === 'enter') stepEnter(w, u, dt);
+  else if (u.order === 'capture') stepCapture(w, u, dt);
+  else if (u.order === 'mend') stepMend(w, u, dt);
+  else if (u.def.weapon) {
+    stepFighter(w, u, dt);
+    if (u.def.squadron) stepCarrier(w, u, dt);
+  }
+  else stepUnarmed(w, u, dt);
+  if (u.evade > 0 && !u.flight) dodgeSideways(w, u, dt);
+}
+
+function stepFlares(w: World, u: Unit, dt: number): void {
+  u.evade = Math.max(0, u.evade - dt);
+  if (u.flares >= flaresOf(w, u.team)) return;
+  u.flareIn -= dt;
+  if (u.flareIn > 0) return;
+  u.flares++;
+  u.flareIn = FLARES.reload;
+}
+
+/** Hubschrauber reißen zur Seite aus. */
+function dodgeSideways(w: World, u: Unit, dt: number): void {
+  const speed = FLARES.evadeSpeed * Math.sin((u.evade / FLARES.evadeSeconds) * Math.PI) * u.steerSide;
+  shift(w, u, Math.cos(u.heading) * speed * dt, -Math.sin(u.heading) * speed * dt);
 }
 
 /** Geradeaus durch das Tor, bis die ganze Einheit draußen ist. */
 function leaveBuilding(u: Unit, dt: number): void {
   u.speed += (u.def.speed * 0.7 - u.speed) * Math.min(1, dt * 4);
-  u.z += u.speed * dt;
+  const exit = u.exit!;
+  const way = u.speed * dt;
+  const [dx, dz] = turned(exit.facing, 0, way);
+  u.x += dx;
+  u.z += dz;
   u.homeX = u.x;
   u.homeZ = u.z;
-  if (u.z >= u.exit!.z) u.exit = null;
+  exit.left -= way;
+  if (exit.left <= 0) u.exit = null;
 }
 
 /** Höhe nach der Bewegung nachführen. */
 export function updateHeight(u: Unit): void {
-  u.y = flies(u) ? AIR_HEIGHT : heightAt(u.x, u.z) + Math.max(0, u.fall);
+  if (u.flight) {
+    // Am Boden folgt der Jet dem Gelände, in der Luft nicht mehr.
+    u.y = heightAt(u.x, u.z) * Math.max(0, 1 - u.flight.alt / 6) + u.flight.alt;
+    return;
+  }
+  u.y = flies(u) ? AIR_HEIGHT : swims(u) ? SEA_LEVEL : heightAt(u.x, u.z) + Math.max(0, u.fall);
+}
+
+/** Sanitäter, Pioniere und Transporthubschrauber: nur fahren oder fliegen. */
+function stepUnarmed(w: World, u: Unit, dt: number): void {
+  u.target = null;
+  if (u.order === 'move' || u.order === 'attackMove') {
+    if (!u.dropping && moveTowards(w, u, u.goalX, u.goalZ, (wide) => fieldToCell(w, u.goalCell, wide), dt)) standHere(u);
+    return;
+  }
+  u.speed = 0;
 }
 
 function stepFighter(w: World, u: Unit, dt: number): void {
-  const weapon = u.def.weapon!;
   // Ziel verloren: zerstört oder im Nebel verschwunden.
   if (u.target && (u.target.dead || (u.team === 0 && u.target.kind === 'unit' && !isSeen(w, u.target)))) {
     u.target = null;
     if (u.order === 'attack') standHere(u);
   }
-  if (u.scanIn <= 0) {
+  if (u.scanIn <= 0 && u.order !== 'guard') {
     u.scanIn = 0.25 + w.rng.next() * 0.12;
     scan(w, u);
   }
 
+  if (u.order === 'guard') {
+    stepGuard(w, u, dt);
+    return;
+  }
+  // Erst aufstellen, dann gemeinsam los
+  if (u.march?.group.gathering && (!u.target || u.order === 'attack')) {
+    gather(w, u, dt);
+    return;
+  }
   if (u.order === 'move') {
     const moving = !moveTowards(w, u, u.goalX, u.goalZ, (wide) => fieldToCell(w, u.goalCell, wide), dt);
     if (!moving) standHere(u);
     if (u.passingTarget && !u.passingTarget.dead) fight(w, u, u.passingTarget, dt, moving);
     else relaxTurret(u, dt);
   } else if (u.target) {
-    const t = u.target;
-    const d = distanceTo(u, t);
-    let moving = false;
-    if (weapon.minRange && d < weapon.minRange) {
-      u.target = null;
-    } else if (d > weapon.range * 0.93) {
-      moving = !moveTowards(w, u, t.x, t.z, (wide) => fieldToEntity(w, t, wide), dt);
-      if (!moving && d > weapon.range && u.order === 'idle') u.target = null;
-    } else {
-      u.speed = 0;
-      u.stuckFor = 0;
-    }
-    fight(w, u, t, dt, moving);
+    engage(w, u, u.target, dt, u.stance === 'halten' && u.order === 'idle');
   } else if (u.order === 'attackMove') {
     if (moveTowards(w, u, u.goalX, u.goalZ, (wide) => fieldToCell(w, u.goalCell, wide), dt)) standHere(u);
     relaxTurret(u, dt);
@@ -87,20 +152,85 @@ function stepFighter(w: World, u: Unit, dt: number): void {
   }
 }
 
-const fieldToEntity = (w: World, t: Entity, wide: boolean): Uint16Array =>
-  t.kind === 'building' ? fieldToBuilding(w, t, wide) : fieldToCell(w, freeCellNear(w, cellAt(t.x, t.z)), wide);
+/** Auf den eigenen Platz in der Formation und dort warten, bis alle stehen. Wer dabei beschossen werden kann, schießt. */
+function gather(w: World, u: Unit, dt: number): void {
+  const { x, z } = u.march!;
+  const cell = freeCellNear(w, cellAt(x, z));
+  if (moveTowards(w, u, x, z, (wide) => fieldToCell(w, cell, wide), dt, 0.6)) u.speed = 0;
+  const near = u.order === 'attack' ? u.target : u.passingTarget;
+  if (near && !near.dead) fight(w, u, near, dt, u.speed > 0.3);
+  else relaxTurret(u, dt);
+}
+
+/** Auf Schussweite heranfahren und feuern. */
+function engage(w: World, u: Unit, t: Entity, dt: number, hold = false): void {
+  const weapon = u.def.weapon!;
+  const d = distanceTo(u, t);
+  let moving = false;
+  if (weapon.minRange && d < weapon.minRange) {
+    u.target = null;
+  } else if (hold) {
+    u.speed = 0;
+    if (d > weapon.range) u.target = null;
+  } else if (d > weapon.range * 0.93) {
+    // In Formation bleibt jeder auf seiner Bahn, statt dass alle auf einen Punkt zulaufen.
+    const [sx, sz] = u.march && d > weapon.range ? u.march.side : [0, 0];
+    moving = !moveTowards(w, u, t.x + sx, t.z + sz, (wide) => fieldToEntity(w, u, t, wide), dt);
+    if (!moving && d > weapon.range && u.order === 'idle') u.target = null;
+  } else {
+    u.speed = 0;
+    u.stuckFor = 0;
+  }
+  fight(w, u, t, dt, moving);
+}
+
+/** Bereich sichern: Gegner im Kreis bekämpfen, nicht weiter verfolgen, danach zurück auf den eigenen Platz. */
+function stepGuard(w: World, u: Unit, dt: number): void {
+  const g = u.guard!;
+  const weapon = u.def.weapon!;
+  // Wer schon in Schussweite steht, wird auch vom Rand aus bekämpft.
+  const inside = (t: Entity): boolean => Math.hypot(t.x - g.x, t.z - g.z) < g.r + 2 || distanceTo(u, t) < weapon.range * 0.93;
+  if (u.target && !inside(u.target)) u.target = null;
+  if (u.scanIn <= 0 && u.stance !== 'ruhe') {
+    u.scanIn = 0.25 + w.rng.next() * 0.12;
+    const found = findTarget(w, u, weapon, Math.hypot(u.x - g.x, u.z - g.z) + g.r + 2, inside);
+    if (found && (!u.target || distanceTo(u, u.target) > weapon.range)) u.target = found;
+  }
+  if (u.target) {
+    engage(w, u, u.target, dt);
+    return;
+  }
+  const post = u.goalCell;
+  if (Math.hypot(u.x - u.homeX, u.z - u.homeZ) > 1.6 && !moveTowards(w, u, u.homeX, u.homeZ, (wide) => fieldToCell(w, post, wide), dt)) {
+    relaxTurret(u, dt);
+    return;
+  }
+  u.speed = 0;
+  // Auf dem Platz blickt jeder nach außen.
+  const out = Math.hypot(u.x - g.x, u.z - g.z) > 1.5 ? Math.atan2(u.x - g.x, u.z - g.z) : u.heading;
+  turnTurret(u, out, 1.2, dt);
+}
+
+const fieldToEntity = (w: World, u: Unit, t: Entity, wide: boolean): Uint16Array =>
+  // Schiffe fahren an die Stelle im Wasser, die dem Ziel am nächsten liegt.
+  t.kind === 'building' && !swims(u) ? fieldToBuilding(w, t, wide) : fieldToCell(w, freeCellNear(w, cellAt(t.x, t.z)), wide);
 
 function scan(w: World, u: Unit): void {
   const weapon = u.def.weapon!;
+  if (u.stance === 'ruhe') return;
   if (u.order === 'move') {
     u.passingTarget = findTarget(w, u, weapon, weapon.range);
     return;
   }
   if (u.order === 'attack') return;
-  const found = findTarget(w, u, weapon, weapon.range + (u.order === 'attackMove' ? 5 : 3));
+  const far = weapon.range > ALERT.artilleryFrom ? ALERT.reachArtillery : ALERT.reach;
+  const reach = weapon.range + (u.order === 'idle' && u.stance === 'halten' ? 0 : far);
+  // Weiter weg zählen nur echte Bedrohungen, wegen eines Kraftwerks rückt niemand von selbst aus.
+  const found = findTarget(w, u, weapon, reach, (t) => t.def.weapon !== undefined || (t.kind === 'building' && t.civil) || distanceTo(u, t) < weapon.range + 2);
   if (found && (!u.target || distanceTo(u, u.target) > weapon.range)) u.target = found;
   // Wartende Einheiten lassen sich nicht beliebig weit weglocken.
-  if (u.order === 'idle' && u.target && Math.hypot(u.x - u.homeX, u.z - u.homeZ) > 16) u.target = null;
+  const leash = w.time - u.lastHit < 6 ? ALERT.leashHit : ALERT.leash;
+  if (u.order === 'idle' && u.target && Math.hypot(u.x - u.homeX, u.z - u.homeZ) > leash) u.target = null;
 }
 
 function fight(w: World, u: Unit, t: Entity, dt: number, moving: boolean): void {
@@ -110,9 +240,15 @@ function fight(w: World, u: Unit, t: Entity, dt: number, moving: boolean): void 
   if (!u.def.turnRate && !moving) u.heading = u.turret;
   if (flies(u) && !moving) u.heading = turnTowards(u.heading, u.turret, 3 * dt);
   if (!aimed || u.cooldown > 0) return;
+  // Fällt das Ziel schon durch das, was in der Luft ist? Dann Schuss sparen und das nächste suchen.
+  if (!u.burstLeft && isDoomed(w, t)) {
+    if (u.order !== 'attack') u.target = null;
+    return;
+  }
   const d = distanceTo(u, t);
   if (d > weapon.range || (weapon.minRange && d < weapon.minRange)) return;
-  reload(u, weapon.cooldown * (0.92 + w.rng.next() * 0.16), dt);
+  if (weapon.burst) u.burstLeft = (u.burstLeft || weapon.burst.count) - 1;
+  reload(u, weapon.burst && u.burstLeft ? weapon.burst.interval : weapon.cooldown * (0.92 + w.rng.next() * 0.16), dt);
   shoot(w, u, t, weapon);
 }
 
@@ -128,20 +264,31 @@ export function moveTowards(
   const goalDist = Math.hypot(tx - u.x, tz - u.z);
   if (goalDist < arrive) {
     u.speed = 0;
+    [u.probeX, u.probeZ, u.probeFor] = [u.x, u.z, 0];
     return true;
   }
+  // In Formation gilt das Tempo der Gruppe. Wer zu weit vorn ist, wartet.
+  const top = u.march ? Math.min(u.def.speed, u.march.speed) : u.def.speed;
+  if (top < 0.05) {
+    u.speed *= Math.max(0, 1 - dt * 6);
+    shift(w, u, Math.sin(u.heading) * u.speed * dt, Math.cos(u.heading) * u.speed * dt);
+    return false;
+  }
+  if (canSqueeze(u)) probe(u, goalDist, dt);
+  const forced = squeezes(u);
   let wx = tx;
   let wz = tz;
   if (!flies(u)) {
     u.repathIn -= dt;
     if (u.repathIn <= 0 || !u.waypoint) {
       u.repathIn = 0.16 + w.rng.next() * 0.06;
-      const width = isWide(u) ? u.def.body.width / 2 : 0.6;
+      const roomy = isWide(u) && !forced;
+      const width = roomy ? u.def.body.width / 2 : 0.6;
       let point: [number, number] | null = [tx, tz];
       if (!lineIsFree(w, u.x, u.z, tx, tz, width)) {
-        point = nextWaypoint(w, u.x, u.z, field(isWide(u)), width);
+        point = nextWaypoint(w, u.x, u.z, field(roomy), width);
         // Steht das Fahrzeug selbst in einer Engstelle, gibt es keinen breiten Weg. Dann den schmalen nehmen.
-        if (!point && isWide(u)) point = nextWaypoint(w, u.x, u.z, field(false));
+        if (!point && roomy) point = nextWaypoint(w, u.x, u.z, field(false));
       }
       u.waypoint = point;
     }
@@ -149,7 +296,7 @@ export function moveTowards(
       u.speed = 0;
       return true;
     }
-    [wx, wz] = u.waypoint;
+    [wx, wz] = u.def.turnRate ? keepRight(w, u, u.waypoint, goalDist) : u.waypoint;
     if (Math.hypot(wx - u.x, wz - u.z) < 0.35) u.repathIn = 0;
   }
   if (u.def.turnRate && u.reverseFor > 0) {
@@ -168,14 +315,14 @@ export function moveTowards(
     // Fahrzeuge bremsen in Kurven und vor dem Ziel. Sie fahren dorthin, wohin sie zeigen, nie seitwärts.
     const alignment = Math.max(0, Math.cos(turn)) ** 2;
     const braking = goalDist < 3 ? Math.max(0.35, goalDist / 3) : 1;
-    const wanted = u.def.speed * alignment * braking * way.pace;
+    const wanted = top * alignment * braking * way.pace;
     // Bremsen geht schneller als Anfahren.
     const rate = (u.def.acceleration ?? DEFAULT_ACCELERATION) * (wanted < u.speed ? 2.2 : 1);
     u.speed += (wanted - u.speed) * Math.min(1, dt * rate);
     shift(w, u, Math.sin(u.heading) * u.speed * dt, Math.cos(u.heading) * u.speed * dt);
   } else {
     u.heading = wrapAngle(u.heading + clamp(turn, -9 * dt, 9 * dt));
-    u.speed += (u.def.speed * way.pace - u.speed) * Math.min(1, dt * DEFAULT_ACCELERATION);
+    u.speed += (top * way.pace - u.speed) * Math.min(1, dt * DEFAULT_ACCELERATION);
     const stepLength = Math.min(u.speed * dt, length);
     shift(w, u, Math.sin(way.angle) * stepLength, Math.cos(way.angle) * stepLength);
   }
@@ -183,7 +330,7 @@ export function moveTowards(
   const moved = Math.hypot(u.x - oldX, u.z - oldZ);
   // Kreist nur noch um einen besetzten Platz herum
   const circling = goalDist < 8 && Math.abs(u.steerOffset) > 0.9;
-  if (circling || (moved < u.def.speed * dt * 0.15 && Math.abs(turn) < 0.8)) u.stuckFor += dt;
+  if (circling || (moved < top * dt * 0.15 && Math.abs(turn) < 0.8)) u.stuckFor += dt;
   else u.stuckFor = Math.max(0, u.stuckFor - dt * 0.5);
   if (u.stuckFor > 1.2) {
     u.stuckFor = 0;
@@ -192,6 +339,50 @@ export function moveTowards(
     u.repathIn = 0;
   }
   return false;
+}
+
+/** Sammler und Bulldozer dürfen sich an engen Stellen durchzwängen. */
+const canSqueeze = (u: Unit): boolean => !u.def.weapon && u.def.turnRate !== undefined && layerOf(u) === 'land';
+export const squeezes = (u: Unit): boolean => u.squeezeFor > 0 && canSqueeze(u);
+
+/** Kommt das Fahrzeug trotz Auftrag kaum vom Fleck, macht es sich für kurze Zeit schmal. */
+function probe(u: Unit, left: number, dt: number): void {
+  if (left < SQUEEZE.notBefore) {
+    [u.probeX, u.probeZ, u.probeFor] = [u.x, u.z, 0];
+    return;
+  }
+  const before = u.probeFor;
+  u.probeFor += dt;
+  const moved = Math.hypot(u.x - u.probeX, u.z - u.probeZ);
+  // Steht fast still, oder rangiert schon länger hin und her
+  const still = before < SQUEEZE.every && u.probeFor >= SQUEEZE.every && moved < SQUEEZE.least;
+  const shuffling = u.probeFor >= SQUEEZE.every * 2.5 && moved < SQUEEZE.leastLong;
+  if (still || shuffling) {
+    u.squeezeFor = SQUEEZE.seconds;
+    u.reverseFor = u.stuckFor = u.repathIn = 0;
+  } else if (u.probeFor < SQUEEZE.every * 2.5) return;
+  [u.probeX, u.probeZ, u.probeFor] = [u.x, u.z, 0];
+}
+
+/**
+ * Fahrzeuge halten sich rechts der direkten Linie. So fahren Hin- und Rückweg nebeneinander her,
+ * statt sich auf derselben Spur zu begegnen. Vor dem Ziel und in engen Gassen gilt der gerade Weg.
+ */
+function keepRight(w: World, u: Unit, [wx, wz]: [number, number], goalDist: number): [number, number] {
+  if (!u.leg || Math.hypot(u.leg[2] - wx, u.leg[3] - wz) > 2.5) u.leg = [u.x, u.z, wx, wz];
+  const [sx, sz] = u.leg;
+  const length = Math.hypot(wx - sx, wz - sz);
+  const left = Math.hypot(wx - u.x, wz - u.z);
+  if (left < 4 || goalDist < STEERING.laneFrom || length < 5) return [wx, wz];
+  const [dx, dz] = [(wx - sx) / length, (wz - sz) / length];
+  const along = (u.x - sx) * dx + (u.z - sz) * dz;
+  // Sanft auf die eigene Spur und vor dem Ziel wieder zurück
+  const offset = STEERING.laneOffset * Math.min(1, 0.4 + Math.max(0, along) / 8, (goalDist - STEERING.laneFrom) / 6);
+  const ahead = Math.min(length, along + STEERING.laneLook);
+  // Rechts aus Sicht des Fahrers
+  const [x, z] = [sx + dx * ahead - dz * offset, sz + dz * ahead + dx * offset];
+  if (x < 3 || z < 3 || x > WORLD - 3 || z > WORLD - 3) return [wx, wz];
+  return lineIsFree(w, u.x, u.z, x, z, u.def.body.width / 2) ? [x, z] : [wx, wz];
 }
 
 /** Ein Stück zurücksetzen, dabei leicht einlenken. */
@@ -209,11 +400,14 @@ function reverse(w: World, u: Unit, dt: number): void {
 export function shift(w: World, u: Unit, dx: number, dz: number): void {
   let x = clamp(u.x + dx, 2, WORLD - 2);
   let z = clamp(u.z + dz, 2, WORLD - 2);
-  if (!flies(u) && isBlocked(w, cellAt(x, z)) && !isBlocked(w, cellAt(u.x, u.z))) {
+  const stuck = !flies(u) && onWater(swims(u), () => {
+    if (!isBlocked(w, cellAt(x, z)) || isBlocked(w, cellAt(u.x, u.z))) return false;
     if (!isBlocked(w, cellAt(x, u.z))) z = u.z;
     else if (!isBlocked(w, cellAt(u.x, z))) x = u.x;
-    else return;
-  }
+    else return true;
+    return false;
+  });
+  if (stuck) return;
   u.x = x;
   u.z = z;
 }
@@ -232,7 +426,7 @@ function stepHarvester(w: World, u: Unit, dt: number): void {
     u.speed = 0;
     return;
   }
-  if (u.cargo >= HARVEST.capacity) u.unloading = true;
+  if (u.cargo >= harvestRoom(w, u)) u.unloading = true;
   if (u.unloading && u.cargo > 0) unload(w, u, dt);
   else mine(w, u, dt);
 }
@@ -241,11 +435,15 @@ function stepHarvester(w: World, u: Unit, dt: number): void {
 const WAIT_SPOTS: [number, number][] = [[7.5, 3.5], [-7.5, 3.5], [4, 9.5], [-4, 9.5], [11, 8], [-11, 8], [0, 14], [13, 1], [-13, 1]];
 
 /** Freier Warteplatz Nummer `place`, der weder in Fels noch hinter einer Wand liegt. */
-function waitingSpot(w: World, u: Unit, x: number, z: number, place: number): [number, number] {
-  const free = WAIT_SPOTS.map(([dx, dz]) => [x + dx, z + dz] as [number, number]).filter(
+function waitingSpot(w: World, u: Unit, facing: Facing, x: number, z: number, place: number): [number, number] {
+  const spot = (sx: number, sz: number): [number, number] => {
+    const [dx, dz] = turned(facing, sx, sz);
+    return [x + dx, z + dz];
+  };
+  const free = WAIT_SPOTS.map(([sx, sz]) => spot(sx, sz)).filter(
     ([px, pz]) => px > 4 && pz > 4 && px < WORLD - 4 && pz < WORLD - 4 && lineIsFree(w, x, z, px, pz, u.def.body.width / 2),
   );
-  return free[Math.min(place, free.length - 1)] ?? [x, z + 8];
+  return free[Math.min(place, free.length - 1)] ?? spot(0, 8);
 }
 
 function unload(w: World, u: Unit, dt: number): void {
@@ -261,7 +459,7 @@ function unload(w: World, u: Unit, dt: number): void {
     if (busy) {
       // Hinten anstellen: Platz nach der Reihenfolge der Nummern
       const place = w.units.filter((o) => o !== holder && o.team === u.team && o.unloading && o.id < u.id).length;
-      const [qx, qz] = waitingSpot(w, u, x, z, place);
+      const [qx, qz] = waitingSpot(w, u, refinery.facing, x, z, place);
       moveTowards(w, u, qx, qz, (wide) => fieldToCell(w, freeCellNear(w, cellAt(qx, qz)), wide), dt, 1.5);
       return;
     }
@@ -311,7 +509,7 @@ function mine(w: World, u: Unit, dt: number): void {
   if (Math.hypot(u.x - ore.x, u.z - ore.z) < HARVEST.reach) {
     u.speed = 0;
     u.skipOre = -1;
-    const amount = Math.min(HARVEST.minePerSecond * dt, ore.amount, HARVEST.capacity - u.cargo);
+    const amount = Math.min(HARVEST.minePerSecond * dt, ore.amount, harvestRoom(w, u) - u.cargo);
     const before = Math.floor(ore.amount / 90);
     u.cargo += amount;
     ore.amount -= amount;
@@ -324,6 +522,9 @@ function mine(w: World, u: Unit, dt: number): void {
     u.oreIndex = -1;
   }
 }
+
+/** Ladung eines Sammlers. */
+export const harvestRoom = (w: World, u: Unit): number => HARVEST.capacity * (w.upgrades[u.team].includes('nachschub') ? UPGRADE_FACTORS.cargo : 1);
 
 /** Nahes Vorkommen, möglichst bei der Raffinerie und nicht von anderen belegt. */
 function chooseOre(w: World, u: Unit): number {

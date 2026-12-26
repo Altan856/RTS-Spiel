@@ -1,30 +1,59 @@
 /** Zeichnet alle Einheiten, Gebäude, Wracks und Jets. Gleiche Modelle liegen in gemeinsamen Stapeln. */
-import type * as THREE from 'three';
-import { clamp, lerp, lerpAngle } from '../core/math';
-import { RUIN, SOLDIER_MOTION, TANK_WRECK, VEHICLE_MOTION } from '../data/animation';
+import { at, type Facing, facingAngle, turned, unturned } from '../core/facing';
+import * as THREE from 'three';
+import { clamp, lerp, lerpAngle, wrapAngle } from '../core/math';
+import { FLAG_MOUNTS, GATE, RUIN, PARACHUTE, SOLDIER_MOTION, TANK_WRECK, TURRETS } from '../data/animation';
 import type { BuildingType } from '../data/buildings';
-import { HARVEST, WRECKS } from '../data/rules';
-import type { UnitType } from '../data/units';
+import type { Look } from '../data/construction';
+import { COUNTRIES } from '../data/countries';
+import { AIRDROP } from '../data/powers';
+import { FLARES, HARVEST, TRANSPORT, WRECKS } from '../data/rules';
+import { SEA_LEVEL } from '../data/map';
+import { isShip, UNITS, type UnitType } from '../data/units';
 import { CELL, heightAt } from '../map/terrain';
 import { strikeDirection } from '../sim/powers';
-import type { Building, GameEvent, Team, Unit, World, Wreck } from '../sim/types';
+import type { Building, GameEvent, House, Team, Unit, World, Wreck } from '../sim/types';
 import { AIR_HEIGHT, isSeen, isVisibleAt, TICK } from '../sim/world';
-import { BuildingRenderer } from './animated/buildings';
+import { type BuildingMotion, BuildingRenderer } from './animated/buildings';
+import { FlagRenderer } from './animated/flags';
 import {
   advanceDeath, type ClipName, dieSoldier, fireSoldier, moveSoldier, newSoldierPose, type SoldierPose, SoldierRenderer,
 } from './animated/soldiers';
-import { SpinningModel } from './animated/structures';
+import { JetRenderer, ShipRenderer, SpinningModel } from './animated/structures';
 import { TrackMarks } from './animated/trackMarks';
-import { fireVehicle, moveVehicle, newVehiclePose, type TurretOffset, type VehiclePose, VehicleRenderer, type VehicleType } from './animated/vehicles';
+import { fireVehicle, isVehicle, moveVehicle, newVehiclePose, type TurretOffset, type VehiclePose, VehicleRenderer, type VehicleType } from './animated/vehicles';
+import { BOMBERS, BY_BOMBER, FALL_SECONDS, SUPERWEAPONS } from '../data/superweapons';
 import { type Effects, JET } from './effects';
 import { InstanceBatch, pose } from './instances';
-import { mapsFor, type ModelAssets, type SoldierName } from './models/assets';
-import { surfaceMaterial } from './surface';
+import { mapsFor, type Model, type ModelAssets, type SoldierName } from './models/assets';
+import type { SoldierModel } from './models/skeletonBake';
+import { surfaceMaterial, TEAM_PAINT } from './surface';
 
 type Killed = Extract<GameEvent, { type: 'killed' }>;
 
-const isSoldier = (type: UnitType): type is SoldierName => type === 'schuetze' || type === 'rakete';
-const isVehicle = (type: UnitType): type is VehicleType => type in VEHICLE_MOTION;
+const isSoldier = (type: UnitType): type is SoldierName => UNITS[type].armor === 'infantry';
+const HELICOPTERS = ['falke', 'adler', 'drohne', 'lastenheli'] as const;
+/** Ist ein Modell noch nicht geladen, springt ein ähnliches ein. */
+const STAND_INS: Partial<Record<string, string>> = {
+  bordjet: 'sperber', technical: 'fuchs', transporter: 'fuchs', taifun: 'hagel', lastenheli: 'falke',
+  scharfschuetze: 'schuetze', moerser: 'rakete', sanitaeter: 'schuetze', pionier: 'schuetze', kommando: 'schuetze',
+};
+/** Drehzahl des Rotors. */
+const ROTOR_SPEED: Record<(typeof HELICOPTERS)[number], number> = { falke: 26, adler: 19, drohne: 44, lastenheli: 21 };
+const JETS = ['sperber', 'habicht', 'bordjet'] as const;
+/** Bordjets sind kleiner als ihre Geschwister an Land, damit vier an Deck passen. */
+const JET_SCALE: Partial<Record<UnitType, number>> = { bordjet: 0.62 };
+/** Wellengang: Heben, Nicken und Rollen, große Schiffe liegen ruhiger. */
+const SWELL = { lift: 0.09, pitch: 0.035, roll: 0.06 };
+const SINK_SECONDS = 11;
+/** Nachschub aus der Luft: Abstand, Fallzeit und Höhe. */
+const DROP = { every: 17, falls: 6.5, height: 17 };
+type JetType = (typeof JETS)[number];
+const isJet = (type: UnitType): type is JetType => (JETS as readonly string[]).includes(type);
+type HelicopterType = (typeof HELICOPTERS)[number];
+const isHelicopter = (type: UnitType): type is HelicopterType => (HELICOPTERS as readonly string[]).includes(type);
+/** Diese Fahrzeuge hinterlassen Kettenspuren. */
+const TRACKED: ReadonlySet<UnitType> = new Set(['bulle', 'walze', 'koloss', 'haubitze', 'stachel', 'bulldozer']);
 
 interface Fallen {
   type: SoldierName;
@@ -37,6 +66,7 @@ interface Fallen {
 
 interface Ruin {
   type: BuildingType;
+  facing: Facing;
   team: Team;
   x: number;
   y: number;
@@ -56,12 +86,24 @@ const MAX_JUMP = 3;
 const CRASH_SECONDS = 1.1;
 
 export class EntityRenderer {
-  private readonly vehicles: Record<VehicleType, VehicleRenderer>;
-  private readonly soldiers: Record<SoldierName, SoldierRenderer>;
-  private readonly helicopters: SpinningModel;
+  /** Schlüssel überall: Aussehen des Landes und Art, ohne Aussehen gilt das Modell des Syndikats. */
+  private readonly vehicles = new Map<string, VehicleRenderer>();
+  private readonly soldiers = new Map<string, { renderer: SoldierRenderer; model: SoldierModel }>();
+  private looks: [Look, Look] = ['', ''];
+  private countries: World['countries'] = ['syndikat', 'syndikat'];
+  private readonly helicopters = new Map<string, SpinningModel>();
   private readonly buildings: BuildingRenderer;
   private readonly jets: [InstanceBatch, InstanceBatch];
+  private readonly fighters = new Map<string, JetRenderer>();
+  private readonly ships = new Map<string, ShipRenderer>();
+  private readonly gates = new WeakMap<Building, number>();
+  private turrets = new WeakMap<Building, { pitch: number; since: [number, number] }>();
+  private readonly bombers: [InstanceBatch, InstanceBatch];
+  private readonly chutes: [InstanceBatch, InstanceBatch];
+  private readonly rope: InstanceBatch;
+  private readonly crate: InstanceBatch;
   private readonly marks: TrackMarks;
+  private readonly flags: FlagRenderer;
 
   private vehiclePoses = new WeakMap<Unit, VehiclePose>();
   private soldierPoses = new WeakMap<Unit, SoldierPose>();
@@ -74,22 +116,61 @@ export class EntityRenderer {
   private time = 0;
 
   constructor(
-    scene: THREE.Scene,
+    private readonly scene: THREE.Scene,
     private readonly effects: Effects,
     private readonly assets: ModelAssets,
     private readonly inView: (x: number, z: number) => boolean,
   ) {
     const { models, soldiers } = assets;
-    const each = <K extends string, V>(names: readonly K[], make: (name: K) => V): Record<K, V> =>
-      Object.fromEntries(names.map((name) => [name, make(name)])) as Record<K, V>;
-    this.vehicles = each(Object.keys(VEHICLE_MOTION) as VehicleType[], (name) => new VehicleRenderer(scene, models[name]));
-    this.soldiers = each(['schuetze', 'rakete'], (name) => new SoldierRenderer(scene, soldiers[name]));
-    this.helicopters = new SpinningModel(scene, models.falke, 'hull', 'rotor');
+    for (const [name, model] of Object.entries(models)) this.addModel('', name, model);
+    for (const name of ['schuetze', 'rakete'] as const) this.soldiers.set(name, { renderer: new SoldierRenderer(scene, soldiers[name]), model: soldiers[name] });
     this.buildings = new BuildingRenderer(scene, models);
-    const jets = (team: Team): InstanceBatch =>
-      new InstanceBatch(scene, models.jet.parts.hull!.geometry, surfaceMaterial(mapsFor(models.jet, team)), { castShadow: true }, 6);
-    this.jets = [jets(0), jets(1)];
+    const planes = (name: 'habicht' | 'bomber'): [InstanceBatch, InstanceBatch] => {
+      const batch = (team: Team): InstanceBatch =>
+        new InstanceBatch(scene, models[name].parts.hull!.geometry, surfaceMaterial(mapsFor(models[name], team)), { castShadow: true }, 6);
+      return [batch(0), batch(1)];
+    };
+    this.jets = planes('habicht');
+    this.bombers = planes('bomber');
+    const canopy = (team: Team): InstanceBatch => new InstanceBatch(scene, parachute(), new THREE.MeshStandardMaterial({ vertexColors: true, color: TEAM_PAINT[team].value, roughness: 0.85, side: THREE.DoubleSide }), { castShadow: true }, 8);
+    this.chutes = [canopy(0), canopy(1)];
+    this.rope = new InstanceBatch(scene, new THREE.CylinderGeometry(0.035, 0.035, 1, 5).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#2a2620', roughness: 0.9 }), { castShadow: true }, 8);
+    this.crate = new InstanceBatch(scene, new THREE.BoxGeometry(0.95, 0.75, 0.8).translate(0, 0.38, 0), new THREE.MeshStandardMaterial({ color: '#8a7a4e', roughness: 0.9 }), { castShadow: true, receiveShadow: true }, 4);
     this.marks = new TrackMarks(scene);
+    this.flags = new FlagRenderer(scene);
+  }
+
+  /** Nimmt ein Fahrzeug oder Flugzeug auf. Anderes wird übergangen. */
+  private addModel(look: Look, type: string, model: Model): void {
+    if (isVehicle(type)) this.vehicles.set(look + type, new VehicleRenderer(this.scene, model));
+    else if (isHelicopter(type as UnitType)) this.helicopters.set(look + type, new SpinningModel(this.scene, model, 'hull', 'rotor'));
+    else if (type in UNITS && isShip(type as UnitType)) this.ships.set(look + type, new ShipRenderer(this.scene, model));
+    else if (isJet(type as UnitType)) this.fighters.set(look + type, new JetRenderer(this.scene, model));
+  }
+
+  /** Modell einer Einheit im Aussehen ihres Landes. */
+  private pick<T>(from: Map<string, T>, team: Team, type: string): T | undefined {
+    const stand = STAND_INS[type];
+    return from.get(this.looks[team] + type) ?? from.get(type) ?? (stand === undefined ? undefined : this.pick(from, team, stand));
+  }
+
+  /** Modelle eines nachgeladenen Landes aufnehmen. */
+  addLook(look: Look): void {
+    const assets = this.assets.looks.get(look);
+    if (!assets) return;
+    this.buildings.addLook(look, assets);
+    for (const [type, model] of assets.soldiers) this.soldiers.set(look + type, { renderer: new SoldierRenderer(this.scene, model), model });
+    for (const [type, model] of assets.models) this.addModel(look, type, model);
+  }
+
+  /** Schiffe und Hafen eines Landes, das schon geladen ist. */
+  addFleet(look: Look, models: Map<string, Model>): void {
+    this.buildings.addLook(look, { models, soldiers: new Map() });
+    for (const [type, model] of models) this.addModel(look, type, model);
+  }
+
+  private soldierOf(team: Team, type: SoldierName): { renderer: SoldierRenderer; model: SoldierModel } {
+    return this.pick(this.soldiers, team, type)!;
   }
 
   clear(): void {
@@ -97,6 +178,7 @@ export class EntityRenderer {
     this.soldierPoses = new WeakMap();
     this.wreckPoses = new WeakMap();
     this.banks = new WeakMap();
+    this.turrets = new WeakMap();
     this.fallen = [];
     this.ruins = [];
     this.marks.clear();
@@ -105,42 +187,76 @@ export class EntityRenderer {
   handle(e: GameEvent): void {
     if (e.type === 'shot' && e.shooter.kind === 'unit') {
       const vehicle = this.vehiclePoses.get(e.shooter);
-      if (vehicle) fireVehicle(vehicle);
+      if (vehicle) fireVehicle(vehicle, e.shooter.type === 'koloss' ? e.shooter.side : 1);
       const soldier = this.soldierPoses.get(e.shooter);
       if (soldier) fireSoldier(soldier);
+    } else if (e.type === 'shot' && e.shooter.kind === 'building') {
+      this.turretOf(e.shooter).since[e.shooter.side === 1 || e.shooter.type === 'luftabwehr' ? 0 : 1] = 0;
     } else if (e.type === 'killed') this.killed(e);
   }
 
   update(w: World, dt: number, alpha: number): void {
     this.time += dt;
+    this.countries = w.countries;
+    this.looks = [COUNTRIES[w.countries[0]].look, COUNTRIES[w.countries[1]].look];
     const all = [
-      ...Object.values(this.vehicles), ...Object.values(this.soldiers), this.helicopters, this.buildings, ...this.jets,
+      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, ...this.fighters.values(), ...this.ships.values(), ...this.jets, ...this.bombers, ...this.chutes, this.rope, this.crate,
     ];
     for (const r of all) r.begin();
-    for (const u of w.units) if (this.inView(u.x, u.z) && isSeen(w, u)) this.drawUnit(u, dt, alpha);
-    for (const b of w.buildings) if (this.inView(b.x, b.z) && isSeen(w, b)) this.drawBuilding(b, alpha);
+    this.flags.begin(dt);
+    for (const h of w.houses) if (this.inView(h.x, h.z)) this.drawHouse(h);
+    for (const u of w.units) if (this.inView(u.x, u.z) && isSeen(w, u)) this.drawUnit(w, u, dt, alpha);
+    for (const b of w.buildings) if (this.inView(b.x, b.z) && isSeen(w, b)) this.drawBuilding(w, b, dt, alpha);
     for (const r of w.wrecks) if (this.inView(r.x, r.z) && isVisibleAt(w, r.x, r.z)) this.drawWreck(r, dt);
     this.drawFallen(w, dt);
     this.drawRuins(w, dt);
     this.drawJets(w, dt, alpha);
+    this.drawBombers(w, dt, alpha);
     for (const r of all) r.end();
+    this.flags.end();
     this.marks.update(dt);
   }
 
   /* ---------- Einheiten ---------- */
 
-  private drawUnit(u: Unit, dt: number, alpha: number): void {
+  private drawUnit(w: World, u: Unit, dt: number, alpha: number): void {
     const x = lerp(u.prevX, u.x, alpha);
     const z = lerp(u.prevZ, u.z, alpha);
     const heading = lerpAngle(u.prevHeading, u.heading, alpha);
     const turret = lerpAngle(u.prevTurret, u.turret, alpha);
-    if (isVehicle(u.type)) this.drawVehicle(u, u.type, x, z, heading, turret, dt);
+    if (isShip(u.type)) this.drawShip(u, x, z, heading, turret, dt);
+    else if (isVehicle(u.type)) this.drawVehicle(u, u.type, x, z, heading, turret, dt);
     else if (isSoldier(u.type)) {
       let p = this.soldierPoses.get(u);
       if (!p || Math.hypot(x - p.x, z - p.z) > MAX_JUMP) this.soldierPoses.set(u, (p = newSoldierPose(x, z, u.id)));
-      moveSoldier(this.assets.soldiers[u.type], p, { x, z, heading, turret, speed: u.speed, engaged: u.target !== null }, dt);
-      this.soldiers[u.type].draw(u.team, p, heightAt(x, z) + Math.max(0, u.fall), heading);
-    } else this.drawHelicopter(u, x, z, heading, dt);
+      const { model, renderer } = this.soldierOf(u.team, u.type);
+      moveSoldier(model, p, { x, z, heading, turret, speed: u.speed, engaged: u.target !== null, doing: this.activityOf(w, u), shooting: u.type === 'moerser' ? 'moerser' : undefined }, dt);
+      // Fällt gleichmäßig zwischen zwei Schritten der Simulation
+      const y = heightAt(x, z) + Math.max(0, u.fall + (1 - alpha) * TICK * (u.onRope ? TRANSPORT.ropeSpeed : AIRDROP.fallSpeed) * (u.fall > 0 ? 1 : 0));
+      if (u.fall > 0) this.drawDescent(u, x, y, z);
+      renderer.draw(u.team, p, y, heading);
+    } else if (isJet(u.type)) this.drawJet(u, u.type, x, z, heading, dt, alpha);
+    else if (isHelicopter(u.type)) this.drawHelicopter(u, u.type, x, z, heading, dt);
+  }
+
+  /** Was macht der Soldat gerade außer Laufen und Schießen? */
+  private activityOf(w: World, u: Unit): ClipName | undefined {
+    if (u.fall > 0) return u.onRope ? 'seil' : 'schirm';
+    if (u.speed > 0.5) return undefined;
+    if (u.order === 'capture' && u.workLeft > 0) return 'arbeiten';
+    if (u.def.heals && w.units.some((o) => o !== u && o.team === u.team && w.time - o.healedAt < 0.2 && Math.hypot(o.x - u.x, o.z - u.z) < u.def.heals!.radius)) return 'heilen';
+    return undefined;
+  }
+
+  /** Fallschirm mit Leinen oder Seil bis hinauf zum Hubschrauber. */
+  private drawDescent(u: Unit, x: number, y: number, z: number): void {
+    if (u.onRope) {
+      const top = heightAt(x, z) + AIR_HEIGHT;
+      this.rope.push(pose(x, heightAt(x, z), z + 0.12, 1, Math.max(0.1, top - heightAt(x, z)), 1));
+      return;
+    }
+    const swing = Math.sin(this.time * 2.1 + u.id) * PARACHUTE.swing;
+    this.chutes[u.team].push(pose(x + swing * 3, y + PARACHUTE.above, z, PARACHUTE.size, PARACHUTE.size, PARACHUTE.size, 0, u.id, swing));
   }
 
   private drawVehicle(u: Unit, type: VehicleType, x: number, z: number, heading: number, turret: number, dt: number): void {
@@ -150,12 +266,45 @@ export class EntityRenderer {
     moveVehicle(p, x, z, heading, turret, dt);
     if (p.sinceMark > p.motion.markSpacing) {
       p.sinceMark = 0;
-      if (type === 'bulle' || type === 'haubitze' || type === 'bulldozer') this.marks.add(p);
+      if (TRACKED.has(type)) this.marks.add(p);
     }
     this.effects.vehicleDust(p, dt, p.velocity - before);
     // Der Bulldozer senkt sein Schild nur an der Baustelle.
     const load = type === 'bulldozer' ? this.bladeOf(u, dt) : u.cargo / HARVEST.capacity;
-    this.vehicles[type].draw(u.team, p, load);
+    this.pick(this.vehicles, u.team, type)?.draw(u.team, p, load);
+    const mount = FLAG_MOUNTS[type];
+    if (mount) {
+      // Kleine Landesflagge an der Antenne, sie weht nach hinten und dreht mit dem Turm.
+      const [sin, cos] = [Math.sin(turret), Math.cos(turret)];
+      const [side, height, forward] = mount;
+      this.flags.draw(this.countries[u.team], u.team, x + sin * forward + cos * side, p.ground + height, z + cos * forward - sin * side, 0.52, heading + Math.PI / 2 + 0.25);
+    }
+  }
+
+  /** Schiff im Seegang, mit Bugwelle und Kielwasser. */
+  private drawShip(u: Unit, x: number, z: number, heading: number, turret: number, dt: number): void {
+    let b = this.banks.get(u);
+    if (!b) this.banks.set(u, (b = { roll: 0, pitch: 0, heading }));
+    const turn = dt > 0 ? clamp(Math.atan2(Math.sin(heading - b.heading), Math.cos(heading - b.heading)) / dt, -1.5, 1.5) : 0;
+    b.roll += (turn * u.speed * 0.02 - b.roll) * (1 - Math.exp(-dt * 1.6));
+    b.heading = heading;
+    const calm = 6 / (4 + u.def.body.length);
+    const t = this.time + u.id * 1.7;
+    const y = SEA_LEVEL + Math.sin(t * 1.1) * SWELL.lift * calm;
+    this.pick(this.ships, u.team, u.type)?.draw(
+      u.team, x, y, z, Math.sin(t * 0.9 + 1) * SWELL.pitch * calm - u.speed * 0.0035 * calm, heading, Math.sin(t * 0.7) * SWELL.roll * calm + b.roll, wrapAngle(turret - heading),
+    );
+    this.effects.wake(x, z, heading, u.speed, u.def.body.width, u.def.body.length, dt);
+  }
+
+  /** Getroffenes Schiff: kippt zur Seite, bricht über den Bug weg und verschwindet mit Rauch und Gischt. */
+  private drawSinking(r: Wreck, dt: number): void {
+    const t = r.age / SINK_SECONDS;
+    if (t >= 1) return;
+    const side = r.id % 2 ? 1 : -1;
+    const { length } = UNITS[r.type].body;
+    this.pick(this.ships, r.team, r.type)?.draw(r.team, r.x, SEA_LEVEL - t * t * (3 + length * 0.42), r.z, t * t * 0.55, r.heading, side * Math.min(1, t * 1.6) * 0.42, r.turretAngle, true);
+    if (dt > 0) this.effects.sinking(r.x, r.z, r.heading, length, t, dt);
   }
 
   private bladeOf(u: Unit, dt: number): number {
@@ -166,7 +315,7 @@ export class EntityRenderer {
     return next;
   }
 
-  private drawHelicopter(u: Unit, x: number, z: number, heading: number, dt: number): void {
+  private drawHelicopter(u: Unit, type: HelicopterType, x: number, z: number, heading: number, dt: number): void {
     let b = this.banks.get(u);
     if (!b) this.banks.set(u, (b = { roll: 0, pitch: 0, heading }));
     // Neigt sich beim Beschleunigen nach vorn und legt sich in die Kurve
@@ -176,14 +325,117 @@ export class EntityRenderer {
     b.pitch += (u.speed * 0.024 - b.pitch) * share;
     b.heading = heading;
     const y = AIR_HEIGHT + Math.sin(this.time * 1.8 + u.id) * 0.25;
-    this.helicopters.draw(u.team, x, y, z, b.pitch, heading, b.roll, this.time * 26 + u.id);
+    // Beim Ausweichen legt er sich auf die Seite
+    const dodge = u.evade > 0 ? Math.sin((u.evade / FLARES.evadeSeconds) * Math.PI) * -0.75 * u.steerSide : 0;
+    this.pick(this.helicopters, u.team, type)?.draw(u.team, x, y, z, b.pitch, heading, b.roll + dodge, this.time * ROTOR_SPEED[type] + u.id);
   }
 
   /* ---------- Gebäude ---------- */
 
-  private drawBuilding(b: Building, alpha: number): void {
-    const angle = b.type === 'turm' ? lerpAngle(b.prevTurret, b.turret, alpha) : this.time * 0.7 + b.id;
-    this.buildings.draw(b.type, b.team, b.x, b.y + 0.02, b.z, b.progress, angle);
+  private drawBuilding(w: World, b: Building, dt: number, alpha: number): void {
+    const damage = b.done ? clamp((0.74 - b.hp / b.maxHp) / 0.62, 0, 1) : 0;
+    if (b.type === 'turm' || b.type === 'luftabwehr' || b.type === 'raketen') {
+      this.buildings.draw(this.looks[b.team], b.type, b.team, b.x, b.y + 0.02, b.z, b.facing, b.progress, { ...this.aimTurret(b, b.type, dt, alpha), damage });
+    } else {
+      this.buildings.draw(this.looks[b.team], b.type, b.team, b.x, b.y + 0.02, b.z, b.facing, b.progress, {
+        angle: this.time * 0.7 + b.id, radar: this.time * 1.9, damage, gate: b.type === 'fabrik' ? this.gateOf(w, b, dt) : 0,
+      });
+    }
+    if (b.done && b.type === 'handel' && this.looks[b.team] === 'usa') this.drawSupplyDrop(b);
+    const flag = b.done && this.buildings.flagOf(this.looks[b.team], b.type);
+    if (flag) this.flags.draw(this.countries[b.team], b.team, b.x + turned(b.facing, flag[0], flag[2])[0], b.y + flag[1], b.z + turned(b.facing, flag[0], flag[2])[1], b.type === 'hq' ? 1.45 : 1.05);
+  }
+
+  /** Versorgungszentrum: Alle paar Sekunden schwebt eine Kiste am Fallschirm auf den Landekreis. */
+  private drawSupplyDrop(b: Building): void {
+    const t = (this.time + b.id * 3.7) % DROP.every;
+    if (t > DROP.falls + 1.6) return;
+    const [x, z] = at(b, 0.75, 0.85);
+    const k = Math.min(1, t / DROP.falls);
+    const sway = Math.sin(t * 1.7) * (1 - k);
+    const y = b.y + 0.25 + (1 - k) * DROP.height;
+    this.crate.push(pose(x + sway, y, z, 1, 1, 1, 0, t * 0.3, sway * 0.1));
+    // Unten fällt der Schirm zusammen
+    const folded = Math.max(0.05, 1 - Math.max(0, t - DROP.falls) / 1.3);
+    this.chutes[b.team].push(pose(x + sway * 1.3, y + 2.6 * folded + 0.5, z, 1.5, 1.5 * folded, 1.5, 0, b.id, sway * 0.12));
+  }
+
+  /** Das Fabriktor geht auf, kurz bevor ein Fahrzeug fertig ist, und schließt, sobald die Einfahrt frei ist. */
+  private gateOf(w: World, b: Building, dt: number): number {
+    const waiting = b.queue.length > 0 && b.queueProgress > GATE.opensAt;
+    const passing = w.units.some((u) => {
+      const [side, ahead] = unturned(b.facing, u.x - b.x, u.z - b.z);
+      return u.def.armor === 'vehicle' && Math.abs(side) < 2.6 && ahead > -3 && ahead < GATE.clear;
+    });
+    const now = this.gates.get(b) ?? 0;
+    const next = clamp(now + (waiting || passing ? dt / GATE.opening : -dt / GATE.closing), 0, 1);
+    this.gates.set(b, next);
+    return next * next * (3 - 2 * next);
+  }
+
+  /** Zivilgebäude. Ölpumpen nicken nur, wenn jemand sie betreibt. */
+  private drawHouse(h: House): void {
+    const damage = clamp((0.74 - h.hp / h.maxHp) / 0.62, 0, 1);
+    const taken = h.occupants.length > 0;
+    const pitch = h.type === 'oelpumpe' ? 0.12 + (taken ? Math.sin(this.time * 1.5 + h.id) * 0.3 : 0.12) : 0;
+    this.buildings.draw('', h.type, 0, h.x, h.y + 0.02, h.z, 0, 1, { angle: 0, pitch, damage });
+    if (taken) this.flags.drawWithPole(this.countries[h.team], h.team, h.x + h.def.size * 0.55, h.y + h.def.height * (h.type === 'oelpumpe' ? 0.36 : 0.86), h.z - h.def.size * 0.4);
+  }
+
+  private turretOf(b: Building): { pitch: number; since: [number, number] } {
+    let t = this.turrets.get(b);
+    if (!t) this.turrets.set(b, (t = { pitch: 0, since: [9, 9] }));
+    return t;
+  }
+
+  /** Rohre folgen dem Ziel nach oben und unten, laufen beim Schuss einzeln zurück und wippen beim Suchen leicht. */
+  private aimTurret(b: Building, type: 'turm' | 'luftabwehr' | 'raketen', dt: number, alpha: number): BuildingMotion {
+    const T = TURRETS[type];
+    const state = this.turretOf(b);
+    let wanted = T.rest + Math.sin(this.time * 0.6 + b.id) * 0.05;
+    if (b.target && !b.target.dead) {
+      const t = b.target;
+      const height = b.y + (b.def.weapon?.muzzle.height ?? 3);
+      wanted = Math.max(T.least, Math.atan2(t.y + (t.kind === 'building' ? 2 : 1) - height, Math.hypot(t.x - b.x, t.z - b.z)));
+    }
+    state.pitch += (wanted - state.pitch) * (1 - Math.exp(-dt * TURRETS.lift));
+    const recoil = state.since.map((s, i) => {
+      state.since[i] = s + dt;
+      if (s < T.back) return (s / T.back) * T.recoil;
+      const k = clamp((s - T.back) / T.forth, 0, 1);
+      return T.recoil * (1 - k * k * (3 - 2 * k));
+    }) as [number, number];
+    // Das Geschütz zielt auf der Karte, gezeichnet wird es ab der Drehung des Gebäudes.
+    return { angle: lerpAngle(b.prevTurret, b.turret, alpha) - facingAngle(b.facing), pitch: state.pitch, recoil, radar: b.stun > 0 ? 0 : this.time * TURRETS.radar + b.id };
+  }
+
+  /* ---------- Kampfjets ---------- */
+
+  private drawJet(u: Unit, type: JetType, x: number, z: number, heading: number, dt: number, alpha: number): void {
+    const f = u.flight!;
+    let b = this.banks.get(u);
+    if (!b) this.banks.set(u, (b = { roll: 0, pitch: 0, heading }));
+    const flying = clamp(f.alt / 4, 0, 1);
+    const turn = dt > 0 ? clamp(Math.atan2(Math.sin(heading - b.heading), Math.cos(heading - b.heading)) / dt, -2.5, 2.5) : 0;
+    const share = 1 - Math.exp(-dt * 5);
+    b.roll += (-turn * 0.52 * flying - b.roll) * share;
+    b.pitch += (clamp((f.prevAlt - f.alt) * 1.6, -0.32, 0.2) - b.pitch) * share;
+    b.heading = heading;
+    const alt = lerp(f.prevAlt, f.alt, alpha);
+    const scale = JET_SCALE[type] ?? 1;
+    // Das Deck liegt 0,9 unter der Höhe, mit der die Spiellogik rechnet.
+    const y = (u.def.crew ? SEA_LEVEL - 0.9 : heightAt(x, z) * Math.max(0, 1 - alt / 6)) + alt + 0.9 * scale;
+    // Ausweichmanöver: eine ganze Rolle
+    const spin = u.evade > 0 ? (1 - u.evade / FLARES.evadeSeconds) * Math.PI * -2 * u.steerSide : 0;
+    this.pick(this.fighters, u.team, type)?.draw(u.team, x, y, z, b.pitch, heading, b.roll + spin, alt < 4.5, false, scale);
+    if (dt <= 0 || u.speed < 4) return;
+    // Nachbrenner beim Start, Kondensstreifen an den Flügelspitzen in engen Kurven
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    for (const s of [-1, 1]) {
+      const [side, back] = type === 'habicht' ? [0.52, -2.3] : [0.27 * scale, -2.9 * scale];
+      this.effects.jetExhaust(x + sin * back + cos * side * s, y + (type === 'habicht' ? 0.48 : 0.05), z + cos * back - sin * side * s, dt);
+      if (flying > 0.9 && Math.abs(turn) > 0.7) this.effects.vapour(x - sin * 1.2 + cos * 2.2 * s, y, z - cos * 1.2 - sin * 2.2 * s, dt);
+    }
   }
 
   /** Zerstörte Gebäude kippen und sacken in sich zusammen, zurück bleibt für eine Weile ein Trümmerhaufen. */
@@ -192,7 +444,7 @@ export class EntityRenderer {
       r.age += dt;
       if (!this.inView(r.x, r.z) || !isVisibleAt(w, r.x, r.z)) continue;
       const t = Math.min(1, r.age / RUIN.collapse);
-      if (t < 1) this.buildings.draw(r.type, r.team, r.x, r.y - t * t * r.height, r.z, r.progress, r.turret, t * t * r.lean || 0.0001);
+      if (t < 1) this.buildings.draw(this.looks[r.team], r.type, r.team, r.x, r.y - t * t * r.height, r.z, r.facing, r.progress, { angle: r.turret - facingAngle(r.facing), damage: 1, lean: t * t * r.lean || 0.0001 });
       const rise = Math.min(1, Math.max(0, (r.age - RUIN.collapse * 0.45) / (RUIN.collapse * 0.5)));
       const sink = Math.max(0, r.age - RUIN.lieFor) * RUIN.sinkSpeed;
       if (rise > 0) this.buildings.drawRubble(r.x, r.y - 0.9 * (1 - rise) - sink, r.z, r.size, r.turn);
@@ -208,16 +460,16 @@ export class EntityRenderer {
   private killed(e: Killed): void {
     const { entity: t } = e;
     if (t.kind === 'building') {
-      this.ruins.push({ type: t.type, team: t.team, x: t.x, y: t.y, z: t.z, height: t.def.height, progress: Math.min(t.progress, 0.9999), turret: t.turret, size: t.def.size * CELL, turn: Math.random() * 6.28, lean: (Math.random() - 0.5) * 0.5, age: 0 });
+      this.ruins.push({ type: t.type, facing: t.facing, team: t.team, x: t.x, y: t.y, z: t.z, height: t.def.height, progress: Math.min(t.progress, 0.9999), turret: t.turret, size: t.def.size * CELL, turn: Math.random() * 6.28, lean: (Math.random() - 0.5) * 0.5, age: 0 });
       return;
     }
-    if (!isSoldier(t.type)) return;
+    if (!isSoldier(t.type) || t.fall > 1) return;
     const p = this.soldierPoses.get(t) ?? newSoldierPose(t.x, t.z, t.id);
     const fromAngle = Math.atan2(e.fromX - t.x, e.fromZ - t.z);
     const known = e.fromX !== t.x || e.fromZ !== t.z;
     let { heading } = t;
     let clip: ClipName;
-    if (e.weapon === 'mg' || e.weapon === null) clip = known && Math.cos(fromAngle - heading) < 0 ? 'sterben_vorn' : 'sterben_hinten';
+    if (e.weapon === 'mg' || e.weapon === 'sniper' || e.weapon === 'gatling' || e.weapon === null) clip = known && Math.cos(fromAngle - heading) < 0 ? 'sterben_vorn' : 'sterben_hinten';
     else {
       // Von der Explosion weg geschleudert
       clip = 'sterben_explosion';
@@ -233,23 +485,45 @@ export class EntityRenderer {
       advanceDeath(f.pose, dt);
       if (!this.inView(f.pose.x, f.pose.z) || !isVisibleAt(w, f.pose.x, f.pose.z)) continue;
       const sink = Math.max(0, f.age - SOLDIER_MOTION.lieFor) * SOLDIER_MOTION.sinkSpeed;
-      this.soldiers[f.type].draw(f.team, f.pose, f.y - sink, f.heading);
+      this.soldierOf(f.team, f.type).renderer.draw(f.team, f.pose, f.y - sink, f.heading);
     }
     this.fallen = this.fallen.filter((f) => f.age < SOLDIER_MOTION.lieFor + 2);
   }
 
   private drawWreck(r: Wreck, dt: number): void {
     const sink = Math.max(0, r.age - (WRECKS.life - 2.5)) * TANK_WRECK.sinkSpeed;
-    if (r.type === 'falke') {
-      this.drawCrash(r, sink, dt);
+    if (isHelicopter(r.type)) {
+      this.drawCrash(r, r.type, sink, dt);
+      return;
+    }
+    if (isShip(r.type)) {
+      this.drawSinking(r, dt);
+      return;
+    }
+    if (isJet(r.type)) {
+      this.drawFallingJet(r, r.type, sink, dt);
       return;
     }
     if (!isVehicle(r.type)) return;
     let p = this.wreckPoses.get(r);
     if (!p) this.wreckPoses.set(r, (p = newVehiclePose(r.type, r.x, r.z, r.heading, r.heading + r.turretAngle)));
     moveVehicle(p, r.x, r.z, r.heading, r.heading + r.turretAngle, dt);
-    this.vehicles[r.type].draw(r.team, p, 0, { sink, turret: this.turretOffset(r, p) });
+    this.pick(this.vehicles, r.team, r.type)?.draw(r.team, p, 0, { sink, turret: this.turretOffset(r, p) });
     if (dt > 0) this.effects.burningWreck(r.x, p.ground, r.z, r.age, dt);
+  }
+
+  /** Abgeschossener Jet: trudelt mit Rauchfahne zu Boden. */
+  private drawFallingJet(r: Wreck, type: JetType, sink: number, dt: number): void {
+    const from = r.crash ?? { x: r.x, y: heightAt(r.x, r.z) + 0.6, z: r.z };
+    const t = Math.min(1, r.age / CRASH_SECONDS);
+    const ground = heightAt(r.x, r.z) + 0.35;
+    const [x, y, z] = [lerp(from.x, r.x, t), lerp(from.y, ground, t * t) - sink, lerp(from.z, r.z, t)];
+    this.pick(this.fighters, r.team, type)?.draw(r.team, x, y, z, r.crash ? 0.5 * t * (1.2 - t) + 0.08 * t : 0, r.heading, r.crash ? t * 5.6 : 0.1, false, true);
+    if (t >= 1 && !this.landed.has(r)) {
+      this.landed.add(r);
+      if (r.crash) this.effects.crash(r.x, r.z);
+    }
+    if (dt > 0) this.effects.burningWreck(x, y - 0.6, z, r.age * 0.7, dt);
   }
 
   /** Der abgesprengte Turm fliegt im Bogen zu der Stelle, die die Simulation festgelegt hat. */
@@ -272,12 +546,12 @@ export class EntityRenderer {
     };
   }
 
-  private drawCrash(r: Wreck, sink: number, dt: number): void {
+  private drawCrash(r: Wreck, type: HelicopterType, sink: number, dt: number): void {
     const t = Math.min(1, r.age / CRASH_SECONDS);
     const ground = heightAt(r.x, r.z) + 0.55;
     const y = lerp(AIR_HEIGHT, ground, t * t) - sink;
     const spin = r.heading + (1 - (1 - t) ** 2) * 2.4;
-    this.helicopters.draw(r.team, r.x, y, r.z, 0.14 * t, spin, 0.3 * t, r.age < CRASH_SECONDS ? r.age * 14 : 14 * CRASH_SECONDS, true);
+    this.pick(this.helicopters, r.team, type)?.draw(r.team, r.x, y, r.z, 0.14 * t, spin, 0.3 * t, r.age < CRASH_SECONDS ? r.age * 14 : 14 * CRASH_SECONDS, true);
     if (t >= 1 && !this.landed.has(r)) {
       this.landed.add(r);
       this.effects.thud(r.x, r.z);
@@ -294,9 +568,61 @@ export class EntityRenderer {
       for (let j = 0; j < JET.count; j++) {
         const x = s.x + (j - 1) * JET.spacing;
         const z = s.z + dir * (t * JET.speed - (j === 1 ? 0 : JET.leaderAhead));
-        this.jets[s.team].push(pose(x, JET.height, z, 1, 1, 1, 0, s.team ? 0 : Math.PI));
+        this.jets[s.team].push(pose(x, JET.height, z, 1.25, 1.25, 1.25, 0, s.team ? 0 : Math.PI));
         this.effects.jetExhaust(x, JET.height + 0.1, z - dir * 3.8, dt);
       }
     }
   }
+
+  /** Drei Bomber ziehen über den Streifen, unter ihnen fallen die Bomben. */
+  private drawBombers(w: World, dt: number, alpha: number): void {
+    for (const s of w.superStrikes) {
+      if (!BY_BOMBER.has(s.kind)) continue;
+      const { duration, radius } = SUPERWEAPONS[s.kind];
+      const speed = (radius * 2) / duration;
+      const dir = strikeDirection(s.team);
+      const t = s.t - (1 - alpha) * TICK + FALL_SECONDS.bombe - duration / 2;
+      for (let j = 0; j < BOMBERS.count; j++) {
+        const offset = j - (BOMBERS.count - 1) / 2;
+        const x = s.x + offset * BOMBERS.spacing;
+        const z = s.z + dir * (t * speed - Math.abs(offset) * 5);
+        this.bombers[s.team].push(pose(x, BOMBERS.height, z, 1, 1, 1, 0, s.team ? 0 : Math.PI));
+        for (const e of [-1.55, 1.55]) this.effects.jetExhaust(x + e, BOMBERS.height + 0.2, z - dir * 2.2, dt);
+      }
+    }
+  }
+}
+
+/** Schirm aus zwölf Bahnen mit Leinen, die unten zusammenlaufen. Höhe 0 ist die Mitte der Kappe, Farbe wechselt mit der Teamfarbe. */
+function parachute(): THREE.BufferGeometry {
+  const [position, normal, color]: number[][] = [[], [], []];
+  const GORES = 12;
+  const rings = [[0.02, 0.62], [0.42, 0.56], [0.74, 0.36], [0.95, 0.06], [1, -0.12]] as const;
+  const at = (ring: number, a: number, bulge: number): THREE.Vector3 => new THREE.Vector3(Math.sin(a) * rings[ring]![0] * bulge, rings[ring]![1], Math.cos(a) * rings[ring]![0] * bulge);
+  const triangle = (p: THREE.Vector3, q: THREE.Vector3, t: THREE.Vector3, shade: number): void => {
+    const n = q.clone().sub(p).cross(t.clone().sub(p)).normalize();
+    if (n.y < 0) n.negate();
+    for (const v of [p, q, t]) {
+      position!.push(v.x, v.y, v.z);
+      normal!.push(n.x, n.y, n.z);
+      color!.push(shade, shade, shade);
+    }
+  };
+  for (let g = 0; g < GORES; g++) {
+    // Jede Bahn wölbt sich in der Mitte nach außen
+    const [a, m, b] = [0, 0.5, 1].map((k) => ((g + k) / GORES) * Math.PI * 2) as [number, number, number];
+    const shade = g % 2 ? 1 : 0.62;
+    for (let k = 1; k < rings.length; k++) for (const [from, to, f, t] of [[a, m, 1, 1.06], [m, b, 1.06, 1]] as const) {
+      const [p0, p1, q0, q1] = [at(k - 1, from, f), at(k - 1, to, t), at(k, from, f), at(k, to, t)];
+      triangle(p0, q0, q1, shade);
+      triangle(p0, q1, p1, shade);
+    }
+    // Leine als schmales Dreieck
+    const rim = at(rings.length - 1, a, 1);
+    const side = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(0.012);
+    triangle(rim.clone().add(side), rim.clone().sub(side), new THREE.Vector3(0, -0.98, 0), 0.25);
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, data] of [['position', position], ['normal', normal], ['color', color]] as const) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(data!), 3));
+  return g;
 }

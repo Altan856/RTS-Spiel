@@ -8,20 +8,22 @@ import * as watlas from 'watlas';
 import type { Mesh, P3, Vertex } from './mesh.ts';
 import { fbm, noise } from './noise.ts';
 
-/** Farben einer Seite. */
+/** Farben eines Landes. */
 export interface Livery {
-  name: string;
-  team: string;
   /** Tarnfarben: Grundton und zwei Flecken. */
   camo: [string, string, string];
   /** Anstrich von Gebäuden. */
   building: string;
 }
 
-export const LIVERIES: [Livery, Livery] = [
-  { name: 'oliv', team: '#1f6fb8', camo: ['#4f5539', '#2c3222', '#6e6848'], building: '#747a68' },
-  { name: 'wueste', team: '#a82418', camo: ['#8a7047', '#553c25', '#a68c5e'], building: '#94795a' },
-];
+/** Syndikat: graues Oliv. */
+export const LIVERY: Livery = { camo: ['#5c5b4c', '#33342d', '#7b7560'], building: '#787a6c' };
+
+/**
+ * Statt der Teamfarbe wird Magenta gebacken. So eine Farbe kommt sonst nirgends vor,
+ * deshalb kann der Shader sie im Spiel durch die gewählte Farbe ersetzen (`TEAM_PAINT` in `src/render/surface.ts`).
+ */
+const TEAM_KEY = new THREE.Color().setRGB(0.6, 0, 0.6);
 
 export interface Soot {
   part: string;
@@ -54,6 +56,8 @@ export interface Seam {
 
 export interface SurfaceSpec {
   resolution: number;
+  /** Eigene Farben eines Landes, sonst die des Syndikats. */
+  livery?: Livery;
   /** `fahrzeug`: Tarnung und Kampfspuren, `mensch`: feine Tarnung, `gebaeude`: einfarbig mit Witterung. */
   style: 'fahrzeug' | 'mensch' | 'gebaeude';
   /** Bis zu dieser Höhe liegt Staub. */
@@ -81,8 +85,8 @@ export interface SurfaceSpec {
 export interface Baked {
   width: number;
   height: number;
-  /** Je Seite RGBA: Farbe (sRGB) und Verdeckung. */
-  color: Uint8Array[];
+  /** RGBA: Farbe (sRGB) und Verdeckung. */
+  color: Uint8Array;
   /** RGBA: Relief x, Relief y, Rauheit, Metall. */
   surface: Uint8Array;
 }
@@ -228,8 +232,8 @@ function occlusion(bvh: MeshBVH, p: THREE.Vector3, n: THREE.Vector3, reach: numb
 }
 
 interface Texel {
-  /** Farbe je Seite, linear. */
-  color: [THREE.Color, THREE.Color];
+  /** Farbe, linear. */
+  color: THREE.Color;
   rough: number;
   metal: number;
   /** Zusätzliche Verdeckung aus Fugen. */
@@ -317,8 +321,9 @@ function shade(spec: SurfaceSpec, c: Point): Texel {
   const grain = 1 + noise(x * 31, y * 31, z * 31) * 0.05;
   const person = spec.style === 'mensch';
 
-  const base = LIVERIES.map((l): THREE.Color => {
-    if (v.paint === 'T') return linear(l.team).multiplyScalar(0.92);
+  const l = spec.livery ?? LIVERY;
+  const base = ((): THREE.Color => {
+    if (v.paint === 'T') return TEAM_KEY.clone();
     if (v.paint !== 'H' && v.paint !== 'D') return linear(v.paint);
     if (spec.style === 'gebaeude') return linear(l.building).multiplyScalar(v.paint === 'D' ? 0.42 : 1);
     // Tarnung: weiche Flecken im Raum, beim Soldaten kleiner und mit harten Rändern
@@ -330,13 +335,12 @@ function shade(spec: SurfaceSpec, c: Point): Texel {
     color.lerp(linear(l.camo[2]), step(0.1 - blur, 0.1 + blur, b));
     color.lerp(linear(l.camo[1]), step(0.06 - blur, 0.06 + blur, a));
     return color.multiplyScalar(v.paint === 'D' ? 0.72 : 1);
-  }) as [THREE.Color, THREE.Color];
-  for (const color of base) color.multiplyScalar(v.shade * tone * grain);
+  })().multiplyScalar(v.shade * tone * grain);
 
   let rough = 0.62 + noise(x * 6, y * 6, z * 6) * 0.09;
   let metal = 0;
   let dark = 0;
-  const all = (f: (color: THREE.Color) => void): void => base.forEach(f);
+  const all = (f: (color: THREE.Color) => void): void => f(base);
 
   // Aufgemalte Zeichen, bevor Abnutzung und Schmutz darüberkommen
   for (const d of spec.decals ?? []) {
@@ -348,7 +352,7 @@ function shade(spec: SurfaceSpec, c: Point): Texel {
     const r = p.clone().sub(new THREE.Vector3(...d.at));
     if (Math.abs(r.dot(normal)) > 0.2) continue;
     const mask = decalMask(d, r.dot(right) / d.size[0], r.dot(up) / d.size[1]) * step(-0.62, -0.42, noise(x * 13, y * 13, z * 13));
-    if (mask) base.forEach((color, i) => color.lerp(linear(d.color === 'team' ? LIVERIES[i]!.team : d.color), mask * 0.92));
+    if (mask) base.lerp(d.color === 'team' ? TEAM_KEY : linear(d.color), mask * 0.92);
   }
 
   switch (kind) {
@@ -550,7 +554,7 @@ export async function bakeSurface(parts: { name: string; mesh: Mesh }[], spec: S
   };
 
   const size = width * rows;
-  const color = LIVERIES.map(() => new Uint8Array(size * 4));
+  const color = new Uint8Array(size * 4);
   const surface = new Uint8Array(size * 4);
   const filled = new Uint8Array(size);
   const reach = spec.reach ?? 0.7;
@@ -616,10 +620,8 @@ export async function bakeSurface(parts: { name: string; mesh: Mesh }[], spec: S
 
         const texel = shade(spec, { part: t.part, p: p.clone(), n, v: t.v[0], edge: edges.distance(p), far, near });
         const ao = clamp((1 - far * 0.95) * (1 - texel.dark * 0.7));
-        color.forEach((out, side) => {
-          const q = texel.color[side as 0 | 1].clone().multiplyScalar(1 - texel.dark * 0.75);
-          out.set([toSrgb(q.r), toSrgb(q.g), toSrgb(q.b), Math.max(8, ao * 255)], i * 4);
-        });
+        const q = texel.color.clone().multiplyScalar(1 - texel.dark * 0.75);
+        color.set([toSrgb(q.r), toSrgb(q.g), toSrgb(q.b), Math.max(8, ao * 255)], i * 4);
 
         const { kind } = t.v[0];
         const h = 0.006;
@@ -634,7 +636,7 @@ export async function bakeSurface(parts: { name: string; mesh: Mesh }[], spec: S
       }
     }
   }
-  for (const image of [...color, surface]) spread(image, filled, width, rows);
+  for (const image of [color, surface]) spread(image, filled, width, rows);
   for (const coords of uv.values()) for (let i = 0; i < coords.length; i++) coords[i]! /= i % 2 ? rows : width;
   return { baked: { width, height: rows, color, surface }, uv };
 }

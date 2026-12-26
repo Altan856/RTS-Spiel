@@ -1,0 +1,388 @@
+/** Kampfjets: starten vom Flughafen, fliegen Angriffe im Vorbeiflug und kehren zum Nachladen zurück. */
+import { clamp, turnTowards, wrapAngle } from '../core/math';
+import { at, facingAngle, type Facing, unturned } from '../core/facing';
+import { AIRFIELD, DECK, FLIGHT } from '../data/airfield';
+import { WORLD } from '../map/terrain';
+import { destroy, findTarget, isDoomed, reload, shoot } from './combat';
+import { deckPosition } from './carrier';
+import type { Building, Entity, Flight, Team, Unit, World } from './types';
+
+/** Startrichtung: immer zur Kartenmitte hin. Gelandet wird aus derselben Richtung. */
+export const runwayDirection = (b: { x: number; z: number; facing: Facing }): 1 | -1 =>
+  (unturned(b.facing, WORLD / 2 - b.x, WORLD / 2 - b.z)[1] < 0 ? -1 : 1);
+
+const airfields = (w: World, team: Team): Building[] =>
+  w.buildings.filter((b) => b.team === team && b.type === 'flugfeld' && b.done && !b.dead);
+
+const jetsOf = (w: World, team: Team): Unit[] => w.units.filter((u) => u.team === team && u.flight && !u.def.crew && !u.dead);
+
+/** Freier Stellplatz auf irgendeinem Flughafen, bevorzugt auf `first`. */
+export function freeSlot(w: World, team: Team, first?: Building): { base: Building; slot: number } | null {
+  const jets = jetsOf(w, team);
+  const fields = airfields(w, team).sort((a, b) => Number(b === first) - Number(a === first));
+  for (const base of fields) {
+    const slot = AIRFIELD.slots.findIndex((_, i) => !jets.some((u) => u.flight!.base === base.id && u.flight!.slot === i));
+    if (slot >= 0) return { base, slot };
+  }
+  return null;
+}
+
+/** Stellplätze, die weder belegt noch für Jets im Bau vorgemerkt sind. */
+export function openSlots(w: World, team: Team, isJetType: (type: Unit['type']) => boolean): number {
+  const queued = airfields(w, team).reduce((n, b) => n + b.queue.filter(isJetType).length, 0);
+  return airfields(w, team).length * AIRFIELD.slots.length - jetsOf(w, team).length - queued;
+}
+
+export const parkedFlight = (base: Building, slot: number, ammo: number): Flight => ({
+  phase: 'parked', base: base.id, slot, ammo, alt: 0, prevAlt: 0, reload: 0, away: false, loiter: 0, wing: null,
+});
+export const slotPosition = (b: Building, slot: number): [number, number] => at(b, AIRFIELD.slots[slot]![0], AIRFIELD.slots[slot]![1]);
+/** Geparkt zeigt die Nase zum Rollweg. */
+export const parkHeading = (b: Building, slot: number): number => wrapAngle(facingAngle(b.facing) + noseIn(slot));
+const noseIn = (slot: number): number => (AIRFIELD.slots[slot]![1] < 0 ? 0 : Math.PI);
+
+const wantsToFly = (u: Unit): boolean =>
+  (u.order === 'attack' && u.target !== null && !u.target.dead) || u.order === 'move' || u.order === 'attackMove' || u.order === 'guard';
+
+/** Belegt jemand gerade die Bahn? Zum Start darf der Nächste schon vorrollen, während einer abhebt. */
+const runwayBusy = (w: World, u: Unit, starting: boolean): boolean =>
+  w.units.some((o) => o !== u && !o.dead && o.flight?.base === u.flight!.base &&
+    (['out', 'final', 'rollout'].includes(o.flight.phase) || (o.flight.phase === 'roll' && !starting && o.flight.alt < 1)));
+
+/** Am Boden zu einem Punkt rollen. true = angekommen. */
+function taxi(u: Unit, x: number, z: number, dt: number): boolean {
+  const distance = Math.hypot(x - u.x, z - u.z);
+  if (distance < 0.15) {
+    u.speed = 0;
+    return true;
+  }
+  const angle = Math.atan2(x - u.x, z - u.z);
+  u.heading = turnTowards(u.heading, angle, 3.2 * dt);
+  const aligned = Math.max(0, Math.cos(wrapAngle(angle - u.heading))) ** 6;
+  u.speed += (FLIGHT.taxiSpeed * aligned - u.speed) * Math.min(1, dt * 6);
+  const step = Math.min(distance, u.speed * dt);
+  u.x += ((x - u.x) / distance) * step;
+  u.z += ((z - u.z) / distance) * step;
+  return false;
+}
+
+/** In der Luft auf einen Winkel zudrehen und vorwärts fliegen. */
+function fly(u: Unit, angle: number, pace: number, dt: number): void {
+  // Ausweichmanöver: hart zur Seite wegziehen
+  if (u.evade > 0) angle = u.heading + u.steerSide * 1.4;
+  u.heading = wrapAngle(u.heading + clamp(wrapAngle(angle - u.heading), -u.def.turnRate! * dt, u.def.turnRate! * dt));
+  u.speed += (u.def.speed * pace - u.speed) * Math.min(1, dt * 1.6);
+  u.x += Math.sin(u.heading) * u.speed * dt;
+  u.z += Math.cos(u.heading) * u.speed * dt;
+}
+
+const climbTo = (f: Flight, alt: number, dt: number): void => {
+  f.alt += clamp(alt - f.alt, -FLIGHT.climb * dt, FLIGHT.climb * dt);
+};
+
+export function stepJet(w: World, u: Unit, dt: number): void {
+  moveJet(w, u, dt);
+  u.x = clamp(u.x, 1, WORLD - 1);
+  u.z = clamp(u.z, 1, WORLD - 1);
+}
+
+function moveJet(w: World, u: Unit, dt: number): void {
+  const f = u.flight!;
+  f.prevAlt = f.alt;
+  u.cooldown -= dt;
+  u.scanIn -= dt;
+  const ship = u.def.crew ? w.units.find((o) => o.id === f.base && !o.dead) : undefined;
+  if (ship) {
+    if (f.phase === 'fly') airborne(w, u, dt);
+    else onDeck(u, ship, dt);
+    u.turret = u.heading;
+    return;
+  }
+  const base = w.buildings.find((b) => b.id === f.base && !b.dead) ?? rebase(w, u);
+  if (!base) {
+    // Kein Stellplatz mehr: Der Treibstoff geht zur Neige.
+    u.hp -= u.maxHp * FLIGHT.strandedLoss * dt;
+    if (u.hp <= 0) destroy(w, u, null);
+    else airborne(w, u, dt);
+  } else if (f.phase === 'fly') airborne(w, u, dt);
+  else {
+    // Am Flughafen wird gerechnet, als wäre er nicht gedreht: hin- und wieder zurückdrehen.
+    const angle = facingAngle(base.facing);
+    const [lx, lz] = unturned(base.facing, u.x - base.x, u.z - base.z);
+    [u.x, u.z, u.heading] = [lx, lz, wrapAngle(u.heading - angle)];
+    onRoute(w, u, base, dt);
+    [u.x, u.z] = at(base, u.x, u.z);
+    u.heading = wrapAngle(u.heading + angle);
+  }
+  u.turret = u.heading;
+}
+
+function rebase(w: World, u: Unit): Building | null {
+  const f = u.flight!;
+  const free = freeSlot(w, u.team);
+  if (f.phase !== 'fly') f.phase = 'fly';
+  f.base = free?.base.id ?? 0;
+  f.slot = free?.slot ?? -1;
+  return free?.base ?? null;
+}
+
+/** Alles an Bord eines Trägers: mitfahren, vom Katapult starten, von achtern landen. */
+function onDeck(u: Unit, ship: Unit, dt: number): void {
+  const f = u.flight!;
+  const [x, z] = deckPosition(ship, f.slot);
+  const [sin, cos] = [Math.sin(ship.heading), Math.cos(ship.heading)];
+  switch (f.phase) {
+    case 'parked':
+      [u.x, u.z, u.speed, f.alt, u.heading] = [x, z, 0, DECK.height, ship.heading];
+      u.hp = Math.min(u.maxHp, u.hp + u.maxHp * FLIGHT.repairRate * dt);
+      if (f.ammo < u.def.jet!.ammo && (f.reload += dt) >= u.def.jet!.reloadSeconds) {
+        f.reload = 0;
+        f.ammo++;
+      }
+      if (u.target?.dead) [u.target, u.order] = [null, 'idle'];
+      if (wantsToFly(u) && f.ammo >= u.def.jet!.ammo) f.phase = 'roll';
+      return;
+    case 'roll':
+      u.speed = Math.min(u.def.speed, u.speed + DECK.thrust * dt);
+      u.x += Math.sin(u.heading) * u.speed * dt;
+      u.z += Math.cos(u.heading) * u.speed * dt;
+      if (u.speed > u.def.speed * 0.45) climbTo(f, FLIGHT.altitude, dt);
+      if (f.alt > DECK.freeAt) {
+        f.phase = 'fly';
+        f.loiter = FLIGHT.loiter;
+      }
+      return;
+    case 'home': {
+      climbTo(f, 9, dt);
+      // Erst hinter das Heck, dann geradeaus aufs Deck
+      const [ax, az] = [ship.x - sin * DECK.approach, ship.z - cos * DECK.approach];
+      fly(u, Math.atan2(ax - u.x, az - u.z), 0.75, dt);
+      if (Math.hypot(ax - u.x, az - u.z) < 9) f.phase = 'final';
+      return;
+    }
+    default: {
+      const left = Math.hypot(x - u.x, z - u.z);
+      u.heading = turnTowards(u.heading, left > 2 ? Math.atan2(x - u.x, z - u.z) : ship.heading, 2.4 * dt);
+      u.speed += (Math.min(u.def.speed * 0.6, 3 + left * 0.9) + ship.speed - u.speed) * Math.min(1, dt * 3);
+      const step = Math.min(left, u.speed * dt);
+      if (left > 0.01) {
+        u.x += ((x - u.x) / left) * step;
+        u.z += ((z - u.z) / left) * step;
+      }
+      f.alt = Math.max(DECK.height, Math.min(f.alt, DECK.height + left * 0.32));
+      if (left > 0.25) return;
+      f.phase = 'parked';
+      f.wing = null;
+      u.order = 'idle';
+      u.target = null;
+    }
+  }
+}
+
+/** Alles rund um den Flughafen: parken, rollen, starten, landen. `u` steht hier in Lagen ab der Mitte des Flughafens. */
+function onRoute(w: World, u: Unit, b: Building, dt: number): void {
+  const f = u.flight!;
+  const dir = runwayDirection(b);
+  const runway = AIRFIELD.runwayX;
+  const [sx, sz] = AIRFIELD.slots[f.slot]!;
+  const jet = u.def.jet!;
+  switch (f.phase) {
+    case 'parked':
+      [u.x, u.z, u.speed, f.alt] = [sx, sz, 0, 0];
+      u.heading = turnTowards(u.heading, noseIn(f.slot), 1.6 * dt);
+      u.hp = Math.min(u.maxHp, u.hp + u.maxHp * FLIGHT.repairRate * dt);
+      if (f.ammo < jet.ammo && (f.reload += dt) >= jet.reloadSeconds) {
+        f.reload = 0;
+        f.ammo++;
+      }
+      if (wantsToFly(u) && f.ammo >= jet.ammo && b.stun <= 0 && !runwayBusy(w, u, true)) f.phase = 'out';
+      return;
+    case 'out':
+      // Erst zum Rollweg, dann zur Bahn, dann zum Startpunkt
+      if (Math.abs(u.x - sx) < 0.2 && Math.abs(u.z) > 0.2) {
+        taxi(u, sx, 0, dt);
+        return;
+      }
+      if (Math.abs(u.x - runway) > 0.2 && !taxi(u, runway, 0, dt)) return;
+      if (!taxi(u, runway, -dir * AIRFIELD.start, dt)) return;
+      u.heading = turnTowards(u.heading, dir > 0 ? 0 : Math.PI, 2.6 * dt);
+      if (Math.abs(wrapAngle(u.heading - (dir > 0 ? 0 : Math.PI))) < 0.02) f.phase = 'roll';
+      return;
+    case 'roll':
+      u.speed = Math.min(u.def.speed, u.speed + FLIGHT.thrust * dt);
+      u.z += dir * u.speed * dt;
+      if (u.speed > u.def.speed * 0.5) climbTo(f, FLIGHT.altitude, dt);
+      if (f.alt > 4) {
+        f.phase = 'fly';
+        f.loiter = FLIGHT.loiter;
+      }
+      return;
+    case 'home': {
+      if (wantsToFly(u) && f.ammo > 0) {
+        f.phase = 'fly';
+        return;
+      }
+      climbTo(f, 8, dt);
+      const pz = dir * AIRFIELD.approach;
+      fly(u, Math.atan2(runway - u.x, pz - u.z), FLIGHT.approachPace, dt);
+      if (Math.hypot(runway - u.x, pz - u.z) < 9 && !runwayBusy(w, u, false)) f.phase = 'final';
+      return;
+    }
+    case 'final': {
+      const touch = dir * AIRFIELD.touchdown;
+      const left = dir * (u.z - touch);
+      u.x += (runway - u.x) * Math.min(1, dt * 2);
+      fly(u, dir > 0 ? Math.PI : 0, FLIGHT.approachPace, dt);
+      u.heading = turnTowards(u.heading, dir > 0 ? Math.PI : 0, 1.4 * dt);
+      f.alt = Math.min(f.alt, Math.max(0, (left / (AIRFIELD.approach - AIRFIELD.touchdown)) * 8));
+      if (left > 0.5) return;
+      f.alt = 0;
+      f.phase = 'rollout';
+      return;
+    }
+    case 'rollout': {
+      u.x += (runway - u.x) * Math.min(1, dt * 6);
+      u.heading = turnTowards(u.heading, dir > 0 ? Math.PI : 0, 3 * dt);
+      const left = dir * u.z;
+      u.speed = Math.max(Math.min(u.speed, 2.5), u.speed - FLIGHT.brake * dt);
+      u.z -= dir * Math.min(Math.max(left, 0), u.speed * dt);
+      if (left < 0.1) f.phase = 'in';
+      return;
+    }
+    case 'in':
+      if (Math.abs(u.x - sx) > 0.2) taxi(u, sx, 0, dt);
+      else if (taxi(u, sx, sz, dt)) {
+        f.phase = 'parked';
+        f.wing = null;
+        if (u.order !== 'attack' && u.order !== 'guard') u.order = 'idle';
+      }
+  }
+}
+
+/** Freier Flug: Ziel angreifen, zum Ort fliegen oder kreisen. */
+function airborne(w: World, u: Unit, dt: number): void {
+  const f = u.flight!;
+  const weapon = u.def.weapon!;
+  climbTo(f, FLIGHT.altitude, dt);
+  if (u.target?.dead) {
+    // Ziel zerstört, aber noch Munition: In der Nähe nach dem nächsten suchen.
+    if (u.order === 'attack') {
+      u.order = 'idle';
+      f.loiter = FLIGHT.afterKill;
+    }
+    u.target = null;
+    u.scanIn = 0;
+  }
+  if (f.ammo <= 0 && f.base) {
+    f.phase = 'home';
+    f.away = false;
+    if (u.order !== 'attack' && u.order !== 'guard') u.order = 'idle';
+    return;
+  }
+  const g = u.guard;
+  const inside = (t: Entity): boolean => !g || Math.hypot(t.x - g.x, t.z - g.z) < g.r;
+  if (u.target && g && !inside(u.target)) u.target = null;
+  if (!u.target && u.scanIn <= 0 && u.order !== 'move' && u.stance !== 'ruhe') {
+    u.scanIn = 0.3;
+    u.target = findTarget(w, u, weapon, g ? Math.hypot(u.x - g.x, u.z - g.z) + g.r : weapon.range + 8, inside);
+  }
+  if (f.wing && inFormation(w, u, dt)) return;
+  if (u.target && f.ammo > 0) {
+    attackRun(w, u, dt);
+    return;
+  }
+  if (g) {
+    // Über dem Bereich kreisen, bis ein Gegner auftaucht oder die Munition ausgeht
+    const away = Math.hypot(g.x - u.x, g.z - u.z);
+    const angle = Math.atan2(g.x - u.x, g.z - u.z);
+    fly(u, away > g.r * 0.75 ? angle : angle + Math.PI / 2, away > g.r * 1.5 ? 1 : 0.75, dt);
+    return;
+  }
+  const distance = Math.hypot(u.goalX - u.x, u.goalZ - u.z);
+  if ((u.order === 'move' || u.order === 'attackMove') && distance > 7) {
+    fly(u, Math.atan2(u.goalX - u.x, u.goalZ - u.z), 1, dt);
+    f.loiter = FLIGHT.loiter;
+    return;
+  }
+  u.order = 'idle';
+  f.loiter -= dt;
+  fly(u, u.heading + 1, 0.8, dt);
+  if (f.loiter <= 0 && f.base) f.phase = 'home';
+}
+
+/**
+ * Formation: Die Ersten kreisen am Flughafen, bis alle oben sind. Dann fliegt die Gruppe als Keil zum Ziel.
+ * Kurz davor greift jeder für sich an. false = nicht (mehr) in Formation.
+ */
+function inFormation(w: World, u: Unit, dt: number): boolean {
+  const f = u.flight!;
+  const wing = f.wing!;
+  const [tx, tz] = u.target ? [u.target.x, u.target.z] : u.guard ? [u.guard.x, u.guard.z] : [u.goalX, u.goalZ];
+  const left = Math.hypot(tx - u.x, tz - u.z);
+  if (f.ammo < u.def.jet!.ammo || left < FLIGHT.breakFormation || u.order === 'idle') {
+    f.wing = null;
+    return false;
+  }
+  const mates = w.units.filter((o) => !o.dead && o.flight?.wing?.id === wing.id);
+  const coming = mates.some((o) => o.flight!.phase === 'out' || o.flight!.phase === 'roll' || (o.flight!.phase === 'parked' && wantsToFly(o) && o.flight!.ammo >= o.def.jet!.ammo));
+  const base = w.buildings.find((b) => b.id === f.base);
+  if (coming && base && wing.waited < FLIGHT.assembleSeconds) {
+    wing.waited += dt;
+    const [ax, az] = at(base, 0, runwayDirection(base) * 26);
+    const angle = Math.atan2(ax - u.x, az - u.z);
+    fly(u, Math.hypot(ax - u.x, az - u.z) > 13 ? angle : angle + Math.PI / 2, 0.7, dt);
+    return true;
+  }
+  const flying = mates.filter((o) => o.flight!.phase === 'fly').sort((a, b) => a.flight!.wing!.index - b.flight!.wing!.index);
+  const place = flying.indexOf(u);
+  const leader = flying[0]!;
+  if (place <= 0 || Math.hypot(leader.x - u.x, leader.z - u.z) > 70) {
+    // Der Anführer fliegt etwas langsamer, damit alle mitkommen.
+    fly(u, Math.atan2(tx - u.x, tz - u.z), flying.length > 1 ? 0.88 : 1, dt);
+    return true;
+  }
+  const row = Math.ceil(place / 2);
+  const side = (place % 2 ? 1 : -1) * row * FLIGHT.wingSide;
+  const back = row * FLIGHT.wingBack;
+  const [sin, cos] = [Math.sin(leader.heading), Math.cos(leader.heading)];
+  const [px, pz] = [leader.x - sin * back + cos * side, leader.z - cos * back - sin * side];
+  const behind = (px - u.x) * sin + (pz - u.z) * cos;
+  // Einen Punkt vor dem eigenen Platz anpeilen, sonst pendelt der Jet
+  fly(u, Math.atan2(px + sin * 14 - u.x, pz + cos * 14 - u.z), clamp(0.88 + behind * 0.045, 0.62, 1.3), dt);
+  return true;
+}
+
+/** Anflug, Schuss, Durchflug und Kehre. Jets können nicht stehen bleiben. */
+function attackRun(w: World, u: Unit, dt: number): void {
+  const f = u.flight!;
+  const weapon = u.def.weapon!;
+  const t = u.target!;
+  const distance = Math.hypot(t.x - u.x, t.z - u.z);
+  const angle = Math.atan2(t.x - u.x, t.z - u.z);
+  const bombs = weapon.kind === 'bomb';
+  if (f.away) {
+    if (distance > Math.max(24, weapon.range * 1.3)) f.away = false;
+  } else if (distance < (bombs ? 1.5 : 6)) f.away = true;
+  // Nahe am Kartenrand wird früher gewendet.
+  const edge = Math.min(u.x, u.z, WORLD - u.x, WORLD - u.z) < 5;
+  fly(u, f.away && !edge ? u.heading : angle, 1, dt);
+  const aimed = Math.abs(wrapAngle(angle - u.heading)) < 0.32;
+  if (u.cooldown > 0 || (bombs ? distance > 4.5 : f.away || !aimed || distance > weapon.range)) return;
+  // Was schon unterwegs ist, reicht: Munition sparen und neues Ziel suchen, außer es wurde ausdrücklich markiert.
+  if (isDoomed(w, t)) {
+    if (u.order !== 'attack') u.target = null;
+    return;
+  }
+  reload(u, weapon.cooldown, dt);
+  f.ammo--;
+  if (!bombs) {
+    shoot(w, u, t, weapon);
+    return;
+  }
+  const spread = weapon.spread ?? 0;
+  w.bombs.push({
+    team: u.team, kind: 'bombe', x: t.x + w.rng.centered() * spread, z: t.z + w.rng.centered() * spread, t: 0.75,
+    damage: weapon.damage, radius: weapon.splash ?? 4, from: f.alt, target: t.id,
+  });
+  w.incoming.set(t.id, (w.incoming.get(t.id) ?? 0) + weapon.damage);
+}

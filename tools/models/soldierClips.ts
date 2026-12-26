@@ -235,7 +235,61 @@ const dieBlast = sequence(struck, [
   [1.4, { head: [-0.05, -0.6, 0], footPitchL: -1.2, footPitchR: -1.2, footYawL: 0.8, footYawR: -0.2 }],
 ]);
 
+/** Waffe quer vor der Brust, beide Hände frei. */
+const slung: Partial<Pose> = { holdL: 0, holdR: 0, weapon: [-0.05, -0.28, 0.24], weaponRot: [0.9, 1.35, 0.3], weaponSpace: 'chest' };
+
+/** Am Fallschirm: Hände an den Gurten, Beine pendeln. */
+function hang(t: number): Pose {
+  const swing = sin((t / 3) * TAU);
+  const kick = sin((t / 3) * TAU + 1.1);
+  return {
+    ...base, ...slung,
+    hips: [swing * 0.06, 1.12, 0], hipsRot: [-0.12 + kick * 0.05, swing * 0.1, swing * 0.07], spine: [0.08, 0, 0], chest: [0.05, 0, -swing * 0.03], head: [0.3, swing * 0.3, 0],
+    handL: [0.27 + swing * 0.05, 2.28, 0.05], handR: [-0.27 + swing * 0.05, 2.28, 0.05],
+    footL: [0.17, 0.24 + kick * 0.05, 0.2 + kick * 0.1], footR: [-0.17, 0.2 - kick * 0.05, 0.02 - kick * 0.12], footPitchL: 0.45, footPitchR: 0.6, footYawL: 0.15, footYawR: -0.15,
+  };
+}
+
+/** Am Seil: Hände vor dem Gesicht, Füße klemmen das Seil. */
+function rope(t: number): Pose {
+  const w = sin((t / 0.8) * TAU);
+  return {
+    ...base, ...slung,
+    hips: [0, 1.1, -0.24], hipsRot: [-0.18, w * 0.06, 0], spine: [0.14, 0, 0], chest: [0.1, 0, 0], head: [0.42, 0.2, 0],
+    handL: [0.05, 1.86 + w * 0.03, 0.12], handR: [-0.05, 1.64 - w * 0.03, 0.12],
+    footL: [0.08, 0.34, 0.1 + w * 0.02], footR: [-0.08, 0.3, 0.12 - w * 0.02], footPitchL: 0.35, footPitchR: 0.35, footYawL: -0.2, footYawR: 0.2,
+  };
+}
+
+/** Auf einem Knie. `t`: Phase von 0 bis 1 für die arbeitenden Hände. */
+function kneel(t: number, left: P3, right: P3): Pose {
+  const w = sin(t * TAU);
+  return {
+    ...base, ...slung,
+    hips: [0, 0.6, -0.08], hipsRot: [0.16, 0.05, 0], spine: [0.26 + w * 0.03, 0, 0], chest: [0.16, w * 0.06, 0], head: [0.2, -w * 0.08, 0],
+    handL: add(left, [w * 0.05, cos(t * TAU) * 0.05, w * 0.04]), handR: add(right, [-w * 0.05, sin(t * TAU * 2) * 0.05, cos(t * TAU) * 0.05]),
+    footL: [0.17, 0.12, 0.34], footR: [-0.17, 0.2, -0.46], footPitchL: 0, footPitchR: 1.15, footYawL: 0.1, footYawR: -0.1, knee: [0, 0, 1],
+  };
+}
+
+/** Mörser im Knien: Das Rohr steht vor dem Soldaten. Nach dem Schuss greift er eine neue Granate und lässt sie ins Rohr gleiten. */
+const MORTAR: Partial<Pose> = { weapon: [0, 0.36, 0.66], weaponRot: [-1.02, 0, 0], weaponSpace: 'model' };
+const mortarRest: Pose = { ...kneel(0, [0.16, 0.95, 0.52], [-0.16, 0.9, 0.5]), ...MORTAR };
+const mortar = sequence(mortarRest, [
+  [0.05, { weapon: [0, 0.3, 0.64], hips: [0, 0.57, -0.1], head: [0.5, 0, 0], handL: [0.3, 1.45, 0.05], handR: [-0.3, 1.45, 0.05] }],
+  [0.4, { weapon: [0, 0.36, 0.66], hips: [0, 0.6, -0.08], head: [0.4, 0, 0] }],
+  [1.0, { handL: [0.18, 0.95, 0.52], handR: [-0.42, 0.62, 0.12], chest: [0.3, -0.35, 0], head: [0.3, -0.4, 0] }],
+  [1.7, { handL: [0.12, 1.0, 0.72], handR: [-0.12, 1.42, 0.92], chest: [0.12, 0.05, 0], head: [0.1, 0, 0] }],
+  [2.2, { handR: [-0.1, 1.38, 0.94] }],
+  [2.6, { handL: [0.16, 0.95, 0.52], handR: [-0.16, 0.9, 0.5], chest: [0.16, 0, 0], head: [0.2, 0, 0] }],
+]);
+
 export const CLIPS: Clip[] = [
+  { name: 'schirm', duration: 3, loop: true, pose: hang },
+  { name: 'seil', duration: 0.8, loop: true, pose: rope },
+  { name: 'heilen', duration: 1.6, loop: true, pose: (t) => kneel(t / 1.6, [0.12, 0.62, 0.5], [-0.12, 0.6, 0.5]) },
+  { name: 'arbeiten', duration: 1, loop: true, pose: (t) => ({ ...kneel(t, [0.14, 1.0, 0.52], [-0.14, 0.92, 0.55]), hips: [0, 0.66, -0.08] }) },
+  { name: 'moerser', duration: 2.8, loop: false, pose: mortar },
   { name: 'stehen', duration: 6, loop: true, pose: idle },
   { name: 'laufen', duration: RUN_SECONDS, loop: true, pose: (t) => run(t, false) },
   { name: 'laufen_zielen', duration: RUN_SECONDS, loop: true, pose: (t) => run(t, true) },

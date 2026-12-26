@@ -1,15 +1,27 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
 import { GameAudio } from '../audio/audio';
-import type { Difficulty } from '../data/difficulty';
+import { COUNTRIES, COUNTRY_TYPES, type CountryType } from '../data/countries';
+import type { Look } from '../data/construction';
+import { DEFAULT_COLORS, SPEEDS } from '../data/match';
+import type { TeamColor } from '../data/teamColors';
+import { GENERAL_TYPES, type GeneralType } from '../data/generals';
+import { CAREER } from '../data/powers';
+import { UPGRADES } from '../data/upgrades';
+import { SUPERWEAPONS } from '../data/superweapons';
 import { BENCHMARK, type BenchmarkPreset, QUALITY, type QualityLevel, type QualitySetting } from '../data/graphics';
-import { CELL, HOMES } from '../map/terrain';
+import { CELL, HOMES, useMap } from '../map/terrain';
 import { Actions } from '../input/actions';
 import { KeyBindings } from '../input/keyBindings';
 import { KeyboardInput } from '../input/keyboard';
 import { PointerInput } from '../input/pointer';
 import { AutoQuality } from '../render/autoQuality';
-import type { ModelAssets } from '../render/models/assets';
-import { renderThumbnails } from '../render/thumbnails';
+import { MAPS, type MapType } from '../data/map';
+import { CAMPAIGNS, CHALLENGE } from '../data/missions';
+import { createMission, missionOf } from '../sim/mission';
+import { ladder, type Ladder, missionWon, saveLadder } from './progress';
+import { freeUnused, loadFleet, loadLook, type ModelAssets } from '../render/models/assets';
+import { Pictures, renderThumbnails } from '../render/thumbnails';
+import { setTeamColors } from '../render/surface';
 import { GameView } from '../render/view';
 import { step } from '../sim/step';
 import type { GameEvent, World } from '../sim/types';
@@ -18,11 +30,12 @@ import { byId } from '../ui/dom';
 import { edgeCursor, initCursors, setCursor } from '../ui/cursors';
 import { Hud } from '../ui/hud';
 import { KeyEditor } from '../ui/keyEditor';
+import type { MatchChoice } from '../ui/lobby';
 import { Menu } from '../ui/menu';
 import { Minimap } from '../ui/minimap';
 import { PerfPanel } from '../ui/perfPanel';
 import { Toast } from '../ui/toast';
-import { createBackdrop } from './backdrop';
+import { createBackdrop, directBackdrop } from './backdrop';
 import { Benchmark, describeResult } from './benchmark';
 import { FrameStats } from './frameStats';
 import { Showcase } from './showcase';
@@ -62,6 +75,9 @@ export class Game {
 
   private lastTime = 0;
   private accumulator = 0;
+  private heat = 0;
+  /** Spielzeit des letzten Angriffs auf den Spieler. */
+  private lastAlarm = -99;
   private uiIn = 0;
   private cursorIn = 0;
   private saveIn = SAVE_INTERVAL;
@@ -69,7 +85,11 @@ export class Game {
   private simMs = 0;
   private drawMs = 0;
 
-  constructor(models: ModelAssets) {
+  /** Vorschaubilder für Karten und Anzeigen. */
+  private readonly pictures = new Pictures();
+  private pictureColor: TeamColor = DEFAULT_COLORS[HUMAN];
+
+  constructor(private readonly models: ModelAssets) {
     this.view = new GameView(byId<HTMLCanvasElement>('gl'), byId<HTMLCanvasElement>('ov'), models, (x, z, size, small) =>
       this.audio.play(small ? 'pop' : 'boom', { x, z }, size),
     );
@@ -81,7 +101,8 @@ export class Game {
       toast: (text, info) => this.showToast(text, info),
       refresh: () => this.hud.update(),
     });
-    this.hud = new Hud(this.session, this.actions, this.audio, renderThumbnails(stage.renderer, models), this.keys);
+    this.pictures.add('', renderThumbnails(stage.renderer, models));
+    this.hud = new Hud(this.session, this.actions, this.audio, this.pictures, this.keys);
     this.minimap = new Minimap(this.session, stage, (x, z) => this.actions.moveSelectionTo(x, z));
     this.pointer = new PointerInput(byId<HTMLCanvasElement>('gl'), this.session, stage, this.actions, () => this.hud.update());
     this.keyboard = new KeyboardInput(this.session, this.actions, this.keys, {
@@ -91,12 +112,19 @@ export class Game {
       togglePerfPanel: () => this.perf.toggle(),
     });
     this.menu = new Menu(this.audio, {
-      start: (difficulty) => this.start(difficulty),
+      start: (choice) => this.start(choice),
       resume: () => this.resume(),
       startBenchmark: (preset) => this.startBenchmark(preset),
       startShowcase: () => this.startShowcase(),
+      home: () => this.home(),
       setQuality: (setting) => this.setQuality(setting),
-    });
+      mission: (campaign, index) => this.startMission(campaign, index),
+      challenge: (l) => this.startChallenge(l),
+      setSpeed: (factor) => {
+        this.session.world.speed = factor;
+        storeGame(this.session.world);
+      },
+    }, this.pictures);
     new KeyEditor(this.keys);
     initCursors();
     byId('bPause').onclick = () => this.pause();
@@ -127,13 +155,93 @@ export class Game {
 
   /* ---------- Ablauf ---------- */
 
-  start(difficulty: Difficulty): void {
+  start({ difficulty, country, general, foeCountry, foe, colors, money, speed, map }: MatchChoice): void {
     this.audio.unlock();
-    this.enterWorld(createMatch(difficulty, Date.now() | 0));
+    const any = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
+    const rival = foe ?? any(GENERAL_TYPES);
+    const rivalCountry = foeCountry ?? any(COUNTRY_TYPES);
+    void this.whenLoaded([country, rivalCountry], colors, map, () => {
+      const setup = { colors, money, speed: SPEEDS[speed]!.factor, map };
+      this.enterWorld(createMatch(difficulty, Date.now() | 0, [1], [general, rival], [country, rivalCountry], setup));
+      this.showStart(rivalCountry, rival);
+    });
+  }
+
+  private startMission(campaign: number, index: number): void {
+    this.audio.unlock();
+    const { country, missions } = CAMPAIGNS[campaign]!;
+    const { foe, map, briefing } = missions[index]!;
+    void this.whenLoaded([country, foe.country], [...DEFAULT_COLORS], map, () => {
+      this.enterWorld(createMission(campaign, index, [...DEFAULT_COLORS], 1));
+      this.showStart(foe.country, foe.general);
+      this.showToast(briefing, true, 9);
+    });
+  }
+
+  private startChallenge(l: Ladder): void {
+    this.audio.unlock();
+    saveLadder(l);
+    const foe = l.foes[l.step]!;
+    const { difficulty, foeMoney, map } = CHALLENGE.steps[l.step]!;
+    void this.whenLoaded([l.country, foe.country], [...DEFAULT_COLORS], map, () => {
+      const w = createMatch(difficulty, Date.now() | 0, [1], [l.general, foe.general], [l.country, foe.country], { money: CHALLENGE.money, map });
+      w.money[1] = foeMoney;
+      w.challenge = l.step;
+      this.enterWorld(w);
+      this.showStart(foe.country, foe.general);
+      const lines = CHALLENGE.taunts[foe.general];
+      this.showToast(`${COUNTRIES[foe.country].generals[foe.general]}: „${lines[l.step % lines.length]}“`, true, 6);
+    });
+  }
+
+  /** Holt fehlende Modelle der beteiligten Länder und macht dann weiter. */
+  private async whenLoaded(countries: CountryType[], colors: World['colors'], map: MapType, then: () => void): Promise<void> {
+    // Neue eigene Farbe: Vorschaubilder neu zeichnen, damit sie zu den Truppen passen.
+    const repaint = colors[HUMAN] !== this.pictureColor;
+    setTeamColors(colors);
+    this.pictureColor = colors[HUMAN];
+    const { look } = COUNTRIES[countries[HUMAN]!];
+    if (repaint && this.models.looks.has(look)) this.drawPictures(look);
+    if (repaint) this.drawPictures('');
+    const missing = [...new Set(countries.map((c) => COUNTRIES[c].look))].filter((look) => !this.models.looks.has(look));
+    try {
+      for (const [i, look] of missing.entries()) {
+        this.menu.showLoading(i / missing.length);
+        await loadLook(this.models, look, (share) => this.menu.showLoading((i + share) / missing.length));
+        this.view.addLook(look);
+        this.drawPictures(look);
+      }
+      if (MAPS[map].islands || MAPS[map].naval) {
+        for (const look of new Set(countries.map((c) => COUNTRIES[c].look))) {
+          const fleet = await loadFleet(this.models, look, (share) => this.menu.showLoading(share));
+          if (!fleet) continue;
+          this.view.addFleet(look, fleet);
+          this.drawPictures(look);
+          this.menu.showLoading(null);
+        }
+      }
+    } catch (error) {
+      this.menu.showLoading(null);
+      this.menu.open('result', restoreGame() !== null, 'Laden fehlgeschlagen', 'Prüfe deine Internetverbindung und versuche es noch einmal.');
+      throw error;
+    }
+    if (missing.length) this.menu.showLoading(null);
+    this.pictures.look = look;
+    freeUnused(this.models, countries.map((c) => COUNTRIES[c].look));
+    then();
+  }
+
+  private drawPictures(look: Look): void {
+    this.pictures.add(look, renderThumbnails(this.view.stage.renderer, this.models, look));
+    this.resize();
+  }
+
+  private showStart(rivalCountry: CountryType, rival: GeneralType): void {
     const { look } = this.view.stage;
     look.x = HOMES[HUMAN][0] * CELL;
     look.z = HOMES[HUMAN][1] * CELL + 2;
     this.play();
+    this.showToast(`Dein Gegner: ${COUNTRIES[rivalCountry].generals[rival]}, ${COUNTRIES[rivalCountry].name}`, true);
   }
 
   resume(): void {
@@ -145,14 +253,14 @@ export class Game {
     }
     const w = restoreGame();
     if (!w) {
-      this.menu.open({
-        title: 'Spielstand defekt', text: 'Der gespeicherte Stand lässt sich nicht laden.', startLabel: 'Neues Spiel', canResume: false,
-      });
+      this.menu.open('result', false, 'Spielstand defekt', 'Der gespeicherte Stand lässt sich nicht laden.');
       return;
     }
-    this.enterWorld(w);
-    this.actions.showBase();
-    this.play();
+    void this.whenLoaded(w.countries, w.colors, w.map, () => {
+      this.enterWorld(w);
+      this.actions.showBase();
+      this.play();
+    });
   }
 
   startBenchmark(preset: BenchmarkPreset): void {
@@ -197,16 +305,31 @@ export class Game {
     this.session.paused = true;
     this.pointer.reset();
     storeGame(this.session.world);
-    this.menu.open({
-      title: 'Pause', text: 'Dein Spielstand ist auf diesem Gerät gespeichert.', startLabel: 'Neu starten', canResume: true,
-    });
+    this.menu.showSpeed(this.session.world.speed);
+    this.menu.open('pause', true, 'Pause', 'Dein Spielstand ist auf diesem Gerät gespeichert.');
+  }
+
+  /** Hauptmenü mit laufendem Gefecht im Hintergrund. */
+  private home(): void {
+    this.session.mode = 'menu';
+    this.session.paused = false;
+    this.audio.enabled = false;
+    this.audio.stopMusic();
+    this.toast.hide();
+    this.hud.setVisible(false);
+    this.perf.setPlaying(false);
+    this.enterWorld(createBackdrop());
+    this.menu.open('main', restoreGame() !== null);
+    this.resize();
   }
 
   private play(): void {
     this.session.mode = 'play';
     this.session.paused = false;
+    this.audio.startMusic(this.session.world.countries[HUMAN]);
     this.audio.enabled = true;
     this.menu.close();
+    this.hud.reset();
     this.hud.setVisible(true);
     this.perf.setPlaying(true);
     this.resize();
@@ -220,11 +343,38 @@ export class Game {
     const w = this.session.world;
     const minutes = Math.floor(w.time / 60);
     const seconds = String(Math.floor(w.time % 60)).padStart(2, '0');
-    const outcome = w.result > 0 ? 'Das Syndikat ist vom Pass vertrieben.' : 'Deine Basis ist gefallen.';
+    const outcome = w.result > 0 ? 'Der Gegner ist vom Pass vertrieben.' : 'Deine Basis ist gefallen.';
+    this.offerNext(w);
+    const story = w.mission && w.result > 0 ? missionOf(w.mission).outcome : outcome;
     this.showResult(
       w.result > 0 ? 'Sieg' : 'Niederlage',
-      `${outcome} Spielzeit ${minutes}:${seconds}, ${w.kills[HUMAN]} Abschüsse, ${w.losses[HUMAN]} Verluste.`,
+      `${story} Spielzeit ${minutes}:${seconds}, ${w.kills[HUMAN]} Abschüsse, ${w.losses[HUMAN]} Verluste.`,
     );
+  }
+
+  /** Fortschritt merken und den passenden nächsten Schritt anbieten. */
+  private offerNext(w: World): void {
+    const won = w.result > 0;
+    if (w.mission) {
+      const { campaign, index } = w.mission;
+      if (won) missionWon(campaign, index);
+      const next = won ? index + 1 : index;
+      if (next < CAMPAIGNS[campaign]!.missions.length) this.menu.offerNext(won ? 'Nächste Mission' : 'Mission wiederholen', () => this.startMission(campaign, next));
+      else this.menu.offerNext(null);
+      return;
+    }
+    const l = ladder();
+    if (w.challenge === null || !l) {
+      this.menu.offerNext(null);
+      return;
+    }
+    if (won) l.step = w.challenge + 1;
+    const finished = l.step >= l.foes.length;
+    saveLadder(finished ? null : l);
+    if (finished) {
+      this.showToast('Alle Generäle besiegt!', true);
+      this.menu.offerNext(null);
+    } else this.menu.offerNext(won ? 'Nächster Gegner' : 'Noch einmal versuchen', () => this.startChallenge(l));
   }
 
   private showResult(title: string, text: string): void {
@@ -232,11 +382,12 @@ export class Game {
     this.session.world.revealAll = true;
     this.session.selection.clear();
     this.audio.enabled = false;
+    this.audio.stopMusic();
     this.toast.hide();
     this.pointer.reset();
     this.hud.setVisible(false);
     this.perf.setPlaying(false);
-    this.menu.open({ title, text, startLabel: 'Neues Spiel', canResume: restoreGame() !== null });
+    this.menu.open('result', restoreGame() !== null, title, text);
     this.benchmark = null;
     this.showcase = null;
     this.session.sandboxHint = '';
@@ -245,10 +396,14 @@ export class Game {
   }
 
   private enterWorld(w: World): void {
+    useMap(w.map);
+    if (this.view.setMap()) this.minimap.repaint();
     this.benchmark = null;
     this.showcase = null;
     this.session.sandboxHint = '';
     this.session.setWorld(w);
+    this.lastAlarm = -99;
+    setTeamColors(w.colors);
     w.emit = (e) => this.handle(e);
     this.view.reset();
     this.actions.reset();
@@ -309,13 +464,22 @@ export class Game {
     else this.backdropFrame(t, dt);
   }
 
+  /** Wie heftig der Spieler gerade kämpft, 0 bis 1. Danach richtet sich die Musik. */
+  private battleHeat(): number {
+    const w = this.session.world;
+    let n = 0;
+    for (const u of w.units) if (u.team === HUMAN && (w.time - u.lastHit < 6 || u.target)) n++;
+    if (w.time - this.lastAlarm < 8) n += 6;
+    return Math.min(1, n / 14);
+  }
+
   private playFrame(elapsed: number, dt: number): void {
     this.stats.add(elapsed);
     if (!this.fixedLevel && this.auto.frame(elapsed)) this.applyQuality();
     this.scroll(dt);
 
     const started = performance.now();
-    this.accumulator += dt;
+    this.accumulator += dt * this.session.world.speed;
     while (this.accumulator >= TICK) {
       this.accumulator -= TICK;
       this.benchmark?.beforeStep();
@@ -329,9 +493,12 @@ export class Game {
       this.uiIn = UI_INTERVAL;
       this.hud.update();
       this.minimap.draw();
+      this.heat = this.battleHeat();
       if (this.perf.visible) this.updatePerfPanel();
     }
-    this.view.draw(this.session, dt, this.accumulator / TICK);
+    this.audio.updateMusic(this.heat, dt);
+    // Bewegungen und Effekte laufen im selben Tempo wie die Simulation.
+    this.view.draw(this.session, dt * this.session.world.speed, this.accumulator / TICK);
     this.simMs += (simulated - started - this.simMs) * 0.05;
     this.drawMs += (performance.now() - simulated - this.drawMs) * 0.05;
 
@@ -355,14 +522,22 @@ export class Game {
     }
   }
 
-  /** Langsame Kamerafahrt hinter Startbildschirm und Ergebnis. */
+  /** Langsame Kamerafahrt über das Gefecht hinter Hauptmenü und Ergebnis. */
   private backdropFrame(t: number, dt: number): void {
     const { stage } = this.view;
+    if (this.session.mode === 'menu') {
+      this.accumulator += dt;
+      while (this.accumulator >= TICK) {
+        this.accumulator -= TICK;
+        directBackdrop(this.session.world);
+        step(this.session.world);
+      }
+    }
     const [x, z] = HOMES[HUMAN];
     stage.look.x = (x + 9 + Math.sin(t * 0.00006) * 7) * CELL;
     stage.look.z = (z - 2 + Math.cos(t * 0.00005) * 4) * CELL;
     stage.distance = stage.width < stage.height ? 64 : 52;
-    this.view.draw(this.session, dt, 1);
+    this.view.draw(this.session, dt, this.session.mode === 'menu' ? this.accumulator / TICK : 1);
   }
 
   private scroll(dt: number): void {
@@ -381,6 +556,7 @@ export class Game {
     if (this.cursorIn > 0) return;
     this.cursorIn = CURSOR_INTERVAL;
     const { pointer } = this.session;
+    if (!pointer) this.session.hovered = null;
     setCursor(edgeCursor(edgeX, edgeZ) ?? (pointer && this.session.playing ? this.actions.hover(pointer.x, pointer.y) : 'normal'));
   }
 
@@ -401,8 +577,8 @@ export class Game {
     });
   }
 
-  private showToast(text: string, info = false): void {
-    if (this.session.mode === 'play') this.toast.show(text, info);
+  private showToast(text: string, info = false, seconds = 0): void {
+    if (this.session.mode === 'play') this.toast.show(text, info, seconds);
   }
 
   /* ---------- Meldungen der Simulation ---------- */
@@ -421,6 +597,7 @@ export class Game {
         if (e.building.team === HUMAN) this.audio.play('place', e.building);
         break;
       case 'built':
+        if (e.building.type === 'waffe' && e.building.team !== HUMAN) this.alarm(e.building, 'Der Gegner hat eine Waffenzentrale!');
         if (e.building.team !== HUMAN || this.showcase) break;
         this.showToast(`${e.building.def.name} fertig`, true);
         this.audio.play('done');
@@ -439,6 +616,56 @@ export class Game {
         this.audio.play('jet', e);
         if (e.team !== HUMAN) this.alarm(e, 'Feindlicher Luftschlag!');
         break;
+      case 'emp':
+        this.audio.play('emp', e);
+        if (e.team !== HUMAN) this.alarm(e, 'Feindlicher Störimpuls!');
+        break;
+      case 'generalRank':
+        if (e.team !== HUMAN) break;
+        this.showToast(`Generalsrang ${e.rank}! ${CAREER.points[e.rank - 1]} neue Punkte im Reiter „General“`, true);
+        this.audio.play('rank');
+        break;
+      case 'superReady':
+        if (e.team === HUMAN) this.showToast('Superwaffe bereit!', true);
+        else this.showToast('Die feindliche Superwaffe ist bereit!');
+        this.audio.play(e.team === HUMAN ? 'done' : 'alarm');
+        break;
+      case 'superLaunch':
+        this.audio.play('launch');
+        if (e.team === HUMAN) this.showToast(`${SUPERWEAPONS[e.kind].name} ausgelöst`, true);
+        else this.alarm(e, `${SUPERWEAPONS[e.kind].name}! Bring deine Truppen weg!`);
+        break;
+      case 'goal':
+        this.showToast(e.left ? `Ziel erreicht: ${e.text}` : 'Alle Ziele erreicht!', true);
+        this.audio.play('rank');
+        break;
+      case 'story':
+        this.showToast(e.text, true, 6);
+        this.audio.play('ready');
+        break;
+      case 'captured':
+        if (e.team === HUMAN) {
+          this.showToast(`${e.building.def.name} eingenommen!`, true);
+          this.audio.play('rank');
+        } else this.alarm(e.building, `${e.building.def.name} wurde eingenommen!`);
+        this.session.selection.delete(e.building);
+        break;
+      case 'researched':
+        if (e.team !== HUMAN) break;
+        this.showToast(`${UPGRADES[e.upgrade].name} erforscht: ${UPGRADES[e.upgrade].text}`, true);
+        this.audio.play('done');
+        break;
+      case 'garrison':
+        if (e.team === HUMAN) this.audio.play(e.inside ? 'ready' : 'order');
+        break;
+      case 'flare':
+        if (isVisibleAt(w, e.unit.x, e.unit.z)) this.audio.play('pop', e.unit);
+        break;
+      case 'bombHit':
+        if (e.kind === 'einschlag') this.audio.play('mega');
+        if (e.kind === 'atom') this.audio.play('nuke');
+        if (e.kind === 'strahl') this.audio.play('beam', e);
+        break;
       case 'airdrop':
         this.audio.play('jet', e);
         break;
@@ -448,6 +675,7 @@ export class Game {
   private alarm(at: { x: number; z: number }, text: string): void {
     this.session.ping = { x: at.x, z: at.z, time: this.session.world.time };
     this.showToast(text);
+    this.lastAlarm = this.session.world.time;
     this.audio.play('alarm');
   }
 }

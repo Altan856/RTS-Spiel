@@ -16,6 +16,17 @@ const ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swif
 const expect = (ok, text) => {
   if (!ok) throw new Error(`Erwartung verfehlt: ${text}`);
 };
+const ready = (page) => page.waitForSelector('#menu:not(.loading)');
+/** Wie ein Mensch durchs Menü: Einzelspieler, Gefecht. Danach ist der Startknopf zu sehen. */
+const openSkirmish = async (page, press = 'click') => {
+  await page[press]('.page:not([hidden]) [data-go="solo"]');
+  await page[press]('.page:not([hidden]) [data-go="skirmish"]');
+};
+/** Startet das Gefecht und wartet, bis die Modelle der Länder geladen sind. */
+const startMatch = async (page, press = 'click') => {
+  await page[press]('#go');
+  await page.waitForFunction(() => window.game.session.mode === 'play', null, { timeout: 45_000 });
+};
 const shot = (page, name) => page.screenshot({ path: path.join(out, `${name}.png`) });
 /** Bildschirmposition des ersten passenden Objekts, relativ zur Seite. */
 const locate = (page, type, team = 0) =>
@@ -42,13 +53,36 @@ async function laptop(browser, watch) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   watch(page, 'laptop');
   await page.goto(URL);
-  await page.waitForSelector('#go:not([disabled])');
+  await ready(page);
   await page.waitForTimeout(1200);
   await shot(page, 'laptop-1-start');
-  await page.click('[data-d="0"]');
-  await page.click('#go');
+  await page.click('[data-go="multi"]');
+  await page.click('.page:not([hidden]) [data-soon]');
+  expect((await page.textContent('#soon')).includes('Mehrspieler'), 'Mehrspieler sagt, dass er später kommt');
+  await page.keyboard.press('Escape');
+  await openSkirmish(page);
+  await page.click('#lands [data-v="usa"]');
+  await page.click('#gens [data-v="luft"]');
+  await page.click('#color [data-v="gruen"]');
+  await page.click('#foeLand [data-v="china"]');
+  await page.click('#foe [data-v="panzer"]');
+  await page.click('#diff [data-d="0"]');
+  await page.click('#money [data-v="20000"]');
+  await page.click('#speed [data-v="2"]');
+  await page.waitForTimeout(400);
+  await shot(page, 'laptop-1b-gefecht');
+  await startMatch(page);
   await page.waitForTimeout(1500);
-  await page.keyboard.press('f');
+  const generals = await page.evaluate(() => window.game.session.world.generals);
+  expect(generals.join() === 'luft,panzer', `Gewählte Generäle: ${generals}`);
+  const countries = await page.evaluate(() => window.game.session.world.countries);
+  expect(countries.join() === 'usa,china', `Gewählte Länder: ${countries}`);
+  const setup = await page.evaluate(() => {
+    const { colors, speed, money } = window.game.session.world;
+    return `${colors} ${speed} ${money[1] >= 15000}`;
+  });
+  expect(setup === 'gruen,rot 1.4 true', `Farben, Tempo und Startgeld: ${setup}`);
+  await page.keyboard.press('j');
 
   // Einheit anklicken, Rechtsklick schickt sie los.
   await page.mouse.click(...(await locate(page, 'fuchs')));
@@ -80,6 +114,14 @@ async function laptop(browser, watch) {
   expect(s.selected >= 5, `Taste D wählt die Armee, ausgewählt: ${s.selected}`);
   expect((await cursor()) !== before, 'Mauszeiger wechselt mit der Aktion');
 
+  // Schild-Knopf und Klick auf die Karte: Die Armee sichert den Bereich.
+  await page.click('#cGuard');
+  await page.mouse.click(720, 250);
+  await page.waitForTimeout(700);
+  s = await state(page);
+  expect(s.orders.includes('guard'), `Truppen sichern den Bereich, Aufträge: ${s.orders}`);
+  await shot(page, 'laptop-2b-bereich');
+
   // Kraftwerk über die Karte bauen.
   await page.click('.card:first-child');
   await page.waitForTimeout(500);
@@ -104,9 +146,29 @@ async function laptop(browser, watch) {
   await page.reload();
   await page.waitForSelector('#cont:not([hidden])');
   await page.click('#cont');
+  await page.waitForFunction(() => window.game.session.mode === 'play', null, { timeout: 45_000 });
   await page.waitForTimeout(800);
   s = await state(page);
   expect(s.mode === 'play' && s.buildings.includes('kraftwerk'), 'Spielstand ist wieder da');
+
+  // Soldaten besetzen das nächste Haus, danach lässt es sich räumen.
+  await page.evaluate(() => {
+    const { game } = window;
+    const w = game.session.world;
+    const men = w.units.filter((u) => u.team === 0 && u.def.armor === 'infantry');
+    const [house] = [...w.houses].sort((a, b) => Math.hypot(a.x - men[0].x, a.z - men[0].z) - Math.hypot(b.x - men[0].x, b.z - men[0].z));
+    game.actions.command({ type: 'garrison', units: men.map((u) => u.id), house: house.id });
+    game.fastForward(25);
+    game.actions.select([house]);
+    game.view.stage.look.x = house.x;
+    game.view.stage.look.z = house.z + 2;
+  });
+  await page.waitForTimeout(900);
+  await shot(page, 'laptop-4b-haus');
+  expect((await page.evaluate(() => window.game.session.selectedHouse().occupants.length)) >= 3, 'Soldaten sind im Haus');
+  await page.click('#cEvac');
+  expect((await page.evaluate(() => window.game.session.selectedHouse().occupants.length)) === 0, 'Haus ist geräumt');
+  await page.click('#cBase');
 
   // Vorspulen zu einer großen Basis mit Gefecht.
   await page.evaluate(() => {
@@ -118,7 +180,44 @@ async function laptop(browser, watch) {
   await shot(page, 'laptop-5-truppen');
   await page.click('[data-t="g"]');
   await page.waitForTimeout(300);
+  // Ein Generalspunkt schaltet die Luftlandung frei.
+  await page.click('.card:nth-child(2)');
+  await page.waitForTimeout(300);
   await shot(page, 'laptop-6-general');
+  const career = await page.evaluate(() => window.game.session.world.careers[0]);
+  expect(career.levels.drop === 1 && career.points === 0, `Luftlandung freigeschaltet: ${JSON.stringify(career)}`);
+
+  // Superwaffe laden und auslösen.
+  await page.evaluate(() => {
+    const w = window.game.session.world;
+    const hq = w.buildings.find((b) => b.type === 'hq' && b.team === 0);
+    // Nächste erlaubte Stelle rund um das Hauptquartier, dort steht das Gebäude sofort fertig.
+    const place = (type) => {
+      for (let i = 0; i < 400; i++) {
+        const r = 12 + i * 0.09;
+        if (!window.game.actions.command({ type: 'build', building: type, x: hq.x + Math.cos(i) * r, z: hq.z + Math.sin(i) * r })) continue;
+        const b = w.buildings.at(-1);
+        Object.assign(b, { done: true, progress: 1, hp: b.maxHp });
+        return;
+      }
+      throw new Error(`Kein Platz für ${type}`);
+    };
+    for (const type of ['raffinerie', 'kaserne', 'fabrik', 'labor', 'waffe']) place(type);
+    w.buildings.find((b) => b.type === 'waffe').charge = 1e3;
+    window.game.hud.showTab('g');
+  });
+  await page.waitForTimeout(400);
+  await page.click('.card.super');
+  await page.mouse.click(760, 200);
+  await page.waitForTimeout(2500);
+  await shot(page, 'laptop-7-superwaffe');
+  expect(await page.evaluate(() => window.game.session.world.superStrikes.length === 1), 'Superwaffe ist unterwegs');
+
+  // Zurück ins Hauptmenü, der Spielstand bleibt.
+  await page.click('#bPause');
+  await page.click('.page:not([hidden]) [data-home]');
+  await page.waitForTimeout(500);
+  expect((await state(page)).mode === 'menu' && (await page.isVisible('#cont')), 'Hauptmenü mit „Weiterspielen“');
   await page.close();
 }
 
@@ -126,8 +225,9 @@ async function benchmark(browser, watch) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   watch(page, 'leistungstest');
   await page.goto(URL);
-  await page.waitForSelector('#go:not([disabled])');
-  await page.click('#gfx summary');
+  await ready(page);
+  await page.click('[data-go="options"]');
+  await page.click('[data-go="perftest"]');
   await page.waitForTimeout(300);
   await shot(page, 'test-1-menue');
   await page.click('#bench');
@@ -148,8 +248,9 @@ async function battle(browser, watch) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   watch(page, 'gefecht');
   await page.goto(URL);
-  await page.waitForSelector('#go:not([disabled])');
-  await page.click('#go');
+  await ready(page);
+  await openSkirmish(page);
+  await startMatch(page);
   await page.evaluate(() => {
     const { game } = window;
     const w = game.session.world;
@@ -160,6 +261,7 @@ async function battle(browser, watch) {
     game.view.stage.look.x = fighting.x;
     game.view.stage.look.z = fighting.z;
     w.cooldowns[0].luft = 0;
+    w.careers[0].levels.luft = 3;
     game.actions.usePower('luft', fighting.x, fighting.z);
   });
   await page.waitForTimeout(4500);
@@ -181,7 +283,8 @@ async function showcase(browser, watch) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   watch(page, 'animation');
   await page.goto(URL);
-  await page.waitForSelector('#show:not([disabled])');
+  await ready(page);
+  await page.click('[data-go="solo"]');
   await page.click('#show');
   await page.evaluate(() => {
     const { game } = window;
@@ -205,10 +308,19 @@ async function phone(browser, watch, name, device) {
   const page = await context.newPage();
   watch(page, name);
   await page.goto(URL);
-  await page.waitForSelector('#go:not([disabled])');
+  await ready(page);
   await page.waitForTimeout(800);
   await shot(page, `${name}-1-start`);
-  await page.tap('#go');
+  await openSkirmish(page, 'tap');
+  await page.waitForTimeout(400);
+  await shot(page, `${name}-1b-gefecht`);
+  await page.tap('#steps [data-step="foe"]');
+  await page.waitForTimeout(400);
+  await shot(page, `${name}-1c-gegner`);
+  await page.tap('#steps [data-step="rules"]');
+  await page.waitForTimeout(400);
+  await shot(page, `${name}-1d-regeln`);
+  await startMatch(page, 'tap');
   await page.waitForTimeout(1500);
   await page.tap('#bPerf');
   await page.touchscreen.tap(...(await locate(page, 'fuchs')));
@@ -241,7 +353,8 @@ const SCENARIOS = {
 
 (async () => {
   mkdirSync(out, { recursive: true });
-  const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore', detached: true });
+  // Die Vorschau liest nur `dist`, deshalb dürfen mehrere Läufe nebeneinander arbeiten.
+  const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { stdio: 'ignore', detached: true });
   const browser = await chromium.launch({ args: ARGS });
   let failed = false;
   const watch = (page, name) => {

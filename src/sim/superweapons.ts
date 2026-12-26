@@ -1,0 +1,85 @@
+/** Superwaffen: Aufladen in der Waffenzentrale, Auslösen und Einschläge. */
+import { TAU } from '../core/math';
+import { superweaponFor } from '../data/generals';
+import { beamOffset, BOMBERS, BY_BOMBER, FALL_SECONDS, SUPERWEAPON_CHARGE, type SuperweaponType, SUPERWEAPONS } from '../data/superweapons';
+import { WORLD } from '../map/terrain';
+import { strikeDirection } from './powers';
+import type { Building, SuperStrike, Team, World } from './types';
+import { lowPower } from './world';
+
+export function superweaponOf(w: World, team: Team): SuperweaponType | null {
+  const general = w.generals[team];
+  return general && superweaponFor(general, w.countries[team]);
+}
+
+export const weaponCentre = (w: World, team: Team): Building | undefined => w.buildings.find((b) => b.team === team && b.type === 'waffe' && b.done && !b.dead);
+
+/** Lädt nur mit genug Energie. */
+export function chargeSuperweapon(w: World, b: Building, dt: number): void {
+  if (!superweaponOf(w, b.team) || b.charge >= SUPERWEAPON_CHARGE || lowPower(w, b.team)) return;
+  b.charge = Math.min(SUPERWEAPON_CHARGE, b.charge + dt);
+  if (b.charge >= SUPERWEAPON_CHARGE) w.emit({ type: 'superReady', team: b.team });
+}
+
+export function launchSuperweapon(w: World, team: Team, x: number, z: number): string {
+  const kind = superweaponOf(w, team);
+  const centre = weaponCentre(w, team);
+  if (!kind || !centre) return 'Dafür brauchst du eine Waffenzentrale';
+  if (centre.stun > 0) return 'Die Waffenzentrale ist lahmgelegt';
+  if (centre.charge < SUPERWEAPON_CHARGE) return `${SUPERWEAPONS[kind].name} ist noch nicht bereit`;
+  centre.charge = 0;
+  w.superStrikes.push({ team, kind, x, z, t: -SUPERWEAPONS[kind].warning, fired: 0 });
+  w.emit({ type: 'superLaunch', team, kind, x, z });
+  return '';
+}
+
+/** Zeitpunkt des Einschlags Nummer `i`, gerechnet ab dem ersten. */
+const hitTime = (kind: SuperweaponType, i: number): number => (SUPERWEAPONS[kind].duration * i) / Math.max(1, SUPERWEAPONS[kind].shots - 1);
+
+export function stepSuperweapons(w: World, dt: number): void {
+  for (const s of w.superStrikes) {
+    s.t += dt;
+    const { shots, shot } = SUPERWEAPONS[s.kind];
+    while (s.fired < shots && s.t >= hitTime(s.kind, s.fired) - FALL_SECONDS[shot]) release(w, s);
+  }
+  w.superStrikes = w.superStrikes.filter((s) => s.t < SUPERWEAPONS[s.kind].duration + 4);
+}
+
+function release(w: World, s: SuperStrike): void {
+  const def = SUPERWEAPONS[s.kind];
+  let [x, z] = [s.x, s.z];
+  if (BY_BOMBER.has(s.kind)) {
+    // Streifen in Flugrichtung, die Bomben fallen vom Anfang bis zum Ende
+    const along = (s.fired / (def.shots - 1)) * 2 - 1;
+    x += w.rng.centered() * BOMBERS.width;
+    z += strikeDirection(s.team) * along * def.radius + w.rng.centered() * 3;
+  } else if (s.kind === 'partikel') {
+    const [dx, dz] = beamOffset(s.fired / (def.shots - 1));
+    x += dx;
+    z += dz;
+  } else if (def.shots > 1) {
+    const prey = s.kind === 'drohnenschwarm' ? pickPrey(w, s, def.radius) : null;
+    if (prey) [x, z] = [prey.x + w.rng.centered() * 2, prey.z + w.rng.centered() * 2];
+    else {
+      // Wenige schwere Raketen decken das Gebiet gleichmäßig ab, die erste trifft die Mitte.
+      const few = def.shots < 20;
+      const a = few ? s.fired * 2.4 : w.rng.next() * TAU;
+      const r = Math.sqrt(few ? s.fired / def.shots : w.rng.next()) * def.radius;
+      x += Math.cos(a) * r;
+      z += Math.sin(a) * r;
+    }
+  }
+  const { hazard } = def;
+  w.bombs.push({
+    team: s.team, kind: def.shot, x: Math.min(WORLD, Math.max(0, x)), z: Math.min(WORLD, Math.max(0, z)),
+    t: FALL_SECONDS[def.shot], damage: def.damage, radius: def.splash,
+    ...(hazard && s.fired % hazard.every === 0 && { hazard: { kind: hazard.kind, radius: hazard.radius, seconds: hazard.seconds } }),
+  });
+  s.fired++;
+}
+
+/** Drohnen verteilen sich auf alles Feindliche im Gebiet. */
+function pickPrey(w: World, s: SuperStrike, radius: number): { x: number; z: number } | null {
+  const near = [...w.units, ...w.buildings].filter((e) => e.team !== s.team && !e.dead && !(e.kind === 'unit' && e.y > 3) && Math.hypot(e.x - s.x, e.z - s.z) < radius);
+  return near[Math.floor(w.rng.next() * near.length)] ?? null;
+}

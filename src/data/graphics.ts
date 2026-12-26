@@ -10,12 +10,16 @@ export interface QualityDef {
   /** Obergrenze für die gezeichneten Bildpunkte. Mittel erreicht genau Full HD. */
   maxPixels: number;
   shadowMapSize: number;
+  /** Kantenglättung, Leuchten um Feuer und Lampen, Nachschärfen. */
+  samples: number;
+  bloom: boolean;
+  sharpen: number;
 }
 
 export const QUALITY: Record<QualityLevel, QualityDef> = {
-  niedrig: { name: 'Niedrig', maxPixelRatio: 1, maxPixels: 1280 * 720, shadowMapSize: 1024 },
-  mittel: { name: 'Mittel', maxPixelRatio: 1.75, maxPixels: 1920 * 1080, shadowMapSize: 2048 },
-  hoch: { name: 'Hoch', maxPixelRatio: 2, maxPixels: 2560 * 1440, shadowMapSize: 3072 },
+  niedrig: { name: 'Niedrig', maxPixelRatio: 1, maxPixels: 1280 * 720, shadowMapSize: 1024, samples: 0, bloom: false, sharpen: 0 },
+  mittel: { name: 'Mittel', maxPixelRatio: 1.75, maxPixels: 1920 * 1080, shadowMapSize: 2048, samples: 4, bloom: true, sharpen: 0.3 },
+  hoch: { name: 'Hoch', maxPixelRatio: 2, maxPixels: 2560 * 1440, shadowMapSize: 4096, samples: 4, bloom: true, sharpen: 0.3 },
 };
 
 /** Stufen der automatischen Wahl, von schön nach schnell. `scale` verkleinert zusätzlich die Auflösung. */
@@ -65,8 +69,8 @@ export const BENCHMARK = {
   } satisfies Record<string, BenchmarkPreset>,
   /** Mittelpunkte der beiden Armeen in Zellen. */
   armies: [
-    [10, 17],
-    [31, 17],
+    [9, 87],
+    [30, 87],
   ] as const,
-  camera: { x: 19.5, z: 18, distance: 78 },
+  camera: { x: 19.5, z: 88, distance: 78 },
 };

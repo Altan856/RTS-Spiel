@@ -1,9 +1,10 @@
 /** Aufträge an Einheiten verteilen, mit lockerer Formation um den Zielpunkt. */
 import { TAU } from '../core/math';
-import { STEERING } from '../data/rules';
+import { GUARD, STEERING } from '../data/rules';
 import { cellAt, cellX, cellZ, WORLD } from '../map/terrain';
-import { freeCellNear, isBlocked, lineIsFree } from './pathing';
+import { freeCellNear, isBlocked, lineIsFree, onWater } from './pathing';
 import type { Entity, Unit, World } from './types';
+import { layerOf, LAYERS } from './units';
 
 /** Plätze um den Zielpunkt, von innen nach außen. */
 const SPOTS: [number, number][] = [[0, 0]];
@@ -16,6 +17,7 @@ type MoveKind = 'move' | 'attackMove';
 
 export function setGoal(w: World, u: Unit, x: number, z: number, kind: MoveKind, goalCell?: number): void {
   u.order = kind;
+  u.guard = null;
   u.goalX = x;
   u.goalZ = z;
   u.goalCell = goalCell ?? freeCellNear(w, cellAt(x, z));
@@ -24,6 +26,7 @@ export function setGoal(w: World, u: Unit, x: number, z: number, kind: MoveKind,
   u.stuckFor = u.blockedFor = u.reverseFor = u.steerIn = u.noProgressFor = u.squeezeFor = 0;
   u.closest = Infinity;
   u.waypoint = null;
+  u.march = null;
 }
 
 /** Halber Platzbedarf einer Einheit in einer Aufstellung. */
@@ -31,35 +34,38 @@ const roomOf = (u: Unit): number => (u.def.body.width + u.def.body.length) / 4 +
 
 /** Schickt eine Gruppe los. Jede Einheit bekommt einen Platz, auf den sie mit ihrer Größe passt. */
 export function orderMove(w: World, units: Unit[], kind: MoveKind, x: number, z: number): void {
+  // Fahrzeuge zuerst in die Mitte, Infanterie füllt den Rand. Hubschrauber und Schiffe haben ihre eigene Ebene.
+  for (const layer of LAYERS) {
+    const left = units.filter((u) => layerOf(u) === layer).sort((a, b) => roomOf(b) - roomOf(a));
+    if (left.length) onWater(layer === 'sea', () => spreadOut(w, left, kind, x, z, layer === 'air'));
+  }
+}
+
+function spreadOut(w: World, left: Unit[], kind: MoveKind, x: number, z: number, air: boolean): void {
   const wanted = cellAt(x, z);
   const goalCell = freeCellNear(w, wanted);
-  const blocked = isBlocked(w, wanted);
-  const gx = blocked ? cellX(goalCell) : x;
-  const gz = blocked ? cellZ(goalCell) : z;
-  // Fahrzeuge zuerst in die Mitte, Infanterie füllt den Rand. Hubschrauber haben ihre eigene Höhe.
-  for (const air of [false, true]) {
-    const left = units.filter((u) => (u.def.armor === 'air') === air).sort((a, b) => roomOf(b) - roomOf(a));
-    const taken: { x: number; z: number; room: number }[] = [];
-    let from = 0;
-    while (left.length) {
-      const room = roomOf(left[0]!);
-      const spot = findSpot(w, gx, gz, room, air, taken, from);
-      if (!spot) {
-        for (const u of left) setGoal(w, u, gx, gz, kind, goalCell);
-        break;
-      }
-      from = spot.index;
-      taken.push({ ...spot, room });
-      // Von allen gleich großen Einheiten nimmt die nächste den Platz.
-      let nearest = 0;
-      let nearestDist = Infinity;
-      for (let i = 0; i < left.length && roomOf(left[i]!) === room; i++) {
-        const d = Math.hypot(left[i]!.x - spot.x, left[i]!.z - spot.z);
-        if (d < nearestDist) [nearestDist, nearest] = [d, i];
-      }
-      setGoal(w, left.splice(nearest, 1)[0]!, spot.x, spot.z, kind, goalCell);
-      if (left.length && roomOf(left[0]!) !== room) from = 0;
+  // Über Fels und Dächern darf nur geflogen werden.
+  const [gx, gz] = isBlocked(w, wanted) && !air ? [cellX(goalCell), cellZ(goalCell)] : [x, z];
+  const taken: { x: number; z: number; room: number }[] = [];
+  let from = 0;
+  while (left.length) {
+    const room = roomOf(left[0]!);
+    const spot = findSpot(w, gx, gz, room, air, taken, from);
+    if (!spot) {
+      for (const u of left) setGoal(w, u, gx, gz, kind, goalCell);
+      break;
     }
+    from = spot.index;
+    taken.push({ ...spot, room });
+    // Von allen gleich großen Einheiten nimmt die nächste den Platz.
+    let nearest = 0;
+    let nearestDist = Infinity;
+    for (let i = 0; i < left.length && roomOf(left[i]!) === room; i++) {
+      const d = Math.hypot(left[i]!.x - spot.x, left[i]!.z - spot.z);
+      if (d < nearestDist) [nearestDist, nearest] = [d, i];
+    }
+    setGoal(w, left.splice(nearest, 1)[0]!, spot.x, spot.z, kind, goalCell);
+    if (left.length && roomOf(left[0]!) !== room) from = 0;
   }
 }
 
@@ -80,10 +86,29 @@ function findSpot(
 export function orderAttack(units: Unit[], target: Entity): void {
   for (const u of units) {
     u.order = 'attack';
+    u.guard = null;
+    u.march = null;
     u.target = target;
     u.repathIn = 0;
     u.stuckFor = 0;
   }
+}
+
+/** Bereich sichern: Jeder bekommt einen Platz darin, Jets kreisen darüber. */
+export function orderGuard(w: World, units: Unit[], x: number, z: number): void {
+  orderMove(w, units, 'attackMove', x, z);
+  for (const u of units) {
+    u.order = 'guard';
+    u.guard = { x, z, r: u.flight ? GUARD.jetRadius : GUARD.radius };
+    [u.homeX, u.homeZ] = [u.goalX, u.goalZ];
+  }
+}
+
+/** Gemeinsam losgeschickte Jets bilden eine Formation. */
+export function formWing(w: World, units: Unit[]): void {
+  const jets = units.filter((u) => u.flight);
+  const id = w.nextId++;
+  jets.forEach((u, index) => (u.flight!.wing = jets.length > 1 ? { id, index, waited: 0 } : null));
 }
 
 export function orderStop(units: Unit[]): void {
@@ -93,6 +118,8 @@ export function orderStop(units: Unit[]): void {
 /** Auftrag beenden und diese Stelle halten. */
 export function standHere(u: Unit): void {
   u.order = 'idle';
+  u.guard = null;
+  u.march = null;
   u.target = null;
   u.homeX = u.x;
   u.homeZ = u.z;

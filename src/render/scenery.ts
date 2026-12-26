@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { MapRng } from '../core/rng';
 import { TAU } from '../core/math';
+import { CLIMATES } from '../data/climate';
 import { CAMERA_PITCH, SUN } from '../data/light';
 import {
-  CELL, cellAt, DECORATION_SEED, heightAt, HOMES, lakeField, ORE_AT, ROCK_CELLS, rockField, WORLD,
+  CELL, cellAt, DECORATION_SEED, heightAt, HOMES, lakeField, MAP, ORE_AT, ROCK_CELLS, rockField, WORLD,
 } from '../map/terrain';
 import type { World } from '../sim/types';
 import type { ArenaAssets, PlantSprite } from './arenaAssets';
@@ -26,6 +27,10 @@ interface Rock extends Prop {
   matrix: THREE.Matrix4;
 }
 
+interface Fir extends Prop {
+  matrix: THREE.Matrix4;
+}
+
 interface Plant extends Prop {
   cell: [number, number];
   picture: THREE.Matrix4;
@@ -42,17 +47,27 @@ export class Scenery {
   private readonly pictures: InstanceBatch;
   private readonly plantShadows: InstanceBatch;
   private readonly oreBatch: InstanceBatch;
+  private readonly firBatch: InstanceBatch;
+  private readonly firs: Fir[] = [];
   private readonly time = { value: 0 };
 
   constructor(scene: THREE.Scene, private readonly arena: ArenaAssets) {
     const shadows = { castShadow: true, receiveShadow: true };
+    const climate = CLIMATES[MAP.climate];
     const stone = surfaceMaterial(arena.rockMaps);
+    (stone as THREE.MeshStandardMaterial).color.set(climate.stone);
     this.rockBatches = arena.rocks.map((g) => new InstanceBatch(scene, g, stone, shadows, 64));
-    this.oreBatch = new InstanceBatch(scene, arena.ore, stone, shadows, 64);
+    this.oreBatch = new InstanceBatch(scene, arena.ore, surfaceMaterial(arena.rockMaps), shadows, 64);
     const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
     this.pictures = new InstanceBatch(scene, quad, this.pictureMaterial(), { attributes: { iCell: 2 } }, 128);
     this.plantShadows = new InstanceBatch(scene, quad, invisible(), { castShadow: true, attributes: { iCell: 2 }, depthMaterial: this.shadowMaterial() }, 128);
+    this.firBatch = new InstanceBatch(scene, fir(), withFog(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide })), shadows, 64);
     this.scatter(new MapRng(DECORATION_SEED));
+  }
+
+  /** Entfernt alles aus der Szene, wenn eine andere Karte geladen wird. Die Formen gehören weiter zur Arena. */
+  dispose(): void {
+    for (const b of [...this.rockBatches, this.pictures, this.plantShadows, this.oreBatch, this.firBatch]) b.dispose();
   }
 
   /* ---------- Verteilung ---------- */
@@ -60,8 +75,9 @@ export class Scenery {
   private scatter(rng: MapRng): void {
     const byKind = (kind: PlantSprite['kind']): number[] => this.arena.plants.sprites.flatMap((s, i) => (s.kind === kind ? [i] : []));
     const kinds = { baum: byKind('baum'), akazie: byKind('akazie'), busch: byKind('busch') };
+    const { plants: share } = CLIMATES[MAP.climate];
     const count = { baum: 0, akazie: 0, busch: 0, fels: 0 };
-    for (let i = 0; i < 4200; i++) {
+    for (let i = 0; i < 9500; i++) {
       const x = rng.next() * WORLD;
       const z = rng.next() * WORLD;
       const cell = cellAt(x, z);
@@ -73,19 +89,24 @@ export class Scenery {
       const plant = (kind: PlantSprite['kind']): void => {
         const list = kinds[kind];
         count[kind]++;
+        if (kind === 'baum' && CLIMATES[MAP.climate].firs) {
+          const h = 2.6 + rng.next() * 2.8;
+          this.firs.push({ x, z, reach: 1, hidden: false, matrix: pose(x, heightAt(x, z) - 0.1, z, h * (0.9 + rng.next() * 0.25), h, h * (0.9 + rng.next() * 0.25), 0, rng.next() * TAU).clone() });
+          return;
+        }
         this.addPlant(list[Math.floor(rng.next() * list.length)]!, x, z, rng.next());
       };
-      if (lake > -0.7 && roll < 0.35 && count.akazie < 22) plant('akazie');
-      else if (lake > -0.9 && roll < 0.8 && count.busch < 190) plant('busch');
-      else if (cliff > -0.4 && roll < 0.06 && count.baum < 34) plant('baum');
-      else if (roll < 0.012 && count.baum < 34) plant('baum');
-      else if (cliff > -0.6 && roll < 0.3 && count.fels < 150) {
+      if (lake > -0.7 && roll < 0.35 && count.akazie < 34 * share.akazie) plant('akazie');
+      else if (lake > -0.9 && roll < 0.8 && count.busch < 420 * share.busch) plant('busch');
+      else if (cliff > -0.4 && roll < 0.06 && count.baum < 76 * share.baum) plant('baum');
+      else if (roll < 0.012 && count.baum < 76 * share.baum) plant('baum');
+      else if (cliff > -0.6 && roll < 0.3 && count.fels < 320 * share.fels) {
         count.fels++;
         this.addRock(rng, x, z, 0.28 + rng.next() ** 2 * 0.62);
-      } else if (roll > 0.94 && count.busch < 190) plant('busch');
+      } else if (roll > 0.94 && count.busch < 420 * share.busch) plant('busch');
     }
     // Große Brocken am Fuß und auf den Klippen, wo niemand fahren kann
-    for (let i = 0, placed = 0; i < 9000 && placed < 230; i++) {
+    for (let i = 0, placed = 0; i < 20000 && placed < 420; i++) {
       const [x, z] = [rng.next() * WORLD, rng.next() * WORLD];
       const cliff = rockField(x / CELL, z / CELL);
       if (cliff < 0.1 || cliff > 0.75 || !ROCK_CELLS[cellAt(x, z)]) continue;
@@ -124,8 +145,8 @@ export class Scenery {
 
   /** Deko unter Gebäuden und dicht daneben ausblenden, damit nichts in die Bodenplatte ragt. */
   updateProps(w: World): void {
-    for (const p of [...this.rocks, ...this.plants]) {
-      p.hidden = w.buildings.some((b) => {
+    for (const p of [...this.rocks, ...this.plants, ...this.firs]) {
+      p.hidden = [...w.buildings, ...w.houses].some((b) => {
         const half = (b.def.size * CELL) / 2 + p.reach;
         return !b.dead && Math.abs(p.x - b.x) < half && Math.abs(p.z - b.z) < half;
       });
@@ -134,7 +155,7 @@ export class Scenery {
 
   draw(w: World, dt: number, inView: (x: number, z: number) => boolean): void {
     this.time.value += dt;
-    const all = [...this.rockBatches, this.pictures, this.plantShadows, this.oreBatch];
+    const all = [...this.rockBatches, this.pictures, this.plantShadows, this.oreBatch, this.firBatch];
     for (const b of all) b.begin();
     for (const r of this.rocks) if (!r.hidden && inView(r.x, r.z)) this.rockBatches[r.shape]!.push(r.matrix);
     for (const p of this.plants) {
@@ -142,6 +163,7 @@ export class Scenery {
       this.pictures.push(p.picture, ...p.cell);
       this.plantShadows.push(p.shadow, ...p.cell);
     }
+    for (const f of this.firs) if (!f.hidden && inView(f.x, f.z)) this.firBatch.push(f.matrix);
     // Erzbrocken schrumpfen mit dem Abbau.
     w.ore.forEach((o, i) => {
       if (o.amount <= 0 || !inView(o.x, o.z)) return;
@@ -161,7 +183,7 @@ export class Scenery {
 
   /** Vorab gerenderte Pflanzen, das Licht steckt schon im Bild. */
   private pictureMaterial(): THREE.Material {
-    const material = new THREE.MeshBasicMaterial({ map: this.arena.plantColor, alphaTest: 0.38, alphaToCoverage: true });
+    const material = new THREE.MeshBasicMaterial({ map: this.arena.plantColor, color: CLIMATES[MAP.climate].leaf, alphaTest: 0.38, alphaToCoverage: true });
     return withFog(material, undefined, {
       key: 'pflanzen',
       patch: (shader) => {
@@ -203,4 +225,53 @@ function facing(towards: THREE.Vector3, at: THREE.Vector3, span: number, foot: n
   const up = towards.clone().cross(right);
   const origin = at.clone().addScaledVector(up, -foot * span).addScaledVector(towards, nudge);
   return new THREE.Matrix4().makeBasis(right.multiplyScalar(span), up.multiplyScalar(span), towards).setPosition(origin);
+}
+
+/** Verschneite Tanne der Höhe 1: Stufen aus herabhängenden Ästen, oben liegt Schnee, darunter dunkles Grün. */
+function fir(): THREE.BufferGeometry {
+  const [position, color]: number[][] = [[], []];
+  const snow = new THREE.Color('#e9f1f7');
+  const green = new THREE.Color('#24412f');
+  const dark = new THREE.Color('#10231a');
+  const triangle = (points: [THREE.Vector3, THREE.Color][]): void => {
+    for (const [p, c] of points) {
+      position!.push(p.x, p.y, p.z);
+      color!.push(c.r, c.g, c.b);
+    }
+  };
+  const TIERS = 8;
+  for (let t = 0; t < TIERS; t++) {
+    const k = t / (TIERS - 1);
+    const [y, r, n] = [0.12 + k * 0.72, 0.3 * (1 - k) ** 0.85 + 0.035, 11 - Math.round(k * 4)];
+    const top = new THREE.Vector3(0, y + 0.2 - k * 0.04, 0);
+    for (let i = 0; i < n; i++) {
+      // Jeder Ast ist ein schmales Blatt mit Spitze, etwas unregelmäßig
+      const a = ((i + (t % 2) * 0.5) / n) * TAU;
+      const half = (TAU / n) * 0.62;
+      const long = r * (0.82 + ((i * 7 + t * 3) % 5) * 0.09);
+      const at = (angle: number, out: number, drop: number): THREE.Vector3 => new THREE.Vector3(Math.sin(angle) * out, y - drop, Math.cos(angle) * out);
+      const tip = at(a, long, 0.035 + ((i + t) % 3) * 0.012);
+      const [l, m] = [at(a - half, long * 0.6, -0.025), at(a + half, long * 0.6, -0.025)];
+      const ridge = at(a, long * 0.62, -0.055);
+      const load = (i * 5 + t * 3) % 4 ? snow : snow.clone().lerp(green, 0.6);
+      triangle([[top, green], [l, green], [ridge, load]]);
+      triangle([[top, green], [ridge, load], [m, green]]);
+      triangle([[l, green], [tip, load], [ridge, load]]);
+      triangle([[ridge, load], [tip, load], [m, green]]);
+      // Unterseite im Schatten
+      triangle([[l, dark], [m, dark], [tip, dark]]);
+    }
+  }
+  const trunk = new THREE.CylinderGeometry(0.018, 0.032, 0.3, 6).translate(0, 0.12, 0).toNonIndexed();
+  const bark = new THREE.Color('#4a3524');
+  const points = trunk.getAttribute('position');
+  for (let i = 0; i < points.count; i++) {
+    position!.push(points.getX(i), points.getY(i), points.getZ(i));
+    color!.push(bark.r, bark.g, bark.b);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(position!), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(color!), 3));
+  g.computeVertexNormals();
+  return g;
 }

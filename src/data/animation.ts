@@ -34,10 +34,32 @@ const TANK: VehicleMotion = {
 
 export const VEHICLE_MOTION = {
   bulle: TANK,
+  walze: { ...TANK, shotKick: 0.02, recoil: 0 },
   haubitze: { ...TANK, shotKick: 1.7, recoil: 0.85, recoilBack: 0.07, recoilReturn: 1.1, barrelTilt: 0.42, exhaust: [0.9, 1.5, -0.6] },
   fuchs: {
     ...TANK, stiffness: 48, damping: 5, pitchPerAccel: 0.009, rollPerTurn: 0.008, shotKick: 0.1, recoil: 0,
     trackHalfWidth: 1, groundLength: 1.25, groundWidth: 0.95, exhaust: [0.6, 0.6, 1.9],
+  },
+  koloss: {
+    ...TANK, stiffness: 50, damping: 8, pitchPerAccel: 0.009, shotKick: 0.75, recoil: 0.62, recoilReturn: 0.75,
+    trackHalfWidth: 1.6, groundLength: 2.2, groundWidth: 1.5, markSpacing: 0.8, exhaust: [0.95, 1.5, 3],
+  },
+  stachel: { ...TANK, stiffness: 55, pitchPerAccel: 0.01, shotKick: 0.06, recoil: 0.07, recoilBack: 0.02, recoilReturn: 0.07, barrelTilt: 0.5 },
+  hagel: {
+    ...TANK, stiffness: 42, damping: 6.5, pitchPerAccel: 0.008, rollPerTurn: 0.01, shotKick: 0.28, recoil: 0,
+    trackHalfWidth: 1.25, groundLength: 2, groundWidth: 1.15, exhaust: [1.0, 1.2, 0.4],
+  },
+  technical: {
+    ...TANK, stiffness: 44, damping: 4.6, pitchPerAccel: 0.012, rollPerTurn: 0.012, shotKick: 0.55, recoil: 0,
+    trackHalfWidth: 1, groundLength: 1.35, groundWidth: 0.9, exhaust: [0.5, 0.45, 2.2],
+  },
+  transporter: {
+    ...TANK, stiffness: 50, damping: 6.5, pitchPerAccel: 0.009, rollPerTurn: 0.009, shotKick: 0.05, recoil: 0,
+    trackHalfWidth: 1.2, groundLength: 1.9, groundWidth: 1.15, exhaust: [1.2, 1.9, 0.4],
+  },
+  taifun: {
+    ...TANK, stiffness: 40, damping: 7, pitchPerAccel: 0.007, rollPerTurn: 0.009, shotKick: 0.9, recoil: 0,
+    trackHalfWidth: 1.3, groundLength: 2.4, groundWidth: 1.2, exhaust: [1.1, 1.4, -0.6],
   },
   bulldozer: { ...TANK, stiffness: 54, damping: 7, pitchPerAccel: 0.013, shotKick: 0, recoil: 0, exhaust: [0.42, 2.8, -1.2] },
   sammler: {
@@ -61,6 +83,20 @@ export const SOLDIER_MOTION = {
   sinkSpeed: 0.25,
 };
 
+/** Fallschirm: Höhe über dem Soldaten, Größe, und wie weit er pendelt. */
+export const PARACHUTE = { above: 4.6, size: 2.5, swing: 0.13 };
+
+/** Geschütze auf Gebäuden. */
+export const TURRETS = {
+  /** Rücklauf der Rohre: Weg, Dauer zurück und wieder vor. */
+  turm: { recoil: 0.42, back: 0.04, forth: 0.4, rest: 0.03, least: -0.35 },
+  raketen: { recoil: 0.1, back: 0.04, forth: 0.12, rest: 0.42, least: 0.5 },
+  luftabwehr: { recoil: 0.14, back: 0.05, forth: 0.6, rest: 0.42, least: 0.2 },
+  /** Wie schnell sich die Rohre heben und senken, und wie schnell das Radar kreist. */
+  lift: 5,
+  radar: 1.7,
+};
+
 /** Einsturz eines Gebäudes. */
 export const RUIN = {
   /** Dauer des Zusammensackens. */
@@ -69,6 +105,15 @@ export const RUIN = {
   lieFor: 40,
   burnFor: 14,
   sinkSpeed: 0.25,
+};
+
+/** Rolltor der Fabrik: ab diesem Baufortschritt geht es auf, Dauer in Sekunden, und so weit muss ein Fahrzeug draußen sein. */
+export const GATE = { opensAt: 0.9, opening: 1.1, closing: 1.6, clear: 6.4 };
+
+/** Kleine Flagge am Fahrzeug: seitlich, Höhe, vorn, gemessen von der Mitte in Turmrichtung. */
+export const FLAG_MOUNTS: Partial<Record<string, readonly [number, number, number]>> = {
+  bulle: [0.62, 3.35, -1.35],
+  koloss: [0.9, 4.2, -1.85],
 };
 
 /** Hebewinkel des Bulldozer-Schilds beim Fahren. */
