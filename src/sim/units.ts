@@ -1,4 +1,5 @@
 /** Verhalten der Einheiten in einem Zeitschritt: bewegen, kämpfen, sammeln. */
+import { laneAhead } from './march';
 import { clamp, turnTowards, wrapAngle } from '../core/math';
 import { DIFFICULTIES } from '../data/difficulty';
 import { ALERT, FLARES, HARVEST, RANKS, RULES, STEERING, SQUEEZE } from '../data/rules';
@@ -108,6 +109,12 @@ export function updateHeight(u: Unit): void {
 /** Sanitäter, Pioniere und Transporthubschrauber: nur fahren oder fliegen. */
 function stepUnarmed(w: World, u: Unit, dt: number): void {
   u.target = null;
+  if (u.march?.group.gathering) {
+    const { x, z } = u.march;
+    const cell = freeCellNear(w, cellAt(x, z));
+    if (moveTowards(w, u, x, z, (wide) => fieldToCell(w, cell, wide), dt, 0.6)) u.speed = 0;
+    return;
+  }
   if (u.order === 'move' || u.order === 'attackMove') {
     if (!u.dropping && moveTowards(w, u, u.goalX, u.goalZ, (wide) => fieldToCell(w, u.goalCell, wide), dt)) standHere(u);
     return;
@@ -250,7 +257,7 @@ function fight(w: World, u: Unit, t: Entity, dt: number, moving: boolean): void 
   const d = distanceTo(u, t);
   if (d > weapon.range || (weapon.minRange && d < weapon.minRange)) return;
   if (weapon.burst) u.burstLeft = (u.burstLeft || weapon.burst.count) - 1;
-  reload(u, weapon.burst && u.burstLeft ? weapon.burst.interval : weapon.cooldown * (0.92 + w.rng.next() * 0.16), dt);
+  reload(u, weapon.burst && u.burstLeft ? weapon.burst.interval : (weapon.cooldown * (0.92 + w.rng.next() * 0.16)) / (u.led && w.time < u.ledUntil ? u.led.haste : 1), dt);
   shoot(w, u, t, weapon);
 }
 
@@ -286,10 +293,12 @@ export function moveTowards(
     u.repathIn -= dt;
     if (u.repathIn <= 0 || !u.waypoint) {
       u.repathIn = 0.16 + w.rng.next() * 0.06;
+      const lane = forced ? null : laneAhead(u);
       const roomy = isWide(u) && !forced;
       const width = roomy ? u.def.body.width / 2 : 0.6;
       let point: [number, number] | null = [tx, tz];
-      if (!lineIsFree(w, u.x, u.z, tx, tz, width)) {
+      if (lane && lineIsFree(w, u.x, u.z, lane[0], lane[1], width)) point = lane;
+      else if (!lineIsFree(w, u.x, u.z, tx, tz, width)) {
         point = nextWaypoint(w, u.x, u.z, field(roomy), width);
         // Steht das Fahrzeug selbst in einer Engstelle, gibt es keinen breiten Weg. Dann den schmalen nehmen.
         if (!point && roomy) point = nextWaypoint(w, u.x, u.z, field(false));
@@ -300,7 +309,7 @@ export function moveTowards(
       u.speed = 0;
       return true;
     }
-    [wx, wz] = u.def.turnRate ? keepRight(w, u, u.waypoint, goalDist) : u.waypoint;
+    [wx, wz] = u.def.turnRate && !u.march ? keepRight(w, u, u.waypoint, goalDist) : u.waypoint;
     if (Math.hypot(wx - u.x, wz - u.z) < 0.35) u.repathIn = 0;
   }
   if (u.def.turnRate && u.reverseFor > 0) {

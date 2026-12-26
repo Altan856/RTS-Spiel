@@ -49,8 +49,12 @@ const state = (page) =>
     };
   });
 
+/** Hier geht es um die Bedienung. Ohne Grafikkarte dauert jede höhere Stufe unnötig lange. */
+const lowQuality = (page) => page.addInitScript(() => localStorage.getItem('rts-quality') ?? localStorage.setItem('rts-quality', 'niedrig'));
+
 async function laptop(browser, watch) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  await lowQuality(page);
   watch(page, 'laptop');
   await page.goto(URL);
   await ready(page);
@@ -295,7 +299,7 @@ async function showcase(browser, watch) {
   });
   await page.waitForTimeout(3000);
   await shot(page, 'animation-1-gefecht');
-  await page.click('#cArmy');
+  await page.click('#squads [data-k=alle]');
   const s = await state(page);
   expect(s.selected > 0, 'Eigene Einheiten sind auswählbar');
   await page.click('#bPause');
@@ -306,6 +310,7 @@ async function showcase(browser, watch) {
 async function phone(browser, watch, name, device) {
   const context = await browser.newContext({ ...device });
   const page = await context.newPage();
+  await lowQuality(page);
   watch(page, name);
   await page.goto(URL);
   await ready(page);

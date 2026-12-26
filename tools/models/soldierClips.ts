@@ -139,14 +139,7 @@ function aim(kick: number, breath: number): Pose {
 }
 
 /** Feuerstoß von drei Schuss, danach ruhiger Anschlag. */
-function fire(t: number): Pose {
-  let kick = 0;
-  for (const shot of [0, 0.09, 0.18]) {
-    const s = t - shot;
-    if (s >= 0) kick = Math.max(kick * 0.6, s < 0.025 ? s / 0.025 : Math.exp(-(s - 0.025) * 15));
-  }
-  return aim(kick, sin((t / 2.4) * TAU));
-}
+const fire = (t: number): Pose => aim(burst(t), sin((t / 2.4) * TAU));
 
 type Key = [time: number, pose: Partial<Pose>];
 
@@ -284,7 +277,82 @@ const mortar = sequence(mortarRest, [
   [2.6, { handL: [0.16, 0.95, 0.52], handR: [-0.16, 0.9, 0.5], chest: [0.16, 0, 0], head: [0.2, 0, 0] }],
 ]);
 
+/** Rückstoß eines Feuerstoßes von drei Schuss. */
+function burst(t: number): number {
+  let kick = 0;
+  for (const shot of [0, 0.09, 0.18]) {
+    const s = t - shot;
+    if (s >= 0) kick = Math.max(kick * 0.6, s < 0.025 ? s / 0.025 : Math.exp(-(s - 0.025) * 15));
+  }
+  return kick;
+}
+
+/** Anschlag auf einem Knie: kleineres Ziel, ruhigere Hand. */
+function fireKneeling(t: number): Pose {
+  const kick = burst(t);
+  const breath = sin((t / 2.4) * TAU);
+  return {
+    ...aim(kick, breath),
+    hips: [0, 0.6, -0.1 - kick * 0.03], hipsRot: [0.1, -0.42, 0], spine: [0.14 - kick * 0.05, -0.05, 0], chest: [0.05 - kick * 0.08, 0.1, 0],
+    weapon: [-0.11, 1.25 + breath * 0.004 + kick * 0.01, 0.28 - kick * 0.08],
+    footL: [0.17, 0.12, 0.36], footR: [-0.2, 0.2, -0.48], footPitchL: 0, footPitchR: 1.15, footYawL: 0.1, footYawR: -0.3,
+  };
+}
+
+/** Flach auf dem Bauch, das Gewehr auf dem Zweibein. */
+function fireProne(t: number): Pose {
+  const kick = burst(t) * 0.7;
+  const breath = sin((t / 2.4) * TAU);
+  return {
+    ...base,
+    hips: [0, 0.2, -0.62 - kick * 0.02], hipsRot: [1.42, 0, 0], spine: [-0.18, 0, 0], chest: [-0.3 - kick * 0.03, 0, 0], head: [-0.72, 0.08, 0.05],
+    weapon: [-0.1, 0.42 + breath * 0.003 + kick * 0.008, 0.5 - kick * 0.06], weaponRot: [-kick * 0.03, 0, 0], weaponSpace: 'model',
+    footL: [0.3, 0.12, -1.55], footR: [-0.32, 0.12, -1.5], footPitchL: 1.4, footPitchR: 1.4, footYawL: 0.6, footYawR: -0.6, knee: [0, -1, 0],
+  };
+}
+
+/** Wache auf einem Knie: Gewehr halb hoch, der Blick wandert. */
+function guard(t: number): Pose {
+  const breath = sin((t / 2) * TAU);
+  const look = curve([[0, 0], [1.1, -0.6], [2.6, -0.55], [3.6, 0.5], [5.2, 0.6], [6.2, 0]], t, 7)[0]!;
+  return {
+    ...base,
+    hips: [0, 0.6 + breath * 0.004, -0.08], hipsRot: [0.1, 0, 0], spine: [0.12 + breath * 0.012, 0, 0], chest: [0.06, look * 0.25, 0], head: [0, look * 0.75, 0],
+    weapon: [-0.06, -0.14 + breath * 0.006, 0.32], weaponRot: [0.3, 0.5, 0.1],
+    footL: [0.17, 0.12, 0.34], footR: [-0.18, 0.2, -0.46], footPitchL: 0, footPitchR: 1.15, footYawL: 0.1, footYawR: -0.1,
+  };
+}
+
+/** Handzeichen des Commanders: Arm hoch, zweimal nach vorn weisen. */
+const signalRest: Pose = { ...base, holdL: 0, handL: [0.36, 1.05, 0.14] };
+const signal = sequence(signalRest, [
+  [0.35, { handL: [0.34, 2.25, 0.12], chest: [-0.04, 0.12, 0], head: [-0.05, 0.2, 0] }],
+  [0.6, { handL: [0.3, 2.28, 0.1] }],
+  [0.85, { handL: [0.24, 1.72, 0.78], chest: [0.1, -0.16, 0], head: [0.02, 0, 0] }],
+  [1.15, { handL: [0.32, 2.12, 0.3], chest: [0, 0.05, 0] }],
+  [1.4, { handL: [0.24, 1.7, 0.8], chest: [0.1, -0.16, 0] }],
+  [1.8, { handL: [0.24, 1.68, 0.78] }],
+  [2.3, { handL: [0.36, 1.05, 0.14], chest: [0, 0, 0], head: [0, 0, 0] }],
+]);
+
+/** Sieg: Gewehr hoch und auf der Stelle hüpfen. */
+function cheer(t: number): Pose {
+  const w = Math.abs(sin((t / 1.1) * PI));
+  const s = sin((t / 1.1) * TAU);
+  return {
+    ...base,
+    hips: [0, 0.99 + w * 0.12, 0], hipsRot: [0, s * 0.12, 0], spine: [-0.08, 0, 0], chest: [-0.1, s * 0.1, 0], head: [-0.25, 0, 0],
+    weapon: [-0.32, 2.12 + w * 0.14, 0.08], weaponRot: [-0.9, 0.35, 0.2], weaponSpace: 'model', holdL: 0,
+    handL: [0.4 + s * 0.04, 2.1 + w * 0.12, 0.1], footL: [0.17, 0.12 + w * 0.07, 0.05], footR: [-0.17, 0.12 + w * 0.07, -0.05], footPitchL: w * 0.45, footPitchR: w * 0.45,
+  };
+}
+
 export const CLIPS: Clip[] = [
+  { name: 'knien_feuern', duration: 2.4, loop: false, pose: fireKneeling },
+  { name: 'liegen_feuern', duration: 2.4, loop: false, pose: fireProne },
+  { name: 'sichern', duration: 7, loop: true, pose: guard },
+  { name: 'zeichen', duration: 2.3, loop: false, pose: signal },
+  { name: 'jubeln', duration: 1.1, loop: true, pose: cheer },
   { name: 'schirm', duration: 3, loop: true, pose: hang },
   { name: 'seil', duration: 0.8, loop: true, pose: rope },
   { name: 'heilen', duration: 1.6, loop: true, pose: (t) => kneel(t / 1.6, [0.12, 0.62, 0.5], [-0.12, 0.6, 0.5]) },

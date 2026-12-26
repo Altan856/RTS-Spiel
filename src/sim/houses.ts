@@ -171,6 +171,7 @@ export function stepHouses(w: World, dt: number): void {
     if (u.def.carries?.fire && u.occupants.length && u.stun <= 0 && u.stance !== 'ruhe') fireOut(w, u, dt);
     if (u.dropping) stepUnload(w, u, dt);
     if (u.def.heals) heal(w, u, dt);
+    if (u.def.leads) lead(w, u);
   }
 }
 
@@ -182,6 +183,16 @@ function heal(w: World, medic: Unit, dt: number): void {
     if (Math.hypot(u.x - medic.x, u.z - medic.z) > radius) continue;
     u.hp = Math.min(u.maxHp, u.hp + perSecond * dt);
     u.healedAt = w.time;
+  }
+}
+
+/** Commander: Seine Leute halten mehr aus und schießen schneller. */
+function lead(w: World, chief: Unit): void {
+  const leads = chief.def.leads!;
+  for (const u of w.units) {
+    if (u === chief || u.dead || u.team !== chief.team || !isInfantry(u) || Math.hypot(u.x - chief.x, u.z - chief.z) > leads.radius) continue;
+    u.led = leads;
+    u.ledUntil = w.time + 0.2;
   }
 }
 
@@ -237,7 +248,7 @@ function takeOver(w: World, b: Building, team: Team): void {
   const from = b.team;
   evacuate(w, b, 1);
   const fresh = newBuilding(w, b.type, team, b.cellX, b.cellZ, true);
-  Object.assign(b, { team, def: fresh.def, maxHp: fresh.maxHp, hp: fresh.maxHp * share, queue: [], queueProgress: 0, rally: null, target: null, repairing: false, charge: 0, research: null, known: true, captured: true });
+  Object.assign(b, { team, def: fresh.def, maxHp: fresh.maxHp, hp: fresh.maxHp * share, queue: [], queueSquad: [], queueProgress: 0, rally: null, target: null, repairing: false, charge: 0, research: null, known: true, captured: true });
   // Jets ohne Flughafen suchen sich einen neuen.
   for (const o of w.units) if (o.flight?.base === b.id && o.team === from) o.flight.base = 0;
   gridSettled(w, b);

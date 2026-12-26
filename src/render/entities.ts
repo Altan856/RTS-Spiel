@@ -2,7 +2,7 @@
 import { at, type Facing, facingAngle, turned, unturned } from '../core/facing';
 import * as THREE from 'three';
 import { clamp, lerp, lerpAngle, wrapAngle } from '../core/math';
-import { FLAG_MOUNTS, GATE, RUIN, PARACHUTE, SOLDIER_MOTION, TANK_WRECK, TURRETS } from '../data/animation';
+import { FLAG_MOUNTS, GATE, PARACHUTE, RUIN, SOLDIER_MOTION, TANK_WRECK, TURRETS } from '../data/animation';
 import type { BuildingType } from '../data/buildings';
 import type { Look } from '../data/construction';
 import { COUNTRIES, type CountryType } from '../data/countries';
@@ -13,7 +13,7 @@ import { isShip, UNITS, type UnitType } from '../data/units';
 import { CELL, heightAt } from '../map/terrain';
 import { strikeDirection } from '../sim/powers';
 import { type Building, type GameEvent, type House, MAX_TEAMS, type PerTeam, perTeam, type Team, type Unit, type World, type Wreck } from '../sim/types';
-import { AIR_HEIGHT, isSeen, isVisibleAt, TICK } from '../sim/world';
+import { AIR_HEIGHT, allied, isSeen, isVisibleAt, TICK } from '../sim/world';
 import { type BuildingMotion, BuildingRenderer } from './animated/buildings';
 import { FlagRenderer } from './animated/flags';
 import {
@@ -30,6 +30,10 @@ import { type Model, type ModelAssets, type SoldierName } from './models/assets'
 import type { SoldierModel } from './models/skeletonBake';
 import { surfaceMaterial, TEAM_PAINT } from './surface';
 
+/** Wie schießt er im Stehen? Scharfschützen liegen, jeder dritte Schütze kniet. */
+const stanceOf = (u: Unit): ClipName | undefined =>
+  u.type === 'moerser' ? 'moerser' : u.type === 'scharfschuetze' ? 'liegen_feuern' : u.type !== 'kommando' && u.id % SOLDIER_MOTION.kneelEvery === 0 ? 'knien_feuern' : undefined;
+
 type Killed = Extract<GameEvent, { type: 'killed' }>;
 
 const isSoldier = (type: UnitType): type is SoldierName => UNITS[type].armor === 'infantry';
@@ -37,7 +41,7 @@ const HELICOPTERS = ['falke', 'adler', 'drohne', 'lastenheli', 'langdrohne'] as 
 /** Ist ein Modell noch nicht geladen, springt ein ähnliches ein. */
 const STAND_INS: Partial<Record<string, string>> = {
   bordjet: 'sperber', technical: 'fuchs', transporter: 'fuchs', taifun: 'hagel', lastenheli: 'falke', langdrohne: 'falke', glutwerfer: 'hagel', lichtlanze: 'stachel', wuestenjaeger: 'fuchs', donnerkeil: 'hagel', bergpanzer: 'bulle', railpanzer: 'bulle', kampfgespann: 'fuchs', jaguar: 'bulle', schlachtschiff: 'kreuzer',
-  scharfschuetze: 'schuetze', moerser: 'rakete', sanitaeter: 'schuetze', pionier: 'schuetze', kommando: 'schuetze',
+  scharfschuetze: 'schuetze', moerser: 'rakete', sanitaeter: 'schuetze', pionier: 'schuetze', kommando: 'schuetze', offizier: 'schuetze',
 };
 /** Drehzahl des Rotors. */
 const ROTOR_SPEED: Record<(typeof HELICOPTERS)[number], number> = { falke: 26, adler: 19, drohne: 44, lastenheli: 21, langdrohne: 7 };
@@ -189,7 +193,10 @@ export class EntityRenderer {
       const vehicle = this.vehiclePoses.get(e.shooter);
       if (vehicle) fireVehicle(vehicle, e.shooter.type === 'koloss' ? e.shooter.side : 1);
       const soldier = this.soldierPoses.get(e.shooter);
-      if (soldier) fireSoldier(soldier);
+      if (soldier) {
+        e.y -= SOLDIER_MOTION.muzzleDrop[soldier.clip] ?? 0;
+        fireSoldier(soldier);
+      }
     } else if (e.type === 'shot' && e.shooter.kind === 'building') {
       this.turretOf(e.shooter).since[e.shooter.side === 1 || e.shooter.type === 'luftabwehr' ? 0 : 1] = 0;
     } else if (e.type === 'killed') this.killed(e);
@@ -230,7 +237,7 @@ export class EntityRenderer {
       let p = this.soldierPoses.get(u);
       if (!p || Math.hypot(x - p.x, z - p.z) > MAX_JUMP) this.soldierPoses.set(u, (p = newSoldierPose(x, z, u.id)));
       const { model, renderer } = this.soldierOf(u.team, u.type);
-      moveSoldier(model, p, { x, z, heading, turret, speed: u.speed, engaged: u.target !== null, doing: this.activityOf(w, u), shooting: u.type === 'moerser' ? 'moerser' : undefined }, dt);
+      moveSoldier(model, p, { x, z, heading, turret, speed: u.speed, engaged: u.target !== null, doing: this.activityOf(w, u, p), shooting: stanceOf(u) }, dt);
       // Fällt gleichmäßig zwischen zwei Schritten der Simulation
       const y = heightAt(x, z) + Math.max(0, u.fall + (1 - alpha) * TICK * (u.onRope ? TRANSPORT.ropeSpeed : AIRDROP.fallSpeed) * (u.fall > 0 ? 1 : 0));
       if (u.fall > 0) this.drawDescent(u, x, y, z);
@@ -240,12 +247,15 @@ export class EntityRenderer {
   }
 
   /** Was macht der Soldat gerade außer Laufen und Schießen? */
-  private activityOf(w: World, u: Unit): ClipName | undefined {
+  private activityOf(w: World, u: Unit, p: SoldierPose): ClipName | undefined {
     if (u.fall > 0) return u.onRope ? 'seil' : 'schirm';
     if (u.speed > 0.5) return undefined;
     if (u.order === 'capture' && u.workLeft > 0) return 'arbeiten';
     if (u.def.heals && w.units.some((o) => o !== u && o.team === u.team && w.time - o.healedAt < 0.2 && Math.hypot(o.x - u.x, o.z - u.z) < u.def.heals!.radius)) return 'heilen';
-    return undefined;
+    if (w.result && !u.target && allied(w, u.team, 0) === (w.result === 1)) return 'jubeln';
+    if (u.order !== 'idle' || u.target || p.still < SOLDIER_MOTION.guardAfter) return undefined;
+    if (u.def.leads) return (this.time + u.id * 1.7) % SOLDIER_MOTION.signalEvery < SOLDIER_MOTION.signalSeconds ? 'zeichen' : undefined;
+    return u.def.weapon && u.id % 3 === 1 ? 'sichern' : undefined;
   }
 
   /** Fallschirm mit Leinen oder Seil bis hinauf zum Hubschrauber. */

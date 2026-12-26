@@ -8,13 +8,17 @@ import { InstanceBatch, paintFor, pose as matrixOf } from '../instances';
 import { surfaceMaterial } from '../surface';
 import { CLIP_FPS, type SoldierModel } from '../models/skeletonBake';
 
-export type ClipName = 'stehen' | 'laufen' | 'laufen_zielen' | 'feuern' | 'sterben_hinten' | 'sterben_vorn' | 'sterben_explosion' | 'schirm' | 'seil' | 'heilen' | 'arbeiten' | 'moerser';
+export type ClipName = 'stehen' | 'laufen' | 'laufen_zielen' | 'feuern' | 'sterben_hinten' | 'sterben_vorn' | 'sterben_explosion' | 'schirm' | 'seil' | 'heilen' | 'arbeiten' | 'moerser' | 'knien_feuern' | 'liegen_feuern' | 'sichern' | 'zeichen' | 'jubeln';
+/** Bewegungen, die mit jedem Schuss von vorn beginnen. */
+const FIRING: ReadonlySet<ClipName> = new Set(['feuern', 'moerser', 'knien_feuern', 'liegen_feuern']);
 
 export interface SoldierPose {
   x: number;
   z: number;
   clip: ClipName;
   time: number;
+  /** So lange steht er schon still. */
+  still: number;
   /** Vorherige Bewegung, aus der gerade übergeblendet wird. */
   from: ClipName;
   fromTime: number;
@@ -27,7 +31,7 @@ export interface SoldierPose {
 export function newSoldierPose(x: number, z: number, seed: number): SoldierPose {
   // Verschobener Start, damit nicht alle im Gleichtakt atmen.
   const time = (seed * 1.37) % 6;
-  return { x, z, clip: 'stehen', time, from: 'stehen', fromTime: time, blend: 1, sinceShot: 99, twist: 0 };
+  return { x, z, still: 0, clip: 'stehen', time, from: 'stehen', fromTime: time, blend: 1, sinceShot: 99, twist: 0 };
 }
 
 export const fireSoldier = (p: SoldierPose): void => {
@@ -63,6 +67,7 @@ export function moveSoldier(model: SoldierModel, p: SoldierPose, u: SoldierInput
   p.z = u.z;
   p.sinceShot += dt;
   const running = u.speed > M.runFrom;
+  p.still = running || u.engaged ? 0 : p.still + dt;
   const aiming = p.sinceShot < M.aimHold || (u.engaged && !running);
   const special = u.doing ?? (aiming && !running ? u.shooting : undefined);
   const wanted: ClipName = special && model.clips[special] ? special : running ? (aiming ? 'laufen_zielen' : 'laufen') : aiming ? 'feuern' : 'stehen';
@@ -77,7 +82,7 @@ export function moveSoldier(model: SoldierModel, p: SoldierPose, u: SoldierInput
   const advance = (clip: ClipName, time: number): number => {
     // Laufen richtet sich nach dem Weg, damit die Füße nicht rutschen.
     if (clip.startsWith('laufen')) return time + (way / model.stride) * model.clips[clip]!.duration;
-    if (clip === 'feuern' || clip === 'moerser') return p.sinceShot < 90 ? p.sinceShot : 1.5;
+    if (FIRING.has(clip)) return p.sinceShot < 90 ? p.sinceShot : 1.5;
     return time + dt;
   };
   p.time = advance(p.clip, p.time);

@@ -84,6 +84,13 @@ export const SOLDIER_MOTION = {
   aimHold: 1.4,
   /** Ab dieser Geschwindigkeit wird gelaufen. */
   runFrom: 0.6,
+  /** Jeder dritte Schütze feuert auf einem Knie. Um so viel tiefer sitzt dann das Mündungsfeuer. */
+  kneelEvery: 3,
+  muzzleDrop: { knien_feuern: 0.37, liegen_feuern: 1.2 } as Partial<Record<string, number>>,
+  /** Nach so vielen Sekunden Warten geht jeder dritte in die Hocke und sichert. Der Commander gibt alle paar Sekunden Handzeichen. */
+  guardAfter: 5,
+  signalEvery: 11,
+  signalSeconds: 2.3,
   /** Weiteste Drehung des Oberkörpers gegenüber den Beinen. */
   maxTwist: 1.5,
   /** Sekunden, die ein Gefallener liegen bleibt, und seine Sinkgeschwindigkeit danach. */

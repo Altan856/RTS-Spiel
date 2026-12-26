@@ -1,4 +1,7 @@
 /** Leiste im Spiel: Kupfer, Energie, Ziel, Knöpfe und Karten zum Bauen. */
+import { type SquadDef, SQUADS, SQUAD_TYPES, type SquadType } from '../data/squads';
+import { type Kind, KIND_TYPES, KINDS } from '../input/kinds';
+import { squadCost } from '../sim/commands';
 import { HUMAN, type Session } from '../app/session';
 import type { GameAudio } from '../audio/audio';
 import { BUILDING_TYPES, BUILDINGS, type BuildingType } from '../data/buildings';
@@ -25,7 +28,7 @@ import { MAX_TEAMS, type Unit } from '../sim/types';
 import { targetsOf } from '../data/weapons';
 import { allied, buildingDefOf, countUnits, defOf, hasBuilding, isSeen, lowPower, unitCap } from '../sim/world';
 import { byId, setText } from './dom';
-import { COMMAND_ICONS, POWER_ICONS, STANCE_ICONS, SUPER_ICONS, TAB_ICONS, UPGRADE_ICONS } from './icons';
+import { COMMAND_ICONS, KIND_ICONS, POWER_ICONS, STANCE_ICONS, SUPER_ICONS, TAB_ICONS, UPGRADE_ICONS } from './icons';
 import { Dossier } from './dossier';
 import { InfoPanel } from './infoPanel';
 
@@ -48,6 +51,10 @@ interface CardParts {
 const HOLD_MS = 480;
 /** Reihenfolge der Truppenkarten, die eigene Einheit des Generals steht vorn bei den Panzern. */
 const UNIT_CARDS = UNIT_TYPES.filter((t) => !UNITS[t].special && !UNITS[t].crew).flatMap((t) => (t === 'bulle' ? [t, ...UNIT_TYPES.filter((u) => UNITS[u].special && !isAircraft(u))] : t === 'falke' ? [t, 'adler' as const, 'drohne' as const] : [t]));
+
+/** Hinter dieser Karte stehen die fertigen Trupps. */
+const SQUADS_AFTER: UnitType = 'rakete';
+const SQUAD_FACE: Record<SquadType, UnitType> = { sturm: 'offizier', panzerjagd: 'rakete', spezial: 'scharfschuetze' };
 
 /** Hinweise für den Anfang, der Reihe nach. */
 const GOALS: [BuildingType, string][] = [
@@ -91,8 +98,6 @@ export class Hud {
       this.showTab(tab);
       this.audio.play('click');
     };
-    byId('cArmy').onclick = () => actions.selectArmy();
-    byId('cAir').onclick = () => actions.selectAirforce();
     byId('cBox').onclick = () => actions.toggleTool('box');
     byId('cAm').onclick = () => actions.toggleTool('attackMove');
     byId('cJets').onclick = () => actions.toggleStrike();
@@ -126,7 +131,7 @@ export class Hud {
   /** Tastenkürzel auf Knöpfen und Karten. */
   private showKeys(): void {
     const hints: [string, KeyAction][] = [
-      ['cArmy', 'army'], ['cAir', 'airforce'], ['cBox', 'box'], ['cAm', 'attackMove'], ['cGuard', 'guard'], ['cJets', 'strike'], ['cStance', 'stance'], ['cForm', 'formation'], ['cStop', 'stop'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'], ['pTurn', 'turn'],
+      ['cBox', 'box'], ['cAm', 'attackMove'], ['cGuard', 'guard'], ['cJets', 'strike'], ['cStance', 'stance'], ['cForm', 'formation'], ['cStop', 'stop'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'], ['pTurn', 'turn'],
     ];
     for (const [id, action] of hints) {
       const b = byId(id);
@@ -159,9 +164,9 @@ export class Hud {
     if (building?.type === 'labor') this.cards = UPGRADE_TYPES.map((t) => this.upgradeCard(box, t));
     else if (building) {
       const own = UNIT_CARDS.filter((t) => hasUnit(general, t, countries[HUMAN]) && UNITS[t].builtAt === building.type);
-      this.cards = own.map((t) => this.unitCard(box, t, building.id));
+      this.cards = own.flatMap((t) => [this.unitCard(box, t, building.id), ...(t === SQUADS_AFTER ? this.squadCards(box, building.id) : [])]);
     } else if (tab === 'b') this.cards = BUILDING_TYPES.filter((t) => (general || t !== 'waffe') && hasBuildingType(t, countries[HUMAN]) && (hasSea || !BUILDINGS[t].shore)).map((t) => this.buildingCard(box, t));
-    else if (tab === 'u' || tab === 'a' || tab === 's') this.cards = UNIT_CARDS.filter((t) => hasUnit(general, t, this.session.world.countries[HUMAN]) && (isAircraft(t) ? 'a' : isShip(t) ? 's' : 'u') === tab).map((t) => this.unitCard(box, t));
+    else if (tab === 'u' || tab === 'a' || tab === 's') this.cards = UNIT_CARDS.filter((t) => hasUnit(general, t, this.session.world.countries[HUMAN]) && (isAircraft(t) ? 'a' : isShip(t) ? 's' : 'u') === tab).flatMap((t) => [this.unitCard(box, t), ...(t === SQUADS_AFTER ? this.squadCards(box) : [])]);
     else {
       this.cards = POWER_TYPES.map((t) => this.powerCard(box, t));
       if (general) this.cards.push(this.superCard(box));
@@ -215,13 +220,20 @@ export class Hud {
     // Schon genau so gespeichert? Dann braucht es keinen neuen Knopf.
     const saved = groups.find((g) => g.units.length === selected.length && g.units.every((u) => this.session.selection.has(u)));
     const canSave = selected.length > 1 && !saved && groups.length < 9;
-    const key = groups.map((g) => `${g.n}${g.units[0]!.type}`).join() + canSave;
+    const mine = this.session.world.units.filter((u) => u.team === HUMAN && !u.dead);
+    const kinds = KIND_TYPES.map((k) => ({ k, count: mine.filter(KINDS[k].has).length })).filter((e) => e.count);
+    const key = groups.map((g) => `${g.n}${g.units[0]!.type}`).join() + canSave + kinds.map((e) => e.k).join();
     const box = byId('squads');
     if (key !== this.squadsShown) {
       this.squadsShown = key;
-      box.innerHTML = groups.map((g) => `<button data-n="${g.n}" aria-label="Gruppe ${g.n}">${this.thumbnail(this.leadOf(g.units))}<b>${g.n}</b><em></em><i></i></button>`).join('') +
+      box.innerHTML = kinds.map(({ k }) => `<button class="kind" data-k="${k}" title="${KINDS[k].label} wählen (${this.keys.label(KINDS[k].key)})">${KIND_ICONS[k]}<b></b><span>${KINDS[k].label}</span></button>`).join('') + '<hr>' + groups.map((g) => `<button data-n="${g.n}" aria-label="Gruppe ${g.n}">${this.thumbnail(this.leadOf(g.units))}<b>${g.n}</b><em></em><i></i></button>`).join('') +
         (canSave ? '<button class="new">+ Gruppe</button>' : '');
-      for (const b of box.querySelectorAll<HTMLElement>('button')) b.onclick = () => (b.dataset.n ? this.actions.recallGroup(Number(b.dataset.n)) : this.actions.saveGroup());
+      for (const b of box.querySelectorAll<HTMLElement>('button')) b.onclick = () => (b.dataset.k ? this.actions.selectKind(b.dataset.k as Kind) : b.dataset.n ? this.actions.recallGroup(Number(b.dataset.n)) : this.actions.saveGroup());
+    }
+    for (const { k, count } of kinds) {
+      const b = box.querySelector<HTMLElement>(`[data-k="${k}"]`)!;
+      setText(b.querySelector('b')!, String(count));
+      b.classList.toggle('on', selected.length === count && selected.every(KINDS[k].has));
     }
     for (const g of groups) {
       const b = box.querySelector<HTMLElement>(`[data-n="${g.n}"]`)!;
@@ -244,8 +256,7 @@ export class Hud {
     const building = s.selectedBuildings()[0];
     const armed = units.filter((u) => u.def.weapon);
     const needed: Record<string, boolean> = {
-      cArmy: true, cDoz: true, cBase: true, cBox: true,
-      cAir: s.world.units.some((u) => u.team === HUMAN && u.def.armor === 'air'),
+      cDoz: true, cBase: true, cBox: true,
       cAm: armed.length > 0, cGuard: armed.length > 0, cJets: units.some((u) => u.def.squadron), cStance: armed.length > 0, cForm: units.filter(canMarch).length > 1, cStop: units.length > 0,
       cNone: s.selection.size > 0, cEvac: s.selectedShelter() !== null,
       cRep: units.length ? units.some((u) => isHurt(u) && mendsAt(u) !== null) : building !== undefined && building.done && building.hp < building.maxHp,
@@ -425,6 +436,32 @@ export class Hud {
         this.setProgress(c, sites.length, sites[0]?.progress ?? 0);
       },
     };
+  }
+
+  /** Fertige Trupps mit Commander, gleich hinter den einfachen Soldaten. */
+  private squadCards(box: HTMLElement, at?: number): Card[] {
+    return SQUAD_TYPES.map((squad) => {
+      const def: SquadDef = SQUADS[squad];
+      const w = this.session.world;
+      const cost = squadCost(w, HUMAN, squad);
+      const lacking = (): BuildingType | undefined => (['kaserne', def.requires] as const).find((b) => b && !hasBuilding(this.session.world, HUMAN, b));
+      const members = [...new Set(def.units)].map((t): [string, string] => [defOf(w, HUMAN, t).name, `${def.units.filter((u) => u === t).length}×`]);
+      const title = (): string => {
+        const need = lacking();
+        return this.tipText(def.name, cost, def.text, members, need ? `Braucht: ${buildingDefOf(this.session.world, HUMAN, need).name}` : '');
+      };
+      const c = this.createCard(box, def.name, String(cost), title, this.thumbnail(SQUAD_FACE[squad]), () => this.actions.trainSquad(squad, at));
+      c.button.classList.add('squad');
+      c.button.querySelector('span')!.insertAdjacentHTML('afterend', `<dfn>${def.units.length} Mann</dfn>`);
+      return {
+        button: c.button,
+        update: () => {
+          const available = !lacking();
+          c.button.classList.toggle('off', !available);
+          c.button.classList.toggle('poor', available && this.session.world.money[HUMAN] < cost);
+        },
+      };
+    });
   }
 
   /** `at`: Auftrag geht an genau dieses Gebäude, und nur dessen Warteschlange zählt. */

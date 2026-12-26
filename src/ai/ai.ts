@@ -19,6 +19,7 @@ import { canPlace } from '../sim/placement';
 import { execute, whyNotResearch } from '../sim/commands';
 import { superweaponOf, weaponCentre } from '../sim/superweapons';
 import { isInfantry, ownerOf } from '../sim/houses';
+import { defend, direct, launch, mainFoe, strengthOf, timing } from './tactics';
 import type { AiState, Building, House, Team, Unit, World } from '../sim/types';
 import { allied, buildingDefOf, countUnits, defOf, hasBuilding, lowPower } from '../sim/world';
 
@@ -204,13 +205,33 @@ function commandArmy(w: World, team: Team, ai: AiState, base: Building, enemy: B
     execute(w, team, { type: 'attackMove', units: ids(units), x, z });
   };
 
-  if (ai.alarm && w.time - ai.alarm.time < AI.alarmMemory) {
+  if (ai.tactics) {
+    const free = army.filter((u) => !u.inWave && !u.target && (u.order === 'idle' || u.order === 'attackMove') && (landConnected || flies(u)));
+    if (free.length) defend(w, team, free);
+  } else if (ai.alarm && w.time - ai.alarm.time < AI.alarmMemory) {
     const free = army.filter((u) => (u.order === 'idle' && !u.target) || (!u.inWave && u.order === 'attackMove'));
     if (free.length) send(free, ai.alarm.x, ai.alarm.z);
     ai.alarm = null;
   }
   if (!enemy.length) return;
   const worth = (b: Building): number => -AI.targetValue[b.type];
+  if (ai.tactics && landConnected) {
+    // Zieht ein Verbündeter los, geht man mit, auch wenn die eigene Welle noch nicht voll ist
+    const mates = w.teams.some((t) => t !== team && allied(w, t, team) && w.ai[t]?.groups.some((g) => g.stage === 'anmarsch' && w.time - g.since < 12));
+    const enough = home.length >= ai.waveSize * (mates ? AI.tactics.joinShare : 1);
+    const moment = timing(w, team, ai, home);
+    if ((moment > 0 && w.time > DIFFICULTIES[w.difficulty].firstWave || moment === 0 && enough) && (moment > 0 || w.time > ai.nextWave || (mates && w.time > ai.nextWave - DIFFICULTIES[w.difficulty].waveGap * 0.6)) && !ai.groups.some((g) => g.stage === 'anmarsch')) {
+      const foe = mainFoe(w, team);
+      const theirs = enemy.filter((b) => b.team === foe);
+      launch(w, team, ai, base, theirs.length ? theirs : enemy, home);
+      ai.waveSize = Math.min(AI.waveMax, ai.waveSize + AI.waveGrowth);
+      ai.nextWave = w.time + DIFFICULTIES[w.difficulty].waveGap;
+    }
+    direct(w, team, ai, base, enemy);
+    raid(w, team, ai, home.filter((u) => !u.inWave));
+    garrison(w, team, base, home.filter((u) => !u.inWave));
+    return;
+  }
   if (w.time > ai.nextWave && home.length >= (landConnected ? ai.waveSize : Math.max(3, ai.waveSize * 0.4))) {
     const target = nearest(enemy, base.x, base.z, (b) => worth(b) + w.rng.next() * 30);
     for (const u of home) u.inWave = true;
@@ -293,8 +314,6 @@ function commandJets(w: World, team: Team, base: Building): void {
   const best = targets.map((t) => ({ t, s: score(t) })).sort((a, b) => b.s - a.s)[0];
   if (best && best.s > 200) execute(w, team, { type: 'attack', units: ids(ready), target: best.t.id });
 }
-
-const strengthOf = (u: Unit): number => u.def.cost * (u.hp / u.maxHp) * (1 + u.rank * 0.3);
 
 /** Eine zusammengeschmolzene Welle zieht sich zurück und sammelt sich, statt einzeln zu fallen. */
 function retreat(w: World, team: Team, ai: AiState, base: Building, army: Unit[]): void {

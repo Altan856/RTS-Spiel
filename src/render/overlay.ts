@@ -1,4 +1,5 @@
 /** Zweite Zeichenfläche über dem 3D-Bild: Lebensbalken, Rangabzeichen, Auswahlrahmen, Zielmarken. */
+import { crewOf } from '../sim/carrier';
 import { at } from '../core/facing';
 import type { Session } from '../app/session';
 import { clamp, lerp } from '../core/math';
@@ -53,7 +54,8 @@ function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: 
   const rank = e.kind === 'unit' ? e.rank : 0;
   const queue = e.kind === 'building' && e.team === 0 && e.queue.length > 0;
   const damaged = e.hp < e.maxHp * 0.995;
-  if (!selected && !damaged && !unfinished && !rank && !queue) return;
+  const deck = e.kind === 'unit' && e.def.squadron !== undefined && e.team === 0;
+  if (!selected && !damaged && !unfinished && !rank && !queue && !deck) return;
   const ex = e.kind === 'unit' ? lerp(e.prevX, e.x, alpha) : e.x;
   const ez = e.kind === 'unit' ? lerp(e.prevZ, e.z, alpha) : e.z;
   const top = e.kind === 'building' ? e.def.height + 0.6 : e.def.armor === 'infantry' ? 2.9 : 3.4;
@@ -81,6 +83,35 @@ function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: 
     for (let i = 0; i < all; i++) {
       ctx.fillStyle = i < e.flight.ammo ? '#ffb347' : 'rgba(8,22,26,.8)';
       ctx.fillRect(x - (all * 7) / 2 + i * 7, y + 8, 5, 5);
+    }
+  }
+  // Bordjets: grün startklar, orange in der Luft, dunkel wird beladen oder ersetzt
+  if (e.kind === 'unit' && e.def.squadron && e.team === 0) {
+    const jets = crewOf(s.world, e);
+    for (let i = 0; i < e.def.squadron.count; i++) {
+      const j = jets.find((o) => o.flight!.slot === i);
+      const px = x - (e.def.squadron.count * 13) / 2 + i * 13 + 6.5;
+      ctx.fillStyle = !j ? 'rgba(8,22,26,.8)' : j.flight!.phase !== 'parked' ? '#ffb347' : j.flight!.ammo >= j.def.jet!.ammo ? '#7fe0a0' : '#4d6a72';
+      ctx.beginPath();
+      ctx.moveTo(px, y + 8);
+      ctx.lineTo(px + 5, y + 18);
+      ctx.lineTo(px, y + 15.5);
+      ctx.lineTo(px - 5, y + 18);
+      ctx.fill();
+    }
+    if (selected && e.strike) {
+      const [tx, ty] = stage.toScreen(e.strike.x, 0.3, e.strike.z);
+      ctx.strokeStyle = 'rgba(255,179,71,.75)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([9, 7]);
+      ctx.beginPath();
+      ctx.moveTo(x, y + 22);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(tx, ty, 11, 0, 7);
+      ctx.stroke();
     }
   }
   for (let i = 0; i < rank; i++) {

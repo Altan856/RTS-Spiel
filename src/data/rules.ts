@@ -116,6 +116,18 @@ export const MARCH = {
   /** Größer = breitere, flachere Aufstellung. */
   wideness: 2.4,
   infantryGap: 0.45,
+  /** Soldaten verteilen sich hinter den Panzern auf deren ganze Breite, aber höchstens so weit auseinander. */
+  infantrySpread: 3.4,
+  /** Gemeinsame Linie: Abstand der Punkte, so weit wird links und rechts nach Platz geschaut und so weit voraus. */
+  stride: 2,
+  corridor: 16,
+  lookAhead: 16,
+  /** Schmalere Stellen durchfährt die Gruppe als Kolonne, einer hinter dem anderen. */
+  fileBelow: 11,
+  /** Wieder auffächern frühestens nach so vielen Sekunden. */
+  fanOutAfter: 2.5,
+  /** Bei einem Angriff löst sich die Marschordnung so weit vor dem Ziel. */
+  attackFrom: 40,
 };
 
 /** Unbewaffnete Fahrzeuge zwängen sich an engen Stellen durch. Durch Wände und Fels geht es nie. */

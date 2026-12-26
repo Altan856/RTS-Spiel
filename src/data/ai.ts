@@ -75,6 +75,38 @@ export const AI = {
   repairMinMoney: 600,
   /** Lohnende Ziele: So viele Einheiten Umweg nimmt eine Welle dafür in Kauf. Negativ = meiden. */
   targetValue: { raffinerie: 26, fabrik: 22, kaserne: 14, kraftwerk: 12, labor: 12, hq: 4, turm: -18, waffe: 45, flugfeld: 24, luftabwehr: -6, raketen: 8, bunker: -4, handel: 34, werft: 26 } as Record<BuildingType, number>,
+  /** Planung ab „Normal“, siehe `src/ai/tactics.ts`. */
+  tactics: {
+    /** Umkreis, in dem feindliche Truppen als Gefahr zählen, Gewicht der Türme und wie stark Gefahr abschreckt. */
+    seeRadius: 18,
+    towerFear: 1.5,
+    fear: 0.016,
+    /** Anmarsch in Formation, Panzer vorn. */
+    formation: true,
+    /** Etwas Zufall, damit nicht jeder Angriff gleich läuft. */
+    whim: 22,
+    /** Bereitstellung so weit vor dem Ziel. Los geht es, wenn dieser Anteil da ist oder die Geduld endet. */
+    stageDistance: 32,
+    gatherRadius: 13,
+    gatherShare: 0.7,
+    patience: 75,
+    waitForOther: 45,
+    /** Ab so vielen Truppen greifen zwei Gruppen verschiedene Ziele an. */
+    splitFrom: 12,
+    siegeRadius: 42,
+    pullOutBelow: 0.3,
+    guardRadius: 22,
+    /** Abwehr: So viel stärker als der Angreifer schickt sie, dem Verbündeten hilft sie ab so vielen freien Truppen. */
+    defendWith: 1.5,
+    helpFrom: 5,
+    /** Greift ein Verbündeter an, zieht sie mit diesem Anteil der üblichen Wellenstärke mit. */
+    joinShare: 0.6,
+    /** Zeitpunkt: Ab diesem Vorteil gegenüber den Truppen des Gegners schlägt sie sofort zu, darunter wartet sie höchstens so viele Sekunden. */
+    pushAt: 1.6,
+    pushFrom: 4,
+    holdBelow: 0.75,
+    holdSeconds: 60,
+  },
   /** Eine Welle zieht sich zurück, wenn sie im Umkreis so deutlich unterlegen ist. */
   retreatRadius: 22,
   retreatBelow: 0.45,

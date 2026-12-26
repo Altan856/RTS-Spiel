@@ -30,7 +30,7 @@ const STYLES: Style[] = [
 
 /** Alle Truppengattungen in der Ausrüstung aller Länder. */
 function soldiers(): Record<string, () => ModelSource> {
-  const troops = { schuetze: 'gewehr', rakete: 'werfer', scharfschuetze: 'scharf', moerser: 'rohr', sanitaeter: 'koffer', pionier: 'tasche', kommando: 'schwer' } as const;
+  const troops = { schuetze: 'gewehr', rakete: 'werfer', scharfschuetze: 'scharf', moerser: 'rohr', sanitaeter: 'koffer', pionier: 'tasche', kommando: 'schwer', offizier: 'chef' } as const;
   const kits = { usa: USA_LIVERY, china: CHINA_LIVERY, grf: GRF_LIVERY };
   const list: Record<string, () => ModelSource> = {};
   for (const [type, weapon] of Object.entries(troops)) {

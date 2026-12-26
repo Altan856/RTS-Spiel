@@ -12,7 +12,7 @@ import type { Building, Flight, Hazard, Occupant, Scan, Team, World } from './ty
 import { addHouse } from './houses';
 import { createWorld, spawnBuilding, spawnUnit, updateVision } from './world';
 
-const VERSION = 14;
+const VERSION = 16;
 
 interface SavedUnit {
   type: UnitType; team: Team; x: number; z: number; heading: number; hp: number;
@@ -21,12 +21,12 @@ interface SavedUnit {
   flight: Flight | null; field: number;
   occupants: Occupant[];
   /** Gesicherter Bereich und eigener Platz darin. */
-  guard: { x: number; z: number; r: number } | null; stance: Stance; formation: boolean; homeX: number; homeZ: number;
+  guard: { x: number; z: number; r: number } | null; stance: Stance; formation: boolean; squad: number; homeX: number; homeZ: number;
 }
 
 interface SavedBuilding {
   type: BuildingType; team: Team; cellX: number; cellZ: number; hp: number; progress: number;
-  queue: UnitType[]; queueProgress: number; known: boolean; rally: [number, number] | null;
+  queue: UnitType[]; queueSquad: number[]; queueProgress: number; known: boolean; rally: [number, number] | null;
   charge: number; stun: number; facing: Building['facing']; captured: boolean; occupants: Occupant[]; research: Building['research'];
 }
 
@@ -88,12 +88,12 @@ export function saveWorld(w: World): SaveGame {
     units: w.units.map((u) => ({
       type: u.type, team: u.team, x: round(u.x), z: round(u.z), heading: round(u.heading), hp: u.hp,
       xp: u.xp, rank: u.rank, cargo: u.cargo, occupants: u.occupants, inWave: u.inWave, stun: u.stun,
-      flight: u.flight && { ...u.flight, base: 0 }, guard: u.guard, stance: u.stance, formation: u.formation, homeX: round(u.homeX), homeZ: round(u.homeZ),
+      flight: u.flight && { ...u.flight, base: 0 }, guard: u.guard, stance: u.stance, formation: u.formation, squad: u.squad, homeX: round(u.homeX), homeZ: round(u.homeZ),
       field: w.buildings.findIndex((b) => b.id === u.flight?.base),
     })),
     buildings: w.buildings.map((b) => ({
       type: b.type, team: b.team, cellX: b.cellX, cellZ: b.cellZ, hp: b.hp, progress: b.progress,
-      queue: b.queue, queueProgress: b.queueProgress, known: b.known, rally: b.rally,
+      queue: b.queue, queueSquad: b.queueSquad, queueProgress: b.queueProgress, known: b.known, rally: b.rally,
       charge: b.charge, stun: b.stun, facing: b.facing, captured: b.captured, occupants: b.occupants, research: b.research,
     })),
     houses: w.houses.map((h) => ({ type: h.type, cellX: h.cellX, cellZ: h.cellZ, hp: h.hp, team: h.team, occupants: h.occupants })),

@@ -233,7 +233,7 @@ function facing(t: Entity, kind: WeaponKind, source: DamageSource): number {
 export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKind, source: DamageSource): void {
   if (t.dead) return;
   const before = t.hp;
-  t.hp -= amount * effectOn(kind, t) * (t.kind === 'building' && !t.done ? RULES.constructionDamage : 1) * facing(t, kind, source);
+  t.hp -= amount * effectOn(kind, t) * (t.kind === 'building' && !t.done ? RULES.constructionDamage : 1) * facing(t, kind, source) * (t.kind === 'unit' && t.led && w.time < t.ledUntil ? t.led.armour : 1);
   if (t.kind === 'building' && t.done && t.hp > 0) {
     DAMAGE_STAGES.forEach((share, i) => {
       if (before > t.maxHp * share && t.hp <= t.maxHp * share) w.emit({ type: 'damaged', building: t, stage: (i + 1) as 1 | 2 });

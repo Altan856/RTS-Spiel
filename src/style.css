@@ -1402,6 +1402,49 @@ button:focus-visible {
 #squads button.on {
   box-shadow: inset 0 0 0 2px var(--cu);
 }
+#squads .kind {
+  width: 62px;
+  color: var(--glow);
+}
+#squads .kind .ico {
+  position: absolute;
+  left: 8px;
+  top: 5px;
+  width: 21px;
+  height: 21px;
+}
+#squads .kind b {
+  left: auto;
+  right: 5px;
+  top: 6px;
+  padding: 0;
+  font-size: 15px;
+  color: #fff;
+  background: none;
+}
+#squads .kind span {
+  position: absolute;
+  inset: auto 0 3px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+  color: var(--dim);
+}
+#squads hr {
+  width: 1px;
+  height: 44px;
+  margin: 0 3px;
+  border: 0;
+  background: var(--line);
+}
+#squads hr:last-child {
+  display: none;
+}
+/* Fertige Trupps mit Commander */
+.card.squad {
+  box-shadow: inset 0 0 0 2px rgba(214, 172, 82, 0.75);
+}
 #squads .new {
   width: auto;
   padding: 0 12px;

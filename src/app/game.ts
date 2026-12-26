@@ -655,6 +655,9 @@ export class Game {
       case 'trained':
         if (e.unit.team === HUMAN) this.audio.play('ready');
         break;
+      case 'squadReady':
+        if (e.team === HUMAN) this.actions.groupSquad(e.squad);
+        break;
       case 'promoted':
         if (e.unit.team === HUMAN) this.audio.play('rank', e.unit);
         break;

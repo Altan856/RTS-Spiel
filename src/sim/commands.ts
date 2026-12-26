@@ -2,6 +2,7 @@
  * Alle Eingriffe ins Spiel laufen über Befehle. Mensch und KI benutzen dieselben.
  * Befehle enthalten nur einfache Werte, damit man sie später auch über ein Netz schicken kann.
  */
+import { type SquadDef, SQUADS, type SquadType } from '../data/squads';
 import { orderStrike, recallJets } from './carrier';
 import { type Facing, isFacing } from '../core/facing';
 import type { BuildingType } from '../data/buildings';
@@ -54,6 +55,8 @@ export type Command =
   | { type: 'research'; upgrade: UpgradeType }
   /** `at`: in diesem Gebäude, sonst in dem mit der kürzesten Warteschlange. */
   | { type: 'train'; unit: UnitType; at?: number }
+  /** Ganzer Trupp, Preis wie die einzelnen Soldaten zusammen. */
+  | { type: 'trainSquad'; squad: SquadType; at?: number }
   | { type: 'cancelTraining'; unit: UnitType }
   | { type: 'rally'; buildings: number[]; x: number; z: number }
   | { type: 'repair'; buildings: number[]; on: boolean }
@@ -73,8 +76,8 @@ export function execute(w: World, team: Team, c: Command): string {
     case 'move':
     case 'attackMove': {
       const units = ownUnits(w, team, c.units);
-      const workers = units.filter((u) => !u.def.weapon);
-      const fighters = units.filter((u) => u.def.weapon);
+      const workers = units.filter((u) => !u.def.weapon && !u.def.heals);
+      const fighters = units.filter((u) => u.def.weapon || u.def.heals);
       formWing(w, units);
       if (c.type === 'move') orderMove(w, units, 'move', c.x, c.z);
       else {
@@ -88,11 +91,11 @@ export function execute(w: World, team: Team, c: Command): string {
     case 'attack': {
       const target = findEntity(w, c.target);
       if (!target || allied(w, target.team, team)) return 'Kein gültiges Ziel';
-      const armed = ownUnits(w, team, c.units).filter((u) => u.def.weapon);
+      const armed = ownUnits(w, team, c.units).filter((u) => u.def.weapon || u.def.heals);
       // Träger fahren nicht selbst hin, sie schicken ihre Jets.
       for (const ship of armed) if (ship.def.squadron) orderStrike(w, ship, target.x, target.z, target);
       const units = armed.filter((u) => !u.def.squadron);
-      const able = units.filter((u) => effectOn(u.def.weapon!.kind, target));
+      const able = units.filter((u) => u.def.weapon && effectOn(u.def.weapon.kind, target));
       orderAttack(able, target);
       formWing(w, able);
       // Wer das Ziel nicht treffen kann, begleitet die anderen.
@@ -211,6 +214,8 @@ export function execute(w: World, team: Team, c: Command): string {
       return research(w, team, c.upgrade);
     case 'train':
       return train(w, team, c.unit, c.at);
+    case 'trainSquad':
+      return trainSquad(w, team, c.squad, c.at);
     case 'cancelTraining':
       return cancelTraining(w, team, c.unit);
     case 'rally':
@@ -306,6 +311,24 @@ function train(w: World, team: Team, type: UnitType, at?: number): string {
   const producer = able.find((b) => b.id === at) ?? able.reduce((a, b) => (b.queue.length < a.queue.length ? b : a));
   w.money[team] -= def.cost;
   producer.queue.push(type);
+  producer.queueSquad.push(0);
+  return OK;
+}
+
+export const squadCost = (w: World, team: Team, squad: SquadType): number => SQUADS[squad].units.reduce((sum, t) => sum + defOf(w, team, t).cost, 0);
+
+function trainSquad(w: World, team: Team, squad: SquadType, at?: number): string {
+  const { units, requires }: SquadDef = SQUADS[squad];
+  for (const needed of ['kaserne', requires] as const) if (needed && !hasBuilding(w, team, needed)) return `Dafür brauchst du: ${buildingDefOf(w, team, needed).name}`;
+  const cost = squadCost(w, team, squad);
+  if (w.money[team] < cost) return 'Nicht genug Kupfer';
+  if (countUnits(w, team) + countQueued(w, team) + units.length > unitCap(w)) return `Kein Platz für den ganzen Trupp, Truppenlimit ${unitCap(w)}`;
+  const able = w.buildings.filter((b) => b.team === team && b.done && !b.dead && b.type === 'kaserne');
+  const producer = able.find((b) => b.id === at) ?? able.reduce((a, b) => (b.queue.length < a.queue.length ? b : a));
+  w.money[team] -= cost;
+  const id = w.nextId++;
+  producer.queue.push(...units);
+  producer.queueSquad.push(...units.map(() => id));
   return OK;
 }
 
@@ -315,6 +338,7 @@ function cancelTraining(w: World, team: Team, type: UnitType): string {
     const i = b.queue.lastIndexOf(type);
     if (i < 0) continue;
     b.queue.splice(i, 1);
+    b.queueSquad.splice(i, 1);
     if (i === 0) b.queueProgress = 0;
     w.money[team] += defOf(w, team, type).cost;
     return OK;

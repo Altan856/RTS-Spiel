@@ -511,7 +511,7 @@ const NATIONS: Nation[] = [
   },
 ];
 
-const TROOPS: Record<string, Weapon> = { schuetze: 'gewehr', rakete: 'werfer', scharfschuetze: 'scharf', moerser: 'rohr', sanitaeter: 'koffer', pionier: 'tasche', kommando: 'schwer' };
+const TROOPS: Record<string, Weapon> = { schuetze: 'gewehr', rakete: 'werfer', scharfschuetze: 'scharf', moerser: 'rohr', sanitaeter: 'koffer', pionier: 'tasche', kommando: 'schwer', offizier: 'chef' };
 
 function sources(n: Nation): Record<string, () => ModelSource> {
   const { look, livery } = n.kit;

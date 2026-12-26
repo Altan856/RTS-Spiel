@@ -134,15 +134,18 @@ Zweite Runde, vom Nutzer am 26.12. freigegeben: alles am Stück durchbauen, ohne
 
 Dritte Runde, Feinschliff, vom Nutzer am 26.12. gewünscht. Ebenfalls am Stück, Meilenstein 7 und 8 bleiben zu.
 
-- [ ] 33. Jedes Land hat eigene Namen für seine Einheiten, in der Landessprache und frei erfunden (keine echten Modellnamen, siehe „Rechte“)
+- [x] 33. Jedes Land hat eigene Namen für seine Einheiten, in der Landessprache und frei erfunden (keine echten Modellnamen, siehe „Rechte“)
 - [x] 34. Mehr als zwei Seiten: 2 gegen 2 und 3 gegen 3, Verbündete vom Computer gespielt, gemeinsame Sicht, Truppenlimit je nach Anzahl
 - [x] 35. Größere Karten, Kartengröße je Karte verschieden
 - [x] 36. Karten mit Städten und Straßen: Häuserblöcke, Kreuzungen, Brücken, Laternen, Autos
-- [ ] 37. KI greift klüger an: sammelt sich, greift schwache Stellen und von mehreren Seiten an, zieht sich zurück, hilft Verbündeten
+- [x] 37. KI greift klüger an: sammelt sich, greift schwache Stellen und von mehreren Seiten an, zieht sich zurück, hilft Verbündeten
 - [ ] 38. Flugzeugträger einfacher: Ziel antippen genügt, Jets kreisen als Schutz, Anzeige am Schiff
 - [ ] 39. Bewegungen überall feiner: Soldaten, Fahrzeuge, Flugzeuge, Gebäude, Wind
 - [ ] 40. Bild realistischer: Licht, Boden, Fernsicht, Fahrspuren, Trümmer
 - [ ] 41. Bedienung: jeder weiß, was zu tun ist. Einführung, klare Hinweise, Steuerung auf Laptop und Handy geprüft
+- [x] 43. Formation: Panzer vorn als Schutz, Soldaten gleichmäßig dahinter, Artillerie hinten, in Engstellen eine Kolonne
+- [x] 44. Schnellwahl: Alle, Panzer, Soldaten, Luft und Schiffe mit einem Tipp, mit Anzahl
+- [x] 45. Fertige Trupps mit Commander, Schützen, Raketentrupps und Sanitäter
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

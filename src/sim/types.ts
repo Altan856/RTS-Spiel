@@ -95,7 +95,7 @@ export interface Unit extends EntityBase {
   /** Soll in Formation marschieren, sobald die Gruppe einen Auftrag bekommt. */
   formation: boolean;
   /** Laufender Marsch: Gruppe, Platz bei der Aufstellung, Abstand nach hinten und zur Seite und erlaubtes Tempo. */
-  march: { group: March; x: number; z: number; back: number; side: [x: number, z: number]; speed: number } | null;
+  march: { group: March; x: number; z: number; back: number; side: [x: number, z: number]; speed: number; /** Spur neben der Linie und Punkt, bei dem die Einheit gerade ist. */ lane: number; at: number } | null;
   /** Ziel, auf das im Vorbeifahren geschossen wird. */
   passingTarget: Entity | null;
   /** Noch ausstehende Schüsse der laufenden Salve. */
@@ -139,6 +139,11 @@ export interface Unit extends EntityBase {
   dropIn: number;
   /** Wann zuletzt ein Sanitäter geholfen hat. */
   healedAt: number;
+  /** Commander in der Nähe bis zu diesem Zeitpunkt, und wie stark er wirkt. */
+  ledUntil: number;
+  led: { armour: number; haste: number } | null;
+  /** Nummer des Trupps, 0 = keiner. */
+  squad: number;
   /** Flugzeugträger: Sekunden bis zum nächsten Ersatzjet. */
   refit: number;
   /** Weitere Geschütze, siehe `MOUNTS`. */
@@ -179,6 +184,8 @@ export interface Building extends EntityBase {
   /** Baufortschritt von 0 bis 1. */
   progress: number;
   queue: UnitType[];
+  /** Gehört der Auftrag an dieser Stelle zu einem Trupp? 0 = nein. */
+  queueSquad: number[];
   queueProgress: number;
   rally: [number, number] | null;
   repairing: boolean;
@@ -365,9 +372,31 @@ export interface March {
   limit: number;
   /** So lange wartet die Gruppe schon auf Nachzügler. */
   waited: number;
+  /** Gemeinsame Linie zum Ziel, x und z abwechselnd, alle `MARCH.stride` ein Punkt. Leer: kein gemeinsamer Weg. */
+  path: number[];
+  /** Freier Platz links und rechts jedes Punktes, abwechselnd. */
+  free: number[];
+  /** Breite im freien Gelände, jetzige Breite und wann sie zuletzt geändert wurde. */
+  natural: number;
+  width: number;
+  changed: number;
+}
+
+/** Angriffsgruppe des Computers: marschiert in die Bereitstellung, dann zum Ziel. */
+export interface AttackGroup {
+  units: number[];
+  stage: 'anmarsch' | 'angriff';
+  x: number;
+  z: number;
+  /** Nummer des Gebäudes. */
+  target: number;
+  since: number;
 }
 
 export interface AiState {
+  /** Plant Angriffe, statt nur in Wellen anzulaufen. */
+  tactics: boolean;
+  groups: AttackGroup[];
   nextWave: number;
   waveSize: number;
   nextAirstrike: number;
@@ -398,6 +427,8 @@ export type GameEvent =
   | { type: 'placed'; building: Building }
   | { type: 'built'; building: Building }
   | { type: 'trained'; unit: Unit }
+  /** Der letzte Soldat eines Trupps ist fertig. */
+  | { type: 'squadReady'; squad: number; team: Team }
   | { type: 'promoted'; unit: Unit }
   | { type: 'underAttack'; target: Entity }
   | { type: 'airstrike'; team: Team; x: number; z: number }

@@ -85,7 +85,7 @@ const BASE_SOLDIERS = ['schuetze', 'rakete'] as const;
 /** Bauarbeiter, gehören zu keiner Seite. */
 const CIVILIANS = ['arbeiter'] as const;
 const PEOPLE = [...BASE_SOLDIERS, ...CIVILIANS];
-export type SoldierName = 'schuetze' | 'rakete' | 'scharfschuetze' | 'moerser' | 'sanitaeter' | 'pionier' | 'kommando';
+export type SoldierName = 'schuetze' | 'rakete' | 'scharfschuetze' | 'moerser' | 'sanitaeter' | 'pionier' | 'kommando' | 'offizier';
 export type ModelName = (typeof MODEL_NAMES)[number];
 
 /** Modelle eines Landes. Sie werden erst geladen, wenn es mitspielt. */
@@ -96,7 +96,7 @@ export interface LookAssets {
 }
 
 /** Soldaten, die mit dem Land nachgeladen werden. Alle bewegen sich mit den Animationen des Schützen. */
-const TROOPS: SoldierName[] = ['scharfschuetze', 'moerser', 'sanitaeter', 'pionier', 'kommando'];
+const TROOPS: SoldierName[] = ['scharfschuetze', 'moerser', 'sanitaeter', 'pionier', 'kommando', 'offizier'];
 /** Neuere Modelle, die auch das Syndikat erst beim Spielstart lädt. */
 const LATE = ['raketen', 'bunker', 'handel', 'transporter', 'taifun', 'lastenheli'];
 

@@ -12,13 +12,13 @@ const FPS = 30;
 const GEAR = '#4a4634';
 const BLACK = '#232323';
 
-export type Weapon = 'gewehr' | 'werfer' | 'scharf' | 'rohr' | 'koffer' | 'tasche' | 'schwer' | 'keine';
+export type Weapon = 'gewehr' | 'werfer' | 'scharf' | 'rohr' | 'koffer' | 'tasche' | 'schwer' | 'chef' | 'keine';
 
 /** Ausrüstung je Land. */
 const KITS = { usa: modernKit, china: fieldKit, grf: rebelKit, bau: workKit } satisfies Record<string, (m: Mesh, weapon: Weapon, cloth?: string) => void>;
 /** Besonderheiten einer Truppengattung, zusätzlich zur Waffe. */
-const ROLES: Partial<Record<Weapon, (m: Mesh, kit?: keyof typeof KITS) => void>> = { scharf: ghillie, koffer: medic, tasche: engineer, schwer: commando, rohr: shellPack };
-const WEAPONS: Record<Weapon, (m: Mesh) => void> = { gewehr: rifle, werfer: launcher, scharf: sniperRifle, rohr: mortarTube, koffer: medicCase, tasche: breacher, schwer: heavyGun, keine: hammer };
+const ROLES: Partial<Record<Weapon, (m: Mesh, kit?: keyof typeof KITS) => void>> = { scharf: ghillie, koffer: medic, tasche: engineer, schwer: commando, chef: officer, rohr: shellPack };
+const WEAPONS: Record<Weapon, (m: Mesh) => void> = { gewehr: rifle, werfer: launcher, scharf: sniperRifle, rohr: mortarTube, koffer: medicCase, tasche: breacher, schwer: heavyGun, chef: rifle, keine: hammer };
 
 /** `country`: Ausrüstung und Farben eines Landes. */
 export function soldier(name: string, weapon: Weapon, country?: { kit: keyof typeof KITS; livery: Livery; cloth?: string; wrapped?: boolean }): ModelSource {
@@ -107,6 +107,10 @@ function head(m: Mesh, weapon: Weapon): void {
     beret(m);
     return;
   }
+  if (weapon === 'chef') {
+    peakedCap(m);
+    return;
+  }
   if (weapon === 'scharf') return;
   // Helm mit Tarnbezug, Nachtsichthalter und schmalem Streifen in Teamfarbe
   const shell: P2[] = [[0.135, 0], [0.148, 0.02], [0.15, 0.06], [0.137, 0.115], [0.1, 0.16], [0.05, 0.182], [0, 0.187]];
@@ -148,7 +152,7 @@ function limbs(m: Mesh, s: 1 | -1): void {
 /** Zusätzliche Ausrüstung der US-Soldaten: Nachtsichtgerät, Gehörschutz mit Mikrofon, Schulterplatten, Tablet, Knieschoner, Rückenpack mit Antenne. */
 function modernKit(m: Mesh, weapon: Weapon, TAN = '#9a8560'): void {
   const y = 1.84;
-  const helmet = weapon !== 'schwer' && weapon !== 'scharf';
+  const helmet = weapon !== 'schwer' && weapon !== 'scharf' && weapon !== 'chef';
   // Hochgeklapptes Nachtsichtgerät mit vier Röhren
   if (helmet) bone(m, 'head', 'metall', '#1c1f21').box(0.07, 0.05, 0.06, { at: [0, y + 0.3, 0.15], bevel: 0.01 });
   if (helmet) for (const x of [-0.06, -0.022, 0.022, 0.06]) bone(m, 'head', 'metall', '#1c1f21').cylinder(0.019, 0.022, 0.1, 9, { at: [x, y + 0.345, 0.13], rot: [0.9, 0, 0] });
@@ -189,7 +193,7 @@ function hammer(m: Mesh): void {
 /** Zusätzliche Ausrüstung der chinesischen Soldaten: Schutzbrille auf dem Helm, breite Brusttaschen, Schlafrolle, Feldspaten, Armbinde. */
 function fieldKit(m: Mesh, weapon: Weapon, GREEN = '#59633c'): void {
   const y = 1.84;
-  if (weapon !== 'schwer' && weapon !== 'scharf') {
+  if (weapon !== 'schwer' && weapon !== 'scharf' && weapon !== 'chef') {
   bone(m, 'head', 'gummi', '#1b1d1a').box(0.2, 0.06, 0.05, { at: [0, y + 0.24, 0.135], rot: [-0.35, 0, 0], bevel: 0.015 });
   bone(m, 'head', 'glas', '#3a2c14').box(0.17, 0.042, 0.02, { at: [0, y + 0.25, 0.165], rot: [-0.35, 0, 0], bevel: 0.006 });
   // Umlaufender Helmrand mit Tarnband
@@ -245,6 +249,20 @@ function beret(m: Mesh): void {
   bone(m, 'head', 'stoff', 'T').tube([[0, y + 0.235, 0.0, 0.112, 0.124], [0.02, y + 0.275, -0.005, 0.15, 0.15], [0.03, y + 0.3, -0.01, 0.12, 0.12], [0.03, y + 0.315, -0.01, 0.03, 0.03]], 14);
   bone(m, 'head', 'metall', '#c9b25a').box(0.03, 0.035, 0.01, { at: [-0.05, y + 0.27, 0.13], bevel: 0.004 });
   for (const s of SIDES) bone(m, 'head', 'lack', '#26282a').lathe([[0.05, 0], [0.048, 0.03], [0.03, 0.04]], 12, { at: [s * 0.1, y + 0.13, 0], rot: [0, 0, (-s * Math.PI) / 2] });
+}
+
+/** Schirmmütze des Commanders in Teamfarbe mit goldenem Rand, dazu Kopfhörer mit Mikrofon. */
+function peakedCap(m: Mesh): void {
+  const y = 1.84;
+  bone(m, 'head', 'stoff', '#2c2620').tube([[0, y + 0.17, -0.02, 0.105, 0.115], [0, y + 0.23, -0.02, 0.102, 0.115]], 12);
+  bone(m, 'head', 'leder', BLACK).tube([[0, y + 0.215, 0, 0.122, 0.132], [0, y + 0.255, 0, 0.124, 0.134]], 16);
+  bone(m, 'head', 'metall', '#d0ab4a').tube([[0, y + 0.252, 0, 0.127, 0.137], [0, y + 0.264, 0, 0.127, 0.137]], 16);
+  bone(m, 'head', 'stoff', 'T').tube([[0, y + 0.262, 0, 0.126, 0.136], [0, y + 0.31, 0.008, 0.176, 0.182], [0, y + 0.328, 0.006, 0.168, 0.174], [0, y + 0.34, 0, 0.05, 0.05]], 18);
+  // Schirm und erfundenes Abzeichen: schlichte Raute
+  bone(m, 'head', 'lack', BLACK).box(0.2, 0.014, 0.1, { at: [0, y + 0.212, 0.165], rot: [0.35, 0, 0], top: [0.96, 0.9], bevel: 0.005 });
+  bone(m, 'head', 'metall', '#d0ab4a').box(0.045, 0.045, 0.012, { at: [0, y + 0.292, 0.168], rot: [0, 0, Math.PI / 4], bevel: 0.004 });
+  bone(m, 'head', 'lack', '#26282a').lathe([[0.045, 0], [0.043, 0.03], [0.028, 0.04]], 12, { at: [-0.1, y + 0.13, 0], rot: [0, 0, Math.PI / 2] });
+  bone(m, 'head', 'metall', BLACK).rod([-0.12, y + 0.11, 0.02], [-0.045, y + 0.06, 0.15], 0.006, 5);
 }
 
 /** Umgewickeltes Kopftuch in Teamfarbe mit Gesichtsschutz und herabhängendem Ende. */
@@ -338,6 +356,20 @@ function commando(m: Mesh): void {
   bone(m, 'thighR', 'leder', BLACK).box(0.05, 0.2, 0.09, { at: [-0.24, 0.76, 0.02], bevel: 0.015 }).box(0.04, 0.09, 0.04, { at: [-0.245, 0.94, -0.01], bevel: 0.01 });
   bone(m, 'chest', 'leder', BLACK).box(0.03, 0.2, 0.03, { at: [0.17, 1.52, 0.18], rot: [0, 0, 0.3], bevel: 0.008 });
   for (const s of SIDES) bone(m, s > 0 ? 'shinL' : 'shinR', 'lack', '#26282a').box(0.13, 0.2, 0.06, { at: [s * 0.12, 0.48, 0.09], top: [0.85, 0.7], bevel: 0.025 });
+}
+
+/** Commander: Funkgerät mit langer Antenne, Fernglas, Schulterklappen, Kartentasche und Pistole. */
+function officer(m: Mesh): void {
+  bone(m, 'chest', 'lack', '#3b4034').box(0.32, 0.4, 0.17, { at: [0, 1.32, -0.29], bevel: 0.025 });
+  bone(m, 'chest', 'metall', BLACK).box(0.26, 0.07, 0.12, { at: [0, 1.545, -0.29], bevel: 0.01 }).rod([0.12, 1.5, -0.33], [0.17, 2.75, -0.42], 0.009, 5).rod([-0.11, 1.5, -0.3], [-0.13, 1.92, -0.33], 0.012, 5);
+  bone(m, 'chest', 'stoff', 'T').box(0.2, 0.1, 0.01, { at: [0, 1.36, -0.382], bevel: 0.003 }).box(0.05, 0.09, 0.008, { at: [0.173, 2.68, -0.45], bevel: 0 });
+  bone(m, 'chest', 'gummi', '#1b1c1b').cylinder(0.034, 0.028, 0.11, 10, { at: [0.045, 1.37, 0.24], ...ALONG }).cylinder(0.034, 0.028, 0.11, 10, { at: [-0.045, 1.37, 0.24], ...ALONG });
+  bone(m, 'chest', 'leder', '#4b3524').box(0.17, 0.2, 0.05, { at: [0.24, 1.06, 0.02], rot: [0, Math.PI / 2, 0], bevel: 0.012 });
+  for (const s of SIDES) {
+    bone(m, 'chest', 'stoff', 'T').box(0.12, 0.02, 0.07, { at: [s * 0.2, 1.735, 0], rot: [0, 0, -s * 0.22], bevel: 0.006 });
+    bone(m, 'chest', 'metall', '#d0ab4a').box(0.02, 0.012, 0.05, { at: [s * 0.215, 1.747, 0], rot: [0, 0, -s * 0.22], bevel: 0.002 });
+  }
+  bone(m, 'thighR', 'leder', BLACK).box(0.05, 0.17, 0.09, { at: [-0.23, 0.8, 0.02], bevel: 0.015 });
 }
 
 function shellPack(m: Mesh): void {

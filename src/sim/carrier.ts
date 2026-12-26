@@ -1,4 +1,4 @@
-/** Flugzeugträger: hält vier eigene Jets bereit, schickt sie auf Ziele in Reichweite und ersetzt verlorene. */
+/** Flugzeugträger: hält eigene Jets bereit, zwei kreisen als Schutz, schickt sie auf Ziele in Reichweite und ersetzt verlorene. */
 import { DECK } from '../data/airfield';
 import { findTarget, isDoomed } from './combat';
 import type { Building, Entity, Unit, World } from './types';
@@ -19,7 +19,7 @@ export function deckPosition(ship: Unit, slot: number): [x: number, z: number] {
 export const crewOf = (w: World, ship: Unit): Unit[] => w.units.filter((u) => u.flight?.base === ship.id && !u.dead);
 
 export function stepCarrier(w: World, ship: Unit, dt: number): void {
-  const { type, count, range, every } = ship.def.squadron!;
+  const { type, count, range, every, patrol } = ship.def.squadron!;
   const jets = crewOf(w, ship);
   if (jets.length < count) {
     ship.refit -= dt;
@@ -36,6 +36,9 @@ export function stepCarrier(w: World, ship: Unit, dt: number): void {
   const { strike } = ship;
   const quarry = (strike?.target && findEntity(w, strike.target)) || null;
   if (strike?.target && !quarry) ship.strike = null;
+  // Der Schutz kreist über dem Schiff und fährt mit ihm mit
+  const guards = ship.strike ? [] : jets.filter((j) => j.order === 'guard' && j.guard && j.flight!.phase !== 'home');
+  for (const j of guards) [j.guard!.x, j.guard!.z] = [ship.x, ship.z];
   const ready = jets.filter((j) => j.flight!.phase === 'parked' && j.flight!.ammo >= j.def.jet!.ammo && j.order === 'idle');
   if (!ready.length) return;
   if (ship.strike) {
@@ -47,7 +50,10 @@ export function stepCarrier(w: World, ship: Unit, dt: number): void {
   // Ein vom Spieler gewähltes Ziel geht vor, sonst das nächste in Reichweite.
   const chosen = ship.target && ship.order === 'attack' && distanceTo(ship, ship.target) < range ? ship.target : null;
   const target: Entity | null = chosen ?? findTarget(w, ship, weapon, range, (t) => !isDoomed(w, t));
-  if (!target) return;
+  if (!target) {
+    if (guards.length < patrol) sendJets(ready.slice(0, patrol - guards.length), ship, null);
+    return;
+  }
   for (const j of ready) {
     j.order = 'attack';
     j.target = target;

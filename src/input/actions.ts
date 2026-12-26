@@ -1,4 +1,6 @@
 /** Was Klicks, Gesten, Tasten und Knöpfe im Spiel auslösen. Übersetzt alles in Befehle. */
+import type { SquadType } from '../data/squads';
+import { type Kind, KINDS } from './kinds';
 import { HUMAN, type Session, type Tool } from '../app/session';
 import type { GameAudio } from '../audio/audio';
 import type { BuildingType } from '../data/buildings';
@@ -47,6 +49,7 @@ export class Actions {
   /** Gespeicherte Gruppen, Nummer 1 bis 9. */
   readonly groups = new Map<number, Unit[]>();
   private lastRecall = { n: 0, time: 0 };
+  private lastKind: { kind: Kind | null; time: number } = { kind: null, time: 0 };
   private lastTap = { type: '', time: 0 };
 
   constructor(
@@ -92,15 +95,31 @@ export class Actions {
     this.ui.refresh();
   }
 
-  selectArmy(): void {
+  /** Schnellwahl nach Art, beim zweiten Mal kurz danach auch hinspringen. */
+  selectKind(kind: Kind): void {
     this.cancelPlacing();
-    this.select(this.session.world.units.filter((u) => u.team === HUMAN && u.def.weapon && u.def.armor !== 'air'));
+    const units = this.session.world.units.filter((u) => u.team === HUMAN && !u.dead && KINDS[kind].has(u));
+    this.select(units);
+    const now = performance.now();
+    if (units.length && this.lastKind.kind === kind && now - this.lastKind.time < DOUBLE_CLICK_MS * 2) this.lookAt(units);
+    this.lastKind = { kind, time: now };
   }
 
-  /** Alle Jets und Hubschrauber, getrennt von den Bodentruppen. */
-  selectAirforce(): void {
-    this.cancelPlacing();
-    this.select(this.session.world.units.filter((u) => u.team === HUMAN && u.def.armor === 'air' && !u.def.crew));
+  private lookAt(units: Unit[]): void {
+    this.stage.look.x = units.reduce((sum, u) => sum + u.x, 0) / units.length;
+    this.stage.look.z = units.reduce((sum, u) => sum + u.z, 0) / units.length;
+  }
+
+  /** Fertiger Trupp bekommt von selbst einen Gruppenknopf, solange einer frei ist. */
+  groupSquad(squad: number): void {
+    const units = this.squadOf(squad);
+    const free = [1, 2, 3, 4, 5, 6, 7, 8, 9].find((k) => !this.groupOf(k).length);
+    if (free && units.length > 1) this.groups.set(free, units);
+    this.ui.toast(free ? `Trupp bereit, Gruppe ${free}` : 'Trupp bereit', true);
+  }
+
+  private squadOf(squad: number): Unit[] {
+    return this.session.world.units.filter((u) => u.team === HUMAN && !u.dead && u.squad === squad);
   }
 
   /** Auswahl als Gruppe merken, ohne Nummer in der nächsten freien. Eine Einheit gehört immer nur zu einer Gruppe. */
@@ -127,8 +146,7 @@ export class Actions {
     this.select(group);
     const now = performance.now();
     if (this.lastRecall.n === n && now - this.lastRecall.time < DOUBLE_CLICK_MS * 2) {
-      this.stage.look.x = group.reduce((sum, u) => sum + u.x, 0) / group.length;
-      this.stage.look.z = group.reduce((sum, u) => sum + u.z, 0) / group.length;
+      this.lookAt(group);
     }
     this.lastRecall = { n, time: now };
   }
@@ -355,7 +373,9 @@ export class Actions {
     const now = performance.now();
     const double = target.kind === 'unit' && this.lastTap.type === target.type && now - this.lastTap.time < DOUBLE_CLICK_MS;
     if (!double) {
-      this.select([target], add);
+      // Ein Tipp wählt den ganzen Trupp, ein zweiter danach nur noch diesen einen Soldaten
+      const squad = target.kind === 'unit' && target.squad ? this.squadOf(target.squad) : [];
+      this.select(squad.length > 1 && !squad.every((u) => this.session.selection.has(u)) ? squad : [target], add);
       this.lastTap = { type: target.type, time: now };
       return;
     }
@@ -384,6 +404,11 @@ export class Actions {
       this.session.mark(target.x, target.z, ATTACK_MARK);
       this.audio.play('attack');
       this.audio.answer(able, 'angriff');
+      return;
+    }
+    // An Land kann der Träger nicht fahren, dort sind seine Jets gemeint
+    if (units.length && units.every((u) => u.def.squadron) && !SEA_CELLS[cellAt(ground.x, ground.z)]) {
+      this.strike(units, target, ground);
       return;
     }
     const harvesters = units.filter((u) => u.type === 'sammler');
@@ -503,6 +528,10 @@ export class Actions {
   private usePower(power: PowerType, x: number, z: number): void {
     this.session.tool = 'none';
     if (this.command({ type: 'power', power, x, z })) this.session.mark(x, z, TARGET_MARK);
+  }
+
+  trainSquad(squad: SquadType, at?: number): void {
+    if (this.command({ type: 'trainSquad', squad, at })) this.audio.play('click');
   }
 
   /** `at`: in genau diesem Gebäude. */

@@ -2,7 +2,7 @@ import { type MountDef, MOUNTS } from './ships';
 import { type Armor, damagePerSecond, type WeaponDef } from './weapons';
 
 export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke' | 'koloss' | 'adler' | 'hagel' | 'stachel' | 'sperber' | 'habicht' | 'drohne' | 'walze' | 'technical'
-  | 'scharfschuetze' | 'pionier' | 'sanitaeter' | 'moerser' | 'kommando' | 'transporter' | 'lastenheli' | 'taifun'
+  | 'scharfschuetze' | 'pionier' | 'sanitaeter' | 'moerser' | 'kommando' | 'offizier' | 'transporter' | 'lastenheli' | 'taifun'
   | 'patrouille' | 'zerstoerer' | 'kreuzer' | 'landungsboot' | 'schlachtschiff' | 'traeger' | 'bordjet' | 'langdrohne' | 'glutwerfer' | 'lichtlanze' | 'wuestenjaeger' | 'donnerkeil' | 'bergpanzer' | 'railpanzer' | 'kampfgespann' | 'jaguar';
 
 export interface UnitDef {
@@ -49,10 +49,12 @@ export interface UnitDef {
   carries?: { room: number; fire?: boolean };
   /** Heilt Soldaten im Umkreis: Radius und Lebenspunkte je Sekunde. */
   heals?: { radius: number; perSecond: number };
+  /** Führt Soldaten in der Nähe: Sie nehmen weniger Schaden und schießen schneller (Faktoren). */
+  leads?: { radius: number; armour: number; haste: number };
   /** Nimmt feindliche Gebäude ein, Sekunden bis dahin. */
   captures?: number;
   /** Flugzeugträger: Bordjets, die er selbst startet und ersetzt. Reichweite, in der er sie einsetzt, und Sekunden je Ersatz. */
-  squadron?: { type: UnitType; count: number; range: number; every: number };
+  squadron?: { type: UnitType; count: number; range: number; every: number; /** So viele kreisen ohne Auftrag als Schutz über dem Schiff. */ patrol: number };
   /** Gehört fest zu einem Schiff, lässt sich nicht einzeln bauen oder wählen. */
   crew?: boolean;
 }
@@ -221,6 +223,11 @@ export const UNITS: Record<UnitType, UnitDef> = {
     name: 'Pionier', text: 'Nimmt feindliche Gebäude ein: Gebäude rechtsklicken. Danach gehört es dir.', cost: 500, buildTime: 10, hp: 75, speed: 4.8, radius: 0.7, body: { width: 0.85, length: 0.85 },
     armor: 'infantry', builtAt: 'kaserne', sight: 9, captures: 7,
   },
+  offizier: {
+    name: 'Commander', text: 'Führt Soldaten: In seiner Nähe halten sie mehr aus und schießen schneller.', cost: 320, buildTime: 7, hp: 150, speed: 5.4, radius: 0.7, body: { width: 0.85, length: 0.85 },
+    armor: 'infantry', builtAt: 'kaserne', sight: 13, aimRate: 12, leads: { radius: 10, armour: 0.82, haste: 1.15 },
+    weapon: { kind: 'mg', damage: 9, cooldown: 0.24, range: 11, muzzle: { forward: 0.85, height: 1.67 } },
+  },
   kommando: {
     name: 'Kommando', text: 'Elitekämpfer mit schwerem Gewehr. Stark gegen alles am Boden, nur einer erlaubt.', cost: 1500, buildTime: 20, hp: 260, speed: 6.2, radius: 0.7, body: { width: 0.85, length: 0.85 },
     armor: 'infantry', builtAt: 'kaserne', requires: 'labor', limit: 1, sight: 14, aimRate: 14,
@@ -265,10 +272,10 @@ export const UNITS: Record<UnitType, UnitDef> = {
     armor: 'ship', builtAt: 'werft', sight: 11, turnRate: 1.5, acceleration: 1.8, carries: { room: 10 },
   },
   traeger: {
-    name: 'Flugzeugträger', text: 'Schwimmender Flughafen mit sechs eigenen Jets. Schickt sie über die ganze Karte, ohne selbst hinzufahren.', cost: 4600, buildTime: 36, hp: 3800, speed: 5, radius: 5.8, body: { width: 9.4, length: 29 }, mounts: MOUNTS.traeger,
+    name: 'Flugzeugträger', text: 'Schwimmender Flughafen mit sechs eigenen Jets. Tippe auf einen Gegner oder an Land, und sie fliegen hin. Zwei kreisen immer als Schutz.', cost: 4600, buildTime: 36, hp: 3800, speed: 5, radius: 5.8, body: { width: 9.4, length: 29 }, mounts: MOUNTS.traeger,
     armor: 'ship', builtAt: 'werft', requires: 'labor', limit: 2, sight: 16, turnRate: 0.5, acceleration: 0.7, aimRate: 4,
     weapon: { kind: 'gatling', damage: 10, cooldown: 0.11, range: 17, muzzle: { forward: 1.1, height: 3.9, side: 0.05 } },
-    squadron: { type: 'bordjet', count: 6, range: 56, every: 16 },
+    squadron: { type: 'bordjet', count: 6, range: 56, every: 16, patrol: 2 },
   },
   bordjet: {
     name: 'Bordjet', text: 'Startet vom Flugzeugträger, wirft Raketen ab und landet wieder an Deck.', cost: 0, buildTime: 1, hp: 210, speed: 23, radius: 1.5, body: { width: 4, length: 5 },

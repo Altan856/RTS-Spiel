@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { cellAt, cellX, cellZ, CELLS, hasSea, landConnected, SEA_CELLS, useMap } from '../src/map/terrain';
+import { cellAt, cellX, cellZ, CELLS, GRID, hasSea, landConnected, SEA_CELLS, useMap } from '../src/map/terrain';
 import { crewOf } from '../src/sim/carrier';
 import { execute } from '../src/sim/commands';
 import { whyNotHere } from '../src/sim/placement';
@@ -118,7 +118,10 @@ it('der Träger schickt seine Jets über die ganze Karte und bleibt dabei liegen
   expect(Math.hypot(ship.x - x, ship.z - z)).toBeLessThan(3);
   execute(w, 0, { type: 'strike', units: [ship.id] });
   run(w, 40);
-  expect(crewOf(w, ship).every((j) => j.flight!.phase === 'parked')).toBe(true);
+  // Bis auf die beiden, die als Schutz kreisen, sind alle wieder an Deck
+  const up = crewOf(w, ship).filter((j) => j.flight!.phase !== 'parked');
+  expect(up.length).toBeLessThanOrEqual(ship.def.squadron!.patrol);
+  for (const j of up) expect(Math.hypot(j.x - ship.x, j.z - ship.z)).toBeLessThan(60);
 });
 
 describe('Schiffsgeschütze', () => {
@@ -155,4 +158,19 @@ describe('Schiffsgeschütze', () => {
     expect(ship.mounts[aft]!.target).toBeNull();
     expect(ship.target ?? foe).toBe(foe);
   });
+});
+
+it('ohne Auftrag kreisen zwei Jets als Schutz über dem Träger, mit Auftrag fliegen alle los', () => {
+  const w = createMatch(1, 3, [], ['panzer', 'panzer'], ['usa', 'china'], { map: 'inseln' });
+  const cell = SEA_CELLS.findIndex((s, i) => s === 1 && SEA_CELLS[i + 4] === 1 && SEA_CELLS[i + GRID * 4] === 1 && SEA_CELLS[i - 4] === 1);
+  const ship = spawnUnit(w, 'traeger', 0, cellX(cell), cellZ(cell));
+  run(w, 120);
+  const jets = w.units.filter((u) => u.flight?.base === ship.id);
+  const flying = (): number => jets.filter((u) => u.flight!.phase !== 'parked').length;
+  expect(jets).toHaveLength(6);
+  expect(flying()).toBe(2);
+  for (const j of jets.filter((u) => u.flight!.phase === 'fly')) expect(Math.hypot(j.x - ship.x, j.z - ship.z)).toBeLessThan(45);
+  expect(execute(w, 0, { type: 'strike', units: [ship.id], x: 100, z: 100 })).toBe('');
+  run(w, 6);
+  expect(flying()).toBe(6);
 });

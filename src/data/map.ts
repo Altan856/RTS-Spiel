@@ -14,7 +14,7 @@ export const TOWN = { street: 4, country: 3.4, parks: 0.14, gaps: 0.1 };
 /** Fahrbahnhöhe von Brücken. */
 export const DECK = 0.5;
 
-export type MapType = 'rotfels' | 'duenen' | 'frost' | 'bucht' | 'inseln' | 'kreuzstadt' | 'zweistrom' | 'metropole';
+export type MapType = 'rotfels' | 'duenen' | 'frost' | 'bucht' | 'inseln' | 'kreuzstadt' | 'zweistrom' | 'archipel' | 'metropole';
 /** Aussehen des Geländes und des Lichts. */
 export type Climate = 'wueste' | 'duenen' | 'schnee' | 'tropen' | 'mild';
 
@@ -150,18 +150,28 @@ export const MAPS: Record<MapType, MapDef> = {
     ore: [[34, 134, 14, 1000], [8, 116, 13, 1000], [76, 138, 14, 1000], [48, 126, 11, 1000], [14, 80, 14, 1200], [66, 98, 14, 1200], [8, 40, 14, 1400], [108, 124, 14, 1300], [130, 138, 12, 1500]],
     houses: [['oelpumpe', 20, 92], ['oelpumpe', 66, 110], ['tankstelle', 24, 74], ['wohnhaus', 96, 128], ['oelpumpe', 120, 126]],
   },
+  archipel: {
+    name: 'Archipel', text: 'Große Seekarte für bis zu vier Generäle, in der Mitte eine Insel mit Stadt', climate: 'tropen', seed: 31, grid: 150,
+    rocks: [[8, 108, 3.4, 3], [44, 134, 3, 2.6], [30, 100, 3, 2.4]],
+    lakes: [],
+    islands: [[26, 118, 25, 23], [67, 127, 21, 16], [75, 75, 25, 19], [18, 60, 13, 12], [34, 22, 14, 11], [62, 46, 7, 6]],
+    towns: [{ x: 75, z: 75, nx: 3, nz: 2, block: 8, tall: 0.35 }],
+    homes: [[21, 121], [129, 29], [66, 127], [84, 23]],
+    ore: [[34, 132, 13, 1200], [10, 122, 12, 1200], [36, 108, 13, 1200], [54, 134, 12, 1200], [78, 134, 12, 1200], [18, 58, 14, 1500], [34, 22, 14, 1500], [60, 86, 12, 1500]],
+    houses: [['oelpumpe', 12, 64], ['oelpumpe', 40, 26], ['wohnhaus', 24, 66], ['lagerhalle', 80, 118], ['wohnhaus', 22, 102]],
+  },
   metropole: {
     name: 'Metropole', text: 'Riesige Karte für bis zu sechs Generäle rund um eine Weltstadt', climate: 'wueste', seed: 77, grid: 176,
     rocks: [[6, 132, 5, 6], [40, 60, 7, 5], [12, 60, 6, 7], [42, 146, 3.4, 4], [92, 128, 5, 4], [146, 128, 7, 6], [60, 46, 6, 4], [128, 164, 6, 4]],
     lakes: [[24, 32, 9, 7], [44, 24, 7, 6]],
-    towns: [{ x: 88, z: 88, nx: 5, nz: 3, block: 9, tall: 0.5 }, { x: 110, z: 146, nx: 2, nz: 1, block: 8, tall: 0.15 }],
+    towns: [{ x: 88, z: 88, nx: 5, nz: 3, block: 10, tall: 0.5 }, { x: 110, z: 146, nx: 2, nz: 1, block: 8, tall: 0.15 }],
     roads: [
-      { path: [[27, 147], [40, 131], [48, 117], [55.5, 107.5]] },
-      { path: [[67, 153], [69, 137], [68.5, 120], [68.5, 107.5]] },
-      { path: [[24, 103], [38, 99], [47, 95.5], [55.5, 94.5]] },
+      { path: [[27, 147], [40, 131], [46, 118], [53, 109]] },
+      { path: [[67, 153], [68, 138], [67, 122], [67, 109]] },
+      { path: [[24, 103], [38, 99], [45, 95.5], [53, 95]] },
       { path: [[72, 157], [85, 154], [98, 152]] },
-      { path: [[110, 140], [108, 125], [107.5, 107.5]] },
-      { path: [[55.5, 81.5], [40, 80], [22, 78], [8, 82]] },
+      { path: [[110, 140], [109, 125], [109, 109]] },
+      { path: [[53, 81], [40, 80], [22, 78], [8, 82]] },
     ],
     homes: [[21, 153], [155, 23], [66, 160], [110, 16], [17, 104], [159, 72]],
     ore: [[35, 158, 14, 1000], [8, 142, 12, 1000], [80, 166, 14, 1000], [53, 152, 12, 1000], [8, 116, 13, 1000], [28, 116, 12, 1000], [22, 88, 12, 1100], [82, 122, 14, 1200], [130, 146, 14, 1300], [10, 40, 14, 1400], [146, 160, 14, 1400], [42, 42, 14, 1400]],

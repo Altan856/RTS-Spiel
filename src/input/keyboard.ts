@@ -67,8 +67,11 @@ export class KeyboardInput {
       case 'stance': return this.actions.cycleStance();
       case 'formation': return this.actions.toggleFormation();
       case 'stop': return this.actions.stop();
-      case 'army': return this.actions.selectArmy();
-      case 'airforce': return this.actions.selectAirforce();
+      case 'army': return this.actions.selectKind('alle');
+      case 'tanks': return this.actions.selectKind('panzer');
+      case 'soldiers': return this.actions.selectKind('soldaten');
+      case 'navy': return this.actions.selectKind('schiffe');
+      case 'airforce': return this.actions.selectKind('luft');
       case 'box': return this.actions.toggleTool('box');
       case 'builder': return this.actions.nextBuilder();
       case 'turn': return this.actions.turnGhost();

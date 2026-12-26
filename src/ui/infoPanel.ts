@@ -1,4 +1,5 @@
 /** Anzeige der Auswahl: Bild, Zustand und Werte, bei mehreren Einheiten eine Übersicht nach Art. */
+import { crewOf } from '../sim/carrier';
 import { UPGRADES } from '../data/upgrades';
 import { HUMAN, type Session } from '../app/session';
 import { COUNTRIES } from '../data/countries';
@@ -101,6 +102,11 @@ export class InfoPanel {
       values.push(['Besatzung', `${e.occupants.length} / ${capacityOf(e)}`]);
       if (e.def.civil!.income) values.push(['Kupfer', `+${e.def.civil!.income} /s`]);
     } else if (e.kind === 'building' && e.def.power) values.push(['Energie', `${e.def.power > 0 ? '+' : ''}${e.def.power}`]);
+    if (e.kind === 'unit' && e.def.squadron) {
+      const jets = crewOf(this.session.world, e);
+      const up = jets.filter((j) => j.flight!.phase !== 'parked').length;
+      values.splice(2, 0, ['Jets', `${jets.length - up} an Deck, ${up} in der Luft`]);
+    }
     if (e.kind === 'unit') values.push(['Tempo', String(Math.round(e.def.speed * 10) / 10)]);
     if (e.kind === 'building' && e.def.income) values.push(['Einkommen', `+${e.def.income} /s`]);
     if (capacityOf(e) && !(e.kind === 'building' && isHouse(e))) values.push(['Besatzung', `${e.occupants.length} / ${capacityOf(e)}`]);
