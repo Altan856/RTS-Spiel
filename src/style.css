@@ -901,6 +901,23 @@ button:focus-visible {
   line-height: 20px;
   animation: puls 1.2s ease-in-out infinite;
 }
+@media (max-width: 899px) {
+  #tabs button {
+    position: relative;
+    flex: 1 1 auto;
+    padding: 0 3px;
+    font-size: 14px;
+  }
+  #tabs b {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 16px;
+    padding: 0 4px;
+    font-size: 12px;
+    line-height: 16px;
+  }
+}
 /* Fortschritt im Uhrzeigersinn */
 .card u {
   position: absolute;
