@@ -73,7 +73,7 @@ Fertig: drei Kampagnen (USA, China, GRF) mit je drei Missionen (`src/data/missio
 
 ### 6. Feinschliff
 Bedienung am Handy neu durchdenken: größere Ziele für den Daumen, schnelle Befehle, weniger Leisten im Bild.
-Mehr Leben in den Gebäuden: Kasernentür, Förderband der Raffinerie, Hangartore, Arbeiter (offen, Punkt 18 der Arbeitsliste).
+Mehr Leben in den Gebäuden: Kasernentür, Förderband der Raffinerie, Hangartore, Arbeiter (offen, Punkt 22 der Arbeitsliste).
 Fertig: Musik je Land (im Code erzeugt), Funkstimmen über die Stimmen des Geräts, Minikarte im Spielfeld am Handy, Leben in den Gebäuden, App-Symbol für den Startbildschirm. Mögliche Verbesserung: echte Sprecher statt Gerätestimmen.
 Eigene Sprachausgabe, Musik, Sounds, Menüs, Einstellungen, als App auf dem Handy-Startbildschirm speicherbar.
 
@@ -112,8 +112,25 @@ Nach jedem Punkt: Tests, Bild ansehen, Commit, Push, Haken setzen.
 - [x] 14d. Reparatur in der Basis: Fahrzeuge fahren zur Fabrik, Soldaten zur Kaserne, Flugzeuge zum Flughafen
 - [x] 15. Gesamtprüfung: Balance, Leistung, Downloadgröße, alle Szenarien
 - [x] 16. Gebäude beim Platzieren drehen, in Vierteldrehungen (`src/core/facing.ts`)
-- [ ] 17. Weitere Länder, einzeln nacheinander: Türkei, Russland, Europa, Arabische Union, Indien, Pakistan, Japan, Afrikanische Union, Südamerika
-- [ ] 18. Mehr Leben in den Gebäuden: Kasernentür, Förderband der Raffinerie, Hangartore, Arbeiter. Bisher gibt es Fabriktor, Radar, Feuer, Funken, Rauch und Abwurfkisten.
+
+Zweite Runde, vom Nutzer am 26.12. freigegeben: alles am Stück durchbauen, ohne zwischendurch auf Freigaben zu warten. Meilenstein 7 und 8 bleiben zu.
+
+- [ ] 17. Echte Klänge und Kriegsmusik aus freien Quellen (nur CC0 oder gleichwertig, Eintrag in `ASSETS.md`)
+- [ ] 18. Flugzeugträger schickt seine Jets los, ohne selbst hinzufahren
+- [ ] 19. Schiffe neu: mehrere Geschütztürme, Startzellen, Nahbereichsabwehr, Flugabwehr, Railgun
+- [ ] 20. Oberflächen aus echten Fotoaufnahmen: Lack, Stahl, Beton, Gummi, Stoff, für Schiffe, Flugzeuge, Fahrzeuge und Gebäude
+- [ ] 21. Flugzeuge mit mehr Einzelheiten
+- [ ] 22. Mehr Leben in den Gebäuden: Kasernentür, Förderband der Raffinerie, Hangartore, Arbeiter
+- [ ] 23. Türkei
+- [ ] 24. Russland
+- [ ] 25. Europa
+- [ ] 26. Arabische Union
+- [ ] 27. Indien
+- [ ] 28. Pakistan
+- [ ] 29. Japan
+- [ ] 30. Afrikanische Union
+- [ ] 31. Südamerika
+- [ ] 32. Gesamtprüfung: Balance aller Länder, Leistung, Downloadgröße, alle Szenarien
 
 ## Fraktionen (Meilenstein 5)
 Eine Fraktion ist ein reines Datenpaket: Farben, Baustil, Einheiten, Boni und Generäle. Neue Fraktionen kommen dazu, ohne den Code zu ändern.
