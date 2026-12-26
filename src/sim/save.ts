@@ -5,15 +5,14 @@ import type { Difficulty } from '../data/difficulty';
 import { COUNTRIES } from '../data/countries';
 import { GENERALS } from '../data/generals';
 import type { Stance } from '../data/rules';
-import type { PowerType } from '../data/powers';
 import { TEAM_COLORS } from '../data/teamColors';
 import { UNITS, type UnitType } from '../data/units';
 import { cellAt, CELLS } from '../map/terrain';
-import type { AiState, Building, Career, Flight, Hazard, Occupant, Scan, Team, World } from './types';
+import type { Building, Flight, Hazard, Occupant, Scan, Team, World } from './types';
 import { addHouse } from './houses';
 import { createWorld, spawnBuilding, spawnUnit, updateVision } from './world';
 
-const VERSION = 13;
+const VERSION = 14;
 
 interface SavedUnit {
   type: UnitType; team: Team; x: number; z: number; heading: number; hp: number;
@@ -35,11 +34,12 @@ export interface SaveGame {
   version: number;
   difficulty: Difficulty;
   map: MapType;
+  sides: World['sides'];
   generals: World['generals'];
   countries: World['countries'];
   colors: World['colors'];
   speed: number;
-  careers: [Career, Career];
+  careers: World['careers'];
   scans: Scan[];
   hazards: Hazard[];
   mission: World['mission'];
@@ -48,11 +48,11 @@ export interface SaveGame {
   growing: number[];
   time: number;
   rng: number;
-  money: [number, number];
-  cooldowns: [Record<PowerType, number>, Record<PowerType, number>];
-  kills: [number, number];
-  losses: [number, number];
-  ai: [AiState | null, AiState | null];
+  money: World['money'];
+  cooldowns: World['cooldowns'];
+  kills: World['kills'];
+  losses: World['losses'];
+  ai: World['ai'];
   units: SavedUnit[];
   buildings: SavedBuilding[];
   houses: { type: BuildingType; cellX: number; cellZ: number; hp: number; team: Team; occupants: Occupant[] }[];
@@ -66,6 +66,7 @@ export function saveWorld(w: World): SaveGame {
     version: VERSION,
     difficulty: w.difficulty,
     map: w.map,
+    sides: w.sides,
     generals: w.generals,
     countries: w.countries,
     colors: w.colors,
@@ -108,7 +109,7 @@ export function loadWorld(raw: unknown): World | null {
   if (!isSaveGame(raw)) return null;
   // Kopie, damit die geladene Welt den gespeicherten Stand nicht verändert.
   const s = structuredClone(raw);
-  const w = createWorld(s.difficulty, s.rng, s.map);
+  const w = createWorld(s.difficulty, s.rng, s.map, s.sides);
   w.generals = s.generals;
   w.countries = s.countries;
   w.colors = s.colors;
@@ -153,7 +154,7 @@ function isSaveGame(raw: unknown): raw is SaveGame {
   return (
     typeof s === 'object' && s !== null && s.version === VERSION &&
     s.map in MAPS && [0, 1, 2].includes(s.difficulty) &&
-    Array.isArray(s.generals) && s.generals.every((g) => g === null || g in GENERALS) &&
+    Array.isArray(s.sides) && Array.isArray(s.generals) && s.generals.every((g) => g === null || g in GENERALS) &&
     Array.isArray(s.countries) && s.countries.every((c) => c in COUNTRIES) &&
     Array.isArray(s.colors) && s.colors.every((c) => c in TEAM_COLORS) && typeof s.speed === 'number' &&
     Array.isArray(s.units) && s.units.every((u) => u.type in UNITS) &&

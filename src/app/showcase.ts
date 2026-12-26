@@ -46,7 +46,7 @@ export class Showcase {
   /** Füllt eine Seite wieder auf. `ready`: 1 = sofort am Platz, 0 = kommt vom Rand dazu. */
   private reinforce(team: Team, ready: 0 | 1): void {
     const w = this.world;
-    const [cx, cz] = SHOWCASE.bases[team];
+    const [cx, cz] = SHOWCASE.bases[team as 0 | 1];
     const back = team === 0 ? -1 : 1;
     for (const [type, count] of SHOWCASE.troops) {
       const missing = count - w.units.filter((u) => u.team === team && u.type === type).length;

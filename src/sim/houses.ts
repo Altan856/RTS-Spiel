@@ -5,7 +5,7 @@
 import { TAU } from '../core/math';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { GARRISON, RANKS, TRANSPORT } from '../data/rules';
-import { CELL, cellAt, GRID, MAP } from '../map/terrain';
+import { CELL, cellAt, GRID, MAP, STREETS } from '../map/terrain';
 import { freeSpot } from './collision';
 import { earnCareer } from './career';
 import { findTarget, reload, shoot } from './combat';
@@ -13,7 +13,7 @@ import { orderMove } from './orders';
 import { fieldToBuilding, fieldToCell, freeCellNear, isBlocked } from './pathing';
 import type { Building, Entity, House, Occupant, Team, Unit, World } from './types';
 import { moveTowards } from './units';
-import { AIR_HEIGHT, defOf, gridSettled, newBuilding, spawnUnit } from './world';
+import { AIR_HEIGHT, allied, defOf, gridSettled, newBuilding, spawnUnit } from './world';
 
 export const isHouse = (e: { kind: string; civil?: true }): e is House => e.civil === true;
 /** Wem ein Haus gerade gehört, null = leer. */
@@ -31,7 +31,7 @@ export function addHouse(w: World, type: BuildingType, cx: number, cz: number): 
 
 /** Stellt die Zivilgebäude der Karte auf, punktsymmetrisch wie alles andere. */
 export function placeHouses(w: World): void {
-  for (const [type, x, z] of MAP.houses) {
+  for (const [type, x, z] of [...MAP.houses, ...STREETS.plots.map((p) => [p.type, p.x, p.z] as const)]) {
     const { size } = BUILDINGS[type];
     addHouse(w, type, x, z);
     addHouse(w, type, GRID - x - size, GRID - z - size);
@@ -76,7 +76,8 @@ export function stepEnter(w: World, u: Unit, dt: number): void {
   const h = findShelter(w, u.houseId);
   const civil = h?.kind === 'building' && isHouse(h);
   const own = h !== undefined && h.team === u.team && (!civil || h.occupants.length > 0);
-  if (!h || (!own && !civil) || (own && freeRoom(h) <= 0)) {
+  const taken = civil && !own && h.occupants.length > 0 && allied(w, h.team, u.team);
+  if (!h || (!own && !civil) || taken || (own && freeRoom(h) <= 0)) {
     stopHere(u);
     return;
   }
@@ -217,7 +218,7 @@ function fireOut(w: World, h: Entity, dt: number): void {
 /** Pionier: geht zum feindlichen Gebäude und übernimmt es nach einigen Sekunden. */
 export function stepCapture(w: World, u: Unit, dt: number): void {
   const b = w.buildings.find((o) => o.id === u.houseId && !o.dead);
-  if (!b || b.team === u.team || !b.done) {
+  if (!b || allied(w, b.team, u.team) || !b.done) {
     stopHere(u);
     return;
   }

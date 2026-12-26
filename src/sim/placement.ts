@@ -2,7 +2,7 @@
 import { type Facing, turned, unturned } from '../core/facing';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { RULES } from '../data/rules';
-import { CELL, cellAt, GRID, lakeField, ORE_AT, ROCK_CELLS, SEA_CELLS, WORLD } from '../map/terrain';
+import { CELL, cellAt, GRID, lakeField, ORE_AT, ROAD_CELLS, ROCK_CELLS, SEA_CELLS, WORLD } from '../map/terrain';
 import { cellsUnder, doorOf, isBlocked } from './pathing';
 import type { Building, Team, World } from './types';
 
@@ -23,6 +23,7 @@ export function whyNotHere(w: World, team: Team, type: BuildingType, x: number, 
       continue;
     }
     if (!ROCK_CELLS[c]) dry++;
+    if (ROAD_CELLS[c]) return 'Hier verläuft eine Straße';
     if (ROCK_CELLS[c]) return 'Fels oder Wasser ist im Weg';
     if (ORE_AT[c]! >= 0 && w.ore[ORE_AT[c]!]!.amount > 0) return 'Hier liegt Kupfer';
   }

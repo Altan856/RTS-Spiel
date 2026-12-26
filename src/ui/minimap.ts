@@ -2,14 +2,12 @@ import type { Session } from '../app/session';
 import { TEAM_COLORS } from '../data/teamColors';
 import { SUPERWEAPONS } from '../data/superweapons';
 import { CLIMATES } from '../data/climate';
-import { CELL, cellAt, CELLS, computeHeight, GRID, lakeField, MAP, rockField, WORLD } from '../map/terrain';
+import { CELL, cellAt, CELLS, computeHeight, GRID, lakeField, MAP, rockField, STREETS, WORLD } from '../map/terrain';
 import type { Stage } from '../render/stage';
 import { isSeen } from '../sim/world';
 import { byId } from './dom';
 
 const SIZE = 324;
-const PER_CELL = SIZE / GRID;
-const PER_UNIT = SIZE / WORLD;
 const PING_SECONDS = 5;
 
 function cellCanvas(size = GRID): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
@@ -34,6 +32,17 @@ export function paintGround(ctx: CanvasRenderingContext2D): void {
     image.data.set([base[0]! * light, base[1]! * light, base[2]! * light, 255], i * 4);
   }
   ctx.putImageData(image, 0, 0);
+  // Straßen und Brücken
+  const k = size / GRID;
+  for (const city of [false, true]) for (const r of STREETS.roads) {
+    if (r.city !== city) continue;
+    ctx.strokeStyle = city ? '#5d5f62' : '#77716a';
+    ctx.lineWidth = r.half * 2 * k * 0.8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (const [x, z] of r.points) ctx.lineTo(x * k, z * k);
+    ctx.stroke();
+  }
 }
 
 const rgb = (hex: string): number[] => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
@@ -43,7 +52,10 @@ export class Minimap {
   private readonly ctx = this.canvas.getContext('2d')!;
   private readonly ground = cellCanvas(SIZE);
   private readonly fog = cellCanvas();
-  private readonly fogPixels: ImageData;
+  private fogPixels!: ImageData;
+  /** Bildpunkte je Zelle und je Spieleinheit. */
+  private perCell = 1;
+  private perUnit = 1;
 
   constructor(
     private readonly session: Session,
@@ -51,13 +63,16 @@ export class Minimap {
     onOrder: (x: number, z: number) => void,
   ) {
     this.repaint();
-    this.fogPixels = this.fog.ctx.createImageData(GRID, GRID);
-    for (let i = 0; i < CELLS; i++) this.fogPixels.data.set([8, 27, 32], i * 4);
     this.listen(onOrder);
   }
 
   /** Nach dem Wechsel der Karte. */
   repaint(): void {
+    this.perCell = SIZE / GRID;
+    this.perUnit = SIZE / WORLD;
+    this.fog.canvas.width = this.fog.canvas.height = GRID;
+    this.fogPixels = this.fog.ctx.createImageData(GRID, GRID);
+    for (let i = 0; i < CELLS; i++) this.fogPixels.data.set([8, 27, 32], i * 4);
     paintGround(this.ground.ctx);
   }
 
@@ -93,7 +108,7 @@ export class Minimap {
     ctx.drawImage(this.ground.canvas, 0, 0, SIZE, SIZE);
     ctx.fillStyle = '#1fd0b4';
     for (const o of w.ore) {
-      if (o.amount > 0 && (w.revealAll || w.vision[o.cell])) ctx.fillRect(o.x * PER_UNIT - 2, o.z * PER_UNIT - 2, 4, 4);
+      if (o.amount > 0 && (w.revealAll || w.vision[o.cell])) ctx.fillRect(o.x * this.perUnit - 2, o.z * this.perUnit - 2, 4, 4);
     }
     if (!w.revealAll) {
       for (let i = 0; i < CELLS; i++) this.fogPixels.data[i * 4 + 3] = w.vision[i] === 2 ? 0 : w.vision[i] ? 115 : 245;
@@ -103,23 +118,23 @@ export class Minimap {
     for (const h of w.houses) {
       if (!w.revealAll && !w.vision[cellAt(h.x, h.z)]) continue;
       ctx.fillStyle = h.occupants.length ? colors[h.team]! : h.def.civil!.income ? '#2a2420' : '#efe3c8';
-      ctx.fillRect(h.cellX * PER_CELL, h.cellZ * PER_CELL, h.def.size * PER_CELL, h.def.size * PER_CELL);
+      ctx.fillRect(h.cellX * this.perCell, h.cellZ * this.perCell, h.def.size * this.perCell, h.def.size * this.perCell);
     }
     for (const b of w.buildings) {
       if (!isSeen(w, b)) continue;
       ctx.fillStyle = colors[b.team]!;
-      ctx.fillRect(b.cellX * PER_CELL, b.cellZ * PER_CELL, b.def.size * PER_CELL, b.def.size * PER_CELL);
+      ctx.fillRect(b.cellX * this.perCell, b.cellZ * this.perCell, b.def.size * this.perCell, b.def.size * this.perCell);
     }
     for (const u of w.units) {
       if (!isSeen(w, u)) continue;
       ctx.fillStyle = this.session.selection.has(u) ? '#fff' : colors[u.team]!;
-      ctx.fillRect(u.x * PER_UNIT - 2, u.z * PER_UNIT - 2, 4.5, 4.5);
+      ctx.fillRect(u.x * this.perUnit - 2, u.z * this.perUnit - 2, 4.5, 4.5);
     }
     for (const s of w.superStrikes) {
       ctx.strokeStyle = Math.sin(w.time * 9) > 0 ? '#fff' : '#ff4a35';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(s.x * PER_UNIT, s.z * PER_UNIT, SUPERWEAPONS[s.kind].radius * PER_UNIT, 0, 7);
+      ctx.arc(s.x * this.perUnit, s.z * this.perUnit, SUPERWEAPONS[s.kind].radius * this.perUnit, 0, 7);
       ctx.stroke();
     }
     this.drawCameraFrame();
@@ -133,7 +148,7 @@ export class Minimap {
     ctx.beginPath();
     for (const [x, y] of [[0, 0], [stage.width, 0], [stage.width, stage.height], [0, stage.height]] as const) {
       const g = stage.groundAt(x, y);
-      ctx.lineTo(g.x * PER_UNIT, g.z * PER_UNIT);
+      ctx.lineTo(g.x * this.perUnit, g.z * this.perUnit);
     }
     ctx.closePath();
     ctx.stroke();
@@ -146,7 +161,7 @@ export class Minimap {
     ctx.strokeStyle = '#ff6b57';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(ping.x * PER_UNIT, ping.z * PER_UNIT, 6 + (((world.time - ping.time) * 18) % 22), 0, 7);
+    ctx.arc(ping.x * this.perUnit, ping.z * this.perUnit, 6 + (((world.time - ping.time) * 18) % 22), 0, 7);
     ctx.stroke();
   }
 }

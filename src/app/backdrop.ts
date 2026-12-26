@@ -8,10 +8,11 @@ import { createWorld, spawnBuilding, spawnUnit, TICK } from '../sim/world';
 /** Kulisse hinter dem Hauptmenü: eine kleine fertige Basis, die laufend angegriffen wird. */
 export function createBackdrop(): World {
   const w = createWorld(1, 1);
-  w.generals = ['panzer', 'artillerie'];
+  w.generals[0] = 'panzer';
+  w.generals[1] = 'artillerie';
   w.sandbox = true;
   w.revealAll = true;
-  const [x, z] = HOMES[0];
+  const [x, z] = HOMES[0]!;
   spawnBuilding(w, 'hq', 0, x - 2, z - 2, true);
   spawnBuilding(w, 'kraftwerk', 0, x + 4, z - 6, true);
   spawnBuilding(w, 'fabrik', 0, x + 5, z + 1, true);
@@ -43,7 +44,7 @@ const DEFENDERS: UnitType[] = ['bulle', 'schuetze', 'rakete', 'bulle', 'falke'];
 export function directBackdrop(w: World): void {
   for (const b of w.buildings) b.hp = Math.max(b.hp, b.maxHp * 0.62);
   if (Math.floor(w.time / WAVE_SECONDS) === Math.floor((w.time - TICK) / WAVE_SECONDS)) return;
-  const [x, z] = HOMES[0];
+  const [x, z] = HOMES[0]!;
   const send = (types: UnitType[], team: Team, fromX: number, fromZ: number, toX: number, toZ: number): void => {
     const ids = types.map((type, i) => spawnUnit(w, type, team, ...freeSpot(w, type, (fromX + (i % 3) * 3) * CELL, (fromZ + Math.floor(i / 3) * 3) * CELL)).id);
     execute(w, team, { type: 'attackMove', units: ids, x: toX * CELL, z: toZ * CELL });

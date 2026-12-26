@@ -11,14 +11,15 @@ import { stepWorkshops } from './mend';
 import { stepMission } from './mission';
 import { stepMarches } from './march';
 import { stepSuperweapons } from './superweapons';
-import { type Team, TEAMS, type World } from './types';
+import type { Team, World } from './types';
 import { resolveCollisions } from './collision';
 import { incomeFactor, stepUnit, updateHeight } from './units';
 import { stepHazards } from './hazards';
-import { hasBuilding, lowPower, TICK, updateVision } from './world';
+import { allied, hasBuilding, lowPower, TICK, updateVision } from './world';
 
 const VISION_INTERVAL = 0.2;
-const AI_INTERVAL = 1;
+/** Schritte zwischen zwei Gedanken eines Computers, also eine Sekunde. */
+const AI_BEATS = 30;
 
 /** Rechnet die Welt um einen festen Zeitschritt weiter. */
 export function step(w: World): void {
@@ -32,7 +33,7 @@ export function step(w: World): void {
   }
   for (const b of w.buildings) b.prevTurret = b.turret;
 
-  for (const team of TEAMS) {
+  for (const team of w.teams) {
     if (hasBuilding(w, team, 'hq')) w.money[team] += RULES.hqIncome * dt * incomeFactor(w, team);
     w.money[team] += tradeIncome(w, team) * dt;
     for (const p of POWER_TYPES) w.cooldowns[team][p] = Math.max(0, w.cooldowns[team][p] - dt);
@@ -71,19 +72,16 @@ export function step(w: World): void {
     w.visionIn = VISION_INTERVAL;
     updateVision(w);
   }
-  w.aiIn -= dt;
-  if (w.aiIn <= 0) {
-    w.aiIn = AI_INTERVAL;
-    think(w, 1);
-    think(w, 0);
-    stepMission(w);
-  }
+  // Jeder Computer denkt einmal je Sekunde, aber nicht alle im selben Schritt, sonst ruckelt es
+  const beat = Math.round(w.time / dt) % AI_BEATS;
+  for (const team of w.teams) if (beat === AI_BEATS - 1 - team * 4) think(w, team);
+  if (beat === 0) stepMission(w);
   if (!w.result && !w.sandbox) {
-    const human = w.buildings.some((b) => b.team === 0);
-    const computer = w.buildings.some((b) => b.team === 1);
-    // In einer Mission entscheidet die Zielliste über den Sieg.
-    if (!human) w.result = -1;
-    else if (!computer && !w.mission) w.result = 1;
+    // Ein Bündnis steht, solange einer daraus noch ein Gebäude hat. In einer Mission entscheidet die Zielliste über den Sieg.
+    const ours = w.buildings.some((b) => allied(w, b.team, 0));
+    const theirs = w.buildings.some((b) => !allied(w, b.team, 0));
+    if (!ours) w.result = -1;
+    else if (!theirs && !w.mission) w.result = 1;
   }
 }
 

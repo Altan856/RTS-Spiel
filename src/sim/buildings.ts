@@ -11,7 +11,7 @@ import { at, facingAngle } from '../core/facing';
 import { doorOf, inFront } from './pathing';
 import { chargeSuperweapon } from './superweapons';
 import type { Building, World } from './types';
-import { defOf, distanceTo, isSeen, lowPower, spawnUnit, updatePower } from './world';
+import { defOf, distanceTo, isSeen, lowPower, spawnUnit, startHeading, updatePower } from './world';
 
 export function stepBuilding(w: World, b: Building, dt: number): void {
   b.cooldown -= dt;
@@ -85,7 +85,7 @@ function defend(w: World, b: Building, dt: number): void {
   if (!b.target) {
     // Ohne Ziel sucht das Geschütz langsam die Gegend ab.
     const { angle, speed, turnRate } = RULES.towerSweep;
-    const home = b.team ? Math.PI * 1.25 : Math.PI * 0.25;
+    const home = startHeading(w, b.team);
     turnBarrels(b, home + Math.sin(w.time * speed + b.id) * angle, turnRate, dt);
   } else if (turnBarrels(b, Math.atan2(b.target.x - b.x, b.target.z - b.z), RULES.towerTurnRate, dt) && b.cooldown <= 0) {
     if (weapon.burst) b.burstLeft = (b.burstLeft || weapon.burst.count) - 1;

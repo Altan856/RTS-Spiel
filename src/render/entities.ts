@@ -5,14 +5,14 @@ import { clamp, lerp, lerpAngle, wrapAngle } from '../core/math';
 import { FLAG_MOUNTS, GATE, RUIN, PARACHUTE, SOLDIER_MOTION, TANK_WRECK, TURRETS } from '../data/animation';
 import type { BuildingType } from '../data/buildings';
 import type { Look } from '../data/construction';
-import { COUNTRIES } from '../data/countries';
+import { COUNTRIES, type CountryType } from '../data/countries';
 import { AIRDROP } from '../data/powers';
 import { FLARES, HARVEST, TRANSPORT, WRECKS } from '../data/rules';
 import { SEA_LEVEL } from '../data/map';
 import { isShip, UNITS, type UnitType } from '../data/units';
 import { CELL, heightAt } from '../map/terrain';
 import { strikeDirection } from '../sim/powers';
-import type { Building, GameEvent, House, Team, Unit, World, Wreck } from '../sim/types';
+import { type Building, type GameEvent, type House, MAX_TEAMS, type PerTeam, perTeam, type Team, type Unit, type World, type Wreck } from '../sim/types';
 import { AIR_HEIGHT, isSeen, isVisibleAt, TICK } from '../sim/world';
 import { type BuildingMotion, BuildingRenderer } from './animated/buildings';
 import { FlagRenderer } from './animated/flags';
@@ -25,8 +25,8 @@ import { BuildingLife } from './life';
 import { fireVehicle, isVehicle, moveVehicle, newVehiclePose, type TurretOffset, type VehiclePose, VehicleRenderer, type VehicleType } from './animated/vehicles';
 import { BOMBERS, BY_BOMBER, FALL_SECONDS, SUPERWEAPONS } from '../data/superweapons';
 import { type Effects, JET } from './effects';
-import { InstanceBatch, pose } from './instances';
-import { mapsFor, type Model, type ModelAssets, type SoldierName } from './models/assets';
+import { InstanceBatch, paintFor, pose } from './instances';
+import { type Model, type ModelAssets, type SoldierName } from './models/assets';
 import type { SoldierModel } from './models/skeletonBake';
 import { surfaceMaterial, TEAM_PAINT } from './surface';
 
@@ -90,18 +90,18 @@ export class EntityRenderer {
   /** Schlüssel überall: Aussehen des Landes und Art, ohne Aussehen gilt das Modell des Syndikats. */
   private readonly vehicles = new Map<string, VehicleRenderer>();
   private readonly soldiers = new Map<string, { renderer: SoldierRenderer; model: SoldierModel }>();
-  private looks: [Look, Look] = ['', ''];
-  private countries: World['countries'] = ['syndikat', 'syndikat'];
+  private looks: PerTeam<Look> = perTeam(MAX_TEAMS, () => '');
+  private countries: PerTeam<CountryType> = perTeam(MAX_TEAMS, () => 'syndikat');
   private readonly helicopters = new Map<string, SpinningModel>();
   private readonly buildings: BuildingRenderer;
   private readonly life: BuildingLife;
-  private readonly jets: [InstanceBatch, InstanceBatch];
+  private readonly jets: InstanceBatch;
   private readonly fighters = new Map<string, JetRenderer>();
   private readonly ships = new Map<string, ShipRenderer>();
   private readonly gates = new WeakMap<Building, number>();
   private turrets = new WeakMap<Building, { pitch: number; since: [number, number] }>();
-  private readonly bombers: [InstanceBatch, InstanceBatch];
-  private readonly chutes: [InstanceBatch, InstanceBatch];
+  private readonly bombers: InstanceBatch;
+  private readonly chutes: PerTeam<InstanceBatch>;
   private readonly rope: InstanceBatch;
   private readonly crate: InstanceBatch;
   private readonly marks: TrackMarks;
@@ -128,15 +128,12 @@ export class EntityRenderer {
     for (const name of ['schuetze', 'rakete'] as const) this.soldiers.set(name, { renderer: new SoldierRenderer(scene, soldiers[name]), model: soldiers[name] });
     this.buildings = new BuildingRenderer(scene, models);
     this.life = new BuildingLife(scene, assets);
-    const planes = (name: 'habicht' | 'bomber'): [InstanceBatch, InstanceBatch] => {
-      const batch = (team: Team): InstanceBatch =>
-        new InstanceBatch(scene, models[name].parts.hull!.geometry, surfaceMaterial(mapsFor(models[name], team)), { castShadow: true }, 6);
-      return [batch(0), batch(1)];
-    };
+    const planes = (name: 'habicht' | 'bomber'): InstanceBatch =>
+      new InstanceBatch(scene, models[name].parts.hull!.geometry, surfaceMaterial(models[name].maps), { castShadow: true }, 6);
     this.jets = planes('habicht');
     this.bombers = planes('bomber');
-    const canopy = (team: Team): InstanceBatch => new InstanceBatch(scene, parachute(), new THREE.MeshStandardMaterial({ vertexColors: true, color: TEAM_PAINT[team].value, roughness: 0.85, side: THREE.DoubleSide }), { castShadow: true }, 8);
-    this.chutes = [canopy(0), canopy(1)];
+    const canopy = (team: Team): InstanceBatch => new InstanceBatch(scene, parachute(), new THREE.MeshStandardMaterial({ vertexColors: true, color: TEAM_PAINT[team]!.value, roughness: 0.85, side: THREE.DoubleSide }), { castShadow: true }, 8);
+    this.chutes = perTeam(MAX_TEAMS, canopy);
     this.rope = new InstanceBatch(scene, new THREE.CylinderGeometry(0.035, 0.035, 1, 5).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#2a2620', roughness: 0.9 }), { castShadow: true }, 8);
     this.crate = new InstanceBatch(scene, new THREE.BoxGeometry(0.95, 0.75, 0.8).translate(0, 0.38, 0), new THREE.MeshStandardMaterial({ color: '#8a7a4e', roughness: 0.9 }), { castShadow: true, receiveShadow: true }, 4);
     this.marks = new TrackMarks(scene);
@@ -201,9 +198,9 @@ export class EntityRenderer {
   update(w: World, dt: number, alpha: number): void {
     this.time += dt;
     this.countries = w.countries;
-    this.looks = [COUNTRIES[w.countries[0]].look, COUNTRIES[w.countries[1]].look];
+    this.looks = perTeam(w.teams.length, (t) => COUNTRIES[w.countries[t]].look);
     const all = [
-      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), ...this.jets, ...this.bombers, ...this.chutes, this.rope, this.crate,
+      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), this.jets, this.bombers, ...this.chutes, this.rope, this.crate,
     ];
     for (const r of all) r.begin();
     this.flags.begin(dt);
@@ -568,12 +565,13 @@ export class EntityRenderer {
 
   private drawJets(w: World, dt: number, alpha: number): void {
     for (const s of w.strikes) {
-      const dir = strikeDirection(s.team);
+      const dir = strikeDirection(w, s.team);
+      paintFor(s.team);
       const t = s.t - (1 - alpha) * TICK;
       for (let j = 0; j < JET.count; j++) {
         const x = s.x + (j - 1) * JET.spacing;
         const z = s.z + dir * (t * JET.speed - (j === 1 ? 0 : JET.leaderAhead));
-        this.jets[s.team].push(pose(x, JET.height, z, 1.25, 1.25, 1.25, 0, s.team ? 0 : Math.PI));
+        this.jets.push(pose(x, JET.height, z, 1.25, 1.25, 1.25, 0, dir > 0 ? 0 : Math.PI));
         this.effects.jetExhaust(x, JET.height + 0.1, z - dir * 3.8, dt);
       }
     }
@@ -585,13 +583,14 @@ export class EntityRenderer {
       if (!BY_BOMBER.has(s.kind)) continue;
       const { duration, radius } = SUPERWEAPONS[s.kind];
       const speed = (radius * 2) / duration;
-      const dir = strikeDirection(s.team);
+      const dir = strikeDirection(w, s.team);
+      paintFor(s.team);
       const t = s.t - (1 - alpha) * TICK + FALL_SECONDS.bombe - duration / 2;
       for (let j = 0; j < BOMBERS.count; j++) {
         const offset = j - (BOMBERS.count - 1) / 2;
         const x = s.x + offset * BOMBERS.spacing;
         const z = s.z + dir * (t * speed - Math.abs(offset) * 5);
-        this.bombers[s.team].push(pose(x, BOMBERS.height, z, 1, 1, 1, 0, s.team ? 0 : Math.PI));
+        this.bombers.push(pose(x, BOMBERS.height, z, 1, 1, 1, 0, dir > 0 ? 0 : Math.PI));
         for (const e of [-1.55, 1.55]) this.effects.jetExhaust(x + e, BOMBERS.height + 0.2, z - dir * 2.2, dt);
       }
     }

@@ -6,7 +6,7 @@ import { newSoldierPose, SoldierRenderer } from './animated/soldiers';
 import { isVehicle, newVehiclePose, VehicleRenderer } from './animated/vehicles';
 import type { Look } from '../data/construction';
 import { withoutFog } from './fog';
-import { mapsFor, type ModelAssets, type ModelName } from './models/assets';
+import { type ModelAssets, type ModelName } from './models/assets';
 import { surfaceMaterial } from './surface';
 
 export type EntityType = UnitType | BuildingType;
@@ -93,7 +93,7 @@ function buildSubject(type: EntityType, assets: ModelAssets, look: Look): Subjec
   }
   if (type in UNITS && UNITS[type as UnitType].crew) return { model, center: new THREE.Vector3(), radius: 1 };
   const source = own?.models.get(type) ?? assets.models[type as ModelName];
-  const material = surfaceMaterial(mapsFor(source, 0));
+  const material = surfaceMaterial(source.maps);
   const { parts } = source;
   for (const part of [parts.body ?? parts.building ?? parts.hull!, parts.top ?? parts.rotor ?? parts.turret, parts.gun, parts.gun2, parts.radar, parts.spin0, parts.spin1, parts.spin2]) {
     if (!part) continue;

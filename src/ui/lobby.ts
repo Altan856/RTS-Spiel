@@ -3,11 +3,12 @@ import { loadText, saveText } from '../app/storage';
 import { COUNTRIES, COUNTRY_TYPES, type CountryType } from '../data/countries';
 import type { Difficulty } from '../data/difficulty';
 import { GENERAL_TYPES, GENERALS, type GeneralType } from '../data/generals';
-import { DEFAULT_COLORS, DEFAULT_MONEY, DEFAULT_SPEED, SPEEDS, START_MONEY } from '../data/match';
+import { DEFAULT_COLORS, DEFAULT_MONEY, DEFAULT_SPEED, MODE_TYPES, MODES, type Mode, SPEEDS, START_MONEY } from '../data/match';
 import { SUPERWEAPONS } from '../data/superweapons';
 import { TEAM_COLOR_TYPES, TEAM_COLORS, type TeamColor } from '../data/teamColors';
 import { UNITS } from '../data/units';
 import { MAP_GRID, MAP_TYPES, MAPS, type MapType } from '../data/map';
+import { homesFor } from '../map/homes';
 import type { Pictures } from '../render/thumbnails';
 import { byId, press, setText } from './dom';
 import { GENERAL_ICONS } from './icons';
@@ -20,7 +21,16 @@ const PREVIEWS = import.meta.glob<string>('../assets/vorschau/*.webp', { query: 
 const mapPicture = (map: MapType): string => PREVIEWS[`../assets/vorschau/karte-${map}.webp`] ?? '';
 
 /** Was für ein Gefecht gewählt wurde. null = Zufall. */
+/** Weiterer Mitspieler neben dir und dem ersten Gegner. null = Zufall. */
+export interface Slot {
+  country: CountryType | null;
+  general: GeneralType | null;
+}
+
 export interface MatchChoice {
+  mode: Mode;
+  /** Seiten ab der dritten, in der Reihenfolge von `MODES`. */
+  slots: Slot[];
   difficulty: Difficulty;
   country: CountryType;
   general: GeneralType;
@@ -34,7 +44,8 @@ export interface MatchChoice {
 }
 
 const START: MatchChoice = {
-  difficulty: 1, country: 'usa', general: 'panzer', foeCountry: null, foe: null, colors: [...DEFAULT_COLORS], money: DEFAULT_MONEY, speed: DEFAULT_SPEED, map: 'rotfels',
+  mode: 'duell', slots: [],
+  difficulty: 1, country: 'usa', general: 'panzer', foeCountry: null, foe: null, colors: [DEFAULT_COLORS[0]!, DEFAULT_COLORS[1]!], money: DEFAULT_MONEY, speed: DEFAULT_SPEED, map: 'rotfels',
 };
 
 /** Letzte Wahl. Unbekannte Werte aus älteren Versionen fallen auf die Vorgabe zurück. */
@@ -42,6 +53,7 @@ function remembered(): MatchChoice {
   try {
     const s = { ...START, ...(JSON.parse(loadText(KEY) ?? '{}') as Partial<MatchChoice>) };
     const known =
+      s.mode in MODES && Array.isArray(s.slots) && s.slots.every((o) => (o.country === null || o.country in COUNTRIES) && (o.general === null || o.general in GENERALS)) &&
       s.country in COUNTRIES && s.general in GENERALS && (s.foeCountry === null || s.foeCountry in COUNTRIES) && (s.foe === null || s.foe in GENERALS) &&
       Array.isArray(s.colors) && s.colors.length === 2 && s.colors.every((c) => c in TEAM_COLORS) &&
       [0, 1, 2].includes(s.difficulty) && (START_MONEY as readonly number[]).includes(s.money) && SPEEDS[s.speed] !== undefined && s.map in MAPS;
@@ -49,6 +61,12 @@ function remembered(): MatchChoice {
   } catch {
     return structuredClone(START);
   }
+}
+
+/** Farben aller Seiten: die beiden gewählten, danach die übrigen der Reihe nach. */
+export function colorsOf({ colors, mode }: Pick<MatchChoice, 'colors' | 'mode'>): TeamColor[] {
+  const rest = [...DEFAULT_COLORS, ...TEAM_COLOR_TYPES].filter((c, i, all) => !colors.includes(c) && all.indexOf(c) === i);
+  return [...colors, ...rest].slice(0, MODES[mode].sides.length);
 }
 
 export class Lobby {
@@ -91,6 +109,7 @@ export class Lobby {
         `<span class="plus">${strengths.join(', ')}</span><span class="minus">${weaknesses.join(', ')}</span>` +
         `<span>Einheit: ${UNITS[unit].name}</span><span class="sw"></span></button>`;
     }).join('');
+    byId('mode').innerHTML = MODE_TYPES.map((m) => `<button data-v="${m}">${MODES[m].name}</button>`).join('');
     byId('foe').innerHTML = '<button data-v="">Zufall</button>' + GENERAL_TYPES.map((g) => `<button data-v="${g}">${GENERALS[g].title}</button>`).join('');
     const swatches = TEAM_COLOR_TYPES.map((c) => `<button data-v="${c}" aria-label="${TEAM_COLORS[c].name}" title="${TEAM_COLORS[c].name}" style="--farbe:${TEAM_COLORS[c].paint}"></button>`).join('');
     byId('color').innerHTML = byId('foeColor').innerHTML = swatches;
@@ -113,6 +132,20 @@ export class Lobby {
     row('lands', 'v', (v) => (choice.country = v as CountryType));
     row('gens', 'v', (v) => (choice.general = v as GeneralType));
     row('foeLand', 'v', (v) => (choice.foeCountry = (v || null) as CountryType | null));
+    row('mode', 'v', (v) => {
+      choice.mode = v as Mode;
+      const sides = MODES[choice.mode].sides.length;
+      choice.slots = Array.from({ length: sides - 2 }, (_, i) => choice.slots[i] ?? { country: null, general: null });
+      // Die gewählte Karte ist zu klein: die erste nehmen, auf die alle passen
+      if (MAPS[choice.map].homes.length < sides) choice.map = MAP_TYPES.find((m) => MAPS[m].homes.length >= sides)!;
+    });
+    byId('slots').onchange = (e) => {
+      const select = e.target as HTMLSelectElement;
+      const slot = choice.slots[Number(select.dataset.slot)]!;
+      if (select.dataset.what === 'country') slot.country = (select.value || null) as CountryType | null;
+      else slot.general = (select.value || null) as GeneralType | null;
+      this.show();
+    };
     row('foe', 'v', (v) => (choice.foe = (v || null) as GeneralType | null));
     row('diff', 'd', (v) => (choice.difficulty = Number(v) as Difficulty));
     row('money', 'v', (v) => (choice.money = Number(v)));
@@ -130,8 +163,29 @@ export class Lobby {
     colors[side] = color;
   }
 
+  /** Auswahl für Verbündete und weitere Gegner. */
+  private showSlots(): void {
+    const { slots, mode } = this.choice;
+    const { sides } = MODES[mode];
+    const colors = colorsOf(this.choice);
+    const options = (list: readonly [string, string][], value: string | null): string =>
+      ['<option value="">Zufall</option>', ...list.map(([v, name]) => `<option value="${v}"${v === value ? ' selected' : ''}>${name}</option>`)].join('');
+    let [friends, foes] = [0, 1];
+    byId('slots').innerHTML = slots.map((o, i) => {
+      const friend = sides[i + 2] === sides[0];
+      const title = friend ? `Verbündeter${++friends > 1 ? ` ${friends}` : ''}` : `Gegner ${++foes}`;
+      return `<div class="${friend ? 'friend' : ''}" style="--farbe:${TEAM_COLORS[colors[i + 2]!].paint}"><b>${title}</b>` +
+        `<select data-slot="${i}" data-what="country" aria-label="${title}: Land">${options(COUNTRY_TYPES.map((c) => [c, COUNTRIES[c].name]), o.country)}</select>` +
+        `<select data-slot="${i}" data-what="general" aria-label="${title}: General">${options(GENERAL_TYPES.map((g) => [g, GENERALS[g].title]), o.general)}</select></div>`;
+    }).join('');
+  }
+
   private show(): void {
-    const { country, general, foeCountry, foe, colors, difficulty, money, speed, map } = this.choice;
+    const { country, general, foeCountry, foe, colors, difficulty, money, speed, map, mode } = this.choice;
+    this.showSlots();
+    press('mode', (b) => b.dataset.v === mode);
+    setText(byId('modeText'), MODES[mode].text);
+    for (const b of byId('maps').querySelectorAll('button')) b.disabled = MAPS[b.dataset.v as MapType].homes.length < MODES[mode].sides.length;
     const { perk, generals, look, superweapons } = COUNTRIES[country];
     setText(byId('perk'), perk);
     this.showSpecial(country);
@@ -157,9 +211,12 @@ export class Lobby {
     setText(byId('mapName'), MAPS[map].name);
     setText(byId('mapText'), MAPS[map].text);
     press('speed', (b) => Number(b.dataset.v) === speed);
-    const rival = foeCountry ? COUNTRIES[foeCountry].name : 'Zufall';
-    byId('versus').innerHTML =
-      `<i style="--farbe:${TEAM_COLORS[colors[0]].paint}"></i>${COUNTRIES[country].name}, ${generals[general]} <em>gegen</em> <i style="--farbe:${TEAM_COLORS[colors[1]].paint}"></i>${rival}`;
+    const side = (t: number, name: string): string => `<i style="--farbe:${TEAM_COLORS[colorsOf(this.choice)[t]!].paint}"></i>${name}`;
+    const named = (c: CountryType | null): string => (c ? COUNTRIES[c].name : 'Zufall');
+    const { sides } = MODES[mode];
+    const all = [side(0, `${COUNTRIES[country].name}, ${generals[general]}`), side(1, named(foeCountry)), ...this.choice.slots.map((o, i) => side(i + 2, named(o.country)))];
+    const groups = [...new Set<number>(sides)].map((g) => all.filter((_, t) => sides[t] === g).join(' + '));
+    byId('versus').innerHTML = groups.join(' <em>gegen</em> ');
     this.drawMap();
   }
 
@@ -177,14 +234,16 @@ export class Lobby {
 
   /** Vorschau der Karte mit Kupfer, Häusern und beiden Startplätzen in den gewählten Farben. */
   private drawMap(): void {
-    const { map, colors } = this.choice;
+    const { map } = this.choice;
+    const colors = colorsOf(this.choice);
+    const homes = homesFor(map, MODES[this.choice.mode].sides);
     const image = new Image();
     image.onload = () => {
       // Inzwischen schon eine andere gewählt?
       if (this.choice.map !== map) return;
       const ctx = byId<HTMLCanvasElement>('mapView').getContext('2d')!;
       const size = ctx.canvas.width;
-      const k = size / MAP_GRID;
+      const k = size / (MAPS[map].grid ?? MAP_GRID);
       ctx.drawImage(image, 0, 0, size, size);
       const both = (x: number, z: number, draw: (x: number, z: number) => void): void => {
         draw(x * k, z * k);
@@ -194,7 +253,7 @@ export class Lobby {
       for (const [x, z] of MAPS[map].ore) both(x, z, (px, pz) => ctx.fillRect(px - 5, pz - 5, 10, 10));
       ctx.fillStyle = '#efe3c8';
       for (const [, x, z] of MAPS[map].houses) both(x + 1.5, z + 1.5, (px, pz) => ctx.fillRect(px - 2.5, pz - 2.5, 5, 5));
-      MAPS[map].homes.forEach(([x, z], i) => {
+      homes.forEach(([x, z], i) => {
         ctx.beginPath();
         ctx.arc(x * k, z * k, 10, 0, 7);
         ctx.fillStyle = TEAM_COLORS[colors[i]!].paint;

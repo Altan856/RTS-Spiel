@@ -4,8 +4,7 @@ import { clamp, wrapAngle } from '../../core/math';
 import { SOLDIER_MOTION as M } from '../../data/animation';
 import type { Team } from '../../sim/types';
 import { type Deform, shadowMaterial } from '../fog';
-import { InstanceBatch, pose as matrixOf } from '../instances';
-import { mapsFor } from '../models/assets';
+import { InstanceBatch, paintFor, pose as matrixOf } from '../instances';
 import { surfaceMaterial } from '../surface';
 import { CLIP_FPS, type SoldierModel } from '../models/skeletonBake';
 
@@ -133,28 +132,27 @@ function soldierDeform(model: SoldierModel): Deform {
 }
 
 export class SoldierRenderer {
-  private readonly batches: [InstanceBatch, InstanceBatch];
+  private readonly batch: InstanceBatch;
 
   constructor(scene: THREE.Scene, private readonly model: SoldierModel) {
     const deform = soldierDeform(model);
     const depthMaterial = shadowMaterial(deform);
-    const batch = (team: Team): InstanceBatch =>
-      new InstanceBatch(scene, model.geometry, surfaceMaterial(mapsFor(model.model, team), { deform }), {
-        castShadow: true, receiveShadow: true, depthMaterial, attributes: { iAnim: 4 },
-      });
-    this.batches = [batch(0), batch(1)];
+    this.batch = new InstanceBatch(scene, model.geometry, surfaceMaterial(model.model.maps, { deform }), {
+      castShadow: true, receiveShadow: true, depthMaterial, attributes: { iAnim: 4 },
+    });
   }
 
   begin(): void {
-    for (const b of this.batches) b.begin();
+    this.batch.begin();
   }
 
   end(): void {
-    for (const b of this.batches) b.end();
+    this.batch.end();
   }
 
   draw(team: Team, p: SoldierPose, y: number, heading: number): void {
-    this.batches[team].push(
+    paintFor(team);
+    this.batch.push(
       matrixOf(p.x, y, p.z, 1, 1, 1, 0, heading), this.row(p.clip, p.time), this.row(p.from, p.fromTime), p.blend, p.twist,
     );
   }

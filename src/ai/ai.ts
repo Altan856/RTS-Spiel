@@ -11,7 +11,7 @@ import type { UnitType } from '../data/units';
 import { MEND, RULES } from '../data/rules';
 import { mendsAt } from '../sim/mend';
 import { DIFFICULTIES } from '../data/difficulty';
-import { CELL, cellAt, cellX, cellZ, hasSea, HOMES, landConnected, SEA_CELLS } from '../map/terrain';
+import { CELL, cellAt, cellX, cellZ, hasSea, landConnected, SEA_CELLS } from '../map/terrain';
 import { freeCellNear, onWater } from '../sim/pathing';
 import { flies, swims } from '../sim/units';
 import { buildersOf } from '../sim/builders';
@@ -20,7 +20,7 @@ import { execute, whyNotResearch } from '../sim/commands';
 import { superweaponOf, weaponCentre } from '../sim/superweapons';
 import { isInfantry, ownerOf } from '../sim/houses';
 import type { AiState, Building, House, Team, Unit, World } from '../sim/types';
-import { buildingDefOf, countUnits, defOf, hasBuilding, lowPower } from '../sim/world';
+import { allied, buildingDefOf, countUnits, defOf, hasBuilding, lowPower } from '../sim/world';
 
 const ids = (list: { id: number }[]): number[] => list.map((e) => e.id);
 
@@ -29,7 +29,7 @@ export function think(w: World, team: Team): void {
   const ai = w.ai[team];
   if (!ai) return;
   const own = w.buildings.filter((b) => b.team === team);
-  const enemy = w.buildings.filter((b) => b.team !== team);
+  const enemy = w.buildings.filter((b) => !allied(w, b.team, team));
   const base = own.find((b) => b.type === 'hq') ?? own[0];
   if (!base) return;
 
@@ -97,7 +97,7 @@ function nextBuilding(w: World, team: Team, ai: AiState, own: Building[]): { typ
   return { type: plan[index] ?? null, index };
 }
 
-const enemyAircraft = (w: World, team: Team): number => w.units.filter((u) => u.team !== team && u.def.armor === 'air').length;
+const enemyAircraft = (w: World, team: Team): number => w.units.filter((u) => !allied(w, u.team, team) && u.def.armor === 'air').length;
 
 function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: Building): void {
   const { type: wanted, index } = nextBuilding(w, team, ai, own);
@@ -249,7 +249,7 @@ function commandFleet(w: World, team: Team, ai: AiState, enemy: Building[]): voi
   const sailing = idle.filter((u) => u.inWave);
   if (!sailing.length) return;
   // Feindliche Schiffe zuerst, danach Gebäude in Reichweite der Küste
-  const ship = w.units.find((u) => u.team !== team && swims(u));
+  const ship = w.units.find((u) => !allied(w, u.team, team) && swims(u));
   if (ship) {
     execute(w, team, { type: 'attackMove', units: ids(sailing), x: ship.x, z: ship.z });
     return;
@@ -273,7 +273,7 @@ function shoreDistance(w: World, b: Building): number {
 function commandJets(w: World, team: Team, base: Building): void {
   const ready = w.units.filter((u) => u.team === team && !u.def.crew && u.flight?.phase === 'parked' && u.order === 'idle' && u.flight.ammo >= u.def.jet!.ammo);
   if (!ready.length) return;
-  const intruder = w.units.find((u) => u.team !== team && u.def.armor === 'air' && u.y > 3 && Math.hypot(u.x - base.x, u.z - base.z) < 45);
+  const intruder = w.units.find((u) => !allied(w, u.team, team) && u.def.armor === 'air' && u.y > 3 && Math.hypot(u.x - base.x, u.z - base.z) < 45);
   const fighters = ready.filter((u) => u.def.weapon!.kind === 'rocket');
   if (intruder && fighters.length) {
     execute(w, team, { type: 'attack', units: ids(fighters.slice(0, 2)), target: intruder.id });
@@ -281,13 +281,13 @@ function commandJets(w: World, team: Team, base: Building): void {
   }
   if (ready.length < AI.jetsPerRaid) return;
   const guards = [
-    ...w.buildings.filter((b) => b.team !== team && b.type === 'luftabwehr' && b.done),
-    ...w.units.filter((u) => u.team !== team && (u.type === 'stachel' || u.type === 'rakete')),
+    ...w.buildings.filter((b) => !allied(w, b.team, team) && b.type === 'luftabwehr' && b.done),
+    ...w.units.filter((u) => !allied(w, u.team, team) && (u.type === 'stachel' || u.type === 'rakete')),
   ];
   const danger = (at: { x: number; z: number }): number => guards.filter((g) => Math.hypot(g.x - at.x, g.z - at.z) < 20).length;
   const targets = [
-    ...w.units.filter((u) => u.team !== team && u.def.armor === 'vehicle'),
-    ...w.buildings.filter((b) => b.team !== team && b.type !== 'hq'),
+    ...w.units.filter((u) => !allied(w, u.team, team) && u.def.armor === 'vehicle'),
+    ...w.buildings.filter((b) => !allied(w, b.team, team) && b.type !== 'hq'),
   ];
   const score = (t: Unit | Building): number => t.def.cost * (t.kind === 'unit' && !t.def.weapon ? 1.6 : 1) * (0.6 + w.rng.next() * 0.8) - danger(t) * 450;
   const best = targets.map((t) => ({ t, s: score(t) })).sort((a, b) => b.s - a.s)[0];
@@ -307,8 +307,8 @@ function retreat(w: World, team: Team, ai: AiState, base: Building, army: Unit[]
   const near = (e: { x: number; z: number }): boolean => Math.hypot(e.x - x, e.z - z) < AI.retreatRadius;
   const own = wave.filter(near).reduce((sum, u) => sum + strengthOf(u), 0);
   let against = 0;
-  for (const u of w.units) if (u.team !== team && u.def.weapon && near(u)) against += strengthOf(u);
-  for (const b of w.buildings) if (b.team !== team && b.def.weapon && b.done && near(b)) against += b.def.cost * (b.hp / b.maxHp);
+  for (const u of w.units) if (!allied(w, u.team, team) && u.def.weapon && near(u)) against += strengthOf(u);
+  for (const b of w.buildings) if (!allied(w, b.team, team) && b.def.weapon && b.done && near(b)) against += b.def.cost * (b.hp / b.maxHp);
   if (!against || own >= against * AI.retreatBelow) return;
   execute(w, team, { type: 'move', units: ids(wave), x: base.x + 6, z: base.z + 10 });
   for (const u of wave) u.inWave = false;
@@ -324,7 +324,7 @@ function garrison(w: World, team: Team, base: Building, home: Unit[]): void {
   if (free.length < AI.garrison.squad + 1) return;
   const score = (h: House): number => Math.hypot(h.x - base.x, h.z - base.z) - (h.def.civil!.income ? 45 : 0);
   const house = w.houses
-    .filter((h) => ownerOf(h) !== team && Math.hypot(h.x - base.x, h.z - base.z) < AI.garrison.reach && !w.units.some((u) => u.houseId === h.id && u.order === 'enter' && u.team === team))
+    .filter((h) => (ownerOf(h) === null || !allied(w, h.team, team)) && Math.hypot(h.x - base.x, h.z - base.z) < AI.garrison.reach && !w.units.some((u) => u.houseId === h.id && u.order === 'enter' && u.team === team))
     .sort((a, b) => score(a) - score(b))[0];
   if (house) execute(w, team, { type: 'garrison', units: ids(free.slice(0, AI.garrison.squad)), house: house.id });
 }
@@ -334,9 +334,9 @@ function raid(w: World, team: Team, ai: AiState, home: Unit[]): void {
   if (!DIFFICULTIES[w.difficulty].raids || w.time < ai.nextRaid) return;
   const scouts = home.filter((u) => u.type === 'fuchs' && !u.target).slice(0, AI.raidSize);
   if (scouts.length < AI.raidSize) return;
-  const towers = w.buildings.filter((b) => b.team !== team && b.def.weapon && b.done);
+  const towers = w.buildings.filter((b) => !allied(w, b.team, team) && b.def.weapon && b.done);
   const victims = w.units.filter(
-    (u) => u.team !== team && !u.def.weapon && towers.every((t) => Math.hypot(t.x - u.x, t.z - u.z) > t.def.weapon!.range + 3),
+    (u) => !allied(w, u.team, team) && !u.def.weapon && towers.every((t) => Math.hypot(t.x - u.x, t.z - u.z) > t.def.weapon!.range + 3),
   );
   if (!victims.length) return;
   const victim = victims[Math.floor(w.rng.next() * victims.length)]!;
@@ -388,8 +388,8 @@ function usePowers(w: World, team: Team): void {
   if (ready('emp')) {
     const { radius } = EMP.levels[w.careers[team].levels.emp - 1]!;
     const threats = [
-      ...w.units.filter((u) => u.team !== team && u.def.weapon && u.def.armor === 'vehicle'),
-      ...w.buildings.filter((b) => b.team !== team && b.def.weapon && b.done),
+      ...w.units.filter((u) => !allied(w, u.team, team) && u.def.weapon && u.def.armor === 'vehicle'),
+      ...w.buildings.filter((b) => !allied(w, b.team, team) && b.def.weapon && b.done),
     ].filter((e) => Math.hypot(e.x - front.x, e.z - front.z) < AI.retreatRadius);
     const group = threats.map((e) => around(threats, e, radius)).sort((a, b) => b.length - a.length)[0];
     if (group && group.length >= AI.empFrom) execute(w, team, { type: 'power', power: 'emp', ...centreOf(group) });
@@ -402,7 +402,7 @@ function fireSuperweapon(w: World, team: Team, enemy: Building[]): void {
   const kind = superweaponOf(w, team);
   if (!kind || (weaponCentre(w, team)?.charge ?? 0) < SUPERWEAPON_CHARGE || !enemy.length) return;
   const { radius } = SUPERWEAPONS[kind];
-  const targets = [...enemy, ...w.units.filter((u) => u.team !== team && u.def.armor !== 'air')];
+  const targets = [...enemy, ...w.units.filter((u) => !allied(w, u.team, team) && u.def.armor !== 'air')];
   const valueAt = (at: Building): number =>
     targets.reduce((sum, t) => sum + t.def.cost * Math.max(0, 1 - Math.hypot(t.x - at.x, t.z - at.z) / radius), 0);
   const best = enemy.map((b) => ({ b, value: valueAt(b) })).sort((a, b) => b.value - a.value)[0]!.b;
@@ -412,7 +412,8 @@ function fireSuperweapon(w: World, team: Team, enemy: Building[]): void {
 /** Bester Bauplatz: Raffinerie ans Kupfer, Türme Richtung Gegner, der Rest nah am Hauptquartier. */
 function findSite(w: World, team: Team, type: BuildingType, base: Building): [number, number] | null {
   const size = BUILDINGS[type].size;
-  const enemyHome = HOMES[team === 0 ? 1 : 0];
+  const foes = w.teams.filter((t) => !allied(w, t, team));
+  const enemyHome = w.homes[foes.sort((a, b) => Math.hypot(w.homes[a][0] * CELL - base.x, w.homes[a][1] * CELL - base.z) - Math.hypot(w.homes[b][0] * CELL - base.x, w.homes[b][1] * CELL - base.z))[0] ?? team];
   const hx = Math.round(base.x / CELL);
   const hz = Math.round(base.z / CELL);
   const towardsX = enemyHome[0] - hx;

@@ -1,16 +1,22 @@
 import type { CivilType } from './buildings';
 
-/** Zellen je Seite und Kantenlänge einer Zelle in Spieleinheiten, auf allen Karten gleich. */
+/** Zellen je Seite, wenn die Karte nichts anderes sagt. */
 export const MAP_GRID = 108;
+/** Kantenlänge einer Zelle in Spieleinheiten. */
 export const MAP_CELL = 2;
 /** Höhe des Wasserspiegels. */
 export const SEA_LEVEL = -0.75;
 
 /** Ellipse in Zellen: Mitte x, Mitte z, Radius x, Radius z. */
 export type Ellipse = readonly [x: number, z: number, rx: number, rz: number];
-export type MapType = 'rotfels' | 'duenen' | 'frost' | 'bucht' | 'inseln';
+/** Städte: Straßenbreite, Breite der Landstraßen, Anteil der Parks und der Lücken zwischen Häusern. */
+export const TOWN = { street: 4, country: 3.4, parks: 0.14, gaps: 0.1 };
+/** Fahrbahnhöhe von Brücken. */
+export const DECK = 0.5;
+
+export type MapType = 'rotfels' | 'duenen' | 'frost' | 'bucht' | 'inseln' | 'kreuzstadt' | 'zweistrom' | 'metropole';
 /** Aussehen des Geländes und des Lichts. */
-export type Climate = 'wueste' | 'duenen' | 'schnee' | 'tropen';
+export type Climate = 'wueste' | 'duenen' | 'schnee' | 'tropen' | 'mild';
 
 /** Kartendaten in Zellen. Jede Karte ist punktsymmetrisch, angegeben ist nur eine Hälfte. */
 export interface MapDef {
@@ -18,14 +24,20 @@ export interface MapDef {
   text: string;
   climate: Climate;
   seed: number;
+  /** Zellen je Seite, sonst `MAP_GRID`. */
+  grid?: number;
+  /** Landstraßen als Folge von Punkten. Über Wasser entsteht von selbst eine Brücke. `through`: verläuft durch die Kartenmitte und wird nicht gespiegelt. */
+  roads?: readonly { path: readonly (readonly [number, number])[]; through?: boolean }[];
+  /** Städte: Mitte, Häuserblöcke in x und z, Kantenlänge eines Blocks, Anteil hoher Häuser. */
+  towns?: readonly { x: number; z: number; nx: number; nz: number; block: number; tall?: number }[];
   rocks: readonly Ellipse[];
   lakes: readonly Ellipse[];
   /** Nur diese Flächen sind Land, alles andere ist Meer. */
   islands?: readonly Ellipse[];
   /** Hat ein Meer für Schiffe, obwohl es Landwege gibt. */
   naval?: boolean;
-  /** Startplätze: Mensch, Computer. */
-  homes: readonly [readonly [number, number], readonly [number, number]];
+  /** Startplätze, immer paarweise: erst der eigene, dann der gespiegelte des Gegners. Zwei Plätze reichen für 1 gegen 1, sechs für 3 gegen 3. */
+  homes: readonly (readonly [number, number])[];
   /** Kupferfelder: Mitte x, Mitte z, Anzahl der Vorkommen, Kupfer je Vorkommen. */
   ore: readonly (readonly [number, number, number, number])[];
   /** Zivilgebäude: linke obere Zelle. Die andere Hälfte entsteht gespiegelt. */
@@ -48,6 +60,7 @@ export const MAPS: Record<MapType, MapDef> = {
       [83, 77, 3.4, 4.6],
     ],
     lakes: [[54, 54, 9, 7]],
+    roads: [{ path: [[25, 82], [37, 79], [47, 67], [54, 54], [61, 41], [71, 29], [83, 26]], through: true }],
     /** Startplätze: Mensch, Computer. */
     homes: [
       [19, 87],
@@ -107,6 +120,52 @@ export const MAPS: Record<MapType, MapDef> = {
     homes: [[20, 84], [88, 24]],
     ore: [[33, 96, 14, 1300], [8, 80, 12, 1300], [22, 66, 14, 1400], [45, 94, 12, 1400], [22, 24, 8, 1500]],
     houses: [['oelpumpe', 27, 25], ['wohnhaus', 15, 21], ['oelpumpe', 50, 50], ['wohnhaus', 31, 73]],
+  },
+  kreuzstadt: {
+    name: 'Kreuzstadt', text: 'Eine Großstadt in der Mitte. Häuserkampf und breite Straßen', climate: 'mild', seed: 31, grid: 132,
+    rocks: [[6, 84, 5, 4], [22, 44, 6, 4.4], [44, 20, 5, 6], [36, 104, 3.4, 3], [8, 24, 5, 6]],
+    lakes: [[30, 30, 6, 5]],
+    towns: [{ x: 66, z: 66, nx: 3, nz: 3, block: 9, tall: 0.42 }],
+    roads: [
+      { path: [[23, 109], [31, 99], [38, 90], [46.5, 85.5]] },
+      { path: [[63, 111], [61, 102], [59.5, 94], [59.5, 85.5]] },
+      { path: [[46.5, 59.5], [34, 58], [21, 60], [8, 56]] },
+    ],
+    homes: [[18, 114], [114, 18], [62, 117], [70, 15]],
+    ore: [[33, 119, 14, 1000], [8, 101, 13, 1000], [77, 121, 14, 1000], [47, 108, 12, 1000], [22, 72, 14, 1100], [36, 72, 10, 1100], [11, 42, 14, 1300], [34, 16, 14, 1300], [96, 108, 13, 1200]],
+    houses: [['oelpumpe', 14, 62], ['oelpumpe', 40, 44], ['tankstelle', 27, 85], ['oelpumpe', 92, 96]],
+  },
+  zweistrom: {
+    name: 'Zweistromland', text: 'Ein Fluss teilt das Land. Wer die drei Brücken hält, gewinnt', climate: 'mild', seed: 58, grid: 150,
+    rocks: [[8, 98, 5, 6], [18, 60, 5, 4], [84, 118, 5, 4], [40, 120, 3, 3], [104, 140, 6, 4]],
+    lakes: [[3, 3, 9, 9], [16, 19, 9, 7], [31, 30, 8, 8], [45, 46, 9, 7.5], [59, 58, 8.5, 8], [75, 75, 11, 8]],
+    towns: [{ x: 46, z: 92, nx: 2, nz: 2, block: 8, tall: 0.25 }],
+    roads: [
+      { path: [[58, 80], [66, 76.5], [75, 75], [84, 73.5], [92, 70]], through: true },
+      { path: [[25, 124], [29, 114], [34, 104]] },
+      { path: [[58, 129], [54, 117], [46, 104]] },
+      { path: [[34, 80], [26, 66], [28, 48], [33, 31], [46, 21], [66, 18], [83, 17]] },
+    ],
+    homes: [[19, 129], [131, 21], [61, 136], [89, 14]],
+    ore: [[34, 134, 14, 1000], [8, 116, 13, 1000], [76, 138, 14, 1000], [48, 126, 11, 1000], [14, 80, 14, 1200], [66, 98, 14, 1200], [8, 40, 14, 1400], [108, 124, 14, 1300], [130, 138, 12, 1500]],
+    houses: [['oelpumpe', 20, 92], ['oelpumpe', 66, 110], ['tankstelle', 24, 74], ['wohnhaus', 96, 128], ['oelpumpe', 120, 126]],
+  },
+  metropole: {
+    name: 'Metropole', text: 'Riesige Karte für bis zu sechs Generäle rund um eine Weltstadt', climate: 'wueste', seed: 77, grid: 176,
+    rocks: [[6, 132, 5, 6], [40, 60, 7, 5], [12, 60, 6, 7], [42, 146, 3.4, 4], [92, 128, 5, 4], [146, 128, 7, 6], [60, 46, 6, 4], [128, 164, 6, 4]],
+    lakes: [[24, 32, 9, 7], [44, 24, 7, 6]],
+    towns: [{ x: 88, z: 88, nx: 5, nz: 3, block: 9, tall: 0.5 }, { x: 110, z: 146, nx: 2, nz: 1, block: 8, tall: 0.15 }],
+    roads: [
+      { path: [[27, 147], [40, 131], [48, 117], [55.5, 107.5]] },
+      { path: [[67, 153], [69, 137], [68.5, 120], [68.5, 107.5]] },
+      { path: [[24, 103], [38, 99], [47, 95.5], [55.5, 94.5]] },
+      { path: [[72, 157], [85, 154], [98, 152]] },
+      { path: [[110, 140], [108, 125], [107.5, 107.5]] },
+      { path: [[55.5, 81.5], [40, 80], [22, 78], [8, 82]] },
+    ],
+    homes: [[21, 153], [155, 23], [66, 160], [110, 16], [17, 104], [159, 72]],
+    ore: [[35, 158, 14, 1000], [8, 142, 12, 1000], [80, 166, 14, 1000], [53, 152, 12, 1000], [8, 116, 13, 1000], [28, 116, 12, 1000], [22, 88, 12, 1100], [82, 122, 14, 1200], [130, 146, 14, 1300], [10, 40, 14, 1400], [146, 160, 14, 1400], [42, 42, 14, 1400]],
+    houses: [['oelpumpe', 30, 66], ['oelpumpe', 86, 140], ['oelpumpe', 132, 134], ['wohnhaus', 36, 106], ['tankstelle', 74, 142], ['oelpumpe', 24, 46], ['lagerhalle', 122, 158]],
   },
 };
 export const MAP_TYPES = Object.keys(MAPS) as MapType[];

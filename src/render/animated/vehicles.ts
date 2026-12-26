@@ -5,8 +5,8 @@ import { BLADE_LIFT, VEHICLE_MOTION, type VehicleMotion } from '../../data/anima
 import { heightAt } from '../../map/terrain';
 import type { Team } from '../../sim/types';
 import type { Deform } from '../fog';
-import { InstanceBatch } from '../instances';
-import { mapsFor, type Model } from '../models/assets';
+import { InstanceBatch, paintFor } from '../instances';
+import { type Model } from '../models/assets';
 import { surfaceMaterial } from '../surface';
 
 /** Beweglicher Zustand eines Fahrzeugs, der nur für die Darstellung gebraucht wird. */
@@ -189,20 +189,18 @@ export class VehicleRenderer {
   constructor(scene: THREE.Scene, private readonly model: Model) {
     const deform = gearDeform(model.parts.gear!.extras);
     const shadows = { castShadow: true, receiveShadow: true };
-    for (const team of [0, 1] as const) {
-      for (const burnt of [false, true]) {
-        const body = surfaceMaterial(mapsFor(model, team), { burnt });
-        const gear = surfaceMaterial(mapsFor(model, team), { burnt, deform });
-        const batches: Batches = {};
-        for (const name of ['gear', 'hull', 'turret', 'barrel', 'barrel2', 'cargo', 'blade'] as const) {
-          const part = model.parts[name];
-          if (!part) continue;
-          // Das Laufwerk hat zu viele Dreiecke für einen eigenen Schatten, den wirft ein einfacher Klotz in der Wanne.
-          const options = name === 'gear' ? { receiveShadow: true, attributes: GEAR_ATTRIBUTES } : shadows;
-          batches[name] = new InstanceBatch(scene, part.geometry, name === 'gear' ? gear : body, options);
-        }
-        this.batches[`${team}/${burnt}`] = batches;
+    for (const burnt of [false, true]) {
+      const body = surfaceMaterial(model.maps, { burnt });
+      const gear = surfaceMaterial(model.maps, { burnt, deform });
+      const batches: Batches = {};
+      for (const name of ['gear', 'hull', 'turret', 'barrel', 'barrel2', 'cargo', 'blade'] as const) {
+        const part = model.parts[name];
+        if (!part) continue;
+        // Das Laufwerk hat zu viele Dreiecke für einen eigenen Schatten, den wirft ein einfacher Klotz in der Wanne.
+        const options = name === 'gear' ? { receiveShadow: true, attributes: GEAR_ATTRIBUTES } : shadows;
+        batches[name] = new InstanceBatch(scene, part.geometry, name === 'gear' ? gear : body, options);
       }
+      this.batches[`${burnt}`] = batches;
     }
   }
 
@@ -216,7 +214,8 @@ export class VehicleRenderer {
 
   /** `cargo`: Füllstand der Ladefläche oder Höhe des Bulldozer-Schilds, von 0 bis 1. */
   draw(team: Team, p: VehiclePose, cargo = 0, wreck: { sink: number; turret: TurretOffset } | null = null): void {
-    const batch = this.batches[`${team}/${wreck !== null}`]!;
+    paintFor(team);
+    const batch = this.batches[`${wreck !== null}`]!;
     place(gearMatrix, p.x, p.ground - (wreck?.sink ?? 0), p.z, p.groundPitch, p.heading, p.groundRoll);
     batch.gear?.push(gearMatrix, p.left, p.right);
 

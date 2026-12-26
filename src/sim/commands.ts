@@ -24,7 +24,7 @@ import { isHurt, mendsAt, nearestWorkshop, orderMend } from './mend';
 import { formWing, orderAttack, orderGuard, orderMove, orderStop } from './orders';
 import { usePower } from './powers';
 import type { Building, Team, Unit, World } from './types';
-import { buildingDefOf, countQueued, countUnits, defOf, hasBuilding, spawnBuilding, findEntity } from './world';
+import { allied, buildingDefOf, countQueued, countUnits, defOf, findEntity, hasBuilding, spawnBuilding, unitCap } from './world';
 
 export type Command =
   | { type: 'move' | 'attackMove'; units: number[]; x: number; z: number }
@@ -87,7 +87,7 @@ export function execute(w: World, team: Team, c: Command): string {
     }
     case 'attack': {
       const target = findEntity(w, c.target);
-      if (!target || target.team === team) return 'Kein gültiges Ziel';
+      if (!target || allied(w, target.team, team)) return 'Kein gültiges Ziel';
       const armed = ownUnits(w, team, c.units).filter((u) => u.def.weapon);
       // Träger fahren nicht selbst hin, sie schicken ihre Jets.
       for (const ship of armed) if (ship.def.squadron) orderStrike(w, ship, target.x, target.z, target);
@@ -105,7 +105,7 @@ export function execute(w: World, team: Team, c: Command): string {
       const ships = ownUnits(w, team, c.units).filter((u) => u.def.squadron);
       if (!ships.length) return 'Dafür brauchst du einen Flugzeugträger';
       const target = c.target ? findEntity(w, c.target) : null;
-      if (target?.team === team) return 'Kein gültiges Ziel';
+      if (target && allied(w, target.team, team)) return 'Kein gültiges Ziel';
       for (const ship of ships) {
         if (target) orderStrike(w, ship, target.x, target.z, target);
         else if (c.x !== undefined && c.z !== undefined) orderStrike(w, ship, c.x, c.z, null);
@@ -183,7 +183,9 @@ export function execute(w: World, team: Team, c: Command): string {
       const civil = shelter.kind === 'building' && isHouse(shelter);
       if (!civil && shelter.team !== team) return 'Das gehört dem Gegner';
       if (shelter.kind === 'building' && !shelter.done) return 'Der Bau ist noch nicht fertig';
-      const storming = civil && ownerOf(shelter) !== team;
+      const owner = civil ? ownerOf(shelter) : null;
+      if (owner !== null && owner !== team && allied(w, owner, team)) return 'Das Haus hält schon dein Verbündeter';
+      const storming = civil && owner !== team;
       const room = storming ? capacityOf(shelter) : freeRoom(shelter);
       if (room <= 0) return 'Hier ist kein Platz mehr';
       orderEnter(soldiers.slice(0, room), shelter);
@@ -201,7 +203,7 @@ export function execute(w: World, team: Team, c: Command): string {
     case 'capture': {
       const target = w.buildings.find((b) => b.id === c.target && !b.dead);
       const engineers = ownUnits(w, team, c.units).filter((u) => u.def.captures);
-      if (!target || target.team === team || !target.done || !engineers.length) return 'Pioniere nehmen nur fertige feindliche Gebäude ein';
+      if (!target || allied(w, target.team, team) || !target.done || !engineers.length) return 'Pioniere nehmen nur fertige feindliche Gebäude ein';
       orderEnter(engineers.slice(0, 1), target, 'capture');
       return OK;
     }
@@ -298,7 +300,7 @@ function train(w: World, team: Team, type: UnitType, at?: number): string {
   }
   if (def.limit && countUnits(w, team, type) + w.buildings.reduce((n, b) => n + (b.team === team ? b.queue.filter((q) => q === type).length : 0), 0) >= def.limit) return def.limit === 1 ? `Nur ein ${def.name} erlaubt` : `Höchstens ${def.limit} Einheiten dieser Art`;
   if (w.money[team] < def.cost) return 'Nicht genug Kupfer';
-  if (countUnits(w, team) + countQueued(w, team) >= RULES.unitCap) return `Truppenlimit erreicht (${RULES.unitCap})`;
+  if (countUnits(w, team) + countQueued(w, team) >= unitCap(w)) return `Truppenlimit erreicht (${unitCap(w)})`;
   if (def.jet && openSlots(w, team, (t) => defOf(w, team, t).jet !== undefined) <= 0) return 'Kein freier Stellplatz am Flughafen';
   const able = w.buildings.filter((b) => b.team === team && b.done && !b.dead && b.type === def.builtAt);
   const producer = able.find((b) => b.id === at) ?? able.reduce((a, b) => (b.queue.length < a.queue.length ? b : a));

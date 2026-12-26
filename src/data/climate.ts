@@ -44,6 +44,10 @@ export const CLIMATES: Record<Climate, ClimateDef> = {
     sun: '#fff1de', intensity: 3.1, sky: '#b9d2ee', ground: '#8d97a6', ambient: 1.35, tint: [0.86, 0.9, 1], snow: 1, lush: 0, gravel: 0.8,
     shallow: [0.18, 0.27, 0.32], deep: [0.012, 0.05, 0.085], plants: { baum: 4.6, akazie: 0, busch: 0.22, fels: 1.5 }, leaf: '#dfe9ee', firs: true, grey: 0.9, stone: '#8ea3bd', map: ['#dfe8ee', '#77808d', '#3f7f9f'],
   },
+  mild: {
+    sun: '#fff0d6', intensity: 3.4, sky: '#b4d0ea', ground: '#7d7a5c', ambient: 1.3, tint: [0.92, 0.96, 0.86], snow: 0, lush: 0.92, gravel: 0.7,
+    shallow: [0.1, 0.2, 0.15], deep: [0.012, 0.06, 0.075], plants: { baum: 2.4, akazie: 0.9, busch: 1.6, fels: 0.8 }, leaf: '#cfe6b8', grey: 0.6, stone: '#c4c2b8', map: ['#8fa062', '#76705f', '#3b7f98'],
+  },
   tropen: {
     sun: '#ffeccb', intensity: 3.7, sky: '#a9d3ec', ground: '#7f8a58', ambient: 1.25, tint: [1.04, 1.02, 0.92], snow: 0, lush: 1, gravel: 0.55,
     shallow: [0.06, 0.36, 0.33], deep: [0.006, 0.075, 0.13], plants: { baum: 1.7, akazie: 1.6, busch: 1.5, fels: 0.7 }, leaf: '#ddf5c8', grey: 0.3, stone: '#d8d2c2', map: ['#a7b06a', '#7b5a3c', '#1f86a8'],

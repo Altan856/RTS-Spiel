@@ -31,7 +31,7 @@ const WAVE: Deform = {
 export class FlagRenderer {
   private readonly poles: InstanceBatch;
   private readonly cloths = {} as Record<CountryType, InstanceBatch>;
-  private readonly pennants: [InstanceBatch, InstanceBatch];
+  private readonly pennants: InstanceBatch[];
 
   constructor(scene: THREE.Scene) {
     const shadows = { castShadow: true };
@@ -56,7 +56,7 @@ export class FlagRenderer {
       // Dasselbe Farbobjekt wie bei den Modellen, damit ein Wechsel sofort wirkt
       material.color = paint.value;
       return new InstanceBatch(scene, strip, withFog(material, WAVE), shadows, 16);
-    }) as [InstanceBatch, InstanceBatch];
+    });
   }
 
   private all(): InstanceBatch[] {
@@ -76,7 +76,7 @@ export class FlagRenderer {
   draw(country: CountryType, team: Team, x: number, y: number, z: number, scale = 1, wind = WIND): void {
     const m = pose(x, y, z, scale, scale, scale, 0, wind);
     this.cloths[country].push(m);
-    this.pennants[team].push(m);
+    this.pennants[team]!.push(m);
   }
 
   /** Dasselbe mit eigenem Mast, `y` ist der Fuß. */

@@ -1,14 +1,15 @@
 /** Material für alle Modelle mit gebackenen Texturen: Farbe, Verdeckung, Relief, Rauheit und Metall. */
 import * as THREE from 'three';
-import { TEAM_COLORS, type TeamColor } from '../data/teamColors';
-import type { Team } from '../sim/types';
+import { TEAM_COLOR_TYPES, TEAM_COLORS, type TeamColor } from '../data/teamColors';
+import { MAX_TEAMS } from '../sim/types';
 import { type Deform, withFog } from './fog';
 
-/** Lackfarbe beider Seiten. Alle Materialien teilen sich diese Werte, ein Wechsel wirkt sofort überall. */
-export const TEAM_PAINT = [{ value: new THREE.Color(TEAM_COLORS.blau.paint) }, { value: new THREE.Color(TEAM_COLORS.rot.paint) }] as const;
+/** Lackfarbe jeder Seite. Alle Materialien teilen sich diese Werte, ein Wechsel wirkt sofort überall. */
+export const TEAM_PAINT: readonly { value: THREE.Color }[] = TEAM_COLOR_TYPES.slice(0, MAX_TEAMS).map((c) => ({ value: new THREE.Color(TEAM_COLORS[c].paint) }));
+const teamPaints = { value: TEAM_PAINT.map((p) => p.value) };
 
-export function setTeamColors(colors: readonly [TeamColor, TeamColor]): void {
-  colors.forEach((c, i) => TEAM_PAINT[i as Team].value.set(TEAM_COLORS[c].paint));
+export function setTeamColors(colors: readonly TeamColor[]): void {
+  colors.forEach((c, i) => TEAM_PAINT[i]!.value.set(TEAM_COLORS[c].paint));
 }
 
 export interface SurfaceMaps {
@@ -16,8 +17,6 @@ export interface SurfaceMaps {
   color: THREE.Texture;
   /** RG Relief, B Rauheit, A Metall. */
   relief: THREE.Texture;
-  /** Wessen Farbe eingesetzt wird. */
-  team: Team;
 }
 
 export interface SurfaceOptions {
@@ -40,11 +39,14 @@ export function surfaceMaterial(maps: SurfaceMaps, o: SurfaceOptions = {}): THRE
     // Verdeckte Unterseiten fehlen im Modell, deshalb müssen für den Schatten beide Seiten zählen.
     shadowSide: THREE.DoubleSide,
   });
+  material.userData.teamPaint = true;
   return withFog(material, o.deform, {
     key: o.burnt ? 'oberflaeche-verbrannt' : o.damage ? 'oberflaeche-schaden' : 'oberflaeche',
     patch: (shader) => {
-      shader.uniforms.teamPaint = TEAM_PAINT[maps.team];
-      shader.fragmentShader = `uniform vec3 teamPaint;\n${shader.fragmentShader}`;
+      shader.uniforms.teamPaints = teamPaints;
+      // Ohne Stapel (Vorschaubilder) fehlt iTeam, dann gilt die erste Seite
+      shader.vertexShader = `uniform vec3 teamPaints[${MAX_TEAMS}];\nattribute float iTeam;\nflat varying vec3 teamPaint;\n${shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nteamPaint = teamPaints[int(iTeam + .5)];').replace('vec3 transformed = deformed;', 'vec3 transformed = deformed;\nteamPaint = teamPaints[int(iTeam + .5)];')}`;
+      shader.fragmentShader = `flat varying vec3 teamPaint;\n${shader.fragmentShader}`;
       if (o.damage) shader.fragmentShader = DAMAGE_NOISE + shader.fragmentShader;
       shader.fragmentShader = shader.fragmentShader
         .replace(

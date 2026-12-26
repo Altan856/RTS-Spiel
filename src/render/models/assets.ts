@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { Look } from '../../data/construction';
-import type { Team } from '../../sim/types';
 import type { SurfaceMaps } from '../surface';
 import { type ArenaAssets, loadArena } from '../arenaAssets';
 import { addDetailLevels } from './detail';
@@ -27,8 +26,8 @@ export interface Model {
   name: string;
   gltf: GLTF;
   parts: Record<string, ModelPart>;
-  /** Texturen je Seite. Sie unterscheiden sich nur in der Teamfarbe, die der Shader einsetzt. */
-  maps: [SurfaceMaps, SurfaceMaps];
+  /** Die Teamfarbe setzt erst der Shader ein. */
+  maps: SurfaceMaps;
 }
 
 export const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -74,7 +73,7 @@ export async function loadModel(name: string): Promise<Model> {
     parts[o.name] = { geometry, at: o.position.clone(), extras: o.userData };
   });
   await Promise.all(Object.values(parts).map((p) => addDetailLevels(p.geometry)));
-  return { name, gltf, parts, maps: [{ color, relief, team: 0 }, { color, relief, team: 1 }] };
+  return { name, gltf, parts, maps: { color, relief } };
 }
 
 /** Ausgebaute Fahrzeuge und Gebäude; Soldaten kommen fertig animiert dazu. */
@@ -137,6 +136,21 @@ export async function loadLook(assets: ModelAssets, look: Look, progress: (share
   assets.looks.set(look, { models: new Map(models), soldiers: new Map(soldiers.map(([t, m]) => [t, bakeSkeleton(m, assets.soldiers.schuetze)])) });
 }
 
+/** Häuser, die es nur in Städten gibt. Sie laden erst mit einer Karte, die eine Stadt hat. */
+const TOWN_HOUSES = ['buero', 'laden', 'tankstelle'];
+export async function loadTown(assets: ModelAssets, progress: (share: number) => void): Promise<Map<string, Model> | null> {
+  const all = assets.models as Record<string, Model>;
+  if (all[TOWN_HOUSES[0]!]) return null;
+  let done = 0;
+  const models = await Promise.all(TOWN_HOUSES.map(async (t): Promise<[string, Model]> => {
+    const model = await loadModel(t);
+    progress(++done / TOWN_HOUSES.length);
+    return [t, model];
+  }));
+  for (const [t, m] of models) all[t] = m;
+  return new Map(models);
+}
+
 /** Lädt die Schiffe eines Landes zu einem schon geladenen Aussehen. Liefert, was neu dazukam. */
 export async function loadFleet(assets: ModelAssets, look: Look, progress: (share: number) => void): Promise<Map<string, Model> | null> {
   const own = assets.looks.get(look);
@@ -157,8 +171,8 @@ export function freeUnused(assets: ModelAssets, used: readonly Look[]): void {
   for (const [look, own] of assets.looks) if (!used.includes(look)) idle.push(...own.models.values(), ...[...own.soldiers.values()].map((s) => s.model));
   if (!used.includes('')) idle.push(...Object.values(assets.models), ...Object.values(assets.soldiers).map((s) => s.model));
   for (const { maps } of idle) {
-    maps[0].color.dispose();
-    maps[0].relief.dispose();
+    maps.color.dispose();
+    maps.relief.dispose();
   }
 }
 
@@ -193,4 +207,3 @@ export async function loadModels(progress: (share: number) => void): Promise<Mod
   };
 }
 
-export const mapsFor = (model: Model, team: Team): SurfaceMaps => model.maps[team];

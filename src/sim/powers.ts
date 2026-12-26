@@ -6,7 +6,7 @@ import { freeSpot } from './collision';
 import { powerSource, splash } from './combat';
 import { freeCellNear } from './pathing';
 import type { Entity, Team, World } from './types';
-import { spawnUnit, updateVision } from './world';
+import { allied, homeSide, spawnUnit, updateVision } from './world';
 
 export function usePower(w: World, team: Team, power: PowerType, x: number, z: number): void {
   w.cooldowns[team][power] = POWERS[power].cooldown;
@@ -39,14 +39,14 @@ export function usePower(w: World, team: Team, power: PowerType, x: number, z: n
 /** Legt gegnerische Fahrzeuge und Gebäude im Umkreis lahm. */
 function stun(w: World, team: Team, x: number, z: number, radius: number, seconds: number): void {
   const hit = (e: Entity): void => {
-    if (e.team !== team && Math.hypot(e.x - x, e.z - z) - e.radius * 0.6 < radius) e.stun = Math.max(e.stun, seconds);
+    if (!allied(w, e.team, team) && Math.hypot(e.x - x, e.z - z) - e.radius * 0.6 < radius) e.stun = Math.max(e.stun, seconds);
   };
   for (const u of w.units) if (u.def.armor === 'vehicle') hit(u);
   for (const b of w.buildings) if (b.done) hit(b);
 }
 
 /** Flugrichtung der Jets: Der Mensch greift nach Norden an, der Computer nach Süden. */
-export const strikeDirection = (team: Team): 1 | -1 => (team ? 1 : -1);
+export const strikeDirection = (w: World, team: Team): 1 | -1 => (homeSide(w, team) > 0 ? -1 : 1);
 
 export function stepPowers(w: World, dt: number): void {
   stepStrikes(w, dt);
@@ -59,7 +59,7 @@ export function stepPowers(w: World, dt: number): void {
 function stepStrikes(w: World, dt: number): void {
   for (const s of w.strikes) {
     s.t += dt;
-    const dir = strikeDirection(s.team);
+    const dir = strikeDirection(w, s.team);
     const { bombs, damage } = AIRSTRIKE.levels[s.level]!;
     const middle = (bombs / AIRSTRIKE.jets - 1) / 2;
     while (s.dropped < bombs && s.t > AIRSTRIKE.releaseTime + s.dropped * AIRSTRIKE.bombInterval) {
@@ -93,7 +93,7 @@ function stepRepairFields(w: World, dt: number): void {
     f.t -= dt;
     const { radius, unitRate, buildingRate } = FIELD_REPAIR.levels[f.level]!;
     const heal = (e: Entity, rate: number): void => {
-      if (e.team === f.team && !e.dead && Math.hypot(e.x - f.x, e.z - f.z) < radius) {
+      if (allied(w, e.team, f.team) && !e.dead && Math.hypot(e.x - f.x, e.z - f.z) < radius) {
         e.hp = Math.min(e.maxHp, e.hp + e.maxHp * rate * dt);
       }
     };

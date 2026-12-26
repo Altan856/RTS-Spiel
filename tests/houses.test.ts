@@ -1,7 +1,8 @@
+import { MAP_TYPES } from '../src/data/map';
 import { describe, expect, it } from 'vitest';
 import { CIVIL_TYPES } from '../src/data/buildings';
 import { GARRISON } from '../src/data/rules';
-import { cellAt, MAP, ORE_AT, ROCK_CELLS } from '../src/map/terrain';
+import { cellAt, MAP, ORE_AT, ROAD_CELLS, ROCK_CELLS, STREETS } from '../src/map/terrain';
 import { damageEntity } from '../src/sim/combat';
 import { execute } from '../src/sim/commands';
 import { capacityOf, ownerOf } from '../src/sim/houses';
@@ -20,10 +21,14 @@ const find = (w: World, type: string): House => w.houses.find((h) => h.type === 
 
 describe('Zivilgebäude', () => {
   it('stehen auf freiem Grund, gespiegelt und in allen Arten', () => {
-    const w = match();
-    expect(w.houses).toHaveLength(MAP.houses.length * 2);
-    for (const t of CIVIL_TYPES) expect(w.houses.some((h) => h.type === t), t).toBe(true);
-    for (const h of w.houses) for (const c of footprint(h)) expect(ROCK_CELLS[c] || ORE_AT[c]! >= 0, `${h.type} ${h.cellX}/${h.cellZ}`).toBe(false);
+    const w = createMatch(1, 3, [], ['panzer', 'panzer'], ['usa', 'china'], { map: 'kreuzstadt' });
+    expect(w.houses).toHaveLength((MAP.houses.length + STREETS.plots.length) * 2);
+    for (const h of w.houses) for (const c of footprint(h)) expect(ROCK_CELLS[c] || ROAD_CELLS[c] || ORE_AT[c]! >= 0, `${h.type} ${h.cellX}/${h.cellZ}`).toBe(false);
+  });
+
+  it('jede Art kommt auf mindestens einer Karte vor', () => {
+    const seen = new Set(MAP_TYPES.flatMap((map) => createMatch(1, 3, [], ['panzer', 'panzer'], ['usa', 'china'], { map }).houses.map((h) => h.type)));
+    for (const t of CIVIL_TYPES) expect(seen.has(t), t).toBe(true);
   });
 
   it('lassen sich mit Soldaten besetzen, bis sie voll sind, und wieder räumen', () => {

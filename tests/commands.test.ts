@@ -110,7 +110,7 @@ describe('Bauen und Ausbilden', () => {
     for (let i = 0; i < 80; i++) execute(w, 0, { type: 'train', unit: 'schuetze' });
     expect(execute(w, 0, { type: 'train', unit: 'schuetze' })).toContain('Truppenlimit');
     const queued = w.buildings.reduce((n, b) => n + b.queue.length, 0);
-    expect(queued + w.units.filter((u) => u.team === 0).length).toBe(RULES.unitCap);
+    expect(queued + w.units.filter((u) => u.team === 0).length).toBe(RULES.unitCap[2]!);
     const money = w.money[0];
     execute(w, 0, { type: 'cancelTraining', unit: 'schuetze' });
     expect(w.money[0]).toBe(money + UNITS.schuetze.cost);

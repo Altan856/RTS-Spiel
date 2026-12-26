@@ -20,7 +20,7 @@ import { inFormation } from '../sim/march';
 import { isHurt, mendsAt } from '../sim/mend';
 import type { Building, Entity, House, Unit } from '../sim/types';
 import { weaponCentre } from '../sim/superweapons';
-import { isSeen } from '../sim/world';
+import { allied, isSeen } from '../sim/world';
 
 const MOVE_MARK = '#9ff0b0';
 const ATTACK_MARK = '#ff7a5c';
@@ -58,6 +58,11 @@ export class Actions {
 
   reset(): void {
     this.groups.clear();
+  }
+
+  /** Gegner sind alle außerhalb des eigenen Bündnisses. */
+  private isFoe(e: Entity): boolean {
+    return !allied(this.session.world, e.team, HUMAN);
   }
 
   /** Befehl des Menschen. Meldet Fehler und gibt zurück, ob es geklappt hat. */
@@ -186,7 +191,7 @@ export class Actions {
       const t = Math.min(1, Math.max(0, ((px - x0) * (x1 - x0) + (py - y0) * (y1 - y0)) / Math.max(1, (x1 - x0) ** 2 + (y1 - y0) ** 2)));
       const d = Math.hypot(px - x0 - (x1 - x0) * t, py - y0 - (y1 - y0) * t) - u.radius * this.stage.pixelsPerUnit * 0.75;
       if (d > margin) continue;
-      const wanted = commanding === (u.team !== HUMAN);
+      const wanted = commanding === this.isFoe(u);
       const score = Math.max(0, d) + (wanted ? 0 : 7);
       if (score < nearestScore) [nearestScore, nearest] = [score, u];
     }
@@ -278,7 +283,7 @@ export class Actions {
   /** Zivilgebäude: Soldaten hineinschicken, sonst auswählen. Vom Gegner besetzte Häuser werden beschossen oder gestürmt. */
   private tapHouse(h: House, units: Unit[], o: TapOptions): void {
     const soldiers = units.filter(isInfantry);
-    const foe = ownerOf(h) !== null && h.team !== HUMAN;
+    const foe = ownerOf(h) !== null && this.isFoe(h);
     if (!(o.touch || o.right) || !units.length) {
       if (!foe) this.select([h]);
       return;
@@ -329,7 +334,7 @@ export class Actions {
   /** Pioniere nehmen feindliche Gebäude ein. true = Für die übrigen Einheiten bleibt nichts zu tun. */
   private capture(units: Unit[], target: Entity): boolean {
     const engineers = units.filter((u) => u.def.captures);
-    if (!engineers.length || target.kind !== 'building' || target.team === HUMAN || target.civil) return false;
+    if (!engineers.length || target.kind !== 'building' || !this.isFoe(target) || target.civil) return false;
     if (!this.command({ type: 'capture', units: ids(engineers), target: target.id })) return true;
     this.session.mark(target.x, target.z, ATTACK_MARK);
     this.audio.play('attack');
@@ -365,7 +370,7 @@ export class Actions {
   }
 
   private sendAttack(units: Unit[], target: Entity | null, ground: { x: number; z: number }): void {
-    if (target && target.team !== HUMAN) this.command({ type: 'attack', units: ids(units), target: target.id });
+    if (target && this.isFoe(target)) this.command({ type: 'attack', units: ids(units), target: target.id });
     else this.command({ type: 'attackMove', units: ids(units), x: ground.x, z: ground.z });
     this.session.mark(ground.x, ground.z, ATTACK_MARK);
     this.audio.play('attack');
@@ -373,7 +378,7 @@ export class Actions {
   }
 
   private giveOrder(units: Unit[], target: Entity | null, ground: { x: number; z: number }): void {
-    if (target && target.team !== HUMAN && units.some((u) => u.def.weapon)) {
+    if (target && this.isFoe(target) && units.some((u) => u.def.weapon)) {
       const able = units.filter((u) => u.def.weapon && effectOn(u.def.weapon.kind, target));
       this.command({ type: 'attack', units: ids(able), target: target.id });
       this.session.mark(target.x, target.z, ATTACK_MARK);
@@ -426,7 +431,7 @@ export class Actions {
 
   /** Bordjets losschicken, der Träger bleibt liegen. */
   private strike(units: Unit[], target: Entity | null, ground: { x: number; z: number }): void {
-    const foe = target && target.team !== HUMAN ? target : null;
+    const foe = target && this.isFoe(target) ? target : null;
     const spot = foe ?? ground;
     if (!this.command({ type: 'strike', units: ids(units), x: spot.x, z: spot.z, ...(foe && { target: foe.id }) })) return;
     this.session.mark(spot.x, spot.z, ATTACK_MARK);
@@ -577,14 +582,14 @@ export class Actions {
       return producer && !target ? 'rally' : 'normal';
     }
     if (target?.kind === 'building' && isHouse(target)) {
-      const foe = ownerOf(target) !== null && target.team !== HUMAN;
+      const foe = ownerOf(target) !== null && this.isFoe(target);
       if (units.every(isInfantry)) return 'enter';
       return foe ? 'attack' : units.some(isInfantry) ? 'enter' : 'move';
     }
     if (target && units.some(isInfantry) && target.team === HUMAN && capacityOf(target) > target.occupants.length && !s.selection.has(target)) return 'enter';
-    if (target?.kind === 'building' && target.team !== HUMAN && units.some((u) => u.def.captures)) return 'enter';
+    if (target?.kind === 'building' && this.isFoe(target) && units.some((u) => u.def.captures)) return 'enter';
     if (target?.kind === 'building' && target.team === HUMAN && target.done && units.some((u) => isHurt(u) && mendsAt(u) === target.type)) return 'build';
-    if (target && target.team !== HUMAN) {
+    if (target && this.isFoe(target)) {
       const armed = units.filter((u) => u.def.weapon);
       if (!armed.length) return 'move';
       return armed.some((u) => effectOn(u.def.weapon!.kind, target)) ? 'attack' : 'no';

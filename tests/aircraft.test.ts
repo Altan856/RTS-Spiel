@@ -13,7 +13,7 @@ import { run } from './helpers';
 
 const match = (): World => {
   const w = createMatch(1, 3, [], ['luft', 'luft']);
-  w.money = [50000, 50000];
+  w.money.fill(50000);
   w.revealAll = true;
   return w;
 };

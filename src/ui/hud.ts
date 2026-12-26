@@ -7,7 +7,7 @@ import { hasBuildingType, hasUnit, unitFor } from '../data/generals';
 import { UPGRADE_TYPES, UPGRADES, type UpgradeType } from '../data/upgrades';
 import { MAX_LEVEL, POWER_TYPES, POWERS, type PowerType } from '../data/powers';
 import { SUPERWEAPON_CHARGE, SUPERWEAPONS } from '../data/superweapons';
-import { RULES, STANCES } from '../data/rules';
+import { STANCES } from '../data/rules';
 import { hasSea } from '../map/terrain';
 import { firepower, isAircraft, isShip, UNIT_TYPES, UNITS, type UnitType } from '../data/units';
 import { CARD_KEYS, KEY_ACTIONS, type KeyAction } from '../data/keys';
@@ -21,9 +21,9 @@ import { missingForBuilding, PRODUCERS, whyNotResearch } from '../sim/commands';
 import { canMarch, inFormation } from '../sim/march';
 import { whyNotLearn } from '../sim/career';
 import { superweaponOf, weaponCentre } from '../sim/superweapons';
-import { TEAMS, type Unit } from '../sim/types';
+import { MAX_TEAMS, type Unit } from '../sim/types';
 import { targetsOf } from '../data/weapons';
-import { buildingDefOf, countUnits, defOf, hasBuilding, isSeen, lowPower } from '../sim/world';
+import { allied, buildingDefOf, countUnits, defOf, hasBuilding, isSeen, lowPower, unitCap } from '../sim/world';
 import { byId, setText } from './dom';
 import { COMMAND_ICONS, POWER_ICONS, STANCE_ICONS, SUPER_ICONS, TAB_ICONS, UPGRADE_ICONS } from './icons';
 import { Dossier } from './dossier';
@@ -270,7 +270,7 @@ export class Hud {
       button.title = `Haltung: ${STANCES[stance].name} (${this.keys.label('stance')})`;
     }
 
-    let text = `${countUnits(s.world, HUMAN)}/${RULES.unitCap} Truppen`;
+    let text = `${countUnits(s.world, HUMAN)}/${unitCap(s.world)} Truppen`;
     if (units.length === 1) text = `${units[0]!.def.name}, ${Math.ceil(units[0]!.hp)} Leben`;
     else if (units.length) text = `${units.length} ausgewählt`;
     else if (building) {
@@ -281,11 +281,17 @@ export class Hud {
     setText(byId('sel'), text);
   }
 
-  /** Countdown der Superwaffen beider Seiten. */
+  /** Countdown der Superwaffen aller Seiten, Verbündete wie die eigene. */
   private updateSupers(): void {
     const w = this.session.world;
-    for (const team of TEAMS) {
-      const row = byId(`super${team}`);
+    for (let i = 0; i < MAX_TEAMS; i++) {
+      const row = byId(`super${i}`);
+      const team = w.teams[i];
+      if (team === undefined) {
+        row.hidden = true;
+        continue;
+      }
+      row.classList.toggle('foe', !allied(w, team, HUMAN));
       const centre = weaponCentre(w, team);
       const kind = superweaponOf(w, team);
       row.hidden = !centre || !kind || !isSeen(w, centre);

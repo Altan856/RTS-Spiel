@@ -13,7 +13,7 @@ import { run } from './helpers';
 
 const match = (a: CountryType = 'syndikat', general: GeneralType = 'panzer', b: CountryType = 'usa'): World => {
   const w = createMatch(1, 3, [], [general, 'luft'], [a, b]);
-  w.money = [50000, 50000];
+  w.money.fill(50000);
   return w;
 };
 const add = (w: World, type: Parameters<typeof spawnBuilding>[1], dx: number, dz: number, team: Team = 0) => {

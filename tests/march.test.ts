@@ -82,7 +82,7 @@ describe('Sammler', () => {
 describe('Reparatur in der Basis', () => {
   it('Panzer fahren zur Fabrik, Soldaten gehen zur Kaserne, beide werden heil', () => {
     const w = field();
-    w.money = [5000, 5000];
+    w.money.fill(5000);
     const factory = spawnBuilding(w, 'fabrik', 0, 30, 66, true);
     const barracks = spawnBuilding(w, 'kaserne', 0, 40, 66, true);
     spawnBuilding(w, 'kraftwerk', 0, 46, 60, true);

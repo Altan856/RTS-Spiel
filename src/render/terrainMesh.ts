@@ -4,14 +4,16 @@ import { lerp, smoothstep } from '../core/math';
 import { SEA_LEVEL } from '../data/map';
 import { CLIMATES } from '../data/climate';
 import { SUN } from '../data/light';
-import { CELL, computeHeight, fbm, heightAt, lakeField, MAP, rockField, WORLD } from '../map/terrain';
+import { CELL, computeHeight, fbm, GRID, groundAt, lakeField, MAP, rockField, WORLD } from '../map/terrain';
 import type { ArenaAssets } from './arenaAssets';
 import { FOG_FRAGMENT, FOG_PARS, fogUniforms, withFog } from './fog';
 import { addDetailLevels, useDetailLevels } from './models/detail';
 
 /** Feinheit des Geländes und Kacheln je Seite. Nur sichtbare Kacheln werden gezeichnet. */
-const SEGMENTS = 432;
-const TILES = 6;
+const SEGMENTS_PER_CELL = 4;
+const CELLS_PER_TILE = 18;
+let segments = 0;
+let tiles = 0;
 const WATER_LEVEL = SEA_LEVEL;
 
 export class TerrainMesh {
@@ -20,6 +22,8 @@ export class TerrainMesh {
   private readonly meshes: THREE.Mesh[];
 
   constructor(private readonly scene: THREE.Scene, arena: ArenaAssets) {
+    tiles = Math.ceil(GRID / CELLS_PER_TILE);
+    segments = Math.round((GRID * SEGMENTS_PER_CELL) / tiles) * tiles;
     this.meshes = [...createGround(arena), createWater(this.waterTime)];
     scene.add(...this.meshes);
   }
@@ -41,7 +45,7 @@ export class TerrainMesh {
 /** Sichtbare Höhe: Felsen bekommen Stufen und Risse, das begehbare Gelände bleibt genau wie in der Simulation. */
 export function visibleHeight(x: number, z: number): number {
   const rock = rockField(x / CELL, z / CELL);
-  if (rock <= 0) return heightAt(x, z);
+  if (rock <= 0) return groundAt(x, z);
   const h = computeHeight(x, z);
   const share = smoothstep(0, 0.34, rock);
   const band = 1.5;
@@ -54,7 +58,7 @@ export function visibleHeight(x: number, z: number): number {
 
 function createGround(arena: ArenaAssets): THREE.Mesh[] {
   const climate = CLIMATES[MAP.climate];
-  const g = new THREE.PlaneGeometry(WORLD, WORLD, SEGMENTS, SEGMENTS);
+  const g = new THREE.PlaneGeometry(WORLD, WORLD, segments, segments);
   g.rotateX(-Math.PI / 2);
   g.translate(WORLD / 2, 0, WORLD / 2);
   const p = g.getAttribute('position');
@@ -117,12 +121,12 @@ function createGround(arena: ArenaAssets): THREE.Mesh[] {
 
 /** Zerlegt das Gelände in quadratische Kacheln mit eigenen Eckpunkten. */
 function cutTiles(g: THREE.BufferGeometry): THREE.BufferGeometry[] {
-  const n = SEGMENTS / TILES;
-  const row = SEGMENTS + 1;
+  const n = segments / tiles;
+  const row = segments + 1;
   const index = g.getIndex()!.array;
-  const tiles: THREE.BufferGeometry[] = [];
-  for (let tz = 0; tz < TILES; tz++) {
-    for (let tx = 0; tx < TILES; tx++) {
+  const pieces: THREE.BufferGeometry[] = [];
+  for (let tz = 0; tz < tiles; tz++) {
+    for (let tx = 0; tx < tiles; tx++) {
       const tile = new THREE.BufferGeometry();
       for (const [name, a] of Object.entries(g.attributes)) {
         if (name === 'uv') continue;
@@ -137,7 +141,7 @@ function cutTiles(g: THREE.BufferGeometry): THREE.BufferGeometry[] {
       const cells = new Uint16Array(n * n * 6);
       for (let z = 0; z < n; z++) {
         for (let x = 0; x < n; x++) {
-          const from = ((tz * n + z) * SEGMENTS + tx * n + x) * 6;
+          const from = ((tz * n + z) * segments + tx * n + x) * 6;
           for (let k = 0; k < 6; k++) {
             const v = index[from + k]!;
             cells[(z * n + x) * 6 + k] = (Math.floor(v / row) - tz * n) * (n + 1) + (v % row) - tx * n;
@@ -146,20 +150,20 @@ function cutTiles(g: THREE.BufferGeometry): THREE.BufferGeometry[] {
       }
       tile.setIndex(new THREE.BufferAttribute(cells, 1));
       tile.computeBoundingSphere();
-      tiles.push(tile);
+      pieces.push(tile);
     }
   }
-  return tiles;
+  return pieces;
 }
 
 /** Teilt jedes Feld entlang der flacheren Diagonale, sonst bekommen schräge Klippen Zacken. */
 function followSlopes(g: THREE.PlaneGeometry): void {
   const p = g.getAttribute('position');
-  const row = SEGMENTS + 1;
-  const index = new Uint32Array(SEGMENTS * SEGMENTS * 6);
+  const row = segments + 1;
+  const index = new Uint32Array(segments * segments * 6);
   let i = 0;
-  for (let z = 0; z < SEGMENTS; z++) {
-    for (let x = 0; x < SEGMENTS; x++) {
+  for (let z = 0; z < segments; z++) {
+    for (let x = 0; x < segments; x++) {
       const a = z * row + x;
       const [b, c, d] = [a + row, a + row + 1, a + 1];
       const flat = Math.abs(p.getY(a) - p.getY(c)) < Math.abs(p.getY(b) - p.getY(d));
@@ -264,7 +268,7 @@ function createWater(time: { value: number }): THREE.Mesh {
   const size = 432;
   const data = new Uint8Array(size * size * 4);
   for (let i = 0; i < size * size; i++) {
-    const h = heightAt((((i % size) + 0.5) / size) * WORLD, ((Math.floor(i / size) + 0.5) / size) * WORLD);
+    const h = groundAt((((i % size) + 0.5) / size) * WORLD, ((Math.floor(i / size) + 0.5) / size) * WORLD);
     data[i * 4] = Math.max(0, Math.min(255, (WATER_LEVEL - h + 0.3) * 120));
   }
   const depths = new THREE.DataTexture(data, size, size);
@@ -279,6 +283,7 @@ function createWater(time: { value: number }): THREE.Mesh {
     transparent: true,
     depthWrite: false,
     vertexShader: `
+      uniform float mapSize;
       varying vec2 vWorldXZ;
       varying vec2 vUv;
       varying vec3 vPlace;
@@ -286,7 +291,7 @@ function createWater(time: { value: number }): THREE.Mesh {
         vec4 p = modelMatrix * vec4(position, 1.);
         vWorldXZ = p.xz;
         vPlace = p.xyz;
-        vUv = p.xz / ${WORLD.toFixed(1)};
+        vUv = p.xz / mapSize;
         gl_Position = projectionMatrix * viewMatrix * p;
       }`,
     fragmentShader: `

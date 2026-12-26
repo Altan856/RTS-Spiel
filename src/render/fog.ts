@@ -4,13 +4,23 @@ import { clamp } from '../core/math';
 import { CELLS, GRID, WORLD } from '../map/terrain';
 import type { World } from '../sim/types';
 
-const pixels = new Uint8Array(CELLS * 4).fill(255);
-const shown = new Float32Array(CELLS);
-const texture = new THREE.DataTexture(pixels, GRID, GRID);
-texture.magFilter = texture.minFilter = THREE.LinearFilter;
-texture.needsUpdate = true;
+let pixels = new Uint8Array(0);
+let shown = new Float32Array(0);
+let texture = createTexture();
+
+/** Textur in der Größe der geladenen Karte. */
+function createTexture(): THREE.DataTexture {
+  pixels = new Uint8Array(CELLS * 4).fill(255);
+  shown = new Float32Array(CELLS);
+  const t = new THREE.DataTexture(pixels, GRID, GRID);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
 
 export const fogUniform: { value: THREE.Texture } = { value: texture };
+/** Kantenlänge der Karte in Spieleinheiten. */
+const mapSize = { value: WORLD };
 
 const clear = new THREE.DataTexture(new Uint8Array(4).fill(255), 1, 1);
 clear.needsUpdate = true;
@@ -24,7 +34,7 @@ export function withoutFog(draw: () => void): void {
 
 /** Fragment-Code: Unbekanntes wird dunkel, nur Erkundetes gedämpft. Erwartet `vWorldXZ`. */
 export const FOG_FRAGMENT = `
-float fogValue = texture2D(fogMap, vWorldXZ / ${WORLD.toFixed(1)}).r;
+float fogValue = texture2D(fogMap, vWorldXZ / mapSize).r;
 float cloud = texture2D(cloudMap, vWorldXZ * .0072 + cloudShift).r * .62 + texture2D(cloudMap, vWorldXZ * .019 - cloudShift * .7).r * .38;
 gl_FragColor.rgb *= mix(vec3(1.), vec3(.66, .7, .78), smoothstep(.52, .74, cloud));
 gl_FragColor.rgb = mix(
@@ -33,12 +43,12 @@ gl_FragColor.rgb = mix(
   smoothstep(.0, .42, fogValue)
 );`;
 /** Deklarationen zu `FOG_FRAGMENT`. */
-export const FOG_PARS = 'uniform sampler2D fogMap;\nuniform sampler2D cloudMap;\nuniform vec2 cloudShift;\nvarying vec2 vWorldXZ;\n';
+export const FOG_PARS = 'uniform sampler2D fogMap;\nuniform float mapSize;\nuniform sampler2D cloudMap;\nuniform vec2 cloudShift;\nvarying vec2 vWorldXZ;\n';
 
 /** Wolkenschatten ziehen langsam über die Karte. */
 const cloudMap = { value: cloudTexture() };
 const cloudShift = { value: new THREE.Vector2() };
-export const fogUniforms = { fogMap: fogUniform, cloudMap, cloudShift };
+export const fogUniforms = { fogMap: fogUniform, mapSize, cloudMap, cloudShift };
 
 export function driftClouds(dt: number): void {
   cloudShift.value.x += dt * 0.0042;
@@ -139,6 +149,11 @@ export function withFog<T extends THREE.Material>(material: T, deform?: Deform, 
 
 /** Neue Partie: alles beginnt unerkundet. */
 export function resetFog(): void {
+  if (shown.length !== CELLS) {
+    texture.dispose();
+    fogUniform.value = texture = createTexture();
+    mapSize.value = WORLD;
+  }
   shown.fill(0);
   for (let i = 0; i < CELLS; i++) pixels[i * 4] = 0;
   texture.needsUpdate = true;

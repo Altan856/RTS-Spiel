@@ -7,6 +7,7 @@ Nur Inhalte, die in einem verkauften Spiel verwendet werden dürfen.
 | Schrift „Saira Semi Condensed“ | Paket `@fontsource/saira-semi-condensed` | https://github.com/Omnibus-Type/Saira | SIL Open Font License 1.1 (kommerzielle Nutzung erlaubt, Lizenztext muss mitgeliefert werden) |
 | Three.js | Paket `three` | https://threejs.org | MIT (kommerzielle Nutzung erlaubt, Lizenztext muss mitgeliefert werden) |
 | meshoptimizer | Paket `meshoptimizer` | https://github.com/zeux/meshoptimizer | MIT (kommerzielle Nutzung erlaubt, Lizenztext muss mitgeliefert werden) |
+| Straßenbelag `asphalt_01` und Gehweg `concrete_pavement_02` | `src/assets/arena/boden-asphalt*`, `boden-gehweg*` | https://polyhaven.com | CC0 1.0 |
 | Bodentexturen `sandy_gravel_02`, `dry_ground_rocks`, `cliff_side`, `aerial_grass_rock` | `src/assets/arena/boden-*` | https://polyhaven.com | CC0 1.0 (kommerzielle Nutzung erlaubt, keine Namensnennung nötig) |
 | Felsen `namaqualand_boulder_02`, `_03`, `_04`, `_06`, auch als Kupfererz umgefärbt | `src/assets/arena/felsen*` | https://polyhaven.com | CC0 1.0 |
 | Pflanzen `quiver_tree_01`, `quiver_tree_02`, `jacaranda_tree`, `searsia_lucida`, `searsia_burchellii`, `wild_rooibos_bush`, als Bilder gerendert | `src/assets/arena/pflanzen*` | https://polyhaven.com | CC0 1.0 |

@@ -6,6 +6,7 @@ import { CHINA_VEHICLES } from './chinaVehicles.ts';
 import { GRF_LIVERY, GRF_SOURCES, GRF_STYLE } from './grf.ts';
 import { NATION_SOURCES } from './nations.ts';
 import { HOUSE_SOURCES } from './houses.ts';
+import { CITY_SOURCES } from './city.ts';
 import { lateSources, type Style } from './late.ts';
 import { shipSources } from './ships.ts';
 import type { ModelSource } from './model.ts';
@@ -60,7 +61,7 @@ export const MODELS: Record<string, () => ModelSource> = {
   bomber,
   kraftwerk: plant,
   ...BUILDING_SOURCES,
-  ...HOUSE_SOURCES,
+  ...HOUSE_SOURCES, ...CITY_SOURCES,
   ...USA_SOURCES,
   ...USA_VEHICLES,
   'usa-sammler': () => repaint(harvester(), 'usa', USA_LIVERY),

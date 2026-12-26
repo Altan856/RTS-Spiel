@@ -16,8 +16,12 @@ import type { MapType } from '../data/map';
 import type { Rng } from '../core/rng';
 
 /** 0 = Mensch (blau, Südwesten), 1 = Computer (rot, Nordosten). */
-export type Team = 0 | 1;
-export const TEAMS: readonly Team[] = [0, 1];
+/** Eine Seite. 0 ist immer der Mensch. */
+export type Team = 0 | 1 | 2 | 3 | 4 | 5;
+export const MAX_TEAMS = 6;
+/** Ein Wert je Seite. Gefüllt sind nur die Plätze der mitspielenden Seiten (`World.teams`). */
+export type PerTeam<T> = [T, T, T, T, T, T];
+export const perTeam = <T>(count: number, make: (team: Team) => T): PerTeam<T> => Array.from({ length: count }, (_, i) => make(i as Team)) as unknown as PerTeam<T>;
 
 /** Aktueller Auftrag einer Einheit. */
 export type Order = 'idle' | 'move' | 'attackMove' | 'attack' | 'harvest' | 'build' | 'enter' | 'capture' | 'mend' | 'guard';
@@ -412,15 +416,21 @@ export interface World {
   map: MapType;
   difficulty: Difficulty;
   /** Gewählte Generäle. null = Grundwerte ohne eigene Einheit und Superwaffe. */
-  generals: [GeneralType | null, GeneralType | null];
-  countries: [CountryType, CountryType];
+  /** Mitspielende Seiten, 0 ist der Mensch. */
+  teams: readonly Team[];
+  /** Bündnis je Seite. Gleiche Nummer heißt verbündet. */
+  sides: PerTeam<number>;
+  /** Startplatz je Seite in Zellen. */
+  homes: PerTeam<readonly [number, number]>;
+  generals: PerTeam<GeneralType | null>;
+  countries: PerTeam<CountryType>;
   /** Gewählte Farben und Spieltempo. Die Simulation selbst benutzt beides nicht, es gehört aber zum Spielstand. */
-  colors: [TeamColor, TeamColor];
+  colors: PerTeam<TeamColor>;
   speed: number;
-  careers: [Career, Career];
+  careers: PerTeam<Career>;
   rng: Rng;
   time: number;
-  /** 0 = läuft, 1 = Mensch gewinnt, -1 = Computer gewinnt. */
+  /** 0 = läuft, 1 = das Bündnis des Menschen gewinnt, -1 = es verliert. */
   result: 0 | 1 | -1;
   /** Ohne Siegbedingung, für Startbildschirm und Leistungstest. */
   sandbox: boolean;
@@ -442,15 +452,15 @@ export interface World {
   hazards: Hazard[];
   hazardIn: number;
   /** Erforschte Verbesserungen je Seite. */
-  upgrades: [UpgradeType[], UpgradeType[]];
+  upgrades: PerTeam<UpgradeType[]>;
   ore: Ore[];
-  money: [number, number];
-  power: [PowerBalance, PowerBalance];
-  cooldowns: [Record<PowerType, number>, Record<PowerType, number>];
-  kills: [number, number];
-  losses: [number, number];
+  money: PerTeam<number>;
+  power: PerTeam<PowerBalance>;
+  cooldowns: PerTeam<Record<PowerType, number>>;
+  kills: PerTeam<number>;
+  losses: PerTeam<number>;
   /** Computergesteuerte Seiten, sonst null. */
-  ai: [AiState | null, AiState | null];
+  ai: PerTeam<AiState | null>;
   /** Gebäudenummer je Zelle, 0 = frei. */
   occupied: Int32Array;
   /** Zellen direkt neben Hindernissen. Wege meiden sie. */
@@ -462,7 +472,7 @@ export interface World {
   straits: Uint8Array;
   /** Flussfelder nach Ziel. */
   fields: Map<string, Uint16Array>;
-  /** Sicht des Menschen: 0 unbekannt, 1 erkundet, 2 sichtbar. */
+  /** Sicht des Menschen und seiner Verbündeten: 0 unbekannt, 1 erkundet, 2 sichtbar. */
   vision: Uint8Array;
   /** Schaden, der je Ziel schon unterwegs ist, und Schaden je Salve aller, die es gerade beschießen. Jeden Schritt neu. */
   incoming: Map<number, number>;
@@ -471,7 +481,6 @@ export interface World {
   nextId: number;
   marchIn: number;
   visionIn: number;
-  aiIn: number;
   lastAlarm: number;
   emit: (event: GameEvent) => void;
 }

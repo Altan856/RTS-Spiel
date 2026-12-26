@@ -3,14 +3,14 @@ import { ambience } from '../audio/ambience';
 import { GameAudio } from '../audio/audio';
 import { COUNTRIES, COUNTRY_TYPES, type CountryType } from '../data/countries';
 import type { Look } from '../data/construction';
-import { DEFAULT_COLORS, SPEEDS } from '../data/match';
+import { DEFAULT_COLORS, MODES, SPEEDS } from '../data/match';
 import type { TeamColor } from '../data/teamColors';
 import { GENERAL_TYPES, type GeneralType } from '../data/generals';
 import { CAREER } from '../data/powers';
 import { UPGRADES } from '../data/upgrades';
 import { SUPERWEAPONS } from '../data/superweapons';
 import { BENCHMARK, type BenchmarkPreset, QUALITY, type QualityLevel, type QualitySetting } from '../data/graphics';
-import { CELL, cellAt, hasSea, HOMES, SEA_CELLS, useMap } from '../map/terrain';
+import { CELL, cellAt, hasSea, SEA_CELLS, useMap } from '../map/terrain';
 import { Actions } from '../input/actions';
 import { KeyBindings } from '../input/keyBindings';
 import { KeyboardInput } from '../input/keyboard';
@@ -20,18 +20,18 @@ import { MAPS, type MapType } from '../data/map';
 import { CAMPAIGNS, CHALLENGE } from '../data/missions';
 import { createMission, missionOf } from '../sim/mission';
 import { ladder, type Ladder, missionWon, saveLadder } from './progress';
-import { freeUnused, loadFleet, loadLook, type ModelAssets } from '../render/models/assets';
+import { freeUnused, loadFleet, loadLook, loadTown, type ModelAssets } from '../render/models/assets';
 import { Pictures, renderThumbnails } from '../render/thumbnails';
 import { setTeamColors } from '../render/surface';
 import { GameView } from '../render/view';
 import { step } from '../sim/step';
-import type { GameEvent, World } from '../sim/types';
-import { createMatch, isVisibleAt, TICK } from '../sim/world';
+import { type GameEvent, type Team, type World } from '../sim/types';
+import { allied, createMatch, isVisibleAt, TICK } from '../sim/world';
 import { byId } from '../ui/dom';
 import { edgeCursor, initCursors, setCursor } from '../ui/cursors';
 import { Hud } from '../ui/hud';
 import { KeyEditor } from '../ui/keyEditor';
-import type { MatchChoice } from '../ui/lobby';
+import { colorsOf, type MatchChoice } from '../ui/lobby';
 import { Menu } from '../ui/menu';
 import { Minimap } from '../ui/minimap';
 import { PerfPanel } from '../ui/perfPanel';
@@ -88,7 +88,7 @@ export class Game {
 
   /** Vorschaubilder für Karten und Anzeigen. */
   private readonly pictures = new Pictures();
-  private pictureColor: TeamColor = DEFAULT_COLORS[HUMAN];
+  private pictureColor: TeamColor = DEFAULT_COLORS[HUMAN]!;
 
   constructor(private readonly models: ModelAssets) {
     this.view = new GameView(byId<HTMLCanvasElement>('gl'), byId<HTMLCanvasElement>('ov'), models, (x, z, size, small) => this.hearBlast(x, z, size, small));
@@ -159,24 +159,40 @@ export class Game {
 
   /* ---------- Ablauf ---------- */
 
-  start({ difficulty, country, general, foeCountry, foe, colors, money, speed, map }: MatchChoice): void {
+  start(choice: MatchChoice): void {
     this.audio.unlock();
+    const { difficulty, country, general, foeCountry, foe, money, speed, map, mode, slots } = choice;
     const any = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
-    const rival = foe ?? any(GENERAL_TYPES);
-    const rivalCountry = foeCountry ?? any(COUNTRY_TYPES);
-    void this.whenLoaded([country, rivalCountry], colors, map, () => {
-      const setup = { colors, money, speed: SPEEDS[speed]!.factor, map };
-      this.enterWorld(createMatch(difficulty, Date.now() | 0, [1], [general, rival], [country, rivalCountry], setup));
-      this.showStart(rivalCountry, rival);
+    const { sides } = MODES[mode];
+    const generals = [general, foe, ...slots.map((s) => s.general)].map((g) => g ?? any(GENERAL_TYPES));
+    // Zufällige Länder möglichst verschieden, damit jeder anders aussieht
+    const countries: CountryType[] = [country];
+    for (const c of [foeCountry, ...slots.map((s) => s.country)]) countries.push(c ?? any(COUNTRY_TYPES.filter((t) => !countries.includes(t))));
+    const colors = colorsOf(choice);
+    void this.whenLoaded(countries, colors, map, () => {
+      const setup = { colors, money, speed: SPEEDS[speed]!.factor, map, sides };
+      const computers = sides.map((_, i) => i as Team).filter((t) => t !== HUMAN);
+      this.enterWorld(createMatch(difficulty, Date.now() | 0, computers, generals, countries, setup));
+      this.showStart(countries[1]!, generals[1]!);
+      if (sides.length > 2) this.showToast(this.lineUp(), true, 7);
     });
+  }
+
+  /** Wer mit wem? Für die Meldung zu Beginn. */
+  private lineUp(): string {
+    const w = this.session.world;
+    const names = (friends: boolean): string =>
+      w.teams.filter((t) => t !== HUMAN && allied(w, t, HUMAN) === friends).map((t) => `${COUNTRIES[w.countries[t]].generals[w.generals[t]!]} (${COUNTRIES[w.countries[t]].name})`).join(', ');
+    const friends = names(true);
+    return `${friends ? `An deiner Seite: ${friends}. ` : ''}Gegen dich: ${names(false)}.`;
   }
 
   private startMission(campaign: number, index: number): void {
     this.audio.unlock();
     const { country, missions } = CAMPAIGNS[campaign]!;
     const { foe, map, briefing } = missions[index]!;
-    void this.whenLoaded([country, foe.country], [...DEFAULT_COLORS], map, () => {
-      this.enterWorld(createMission(campaign, index, [...DEFAULT_COLORS], 1));
+    void this.whenLoaded([country, foe.country], DEFAULT_COLORS, map, () => {
+      this.enterWorld(createMission(campaign, index, DEFAULT_COLORS, 1));
       this.showStart(foe.country, foe.general);
       this.showToast(briefing, true, 9);
     });
@@ -187,7 +203,7 @@ export class Game {
     saveLadder(l);
     const foe = l.foes[l.step]!;
     const { difficulty, foeMoney, map } = CHALLENGE.steps[l.step]!;
-    void this.whenLoaded([l.country, foe.country], [...DEFAULT_COLORS], map, () => {
+    void this.whenLoaded([l.country, foe.country], DEFAULT_COLORS, map, () => {
       const w = createMatch(difficulty, Date.now() | 0, [1], [l.general, foe.general], [l.country, foe.country], { money: CHALLENGE.money, map });
       w.money[1] = foeMoney;
       w.challenge = l.step;
@@ -199,11 +215,11 @@ export class Game {
   }
 
   /** Holt fehlende Modelle der beteiligten Länder und macht dann weiter. */
-  private async whenLoaded(countries: CountryType[], colors: World['colors'], map: MapType, then: () => void): Promise<void> {
+  private async whenLoaded(countries: CountryType[], colors: readonly TeamColor[], map: MapType, then: () => void): Promise<void> {
     // Neue eigene Farbe: Vorschaubilder neu zeichnen, damit sie zu den Truppen passen.
     const repaint = colors[HUMAN] !== this.pictureColor;
     setTeamColors(colors);
-    this.pictureColor = colors[HUMAN];
+    this.pictureColor = colors[HUMAN]!;
     const { look } = COUNTRIES[countries[HUMAN]!];
     if (repaint && this.models.looks.has(look)) this.drawPictures(look);
     if (repaint) this.drawPictures('');
@@ -214,6 +230,14 @@ export class Game {
         await loadLook(this.models, look, (share) => this.menu.showLoading((i + share) / missing.length));
         this.view.addLook(look);
         this.drawPictures(look);
+      }
+      if (MAPS[map].towns || MAPS[map].houses.some(([t]) => t === 'tankstelle')) {
+        const town = await loadTown(this.models, (share) => this.menu.showLoading(share));
+        if (town) {
+          this.view.addFleet('', town);
+          this.drawPictures('');
+          this.menu.showLoading(null);
+        }
       }
       if (MAPS[map].islands || MAPS[map].naval) {
         for (const look of new Set(countries.map((c) => COUNTRIES[c].look))) {
@@ -242,8 +266,8 @@ export class Game {
 
   private showStart(rivalCountry: CountryType, rival: GeneralType): void {
     const { look } = this.view.stage;
-    look.x = HOMES[HUMAN][0] * CELL;
-    look.z = HOMES[HUMAN][1] * CELL + 2;
+    look.x = this.session.world.homes[HUMAN][0] * CELL;
+    look.z = this.session.world.homes[HUMAN][1] * CELL + 2;
     this.play();
     this.showToast(`Dein Gegner: ${COUNTRIES[rivalCountry].generals[rival]}, ${COUNTRIES[rivalCountry].name}`, true);
   }
@@ -556,7 +580,7 @@ export class Game {
         step(this.session.world);
       }
     }
-    const [x, z] = HOMES[HUMAN];
+    const [x, z] = this.session.world.homes[HUMAN];
     stage.look.x = (x + 9 + Math.sin(t * 0.00006) * 7) * CELL;
     stage.look.z = (z - 2 + Math.cos(t * 0.00005) * 4) * CELL;
     stage.distance = stage.width < stage.height ? 64 : 52;

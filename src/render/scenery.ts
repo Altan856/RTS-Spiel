@@ -5,7 +5,7 @@ import { TAU } from '../core/math';
 import { CLIMATES } from '../data/climate';
 import { CAMERA_PITCH, SUN } from '../data/light';
 import {
-  CELL, cellAt, DECORATION_SEED, heightAt, HOMES, lakeField, MAP, ORE_AT, ROCK_CELLS, rockField, WORLD,
+  CELL, cellAt, DECORATION_SEED, heightAt, HOMES, lakeField, MAP, ORE_AT, roadDistance, ROCK_CELLS, rockField, STREETS, WORLD,
 } from '../map/terrain';
 import type { World } from '../sim/types';
 import type { ArenaAssets, PlantSprite } from './arenaAssets';
@@ -77,13 +77,15 @@ export class Scenery {
     const kinds = { baum: byKind('baum'), akazie: byKind('akazie'), busch: byKind('busch') };
     const { plants: share } = CLIMATES[MAP.climate];
     const count = { baum: 0, akazie: 0, busch: 0, fels: 0 };
-    for (let i = 0; i < 9500; i++) {
+    // Größere Karten bekommen entsprechend mehr Bewuchs
+    const area = (WORLD / 216) ** 2;
+    for (let i = 0; i < 9500 * area; i++) {
       const x = rng.next() * WORLD;
       const z = rng.next() * WORLD;
       const cell = cellAt(x, z);
       const lake = lakeField(x / CELL, z / CELL);
       const cliff = rockField(x / CELL, z / CELL);
-      if (ROCK_CELLS[cell] || ORE_AT[cell]! >= 0) continue;
+      if (ROCK_CELLS[cell] || ORE_AT[cell]! >= 0 || roadDistance(x / CELL, z / CELL) < 0.9) continue;
       if (HOMES.some(([hx, hz]) => Math.hypot(x / CELL - hx - 0.5, z / CELL - hz - 0.5) < 4)) continue;
       const roll = rng.next();
       const plant = (kind: PlantSprite['kind']): void => {
@@ -96,17 +98,23 @@ export class Scenery {
         }
         this.addPlant(list[Math.floor(rng.next() * list.length)]!, x, z, rng.next());
       };
-      if (lake > -0.7 && roll < 0.35 && count.akazie < 34 * share.akazie) plant('akazie');
-      else if (lake > -0.9 && roll < 0.8 && count.busch < 420 * share.busch) plant('busch');
-      else if (cliff > -0.4 && roll < 0.06 && count.baum < 76 * share.baum) plant('baum');
-      else if (roll < 0.012 && count.baum < 76 * share.baum) plant('baum');
-      else if (cliff > -0.6 && roll < 0.3 && count.fels < 320 * share.fels) {
+      if (lake > -0.7 && roll < 0.35 && count.akazie < 34 * share.akazie * area) plant('akazie');
+      else if (lake > -0.9 && roll < 0.8 && count.busch < 420 * share.busch * area) plant('busch');
+      else if (cliff > -0.4 && roll < 0.06 && count.baum < 76 * share.baum * area) plant('baum');
+      else if (roll < 0.012 && count.baum < 76 * share.baum * area) plant('baum');
+      else if (cliff > -0.6 && roll < 0.3 && count.fels < 320 * share.fels * area) {
         count.fels++;
         this.addRock(rng, x, z, 0.28 + rng.next() ** 2 * 0.62);
-      } else if (roll > 0.94 && count.busch < 420 * share.busch) plant('busch');
+      } else if (roll > 0.94 && count.busch < 420 * share.busch * area) plant('busch');
+    }
+    // Bäume in den Parks der Städte
+    for (const p of STREETS.parks) for (let i = 0; i < 9; i++) {
+      const [x, z] = [(p.x + (rng.next() - 0.5) * p.size * 0.8) * CELL, (p.z + (rng.next() - 0.5) * p.size * 0.8) * CELL];
+      const list = CLIMATES[MAP.climate].firs ? kinds.busch : i % 3 ? kinds.baum : kinds.akazie;
+      this.addPlant(list[Math.floor(rng.next() * list.length)]!, x, z, rng.next());
     }
     // Große Brocken am Fuß und auf den Klippen, wo niemand fahren kann
-    for (let i = 0, placed = 0; i < 20000 && placed < 420; i++) {
+    for (let i = 0, placed = 0; i < 20000 * area && placed < 420 * area; i++) {
       const [x, z] = [rng.next() * WORLD, rng.next() * WORLD];
       const cliff = rockField(x / CELL, z / CELL);
       if (cliff < 0.1 || cliff > 0.75 || !ROCK_CELLS[cellAt(x, z)]) continue;

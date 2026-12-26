@@ -1,7 +1,10 @@
 /** Allgemeine Spielregeln. */
 export const RULES = {
   /** Truppenlimit je Seite. */
-  unitCap: 80,
+  /** Fahrzeuge auf Straßen: Faktor auf die Geschwindigkeit. */
+  roadPace: 1.22,
+  /** Truppenlimit je Seite, nach Zahl der Seiten: Zu sechst sollen zusammen nicht mehr als rund 210 herumfahren. */
+  unitCap: { 2: 80, 3: 60, 4: 52, 5: 42, 6: 35 } as Record<number, number>,
   startMoney: 4000,
   /** Einkommen pro Sekunde, solange das Hauptquartier steht. */
   hqIncome: 5,

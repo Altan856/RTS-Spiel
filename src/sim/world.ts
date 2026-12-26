@@ -6,19 +6,21 @@ import { AI } from '../data/ai';
 import { FLIGHT } from '../data/airfield';
 import type { BuildingDef, BuildingType } from '../data/buildings';
 import { DIFFICULTIES, type Difficulty } from '../data/difficulty';
-import { buildingFor, unitFor } from '../data/generals';
+import { buildingFor, type GeneralType, unitFor } from '../data/generals';
 import { POWER_TYPES, POWERS, type PowerType } from '../data/powers';
-import { COUNTRIES } from '../data/countries';
+import { COUNTRIES, type CountryType } from '../data/countries';
+import type { TeamColor } from '../data/teamColors';
 import { DEFAULT_COLORS } from '../data/match';
 import { FLARES, RULES } from '../data/rules';
 import { type MapType, SEA_LEVEL } from '../data/map';
 import type { UnitDef, UnitType } from '../data/units';
-import { CELL, cellAt, CELLS, cellX, cellZ, GRID, heightAt, HOMES, ORE_SPOTS, useMap } from '../map/terrain';
+import { CELL, cellAt, CELLS, cellX, cellZ, GRID, heightAt, ORE_SPOTS, useMap } from '../map/terrain';
+import { homesFor } from '../map/homes';
 import { newCareer } from './career';
 import { placeHouses } from './houses';
 import { footprint, gridChanged } from './pathing';
-import type { AiState, Building, Entity, Team, Unit, World } from './types';
-import { TEAMS } from './types';
+import type { AiState, Building, Entity, PerTeam, Team, Unit, World } from './types';
+import { perTeam } from './types';
 
 /** Fester Zeitschritt der Simulation in Sekunden. */
 export const TICK = 1 / 30;
@@ -28,16 +30,23 @@ const startCooldowns = (): Record<PowerType, number> =>
   Object.fromEntries(POWER_TYPES.map((p) => [p, POWERS[p].firstReady])) as Record<PowerType, number>;
 
 /** Leere Welt ohne Einheiten und Gebäude. */
-export function createWorld(difficulty: Difficulty, seed: number, map: MapType = 'rotfels'): World {
+/** `sides`: Bündnis je Seite, die Länge bestimmt, wie viele mitspielen. */
+export function createWorld(difficulty: Difficulty, seed: number, map: MapType = 'rotfels', sides: readonly number[] = [0, 1]): World {
   useMap(map);
+  const n = sides.length;
+  const homes = homesFor(map, sides);
+  const each = <T>(make: () => T): PerTeam<T> => perTeam(n, make);
   return {
+    teams: perTeam(n, (t) => t),
+    sides: perTeam(n, (t) => sides[t]!),
+    homes: perTeam(n, (t) => homes[t]!),
     difficulty,
     map,
-    generals: [null, null],
-    countries: ['syndikat', 'syndikat'],
-    colors: [...DEFAULT_COLORS],
+    generals: each(() => null),
+    countries: each(() => 'syndikat' as const),
+    colors: perTeam(n, (t) => DEFAULT_COLORS[t]!),
     speed: 1,
-    careers: [newCareer(), newCareer()],
+    careers: each(newCareer),
     rng: new Rng(seed),
     time: 0,
     result: 0,
@@ -56,14 +65,14 @@ export function createWorld(difficulty: Difficulty, seed: number, map: MapType =
     scans: [],
     hazards: [],
     hazardIn: 0,
-    upgrades: [[], []],
+    upgrades: each(() => []),
     ore: ORE_SPOTS.map((o) => ({ cell: o.cell, x: cellX(o.cell), z: cellZ(o.cell), amount: o.amount, max: o.amount, growing: 0 })),
-    money: [RULES.startMoney, RULES.startMoney],
-    power: [{ made: 0, used: 0 }, { made: 0, used: 0 }],
-    cooldowns: [startCooldowns(), startCooldowns()],
-    kills: [0, 0],
-    losses: [0, 0],
-    ai: [null, null],
+    money: each(() => RULES.startMoney),
+    power: each(() => ({ made: 0, used: 0 })),
+    cooldowns: each(startCooldowns),
+    kills: each(() => 0),
+    losses: each(() => 0),
+    ai: each(() => null),
     occupied: new Int32Array(CELLS),
     nearBlocked: new Uint8Array(CELLS),
     narrow: new Uint8Array(CELLS),
@@ -77,11 +86,13 @@ export function createWorld(difficulty: Difficulty, seed: number, map: MapType =
     marchIn: 0,
     nextId: 1,
     visionIn: 0,
-    aiIn: 0,
     lastAlarm: -99,
     emit: () => {},
   };
 }
+
+/** Gehören beide zusammen? Man selbst zählt dazu. */
+export const allied = (w: World, a: Team, b: Team): boolean => w.sides[a] === w.sides[b];
 
 export function createAi(difficulty: Difficulty): AiState {
   const d = DIFFICULTIES[difficulty];
@@ -99,25 +110,28 @@ export function createAi(difficulty: Difficulty): AiState {
 /** Einstellungen vor dem Start. Ohne Angabe gelten die Vorgaben. */
 export interface MatchSetup {
   money?: number;
-  colors?: World['colors'];
+  colors?: readonly TeamColor[];
+  /** Bündnis je Seite. Ohne Angabe kämpft jeder für sich. */
+  sides?: readonly number[];
   speed?: number;
   map?: MapType;
 }
 
 /** Neue Partie mit Startaufstellung. `aiTeams`: welche Seiten der Computer steuert. */
 export function createMatch(
-  difficulty: Difficulty, seed: number, aiTeams: Team[] = [1], generals: World['generals'] = [null, null],
-  countries: World['countries'] = ['syndikat', 'syndikat'], { money = RULES.startMoney, colors = DEFAULT_COLORS, speed = 1, map = 'rotfels' }: MatchSetup = {},
+  difficulty: Difficulty, seed: number, aiTeams: readonly Team[] = [1], generals: readonly (GeneralType | null)[] = [null, null],
+  countries: readonly CountryType[] = ['syndikat', 'syndikat'], { money = RULES.startMoney, colors = DEFAULT_COLORS, speed = 1, map = 'rotfels', sides = countries.map((_, i) => i) }: MatchSetup = {},
 ): World {
-  const w = createWorld(difficulty, seed, map);
-  w.generals = [...generals];
-  w.countries = [...countries];
-  w.money = [money, money];
-  w.colors = [...colors];
+  const n = countries.length;
+  const w = createWorld(difficulty, seed, map, sides);
+  w.generals = perTeam(n, (t) => generals[t] ?? null);
+  w.countries = perTeam(n, (t) => countries[t]!);
+  w.money = perTeam(n, () => money);
+  w.colors = perTeam(n, (t) => colors[t] ?? DEFAULT_COLORS[t]!);
   w.speed = speed;
-  for (const team of TEAMS) {
-    const [x, z] = HOMES[team];
-    const s = team === 0 ? 1 : -1;
+  for (const team of w.teams) {
+    const [x, z] = w.homes[team];
+    const s = homeSide(w, team);
     spawnBuilding(w, 'hq', team, x - 2, z - 2, true);
     for (let i = 0; i < 4; i++) {
       spawnUnit(w, 'schuetze', team, (x + s * (4 + (i % 2) * 1.2)) * CELL, (z - s * (i - 1)) * CELL);
@@ -131,7 +145,10 @@ export function createMatch(
   return w;
 }
 
-const startHeading = (team: Team): number => (team ? Math.PI * 1.25 : Math.PI * 0.25);
+/** 1 = startet in der vorderen Hälfte (unten auf der Karte), −1 = hinten. Truppen und Angriffe richten sich danach aus. */
+export const homeSide = (w: World, team: Team): 1 | -1 => (w.homes[team][1] * 2 >= GRID ? 1 : -1);
+/** Blickrichtung zu Beginn: zur Kartenmitte. */
+export const startHeading = (w: World, team: Team): number => Math.atan2(GRID / 2 - w.homes[team][0], GRID / 2 - w.homes[team][1]);
 
 /** Täuschkörper je Flugzeug. */
 export const flaresOf = (w: World, team: Team): number => FLARES.count + COUNTRIES[w.countries[team]].flares;
@@ -142,7 +159,7 @@ export const buildingDefOf = (w: World, team: Team, type: BuildingType): Buildin
 
 export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: number, init: Partial<Unit> = {}): Unit {
   const def = defOf(w, team, type);
-  const heading = init.heading ?? startHeading(team);
+  const heading = init.heading ?? startHeading(w, team);
   const unit: Unit = {
     kind: 'unit',
     id: w.nextId++,
@@ -177,7 +194,7 @@ export function newBuilding(w: World, type: BuildingType, team: Team, cx: number
   const def = buildingDefOf(w, team, type);
   const x = (cx + def.size / 2) * CELL;
   const z = (cz + def.size / 2) * CELL;
-  const turret = startHeading(team);
+  const turret = startHeading(w, team);
   return {
     kind: 'building',
     id: w.nextId++,
@@ -187,7 +204,7 @@ export function newBuilding(w: World, type: BuildingType, team: Team, cx: number
     radius: def.size * CELL * 0.46, dead: false,
     done, progress: done ? 1 : 0,
     queue: [], queueProgress: 0, rally: null, repairing: false, turretSpeed: 0, dock: 0,
-    known: team === 0,
+    known: allied(w, team, 0),
     turret, prevTurret: turret, target: null, cooldown: 0, scanIn: 0, side: 1, stun: 0, charge: 0, occupants: [], burstLeft: 0, research: null, captured: false,
   };
 }
@@ -213,7 +230,7 @@ export function buildingsChanged(w: World): void {
 }
 
 export function updatePower(w: World): void {
-  for (const team of TEAMS) {
+  for (const team of w.teams) {
     let made = 0;
     let used = 0;
     for (const b of w.buildings) {
@@ -224,6 +241,8 @@ export function updatePower(w: World): void {
     w.power[team] = { made, used };
   }
 }
+
+export const unitCap = (w: World): number => RULES.unitCap[w.teams.length]!;
 
 export const lowPower = (w: World, team: Team): boolean => w.power[team].used > w.power[team].made;
 
@@ -248,7 +267,7 @@ export const isVisibleAt = (w: World, x: number, z: number): boolean => w.reveal
 
 /** Sieht der Mensch dieses Objekt? Entdeckte Gebäude bleiben sichtbar. */
 export const isSeen = (w: World, e: Entity): boolean =>
-  e.team === 0 || w.revealAll || (e.kind === 'building' ? e.known : w.vision[cellAt(e.x, e.z)] === 2);
+  allied(w, e.team, 0) || w.revealAll || (e.kind === 'building' ? e.known : w.vision[cellAt(e.x, e.z)] === 2);
 
 /** Abstand bis zum Rand des Ziels. */
 export const distanceTo = (from: { x: number; z: number }, to: Entity): number =>
@@ -269,10 +288,10 @@ export function updateVision(w: World): void {
       }
     }
   };
-  for (const u of w.units) if (u.team === 0) reveal(u, u.def.sight);
-  for (const b of w.buildings) if (b.team === 0) reveal(b, b.done ? b.def.sight : RULES.constructionSight);
-  for (const h of w.houses) if (h.team === 0 && h.occupants.length) reveal(h, h.def.sight);
-  for (const s of w.scans) if (s.team === 0) reveal(s, s.radius / CELL);
+  for (const u of w.units) if (allied(w, u.team, 0)) reveal(u, u.def.sight);
+  for (const b of w.buildings) if (allied(w, b.team, 0)) reveal(b, b.done ? b.def.sight : RULES.constructionSight);
+  for (const h of w.houses) if (allied(w, h.team, 0) && h.occupants.length) reveal(h, h.def.sight);
+  for (const s of w.scans) if (allied(w, s.team, 0)) reveal(s, s.radius / CELL);
   for (const b of w.buildings) if (!b.known && footprint(b).some((c) => v[c] === 2)) b.known = true;
 }
 

@@ -6,7 +6,7 @@ import { facingAngle } from '../core/facing';
 import type { Building, World } from '../sim/types';
 import { moveSoldier, newSoldierPose, type SoldierPose, SoldierRenderer } from './animated/soldiers';
 import { InstanceBatch, pose as matrixOf } from './instances';
-import { mapsFor, type ModelAssets } from './models/assets';
+import { type ModelAssets } from './models/assets';
 import { surfaceMaterial } from './surface';
 
 const base = new THREE.Matrix4();
@@ -34,7 +34,7 @@ export class BuildingLife {
 
   constructor(scene: THREE.Scene, private readonly assets: ModelAssets) {
     const { leben } = assets.models;
-    const material = surfaceMaterial(mapsFor(leben, 0));
+    const material = surfaceMaterial(leben.maps);
     const batch = (part: string, room: number): InstanceBatch => new InstanceBatch(scene, leben.parts[part]!.geometry, material, { castShadow: part !== 'dunkel', receiveShadow: true }, room);
     this.leaf = batch('fluegel', 8);
     this.dark = batch('dunkel', 4);

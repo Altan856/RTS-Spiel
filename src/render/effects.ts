@@ -9,13 +9,14 @@ import { AIRSTRIKE, FIELD_REPAIR } from '../data/powers';
 import { HARVEST } from '../data/rules';
 import { BOMBERS, FALL_SECONDS } from '../data/superweapons';
 import { SEA_LEVEL } from '../data/map';
-import { heightAt } from '../map/terrain';
+import { cellAt, heightAt, ROAD_CELLS } from '../map/terrain';
 import { aimHeight } from '../sim/combat';
 import type { BombKind, Building, Entity, GameEvent, Projectile, Unit, World } from '../sim/types';
 import { isVisibleAt, TICK } from '../sim/world';
 import { createInstances, HIDDEN, InstanceBatch, pose } from './instances';
 import { type BlastKind, Blasts } from './blasts';
 import type { VehiclePose } from './animated/vehicles';
+import { strikeDirection } from '../sim/powers';
 import { Beams } from './beams';
 import { Doomsday } from './doomsday';
 import { Particles, type Rgba, SPRITE } from './particles';
@@ -31,6 +32,8 @@ const isWaterAt = (x: number, z: number): boolean => heightAt(x, z) < SEA_LEVEL 
 const chance = (perSecond: number, dt: number): boolean => Math.random() < perSecond * dt;
 
 const DUST: Rgba = [0.85, 0.66, 0.46, 0.3];
+/** Auf Asphalt wirbelt nur wenig grauer Staub auf. */
+const ASPHALT_DUST: Rgba = [0.62, 0.6, 0.57, 0.1];
 /** Gischt und zerlaufendes Kielwasser. */
 const FOAM: Rgba = [0.86, 0.93, 0.94, 0.5];
 const WASH: Rgba = [0.74, 0.88, 0.9, 0.26];
@@ -455,6 +458,13 @@ export class Effects {
     }
   }
 
+  /** Ein Auto wird überrollt oder ein Mast umgeknickt. */
+  crushed(x: number, y: number, z: number, car: boolean): void {
+    this.sparks(x, y + 0.5, z, car ? 12 : 5);
+    for (let i = 0; i < (car ? 7 : 3); i++) this.smoke.add(x + mid(), y + 0.3, z + mid(), mid() * 2, 0.8 + rnd(), mid() * 2, 0.9 + rnd() * 0.5, 0.5, 1.8, DUST);
+    if (car) this.shake += 0.03;
+  }
+
   /** Hochenergielaser: feiner grüner Strahl, der auf dem Ziel Funken schlägt. Jeder Schuss hält bis zum nächsten. */
   private laserBeam(x: number, y: number, z: number, t: Entity): void {
     const ty = aimHeight(t);
@@ -558,7 +568,7 @@ export class Effects {
       const side = s * p.motion.trackHalfWidth;
       if (rnd() > speed * 1.7 * starting * dt * Math.min(1, this.smoke.room * 2)) continue;
       const [x, z] = [p.x + sin * back + cos * side + mid() * 0.5, p.z + cos * back - sin * side + mid() * 0.5];
-      this.smoke.add(x, p.ground + 0.25, z, -sin * p.velocity * 0.25 + mid(), 0.7 + rnd() * 0.7, -cos * p.velocity * 0.25 + mid(), 1 + rnd() * 0.9, 0.8, 3, DUST);
+      this.smoke.add(x, p.ground + 0.25, z, -sin * p.velocity * 0.25 + mid(), 0.7 + rnd() * 0.7, -cos * p.velocity * 0.25 + mid(), 1 + rnd() * 0.9, 0.8, 3, ROAD_CELLS[cellAt(x, z)] ? ASPHALT_DUST : DUST);
     }
     // Dunkler Dieselqualm beim Anfahren
     if (starting > 1 && chance(9, dt)) {
@@ -1054,7 +1064,7 @@ export class Effects {
         continue;
       }
       // Kommt schräg aus der Richtung der eigenen Basis
-      const side = b.team ? 1 : -1;
+      const side = strikeDirection(w, b.team);
       const rocket = b.kind === 'rakete' || b.kind === 'gift';
       const size = b.kind === 'gift' ? 2 : 1;
       const [slope, speed] = rocket ? [17, 42] : [26, 120];

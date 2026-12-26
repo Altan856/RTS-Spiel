@@ -1,9 +1,9 @@
 /** Verhalten der Einheiten in einem Zeitschritt: bewegen, kämpfen, sammeln. */
 import { clamp, turnTowards, wrapAngle } from '../core/math';
 import { DIFFICULTIES } from '../data/difficulty';
-import { ALERT, FLARES, HARVEST, RANKS, STEERING, SQUEEZE } from '../data/rules';
+import { ALERT, FLARES, HARVEST, RANKS, RULES, STEERING, SQUEEZE } from '../data/rules';
 import { UPGRADE_FACTORS } from '../data/upgrades';
-import { cellAt, heightAt, WORLD } from '../map/terrain';
+import { cellAt, heightAt, ROAD_CELLS, WORLD } from '../map/terrain';
 import { aimAt, findTarget, isDoomed, reload, shoot, turnTurret } from './combat';
 import { setGoal, standHere } from './orders';
 import { SEA_LEVEL } from '../data/map';
@@ -16,8 +16,8 @@ import { stepMounts } from './mounts';
 import { stepMend } from './mend';
 import { stepJet } from './jets';
 import { steer } from './steering';
-import type { Building, Entity, Unit, World } from './types';
-import { AIR_HEIGHT, distanceTo, flaresOf, isSeen } from './world';
+import type { Building, Entity, Team, Unit, World } from './types';
+import { AIR_HEIGHT, allied, distanceTo, flaresOf, isSeen } from './world';
 
 const DEFAULT_AIM_RATE = 4.5;
 const DEFAULT_ACCELERATION = 5;
@@ -270,7 +270,9 @@ export function moveTowards(
     return true;
   }
   // In Formation gilt das Tempo der Gruppe. Wer zu weit vorn ist, wartet.
-  const top = u.march ? Math.min(u.def.speed, u.march.speed) : u.def.speed;
+  // Auf der Straße rollt es sich leichter
+  const own = u.def.speed * (u.def.armor === 'vehicle' && ROAD_CELLS[cellAt(u.x, u.z)] ? RULES.roadPace : 1);
+  const top = u.march ? Math.min(own, u.march.speed) : own;
   if (top < 0.05) {
     u.speed *= Math.max(0, 1 - dt * 6);
     shift(w, u, Math.sin(u.heading) * u.speed * dt, Math.cos(u.heading) * u.speed * dt);
@@ -495,7 +497,8 @@ function chooseRefinery(w: World, u: Unit): Building | null {
 }
 
 /** Der Computergegner bekommt je nach Schwierigkeit mehr oder weniger. */
-export const incomeFactor = (w: World, team: 0 | 1): number => (team === 1 ? DIFFICULTIES[w.difficulty].income : 1);
+/** Der Schwierigkeitsgrad verändert nur das Einkommen der Gegner, nicht das von Verbündeten. */
+export const incomeFactor = (w: World, team: Team): number => (allied(w, team, 0) ? 1 : DIFFICULTIES[w.difficulty].income);
 
 function mine(w: World, u: Unit, dt: number): void {
   if (u.oreIndex < 0 || w.ore[u.oreIndex]!.amount <= 0) {

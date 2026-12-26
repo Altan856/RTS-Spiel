@@ -4,7 +4,7 @@ import { CELL, cellAt, cellX, cellZ } from '../map/terrain';
 import { orderMove } from '../sim/orders';
 import { freeSpot } from '../sim/collision';
 import { freeCellNear } from '../sim/pathing';
-import { TEAMS, type Team, type World } from '../sim/types';
+import type { Team, World } from '../sim/types';
 import { createWorld, spawnUnit, updateVision } from '../sim/world';
 import { averageFps, onePercentLow } from './frameStats';
 
@@ -48,11 +48,11 @@ export class Benchmark {
 
   private refill(): void {
     const w = this.world;
-    for (const team of TEAMS) {
+    for (const team of [0, 1] as const) {
       let missing = this.preset.units / 2 - w.units.filter((u) => u.team === team).length;
       for (; missing > 0; missing--) {
         const type = this.preset.mix[this.spawned++ % this.preset.mix.length]!;
-        const [cx, cz] = BENCHMARK.armies[team];
+        const [cx, cz] = BENCHMARK.armies[team as 0 | 1];
         const cell = freeCellNear(w, cellAt((cx + w.rng.centered() * 14) * CELL, (cz + w.rng.centered() * 16) * CELL));
         const [x, z] = freeSpot(w, type, cellX(cell), cellZ(cell));
         this.attack(team, [spawnUnit(w, type, team, x, z)]);

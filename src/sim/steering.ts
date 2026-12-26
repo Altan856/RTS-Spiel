@@ -18,15 +18,16 @@ interface Neighbour {
 
 /** Nachbarschaft in einem groben Raster, einmal je Schritt aufgebaut. */
 const CELL = 8;
-const COLUMNS = Math.ceil(WORLD / CELL);
+let columns = 0;
 let grid: Neighbour[][] = [];
 
 export function buildNeighbourhood(w: World): void {
-  grid = Array.from({ length: COLUMNS * COLUMNS }, () => []);
+  columns = Math.ceil(WORLD / CELL);
+  grid = Array.from({ length: columns * columns }, () => []);
   const add = (n: Neighbour): void => {
-    const x = Math.min(COLUMNS - 1, Math.max(0, Math.floor(n.c.x / CELL)));
-    const z = Math.min(COLUMNS - 1, Math.max(0, Math.floor(n.c.z / CELL)));
-    grid[z * COLUMNS + x]!.push(n);
+    const x = Math.min(columns - 1, Math.max(0, Math.floor(n.c.x / CELL)));
+    const z = Math.min(columns - 1, Math.max(0, Math.floor(n.c.z / CELL)));
+    grid[z * columns + x]!.push(n);
   };
   for (const u of w.units) if (!u.dead && !u.flight) add({ c: capsuleOf(u), u });
   for (const c of wreckCapsules(w)) add({ c, u: null });
@@ -34,11 +35,11 @@ export function buildNeighbourhood(w: World): void {
 
 function around(u: Unit, reach: number): Neighbour[] {
   const list: Neighbour[] = [];
-  const at = (v: number): number => Math.min(COLUMNS - 1, Math.max(0, Math.floor(v / CELL)));
+  const at = (v: number): number => Math.min(columns - 1, Math.max(0, Math.floor(v / CELL)));
   const layer = layerOf(u);
   for (let z = at(u.z - reach); z <= at(u.z + reach); z++) {
     for (let x = at(u.x - reach); x <= at(u.x + reach); x++) {
-      for (const n of grid[z * COLUMNS + x] ?? []) {
+      for (const n of grid[z * columns + x] ?? []) {
         if (n.u === u || (n.u ? layerOf(n.u) !== layer : layer !== 'land')) continue;
         // Soldaten machen Fahrzeugen selbst Platz.
         if (n.u && u.def.turnRate && !n.u.def.turnRate) continue;

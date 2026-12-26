@@ -22,7 +22,7 @@ function openField(w: World, size: number, facing: Facing): [number, number] {
 function match(): World {
   const w = createMatch(0, 5, [], ['luft', 'panzer'], ['usa', 'china']);
   w.vision.fill(2);
-  w.money = [90000, 90000];
+  w.money.fill(90000);
   w.units = [];
   return w;
 }

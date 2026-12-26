@@ -12,7 +12,7 @@ import { run } from './helpers';
 function match(): World {
   const w = createMatch(1, 3, [], ['luft', 'luft']);
   w.units.length = 0;
-  w.money = [90000, 90000];
+  w.money.fill(90000);
   w.revealAll = true;
   return w;
 }

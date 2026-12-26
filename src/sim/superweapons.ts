@@ -5,7 +5,7 @@ import { beamOffset, BOMBERS, BY_BOMBER, FALL_SECONDS, SUPERWEAPON_CHARGE, type 
 import { WORLD } from '../map/terrain';
 import { strikeDirection } from './powers';
 import type { Building, SuperStrike, Team, World } from './types';
-import { lowPower } from './world';
+import { allied, lowPower } from './world';
 
 export function superweaponOf(w: World, team: Team): SuperweaponType | null {
   const general = w.generals[team];
@@ -52,7 +52,7 @@ function release(w: World, s: SuperStrike): void {
     // Streifen in Flugrichtung, die Bomben fallen vom Anfang bis zum Ende
     const along = (s.fired / (def.shots - 1)) * 2 - 1;
     x += w.rng.centered() * BOMBERS.width;
-    z += strikeDirection(s.team) * along * def.radius + w.rng.centered() * 3;
+    z += strikeDirection(w, s.team) * along * def.radius + w.rng.centered() * 3;
   } else if (s.kind === 'partikel') {
     const [dx, dz] = beamOffset(s.fired / (def.shots - 1));
     x += dx;
@@ -80,6 +80,6 @@ function release(w: World, s: SuperStrike): void {
 
 /** Drohnen verteilen sich auf alles Feindliche im Gebiet. */
 function pickPrey(w: World, s: SuperStrike, radius: number): { x: number; z: number } | null {
-  const near = [...w.units, ...w.buildings].filter((e) => e.team !== s.team && !e.dead && !(e.kind === 'unit' && e.y > 3) && Math.hypot(e.x - s.x, e.z - s.z) < radius);
+  const near = [...w.units, ...w.buildings].filter((e) => !allied(w, e.team, s.team) && !e.dead && !(e.kind === 'unit' && e.y > 3) && Math.hypot(e.x - s.x, e.z - s.z) < radius);
   return near[Math.floor(w.rng.next() * near.length)] ?? null;
 }

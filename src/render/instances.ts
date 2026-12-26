@@ -1,5 +1,6 @@
 /** Gleiche Objekte werden gesammelt gezeichnet: ein Zeichenaufruf je Sorte statt einer je Objekt. */
 import * as THREE from 'three';
+import type { Team } from '../sim/types';
 import { useDetailLevels } from './models/detail';
 
 const matrix = new THREE.Matrix4();
@@ -16,6 +17,12 @@ export function pose(
 ): THREE.Matrix4 {
   quaternion.setFromEuler(euler.set(rx, ry, rz, 'YXZ'));
   return out.compose(position.set(x, y, z), quaternion, scaling.set(sx, sy, sz));
+}
+
+/** Für wen gerade gezeichnet wird. Stapel mit Teamfarbe schreiben das zu jedem Objekt dazu, so reicht ein Stapel für alle Seiten. */
+let painted: Team = 0;
+export function paintFor(team: Team): void {
+  painted = team;
 }
 
 export interface InstanceOptions {
@@ -48,6 +55,8 @@ export class InstanceBatch {
   private capacity: number;
   private count = 0;
   private extra: THREE.InstancedBufferAttribute[] = [];
+  /** Letztes Zusatzattribut ist die Seite, deren Farbe der Lack bekommt. */
+  private readonly colored: boolean;
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -58,12 +67,13 @@ export class InstanceBatch {
     private readonly limit = Infinity,
   ) {
     this.capacity = capacity;
+    this.colored = material.userData.teamPaint === true;
     this.mesh = this.create();
   }
 
   private create(): THREE.InstancedMesh {
     let geometry = this.geometry;
-    const wanted = Object.entries(this.options.attributes ?? {});
+    const wanted = [...Object.entries(this.options.attributes ?? {}), ...(this.colored ? [['iTeam', 1] as [string, number]] : [])];
     if (wanted.length) {
       // Eckpunkte gemeinsam nutzen, nur die Werte je Objekt sind eigene.
       geometry = new THREE.BufferGeometry();
@@ -97,6 +107,7 @@ export class InstanceBatch {
   push(m: THREE.Matrix4, ...values: number[]): void {
     if (this.count >= this.limit) return;
     if (this.count >= this.capacity) this.grow();
+    if (this.colored) values.push(painted);
     let from = 0;
     for (const a of this.extra) {
       for (let i = 0; i < a.itemSize; i++) a.array[this.count * a.itemSize + i] = values[from++]!;

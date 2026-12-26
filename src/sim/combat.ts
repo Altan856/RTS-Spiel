@@ -8,7 +8,7 @@ import { earnCareer } from './career';
 import { evacuate, isHouse } from './houses';
 import { footprint } from './pathing';
 import type { Building, DamageSource, Entity, Projectile, Team, Unit, World, Wreck } from './types';
-import { buildingsChanged, distanceTo, flaresOf, isSeen } from './world';
+import { allied, buildingsChanged, distanceTo, flaresOf, isSeen } from './world';
 
 /** Geparkte und rollende Jets sind für Bodenwaffen Fahrzeuge. */
 export const isGrounded = (u: Unit): boolean => u.flight !== null && u.flight.alt < FLIGHT.groundedBelow;
@@ -24,7 +24,7 @@ export function findTarget(
   let best: Entity | null = null;
   let bestScore = Infinity;
   const consider = (t: Entity): void => {
-    if (t.team === shooter.team || t.dead) return;
+    if (allied(w, t.team, shooter.team) || t.dead) return;
     const effect = effectOn(weapon.kind, t);
     if (!effect) return;
     const d = distanceTo(shooter, t);
@@ -208,7 +208,7 @@ export function splash(
   w: World, x: number, z: number, radius: number, damage: number, kind: WeaponKind, source: DamageSource,
 ): void {
   const hit = (t: Entity): void => {
-    if (t.dead || t.team === source.team || armorOf(t) === 'air') return;
+    if (t.dead || allied(w, t.team, source.team) || armorOf(t) === 'air') return;
     const d = Math.max(0, Math.hypot(t.x - x, t.z - z) - t.radius * 0.7);
     if (d < radius) damageEntity(w, t, damage * (1 - (0.6 * d) / radius), kind, source);
   };
@@ -216,7 +216,7 @@ export function splash(
   for (const b of w.buildings) hit(b);
   // Leere Häuser trifft es immer, besetzte nur, wenn der Gegner drin ist.
   for (const h of w.houses) {
-    if (h.dead || (h.occupants.length && h.team === source.team)) continue;
+    if (h.dead || (h.occupants.length && allied(w, h.team, source.team))) continue;
     const d = Math.max(0, Math.hypot(h.x - x, h.z - z) - h.radius * 0.7);
     if (d < radius) damageEntity(w, h, damage * (1 - (0.6 * d) / radius), kind, source);
   }
@@ -271,7 +271,8 @@ function callForHelp(w: World, t: Entity, source: Entity): void {
   if (t.kind === 'unit' && t.target && w.time - t.calledAt < 1) return;
   if (t.kind === 'unit') t.calledAt = w.time;
   for (const u of w.units) {
-    if (u.team !== t.team || u.dead || u.order !== 'idle' || u.target || u.flight || u.stance !== 'frei' || !u.def.weapon) continue;
+    // Verbündete Truppen in der Nähe helfen mit
+    if (!allied(w, u.team, t.team) || u.dead || u.order !== 'idle' || u.target || u.flight || u.stance !== 'frei' || !u.def.weapon) continue;
     if (u !== t && Math.hypot(u.x - t.x, u.z - t.z) > ALERT.help) continue;
     if (!effectOn(u.def.weapon.kind, source) || (u.team === 0 && !isSeen(w, source))) continue;
     u.target = source;

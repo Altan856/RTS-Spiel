@@ -14,7 +14,7 @@ import { run } from './helpers';
 /** Partie ohne Computergegner, mit offenem Platz in der Kartenmitte links. */
 const match = (a: GeneralType, b: GeneralType = 'panzer'): World => {
   const w = createMatch(1, 3, [], [a, b]);
-  w.money = [50000, 50000];
+  w.money.fill(50000);
   return w;
 };
 /** Fertiges Gebäude neben dem eigenen Hauptquartier. */

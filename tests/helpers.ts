@@ -23,7 +23,7 @@ export function findProblems(w: World): string[] {
     if (u.hp > u.maxHp + 0.001) problems.push(`${name}: zu viele Lebenspunkte`);
     if (u.cargo < 0 || u.cargo > harvestRoom(w, u) + 0.001) problems.push(`${name}: Ladung ${u.cargo}`);
   }
-  for (const team of [0, 1] as const) {
+  for (const team of w.teams) {
     if (!(w.money[team] >= -0.001)) problems.push(`Seite ${team}: Kupfer ${w.money[team]}`);
   }
   for (const o of w.ore) if (o.amount < -0.001) problems.push('Kupfervorkommen unter null');

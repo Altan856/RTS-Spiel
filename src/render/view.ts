@@ -21,6 +21,7 @@ import { Scenery } from './scenery';
 import { createEnvironment } from './environment';
 import { Stage } from './stage';
 import { setEnvironment } from './surface';
+import { Streets } from './streets';
 import { TerrainMesh } from './terrainMesh';
 
 const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -33,6 +34,7 @@ export class GameView {
   private shownMap = mapType;
   private terrain: TerrainMesh;
   private scenery: Scenery;
+  private streets: Streets;
   private readonly effects: Effects;
   private readonly entities: EntityRenderer;
   private readonly rings: InstanceBatch;
@@ -57,6 +59,7 @@ export class GameView {
     this.terrain = new TerrainMesh(scene, models.arena);
     this.scenery = new Scenery(scene, models.arena);
     this.effects = new Effects(scene, models.arena.blast, this.stage.look, onExplosion);
+    this.streets = this.createStreets();
     this.entities = new EntityRenderer(scene, this.effects, models, this.stage.inView);
     this.contacts = new ContactShadows(scene);
     this.rings = new InstanceBatch(
@@ -86,14 +89,21 @@ export class GameView {
     this.scenery.dispose();
     this.terrain = new TerrainMesh(this.stage.scene, this.models.arena);
     this.scenery = new Scenery(this.stage.scene, this.models.arena);
+    this.streets.dispose();
+    this.streets = this.createStreets();
     this.stage.setClimate(CLIMATES[MAP.climate]);
     this.propsDirty = true;
     return true;
   }
 
+  private createStreets(): Streets {
+    return new Streets(this.stage.scene, (x, y, z, car) => this.effects.crushed(x, y, z, car));
+  }
+
   /** Nach dem Wechsel zu einer anderen Welt aufrufen. */
   reset(): void {
     this.effects.clear();
+    this.streets.reset();
     this.entities.clear();
     resetFog();
     this.stage.shake = 0;
@@ -109,6 +119,8 @@ export class GameView {
     this.entities.handle(e);
     if (e.type === 'gridChanged') this.propsDirty = true;
     this.effects.handle(s.world, e);
+    if (e.type === 'bombHit') this.streets.blast(e.x, e.z, e.kind === 'jet' ? 5 : 9);
+    else if (e.type === 'impact' && (e.weapon === 'artillery' || e.weapon === 'salvo' || e.damage > 150)) this.streets.blast(e.x, e.z, 2.6);
   }
 
   /** `alpha`: Anteil zwischen letztem und aktuellem Simulationsschritt (0 bis 1). */
@@ -117,6 +129,7 @@ export class GameView {
     if (this.propsDirty) this.scenery.updateProps(w);
     this.propsDirty = false;
     this.scenery.draw(w, dt, this.stage.inView);
+    this.streets.draw(w, dt, this.stage.inView);
 
     this.terrain.update(dt);
     this.entities.update(w, dt, alpha);

@@ -9,7 +9,7 @@ import { run } from './helpers';
 
 const match = (map: 'bucht' | 'inseln' | 'rotfels' = 'bucht'): World => {
   const w = createMatch(1, 3, [], ['panzer', 'luft'], ['usa', 'china'], { map });
-  w.money = [90000, 90000];
+  w.money.fill(90000);
   w.revealAll = true;
   w.vision.fill(2);
   return w;

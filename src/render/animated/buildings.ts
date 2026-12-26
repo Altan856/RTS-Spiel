@@ -6,8 +6,8 @@ import type { BuildingType } from '../../data/buildings';
 import { CRANE, type CraneLift, type Look, type SiteDef, SITES, siteOf, TOP_LANDS } from '../../data/construction';
 import type { Team } from '../../sim/types';
 import { type Deform, shadowMaterial } from '../fog';
-import { InstanceBatch, type InstanceOptions, pose } from '../instances';
-import { type LookAssets, mapsFor, type Model, type ModelName } from '../models/assets';
+import { InstanceBatch, paintFor, type InstanceOptions, pose } from '../instances';
+import { type LookAssets, type Model, type ModelName } from '../models/assets';
 import { surfaceMaterial } from '../surface';
 import { craneAt } from './crane';
 
@@ -39,7 +39,7 @@ const CRANE_PARTS = ['mast', 'jib', 'trolley', 'cable', 'hook'] as const;
 /** Der Ausleger des Kraftwerk-Krans passt für Gebäude mit drei Zellen, größere bekommen einen längeren. */
 const JIB_FOR = 3;
 
-interface TeamBatches {
+interface Batches {
   body: InstanceBatch;
   site: InstanceBatch;
   top: InstanceBatch | null;
@@ -77,7 +77,7 @@ const barrel = new THREE.Matrix4();
 
 export class BuildingRenderer {
   /** Schlüssel: Aussehen des Landes und Art des Gebäudes. */
-  private readonly buildings = new Map<string, [TeamBatches, TeamBatches]>();
+  private readonly buildings = new Map<string, Batches>();
   private readonly crane: Record<(typeof CRANE_PARTS)[number] | 'ring' | 'traeger', InstanceBatch> & { modul?: InstanceBatch };
   private readonly rubble: InstanceBatch;
   private readonly gates = new Map<string, THREE.Vector3>();
@@ -90,9 +90,9 @@ export class BuildingRenderer {
     for (const type of Object.keys(SITES) as BuildingType[]) if (type in models) this.add('', type, models[type as ModelName]);
     const shadows = { castShadow: true, receiveShadow: true };
     const plant = models.kraftwerk;
-    const steel = surfaceMaterial(mapsFor(plant, 0));
-    const growing = surfaceMaterial(mapsFor(plant, 0), { deform: PHASES });
-    const debris = surfaceMaterial(mapsFor(models.baustelle, 0));
+    const steel = surfaceMaterial(plant.maps);
+    const growing = surfaceMaterial(plant.maps, { deform: PHASES });
+    const debris = surfaceMaterial(models.baustelle.maps);
     const one = (geometry: THREE.BufferGeometry, material: THREE.Material): InstanceBatch => new InstanceBatch(scene, geometry, material, shadows, 4);
     this.crane = {
       ...(Object.fromEntries(CRANE_PARTS.map((n) => [n, one(plant.parts[n]!.geometry, steel)])) as Record<(typeof CRANE_PARTS)[number], InstanceBatch>),
@@ -113,8 +113,8 @@ export class BuildingRenderer {
     const { parts } = model;
     const phasing = this.phasing();
     const shadows = { castShadow: true, receiveShadow: true };
-    const batches = (team: Team): TeamBatches => {
-      const maps = mapsFor(model, team);
+    const batches = (): Batches => {
+      const { maps } = model;
       const phased = surfaceMaterial(maps, { deform: PHASES, damage: true });
       const solid = surfaceMaterial(maps);
       const moving = (name: string): InstanceBatch | null => (parts[name] ? new InstanceBatch(scene, parts[name].geometry, solid, shadows, 4) : null);
@@ -129,7 +129,7 @@ export class BuildingRenderer {
     const flag = (parts.body ?? parts.building!).extras.flag as [number, number, number] | undefined;
     if (flag) this.flags.set(look + type, flag);
     if (parts.top) this.tops[look + type] = { top: parts.top.at, gun: parts.gun?.at, radar: parts.radar?.at };
-    this.buildings.set(look + type, [batches(0), batches(1)]);
+    this.buildings.set(look + type, batches());
   }
 
   /** Gebäude eines nachgeladenen Landes. */
@@ -137,13 +137,13 @@ export class BuildingRenderer {
     for (const [type, model] of assets.models) {
       if (type in SITES) this.add(look, type as BuildingType, model);
       if (type === 'modul') {
-        this.crane.modul = new InstanceBatch(this.scene, model.parts.modul!.geometry, surfaceMaterial(mapsFor(model, 0)), { castShadow: true, receiveShadow: true }, 4);
+        this.crane.modul = new InstanceBatch(this.scene, model.parts.modul!.geometry, surfaceMaterial(model.maps), { castShadow: true, receiveShadow: true }, 4);
       }
     }
   }
 
   private all(): InstanceBatch[] {
-    const own = [...this.buildings.values()].flat().flatMap((b) => [b.body, b.site, b.top, b.gun, b.gun2, b.radar, b.gate, ...b.spins.map((s) => s.batch)]).filter((b) => b !== null);
+    const own = [...this.buildings.values()].flatMap((b) => [b.body, b.site, b.top, b.gun, b.gun2, b.radar, b.gate, ...b.spins.map((s) => s.batch)]).filter((b) => b !== null);
     return [...own, ...Object.values(this.crane), this.rubble];
   }
 
@@ -164,7 +164,8 @@ export class BuildingRenderer {
     const lean = motion.lean ?? 0;
     // Ist das Land noch nicht geladen, hilft das allgemeine Aussehen.
     const key = this.buildings.has(look + type) ? look + type : type;
-    const batch = this.buildings.get(key)![team];
+    paintFor(team);
+    const batch = this.buildings.get(key)!;
     pose(x, y, z, 1, 1, 1, lean, facingAngle(facing), lean * 0.6, base);
     batch.body.push(base, progress, motion.damage ?? 0);
     const top = this.tops[key]?.top;
@@ -182,7 +183,7 @@ export class BuildingRenderer {
   }
 
   /** Oberteil samt Rohren und Radar an einer beliebigen Stelle, auch am Kranhaken. */
-  private drawTop(key: string, batch: TeamBatches, at: THREE.Matrix4, motion: BuildingMotion): void {
+  private drawTop(key: string, batch: Batches, at: THREE.Matrix4, motion: BuildingMotion): void {
     batch.top!.push(at);
     const { gun, radar } = this.tops[key]!;
     if (gun) {
@@ -195,7 +196,7 @@ export class BuildingRenderer {
   }
 
   /** Alle Lagen ab der Gebäudemitte, `base` dreht und verschiebt sie auf die Karte. */
-  private drawCrane(key: string, site: SiteDef, batch: TeamBatches, progress: number): void {
+  private drawCrane(key: string, site: SiteDef, batch: Batches, progress: number): void {
     const { x: cx, z: cz } = site.crane;
     const tall = site.crane.height / CRANE.height;
     this.crane.mast.push(pose(cx, 0, cz, 1, tall, 1).premultiply(base), progress, 0);
