@@ -72,11 +72,26 @@ export function steer(w: World, u: Unit, angle: number, room: number, dt: number
     u.steerIn = STEERING.every * (0.8 + w.rng.next() * 0.4);
     decide(w, u, angle, room);
   }
+  u.squeezeFor = Math.max(0, u.squeezeFor - dt);
+  // Fortschritt messen. Springt die Entfernung nach oben, hat sich das Ziel geändert.
+  if (room < u.closest - 0.8 || room > u.closest + 12) {
+    u.closest = room;
+    u.noProgressFor = 0;
+  } else u.noProgressFor += dt;
+  if (u.noProgressFor > STEERING.patience && u.def.turnRate && !u.target && u.steerIn <= dt) {
+    const other = faceToFace(u, angle);
+    if (other) {
+      // Beide machen sich schmal, sonst schiebt einer allein.
+      u.squeezeFor = other.squeezeFor = STEERING.squeezeSeconds;
+      u.reverseFor = other.reverseFor = 0;
+      u.noProgressFor = other.noProgressFor = 0;
+    }
+  }
   if (u.steerPace > 0.08) u.blockedFor = Math.max(0, u.blockedFor - dt * 2);
   else {
     u.blockedFor += dt;
     if (u.blockedFor > STEERING.askAfter && u.blockedFor - dt <= STEERING.askAfter) askForRoom(w, u, angle);
-    if (u.blockedFor > STEERING.reverseAfter && u.def.turnRate) {
+    if (u.blockedFor > STEERING.reverseAfter && u.def.turnRate && u.squeezeFor <= 0) {
       u.blockedFor = 0;
       u.reverseFor = STEERING.reverseSeconds * (0.6 + w.rng.next() * 0.8);
       // Beim nächsten Versuch andersherum probieren
@@ -93,13 +108,16 @@ function decide(w: World, u: Unit, angle: number, room: number): void {
   const { width, length } = u.def.body;
   const front = length / 2;
   const look = Math.min(vehicle ? STEERING.look + u.speed * 0.7 : STEERING.lookInfantry, room + 0.4);
-  const neighbours = around(u, look + front + 4);
+  const neighbours = around(u, Math.max(look + front + 4, vehicle && u.speed > 1.5 ? STEERING.oncomingLook : 0));
   if (!neighbours.length) {
     u.steerOffset = 0;
     u.steerPace = 1;
     return;
   }
   const r = width / 2 + (vehicle ? STEERING.clearance : 0.12);
+  // Rechtsverkehr: Beide weichen zur selben Seite aus, schon bevor es eng wird.
+  const traffic = vehicle && meetsTraffic(u, neighbours, angle);
+  if (traffic) u.steerSide = KEEP_RIGHT;
   let best = -Infinity;
   for (const amount of OFFSETS) {
     for (const side of amount ? [u.steerSide, -u.steerSide] : [1]) {
@@ -107,16 +125,43 @@ function decide(w: World, u: Unit, angle: number, room: number): void {
       const a = angle + offset;
       const free = freeWay(w, u, neighbours, a, offset, look, front, r);
       // Lieber geradeaus und lieber auf der bisherigen Seite bleiben
-      const score = Math.min(1, free / look) - amount * 0.3 + (Math.abs(offset - u.steerOffset) < 0.16 ? 0.1 : 0) - (side !== u.steerSide && amount ? 0.06 : 0);
+      const score = Math.min(1, free / look) - amount * 0.3 + (Math.abs(offset - u.steerOffset) < 0.16 ? 0.1 : 0) - (side !== u.steerSide && amount ? 0.06 : 0) + (traffic && offset === 0.3 * KEEP_RIGHT ? 0.2 : 0);
       if (score <= best) continue;
       best = score;
       u.steerOffset = offset;
       u.steerPace = Math.min(1, Math.max(0, free - 0.15) / (0.6 + u.def.speed * 0.35));
     }
     // Schon geradeaus frei: mehr muss nicht geprüft werden.
-    if (best > 0.98) break;
+    if (best > 0.98 && !(traffic && !amount)) break;
   }
   if (u.steerOffset) u.steerSide = u.steerOffset > 0 ? 1 : -1;
+}
+
+/** Vorzeichen der Abweichung nach rechts, aus Sicht des Fahrers. */
+const KEEP_RIGHT = -1;
+
+/** Kommt auf dem geplanten Weg jemand entgegen? */
+function meetsTraffic(u: Unit, neighbours: Neighbour[], angle: number): boolean {
+  const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+  return neighbours.some(({ c, u: n }) => {
+    if (!n || n.speed < 0.6 || Math.sin(n.heading) * sin + Math.cos(n.heading) * cos > -0.4) return false;
+    const [dx, dz] = [c.x - u.x, c.z - u.z];
+    const along = dx * sin + dz * cos;
+    return along > 0 && along < STEERING.oncomingLook && Math.abs(dx * cos - dz * sin) < (u.def.body.width + n.def.body.width) / 2 + 0.8;
+  });
+}
+
+/** Steht direkt voraus ein Kamerad, der in die Gegenrichtung will? */
+function faceToFace(u: Unit, angle: number): Unit | null {
+  const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+  const found = around(u, u.def.body.length + 5).find(({ c, u: n }) => {
+    if (!n || n.team !== u.team || n.order === 'idle' || n.target) return false;
+    if ((c.x - u.x) * sin + (c.z - u.z) * cos <= 0) return false;
+    // Wohin er will, zählt mehr als wohin er beim Rangieren gerade zeigt.
+    const [gx, gz] = n.order === 'move' || n.order === 'attackMove' ? [n.goalX - n.x, n.goalZ - n.z] : [Math.sin(n.heading), Math.cos(n.heading)];
+    return gx * sin + gz * cos < 0;
+  });
+  return found?.u ?? null;
 }
 
 /** Freie Strecke in Richtung `a`, höchstens `look`. */
@@ -131,6 +176,7 @@ function freeWay(w: World, u: Unit, neighbours: Neighbour[], a: number, offset: 
   path.r = r;
   for (const n of neighbours) {
     if (n.u && n.u === u.target && n.u.team !== u.team) continue;
+    if (u.squeezeFor > 0 && n.u?.team === u.team) continue;
     const dx = n.c.x - u.x;
     const dz = n.c.z - u.z;
     const along = dx * sin + dz * cos;

@@ -52,6 +52,11 @@ export const STEERING = {
   askAfter: 0.5,
   reverseAfter: 1.7,
   reverseSeconds: 0.9,
+  /** So früh wird Gegenverkehr bemerkt, dann halten sich beide rechts. */
+  oncomingLook: 15,
+  /** Kommt ein Fahrzeug bei Gegenverkehr so viele Sekunden nicht voran, drängt es sich kurz vorbei. */
+  patience: 4,
+  squeezeSeconds: 3.5,
   /** Abstand zwischen Fahrzeugen in einer Aufstellung. */
   parkingRoom: 0.85,
 };

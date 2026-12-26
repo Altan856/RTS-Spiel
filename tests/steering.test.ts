@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { Benchmark } from '../src/app/benchmark';
 import { BENCHMARK } from '../src/data/graphics';
+import { freeSpot } from '../src/sim/collision';
 import { execute } from '../src/sim/commands';
 import { step } from '../src/sim/step';
 import type { Unit, World } from '../src/sim/types';
@@ -30,10 +31,10 @@ function field(): World {
   return w;
 }
 
-it('zwei Kolonnen fahren aneinander vorbei, ohne sich wegzuschieben', () => {
+it('zwei Kolonnen kommen an einer Engstelle aneinander vorbei, ohne sich ständig wegzuschieben', () => {
   const w = field();
   const group = (x: number, heading: number): Unit[] =>
-    Array.from({ length: 6 }, (_, i) => spawnUnit(w, 'bulle', 0, x + (i % 2) * 7, 90 + i * 2.6, { heading }));
+    Array.from({ length: 6 }, (_, i) => spawnUnit(w, 'bulle', 0, ...freeSpot(w, 'bulle', x + (i % 2) * 5.5, 90 + i * 2.6, heading), { heading }));
   const [east, west] = [group(26, Math.PI / 2), group(66, -Math.PI / 2)];
   execute(w, 0, { type: 'move', units: east.map((u) => u.id), x: 72, z: 98 });
   execute(w, 0, { type: 'move', units: west.map((u) => u.id), x: 28, z: 98 });

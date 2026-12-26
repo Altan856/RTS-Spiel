@@ -21,7 +21,8 @@ export function setGoal(w: World, u: Unit, x: number, z: number, kind: MoveKind,
   u.goalCell = goalCell ?? freeCellNear(w, cellAt(x, z));
   u.target = null;
   u.repathIn = 0;
-  u.stuckFor = u.blockedFor = u.reverseFor = u.steerIn = 0;
+  u.stuckFor = u.blockedFor = u.reverseFor = u.steerIn = u.noProgressFor = u.squeezeFor = 0;
+  u.closest = Infinity;
   u.waypoint = null;
 }
 

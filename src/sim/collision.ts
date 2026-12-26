@@ -212,7 +212,7 @@ function move(w: World, b: Body, dx: number, dz: number): void {
 function yieldShare(a: Body, b: Body): number {
   const [ca, cb] = [Boolean(a.u.def.turnRate), Boolean(b.u.def.turnRate)];
   if (ca !== cb) return ca ? 0.04 : 0.96;
-  if (a.still !== b.still) return a.still ? 0.04 : 0.96;
+  if (a.u.squeezeFor <= 0 && b.u.squeezeFor <= 0 && a.still !== b.still) return a.still ? 0.04 : 0.96;
   return b.mass / (a.mass + b.mass);
 }
 
@@ -255,8 +255,10 @@ export function resolveCollisions(w: World): void {
       const { nx, nz } = gap;
       const share = yieldShare(a, b);
       const push = -gap.distance * 0.9;
-      move(w, a, -nx * push * share, -nz * push * share);
-      move(w, b, nx * push * (1 - share), nz * push * (1 - share));
+      // Wer sich an einer Engstelle vorbeidrängt, rutscht seitlich am anderen entlang.
+      const slip = a.u.squeezeFor > 0 || b.u.squeezeFor > 0 ? push * 0.6 : 0;
+      move(w, a, (-nx * push - nz * slip) * share, (-nz * push + nx * slip) * share);
+      move(w, b, (nx * push + nz * slip) * (1 - share), (nz * push - nx * slip) * (1 - share));
     }
     for (const o of obstacles) {
       for (const r of o.wrecks) {

@@ -64,6 +64,10 @@ export interface Unit extends EntityBase {
   /** So lange geht es schon nicht weiter, und so lange wird noch zurückgesetzt. */
   blockedFor: number;
   reverseFor: number;
+  /** Kleinste Entfernung zum Ziel bisher, Sekunden ohne Fortschritt und restliche Zeit, in der sich das Fahrzeug vorbeidrängt. */
+  closest: number;
+  noProgressFor: number;
+  squeezeFor: number;
   /** Ziel, auf das im Vorbeifahren geschossen wird. */
   passingTarget: Entity | null;
   lastHit: number;
