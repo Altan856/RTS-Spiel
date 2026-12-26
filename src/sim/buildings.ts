@@ -1,7 +1,7 @@
 /** Gebäude: Baufortschritt, Produktion, Reparatur, Türme. */
 import { RULES } from '../data/rules';
 import { clamp, wrapAngle } from '../core/math';
-import { findTarget, reload, shoot } from './combat';
+import { findTarget, isDoomed, reload, shoot } from './combat';
 import { unitFor } from '../data/generals';
 import { orderMove } from './orders';
 import { freeSlot, parkedFlight, parkHeading, slotPosition } from './jets';
@@ -55,6 +55,7 @@ function defend(w: World, b: Building, dt: number): void {
   if (b.target && (b.target.dead || distanceTo(b, b.target) > weapon.range || (b.team === 0 && !isSeen(w, b.target)))) {
     b.target = null;
   }
+  if (b.target && isDoomed(w, b.target)) b.target = null;
   if (!b.target && b.scanIn <= 0) {
     b.scanIn = 0.25;
     b.target = findTarget(w, b, weapon, weapon.range);

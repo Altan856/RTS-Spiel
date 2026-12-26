@@ -1,6 +1,6 @@
 /** Aufträge an Einheiten verteilen, mit lockerer Formation um den Zielpunkt. */
 import { TAU } from '../core/math';
-import { STEERING } from '../data/rules';
+import { GUARD, STEERING } from '../data/rules';
 import { cellAt, cellX, cellZ, WORLD } from '../map/terrain';
 import { freeCellNear, isBlocked, lineIsFree } from './pathing';
 import type { Entity, Unit, World } from './types';
@@ -16,6 +16,7 @@ type MoveKind = 'move' | 'attackMove';
 
 export function setGoal(w: World, u: Unit, x: number, z: number, kind: MoveKind, goalCell?: number): void {
   u.order = kind;
+  u.guard = null;
   u.goalX = x;
   u.goalZ = z;
   u.goalCell = goalCell ?? freeCellNear(w, cellAt(x, z));
@@ -80,10 +81,28 @@ function findSpot(
 export function orderAttack(units: Unit[], target: Entity): void {
   for (const u of units) {
     u.order = 'attack';
+    u.guard = null;
     u.target = target;
     u.repathIn = 0;
     u.stuckFor = 0;
   }
+}
+
+/** Bereich sichern: Jeder bekommt einen Platz darin, Jets kreisen darüber. */
+export function orderGuard(w: World, units: Unit[], x: number, z: number): void {
+  orderMove(w, units, 'attackMove', x, z);
+  for (const u of units) {
+    u.order = 'guard';
+    u.guard = { x, z, r: u.flight ? GUARD.jetRadius : GUARD.radius };
+    [u.homeX, u.homeZ] = [u.goalX, u.goalZ];
+  }
+}
+
+/** Gemeinsam losgeschickte Jets bilden eine Formation. */
+export function formWing(w: World, units: Unit[]): void {
+  const jets = units.filter((u) => u.flight);
+  const id = w.nextId++;
+  jets.forEach((u, index) => (u.flight!.wing = jets.length > 1 ? { id, index, waited: 0 } : null));
 }
 
 export function orderStop(units: Unit[]): void {
@@ -93,6 +112,7 @@ export function orderStop(units: Unit[]): void {
 /** Auftrag beenden und diese Stelle halten. */
 export function standHere(u: Unit): void {
   u.order = 'idle';
+  u.guard = null;
   u.target = null;
   u.homeX = u.x;
   u.homeZ = u.z;

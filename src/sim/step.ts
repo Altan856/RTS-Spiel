@@ -2,7 +2,7 @@ import { think } from '../ai/ai';
 import { AIRDROP, POWER_TYPES } from '../data/powers';
 import { RULES, WRECKS } from '../data/rules';
 import { stepBuilding } from './buildings';
-import { stepProjectiles } from './combat';
+import { countFire, stepProjectiles } from './combat';
 import { stepPowers } from './powers';
 import { buildNeighbourhood } from './steering';
 import { stepHouses } from './houses';
@@ -33,6 +33,7 @@ export function step(w: World): void {
   }
 
   buildNeighbourhood(w);
+  countFire(w);
   // In diesem Schritt neu entstandene Einheiten sind erst beim nächsten Mal an der Reihe.
   const unitCount = w.units.length;
   for (let i = 0; i < unitCount; i++) {

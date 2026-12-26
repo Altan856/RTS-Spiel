@@ -1,6 +1,7 @@
 /** Tastenbelegung. Gespeichert wird die Lage der Taste (`code`), nicht der Buchstabe, damit sie auf jeder Tastatur gleich liegt. */
 export const KEY_ACTIONS = {
   attackMove: { label: 'Angriffsmarsch', group: 'Truppen', code: 'KeyA' },
+  guard: { label: 'Bereich sichern', group: 'Truppen', code: 'KeyU' },
   stop: { label: 'Stopp', group: 'Truppen', code: 'KeyS' },
   army: { label: 'Ganze Armee wählen', group: 'Truppen', code: 'KeyD' },
   airforce: { label: 'Alle Flugzeuge wählen', group: 'Truppen', code: 'KeyF' },

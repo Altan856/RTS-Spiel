@@ -79,6 +79,7 @@ export class Hud {
     byId('cAir').onclick = () => actions.selectAirforce();
     byId('cBox').onclick = () => actions.toggleTool('box');
     byId('cAm').onclick = () => actions.toggleTool('attackMove');
+    byId('cGuard').onclick = () => actions.toggleTool('guard');
     byId('cStop').onclick = () => actions.stop();
     byId('cNone').onclick = () => actions.clearSelection();
     byId('cDoz').onclick = () => actions.nextBuilder();
@@ -98,7 +99,7 @@ export class Hud {
   /** Tastenkürzel auf Knöpfen und Karten. */
   private showKeys(): void {
     const hints: [string, KeyAction][] = [
-      ['cArmy', 'army'], ['cAir', 'airforce'], ['cBox', 'box'], ['cAm', 'attackMove'], ['cStop', 'stop'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'],
+      ['cArmy', 'army'], ['cAir', 'airforce'], ['cBox', 'box'], ['cAm', 'attackMove'], ['cGuard', 'guard'], ['cStop', 'stop'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'],
     ];
     for (const [id, action] of hints) byId(id).dataset.key = this.keys.label(action);
     const tabs: Record<string, KeyAction> = { b: 'tabBuildings', u: 'tabUnits', a: 'tabAir', g: 'tabPowers' };
@@ -157,6 +158,8 @@ export class Hud {
     const units = s.selectedUnits();
     const building = s.selectedBuildings()[0];
     byId('cAm').hidden = byId('cStop').hidden = !units.length;
+    byId('cGuard').hidden = !units.some((u) => u.def.weapon);
+    byId('cGuard').classList.toggle('on', s.tool === 'guard');
     const house = s.selectedHouse();
     byId('cEvac').hidden = !house || ownerOf(house) !== HUMAN;
     byId('cAir').hidden = !s.world.units.some((u) => u.team === HUMAN && u.def.armor === 'air');

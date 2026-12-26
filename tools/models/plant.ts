@@ -36,7 +36,7 @@ export function plant(): ModelSource {
     name: 'kraftwerk',
     parts: parts.map(([name, mesh]) => ({ name, mesh })),
     surface: {
-      resolution: 1536, style: 'gebaeude', dustHeight: 1.0, dustAmount: 0.75, reach: 0.9,
+      resolution: 1152, style: 'gebaeude', dustHeight: 1.0, dustAmount: 0.75, reach: 0.9,
       density: { site: 0.3, mast: 0.25, jib: 0.3, trolley: 0.4, cable: 0.1, hook: 0.4, ring: 0.5 },
       alone: ['site', 'mast', 'jib', 'trolley', 'cable', 'hook', 'ring'],
       // Ein Bauteil bekommt nur Schatten von Teilen, die beim Bauen dann schon stehen. Sonst entstehen dunkle Flecken.

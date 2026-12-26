@@ -55,6 +55,8 @@ export function createWorld(difficulty: Difficulty, seed: number): World {
     nearBlocked: new Uint8Array(CELLS),
     narrow: new Uint8Array(CELLS),
     fields: new Map(),
+    incoming: new Map(),
+    focus: new Map(),
     vision: new Uint8Array(CELLS),
     revealAll: false,
     nextId: 1,
@@ -127,10 +129,10 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
     cooldown: 0, scanIn: w.rng.next() * 0.3, side: 1,
     lastHit: -99, xp: 0, rank: 0,
     cargo: 0, unloading: false, skipOre: -1, oreIndex: -1, buildId: 0, houseId: 0, workSpot: null, workLeft: 0, stayPut: false,
-    inWave: false, exit: null, fall: 0,
+    guard: null, inWave: false, exit: null, fall: 0,
     flares: def.armor === 'air' ? flaresOf(w, team) : 0, flareIn: 0, evade: 0,
     flight: def.jet
-      ? { phase: 'fly', base: 0, slot: -1, ammo: def.jet.ammo, alt: FLIGHT.altitude, prevAlt: FLIGHT.altitude, reload: 0, away: false, loiter: FLIGHT.loiter }
+      ? { phase: 'fly', base: 0, slot: -1, ammo: def.jet.ammo, alt: FLIGHT.altitude, prevAlt: FLIGHT.altitude, reload: 0, away: false, loiter: FLIGHT.loiter, wing: null }
       : null,
     ...init,
   };

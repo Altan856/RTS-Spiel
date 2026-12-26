@@ -2,8 +2,8 @@
 import { clamp, turnTowards, wrapAngle } from '../core/math';
 import { AIRFIELD, FLIGHT } from '../data/airfield';
 import { WORLD } from '../map/terrain';
-import { destroy, findTarget, reload, shoot } from './combat';
-import type { Building, Flight, Team, Unit, World } from './types';
+import { destroy, findTarget, isDoomed, reload, shoot } from './combat';
+import type { Building, Entity, Flight, Team, Unit, World } from './types';
 
 /** Startrichtung: immer zur Kartenmitte hin. Gelandet wird aus derselben Richtung. */
 export const runwayDirection = (b: { z: number }): 1 | -1 => (b.z > WORLD / 2 ? -1 : 1);
@@ -31,19 +31,19 @@ export function openSlots(w: World, team: Team, isJetType: (type: Unit['type']) 
 }
 
 export const parkedFlight = (base: Building, slot: number, ammo: number): Flight => ({
-  phase: 'parked', base: base.id, slot, ammo, alt: 0, prevAlt: 0, reload: 0, away: false, loiter: 0,
+  phase: 'parked', base: base.id, slot, ammo, alt: 0, prevAlt: 0, reload: 0, away: false, loiter: 0, wing: null,
 });
 export const slotPosition = (b: Building, slot: number): [number, number] => [b.x + AIRFIELD.slots[slot]![0], b.z + AIRFIELD.slots[slot]![1]];
 /** Geparkt zeigt die Nase zum Rollweg. */
 export const parkHeading = (slot: number): number => (AIRFIELD.slots[slot]![1] < 0 ? 0 : Math.PI);
 
 const wantsToFly = (u: Unit): boolean =>
-  (u.order === 'attack' && u.target !== null && !u.target.dead) || u.order === 'move' || u.order === 'attackMove';
+  (u.order === 'attack' && u.target !== null && !u.target.dead) || u.order === 'move' || u.order === 'attackMove' || u.order === 'guard';
 
-/** Belegt jemand gerade die Bahn? */
-const runwayBusy = (w: World, u: Unit): boolean =>
+/** Belegt jemand gerade die Bahn? Zum Start darf der Nächste schon vorrollen, während einer abhebt. */
+const runwayBusy = (w: World, u: Unit, starting: boolean): boolean =>
   w.units.some((o) => o !== u && !o.dead && o.flight?.base === u.flight!.base &&
-    (['out', 'final', 'rollout'].includes(o.flight.phase) || (o.flight.phase === 'roll' && o.flight.alt < 1)));
+    (['out', 'final', 'rollout'].includes(o.flight.phase) || (o.flight.phase === 'roll' && !starting && o.flight.alt < 1)));
 
 /** Am Boden zu einem Punkt rollen. true = angekommen. */
 function taxi(u: Unit, x: number, z: number, dt: number): boolean {
@@ -117,7 +117,7 @@ function onRoute(w: World, u: Unit, b: Building, dt: number): void {
         f.reload = 0;
         f.ammo++;
       }
-      if (wantsToFly(u) && f.ammo >= jet.ammo && b.stun <= 0 && !runwayBusy(w, u)) f.phase = 'out';
+      if (wantsToFly(u) && f.ammo >= jet.ammo && b.stun <= 0 && !runwayBusy(w, u, true)) f.phase = 'out';
       return;
     case 'out':
       // Erst zum Rollweg, dann zur Bahn, dann zum Startpunkt
@@ -147,7 +147,7 @@ function onRoute(w: World, u: Unit, b: Building, dt: number): void {
       climbTo(f, 8, dt);
       const pz = b.z + dir * AIRFIELD.approach;
       fly(u, Math.atan2(runway - u.x, pz - u.z), FLIGHT.approachPace, dt);
-      if (Math.hypot(runway - u.x, pz - u.z) < 9 && !runwayBusy(w, u)) f.phase = 'final';
+      if (Math.hypot(runway - u.x, pz - u.z) < 9 && !runwayBusy(w, u, false)) f.phase = 'final';
       return;
     }
     case 'final': {
@@ -175,7 +175,8 @@ function onRoute(w: World, u: Unit, b: Building, dt: number): void {
       if (Math.abs(u.x - sx) > 0.2) taxi(u, sx, b.z, dt);
       else if (taxi(u, sx, sz, dt)) {
         f.phase = 'parked';
-        if (u.order !== 'attack') u.order = 'idle';
+        f.wing = null;
+        if (u.order !== 'attack' && u.order !== 'guard') u.order = 'idle';
       }
   }
 }
@@ -186,21 +187,37 @@ function airborne(w: World, u: Unit, dt: number): void {
   const weapon = u.def.weapon!;
   climbTo(f, FLIGHT.altitude, dt);
   if (u.target?.dead) {
+    // Ziel zerstört, aber noch Munition: In der Nähe nach dem nächsten suchen.
+    if (u.order === 'attack') {
+      u.order = 'idle';
+      f.loiter = FLIGHT.afterKill;
+    }
     u.target = null;
-    if (u.order === 'attack') u.order = 'idle';
+    u.scanIn = 0;
   }
   if (f.ammo <= 0 && f.base) {
     f.phase = 'home';
     f.away = false;
-    if (u.order !== 'attack') u.order = 'idle';
+    if (u.order !== 'attack' && u.order !== 'guard') u.order = 'idle';
     return;
   }
+  const g = u.guard;
+  const inside = (t: Entity): boolean => !g || Math.hypot(t.x - g.x, t.z - g.z) < g.r;
+  if (u.target && g && !inside(u.target)) u.target = null;
   if (!u.target && u.scanIn <= 0 && u.order !== 'move') {
     u.scanIn = 0.3;
-    u.target = findTarget(w, u, weapon, weapon.range + 8);
+    u.target = findTarget(w, u, weapon, g ? Math.hypot(u.x - g.x, u.z - g.z) + g.r : weapon.range + 8, inside);
   }
+  if (f.wing && inFormation(w, u, dt)) return;
   if (u.target && f.ammo > 0) {
     attackRun(w, u, dt);
+    return;
+  }
+  if (g) {
+    // Über dem Bereich kreisen, bis ein Gegner auftaucht oder die Munition ausgeht
+    const away = Math.hypot(g.x - u.x, g.z - u.z);
+    const angle = Math.atan2(g.x - u.x, g.z - u.z);
+    fly(u, away > g.r * 0.75 ? angle : angle + Math.PI / 2, away > g.r * 1.5 ? 1 : 0.75, dt);
     return;
   }
   const distance = Math.hypot(u.goalX - u.x, u.goalZ - u.z);
@@ -213,6 +230,48 @@ function airborne(w: World, u: Unit, dt: number): void {
   f.loiter -= dt;
   fly(u, u.heading + 1, 0.8, dt);
   if (f.loiter <= 0 && f.base) f.phase = 'home';
+}
+
+/**
+ * Formation: Die Ersten kreisen am Flughafen, bis alle oben sind. Dann fliegt die Gruppe als Keil zum Ziel.
+ * Kurz davor greift jeder für sich an. false = nicht (mehr) in Formation.
+ */
+function inFormation(w: World, u: Unit, dt: number): boolean {
+  const f = u.flight!;
+  const wing = f.wing!;
+  const [tx, tz] = u.target ? [u.target.x, u.target.z] : u.guard ? [u.guard.x, u.guard.z] : [u.goalX, u.goalZ];
+  const left = Math.hypot(tx - u.x, tz - u.z);
+  if (f.ammo < u.def.jet!.ammo || left < FLIGHT.breakFormation || u.order === 'idle') {
+    f.wing = null;
+    return false;
+  }
+  const mates = w.units.filter((o) => !o.dead && o.flight?.wing?.id === wing.id);
+  const coming = mates.some((o) => o.flight!.phase === 'out' || o.flight!.phase === 'roll' || (o.flight!.phase === 'parked' && wantsToFly(o) && o.flight!.ammo >= o.def.jet!.ammo));
+  const base = w.buildings.find((b) => b.id === f.base);
+  if (coming && base && wing.waited < FLIGHT.assembleSeconds) {
+    wing.waited += dt;
+    const [ax, az] = [base.x, base.z + runwayDirection(base) * 26];
+    const angle = Math.atan2(ax - u.x, az - u.z);
+    fly(u, Math.hypot(ax - u.x, az - u.z) > 13 ? angle : angle + Math.PI / 2, 0.7, dt);
+    return true;
+  }
+  const flying = mates.filter((o) => o.flight!.phase === 'fly').sort((a, b) => a.flight!.wing!.index - b.flight!.wing!.index);
+  const place = flying.indexOf(u);
+  const leader = flying[0]!;
+  if (place <= 0 || Math.hypot(leader.x - u.x, leader.z - u.z) > 70) {
+    // Der Anführer fliegt etwas langsamer, damit alle mitkommen.
+    fly(u, Math.atan2(tx - u.x, tz - u.z), flying.length > 1 ? 0.88 : 1, dt);
+    return true;
+  }
+  const row = Math.ceil(place / 2);
+  const side = (place % 2 ? 1 : -1) * row * FLIGHT.wingSide;
+  const back = row * FLIGHT.wingBack;
+  const [sin, cos] = [Math.sin(leader.heading), Math.cos(leader.heading)];
+  const [px, pz] = [leader.x - sin * back + cos * side, leader.z - cos * back - sin * side];
+  const behind = (px - u.x) * sin + (pz - u.z) * cos;
+  // Einen Punkt vor dem eigenen Platz anpeilen, sonst pendelt der Jet
+  fly(u, Math.atan2(px + sin * 14 - u.x, pz + cos * 14 - u.z), clamp(0.88 + behind * 0.045, 0.62, 1.3), dt);
+  return true;
 }
 
 /** Anflug, Schuss, Durchflug und Kehre. Jets können nicht stehen bleiben. */
@@ -231,6 +290,11 @@ function attackRun(w: World, u: Unit, dt: number): void {
   fly(u, f.away && !edge ? u.heading : angle, 1, dt);
   const aimed = Math.abs(wrapAngle(angle - u.heading)) < 0.32;
   if (u.cooldown > 0 || (bombs ? distance > 4.5 : f.away || !aimed || distance > weapon.range)) return;
+  // Was schon unterwegs ist, reicht: Munition sparen und neues Ziel suchen, außer es wurde ausdrücklich markiert.
+  if (isDoomed(w, t)) {
+    if (u.order !== 'attack') u.target = null;
+    return;
+  }
   reload(u, weapon.cooldown, dt);
   f.ammo--;
   if (!bombs) {
@@ -240,6 +304,7 @@ function attackRun(w: World, u: Unit, dt: number): void {
   const spread = weapon.spread ?? 0;
   w.bombs.push({
     team: u.team, kind: 'bombe', x: t.x + w.rng.centered() * spread, z: t.z + w.rng.centered() * spread, t: 0.75,
-    damage: weapon.damage, radius: weapon.splash ?? 4, from: f.alt,
+    damage: weapon.damage, radius: weapon.splash ?? 4, from: f.alt, target: t.id,
   });
+  w.incoming.set(t.id, (w.incoming.get(t.id) ?? 0) + weapon.damage);
 }

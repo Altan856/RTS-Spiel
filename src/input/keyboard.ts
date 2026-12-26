@@ -62,6 +62,7 @@ export class KeyboardInput {
     }
     switch (action) {
       case 'attackMove': return this.actions.toggleTool('attackMove');
+      case 'guard': return this.actions.toggleTool('guard');
       case 'stop': return this.actions.stop();
       case 'army': return this.actions.selectArmy();
       case 'airforce': return this.actions.selectAirforce();

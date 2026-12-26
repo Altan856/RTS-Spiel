@@ -1,7 +1,7 @@
 /** Zielwahl, Schüsse, Schaden, Zerstörung. */
 import { clamp, lerp, turnTowards, wrapAngle } from '../core/math';
 import { FLIGHT } from '../data/airfield';
-import { DAMAGE_STAGES, FACING, FLARES, GARRISON, RANKS, RULES, WRECKS } from '../data/rules';
+import { DAMAGE_STAGES, FACING, FLARES, FOCUS, GARRISON, RANKS, RULES, WRECKS } from '../data/rules';
 import { EFFECT, isArcing, isHoming, isInstant, PROJECTILE_SPEED, type Armor, type WeaponDef, type WeaponKind } from '../data/weapons';
 import { cellAt } from '../map/terrain';
 import { earnCareer } from './career';
@@ -18,7 +18,9 @@ const armorOf = (e: Entity): Armor => (e.kind === 'building' ? 'building' : isGr
 export const effectOn = (kind: WeaponKind, target: Entity): number => EFFECT[kind][armorOf(target)];
 
 /** Bestes Ziel im Umkreis: nah und gut zu treffen. Unbewaffnete Gebäude kommen zuletzt. */
-export function findTarget(w: World, shooter: Entity, weapon: WeaponDef, radius: number): Entity | null {
+export function findTarget(
+  w: World, shooter: Entity, weapon: WeaponDef, radius: number, accept: (t: Entity) => boolean = () => true,
+): Entity | null {
   let best: Entity | null = null;
   let bestScore = Infinity;
   const consider = (t: Entity): void => {
@@ -28,8 +30,11 @@ export function findTarget(w: World, shooter: Entity, weapon: WeaponDef, radius:
     const d = distanceTo(shooter, t);
     if (d > radius || (weapon.minRange && d < weapon.minRange)) return;
     if (shooter.team === 0 && !isSeen(w, t)) return;
+    if (isDoomed(w, t) || !accept(t)) return;
     const penalty = t.kind === 'building' ? (t.def.weapon || t.civil ? 2 : 14) : !t.def.weapon ? 4 : 0;
-    const score = d / effect + penalty;
+    // Wird es schon von genug anderen beschossen, ist das nächste Ziel oft die bessere Wahl.
+    const crowd = Math.min(2, Math.max(0, (w.focus.get(t.id) ?? 0) / t.hp - 1)) * FOCUS.spread;
+    const score = d / effect + penalty + crowd;
     if (score < bestScore) {
       bestScore = score;
       best = t;
@@ -40,6 +45,26 @@ export function findTarget(w: World, shooter: Entity, weapon: WeaponDef, radius:
   for (const h of w.houses) if (h.occupants.length) consider(h);
   return best;
 }
+
+/** Schaden, den ein Schuss voraussichtlich anrichtet. */
+const promise = (t: Entity, damage: number, kind: WeaponKind): number =>
+  damage * effectOn(kind, t) * (t.kind === 'unit' && armorOf(t) === 'air' ? FOCUS.airCertainty : 1);
+
+const add = (map: Map<number, number>, id: number, value: number): void => {
+  map.set(id, (map.get(id) ?? 0) + value);
+};
+
+/** Zählt vor jedem Schritt, was schon unterwegs ist und wer auf wen zielt. */
+export function countFire(w: World): void {
+  w.incoming.clear();
+  w.focus.clear();
+  for (const p of w.projectiles) if (!p.lost && !p.target.dead) add(w.incoming, p.target.id, promise(p.target, p.damage, p.kind));
+  for (const b of w.bombs) if (b.target) add(w.incoming, b.target, b.damage);
+  for (const u of w.units) if (u.target && !u.target.dead && u.def.weapon) add(w.focus, u.target.id, promise(u.target, u.def.weapon.damage * (u.def.weapon.burst?.count ?? 1), u.def.weapon.kind));
+}
+
+/** Reicht das, was schon in der Luft ist, um dieses Ziel zu zerstören? Dann lohnt kein weiterer Schuss. */
+export const isDoomed = (w: World, t: Entity): boolean => (w.incoming.get(t.id) ?? 0) >= t.hp;
 
 /** Dreht den Turm auf einen Winkel zu. Schwere Türme holen Schwung und bremsen rechtzeitig ab. */
 export function turnTurret(u: Unit, angle: number, rate: number, dt: number): void {
@@ -87,6 +112,7 @@ export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponD
     damageEntity(w, target, damage, weapon.kind, shooter);
     return;
   }
+  add(w.incoming, target.id, promise(target, damage, weapon.kind));
   const spread = weapon.spread ?? 0;
   w.projectiles.push({
     kind: weapon.kind as Projectile['kind'],

@@ -22,6 +22,11 @@ const openSkirmish = async (page, press = 'click') => {
   await page[press]('.page:not([hidden]) [data-go="solo"]');
   await page[press]('.page:not([hidden]) [data-go="skirmish"]');
 };
+/** Startet das Gefecht und wartet, bis die Modelle der Länder geladen sind. */
+const startMatch = async (page, press = 'click') => {
+  await page[press]('#go');
+  await page.waitForFunction(() => window.game.session.mode === 'play', null, { timeout: 45_000 });
+};
 const shot = (page, name) => page.screenshot({ path: path.join(out, `${name}.png`) });
 /** Bildschirmposition des ersten passenden Objekts, relativ zur Seite. */
 const locate = (page, type, team = 0) =>
@@ -56,15 +61,19 @@ async function laptop(browser, watch) {
   expect((await page.textContent('#soon')).includes('Mehrspieler'), 'Mehrspieler sagt, dass er später kommt');
   await page.keyboard.press('Escape');
   await openSkirmish(page);
+  await page.click('#lands [data-c="usa"]');
+  await page.click('#foeLand [data-c="syndikat"]');
   await page.click('[data-g="luft"]');
   await page.click('[data-f="panzer"]');
   await page.click('[data-d="0"]');
   await page.waitForTimeout(400);
   await shot(page, 'laptop-1b-gefecht');
-  await page.click('#go');
+  await startMatch(page);
   await page.waitForTimeout(1500);
   const generals = await page.evaluate(() => window.game.session.world.generals);
   expect(generals.join() === 'luft,panzer', `Gewählte Generäle: ${generals}`);
+  const countries = await page.evaluate(() => window.game.session.world.countries);
+  expect(countries.join() === 'usa,syndikat', `Gewählte Länder: ${countries}`);
   await page.keyboard.press('j');
 
   // Einheit anklicken, Rechtsklick schickt sie los.
@@ -97,6 +106,14 @@ async function laptop(browser, watch) {
   expect(s.selected >= 5, `Taste D wählt die Armee, ausgewählt: ${s.selected}`);
   expect((await cursor()) !== before, 'Mauszeiger wechselt mit der Aktion');
 
+  // Schild-Knopf und Klick auf die Karte: Die Armee sichert den Bereich.
+  await page.click('#cGuard');
+  await page.mouse.click(720, 250);
+  await page.waitForTimeout(700);
+  s = await state(page);
+  expect(s.orders.includes('guard'), `Truppen sichern den Bereich, Aufträge: ${s.orders}`);
+  await shot(page, 'laptop-2b-bereich');
+
   // Kraftwerk über die Karte bauen.
   await page.click('.card:first-child');
   await page.waitForTimeout(500);
@@ -121,9 +138,29 @@ async function laptop(browser, watch) {
   await page.reload();
   await page.waitForSelector('#cont:not([hidden])');
   await page.click('#cont');
+  await page.waitForFunction(() => window.game.session.mode === 'play', null, { timeout: 45_000 });
   await page.waitForTimeout(800);
   s = await state(page);
   expect(s.mode === 'play' && s.buildings.includes('kraftwerk'), 'Spielstand ist wieder da');
+
+  // Soldaten besetzen das nächste Haus, danach lässt es sich räumen.
+  await page.evaluate(() => {
+    const { game } = window;
+    const w = game.session.world;
+    const men = w.units.filter((u) => u.team === 0 && u.def.armor === 'infantry');
+    const [house] = [...w.houses].sort((a, b) => Math.hypot(a.x - men[0].x, a.z - men[0].z) - Math.hypot(b.x - men[0].x, b.z - men[0].z));
+    game.actions.command({ type: 'garrison', units: men.map((u) => u.id), house: house.id });
+    game.fastForward(25);
+    game.actions.select([house]);
+    game.view.stage.look.x = house.x;
+    game.view.stage.look.z = house.z + 2;
+  });
+  await page.waitForTimeout(900);
+  await shot(page, 'laptop-4b-haus');
+  expect((await page.evaluate(() => window.game.session.selectedHouse().occupants.length)) >= 3, 'Soldaten sind im Haus');
+  await page.click('#cEvac');
+  expect((await page.evaluate(() => window.game.session.selectedHouse().occupants.length)) === 0, 'Haus ist geräumt');
+  await page.click('#cBase');
 
   // Vorspulen zu einer großen Basis mit Gefecht.
   await page.evaluate(() => {
@@ -205,7 +242,7 @@ async function battle(browser, watch) {
   await page.goto(URL);
   await ready(page);
   await openSkirmish(page);
-  await page.click('#go');
+  await startMatch(page);
   await page.evaluate(() => {
     const { game } = window;
     const w = game.session.world;
@@ -269,7 +306,7 @@ async function phone(browser, watch, name, device) {
   await openSkirmish(page, 'tap');
   await page.waitForTimeout(400);
   await shot(page, `${name}-1b-gefecht`);
-  await page.tap('#go');
+  await startMatch(page, 'tap');
   await page.waitForTimeout(1500);
   await page.tap('#bPerf');
   await page.touchscreen.tap(...(await locate(page, 'fuchs')));

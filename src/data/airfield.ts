@@ -23,6 +23,13 @@ export const FLIGHT = {
   approachPace: 0.62,
   /** So lange kreist ein Jet ohne Auftrag, bevor er heimfliegt. */
   loiter: 9,
+  /** Formation: So lange warten die ersten auf die anderen, Abstand der Flügelmänner, und ab hier greift jeder für sich an. */
+  assembleSeconds: 18,
+  wingBack: 4.5,
+  wingSide: 5,
+  breakFormation: 30,
+  /** Ohne weiteres Ziel in der Nähe geht es nach so vielen Sekunden heim. */
+  afterKill: 3,
   /** Reparatur auf dem Stellplatz, Anteil je Sekunde. */
   repairRate: 0.05,
   /** Ohne Flughafen geht der Treibstoff aus: Verlust je Sekunde. */

@@ -158,6 +158,11 @@ export class Actions {
       this.usePower(s.tool, ground.x, ground.z);
       return;
     }
+    if (s.tool === 'guard') {
+      s.tool = 'none';
+      this.guard(ground);
+      return;
+    }
     const target = this.entityAt(px, py, o.touch ?? false);
     const units = s.selectedUnits();
     if (s.tool === 'attackMove') {
@@ -292,11 +297,20 @@ export class Actions {
     this.command({ type: 'stop', units: ids(this.session.selectedUnits()) });
   }
 
-  toggleTool(tool: 'box' | 'attackMove'): void {
-    if (tool === 'attackMove' && !this.session.selectedUnits().length) return;
+  /** Die Auswahl sichert ab jetzt diesen Bereich. */
+  private guard(ground: { x: number; z: number }): void {
+    const units = this.session.selectedUnits().filter((u) => u.def.weapon);
+    if (!this.command({ type: 'guard', units: ids(units), x: ground.x, z: ground.z })) return;
+    this.session.mark(ground.x, ground.z, MOVE_MARK);
+    this.audio.play('order');
+  }
+
+  toggleTool(tool: 'box' | 'attackMove' | 'guard'): void {
+    if (tool !== 'box' && !this.session.selectedUnits().length) return;
     this.cancelPlacing();
     this.session.tool = this.session.tool === tool ? 'none' : tool;
     if (this.session.tool === 'box') this.ui.toast('Über die Einheiten ziehen', true);
+    if (this.session.tool === 'guard') this.ui.toast('Bereich antippen, den die Truppen sichern sollen', true);
     if (this.session.tool === 'attackMove') this.ui.toast('Ziel antippen: kämpft sich dorthin durch', true);
     this.ui.refresh();
   }
@@ -400,6 +414,7 @@ export class Actions {
     if (isPower(s.tool) || s.tool === 'super') return 'power';
     if (s.tool === 'box') return 'box';
     if (s.tool === 'attackMove') return 'attackMove';
+    if (s.tool === 'guard') return 'guard';
     const target = this.entityAt(px, py, false);
     const units = s.selectedUnits();
     if (!units.length) {

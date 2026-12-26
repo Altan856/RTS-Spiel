@@ -40,6 +40,7 @@ export const isInfantry = (u: Unit): boolean => u.def.armor === 'infantry';
 export function orderEnter(units: Unit[], house: House): void {
   for (const u of units) {
     u.order = 'enter';
+    u.guard = null;
     u.houseId = house.id;
     u.target = null;
     u.waypoint = null;

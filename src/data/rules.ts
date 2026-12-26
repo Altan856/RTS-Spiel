@@ -127,6 +127,17 @@ export const FLARES = {
   evadeSpeed: 7,
 };
 
+/** Bereich sichern: Radius für Bodentruppen und Hubschrauber, und für Jets, die darüber kreisen. */
+export const GUARD = { radius: 17, jetRadius: 27 };
+
+/** Truppen denken mit und verschwenden keine Schüsse. */
+export const FOCUS = {
+  /** Lenkraketen gegen Flugzeuge treffen nicht immer, deshalb zählt nur dieser Anteil als sicher. */
+  airCertainty: 0.4,
+  /** Umweg in Spieleinheiten, den ein Ziel wert ist, das noch niemand beschießt. */
+  spread: 6,
+};
+
 /** Zivilgebäude besetzen. */
 export const GARRISON = {
   /** So nah muss ein Soldat an die Wand. */

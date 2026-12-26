@@ -17,7 +17,7 @@ import { byId, setText } from './dom';
 import { GENERAL_ICONS } from './icons';
 
 const ORDERS: Record<Unit['order'], string> = {
-  idle: 'Wartet', move: 'Unterwegs', attackMove: 'Rückt kämpfend vor', attack: 'Greift an', harvest: 'Sammelt Kupfer', build: 'Baut', enter: 'Besetzt ein Haus',
+  idle: 'Wartet', move: 'Unterwegs', attackMove: 'Rückt kämpfend vor', attack: 'Greift an', harvest: 'Sammelt Kupfer', build: 'Baut', enter: 'Besetzt ein Haus', guard: 'Sichert den Bereich',
 };
 const FLIGHT_STATES: Partial<Record<Flight['phase'], string>> = {
   parked: 'Am Stellplatz', out: 'Rollt zum Start', roll: 'Startet', home: 'Kehrt zurück', final: 'Landet', rollout: 'Landet', in: 'Rollt zum Stellplatz',

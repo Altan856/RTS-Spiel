@@ -15,7 +15,7 @@ import { capacityOf, evacuate, isInfantry, orderEnter, ownerOf } from './houses'
 import { openSlots } from './jets';
 import { whyNotHere } from './placement';
 import { destroy, effectOn } from './combat';
-import { orderAttack, orderMove, orderStop } from './orders';
+import { formWing, orderAttack, orderGuard, orderMove, orderStop } from './orders';
 import { usePower } from './powers';
 import type { Building, Entity, Team, Unit, World } from './types';
 import { countQueued, countUnits, hasBuilding, spawnBuilding } from './world';
@@ -23,6 +23,8 @@ import { countQueued, countUnits, hasBuilding, spawnBuilding } from './world';
 export type Command =
   | { type: 'move' | 'attackMove'; units: number[]; x: number; z: number }
   | { type: 'attack'; units: number[]; target: number }
+  /** Bereich sichern: Gegner darin bekämpfen und immer wieder dorthin zurückkehren. */
+  | { type: 'guard'; units: number[]; x: number; z: number }
   | { type: 'stop'; units: number[] }
   /** Mit `ore`: dort sammeln. Ohne: zur Raffinerie fahren und abladen. */
   | { type: 'harvest'; units: number[]; ore?: number }
@@ -55,6 +57,7 @@ export function execute(w: World, team: Team, c: Command): string {
       const units = ownUnits(w, team, c.units);
       const workers = units.filter((u) => !u.def.weapon);
       const fighters = units.filter((u) => u.def.weapon);
+      formWing(w, units);
       if (c.type === 'move') orderMove(w, units, 'move', c.x, c.z);
       else {
         orderMove(w, fighters, 'attackMove', c.x, c.z);
@@ -69,9 +72,17 @@ export function execute(w: World, team: Team, c: Command): string {
       const units = ownUnits(w, team, c.units).filter((u) => u.def.weapon);
       const able = units.filter((u) => effectOn(u.def.weapon!.kind, target));
       orderAttack(able, target);
+      formWing(w, able);
       // Wer das Ziel nicht treffen kann, begleitet die anderen.
       const others = units.filter((u) => !able.includes(u));
       if (others.length) orderMove(w, others, 'attackMove', target.x, target.z);
+      return OK;
+    }
+    case 'guard': {
+      const units = ownUnits(w, team, c.units).filter((u) => u.def.weapon);
+      if (!units.length) return 'Dafür brauchst du bewaffnete Truppen';
+      orderGuard(w, units, c.x, c.z);
+      formWing(w, units);
       return OK;
     }
     case 'stop': {

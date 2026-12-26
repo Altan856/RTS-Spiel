@@ -3,6 +3,7 @@ import type { Session } from '../app/session';
 import { clamp, lerp } from '../core/math';
 import { BUILDINGS } from '../data/buildings';
 import { POWERS, powerRadius, type PowerType } from '../data/powers';
+import { GUARD } from '../data/rules';
 import { SUPERWEAPONS } from '../data/superweapons';
 import { CELL, cellAt } from '../map/terrain';
 import type { Entity, House } from '../sim/types';
@@ -40,6 +41,7 @@ export function drawOverlay(overlay: Overlay, stage: Stage, s: Session, dt: numb
   drawSite(ctx, stage, s);
   drawDragBox(ctx, s);
   drawPowerTarget(ctx, stage, s);
+  drawGuards(ctx, stage, s);
   drawWarnings(ctx, stage, s);
 }
 
@@ -196,6 +198,34 @@ function drawPowerTarget(ctx: CanvasRenderingContext2D, stage: Stage, s: Session
   if (!superweapon && !(s.tool in POWERS)) return;
   const radius = superweapon ? SUPERWEAPONS[superweapon].radius : powerRadius(s.tool as PowerType, s.world.careers[0].levels[s.tool as PowerType]);
   worldCircle(ctx, stage, stage.groundAt(s.pointer.x, s.pointer.y), radius, superweapon ? '#ff6b57' : '#ffe2a6', 2);
+}
+
+/** Gesicherte Bereiche der Auswahl, beim Zielen auch der neue. */
+function drawGuards(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
+  const areas = new Map<string, { x: number; z: number; r: number }>();
+  for (const u of s.selectedUnits()) if (u.guard) areas.set(`${u.guard.x}/${u.guard.z}/${u.guard.r}`, u.guard);
+  if (s.tool === 'guard' && s.pointer) {
+    const { x, z } = stage.groundAt(s.pointer.x, s.pointer.y);
+    const jets = s.selectedUnits().every((u) => u.flight);
+    areas.set('neu', { x, z, r: jets ? GUARD.jetRadius : GUARD.radius });
+  }
+  for (const a of areas.values()) {
+    worldCircle(ctx, stage, a, a.r, 'rgba(109,255,158,.8)', 2, [10, 7]);
+    const [x, y] = stage.toScreen(a.x, 0.2, a.z);
+    ctx.strokeStyle = '#6dff9e';
+    ctx.fillStyle = 'rgba(8,40,26,.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 13);
+    ctx.lineTo(x + 10, y - 9);
+    ctx.lineTo(x + 10, y);
+    ctx.quadraticCurveTo(x + 9, y + 9, x, y + 14);
+    ctx.quadraticCurveTo(x - 9, y + 9, x - 10, y);
+    ctx.lineTo(x - 10, y - 9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
 }
 
 /** Zielgebiet einer ausgelösten Superwaffe, für beide Seiten sichtbar, und aufgeklärte Gebiete. */

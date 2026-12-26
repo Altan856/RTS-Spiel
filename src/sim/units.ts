@@ -3,7 +3,7 @@ import { clamp, turnTowards, wrapAngle } from '../core/math';
 import { DIFFICULTIES } from '../data/difficulty';
 import { FLARES, HARVEST, RANKS, STEERING } from '../data/rules';
 import { cellAt, heightAt, WORLD } from '../map/terrain';
-import { aimAt, findTarget, reload, shoot, turnTurret } from './combat';
+import { aimAt, findTarget, isDoomed, reload, shoot, turnTurret } from './combat';
 import { setGoal, standHere } from './orders';
 import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint } from './pathing';
 import { isBuilder, stepBuilder } from './builders';
@@ -78,36 +78,27 @@ export function updateHeight(u: Unit): void {
 }
 
 function stepFighter(w: World, u: Unit, dt: number): void {
-  const weapon = u.def.weapon!;
   // Ziel verloren: zerstört oder im Nebel verschwunden.
   if (u.target && (u.target.dead || (u.team === 0 && u.target.kind === 'unit' && !isSeen(w, u.target)))) {
     u.target = null;
     if (u.order === 'attack') standHere(u);
   }
-  if (u.scanIn <= 0) {
+  if (u.scanIn <= 0 && u.order !== 'guard') {
     u.scanIn = 0.25 + w.rng.next() * 0.12;
     scan(w, u);
   }
 
+  if (u.order === 'guard') {
+    stepGuard(w, u, dt);
+    return;
+  }
   if (u.order === 'move') {
     const moving = !moveTowards(w, u, u.goalX, u.goalZ, (wide) => fieldToCell(w, u.goalCell, wide), dt);
     if (!moving) standHere(u);
     if (u.passingTarget && !u.passingTarget.dead) fight(w, u, u.passingTarget, dt, moving);
     else relaxTurret(u, dt);
   } else if (u.target) {
-    const t = u.target;
-    const d = distanceTo(u, t);
-    let moving = false;
-    if (weapon.minRange && d < weapon.minRange) {
-      u.target = null;
-    } else if (d > weapon.range * 0.93) {
-      moving = !moveTowards(w, u, t.x, t.z, (wide) => fieldToEntity(w, t, wide), dt);
-      if (!moving && d > weapon.range && u.order === 'idle') u.target = null;
-    } else {
-      u.speed = 0;
-      u.stuckFor = 0;
-    }
-    fight(w, u, t, dt, moving);
+    engage(w, u, u.target, dt);
   } else if (u.order === 'attackMove') {
     if (moveTowards(w, u, u.goalX, u.goalZ, (wide) => fieldToCell(w, u.goalCell, wide), dt)) standHere(u);
     relaxTurret(u, dt);
@@ -118,6 +109,50 @@ function stepFighter(w: World, u: Unit, dt: number): void {
     u.speed = 0;
     relaxTurret(u, dt);
   }
+}
+
+/** Auf Schussweite heranfahren und feuern. */
+function engage(w: World, u: Unit, t: Entity, dt: number): void {
+  const weapon = u.def.weapon!;
+  const d = distanceTo(u, t);
+  let moving = false;
+  if (weapon.minRange && d < weapon.minRange) {
+    u.target = null;
+  } else if (d > weapon.range * 0.93) {
+    moving = !moveTowards(w, u, t.x, t.z, (wide) => fieldToEntity(w, t, wide), dt);
+    if (!moving && d > weapon.range && u.order === 'idle') u.target = null;
+  } else {
+    u.speed = 0;
+    u.stuckFor = 0;
+  }
+  fight(w, u, t, dt, moving);
+}
+
+/** Bereich sichern: Gegner im Kreis bekämpfen, nicht weiter verfolgen, danach zurück auf den eigenen Platz. */
+function stepGuard(w: World, u: Unit, dt: number): void {
+  const g = u.guard!;
+  const weapon = u.def.weapon!;
+  // Wer schon in Schussweite steht, wird auch vom Rand aus bekämpft.
+  const inside = (t: Entity): boolean => Math.hypot(t.x - g.x, t.z - g.z) < g.r + 2 || distanceTo(u, t) < weapon.range * 0.93;
+  if (u.target && !inside(u.target)) u.target = null;
+  if (u.scanIn <= 0) {
+    u.scanIn = 0.25 + w.rng.next() * 0.12;
+    const found = findTarget(w, u, weapon, Math.hypot(u.x - g.x, u.z - g.z) + g.r + 2, inside);
+    if (found && (!u.target || distanceTo(u, u.target) > weapon.range)) u.target = found;
+  }
+  if (u.target) {
+    engage(w, u, u.target, dt);
+    return;
+  }
+  const post = u.goalCell;
+  if (Math.hypot(u.x - u.homeX, u.z - u.homeZ) > 1.6 && !moveTowards(w, u, u.homeX, u.homeZ, (wide) => fieldToCell(w, post, wide), dt)) {
+    relaxTurret(u, dt);
+    return;
+  }
+  u.speed = 0;
+  // Auf dem Platz blickt jeder nach außen.
+  const out = Math.hypot(u.x - g.x, u.z - g.z) > 1.5 ? Math.atan2(u.x - g.x, u.z - g.z) : u.heading;
+  turnTurret(u, out, 1.2, dt);
 }
 
 const fieldToEntity = (w: World, t: Entity, wide: boolean): Uint16Array =>
@@ -143,6 +178,11 @@ function fight(w: World, u: Unit, t: Entity, dt: number, moving: boolean): void 
   if (!u.def.turnRate && !moving) u.heading = u.turret;
   if (flies(u) && !moving) u.heading = turnTowards(u.heading, u.turret, 3 * dt);
   if (!aimed || u.cooldown > 0) return;
+  // Fällt das Ziel schon durch das, was in der Luft ist? Dann Schuss sparen und das nächste suchen.
+  if (!u.burstLeft && isDoomed(w, t)) {
+    if (u.order !== 'attack') u.target = null;
+    return;
+  }
   const d = distanceTo(u, t);
   if (d > weapon.range || (weapon.minRange && d < weapon.minRange)) return;
   if (weapon.burst) u.burstLeft = (u.burstLeft || weapon.burst.count) - 1;

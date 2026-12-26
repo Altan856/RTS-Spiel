@@ -13,7 +13,7 @@ export type Team = 0 | 1;
 export const TEAMS: readonly Team[] = [0, 1];
 
 /** Aktueller Auftrag einer Einheit. */
-export type Order = 'idle' | 'move' | 'attackMove' | 'attack' | 'harvest' | 'build' | 'enter';
+export type Order = 'idle' | 'move' | 'attackMove' | 'attack' | 'harvest' | 'build' | 'enter' | 'guard';
 
 interface EntityBase {
   id: number;
@@ -84,6 +84,8 @@ export interface Unit extends EntityBase {
   rank: number;
   cargo: number;
   unloading: boolean;
+  /** Bereich, den die Einheit sichert. Ihr Platz darin ist homeX, homeZ. */
+  guard: { x: number; z: number; r: number } | null;
   /** Zuletzt aufgegebenes Vorkommen, weil andere davorstanden. */
   skipOre: number;
   oreIndex: number;
@@ -124,6 +126,8 @@ export interface Flight {
   /** Fliegt nach einem Angriff erst weiter, bevor er wendet. */
   away: boolean;
   loiter: number;
+  /** Gemeinsam losgeschickte Jets fliegen in Formation: Nummer der Gruppe, eigener Platz und bisherige Wartezeit. */
+  wing: { id: number; index: number; waited: number } | null;
 }
 
 export interface Building extends EntityBase {
@@ -268,6 +272,8 @@ export interface Bomb {
   t: number;
   damage: number;
   radius: number;
+  /** Nummer des Ziels, damit andere sich ihren Schuss sparen können. */
+  target?: number;
   /** Abwurfhöhe, nur für die Darstellung. */
   from?: number;
 }
@@ -367,6 +373,9 @@ export interface World {
   fields: Map<string, Uint16Array>;
   /** Sicht des Menschen: 0 unbekannt, 1 erkundet, 2 sichtbar. */
   vision: Uint8Array;
+  /** Schaden, der je Ziel schon unterwegs ist, und Schaden je Salve aller, die es gerade beschießen. Jeden Schritt neu. */
+  incoming: Map<number, number>;
+  focus: Map<number, number>;
   revealAll: boolean;
   nextId: number;
   visionIn: number;
