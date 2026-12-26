@@ -2364,7 +2364,13 @@ button:focus-visible {
   #app:has(#coach:not([hidden])) #radar {
     position: absolute;
     top: auto;
-    bottom: calc(100% + 76px);
+    bottom: calc(100% + 8px);
+    width: 116px;
+    height: 116px;
+  }
+
+  #view:has(#coach:not([hidden])) #none {
+    bottom: 134px;
   }
 
   #supers,

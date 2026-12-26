@@ -39,6 +39,8 @@ export class Training {
   private pointed: Element | null = null;
   /** Kurzes Lob zwischen zwei Schritten. */
   private pause = 0;
+  /** Restzeit der Kamerafahrt zum gezeigten Ort. */
+  private glide = 0;
   private readonly touch = window.matchMedia('(pointer: coarse)').matches;
 
   constructor(private readonly session: Session, private readonly onPraise: () => void) {
@@ -72,6 +74,8 @@ export class Training {
   update(look: { x: number; z: number }, distance: number, dt: number): void {
     const s = TRAINING_STEPS[this.step];
     if (!s) return;
+    // Wer die Karte selbst bewegt, bricht die Kamerafahrt ab
+    if (this.last && Math.hypot(look.x - this.last[0], look.z - this.last[1]) > 0.01) this.glide = 0;
     if (this.last) {
       this.moved += Math.hypot(look.x - this.last[0], look.z - this.last[1]);
       this.zoomed += Math.abs(distance - this.last[2]);
@@ -94,6 +98,7 @@ export class Training {
       return;
     }
     this.mark(s.point?.(this.session) ?? '');
+    const shown = this.session.beacon !== null;
     if (s.place === 'gegner') {
       const post = w.buildings.find((b) => b.team === 1);
       this.session.beacon = post ? { x: post.x, z: post.z } : null;
@@ -102,6 +107,14 @@ export class Training {
       const near = w.ore.reduce((a, b) => (Math.hypot(b.x - hx, b.z - hz) < Math.hypot(a.x - hx, a.z - hz) ? b : a));
       this.session.beacon = { x: near.x, z: near.z };
     }
+    const { beacon } = this.session;
+    if (beacon && !shown) this.glide = TRAINING.glide;
+    if (!beacon || this.glide <= 0) return;
+    const share = Math.min(1, (dt * 3) / Math.max(this.glide, dt));
+    this.glide -= dt;
+    look.x += (beacon.x - look.x) * share;
+    look.z += (beacon.z - look.z) * share;
+    this.last = [look.x, look.z, distance];
   }
 
   end(): void {

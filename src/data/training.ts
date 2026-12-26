@@ -21,6 +21,8 @@ export const TRAINING = {
   map: 'duenen', country: 'usa', general: 'panzer', money: 14000,
   /** Kleiner Vorposten des Gegners, von der eigenen Basis aus in Zellen. */
   outpost: { away: 30, guards: 3, health: 0.45 },
+  /** So viele Sekunden gleitet die Kamera zum gezeigten Ort. */
+  glide: 1.4,
   name: 'Einführung',
   praise: 'Geschafft! Du kennst jetzt alles, was du brauchst. Viel Spaß im Gefecht.',
 } as const;

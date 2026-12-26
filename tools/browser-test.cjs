@@ -404,6 +404,12 @@ async function training(browser, watch, name, device) {
   await shot(page, `${name}-2-strom`);
   await build('hq');
   await reach('Geld');
+  // Die Kamera gleitet von selbst zum Pfeil
+  await page.waitForFunction(() => {
+    const { session, view } = window.game;
+    const { beacon } = session;
+    return beacon && Math.hypot(view.stage.look.x - beacon.x, view.stage.look.z - beacon.z) < 8;
+  }, null, { timeout: 20_000 });
   await page.waitForTimeout(400);
   await shot(page, `${name}-3-geld`);
   await build('pfeil');
