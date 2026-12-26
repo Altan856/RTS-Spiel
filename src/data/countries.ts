@@ -32,9 +32,9 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     special: 'drohne', sight: 1.2, cost: 1.04, pace: 1, flares: 1,
   },
   china: {
-    name: 'China', look: 'china', perk: 'Baut Einheiten schneller und billiger, dazu die Feuerwalze. Sieht etwas weniger weit.',
+    name: 'China', look: 'china', perk: 'Baut Einheiten schneller und hat die Feuerwalze. Sieht weniger weit.',
     generals: { panzer: 'General Wei', luft: 'General Lin', artillerie: 'General Zhao' },
-    special: 'walze', sight: 0.92, cost: 0.94, pace: 0.85, flares: 0,
+    special: 'walze', sight: 0.9, cost: 1, pace: 0.92, flares: 0,
   },
   syndikat: {
     name: 'Syndikat', look: '', perk: 'Söldner mit robuster Technik zum normalen Preis.',

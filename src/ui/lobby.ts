@@ -16,6 +16,8 @@ import { paintGround } from './minimap';
 import { mountFlags, startFlags } from './waveFlags';
 
 const KEY = 'rts-gefecht';
+/** Bilder der Generals-Einheiten je Land, damit die Auswahl stimmt, bevor die Modelle geladen sind. */
+const PREVIEWS = import.meta.glob<string>('../assets/vorschau/*.webp', { query: '?url', import: 'default', eager: true });
 
 /** Was für ein Gefecht gewählt wurde. null = Zufall. */
 export interface MatchChoice {
@@ -135,7 +137,8 @@ export class Lobby {
     for (const g of GENERAL_TYPES) {
       const card = byId('gens').querySelector(`[data-v="${g}"]`)!;
       setText(card.querySelector('b')!, generals[g]);
-      const image = this.pictures.of(look, GENERALS[g].unit);
+      const { unit } = GENERALS[g];
+      const image = PREVIEWS[`../assets/vorschau/${look}-${unit}.webp`] ?? this.pictures.of(look, unit);
       if (image) card.querySelector('img')!.src = image;
     }
     press('lands', (b) => b.dataset.v === country);

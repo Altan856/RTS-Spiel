@@ -424,7 +424,7 @@ button:focus-visible {
   align-items: center;
   gap: 20px;
   padding: 10px 0 16px;
-  background: linear-gradient(0deg, rgba(5, 12, 16, 0.97) 72%, transparent);
+  background: linear-gradient(0deg, rgba(5, 12, 16, 0.97) 86%, transparent);
 }
 #go {
   order: -1;
@@ -557,14 +557,13 @@ button:focus-visible {
   font-size: 15px;
 }
 .colors {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 46px));
+  gap: 6px;
   margin-bottom: 16px;
 }
 .colors button {
   --cut: 8px;
-  width: 46px;
   height: 46px;
   min-height: 0;
   padding: 0;
@@ -573,6 +572,17 @@ button:focus-visible {
 }
 .colors [aria-pressed='true'] {
   box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 6px #08151a !important;
+}
+#lobby .row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#lobby #diff {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#lobby .row button {
+  max-width: none;
+  padding: 0 6px;
 }
 #mapPick {
   display: grid;
@@ -772,6 +782,9 @@ button:focus-visible {
   #lobby[data-step='rules'] .side:not([data-part='rules']) {
     display: none;
   }
+  #lobby .row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
   .lands,
   .lands.small {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -784,9 +797,8 @@ button:focus-visible {
   .lands b {
     font-size: 14px;
   }
-  .colors button {
-    flex: 1 0 20%;
-    height: 48px;
+  .colors {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   #go {
     flex: 1;

@@ -26,10 +26,9 @@ describe('Länder', () => {
     }
   });
 
-  it('China baut schneller und billiger und hat als Einziges die Feuerwalze', () => {
+  it('China baut schneller und hat als Einziges die Feuerwalze', () => {
     const [china, base] = [unitFor('luft', 'fuchs', 'china'), unitFor('luft', 'fuchs')];
     expect(china.buildTime).toBeLessThan(base.buildTime);
-    expect(china.cost).toBeLessThan(base.cost);
     expect(hasUnit('panzer', 'walze', 'china')).toBe(true);
     expect(hasUnit('panzer', 'walze', 'usa')).toBe(false);
     expect(hasUnit('panzer', 'drohne', 'china')).toBe(false);

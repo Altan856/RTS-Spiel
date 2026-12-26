@@ -300,13 +300,15 @@ export class Effects {
 
   /** Feuerstrahl: aus zwei Düsen, wird nach vorn breiter, senkt sich und endet in Qualm. */
   private flameJet(x: number, y: number, z: number, sin: number, cos: number, distance: number): void {
-    const speed = Math.max(3, distance) / 0.36;
-    for (let i = 0; i < 9; i++) {
-      const side = i % 2 ? 0.3 : -0.3;
-      const v = speed * (0.75 + rnd() * 0.4);
-      const [px, pz] = [x + cos * side, z - sin * side];
-      const drift = mid() * 2.6;
-      this.fire.add(px + sin * rnd() * 0.8, y, pz + cos * rnd() * 0.8, sin * v + cos * drift, -1.6 + mid() * 1.6, cos * v - sin * drift, 0.3 + rnd() * 0.16, 0.5, 2.7, [1, 0.42 + rnd() * 0.25, 0.1, 0.85]);
+    // Über den ganzen Weg verteilt, damit ein durchgehender Strahl entsteht: vorn an der Düse schmal und hell, am Ende breit.
+    const reach = Math.max(3, distance);
+    for (let i = 0; i < 16; i++) {
+      const way = (i + rnd()) / 16;
+      const side = (i % 2 ? 0.3 : -0.3) * (1 - way * 0.6) + mid() * way * 1.3;
+      const [px, pz] = [x + sin * reach * way + cos * side, z + cos * reach * way - sin * side];
+      const v = reach * (1.6 - way);
+      const size = 0.6 + way * 1.05;
+      this.fire.add(px, y - way * way * 0.9 + mid() * way * 0.5, pz, sin * v + mid(), way * 1.2, cos * v + mid(), 0.2 + rnd() * 0.12, size, size * 1.5, [1, 0.62 - way * 0.25 + mid() * 0.1, 0.16, 0.95 - way * 0.45]);
     }
     const [tx, tz] = [x + sin * distance, z + cos * distance];
     for (let i = 0; i < 3; i++) this.fire.add(tx + mid() * 2.2, 0.4 + rnd() * 0.5, tz + mid() * 2.2, mid(), 2 + rnd() * 2, mid(), 0.45 + rnd() * 0.3, 1.5, 0.6, [1, 0.5, 0.15, 0.8]);

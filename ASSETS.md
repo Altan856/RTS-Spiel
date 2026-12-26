@@ -17,3 +17,6 @@ Die Lizenztexte liegen in `public/lizenzen.txt` und werden mit dem Spiel ausgeli
 
 Alle anderen Modelle, Animationen, Texturen, Explosionen, Symbole und Töne entstehen im Code dieses Projekts. Die GLB- und WebP-Dateien in `src/assets/models/` erzeugt `npm run models` aus `tools/models/`.
 `docs/fraktionen-vorschau.png` ist eine Stilvorlage und nicht Teil des Spiels.
+
+## Flaggen
+Die Flaggen der USA und Chinas sind gemeinfreie Hoheitszeichen und werden im Code gezeichnet (`src/render/flagArt.ts`), das Zeichen des Syndikats ist erfunden. Vor dem Verkauf in China ist zu prüfen, ob das dortige Flaggengesetz die Verwendung im Spiel und in der Werbung zulässt.

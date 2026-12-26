@@ -19,7 +19,7 @@ export const EFFECT: Record<WeaponKind, Record<Armor, number>> = {
   gatling: { infantry: 0.9, vehicle: 0.3, building: 0.15, air: 1.3 },
   sam: { infantry: 0, vehicle: 0, building: 0, air: 1 },
   missile: { infantry: 0.35, vehicle: 1.25, building: 0.9, air: 0 },
-  flame: { infantry: 1.6, vehicle: 0.55, building: 1.1, air: 0 },
+  flame: { infantry: 1.4, vehicle: 0.45, building: 0.75, air: 0 },
 };
 
 /** Fluggeschwindigkeit der Geschosse. MG, Flugabwehrkanone und Flammen treffen sofort und haben deshalb keins. */
