@@ -163,42 +163,42 @@ export const UNITS: Record<UnitType, UnitDef> = {
   glutwerfer: {
     name: 'Glutwerfer', text: 'Panzer mit 24 Brandraketen. Vernichtet auf mittlere Entfernung alles in einem Umkreis.', cost: 1700, buildTime: 17, hp: 560, speed: 5.6, radius: 2, body: { width: 3.6, length: 5.6 },
     armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', special: true, sight: 10, turnRate: 2.2, acceleration: 2.4, aimRate: 1.5, heavyTurret: { acceleration: 3, tolerance: 0.12 },
-    weapon: { kind: 'salvo', damage: 34, cooldown: 8.5, range: 24, minRange: 6, splash: 3.6, spread: 5, burst: { count: 12, interval: 0.15 }, muzzle: { forward: 0.7, height: 2.7, side: 0.4 } },
+    weapon: { kind: 'salvo', damage: 34, cooldown: 8.5, range: 24, minRange: 6, splash: 3.6, spread: 5, burst: { count: 12, interval: 0.15 }, muzzle: { forward: 0.7, height: 2.7 } },
   },
   lichtlanze: {
     name: 'Lichtlanze', text: 'Radpanzer mit Hochenergielaser. Holt Flugzeuge und Hubschrauber vom Himmel, blendet auch Fahrzeuge.', cost: 1150, buildTime: 12, hp: 420, speed: 7.8, radius: 1.8, body: { width: 3.2, length: 6 },
     armor: 'vehicle', builtAt: 'fabrik', special: true, sight: 13, turnRate: 2.8, acceleration: 3.5, aimRate: 5,
-    weapon: { kind: 'laser', damage: 4.6, cooldown: 0.1, range: 20, muzzle: { forward: 1.1, height: 2.75 } },
+    weapon: { kind: 'laser', damage: 4.6, cooldown: 0.1, range: 20, muzzle: { forward: 0.35, height: 2.57 } },
   },
   wuestenjaeger: {
     name: 'Wüstenjäger', text: 'Sehr schneller Buggy mit schweren Panzerabwehrraketen. Zuschlagen und verschwinden.', cost: 700, buildTime: 8, hp: 180, speed: 13.5, radius: 1.35, body: { width: 2.6, length: 4.3 },
     armor: 'vehicle', builtAt: 'fabrik', special: true, sight: 13, turnRate: 5, aimRate: 4.5,
-    weapon: { kind: 'missile', damage: 58, cooldown: 2.2, range: 17, muzzle: { forward: 0.7, height: 2.15, side: 0.45 } },
+    weapon: { kind: 'missile', damage: 58, cooldown: 2.2, range: 17, muzzle: { forward: 0.5, height: 2.17, side: 0.45 } },
   },
   donnerkeil: {
     name: 'Donnerkeil', text: 'Lastwagen mit Überschallraketen. Jeder Treffer reißt ein Loch in Gebäude, Panzer und Schiffe.', cost: 1650, buildTime: 16, hp: 260, speed: 6, radius: 1.9, body: { width: 3.1, length: 7 },
     armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', special: true, sight: 11, turnRate: 2.1, aimRate: 1.8, heavyTurret: { acceleration: 3, tolerance: 0.12 },
-    weapon: { kind: 'missile', damage: 230, cooldown: 7.4, range: 33, minRange: 8, splash: 3, muzzle: { forward: 1.4, height: 3.2, side: 0.5 } },
+    weapon: { kind: 'missile', damage: 230, cooldown: 7.4, range: 33, minRange: 8, splash: 3, muzzle: { forward: 0.8, height: 2.95, side: 0.5 } },
   },
   bergpanzer: {
     name: 'Bergpanzer', text: 'Leichter Kampfpanzer mit Ladeautomatik: flink und mit doppelter Feuerrate.', cost: 900, buildTime: 10, hp: 360, speed: 8.6, radius: 1.75, body: { width: 3.2, length: 4.8 },
     armor: 'vehicle', builtAt: 'fabrik', special: true, sight: 11, turnRate: 3.2, acceleration: 4.2, aimRate: 4.2, heavyTurret: { acceleration: 14, tolerance: 0.12 },
-    weapon: { kind: 'cannon', damage: 34, cooldown: 0.8, range: 13.5, muzzle: { forward: 3.6, height: 1.7 } },
+    weapon: { kind: 'cannon', damage: 34, cooldown: 0.8, range: 13.5, muzzle: { forward: 3.5, height: 1.68 } },
   },
   railpanzer: {
     name: 'Railgun-Panzer', text: 'Elektromagnetische Kanone. Durchschlägt jede Panzerung und trifft sogar Flugzeuge.', cost: 1800, buildTime: 17, hp: 560, speed: 5.8, radius: 2, body: { width: 3.6, length: 5.6 },
     armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', special: true, sight: 11, turnRate: 2.2, acceleration: 2.4, aimRate: 2.2, heavyTurret: { acceleration: 6, tolerance: 0.1 },
-    weapon: { kind: 'railgun', damage: 135, cooldown: 4.2, range: 21, muzzle: { forward: 4, height: 1.95 } },
+    weapon: { kind: 'railgun', damage: 135, cooldown: 4.2, range: 21, muzzle: { forward: 3.95, height: 1.72 } },
   },
   kampfgespann: {
     name: 'Kampfgespann', text: 'Motorrad mit Beiwagen und schwerem MG. Billig, sehr schnell, am besten im Schwarm.', cost: 320, buildTime: 4.5, hp: 110, speed: 15, radius: 1, body: { width: 1.9, length: 2.7 },
     armor: 'vehicle', builtAt: 'fabrik', special: true, sight: 13, turnRate: 6, aimRate: 6,
-    weapon: { kind: 'mg', damage: 9, cooldown: 0.16, range: 12, muzzle: { forward: 0.9, height: 1.35 } },
+    weapon: { kind: 'mg', damage: 9, cooldown: 0.16, range: 12, muzzle: { forward: 1, height: 1.28 } },
   },
   jaguar: {
     name: 'Jaguar', text: 'Achtrad-Jagdpanzer: schnell auf jeder Straße, lange Kanone, wenig Panzerung.', cost: 980, buildTime: 11, hp: 380, speed: 9.4, radius: 1.85, body: { width: 3.1, length: 6 },
     armor: 'vehicle', builtAt: 'fabrik', special: true, sight: 12, turnRate: 2.9, acceleration: 4, aimRate: 3.4, heavyTurret: { acceleration: 10, tolerance: 0.12 },
-    weapon: { kind: 'cannon', damage: 62, cooldown: 1.75, range: 15.5, muzzle: { forward: 3.7, height: 2.35 } },
+    weapon: { kind: 'cannon', damage: 62, cooldown: 1.75, range: 15.5, muzzle: { forward: 3.6, height: 2.12 } },
   },
   scharfschuetze: {
     name: 'Scharfschütze', text: 'Schaltet Soldaten aus großer Entfernung mit einem Schuss aus. Fast wirkungslos gegen Fahrzeuge.', cost: 450, buildTime: 9, hp: 60, speed: 4.4, radius: 0.7, body: { width: 0.85, length: 0.85 },

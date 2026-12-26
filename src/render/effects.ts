@@ -16,6 +16,7 @@ import { isVisibleAt, TICK } from '../sim/world';
 import { createInstances, HIDDEN, InstanceBatch, pose } from './instances';
 import { type BlastKind, Blasts } from './blasts';
 import type { VehiclePose } from './animated/vehicles';
+import { Beams } from './beams';
 import { Doomsday } from './doomsday';
 import { Particles, type Rgba, SPRITE } from './particles';
 
@@ -112,6 +113,7 @@ export class Effects {
   private readonly scorchMarks: THREE.InstancedMesh;
   private scorchIndex = 0;
   private readonly tracers: Tracer[] = [];
+  private readonly beams: Beams;
   private readonly debris: Debris[] = [];
   private readonly blasts: DelayedBlast[] = [];
   private readonly waves: DelayedWave[] = [];
@@ -133,6 +135,7 @@ export class Effects {
     this.fire = new Particles(scene, 1400, THREE.AdditiveBlending, false);
     this.doomsday = new Doomsday(scene, this.smoke, this.fire, (x, z, size, life) => this.glow(x, z, size, life));
     this.droneBatch = new InstanceBatch(scene, droneShape(), new THREE.MeshStandardMaterial({ color: '#4b4a42', roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide }), { castShadow: true }, 16, 64);
+    this.beams = new Beams(scene);
     this.tracerBatch = new InstanceBatch(
       scene,
       new THREE.BoxGeometry(0.06, 0.06, 1),
@@ -196,6 +199,7 @@ export class Effects {
     this.fireballs.clear();
     this.smoke.clear();
     this.fire.clear();
+    this.beams.clear();
     this.tracers.length = this.debris.length = this.blasts.length = this.waves.length = this.glows.length = this.burning.length = 0;
     this.shake = 0;
     for (let i = 0; i < MAX_SCORCH; i++) this.scorchMarks.setMatrixAt(i, HIDDEN);
@@ -447,11 +451,7 @@ export class Effects {
   /** Hochenergielaser: feiner grüner Strahl, der auf dem Ziel Funken schlägt. Jeder Schuss hält bis zum nächsten. */
   private laserBeam(x: number, y: number, z: number, t: Entity): void {
     const ty = aimHeight(t);
-    const n = Math.min(46, Math.hypot(t.x - x, ty - y, t.z - z) * 2.6);
-    for (let i = 0; i < n; i++) {
-      const k = (i + rnd()) / n;
-      this.fire.add(lerp(x, t.x, k), lerp(y, ty, k), lerp(z, t.z, k), 0, 0, 0, 0.11, 0.26, 0.2, [0.35, 1, 0.55, 0.9], { sprite: SPRITE.soft });
-    }
+    this.beams.add('laser', x, y, z, t.x, ty, t.z);
     this.fire.add(x, y, z, 0, 0, 0, 0.11, 0.9, 0.7, [0.6, 1, 0.7, 1], { sprite: SPRITE.flash });
     this.fire.add(t.x + mid() * 0.3, ty, t.z + mid() * 0.3, 0, 0, 0, 0.12, 1.3, 0.6, [0.75, 1, 0.8, 1], { sprite: SPRITE.flash });
     if (rnd() < 0.6) this.sparks(t.x, ty, t.z, 2);
@@ -464,11 +464,11 @@ export class Effects {
     const ty = aimHeight(t);
     const way = Math.hypot(t.x - x, t.z - z);
     const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
-    for (let i = 0; i < Math.min(70, way * 2.2); i++) {
-      const k = i / Math.min(70, way * 2.2);
+    this.beams.add('railgun', x, y, z, t.x, ty, t.z);
+    for (let i = 0; i < Math.min(26, way * 0.8); i++) {
+      const k = i / Math.min(26, way * 0.8);
       const [px, py, pz] = [lerp(x, t.x, k), lerp(y, ty, k), lerp(z, t.z, k)];
-      this.fire.add(px, py, pz, 0, 0, 0, 0.16 + k * 0.05, 0.62, 0.2, [0.75, 0.93, 1, 1], { sprite: SPRITE.soft });
-      if (i % 3 === 0) this.smoke.add(px, py, pz, mid() * 0.6, 0.4 + rnd() * 0.4, mid() * 0.6, 0.9 + rnd() * 0.5, 0.2, 0.9, [0.72, 0.84, 0.95, 0.34]);
+      this.smoke.add(px, py, pz, mid() * 0.6, 0.4 + rnd() * 0.4, mid() * 0.6, 0.9 + rnd() * 0.5, 0.2, 0.9, [0.72, 0.84, 0.95, 0.34]);
     }
     for (let i = 0; i < 16; i++) {
       const a = rnd() * TAU;
@@ -801,6 +801,7 @@ export class Effects {
     }
     this.drawGlows(dt);
     this.drawTracers(dt);
+    this.beams.update(dt);
     this.drawProjectiles(w, dt, alpha);
     this.drawDebris(dt);
     this.doomsday.update(w, dt);

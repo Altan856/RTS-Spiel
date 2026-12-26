@@ -114,7 +114,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     special: 'lichtlanze', sight: 1.08, cost: 1.03, hp: 1.16, pace: 1, flares: 1,
     buildings: {
       kraftwerk: { name: 'Windpark', text: 'Drei Windräder mit Speicher liefern sauberen Strom.', power: 10, cost: 520 },
-      turm: { name: 'Laserturm', text: 'Bündelt Licht auf ein Ziel. Trifft auch Flugzeuge.', cost: 800, power: -4, weapon: { kind: 'laser', damage: 5.4, cooldown: 0.1, range: 17, muzzle: { forward: 1.6, height: 3.9 } } },
+      turm: { name: 'Laserturm', text: 'Bündelt Licht auf ein Ziel. Trifft auch Flugzeuge.', cost: 800, power: -4, weapon: { kind: 'laser', damage: 5.4, cooldown: 0.1, range: 17, muzzle: { forward: 0.95, height: 3.92 } } },
       handel: { name: 'Logistikzentrum', text: 'Verdient dauerhaft Geld, auch wenn das Kupfer verbraucht ist.' },
     },
   },
@@ -158,7 +158,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     special: 'railpanzer', sight: 1.15, cost: 1.04, hp: 1.09, pace: 0.96, flares: 1,
     buildings: {
       kraftwerk: { name: 'Fusionsreaktor', text: 'Ein Ringreaktor liefert viel Strom auf kleinem Raum.', power: 14, cost: 680 },
-      turm: { name: 'Railgun-Turm', text: 'Durchschlägt jede Panzerung und trifft auch Flugzeuge. Feuert langsam.', cost: 900, power: -4, weapon: { kind: 'railgun', damage: 105, cooldown: 3.1, range: 21, muzzle: { forward: 2.9, height: 3.78 } } },
+      turm: { name: 'Railgun-Turm', text: 'Durchschlägt jede Panzerung und trifft auch Flugzeuge. Feuert langsam.', cost: 900, power: -4, weapon: { kind: 'railgun', damage: 105, cooldown: 3.1, range: 21, muzzle: { forward: 2.55, height: 3.9 } } },
       handel: { name: 'Elektronikwerk', text: 'Der Verkauf von Technik bringt dauerhaft Geld.' },
     },
   },
@@ -193,6 +193,6 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
   },
 };
 
-/** Länder, deren Modelle noch entstehen. Sie stehen noch nicht zur Wahl. */
-const UNFINISHED: readonly CountryType[] = ['europa', 'arabien', 'indien', 'pakistan', 'japan', 'afrika', 'suedamerika'];
+/** Länder, deren Modelle noch entstehen. Zur Wahl stehen sie nur beim Entwickeln. */
+const UNFINISHED: readonly CountryType[] = import.meta.env.MODE === 'development' ? [] : ['europa', 'arabien', 'indien', 'pakistan', 'japan', 'afrika', 'suedamerika'];
 export const COUNTRY_TYPES = (Object.keys(COUNTRIES) as CountryType[]).filter((c) => !UNFINISHED.includes(c));
