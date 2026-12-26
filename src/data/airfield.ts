@@ -1,12 +1,12 @@
 /** Flughafen: Lagen in Einheiten ab der Gebäudemitte. Modell und Spiel benutzen dieselben Werte. */
 export const AIRFIELD = {
   /** Mitte der Startbahn. Sie verläuft in Nord-Süd-Richtung. */
-  runwayX: -4.7,
+  runwayX: -5.55,
   /** Stellplätze rechts der Bahn, je zwei oberhalb und unterhalb des Rollwegs in der Mitte. */
-  slots: [[-0.7, -3.9], [-0.7, 3.9], [4.1, -3.9], [4.1, 3.9]] as const,
+  slots: [[-0.95, -4.5], [-0.95, 4.5], [4.15, -4.5], [4.15, 4.5]] as const,
   /** Startpunkt und Aufsetzpunkt auf der Bahn, Abstand von der Mitte. */
-  start: 5.4,
-  touchdown: 6,
+  start: 6.3,
+  touchdown: 6.9,
   /** Hier beginnt der Landeanflug. */
   approach: 32,
 };

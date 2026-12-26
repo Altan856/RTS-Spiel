@@ -1,12 +1,14 @@
 /**
- * Länder: jedes hat eigenes Aussehen, eine eigene Bauweise, drei Generäle und eine Besonderheit.
+ * Länder: jedes hat eigenes Aussehen, eine eigene Bauweise, drei Generäle, eigene Superwaffen und eigene Verteidigung.
  * Neue Länder kommen hier als Eintrag dazu, mit Modellen unter `src/assets/models/<look>-*`.
  */
+import type { BuildingDef, BuildingType } from './buildings';
 import type { Look } from './construction';
 import type { GeneralType } from './generals';
+import type { SuperweaponType } from './superweapons';
 import type { UnitType } from './units';
 
-export type CountryType = 'syndikat' | 'usa' | 'china';
+export type CountryType = 'syndikat' | 'usa' | 'china' | 'grf';
 
 export interface CountryDef {
   name: string;
@@ -14,6 +16,7 @@ export interface CountryDef {
   /** Besonderheit in einem Satz. */
   perk: string;
   generals: Record<GeneralType, string>;
+  superweapons: Record<GeneralType, SuperweaponType>;
   /** Einheit, die nur dieses Land hat. */
   special?: UnitType;
   /** Faktoren auf alle Einheiten. */
@@ -23,26 +26,71 @@ export interface CountryDef {
   pace: number;
   /** Zusätzliche Täuschkörper je Flugzeug. */
   flares: number;
+  /** Kommt ganz ohne Strom aus: keine Kraftwerke, kein Verbrauch. */
+  noPower?: boolean;
+  /** Abweichungen einzelner Gebäude, zum Beispiel Name, Art der Energie oder Bewaffnung. */
+  buildings: Partial<Record<BuildingType, Partial<BuildingDef>>>;
 }
 
 export const COUNTRIES: Record<CountryType, CountryDef> = {
   usa: {
     name: 'USA', look: 'usa', perk: 'Sieht weiter, mehr Täuschkörper, Kampfdrohne. Einheiten kosten etwas mehr.',
     generals: { panzer: 'General Reed', luft: 'General Hayes', artillerie: 'General Mason' },
+    superweapons: { panzer: 'partikel', luft: 'teppich', artillerie: 'einschlag' },
     special: 'drohne', sight: 1.2, cost: 1.04, pace: 1, flares: 1,
+    buildings: {
+      kraftwerk: { name: 'Kernreaktor', text: 'Zwei kleine Reaktoren und Solarflächen liefern viel Energie.', power: 12, cost: 580 },
+      turm: {
+        name: 'Raketenbatterie', text: 'Lenkraketen gegen Fahrzeuge und Gebäude, mit großer Reichweite.', cost: 750,
+        weapon: { kind: 'missile', damage: 52, cooldown: 1.15, range: 20, muzzle: { forward: 1.5, height: 3.95, side: 0.62 } },
+      },
+      handel: { name: 'Versorgungszentrum', text: 'Bekommt laufend Nachschub aus der Luft: dauerhaftes Einkommen, auch ohne Kupfer.' },
+    },
   },
   china: {
-    name: 'China', look: 'china', perk: 'Baut Einheiten schneller und hat die Feuerwalze. Sieht weniger weit.',
+    name: 'China', look: 'china', perk: 'Baut Einheiten schneller, hat Feuerwalze und Atombombe. Sieht weniger weit.',
     generals: { panzer: 'General Wei', luft: 'General Lin', artillerie: 'General Zhao' },
+    superweapons: { panzer: 'atom', luft: 'feuersturm', artillerie: 'raketenhagel' },
     special: 'walze', sight: 0.9, cost: 1, pace: 0.92, flares: 0,
+    buildings: {
+      kraftwerk: { name: 'Kohlekraftwerk', text: 'Zwei Kühltürme und ein Kohlelager liefern günstig Energie.', power: 10, cost: 480 },
+      turm: {
+        name: 'Zwillingsgeschütz', text: 'Zwei schwere Kanonen in einem runden Panzerturm.',
+        weapon: { kind: 'tower', damage: 40, cooldown: 0.95, range: 16.5, muzzle: { forward: 2.85, height: 3.78, side: 0.32 } },
+      },
+      handel: { name: 'Rechenzentrum', text: 'Verdient dauerhaft Geld, auch wenn das Kupfer verbraucht ist.' },
+    },
+  },
+  grf: {
+    name: 'GRF', look: 'grf', perk: 'Braucht keinen Strom. Truppen sind billig, aber leichter gepanzert. Kampfwagen und Giftraketen.',
+    generals: { panzer: 'Kommandant Kobra', luft: 'Kommandant Milan', artillerie: 'Kommandant Skorpion' },
+    superweapons: { panzer: 'giftsturm', luft: 'drohnenschwarm', artillerie: 'raketenhagel' },
+    special: 'technical', sight: 1, cost: 0.92, pace: 0.95, flares: 0, noPower: true,
+    buildings: {
+      hq: { name: 'Lager', text: 'Kommandozelt der Widerstandsfront. Bildet Bulldozer aus.' },
+      kaserne: { name: 'Ausbildungslager', text: 'Zelte und Übungsplatz, hier entstehen Soldaten.' },
+      fabrik: { name: 'Werkstatt', text: 'Schweißt aus allem Fahrbaren Kampfwagen und Panzer.' },
+      raffinerie: { name: 'Schmelzofen', text: 'Hier laden die Sammler ihr Kupfer ab.' },
+      labor: { name: 'Bastelwerkstatt', text: 'Schaltet schwere Einheiten und Verbesserungen frei.' },
+      waffe: { name: 'Raketenversteck', text: 'Lädt die Superwaffe deines Kommandanten auf.' },
+      flugfeld: { name: 'Feldflugplatz', text: 'Sandpiste mit Tarnnetzen. Platz für vier Jets.' },
+      turm: {
+        name: 'Raketennest', text: 'Schützen mit Raketenwerfern hinter Sandsäcken. Trifft Boden und Luft.', cost: 500,
+        weapon: { kind: 'rocket', damage: 34, cooldown: 0.95, range: 16, muzzle: { forward: 1.1, height: 3.2, side: 0.6 } },
+      },
+      luftabwehr: { name: 'Flakstellung', text: 'Vierlingsflak gegen Flugzeuge, auch gut gegen Infanterie.', cost: 550, weapon: { kind: 'gatling', damage: 11, cooldown: 0.12, range: 19, muzzle: { forward: 2, height: 3.3, side: 0.5 } } },
+      handel: { name: 'Schwarzmarkt', text: 'Dauerhaftes Einkommen aus dunklen Geschäften, auch ohne Kupfer.' },
+    },
   },
   syndikat: {
     name: 'Syndikat', look: '', perk: 'Söldner mit robuster Technik zum normalen Preis.',
     generals: { panzer: 'General Stahl', luft: 'General Sturm', artillerie: 'General Donner' },
+    superweapons: { panzer: 'einschlag', luft: 'teppich', artillerie: 'raketenhagel' },
     sight: 1, cost: 1, pace: 1, flares: 0,
+    buildings: { kraftwerk: { name: 'Gaskraftwerk', text: 'Gasturbinen mit zwei Kühltürmen liefern Energie.' } },
   },
 };
 
 export const COUNTRY_TYPES = Object.keys(COUNTRIES) as CountryType[];
 /** Geplante Länder, im Menü schon zu sehen. */
-export const COMING_COUNTRIES = ['GRF'];
+export const COMING_COUNTRIES: string[] = [];

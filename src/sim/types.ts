@@ -5,9 +5,11 @@ import type { Stance } from '../data/rules';
 import type { TeamColor } from '../data/teamColors';
 import type { GeneralType } from '../data/generals';
 import type { PowerType } from '../data/powers';
-import type { SuperweaponType } from '../data/superweapons';
+import type { HazardKind, ShotKind, SuperweaponType } from '../data/superweapons';
+import type { UpgradeType } from '../data/upgrades';
 import type { UnitDef, UnitType } from '../data/units';
 import type { WeaponKind } from '../data/weapons';
+import type { MapType } from '../data/map';
 import type { Rng } from '../core/rng';
 
 /** 0 = Mensch (blau, Südwesten), 1 = Computer (rot, Nordosten). */
@@ -15,7 +17,7 @@ export type Team = 0 | 1;
 export const TEAMS: readonly Team[] = [0, 1];
 
 /** Aktueller Auftrag einer Einheit. */
-export type Order = 'idle' | 'move' | 'attackMove' | 'attack' | 'harvest' | 'build' | 'enter' | 'guard';
+export type Order = 'idle' | 'move' | 'attackMove' | 'attack' | 'harvest' | 'build' | 'enter' | 'capture' | 'guard';
 
 interface EntityBase {
   id: number;
@@ -38,6 +40,8 @@ interface EntityBase {
   side: 1 | -1;
   /** So viele Sekunden noch durch einen Störimpuls lahmgelegt. */
   stun: number;
+  /** Soldaten in Bunker, Haus oder Fahrzeug. */
+  occupants: Occupant[];
 }
 
 export interface Unit extends EntityBase {
@@ -83,8 +87,8 @@ export interface Unit extends EntityBase {
   probeFor: number;
   /** Soll in Formation marschieren, sobald die Gruppe einen Auftrag bekommt. */
   formation: boolean;
-  /** Laufender Marsch: Gruppe, Platz bei der Aufstellung, Abstand nach hinten und erlaubtes Tempo. */
-  march: { group: March; x: number; z: number; back: number; speed: number } | null;
+  /** Laufender Marsch: Gruppe, Platz bei der Aufstellung, Abstand nach hinten und zur Seite und erlaubtes Tempo. */
+  march: { group: March; x: number; z: number; back: number; side: [x: number, z: number]; speed: number } | null;
   /** Ziel, auf das im Vorbeifahren geschossen wird. */
   passingTarget: Entity | null;
   /** Noch ausstehende Schüsse der laufenden Salve. */
@@ -120,8 +124,14 @@ export interface Unit extends EntityBase {
   flares: number;
   flareIn: number;
   evade: number;
-  /** Restliche Fallhöhe bei einer Luftlandung. */
+  /** Restliche Fallhöhe bei einer Luftlandung, am Fallschirm oder am Seil eines Hubschraubers. */
   fall: number;
+  onRope: boolean;
+  /** Hubschrauber setzt gerade Soldaten ab, Sekunden bis zum nächsten. */
+  dropping: boolean;
+  dropIn: number;
+  /** Wann zuletzt ein Sanitäter geholfen hat. */
+  healedAt: number;
 }
 
 /** Zustand eines Kampfjets. */
@@ -165,6 +175,10 @@ export interface Building extends EntityBase {
   civil?: true;
   /** Ladung der Superwaffe in Sekunden. */
   charge: number;
+  /** Noch ausstehende Schüsse einer Raketensalve. */
+  burstLeft: number;
+  /** Laufende Forschung im Techzentrum und Sekunden bis zum Ende. */
+  research: { upgrade: UpgradeType; left: number } | null;
   /** Vom Menschen schon entdeckt. */
   known: boolean;
 }
@@ -181,7 +195,6 @@ export interface Occupant {
 /** Zivilgebäude. `team` gilt nur, solange jemand drin ist, sonst ist es neutral. */
 export interface House extends Building {
   civil: true;
-  occupants: Occupant[];
 }
 
 export type Entity = Unit | Building;
@@ -206,7 +219,7 @@ export interface Wreck {
 }
 
 export interface Projectile {
-  kind: Exclude<WeaponKind, 'mg' | 'gatling' | 'bomb' | 'flame'>;
+  kind: Exclude<WeaponKind, 'mg' | 'gatling' | 'bomb' | 'flame' | 'sniper'>;
   x: number;
   y: number;
   z: number;
@@ -274,7 +287,7 @@ export interface Career {
   levels: Record<PowerType, number>;
 }
 
-export type BombKind = 'jet' | 'bombe' | 'rakete' | 'einschlag';
+export type BombKind = 'jet' | ShotKind;
 
 export interface Bomb {
   team: Team;
@@ -289,6 +302,18 @@ export interface Bomb {
   target?: number;
   /** Abwurfhöhe, nur für die Darstellung. */
   from?: number;
+  /** Hinterlässt ein verseuchtes Gebiet. */
+  hazard?: { kind: HazardKind; radius: number; seconds: number };
+}
+
+export interface Hazard {
+  kind: HazardKind;
+  team: Team;
+  x: number;
+  z: number;
+  radius: number;
+  /** Restliche Sekunden. */
+  left: number;
 }
 
 export interface RepairField {
@@ -305,6 +330,8 @@ export interface Ore {
   z: number;
   amount: number;
   max: number;
+  /** Erschöpft: So viel ist im Boden schon nachgewachsen. */
+  growing: number;
 }
 
 /** Gruppe, die gemeinsam in Formation unterwegs ist. */
@@ -344,7 +371,9 @@ export type GameEvent =
   | { type: 'killed'; entity: Entity; weapon: WeaponKind | null; fromX: number; fromZ: number }
   /** `dodge`: Manöver ohne Täuschkörper. */
   | { type: 'flare'; unit: Unit; dodge: boolean }
-  | { type: 'garrison'; house: House; team: Team; inside: boolean }
+  | { type: 'garrison'; shelter: Entity; team: Team; inside: boolean }
+  | { type: 'captured'; building: Building; team: Team }
+  | { type: 'researched'; team: Team; upgrade: UpgradeType }
   /** Ein Gebäude ist auf Stufe 1 (beschädigt) oder 2 (schwer beschädigt) gefallen. */
   | { type: 'damaged'; building: Building; stage: 1 | 2 }
   | { type: 'placed'; building: Building }
@@ -362,6 +391,7 @@ export type GameEvent =
   | { type: 'gridChanged' };
 
 export interface World {
+  map: MapType;
   difficulty: Difficulty;
   /** Gewählte Generäle. null = Grundwerte ohne eigene Einheit und Superwaffe. */
   generals: [GeneralType | null, GeneralType | null];
@@ -387,6 +417,10 @@ export interface World {
   repairFields: RepairField[];
   superStrikes: SuperStrike[];
   scans: Scan[];
+  hazards: Hazard[];
+  hazardIn: number;
+  /** Erforschte Verbesserungen je Seite. */
+  upgrades: [UpgradeType[], UpgradeType[]];
   ore: Ore[];
   money: [number, number];
   power: [PowerBalance, PowerBalance];

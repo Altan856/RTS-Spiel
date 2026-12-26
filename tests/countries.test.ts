@@ -1,10 +1,11 @@
+import { hasBuildingType } from '../src/data/generals';
 import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import { COUNTRIES, COUNTRY_TYPES } from '../src/data/countries';
 import { hasUnit, unitFor } from '../src/data/generals';
 import { SPEEDS, START_MONEY } from '../src/data/match';
 import { TEAM_COLOR_TYPES } from '../src/data/teamColors';
-import { BUILDING_TYPES } from '../src/data/buildings';
+import { BUILDING_TYPES, type BuildingType } from '../src/data/buildings';
 import { UNIT_TYPES, UNITS } from '../src/data/units';
 import { execute } from '../src/sim/commands';
 import { loadWorld, saveWorld } from '../src/sim/save';
@@ -18,11 +19,12 @@ describe('Länder', () => {
       if (!look) continue;
       for (const type of [...BUILDING_TYPES, ...UNIT_TYPES]) {
         if (type in UNITS && UNITS[type as keyof typeof UNITS].special && !['koloss', 'adler', 'hagel'].includes(type)) continue;
+        if (!hasBuildingType(type as BuildingType, c)) continue;
         for (const end of ['.glb', '-farbe.webp', '-relief.webp']) {
           expect(existsSync(`src/assets/models/${look}-${type}${end}`), `${look}-${type}${end}`).toBe(true);
         }
       }
-      expect(existsSync(`src/assets/models/${special}.glb`)).toBe(true);
+      expect(existsSync(`src/assets/models/${special}.glb`) || existsSync(`src/assets/models/${look}-${special}.glb`)).toBe(true);
     }
   });
 
@@ -60,7 +62,7 @@ describe('Einstellungen vor dem Gefecht', () => {
 
   it('der Computer gibt auch viel Startgeld aus', () => {
     const w = createMatch(1, 5, [1], ['luft', 'panzer'], ['usa', 'china'], { money: 50000 });
-    run(w, 240);
+    run(w, 150);
     expect(w.buildings.filter((b) => b.team === 1).length).toBeGreaterThan(6);
     expect(execute(w, 0, { type: 'train', unit: 'bulldozer' })).toBe('');
   });

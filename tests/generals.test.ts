@@ -1,3 +1,4 @@
+import { COUNTRIES } from '../src/data/countries';
 import { describe, expect, it } from 'vitest';
 import { buildingFor, GENERAL_TYPES, GENERALS, type GeneralType, hasUnit, unitFor } from '../src/data/generals';
 import { CAREER, EMP, POWER_TYPES, POWERS } from '../src/data/powers';
@@ -111,7 +112,7 @@ describe('Superwaffen', () => {
     expect(execute(w, 0, fire)).toContain('noch nicht bereit');
     centre.charge = SUPERWEAPON_CHARGE;
     expect(execute(w, 0, fire)).toBe('');
-    const { warning, duration, name } = SUPERWEAPONS[GENERALS[general].superweapon];
+    const { warning, duration, name } = SUPERWEAPONS[COUNTRIES.syndikat.superweapons[general]];
     run(w, warning - 0.3);
     expect(target.hp, `${name} warnt vorher`).toBe(target.maxHp);
     run(w, duration + 2);

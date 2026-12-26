@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import type { Session } from '../app/session';
 import type { Look } from '../data/construction';
 import { COUNTRIES } from '../data/countries';
-import { heightAt } from '../map/terrain';
+import { CLIMATES } from '../data/climate';
+import { heightAt, MAP, mapType } from '../map/terrain';
 import { whyNotHere } from '../sim/placement';
 import type { GameEvent } from '../sim/types';
 import { Effects, type ExplosionListener } from './effects';
@@ -11,7 +12,7 @@ import { EntityRenderer } from './entities';
 import { ContactShadows } from './contact';
 import { resetFog, driftClouds, updateFog } from './fog';
 import { InstanceBatch, pose } from './instances';
-import type { ModelAssets } from './models/assets';
+import type { ModelAssets, ModelName } from './models/assets';
 import { setViewDistance } from './models/detail';
 import { drawOverlay, Overlay } from './overlay';
 import { Scenery } from './scenery';
@@ -27,8 +28,9 @@ const GHOST_BLOCKED = '#ff5a45';
 export class GameView {
   readonly stage: Stage;
   private readonly overlay: Overlay;
-  private readonly terrain: TerrainMesh;
-  private readonly scenery: Scenery;
+  private shownMap = mapType;
+  private terrain: TerrainMesh;
+  private scenery: Scenery;
   private readonly effects: Effects;
   private readonly entities: EntityRenderer;
   private readonly rings: InstanceBatch;
@@ -68,6 +70,19 @@ export class GameView {
   /** Modelle eines nachgeladenen Landes übernehmen. */
   addLook(look: Look): void {
     this.entities.addLook(look);
+  }
+
+  /** Baut Gelände, Bewuchs und Licht für die geladene Karte neu auf. false = sie steht schon. */
+  setMap(): boolean {
+    if (this.shownMap === mapType) return false;
+    this.shownMap = mapType;
+    this.terrain.dispose();
+    this.scenery.dispose();
+    this.terrain = new TerrainMesh(this.stage.scene, this.models.arena);
+    this.scenery = new Scenery(this.stage.scene, this.models.arena);
+    this.stage.setClimate(CLIMATES[MAP.climate]);
+    this.propsDirty = true;
+    return true;
   }
 
   /** Nach dem Wechsel zu einer anderen Welt aufrufen. */
@@ -141,7 +156,7 @@ export class GameView {
     if (!s.ghost) return;
     if (!this.ghostModel) {
       const { look } = COUNTRIES[s.world.countries[0]];
-      const { parts } = this.models.looks.get(look)?.models.get(s.ghost.type) ?? this.models.models[s.ghost.type];
+      const { parts } = this.models.looks.get(look)?.models.get(s.ghost.type) ?? this.models.models[s.ghost.type as ModelName];
       const body = parts.body ?? parts.building!;
       this.ghostModel = new THREE.Group().add(new THREE.Mesh(body.geometry, this.ghostMaterial));
       if (parts.top) {

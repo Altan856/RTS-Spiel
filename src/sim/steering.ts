@@ -72,7 +72,6 @@ export function steer(w: World, u: Unit, angle: number, room: number, dt: number
     u.steerIn = STEERING.every * (0.8 + w.rng.next() * 0.4);
     decide(w, u, angle, room);
   }
-  u.squeezeFor = Math.max(0, u.squeezeFor - dt);
   // Fortschritt messen. Springt die Entfernung nach oben, hat sich das Ziel geändert.
   if (room < u.closest - 0.8 || room > u.closest + 12) {
     u.closest = room;

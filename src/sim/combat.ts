@@ -1,7 +1,7 @@
 /** Zielwahl, Schüsse, Schaden, Zerstörung. */
 import { clamp, lerp, turnTowards, wrapAngle } from '../core/math';
 import { FLIGHT } from '../data/airfield';
-import { ALERT, DAMAGE_STAGES, FACING, FLARES, FOCUS, GARRISON, RANKS, RULES, WRECKS } from '../data/rules';
+import { ALERT, DAMAGE_STAGES, FACING, FLARES, FOCUS, GARRISON, RANKS, RULES, TRANSPORT, WRECKS } from '../data/rules';
 import { EFFECT, isArcing, isHoming, isInstant, PROJECTILE_SPEED, type Armor, type WeaponDef, type WeaponKind } from '../data/weapons';
 import { cellAt } from '../map/terrain';
 import { earnCareer } from './career';
@@ -247,6 +247,14 @@ export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKi
   if (t.hp <= 0) destroy(w, t, source, kind);
 }
 
+/** Schaden ohne Waffe: Strahlung, Feuer, Gift. Panzerung und Blickrichtung zählen nicht. */
+export function damageRaw(w: World, t: Entity, amount: number, team: Team): void {
+  if (t.dead) return;
+  t.hp -= amount;
+  if (t.kind === 'unit') t.lastHit = w.time;
+  if (t.hp <= 0) destroy(w, t, team === t.team ? null : powerSource(team), 'flame');
+}
+
 /** Getroffene Einheiten wehren sich, wartende Nachbarn helfen. */
 function callForHelp(w: World, t: Entity, source: Entity): void {
   // Bei Dauerfeuer reicht es, ab und zu zu rufen.
@@ -274,6 +282,11 @@ export function destroy(w: World, t: Entity, source: DamageSource | null, weapon
     w.losses[t.team]++;
     earnCareer(w, source.team, t.def.cost);
     if (source.kind === 'unit' && !source.dead) earnXp(w, source, t.def.cost);
+  }
+  // Wer im Bunker oder Fahrzeug saß, kommt angeschlagen heraus. In der Luft überlebt niemand.
+  if (t.occupants.length) {
+    if (t.kind === 'unit' && t.y > 3) t.occupants = [];
+    else evacuate(w, t, TRANSPORT.survivors);
   }
   const from = source && source.kind !== 'power' ? source : t;
   w.emit({ type: 'killed', entity: t, weapon, fromX: from.x, fromZ: from.z });

@@ -84,6 +84,11 @@ export class InstanceBatch {
     return mesh;
   }
 
+  dispose(): void {
+    this.scene.remove(this.mesh);
+    this.mesh.dispose();
+  }
+
   begin(): void {
     this.count = 0;
   }

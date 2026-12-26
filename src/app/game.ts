@@ -6,9 +6,10 @@ import { DEFAULT_COLORS, SPEEDS } from '../data/match';
 import type { TeamColor } from '../data/teamColors';
 import { GENERAL_TYPES, type GeneralType } from '../data/generals';
 import { CAREER } from '../data/powers';
+import { UPGRADES } from '../data/upgrades';
 import { SUPERWEAPONS } from '../data/superweapons';
 import { BENCHMARK, type BenchmarkPreset, QUALITY, type QualityLevel, type QualitySetting } from '../data/graphics';
-import { CELL, HOMES } from '../map/terrain';
+import { CELL, HOMES, useMap } from '../map/terrain';
 import { Actions } from '../input/actions';
 import { KeyBindings } from '../input/keyBindings';
 import { KeyboardInput } from '../input/keyboard';
@@ -145,13 +146,13 @@ export class Game {
 
   /* ---------- Ablauf ---------- */
 
-  start({ difficulty, country, general, foeCountry, foe, colors, money, speed }: MatchChoice): void {
+  start({ difficulty, country, general, foeCountry, foe, colors, money, speed, map }: MatchChoice): void {
     this.audio.unlock();
     const any = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
     const rival = foe ?? any(GENERAL_TYPES);
     const rivalCountry = foeCountry ?? any(COUNTRY_TYPES);
     void this.whenLoaded([country, rivalCountry], colors, () => {
-      const setup = { colors, money, speed: SPEEDS[speed]!.factor };
+      const setup = { colors, money, speed: SPEEDS[speed]!.factor, map };
       this.enterWorld(createMatch(difficulty, Date.now() | 0, [1], [general, rival], [country, rivalCountry], setup));
       this.showStart(rivalCountry, rival);
     });
@@ -166,7 +167,7 @@ export class Game {
     const { look } = COUNTRIES[countries[HUMAN]!];
     if (repaint && this.models.looks.has(look)) this.drawPictures(look);
     if (repaint) this.drawPictures('');
-    const missing = [...new Set(countries.map((c) => COUNTRIES[c].look))].filter((look) => look && !this.models.looks.has(look));
+    const missing = [...new Set(countries.map((c) => COUNTRIES[c].look))].filter((look) => !this.models.looks.has(look));
     try {
       for (const [i, look] of missing.entries()) {
         this.menu.showLoading(i / missing.length);
@@ -320,6 +321,8 @@ export class Game {
   }
 
   private enterWorld(w: World): void {
+    useMap(w.map);
+    if (this.view.setMap()) this.minimap.repaint();
     this.benchmark = null;
     this.showcase = null;
     this.session.sandboxHint = '';
@@ -545,6 +548,18 @@ export class Game {
         if (e.team === HUMAN) this.showToast(`${SUPERWEAPONS[e.kind].name} ausgelöst`, true);
         else this.alarm(e, `${SUPERWEAPONS[e.kind].name}! Bring deine Truppen weg!`);
         break;
+      case 'captured':
+        if (e.team === HUMAN) {
+          this.showToast(`${e.building.def.name} eingenommen!`, true);
+          this.audio.play('rank');
+        } else this.alarm(e.building, `${e.building.def.name} wurde eingenommen!`);
+        this.session.selection.delete(e.building);
+        break;
+      case 'researched':
+        if (e.team !== HUMAN) break;
+        this.showToast(`${UPGRADES[e.upgrade].name} erforscht: ${UPGRADES[e.upgrade].text}`, true);
+        this.audio.play('done');
+        break;
       case 'garrison':
         if (e.team === HUMAN) this.audio.play(e.inside ? 'ready' : 'order');
         break;
@@ -553,6 +568,8 @@ export class Game {
         break;
       case 'bombHit':
         if (e.kind === 'einschlag') this.audio.play('mega');
+        if (e.kind === 'atom') this.audio.play('nuke');
+        if (e.kind === 'strahl') this.audio.play('beam', e);
         break;
       case 'airdrop':
         this.audio.play('jet', e);

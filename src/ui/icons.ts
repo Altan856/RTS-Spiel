@@ -2,6 +2,7 @@
 import type { GeneralType } from '../data/generals';
 import type { PowerType } from '../data/powers';
 import type { SuperweaponType } from '../data/superweapons';
+import type { UpgradeType } from '../data/upgrades';
 
 const badge = (path: string): string => `<svg class="badge" viewBox="0 0 64 64" aria-hidden="true">${path}</svg>`;
 
@@ -24,9 +25,15 @@ export const POWER_ICONS: Record<PowerType, string> = {
 };
 
 const RED = '#ff8a66';
+const SOFT = '#ffd98a';
 export const SUPER_ICONS: Record<SuperweaponType, string> = {
   einschlag: card('M62 0l-8 44 14-10-6 22 20-6-16 18 28 6-28 6 14 16-20-8-2 22-10-20-16 14 6-20-26 2 22-12-18-14 22 4z', RED),
   teppich: card('M50 4l44 34-10 4-20-10-14 14-14-14-20 10-10-4zM24 58l6 14-6 12-6-12zM50 62l6 14-6 12-6-12zM76 58l6 14-6 12-6-12z', RED),
+  partikel: card('M46 0h8l6 62h-20zM50 58l34 22-26-2 6 22-14-16-14 16 6-22-26 2z', RED),
+  atom: card('M50 6c22 0 36 12 36 26 0 10-8 16-18 18H58c0 14 4 26 14 36H28c10-10 14-22 14-36H32c-10-2-18-8-18-18C14 18 28 6 50 6zM18 92h64v6H18z', RED),
+  feuersturm: card('M52 4c4 18 24 26 24 52a26 34 0 0 1-52 0c0-14 8-20 12-32 6 6 8 10 8 16 6-8 10-20 8-36zM50 62c-8 8-10 12-10 18a10 12 0 0 0 20 0c0-6-4-10-10-18z', RED),
+  giftsturm: card('M50 10a26 24 0 0 1 14 44l2 12H34l2-12a26 24 0 0 1 14-44zM40 30a6 6 0 1 0 .1 0zM60 30a6 6 0 1 0 .1 0zM18 72l64 18-3 7-64-18zM82 72L18 90l3 7 64-18z', RED),
+  drohnenschwarm: card('M30 10l22 16-22 6-22-6zM74 22l20 14-20 6-20-6zM44 50l26 18-26 8-26-8zM80 60l16 12-16 5-16-5z', RED),
   raketenhagel: card('M30 0l8 14v34l8 12H14l8-12V14zM70 14l8 14v34l8 12H54l8-12V28zM26 66h8v26h-8zM66 80h8v16h-8z', RED),
 };
 
@@ -62,4 +69,13 @@ export const TAB_ICONS = {
   u: COMMAND_ICONS.cArmy!,
   a: COMMAND_ICONS.cAir!,
   g: line('<path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21l1.4-7L2 9.3l7-.8z"/>'),
+};
+
+/** Verbesserungen im Techzentrum. */
+export const UPGRADE_ICONS: Record<UpgradeType, string> = {
+  munition: card('M40 8c10 10 14 22 14 34v46H26V42C26 30 30 18 40 8zM68 24c7 8 10 16 10 26v38H60V50c0-10 2-18 8-26z', SOFT),
+  panzerung: card('M50 6l38 14v28c0 24-18 38-38 46C30 86 12 72 12 48V20z', SOFT),
+  antrieb: card('M50 14a36 36 0 1 0 .1 0zM50 30l8 16 18 4-18 6-8 16-8-16-18-6 18-4z', SOFT),
+  westen: card('M28 10l12 8h20l12-8 14 16-8 14v48H22V40l-8-14zM42 34h16v36H42z', SOFT),
+  nachschub: card('M12 30l38-18 38 18v42L50 90 12 72zM50 48L18 33v35l32 15zM56 48v35l26-15V33z', SOFT),
 };

@@ -1,5 +1,5 @@
-/** Waffenarten: MG, Kanone, Rakete, Artillerie, Turmgeschütz, Fliegerbombe, Raketensalve, Flugabwehrkanone, Flugabwehrrakete, Luft-Boden-Rakete, Flammenwerfer. */
-export type WeaponKind = 'mg' | 'cannon' | 'rocket' | 'artillery' | 'tower' | 'bomb' | 'salvo' | 'gatling' | 'sam' | 'missile' | 'flame';
+/** Waffenarten: MG, Kanone, Rakete, Artillerie, Turmgeschütz, Fliegerbombe, Raketensalve, Flugabwehrkanone, Flugabwehrrakete, Luft-Boden-Rakete, Flammenwerfer, Scharfschützengewehr, Mörser, ballistische Rakete. */
+export type WeaponKind = 'mg' | 'cannon' | 'rocket' | 'artillery' | 'tower' | 'bomb' | 'salvo' | 'gatling' | 'sam' | 'missile' | 'flame' | 'sniper' | 'mortar' | 'ballistic';
 
 /** Panzerungsarten: Infanterie, Fahrzeug, Gebäude, Luft. */
 export type Armor = 'infantry' | 'vehicle' | 'building' | 'air';
@@ -19,11 +19,16 @@ export const EFFECT: Record<WeaponKind, Record<Armor, number>> = {
   gatling: { infantry: 0.9, vehicle: 0.3, building: 0.15, air: 1.3 },
   sam: { infantry: 0, vehicle: 0, building: 0, air: 1 },
   missile: { infantry: 0.35, vehicle: 1.25, building: 0.9, air: 0 },
+  sniper: { infantry: 1.6, vehicle: 0.08, building: 0.04, air: 0 },
+  mortar: { infantry: 1.1, vehicle: 0.6, building: 0.9, air: 0 },
+  ballistic: { infantry: 1, vehicle: 1, building: 1.8, air: 0 },
   flame: { infantry: 1.4, vehicle: 0.45, building: 0.75, air: 0 },
 };
 
 /** Fluggeschwindigkeit der Geschosse. MG, Flugabwehrkanone und Flammen treffen sofort und haben deshalb keins. */
-export const PROJECTILE_SPEED: Record<Exclude<WeaponKind, 'mg' | 'gatling' | 'bomb' | 'flame'>, number> = {
+export const PROJECTILE_SPEED: Record<Exclude<WeaponKind, 'mg' | 'gatling' | 'bomb' | 'flame' | 'sniper'>, number> = {
+  mortar: 19,
+  ballistic: 24,
   cannon: 62,
   rocket: 27,
   artillery: 21,
@@ -53,12 +58,12 @@ export interface WeaponDef {
 }
 
 /** Treffer ohne Geschoss, nur mit Leuchtspur oder Feuerstrahl. */
-export const isInstant = (kind: WeaponKind): boolean => kind === 'mg' || kind === 'gatling' || kind === 'flame';
+export const isInstant = (kind: WeaponKind): boolean => kind === 'mg' || kind === 'gatling' || kind === 'flame' || kind === 'sniper';
 /** Verfolgt ein bewegtes Ziel. */
 export const isHoming = (kind: WeaponKind): boolean => kind === 'rocket' || kind === 'sam' || kind === 'missile';
 
 /** Im hohen Bogen fliegende Geschosse. */
-export const isArcing = (kind: WeaponKind): boolean => kind === 'artillery' || kind === 'salvo';
+export const isArcing = (kind: WeaponKind): boolean => kind === 'artillery' || kind === 'salvo' || kind === 'mortar' || kind === 'ballistic';
 
 /** Schaden pro Sekunde gegen ein Ziel ohne Abzug. */
 export const damagePerSecond = ({ damage, cooldown, burst }: WeaponDef): number =>

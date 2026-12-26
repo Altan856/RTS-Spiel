@@ -1,7 +1,8 @@
 /** Computergegner. Er sieht die ganze Karte, spielt aber nur mit denselben Befehlen wie der Mensch. */
 import { AI } from '../data/ai';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
-import { buildingFor, hasUnit, unitFor } from '../data/generals';
+import { hasBuildingType, hasUnit } from '../data/generals';
+import { UPGRADES } from '../data/upgrades';
 import { EMP, FIELD_REPAIR, type PowerType } from '../data/powers';
 import { SUPERWEAPON_CHARGE, SUPERWEAPONS } from '../data/superweapons';
 import type { UnitType } from '../data/units';
@@ -10,11 +11,11 @@ import { DIFFICULTIES } from '../data/difficulty';
 import { CELL, HOMES } from '../map/terrain';
 import { buildersOf } from '../sim/builders';
 import { canPlace } from '../sim/placement';
-import { execute } from '../sim/commands';
+import { execute, whyNotResearch } from '../sim/commands';
 import { superweaponOf, weaponCentre } from '../sim/superweapons';
 import { isInfantry, ownerOf } from '../sim/houses';
 import type { AiState, Building, House, Team, Unit, World } from '../sim/types';
-import { countUnits, hasBuilding, lowPower } from '../sim/world';
+import { buildingDefOf, countUnits, defOf, hasBuilding, lowPower } from '../sim/world';
 
 const ids = (list: { id: number }[]): number[] => list.map((e) => e.id);
 
@@ -38,6 +39,23 @@ export function think(w: World, team: Team): void {
   callAirstrike(w, team, ai, enemy);
   usePowers(w, team);
   fireSuperweapon(w, team, enemy);
+  study(w, team);
+  sendEngineers(w, team, enemy);
+}
+
+/** Verbesserungen erforschen, wenn Geld übrig ist. */
+function study(w: World, team: Team): void {
+  const next = AI.research.find((u) => !w.upgrades[team].includes(u));
+  if (next && w.money[team] > UPGRADES[next].cost + AI.researchReserve && !whyNotResearch(w, team, next)) execute(w, team, { type: 'research', upgrade: next });
+}
+
+/** Pioniere laufen los, sobald eine Welle beim Gegner kämpft und die Verteidiger beschäftigt sind. */
+function sendEngineers(w: World, team: Team, enemy: Building[]): void {
+  const free = w.units.filter((u) => u.team === team && u.def.captures && u.order === 'idle');
+  const front = w.units.find((u) => u.team === team && u.inWave && u.target?.kind === 'building');
+  if (!free.length || !front) return;
+  const target = nearest(enemy.filter((b) => b.done && !b.def.weapon), front.x, front.z);
+  if (target) execute(w, team, { type: 'capture', units: ids(free), target: target.id });
 }
 
 /** Nächstes Gebäude laut Bauplan, dazu die Position im Plan. */
@@ -48,7 +66,7 @@ function nextBuilding(w: World, team: Team, ai: AiState, own: Building[]): { typ
   const planned = new Map<BuildingType, number>();
   let index = 0;
   const general = w.generals[team];
-  const plan = AI.buildPlan.filter((t) => t !== 'waffe' || (general && DIFFICULTIES[w.difficulty].superweapon));
+  const plan = AI.buildPlan.filter((t) => hasBuildingType(t, w.countries[team])).filter((t) => t !== 'waffe' || (general && DIFFICULTIES[w.difficulty].superweapon));
   if (general && AI.airfieldFirst.includes(general)) {
     plan.splice(plan.indexOf('flugfeld'), 1);
     plan.splice(plan.indexOf('fabrik') + 1, 0, 'flugfeld');
@@ -75,7 +93,7 @@ const enemyAircraft = (w: World, team: Team): number => w.units.filter((u) => u.
 
 function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: Building): void {
   const { type: wanted, index } = nextBuilding(w, team, ai, own);
-  const wantedCost = wanted ? buildingFor(w.generals[team], wanted).cost : 0;
+  const wantedCost = wanted ? buildingDefOf(w, team, wanted).cost : 0;
   if (wanted && w.money[team] >= wantedCost) {
     const site = findSite(w, team, wanted, base);
     if (site) execute(w, team, { type: 'build', building: wanted, x: site[0], z: site[1] });
@@ -114,12 +132,13 @@ function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: B
         ? AI.infantryBase + vehicles * AI.infantryPerVehicle
         : AI.infantryWithoutFactory;
       if (infantry < limit) {
-        execute(w, team, { type: 'train', unit: w.rng.next() < AI.rifleShare ? 'schuetze' : 'rakete' });
+        const allowed = Object.entries(AI.infantry).filter(([t]) => countUnits(w, team, t as UnitType) < (AI.infantryMost[t as UnitType] ?? Infinity));
+        execute(w, team, { type: 'train', unit: pick(w, team, Object.fromEntries(allowed)) });
       }
     }
     if (b.type === 'fabrik') {
       const flak = enemyAircraft(w, team) * AI.flakPerAircraft;
-      execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.vehicles[general], walze: AI.special.walze, stachel: flak }) });
+      execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.vehicles[general], walze: AI.special.walze, technical: AI.special.technical, taifun: AI.taifun, stachel: flak }) });
     }
     if (b.type === 'flugfeld' && w.units.filter((u) => u.team === team && u.def.armor === 'air').length < AI.aircraftMax[general]) {
       execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.aircraft[general], drohne: AI.special.drohne }) });
@@ -131,7 +150,7 @@ function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: B
 function pick(w: World, team: Team, weights: Partial<Record<UnitType, number>>): UnitType {
   const general = w.generals[team];
   const options = (Object.entries(weights) as [UnitType, number][]).filter(([type]) => {
-    const { requires } = unitFor(general, type, w.countries[team]);
+    const { requires } = defOf(w, team, type);
     return hasUnit(general, type, w.countries[team]) && (!requires || hasBuilding(w, team, requires));
   });
   let r = w.rng.next() * options.reduce((sum, [, weight]) => sum + weight, 0);
@@ -139,6 +158,7 @@ function pick(w: World, team: Team, weights: Partial<Record<UnitType, number>>):
   return options[0]?.[0] ?? 'bulle';
 }
 
+/** Nächstes Gebäude der Liste, mit Zuschlag. Bei leerer Liste undefined. */
 function nearest(list: Building[], x: number, z: number, extra: (b: Building) => number = () => 0): Building {
   let best = list[0]!;
   let bestScore = Infinity;
@@ -346,9 +366,9 @@ function findSite(w: World, team: Team, type: BuildingType, base: Building): [nu
         let oreDist = Infinity;
         for (const o of ore) oreDist = Math.min(oreDist, Math.hypot(o.x / CELL - mx, o.z / CELL - mz));
         if (ore.length) score = score * 0.4 + oreDist * 1.4;
-      } else if (type === 'turm' || type === 'luftabwehr') {
+      } else if (type === 'turm' || type === 'luftabwehr' || type === 'raketen') {
         const forward = ((mx - hx) * towardsX + (mz - hz) * towardsZ) / length;
-        score = Math.abs(forward - (type === 'turm' ? AI.towerDistance : AI.towerDistance / 2)) + w.rng.next() * 5;
+        score = Math.abs(forward - (type === 'turm' ? AI.towerDistance : type === 'raketen' ? 1 : AI.towerDistance / 2)) + w.rng.next() * 5;
       }
       sites.push({ x: mx * CELL, z: mz * CELL, score });
     }

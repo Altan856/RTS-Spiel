@@ -82,9 +82,9 @@ export const MODEL_NAMES = [
   'bulldozer', 'bulle', 'fuchs', 'haubitze', 'sammler', 'falke', 'koloss', 'adler', 'hagel', 'stachel', 'sperber', 'habicht', 'bomber', 'baustelle', 'hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'labor', 'waffe', 'flugfeld', 'luftabwehr',
   'wohnhaus', 'hochhaus', 'lagerhalle', 'oelpumpe',
 ] as const;
-export const SOLDIER_NAMES = ['schuetze', 'rakete'] as const;
+const BASE_SOLDIERS = ['schuetze', 'rakete'] as const;
+export type SoldierName = 'schuetze' | 'rakete' | 'scharfschuetze' | 'moerser' | 'sanitaeter' | 'pionier' | 'kommando';
 export type ModelName = (typeof MODEL_NAMES)[number];
-export type SoldierName = (typeof SOLDIER_NAMES)[number];
 
 /** Modelle eines Landes. Sie werden erst geladen, wenn es mitspielt. */
 export interface LookAssets {
@@ -93,19 +93,26 @@ export interface LookAssets {
   soldiers: Map<string, SoldierModel>;
 }
 
+/** Soldaten, die mit dem Land nachgeladen werden. Alle bewegen sich mit den Animationen des Schützen. */
+const TROOPS: SoldierName[] = ['scharfschuetze', 'moerser', 'sanitaeter', 'pionier', 'kommando'];
+/** Neuere Modelle, die auch das Syndikat erst beim Spielstart lädt. */
+const LATE = ['raketen', 'bunker', 'handel', 'transporter', 'taifun', 'lastenheli'];
+
 const BUILDINGS = ['hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'labor', 'waffe', 'luftabwehr', 'flugfeld'];
 const VEHICLES = ['bulldozer', 'bulle', 'fuchs', 'haubitze', 'sammler', 'falke', 'koloss', 'adler', 'hagel', 'stachel', 'sperber', 'habicht'];
 
-const LOOK_MODELS: Record<Exclude<Look, ''>, { own: string[]; shared: string[] }> = {
-  usa: { own: [...BUILDINGS, ...VEHICLES, 'modul'], shared: ['drohne'] },
-  china: { own: [...BUILDINGS, ...VEHICLES], shared: ['walze'] },
+const LOOK_MODELS: Record<Look, { own: string[]; shared: string[]; soldiers: SoldierName[] }> = {
+  '': { own: LATE, shared: [], soldiers: TROOPS },
+  usa: { own: [...BUILDINGS, ...VEHICLES, ...LATE, 'modul'], shared: ['drohne'], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
+  china: { own: [...BUILDINGS, ...VEHICLES, ...LATE], shared: ['walze'], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
+  grf: { own: [...BUILDINGS.filter((b) => b !== 'kraftwerk'), ...VEHICLES, ...LATE, 'technical'], shared: [], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
 };
 
 /** Lädt das Aussehen eines Landes nach. `progress`: Anteil von 0 bis 1. */
 export async function loadLook(assets: ModelAssets, look: Look, progress: (share: number) => void): Promise<void> {
-  if (!look || assets.looks.has(look)) return;
-  const { own, shared } = LOOK_MODELS[look];
-  const total = own.length + shared.length + SOLDIER_NAMES.length;
+  if (assets.looks.has(look)) return;
+  const { own, shared, soldiers: troops } = LOOK_MODELS[look];
+  const total = own.length + shared.length + troops.length;
   let done = 0;
   const load = async (type: string, file: string): Promise<[string, Model]> => {
     const model = await loadModel(file);
@@ -113,10 +120,10 @@ export async function loadLook(assets: ModelAssets, look: Look, progress: (share
     return [type, model];
   };
   const [models, soldiers] = await Promise.all([
-    Promise.all([...own.map((t) => load(t, `${look}-${t}`)), ...shared.map((t) => load(t, t))]),
-    Promise.all(SOLDIER_NAMES.map((t) => load(t, `${look}-${t}`))),
+    Promise.all([...own.map((t) => load(t, look ? `${look}-${t}` : t)), ...shared.map((t) => load(t, t))]),
+    Promise.all(troops.map((t) => load(t, look ? `${look}-${t}` : t))),
   ]);
-  assets.looks.set(look, { models: new Map(models), soldiers: new Map(soldiers.map(([t, m]) => [t, bakeSkeleton(m)])) });
+  assets.looks.set(look, { models: new Map(models), soldiers: new Map(soldiers.map(([t, m]) => [t, bakeSkeleton(m, assets.soldiers.schuetze)])) });
 }
 
 /** Gibt den Grafikspeicher der Länder frei, die nicht mitspielen. Wird ein Modell doch gebraucht, lädt Three.js es von selbst neu hoch. */
@@ -134,14 +141,14 @@ export interface ModelAssets {
   /** Nachgeladene Länder. */
   looks: Map<Look, LookAssets>;
   models: Record<ModelName, Model>;
-  soldiers: Record<SoldierName, SoldierModel>;
+  soldiers: Record<(typeof BASE_SOLDIERS)[number], SoldierModel>;
   arena: ArenaAssets;
 }
 
 /** `progress`: Anteil der geladenen Modelle von 0 bis 1. */
 export async function loadModels(progress: (share: number) => void): Promise<ModelAssets> {
   let done = 0;
-  const total = MODEL_NAMES.length + SOLDIER_NAMES.length + 1;
+  const total = MODEL_NAMES.length + BASE_SOLDIERS.length + 1;
   const load = async (name: string): Promise<Model> => {
     const model = await loadModel(name);
     progress(++done / total);
@@ -149,14 +156,15 @@ export async function loadModels(progress: (share: number) => void): Promise<Mod
   };
   const [models, soldiers, arena] = await Promise.all([
     Promise.all(MODEL_NAMES.map(load)),
-    Promise.all(SOLDIER_NAMES.map(load)),
+    Promise.all(BASE_SOLDIERS.map(load)),
     loadArena().then((a) => (progress(++done / total), a)),
   ]);
+  const rifleman = bakeSkeleton(soldiers[BASE_SOLDIERS.indexOf('schuetze')]!);
   return {
     looks: new Map(),
     arena,
     models: Object.fromEntries(MODEL_NAMES.map((name, i) => [name, models[i]!])) as Record<ModelName, Model>,
-    soldiers: Object.fromEntries(SOLDIER_NAMES.map((name, i) => [name, bakeSkeleton(soldiers[i]!)])) as Record<SoldierName, SoldierModel>,
+    soldiers: Object.fromEntries(BASE_SOLDIERS.map((name, i) => [name, name === 'schuetze' ? rifleman : bakeSkeleton(soldiers[i]!, rifleman)])) as Record<(typeof BASE_SOLDIERS)[number], SoldierModel>,
   };
 }
 

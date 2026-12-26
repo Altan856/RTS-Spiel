@@ -95,7 +95,7 @@ export function formMarch(w: World, units: Unit[], order: March['order'], x: num
       const at = (cx: number, cz: number): Place => settle(w, u, cx + cos * side - sin * back, cz - sin * side - cos * back, cx, cz);
       const [ax, az] = at(sx, sz);
       farthest = Math.max(farthest, Math.hypot(ax - u.x, az - u.z));
-      u.march = { group: march, x: ax, z: az, back, speed: pace };
+      u.march = { group: march, x: ax, z: az, back, side: [cos * side, -sin * side], speed: pace };
       if (order !== 'attack') [u.goalX, u.goalZ] = at(gx, gz);
     }
     march.limit = Math.min(MARCH.gatherMost, farthest / pace + MARCH.gatherSpare);
@@ -166,8 +166,8 @@ function march(w: World, m: March, units: Unit[]): void {
       m.waited = 0;
       return;
     }
-    // Der Letzte gibt Gas, die Vorderen werden langsamer oder bleiben stehen.
-    const share = 1.25 - ahead / MARCH.spread;
-    u.march!.speed = clamp(m.pace * share, share < 0.2 ? 0 : m.pace * 0.2, u.def.speed);
+    // Der Letzte gibt Gas, die Vorderen werden langsamer. Ganz stehen bleibt nur, wer weit voraus ist, sonst verstellt er den anderen den Weg.
+    const share = 1.3 - (ahead / MARCH.spread) * 0.75;
+    u.march!.speed = ahead > MARCH.spread * 2.5 ? 0 : clamp(m.pace * share, m.pace * 0.35, u.def.speed);
   });
 }

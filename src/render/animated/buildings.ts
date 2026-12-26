@@ -82,7 +82,7 @@ export class BuildingRenderer {
 
   constructor(private readonly scene: THREE.Scene, models: Record<ModelName, Model>) {
     const phasing = this.phasing();
-    for (const type of Object.keys(SITES) as BuildingType[]) this.add('', type, models[type]);
+    for (const type of Object.keys(SITES) as BuildingType[]) if (type in models) this.add('', type, models[type as ModelName]);
     const shadows = { castShadow: true, receiveShadow: true };
     const plant = models.kraftwerk;
     const steel = surfaceMaterial(mapsFor(plant, 0));

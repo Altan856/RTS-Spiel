@@ -49,6 +49,8 @@ export class Session {
   readonly selection = new Set<Entity>();
   /** Objekt unter der Maus, wird leicht hervorgehoben. */
   hovered: Entity | null = null;
+  /** Objekt, auf das lange gedrückt wird, und wo der Zeiger steht. */
+  inspected: { entity: Entity; x: number; y: number } | null = null;
   readonly markers: Marker[] = [];
   /** Letzter Alarm, blinkt auf der Minikarte. */
   ping: { x: number; z: number; time: number } | null = null;
@@ -63,7 +65,7 @@ export class Session {
     this.ghost = null;
     this.dragBox = null;
     this.ping = null;
-    this.hovered = null;
+    this.hovered = this.inspected = null;
   }
 
   get playing(): boolean {
@@ -81,6 +83,12 @@ export class Session {
   /** Gewähltes Zivilgebäude. */
   selectedHouse(): House | null {
     for (const e of this.selection) if (e.kind === 'building' && isHouse(e) && !e.dead) return e;
+    return null;
+  }
+
+  /** Gewähltes eigenes Haus, Bunker oder Fahrzeug mit Soldaten darin. */
+  selectedShelter(): Entity | null {
+    for (const e of this.selection) if (!e.dead && e.team === HUMAN && e.occupants.length) return e;
     return null;
   }
 

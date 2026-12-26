@@ -1757,3 +1757,146 @@ button:focus-visible {
     font-size: 18px;
   }
 }
+
+/* ---------- Steckbrief beim langen Draufhalten ---------- */
+
+#dossier {
+  position: absolute;
+  z-index: 9;
+  width: 290px;
+  max-width: calc(100% - 16px);
+  padding: 12px 14px;
+  color: #dff4f3;
+  background: linear-gradient(160deg, rgb(10 34 40 / 0.96), rgb(5 18 23 / 0.96));
+  border: 1px solid rgb(99 226 232 / 0.45);
+  border-radius: 10px;
+  box-shadow: 0 12px 34px rgb(0 0 0 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.08);
+  pointer-events: none;
+  animation: dossier 0.14s ease-out;
+}
+
+@keyframes dossier {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+
+#dossier header {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+#dossier img {
+  width: 84px;
+  border-radius: 6px;
+}
+
+#dossier header > div {
+  flex: 1;
+  min-width: 0;
+}
+
+#dossier header b {
+  display: block;
+  font-size: 17px;
+  line-height: 1.15;
+}
+
+#dossier small {
+  color: #9cc7c8;
+}
+
+#dossier .life {
+  height: 5px;
+  margin-top: 6px;
+  background: rgb(0 0 0 / 0.5);
+  border-radius: 3px;
+}
+
+#dossier .life i {
+  display: block;
+  height: 100%;
+  background: #6fd694;
+  border-radius: 3px;
+}
+
+#dossier dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 10px;
+  margin: 11px 0 8px;
+  font-size: 13px;
+}
+
+#dossier dt {
+  color: #a9d2d2;
+}
+
+#dossier dd {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 18px;
+  margin: 0;
+  overflow: hidden;
+  background: rgb(0 0 0 / 0.42);
+  border-radius: 4px;
+}
+
+#dossier dd i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #1c7f86, #48cfd4);
+  border-radius: 4px;
+}
+
+#dossier dd span,
+#dossier dd b {
+  position: relative;
+  padding: 0 7px;
+  font-size: 12px;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.8);
+}
+
+#dossier dd b {
+  margin-left: auto;
+}
+
+#dossier p {
+  margin: 5px 0 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #c6e2e1;
+}
+
+.card.done {
+  opacity: 0.75;
+  outline: 2px solid #6fd694;
+  outline-offset: -2px;
+}
+
+/* ---------- Kartenwahl ---------- */
+
+#maps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+#maps button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px;
+  font-size: 13px;
+}
+
+#maps img {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 4px;
+}

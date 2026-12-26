@@ -1,6 +1,7 @@
 /** Three.js-Grundlage: Renderer, Szene, Licht und Kamera. */
 import * as THREE from 'three';
 import { clamp } from '../core/math';
+import type { ClimateDef } from '../data/climate';
 import { CAMERA_PITCH, SUN } from '../data/light';
 import { QUALITY, type QualityLevel } from '../data/graphics';
 import { WORLD } from '../map/terrain';
@@ -31,6 +32,7 @@ export class Stage {
 
   private readonly post: PostProcess;
   private readonly sun = new THREE.DirectionalLight(SUN.color, SUN.intensity);
+  private readonly fill = new THREE.HemisphereLight(SUN.sky, SUN.ground, SUN.ambient);
   private shadowExtent = 0;
   private level: QualityLevel = 'mittel';
   private scale = 1;
@@ -52,7 +54,7 @@ export class Stage {
     this.sun.castShadow = true;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.06;
-    this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight(SUN.sky, SUN.ground, SUN.ambient));
+    this.scene.add(this.sun, this.sun.target, this.fill);
     this.setQuality('mittel', 1);
   }
 
@@ -61,6 +63,15 @@ export class Stage {
     const gl = this.renderer.getContext();
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     return shortGpuName(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
+  }
+
+  /** Licht passend zur Karte. */
+  setClimate(c: ClimateDef): void {
+    this.sun.color.set(c.sun);
+    this.sun.intensity = c.intensity;
+    this.fill.color.set(c.sky);
+    this.fill.groundColor.set(c.ground);
+    this.fill.intensity = c.ambient;
   }
 
   setQuality(level: QualityLevel, scale: number): void {

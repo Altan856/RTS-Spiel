@@ -5,6 +5,7 @@
 import { BUILDINGS, type BuildingDef, type BuildingType } from './buildings';
 import { COUNTRIES, type CountryType } from './countries';
 import type { SuperweaponType } from './superweapons';
+import { UPGRADE_FACTORS, type UpgradeType } from './upgrades';
 import { UNITS, type UnitDef, type UnitType } from './units';
 
 export type GeneralType = 'panzer' | 'luft' | 'artillerie';
@@ -26,7 +27,6 @@ export interface GeneralDef {
   strengths: string[];
   weaknesses: string[];
   unit: UnitType;
-  superweapon: SuperweaponType;
   units: Partial<Record<UnitType, Tuning>>;
   buildings: Partial<Record<BuildingType, Tuning>>;
 }
@@ -36,7 +36,7 @@ export const GENERALS: Record<GeneralType, GeneralDef> = {
     title: 'Panzer',
     strengths: ['Panzer billiger und zäher'],
     weaknesses: ['teure Flugzeuge'],
-    unit: 'koloss', superweapon: 'einschlag',
+    unit: 'koloss',
     units: { bulle: { cost: 0.92, hp: 1.06 }, falke: { cost: 1.35 }, sperber: { cost: 1.25 }, habicht: { cost: 1.25 } },
     buildings: {},
   },
@@ -44,7 +44,7 @@ export const GENERALS: Record<GeneralType, GeneralDef> = {
     title: 'Luftwaffe',
     strengths: ['Flugzeuge billiger und ohne Techzentrum'],
     weaknesses: ['schwache Panzer'],
-    unit: 'adler', superweapon: 'teppich',
+    unit: 'adler',
     units: { falke: { cost: 0.75, hp: 1.25, early: true }, sperber: { cost: 0.8, hp: 1.1 }, habicht: { cost: 0.8, early: true }, bulle: { hp: 0.9 } },
     buildings: {},
   },
@@ -52,7 +52,7 @@ export const GENERALS: Record<GeneralType, GeneralDef> = {
     title: 'Artillerie',
     strengths: ['mehr Reichweite, bessere Türme'],
     weaknesses: ['langsam, schwach im Nahkampf'],
-    unit: 'hagel', superweapon: 'raketenhagel',
+    unit: 'hagel',
     units: {
       haubitze: { cost: 0.85, range: 1.2 },
       bulle: { speed: 0.86, damage: 0.94 }, fuchs: { speed: 0.88, damage: 0.88 }, stachel: { range: 1.12 }, schuetze: { damage: 0.9 },
@@ -84,21 +84,46 @@ function remembered<T extends UnitDef | BuildingDef>(key: string, make: () => T)
   return made;
 }
 
-/** Werte einer Einheit unter diesem General und Land. Ohne beides (Tests, Leistungstest) gelten die Grundwerte. */
-export function unitFor(general: GeneralType | null, type: UnitType, country: CountryType = 'syndikat'): UnitDef {
+/** Werte einer Einheit unter diesem General und Land, mit erforschten Verbesserungen. Ohne alles gelten die Grundwerte. */
+export function unitFor(general: GeneralType | null, type: UnitType, country: CountryType = 'syndikat', upgrades: readonly UpgradeType[] = []): UnitDef {
   const { cost, sight, pace } = COUNTRIES[country];
-  if (!general && cost === 1 && sight === 1 && pace === 1) return UNITS[type];
-  return remembered(`${country}/${general}/${type}`, () => {
+  if (!general && cost === 1 && sight === 1 && pace === 1 && !upgrades.length) return UNITS[type];
+  return remembered(`${country}/${general}/${type}/${upgrades.join()}`, () => {
     const own = (general && GENERALS[general].units[type]) || {};
-    const def = tune(UNITS[type], { ...own, cost: (own.cost ?? 1) * cost });
+    const base = UNITS[type];
+    const has = (u: UpgradeType): boolean => upgrades.includes(u);
+    const F = UPGRADE_FACTORS;
+    const soldier = base.armor === 'infantry';
+    const def = tune(base, {
+      ...own,
+      cost: (own.cost ?? 1) * cost,
+      hp: (own.hp ?? 1) * (soldier ? (has('westen') ? F.vests : 1) : has('panzerung') ? F.armour : 1),
+      speed: (own.speed ?? 1) * (!soldier && has('antrieb') ? F.speed : 1),
+      damage: (own.damage ?? 1) * (has('munition') ? F.damage : 1),
+    });
     def.sight = Math.round(def.sight * sight);
     def.buildTime *= pace;
     return def;
   });
 }
 
-export const buildingFor = (general: GeneralType | null, type: BuildingType): BuildingDef =>
-  general ? remembered(`${general}/${type}`, () => tune(BUILDINGS[type], GENERALS[general].buildings[type] ?? {})) : BUILDINGS[type];
+/** Werte eines Gebäudes: erst die Eigenheiten des Landes, dann die des Generals. */
+export function buildingFor(general: GeneralType | null, type: BuildingType, country: CountryType = 'syndikat'): BuildingDef {
+  return remembered(`${country}/${general}/${type}`, () => {
+    const { buildings, noPower } = COUNTRIES[country];
+    const def: BuildingDef = { ...BUILDINGS[type], ...buildings[type] };
+    if (noPower) {
+      def.power = 0;
+      if (def.requires === 'kraftwerk') delete def.requires;
+    }
+    return general ? tune(def, GENERALS[general].buildings[type] ?? {}) : def;
+  });
+}
+
+/** Wer keinen Strom braucht, baut auch keine Kraftwerke. */
+export const hasBuildingType = (type: BuildingType, country: CountryType): boolean => !(type === 'kraftwerk' && COUNTRIES[country].noPower);
+
+export const superweaponFor = (general: GeneralType, country: CountryType): SuperweaponType => COUNTRIES[country].superweapons[general];
 
 /** Eigene Einheiten anderer Generäle und Länder gibt es nicht. */
 export const hasUnit = (general: GeneralType | null, type: UnitType, country: CountryType = 'syndikat'): boolean =>

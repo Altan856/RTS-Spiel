@@ -1,4 +1,5 @@
 /** Spielstand als einfache Werte, passend für localStorage. Fliegende Geschosse werden nicht gespeichert. */
+import { MAPS, type MapType } from '../data/map';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import type { Difficulty } from '../data/difficulty';
 import { COUNTRIES } from '../data/countries';
@@ -8,7 +9,7 @@ import type { PowerType } from '../data/powers';
 import { TEAM_COLORS } from '../data/teamColors';
 import { UNITS, type UnitType } from '../data/units';
 import { cellAt, CELLS } from '../map/terrain';
-import type { AiState, Career, Flight, Occupant, Scan, Team, World } from './types';
+import type { AiState, Building, Career, Flight, Hazard, Occupant, Scan, Team, World } from './types';
 import { addHouse } from './houses';
 import { createWorld, spawnBuilding, spawnUnit, updateVision } from './world';
 
@@ -19,6 +20,7 @@ interface SavedUnit {
   xp: number; rank: number; cargo: number; inWave: boolean; stun: number;
   /** Nur bei Jets: Zustand und Nummer des Flughafens in der gespeicherten Liste, -1 = keiner. */
   flight: Flight | null; field: number;
+  occupants: Occupant[];
   /** Gesicherter Bereich und eigener Platz darin. */
   guard: { x: number; z: number; r: number } | null; stance: Stance; formation: boolean; homeX: number; homeZ: number;
 }
@@ -26,18 +28,22 @@ interface SavedUnit {
 interface SavedBuilding {
   type: BuildingType; team: Team; cellX: number; cellZ: number; hp: number; progress: number;
   queue: UnitType[]; queueProgress: number; known: boolean; rally: [number, number] | null;
-  charge: number; stun: number;
+  charge: number; stun: number; occupants: Occupant[]; research: Building['research'];
 }
 
 export interface SaveGame {
   version: number;
   difficulty: Difficulty;
+  map: MapType;
   generals: World['generals'];
   countries: World['countries'];
   colors: World['colors'];
   speed: number;
   careers: [Career, Career];
   scans: Scan[];
+  hazards: Hazard[];
+  upgrades: World['upgrades'];
+  growing: number[];
   time: number;
   rng: number;
   money: [number, number];
@@ -57,12 +63,16 @@ export function saveWorld(w: World): SaveGame {
   return {
     version: VERSION,
     difficulty: w.difficulty,
+    map: w.map,
     generals: w.generals,
     countries: w.countries,
     colors: w.colors,
     speed: w.speed,
     careers: w.careers,
     scans: w.scans,
+    hazards: w.hazards,
+    upgrades: w.upgrades,
+    growing: w.ore.map((o) => round(o.growing)),
     time: w.time,
     rng: w.rng.state,
     money: w.money,
@@ -72,14 +82,14 @@ export function saveWorld(w: World): SaveGame {
     ai: w.ai,
     units: w.units.map((u) => ({
       type: u.type, team: u.team, x: round(u.x), z: round(u.z), heading: round(u.heading), hp: u.hp,
-      xp: u.xp, rank: u.rank, cargo: u.cargo, inWave: u.inWave, stun: u.stun,
-      flight: u.flight && { ...u.flight }, guard: u.guard, stance: u.stance, formation: u.formation, homeX: round(u.homeX), homeZ: round(u.homeZ),
+      xp: u.xp, rank: u.rank, cargo: u.cargo, occupants: u.occupants, inWave: u.inWave, stun: u.stun,
+      flight: u.flight && { ...u.flight, base: 0 }, guard: u.guard, stance: u.stance, formation: u.formation, homeX: round(u.homeX), homeZ: round(u.homeZ),
       field: w.buildings.findIndex((b) => b.id === u.flight?.base),
     })),
     buildings: w.buildings.map((b) => ({
       type: b.type, team: b.team, cellX: b.cellX, cellZ: b.cellZ, hp: b.hp, progress: b.progress,
       queue: b.queue, queueProgress: b.queueProgress, known: b.known, rally: b.rally,
-      charge: b.charge, stun: b.stun,
+      charge: b.charge, stun: b.stun, occupants: b.occupants, research: b.research,
     })),
     houses: w.houses.map((h) => ({ type: h.type, cellX: h.cellX, cellZ: h.cellZ, hp: h.hp, team: h.team, occupants: h.occupants })),
     ore: w.ore.map((o) => Math.floor(o.amount)),
@@ -94,13 +104,16 @@ export function loadWorld(raw: unknown): World | null {
   if (!isSaveGame(raw)) return null;
   // Kopie, damit die geladene Welt den gespeicherten Stand nicht verändert.
   const s = structuredClone(raw);
-  const w = createWorld(s.difficulty, s.rng);
+  const w = createWorld(s.difficulty, s.rng, s.map);
   w.generals = s.generals;
   w.countries = s.countries;
   w.colors = s.colors;
   w.speed = s.speed;
   w.careers = s.careers;
   w.scans = s.scans;
+  w.hazards = s.hazards;
+  // Vor den Einheiten, sonst bekämen sie die Grundwerte.
+  w.upgrades = s.upgrades;
   w.time = s.time;
   w.money = s.money;
   w.cooldowns = s.cooldowns;
@@ -108,7 +121,7 @@ export function loadWorld(raw: unknown): World | null {
   w.losses = s.losses;
   w.ai = s.ai;
   s.ore.forEach((amount, i) => {
-    if (w.ore[i]) w.ore[i].amount = amount;
+    if (w.ore[i]) Object.assign(w.ore[i], { amount, growing: s.growing[i] ?? 0 });
   });
   for (let i = 0; i < CELLS; i++) w.vision[i] = s.explored[i] === '1' ? 1 : 0;
   for (const b of s.buildings) {
@@ -133,13 +146,13 @@ function isSaveGame(raw: unknown): raw is SaveGame {
   const s = raw as SaveGame | null;
   return (
     typeof s === 'object' && s !== null && s.version === VERSION &&
-    [0, 1, 2].includes(s.difficulty) &&
+    s.map in MAPS && [0, 1, 2].includes(s.difficulty) &&
     Array.isArray(s.generals) && s.generals.every((g) => g === null || g in GENERALS) &&
     Array.isArray(s.countries) && s.countries.every((c) => c in COUNTRIES) &&
     Array.isArray(s.colors) && s.colors.every((c) => c in TEAM_COLORS) && typeof s.speed === 'number' &&
     Array.isArray(s.units) && s.units.every((u) => u.type in UNITS) &&
     Array.isArray(s.buildings) && s.buildings.every((b) => b.type in BUILDINGS) &&
     Array.isArray(s.houses) && s.houses.every((h) => h.type in BUILDINGS) &&
-    Array.isArray(s.ore) && typeof s.explored === 'string' && s.explored.length === CELLS
+    Array.isArray(s.upgrades) && Array.isArray(s.hazards) && Array.isArray(s.growing) && Array.isArray(s.ore) && typeof s.explored === 'string' && s.explored.length === CELLS
   );
 }

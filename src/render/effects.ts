@@ -13,6 +13,7 @@ import { isVisibleAt, TICK } from '../sim/world';
 import { createInstances, HIDDEN, InstanceBatch, pose } from './instances';
 import { type BlastKind, Blasts } from './blasts';
 import type { VehiclePose } from './animated/vehicles';
+import { Doomsday } from './doomsday';
 import { Particles, type Rgba, SPRITE } from './particles';
 
 const MAX_SCORCH = 90;
@@ -96,6 +97,8 @@ export class Effects {
   /** Brennende Täuschkörper in der Luft. */
   private readonly burning: { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number }[] = [];
   private readonly glowBatch: InstanceBatch;
+  private readonly droneBatch: InstanceBatch;
+  private readonly doomsday: Doomsday;
 
   constructor(
     scene: THREE.Scene,
@@ -106,6 +109,8 @@ export class Effects {
     this.fireballs = new Blasts(scene, blastTexture);
     this.smoke = new Particles(scene, 2400, THREE.NormalBlending, true);
     this.fire = new Particles(scene, 1400, THREE.AdditiveBlending, false);
+    this.doomsday = new Doomsday(scene, this.smoke, this.fire, (x, z, size, life) => this.glow(x, z, size, life));
+    this.droneBatch = new InstanceBatch(scene, droneShape(), new THREE.MeshStandardMaterial({ color: '#4b4a42', roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide }), { castShadow: true }, 16, 64);
     this.tracerBatch = new InstanceBatch(
       scene,
       new THREE.BoxGeometry(0.06, 0.06, 1),
@@ -165,6 +170,7 @@ export class Effects {
   }
 
   clear(): void {
+    this.doomsday.clear();
     this.fireballs.clear();
     this.smoke.clear();
     this.fire.clear();
@@ -191,6 +197,15 @@ export class Effects {
           this.explode(e.x, e.y, e.z, 0.95, rnd() < 0.5 ? 'granate' : 'feuerball', true);
           this.dirtFountain(e.x, e.z, 0.6);
           this.scorch(e.x, e.z, 2.8);
+        } else if (e.weapon === 'mortar') {
+          this.explode(e.x, e.y, e.z, 0.8, 'granate', true);
+          this.dirtFountain(e.x, e.z, 0.7);
+          this.scorch(e.x, e.z, 2.4);
+        } else if (e.weapon === 'ballistic') {
+          this.explode(e.x, e.y, e.z, 2.3, 'pilz');
+          for (let i = 0; i < 5; i++) this.blasts.push({ x: e.x + mid() * 8, y: e.y, z: e.z + mid() * 8, size: 0.9 + rnd() * 0.5, delay: 0.05 + i * 0.05, small: true, kind: i % 2 ? 'oelbrand' : 'granate' });
+          this.dirtFountain(e.x, e.z, 2.2);
+          this.scorch(e.x, e.z, 11);
         } else if (e.weapon === 'sam') this.explode(e.x, e.y, e.z, 0.85, 'feuerball');
         else if (e.weapon === 'rocket' || e.weapon === 'missile') this.explode(e.x, e.y, e.z, 0.6, 'feuerball', true);
         else this.explode(e.x, e.y, e.z, 0.5, 'granate', true);
@@ -230,6 +245,37 @@ export class Effects {
       this.dirtFountain(x, z, 1);
       return;
     }
+    if (kind === 'atom') {
+      this.nuke(x, y, z);
+      return;
+    }
+    if (kind === 'strahl') {
+      this.scorch(x, z, 6 + rnd() * 2);
+      if (rnd() < 0.3) this.explode(x + mid() * 3, y, z + mid() * 3, 1.1, rnd() < 0.5 ? 'granate' : 'oelbrand', true);
+      this.sparks(x, y, z, 6);
+      return;
+    }
+    if (kind === 'napalm') {
+      this.explode(x, y, z, 1.9, rnd() < 0.7 ? 'oelbrand' : 'feuerball');
+      this.scorch(x, z, 7);
+      return;
+    }
+    if (kind === 'gift') {
+      this.explode(x, y, z, 1.9, 'granate');
+      this.scorch(x, z, 7);
+      this.shockwave(x, z, 10);
+      for (let i = 0; i < 34; i++) {
+        const a = rnd() * TAU;
+        const v = 3 + rnd() * 9;
+        this.smoke.add(x, y + 1 + rnd() * 2, z, Math.cos(a) * v, 1 + rnd() * 3, Math.sin(a) * v, 2.6 + rnd() * 2, 2, 6.5, [0.5, 0.66, 0.18, 0.5]);
+      }
+      return;
+    }
+    if (kind === 'drohne') {
+      this.explode(x, y, z, 1.15, rnd() < 0.5 ? 'granate' : 'feuerball');
+      this.scorch(x, z, 3.6);
+      return;
+    }
     this.explode(x, y, z, 2.1, kind === 'jet' || rnd() < 0.6 ? 'pilz' : 'oelbrand');
     this.scorch(x, z, 6.5);
     this.dirtFountain(x, z, kind === 'jet' ? 1.5 : 0.8);
@@ -251,6 +297,23 @@ export class Effects {
     this.dirtFountain(x, z, 4);
     for (const size of [48, 34, 20]) this.scorch(x, z, size);
     this.shake += 1.2 * Math.max(0.25, 1 - Math.hypot(x - this.look.x, z - this.look.z) / 90);
+  }
+
+  /** Atombombe: Blitz, der alles überstrahlt, Feuerball, mehrere Druckwellen, danach steigt die Pilzwolke auf. */
+  private nuke(x: number, y: number, z: number): void {
+    // Zur Kamera gerückt, sonst schneidet der Boden den Blitz ab
+    this.fire.add(x, y + 38, z + 25, 0, 0, 0, 0.55, 90, 60, [1, 0.97, 0.9, 1]);
+    this.fire.add(x, y + 20, z + 12, 0, 0, 0, 1.4, 34, 20, [1, 0.72, 0.36, 1]);
+    this.glow(x, z, 90, 1.4);
+    this.doomsday.nuke(x, y, z);
+    for (let i = 0; i < 34; i++) {
+      const a = rnd() * TAU;
+      const r = 5 + Math.sqrt(rnd()) * 26;
+      this.blasts.push({ x: x + Math.cos(a) * r, y, z: z + Math.sin(a) * r, size: 1.3 + rnd() * 1.1, delay: 0.1 + r * 0.03 + rnd() * 0.15, small: i % 3 === 0, kind: (['oelbrand', 'feuerball', 'granate'] as const)[i % 3]! });
+    }
+    for (const [reach, delay] of [[22, 0], [38, 0.14], [56, 0.32], [40, 0.9]] as const) this.waves.push({ x, z, reach, delay });
+    for (const size of [66, 50, 34, 20]) this.scorch(x, z, size);
+    this.shake += 2 * Math.max(0.35, 1 - Math.hypot(x - this.look.x, z - this.look.z) / 120);
   }
 
   /** Störimpuls: blauer Ring, der nach außen läuft, und überspringende Funken. */
@@ -289,6 +352,24 @@ export class Effects {
 
   private muzzleFlash(e: Extract<GameEvent, { type: 'shot' }>): void {
     const { x, y, z, target: t, shooter } = e;
+    if (e.weapon === 'sniper') {
+      // Ein einzelner heller Strich mit dünner Rauchspur
+      const ty = aimHeight(t);
+      if (this.tracers.length < 160) this.tracers.push({ x, y, z, tx: t.x, ty, tz: t.z, life: 0.12 });
+      this.fire.add(x, y, z, 0, 0, 0, 0.08, 2, 1.2, FLASH, { sprite: SPRITE.flash });
+      const way = Math.hypot(t.x - x, t.z - z);
+      for (let i = 0; i < Math.min(14, way / 1.4); i++) {
+        const k = i / Math.min(14, way / 1.4);
+        this.smoke.add(lerp(x, t.x, k), lerp(y, ty, k), lerp(z, t.z, k), mid() * 0.2, 0.2, mid() * 0.2, 0.7, 0.12, 0.4, [0.86, 0.85, 0.82, 0.3]);
+      }
+      return;
+    }
+    if (e.weapon === 'mortar') {
+      this.fire.add(x, y + 0.3, z, 0, 5, 0, 0.12, 1.5, 0.6, [1, 0.72, 0.35, 1], { sprite: SPRITE.flash });
+      for (let i = 0; i < 6; i++) this.smoke.add(x, y + 0.2, z, mid() * 1.6, 2.5 + rnd() * 4, mid() * 1.6, 0.8 + rnd() * 0.5, 0.35, 1.5, [0.84, 0.81, 0.76, 0.42]);
+      this.glow(x, z, 5, 0.09);
+      return;
+    }
     if (e.weapon === 'mg' || e.weapon === 'gatling') {
       const ty = aimHeight(t);
       if (this.tracers.length < 160) this.tracers.push({ x, y, z, tx: t.x + mid(), ty, tz: t.z + mid(), life: 0.07 });
@@ -308,6 +389,16 @@ export class Effects {
     if (e.weapon === 'cannon' || e.weapon === 'artillery' || e.weapon === 'tower') {
       this.cannonBlast(x, y, z, sin, cos);
       return;
+    }
+    if (e.weapon === 'ballistic') {
+      // Schwere Rakete hebt ab: Qualm quillt unter dem Fahrzeug hervor
+      for (let i = 0; i < 40; i++) {
+        const a = rnd() * TAU;
+        const v = 4 + rnd() * 9;
+        this.smoke.add(x - Math.sin(shooter.turret) * 2.5, 0.7 + rnd(), z - Math.cos(shooter.turret) * 2.5, Math.cos(a) * v, 0.6 + rnd() * 1.6, Math.sin(a) * v, 1.8 + rnd() * 1.4, 1.2, 4.6, [0.86, 0.82, 0.75, 0.5]);
+      }
+      this.glow(x, z, 20, 0.6);
+      this.shake += 0.12 * Math.max(0, 1 - Math.hypot(x - this.look.x, z - this.look.z) / 45);
     }
     // Raketenstart: Feuer und Qualm schlagen nach hinten heraus
     for (let i = 0; i < 7; i++) {
@@ -598,6 +689,7 @@ export class Effects {
     this.drawTracers(dt);
     this.drawProjectiles(w, dt, alpha);
     this.drawDebris(dt);
+    this.doomsday.update(w, dt);
     this.fireballs.update(dt);
     this.smoke.update(dt, pointScale);
     this.fire.update(dt, pointScale);
@@ -733,11 +825,12 @@ export class Effects {
       if (p.kind === 'cannon' || p.kind === 'tower') {
         this.projectileBatch.push(pose(x, y, z, 0.8, 0.8, 2.6, p.pitch, p.yaw));
         if (chance(30, dt)) this.smoke.add(x, y, z, 0, 0.2, 0, 0.35, 0.2, 0.7, [0.8, 0.76, 0.7, 0.22]);
-      } else if (p.kind === 'artillery') {
-        this.shellBatch.push(pose(x, y, z, 1, 1, 1, p.pitch, p.yaw));
+      } else if (p.kind === 'artillery' || p.kind === 'mortar') {
+        const size = p.kind === 'mortar' ? 0.55 : 1;
+        this.shellBatch.push(pose(x, y, z, size, size, size, p.pitch, p.yaw));
         this.trail(p, x, y, z, 1.6, [0.72, 0.69, 0.64, 0.2], 0.25, 1.1, 0.8);
       } else {
-        const big = p.kind === 'sam' ? 1.35 : p.kind === 'salvo' ? 0.95 : 0.8;
+        const big = p.kind === 'ballistic' ? 3 : p.kind === 'sam' ? 1.35 : p.kind === 'salvo' ? 0.95 : 0.8;
         this.rocketBatch.push(pose(x, y, z, big, big, big, p.pitch, p.yaw));
         this.trail(p, x, y, z, 0.75, [0.86, 0.84, 0.8, 0.5], 0.32 * big, 1.75 * big, 1.35);
         if (dt > 0) {
@@ -752,7 +845,9 @@ export class Effects {
     this.rocketBatch.end();
     this.shellBatch.end();
     this.bombBatch.begin();
+    this.droneBatch.begin();
     this.drawBombs(w, dt, alpha);
+    this.droneBatch.end();
     this.bombBatch.end();
   }
 
@@ -775,21 +870,42 @@ export class Effects {
   /** Fallende Geschosse der Superwaffen. */
   private drawBombs(w: World, dt: number, alpha: number): void {
     for (const b of w.bombs) {
-      if (b.kind === 'jet' || !isVisibleAt(w, b.x, b.z)) continue;
+      if (b.kind === 'jet' || b.kind === 'strahl' || !isVisibleAt(w, b.x, b.z)) continue;
       const t = b.t + (1 - alpha) * TICK;
       const ground = heightAt(b.x, b.z);
-      if (b.kind === 'bombe') {
+      if (b.kind === 'atom') {
+        // Fällt am Bremsschirm, darüber glüht das Zielgebiet schon rot
+        const fallen = 1 - t / FALL_SECONDS.atom;
+        this.bombBatch.push(pose(b.x, ground + 58 * (1 - fallen ** 1.6), b.z, 2.6, 2.6, 2.9, Math.PI / 2));
+        this.glow(b.x, b.z, 12 + 26 * fallen, 0.05);
+        continue;
+      }
+      if (b.kind === 'drohne') {
+        // Kreist erst über dem Ziel und stürzt dann mit heulendem Motor hinein
+        const k = 1 - t / FALL_SECONDS.drohne;
+        const a = (b.x * 7.3 + b.z * 3.1) % TAU;
+        const turn = a + (1 - k) * 2.2;
+        const r = 20 * (1 - k) ** 1.2;
+        const [x, z] = [b.x + Math.cos(turn) * r, b.z + Math.sin(turn) * r];
+        const y = ground + 13 * Math.min(1, (1 - k) * 1.7);
+        this.droneBatch.push(pose(x, y, z, 1, 1, 1, k > 0.4 ? 0.75 : 0.1, Math.atan2(b.x - x, b.z - z), 0.4 * (1 - k)));
+        if (chance(26, dt)) this.smoke.add(x, y, z, 0, 0.2, 0, 0.6, 0.2, 0.7, [0.7, 0.68, 0.64, 0.3]);
+        continue;
+      }
+      if (b.kind === 'bombe' || b.kind === 'napalm') {
         const fallen = 1 - t / (b.from ? 0.75 : FALL_SECONDS.bombe);
         this.bombBatch.push(pose(b.x, ground + (b.from ?? BOMBERS.height) * (1 - fallen * fallen), b.z, 1, 1, 1, Math.PI / 2 - 0.5 * (1 - fallen)));
         continue;
       }
       // Kommt schräg aus der Richtung der eigenen Basis
       const side = b.team ? 1 : -1;
-      const [slope, speed] = b.kind === 'rakete' ? [17, 42] : [26, 120];
+      const rocket = b.kind === 'rakete' || b.kind === 'gift';
+      const size = b.kind === 'gift' ? 2 : 1;
+      const [slope, speed] = rocket ? [17, 42] : [26, 120];
       const [x, y, z] = [b.x + side * slope * t, ground + speed * t, b.z - side * slope * t];
-      if (b.kind === 'rakete') {
-        this.bombBatch.push(pose(x, y, z, 0.8, 0.8, 1.5, Math.atan2(speed, slope * 1.41), Math.atan2(-side, side)));
-        if (chance(50, dt)) this.smoke.add(x, y, z, 0, 0.3, 0, 0.9, 0.5, 1.6, WHITE_SMOKE);
+      if (rocket) {
+        this.bombBatch.push(pose(x, y, z, 0.8 * size, 0.8 * size, 1.5 * size, Math.atan2(speed, slope * 1.41), Math.atan2(-side, side)));
+        if (chance(50, dt)) this.smoke.add(x, y, z, 0, 0.3, 0, 0.9 * size, 0.5 * size, 1.6 * size, WHITE_SMOKE);
         if (chance(40, dt)) this.fire.add(x, y + 0.6, z, 0, 0, 0, 0.12, 1.4, 0.5, [1, 0.65, 0.25, 0.9]);
       } else if (dt > 0) {
         this.fire.add(x, y, z, 0, 0, 0, 0.1, 12, 9, [1, 0.95, 0.85, 1]);
@@ -884,4 +1000,22 @@ function glowTexture(): THREE.Texture {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(canvas);
+}
+
+/** Kleine Angriffsdrohne: Deltaflügel, Rumpf, Seitenflossen und Propeller am Heck. Zeigt nach +z. */
+function droneShape(): THREE.BufferGeometry {
+  const wing = new THREE.BufferGeometry();
+  const [n, l, r] = [[0, 0, 1.25], [-1.25, 0, -0.75], [1.25, 0, -0.75]];
+  wing.setAttribute('position', new THREE.BufferAttribute(new Float32Array([...n!, ...r!, ...l!].flat()), 3));
+  wing.computeVertexNormals();
+  const parts = [
+    wing,
+    new THREE.CylinderGeometry(0.16, 0.2, 1.9, 8).rotateX(Math.PI / 2).toNonIndexed(),
+    new THREE.SphereGeometry(0.17, 8, 6).translate(0, 0, 0.98).toNonIndexed(),
+    new THREE.BoxGeometry(0.7, 0.03, 0.08).translate(0, 0, -1).toNonIndexed(),
+    ...[-1.2, 1.2].map((x) => new THREE.BoxGeometry(0.04, 0.42, 0.42).translate(x, 0.1, -0.72).toNonIndexed()),
+  ];
+  const merged = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal'] as const) merged.setAttribute(name, new THREE.BufferAttribute(new Float32Array(parts.flatMap((g) => [...g.getAttribute(name).array])), 3));
+  return merged;
 }

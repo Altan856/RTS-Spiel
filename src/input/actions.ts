@@ -6,6 +6,7 @@ import { STANCE_TYPES, STANCES } from '../data/rules';
 import { POWERS, type PowerType } from '../data/powers';
 import { SUPERWEAPON_CHARGE } from '../data/superweapons';
 import type { UnitType } from '../data/units';
+import type { UpgradeType } from '../data/upgrades';
 import { cellAt, ROCK_CELLS } from '../map/terrain';
 import type { Stage } from '../render/stage';
 import type { CursorKind } from '../ui/cursors';
@@ -13,7 +14,7 @@ import { builderAt, buildersOf } from '../sim/builders';
 import { canPlace } from '../sim/placement';
 import { effectOn } from '../sim/combat';
 import { type Command, execute, missingForBuilding, PRODUCERS } from '../sim/commands';
-import { isHouse, isInfantry, ownerOf } from '../sim/houses';
+import { capacityOf, isHouse, isInfantry, ownerOf } from '../sim/houses';
 import { inFormation } from '../sim/march';
 import type { Building, Entity, House, Unit } from '../sim/types';
 import { weaponCentre } from '../sim/superweapons';
@@ -195,6 +196,21 @@ export class Actions {
     return nearest;
   }
 
+  /** Langes Drücken: Steckbrief der Einheit oder des Gebäudes unter dem Zeiger. false = dort ist nichts. */
+  inspect(px: number, py: number, touch: boolean): boolean {
+    if (this.session.ghost || this.session.tool !== 'none') return false;
+    const entity = this.entityAt(px, py, touch);
+    if (!entity) return false;
+    this.session.inspected = { entity, x: px, y: py };
+    this.ui.refresh();
+    return true;
+  }
+
+  endInspect(): void {
+    this.session.inspected = null;
+    this.ui.refresh();
+  }
+
   /* ---------- Tippen und Klicken ---------- */
 
   tap(px: number, py: number, o: TapOptions = {}): void {
@@ -232,6 +248,8 @@ export class Actions {
     }
     // Bulldozer gewählt und eine Baustelle angetippt: dort weiterbauen
     if (target && this.continueSite(units, target, o)) return;
+    // Soldaten steigen ein, Pioniere übernehmen feindliche Gebäude.
+    if (target && (o.touch || o.right) && (this.board(units, target) || this.capture(units, target))) return;
     if (target?.team === HUMAN && !o.right) {
       this.tapOwn(target, o.shift ?? false);
       return;
@@ -272,8 +290,32 @@ export class Actions {
 
   /** Alle Soldaten verlassen das gewählte Haus. */
   evacuate(): void {
-    const h = this.session.selectedHouse();
+    const h = this.session.selectedShelter();
     if (h) this.command({ type: 'evacuate', house: h.id });
+  }
+
+  research(upgrade: UpgradeType): void {
+    if (this.command({ type: 'research', upgrade })) this.audio.play('click');
+  }
+
+  /** Eigener Bunker, Transporter oder Transporthubschrauber: gewählte Soldaten steigen ein. */
+  private board(units: Unit[], target: Entity): boolean {
+    const soldiers = units.filter(isInfantry);
+    if (!soldiers.length || target.team !== HUMAN || !capacityOf(target) || (target.kind === 'building' && isHouse(target))) return false;
+    if (!this.command({ type: 'garrison', units: ids(soldiers), house: target.id })) return true;
+    this.session.mark(target.x, target.z, MOVE_MARK);
+    this.audio.play('order');
+    return true;
+  }
+
+  /** Pioniere nehmen feindliche Gebäude ein. true = Für die übrigen Einheiten bleibt nichts zu tun. */
+  private capture(units: Unit[], target: Entity): boolean {
+    const engineers = units.filter((u) => u.def.captures);
+    if (!engineers.length || target.kind !== 'building' || target.team === HUMAN || target.civil) return false;
+    if (!this.command({ type: 'capture', units: ids(engineers), target: target.id })) return true;
+    this.session.mark(target.x, target.z, ATTACK_MARK);
+    this.audio.play('attack');
+    return units.length === engineers.length;
   }
 
   private continueSite(units: Unit[], target: Entity, o: TapOptions): boolean {
@@ -486,6 +528,8 @@ export class Actions {
       if (units.every(isInfantry)) return 'enter';
       return foe ? 'attack' : units.some(isInfantry) ? 'enter' : 'move';
     }
+    if (target && units.some(isInfantry) && target.team === HUMAN && capacityOf(target) > target.occupants.length && !s.selection.has(target)) return 'enter';
+    if (target?.kind === 'building' && target.team !== HUMAN && units.some((u) => u.def.captures)) return 'enter';
     if (target && target.team !== HUMAN) {
       const armed = units.filter((u) => u.def.weapon);
       if (!armed.length) return 'move';

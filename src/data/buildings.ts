@@ -2,7 +2,7 @@ import type { WeaponDef } from './weapons';
 
 /** Zivilgebäude der Karte. Niemand baut sie, Soldaten können sie besetzen. */
 export type CivilType = 'wohnhaus' | 'hochhaus' | 'lagerhalle' | 'oelpumpe';
-export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'luftabwehr' | CivilType;
+export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'luftabwehr' | 'raketen' | 'bunker' | 'handel' | CivilType;
 
 export interface BuildingDef {
   name: string;
@@ -24,6 +24,10 @@ export interface BuildingDef {
   weapon?: WeaponDef;
   /** Zivilgebäude: Plätze für Soldaten und Kupfer je Sekunde, solange es besetzt ist. */
   civil?: { capacity: number; income?: number };
+  /** Eigenes Gebäude mit Plätzen für Soldaten, die von dort schießen. */
+  shelter?: number;
+  /** Kupfer je Sekunde, dauerhaft. */
+  income?: number;
   /** Höchstzahl je Seite. */
   limit?: number;
 }
@@ -62,8 +66,24 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
       muzzle: { forward: 1.3, height: 3.6, side: 0.62 },
     },
   },
+  raketen: {
+    name: 'Raketenstellung', text: 'Schießt Raketensalven weit ins Vorfeld. Braucht Abstand zum Ziel.', cost: 1300, size: 2, hp: 900, power: -3, buildTime: 12,
+    requires: 'labor', sight: 13, height: 4.5,
+    weapon: {
+      kind: 'salvo', damage: 38, cooldown: 6, range: 30, minRange: 8, splash: 3, spread: 5, burst: { count: 8, interval: 0.16 },
+      muzzle: { forward: 1.2, height: 3.7, side: 0.55 },
+    },
+  },
+  bunker: {
+    name: 'Bunker', text: 'Fünf Soldaten finden hier Deckung und schießen aus den Scharten.', cost: 400, size: 2, hp: 1500, power: 0, buildTime: 7,
+    requires: 'kaserne', sight: 10, height: 3, shelter: 5,
+  },
+  handel: {
+    name: 'Handelsposten', text: 'Dauerhaftes Einkommen, auch wenn das Kupfer verbraucht ist.', cost: 2000, size: 3, hp: 900, power: -2, buildTime: 14,
+    requires: 'raffinerie', sight: 8, height: 4.5, income: 13, limit: 5,
+  },
   flugfeld: {
-    name: 'Flughafen', text: 'Baut Jets, Hubschrauber und Drohnen. Platz für vier Jets.', cost: 1200, size: 7, hp: 1700, power: -4, buildTime: 16,
+    name: 'Flughafen', text: 'Baut Jets, Hubschrauber und Drohnen. Platz für vier Jets.', cost: 1200, size: 8, hp: 1700, power: -4, buildTime: 16,
     requires: 'raffinerie', sight: 11, height: 5,
   },
   waffe: {

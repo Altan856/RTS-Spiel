@@ -9,7 +9,7 @@ import { mapsFor } from '../models/assets';
 import { surfaceMaterial } from '../surface';
 import { CLIP_FPS, type SoldierModel } from '../models/skeletonBake';
 
-export type ClipName = 'stehen' | 'laufen' | 'laufen_zielen' | 'feuern' | 'sterben_hinten' | 'sterben_vorn' | 'sterben_explosion';
+export type ClipName = 'stehen' | 'laufen' | 'laufen_zielen' | 'feuern' | 'sterben_hinten' | 'sterben_vorn' | 'sterben_explosion' | 'schirm' | 'seil' | 'heilen' | 'arbeiten' | 'moerser';
 
 export interface SoldierPose {
   x: number;
@@ -52,6 +52,10 @@ export interface SoldierInput {
   speed: number;
   /** Hat ein Ziel und ist kampfbereit. */
   engaged: boolean;
+  /** Besondere Tätigkeit statt Stehen, Laufen und Schießen. */
+  doing?: ClipName;
+  /** Bewegung beim Schießen im Stehen. */
+  shooting?: ClipName;
 }
 
 export function moveSoldier(model: SoldierModel, p: SoldierPose, u: SoldierInput, dt: number): void {
@@ -61,7 +65,8 @@ export function moveSoldier(model: SoldierModel, p: SoldierPose, u: SoldierInput
   p.sinceShot += dt;
   const running = u.speed > M.runFrom;
   const aiming = p.sinceShot < M.aimHold || (u.engaged && !running);
-  const wanted: ClipName = running ? (aiming ? 'laufen_zielen' : 'laufen') : aiming ? 'feuern' : 'stehen';
+  const special = u.doing ?? (aiming && !running ? u.shooting : undefined);
+  const wanted: ClipName = special && model.clips[special] ? special : running ? (aiming ? 'laufen_zielen' : 'laufen') : aiming ? 'feuern' : 'stehen';
 
   // Erst eine Überblendung beenden, dann die nächste beginnen.
   if (p.blend >= 1 && wanted !== p.clip) {
@@ -73,7 +78,7 @@ export function moveSoldier(model: SoldierModel, p: SoldierPose, u: SoldierInput
   const advance = (clip: ClipName, time: number): number => {
     // Laufen richtet sich nach dem Weg, damit die Füße nicht rutschen.
     if (clip.startsWith('laufen')) return time + (way / model.stride) * model.clips[clip]!.duration;
-    if (clip === 'feuern') return p.sinceShot < 90 ? p.sinceShot : 1.5;
+    if (clip === 'feuern' || clip === 'moerser') return p.sinceShot < 90 ? p.sinceShot : 1.5;
     return time + dt;
   };
   p.time = advance(p.clip, p.time);

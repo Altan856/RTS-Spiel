@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CIVIL_TYPES } from '../src/data/buildings';
-import { MAP } from '../src/data/map';
 import { GARRISON } from '../src/data/rules';
-import { cellAt, ORE_AT, ROCK_CELLS } from '../src/map/terrain';
+import { cellAt, MAP, ORE_AT, ROCK_CELLS } from '../src/map/terrain';
 import { damageEntity } from '../src/sim/combat';
 import { execute } from '../src/sim/commands';
 import { capacityOf, ownerOf } from '../src/sim/houses';
@@ -38,7 +37,7 @@ describe('Zivilgebäude', () => {
     expect(ownerOf(h)).toBe(0);
     // Wer drin ist, zählt weiter zum Truppenlimit.
     expect(countUnits(w, 0)).toBe(before + 8);
-    expect(enter(w, h, 0, 1)).toContain('voll');
+    expect(enter(w, h, 0, 1)).toContain('kein Platz');
     expect(execute(w, 1, { type: 'evacuate', house: h.id })).toContain('gehört dir nicht');
     expect(execute(w, 0, { type: 'evacuate', house: h.id })).toBe('');
     expect(ownerOf(h)).toBeNull();

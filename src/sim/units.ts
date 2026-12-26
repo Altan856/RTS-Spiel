@@ -2,12 +2,13 @@
 import { clamp, turnTowards, wrapAngle } from '../core/math';
 import { DIFFICULTIES } from '../data/difficulty';
 import { ALERT, FLARES, HARVEST, RANKS, STEERING, SQUEEZE } from '../data/rules';
+import { UPGRADE_FACTORS } from '../data/upgrades';
 import { cellAt, heightAt, WORLD } from '../map/terrain';
 import { aimAt, findTarget, isDoomed, reload, shoot, turnTurret } from './combat';
 import { setGoal, standHere } from './orders';
 import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint } from './pathing';
 import { isBuilder, stepBuilder } from './builders';
-import { stepEnter } from './houses';
+import { stepCapture, stepEnter } from './houses';
 import { stepJet } from './jets';
 import { steer } from './steering';
 import type { Building, Entity, Unit, World } from './types';
@@ -21,6 +22,7 @@ const isWide = (u: Unit): boolean => u.def.body.width > 2;
 export const flies = (u: Unit): boolean => u.def.armor === 'air';
 
 export function stepUnit(w: World, u: Unit, dt: number): void {
+  u.squeezeFor = Math.max(0, u.squeezeFor - dt);
   if (u.def.armor === 'air') stepFlares(w, u, dt);
   if (!u.flight) {
     u.cooldown -= dt;
@@ -39,7 +41,9 @@ export function stepUnit(w: World, u: Unit, dt: number): void {
   else if (u.type === 'sammler') stepHarvester(w, u, dt);
   else if (isBuilder(u)) stepBuilder(w, u, dt);
   else if (u.order === 'enter') stepEnter(w, u, dt);
-  else stepFighter(w, u, dt);
+  else if (u.order === 'capture') stepCapture(w, u, dt);
+  else if (u.def.weapon) stepFighter(w, u, dt);
+  else stepUnarmed(w, u, dt);
   if (u.evade > 0 && !u.flight) dodgeSideways(w, u, dt);
 }
 
@@ -75,6 +79,16 @@ export function updateHeight(u: Unit): void {
     return;
   }
   u.y = flies(u) ? AIR_HEIGHT : heightAt(u.x, u.z) + Math.max(0, u.fall);
+}
+
+/** Sanitäter, Pioniere und Transporthubschrauber: nur fahren oder fliegen. */
+function stepUnarmed(w: World, u: Unit, dt: number): void {
+  u.target = null;
+  if (u.order === 'move' || u.order === 'attackMove') {
+    if (!u.dropping && moveTowards(w, u, u.goalX, u.goalZ, (wide) => fieldToCell(w, u.goalCell, wide), dt)) standHere(u);
+    return;
+  }
+  u.speed = 0;
 }
 
 function stepFighter(w: World, u: Unit, dt: number): void {
@@ -137,7 +151,9 @@ function engage(w: World, u: Unit, t: Entity, dt: number, hold = false): void {
     u.speed = 0;
     if (d > weapon.range) u.target = null;
   } else if (d > weapon.range * 0.93) {
-    moving = !moveTowards(w, u, t.x, t.z, (wide) => fieldToEntity(w, t, wide), dt);
+    // In Formation bleibt jeder auf seiner Bahn, statt dass alle auf einen Punkt zulaufen.
+    const [sx, sz] = u.march && d > weapon.range ? u.march.side : [0, 0];
+    moving = !moveTowards(w, u, t.x + sx, t.z + sz, (wide) => fieldToEntity(w, t, wide), dt);
     if (!moving && d > weapon.range && u.order === 'idle') u.target = null;
   } else {
     u.speed = 0;
@@ -235,7 +251,7 @@ export function moveTowards(
     shift(w, u, Math.sin(u.heading) * u.speed * dt, Math.cos(u.heading) * u.speed * dt);
     return false;
   }
-  if (canSqueeze(u)) probe(u, dt);
+  if (canSqueeze(u)) probe(u, goalDist, dt);
   const forced = squeezes(u);
   let wx = tx;
   let wz = tz;
@@ -307,14 +323,21 @@ const canSqueeze = (u: Unit): boolean => !u.def.weapon && u.def.turnRate !== und
 export const squeezes = (u: Unit): boolean => u.squeezeFor > 0 && canSqueeze(u);
 
 /** Kommt das Fahrzeug trotz Auftrag kaum vom Fleck, macht es sich für kurze Zeit schmal. */
-function probe(u: Unit, dt: number): void {
+function probe(u: Unit, left: number, dt: number): void {
+  if (left < SQUEEZE.notBefore) {
+    [u.probeX, u.probeZ, u.probeFor] = [u.x, u.z, 0];
+    return;
+  }
+  const before = u.probeFor;
   u.probeFor += dt;
-  if (u.probeFor < SQUEEZE.every) return;
-  // Nach einer Pause, zum Beispiel beim Abladen, zählt die alte Messung nicht.
-  if (Math.hypot(u.x - u.probeX, u.z - u.probeZ) < SQUEEZE.least) {
+  const moved = Math.hypot(u.x - u.probeX, u.z - u.probeZ);
+  // Steht fast still, oder rangiert schon länger hin und her
+  const still = before < SQUEEZE.every && u.probeFor >= SQUEEZE.every && moved < SQUEEZE.least;
+  const shuffling = u.probeFor >= SQUEEZE.every * 2.5 && moved < SQUEEZE.leastLong;
+  if (still || shuffling) {
     u.squeezeFor = SQUEEZE.seconds;
     u.reverseFor = u.stuckFor = u.repathIn = 0;
-  }
+  } else if (u.probeFor < SQUEEZE.every * 2.5) return;
   [u.probeX, u.probeZ, u.probeFor] = [u.x, u.z, 0];
 }
 
@@ -377,7 +400,7 @@ function stepHarvester(w: World, u: Unit, dt: number): void {
     u.speed = 0;
     return;
   }
-  if (u.cargo >= HARVEST.capacity) u.unloading = true;
+  if (u.cargo >= harvestRoom(w, u)) u.unloading = true;
   if (u.unloading && u.cargo > 0) unload(w, u, dt);
   else mine(w, u, dt);
 }
@@ -456,7 +479,7 @@ function mine(w: World, u: Unit, dt: number): void {
   if (Math.hypot(u.x - ore.x, u.z - ore.z) < HARVEST.reach) {
     u.speed = 0;
     u.skipOre = -1;
-    const amount = Math.min(HARVEST.minePerSecond * dt, ore.amount, HARVEST.capacity - u.cargo);
+    const amount = Math.min(HARVEST.minePerSecond * dt, ore.amount, harvestRoom(w, u) - u.cargo);
     const before = Math.floor(ore.amount / 90);
     u.cargo += amount;
     ore.amount -= amount;
@@ -469,6 +492,9 @@ function mine(w: World, u: Unit, dt: number): void {
     u.oreIndex = -1;
   }
 }
+
+/** Ladung eines Sammlers. */
+export const harvestRoom = (w: World, u: Unit): number => HARVEST.capacity * (w.upgrades[u.team].includes('nachschub') ? UPGRADE_FACTORS.cargo : 1);
 
 /** Nahes Vorkommen, möglichst bei der Raffinerie und nicht von anderen belegt. */
 function chooseOre(w: World, u: Unit): number {

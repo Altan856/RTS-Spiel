@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { MapRng } from '../core/rng';
 import { TAU } from '../core/math';
+import { CLIMATES } from '../data/climate';
 import { CAMERA_PITCH, SUN } from '../data/light';
 import {
-  CELL, cellAt, DECORATION_SEED, heightAt, HOMES, lakeField, ORE_AT, ROCK_CELLS, rockField, WORLD,
+  CELL, cellAt, DECORATION_SEED, heightAt, HOMES, lakeField, MAP, ORE_AT, ROCK_CELLS, rockField, WORLD,
 } from '../map/terrain';
 import type { World } from '../sim/types';
 import type { ArenaAssets, PlantSprite } from './arenaAssets';
@@ -55,11 +56,17 @@ export class Scenery {
     this.scatter(new MapRng(DECORATION_SEED));
   }
 
+  /** Entfernt alles aus der Szene, wenn eine andere Karte geladen wird. Die Formen gehören weiter zur Arena. */
+  dispose(): void {
+    for (const b of [...this.rockBatches, this.pictures, this.plantShadows, this.oreBatch]) b.dispose();
+  }
+
   /* ---------- Verteilung ---------- */
 
   private scatter(rng: MapRng): void {
     const byKind = (kind: PlantSprite['kind']): number[] => this.arena.plants.sprites.flatMap((s, i) => (s.kind === kind ? [i] : []));
     const kinds = { baum: byKind('baum'), akazie: byKind('akazie'), busch: byKind('busch') };
+    const { plants: share } = CLIMATES[MAP.climate];
     const count = { baum: 0, akazie: 0, busch: 0, fels: 0 };
     for (let i = 0; i < 9500; i++) {
       const x = rng.next() * WORLD;
@@ -75,14 +82,14 @@ export class Scenery {
         count[kind]++;
         this.addPlant(list[Math.floor(rng.next() * list.length)]!, x, z, rng.next());
       };
-      if (lake > -0.7 && roll < 0.35 && count.akazie < 34) plant('akazie');
-      else if (lake > -0.9 && roll < 0.8 && count.busch < 420) plant('busch');
-      else if (cliff > -0.4 && roll < 0.06 && count.baum < 76) plant('baum');
-      else if (roll < 0.012 && count.baum < 76) plant('baum');
-      else if (cliff > -0.6 && roll < 0.3 && count.fels < 320) {
+      if (lake > -0.7 && roll < 0.35 && count.akazie < 34 * share.akazie) plant('akazie');
+      else if (lake > -0.9 && roll < 0.8 && count.busch < 420 * share.busch) plant('busch');
+      else if (cliff > -0.4 && roll < 0.06 && count.baum < 76 * share.baum) plant('baum');
+      else if (roll < 0.012 && count.baum < 76 * share.baum) plant('baum');
+      else if (cliff > -0.6 && roll < 0.3 && count.fels < 320 * share.fels) {
         count.fels++;
         this.addRock(rng, x, z, 0.28 + rng.next() ** 2 * 0.62);
-      } else if (roll > 0.94 && count.busch < 420) plant('busch');
+      } else if (roll > 0.94 && count.busch < 420 * share.busch) plant('busch');
     }
     // Große Brocken am Fuß und auf den Klippen, wo niemand fahren kann
     for (let i = 0, placed = 0; i < 20000 && placed < 420; i++) {
@@ -161,7 +168,7 @@ export class Scenery {
 
   /** Vorab gerenderte Pflanzen, das Licht steckt schon im Bild. */
   private pictureMaterial(): THREE.Material {
-    const material = new THREE.MeshBasicMaterial({ map: this.arena.plantColor, alphaTest: 0.38, alphaToCoverage: true });
+    const material = new THREE.MeshBasicMaterial({ map: this.arena.plantColor, color: CLIMATES[MAP.climate].leaf, alphaTest: 0.38, alphaToCoverage: true });
     return withFog(material, undefined, {
       key: 'pflanzen',
       patch: (shader) => {

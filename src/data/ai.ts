@@ -2,13 +2,14 @@ import type { BuildingType } from './buildings';
 import type { GeneralType } from './generals';
 import type { PowerType } from './powers';
 import type { UnitType } from './units';
+import type { UpgradeType } from './upgrades';
 
 /** Verhalten des Computergegners. */
 export const AI = {
   /** Reihenfolge, in der gebaut wird. Verlorenes wird nachgebaut. */
   buildPlan: [
     'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'kraftwerk', 'raffinerie',
-    'flugfeld', 'labor', 'kraftwerk', 'waffe', 'turm', 'kraftwerk', 'turm', 'fabrik', 'turm', 'kraftwerk',
+    'flugfeld', 'handel', 'labor', 'kraftwerk', 'waffe', 'turm', 'handel', 'kraftwerk', 'raketen', 'fabrik', 'turm', 'handel', 'kraftwerk', 'raketen', 'handel',
   ] as BuildingType[],
   /** Der Luftwaffengeneral baut den Flughafen gleich nach der Fabrik. */
   airfieldFirst: ['luft'] as GeneralType[],
@@ -28,7 +29,6 @@ export const AI = {
   infantryBase: 5,
   infantryPerVehicle: 1.3,
   infantryWithoutFactory: 6,
-  rifleShare: 0.6,
   /** Gewichte in der Fabrik. Was noch nicht gebaut werden kann, fällt heraus. */
   vehicles: {
     keiner: { bulle: 50, fuchs: 20, haubitze: 18 },
@@ -44,7 +44,15 @@ export const AI = {
     artillerie: { sperber: 55, habicht: 25, falke: 20 },
   } as Record<GeneralType | 'keiner', Partial<Record<UnitType, number>>>,
   /** Gewicht der Einheiten, die nur ein Land hat. */
-  special: { drohne: 30, walze: 18 },
+  special: { drohne: 30, walze: 18, technical: 34 },
+  /** Gewichte in der Kaserne. Sanitäter und Kommando höchstens in dieser Zahl. */
+  infantry: { schuetze: 46, rakete: 28, scharfschuetze: 8, moerser: 9, sanitaeter: 6, kommando: 7, pionier: 3 } as Partial<Record<UnitType, number>>,
+  infantryMost: { sanitaeter: 2, pionier: 1 } as Partial<Record<UnitType, number>>,
+  /** Schwere Raketenwerfer in der Fabrik, zusätzlich zu den übrigen Gewichten. */
+  taifun: 7,
+  /** Forschung in dieser Reihenfolge, sobald so viel Geld übrig ist. */
+  research: ['nachschub', 'panzerung', 'munition', 'westen', 'antrieb'] as UpgradeType[],
+  researchReserve: 900,
   aircraftMax: { keiner: 5, panzer: 3, luft: 14, artillerie: 4 } as Record<GeneralType | 'keiner', number>,
   /** Zusätzliches Gewicht für den Flugabwehrpanzer je feindlichem Flugzeug. */
   flakPerAircraft: 7,
@@ -58,7 +66,7 @@ export const AI = {
   repairBelow: 0.6,
   repairMinMoney: 600,
   /** Lohnende Ziele: So viele Einheiten Umweg nimmt eine Welle dafür in Kauf. Negativ = meiden. */
-  targetValue: { raffinerie: 26, fabrik: 22, kaserne: 14, kraftwerk: 12, labor: 12, hq: 4, turm: -18, waffe: 45, flugfeld: 24, luftabwehr: -6 } as Record<BuildingType, number>,
+  targetValue: { raffinerie: 26, fabrik: 22, kaserne: 14, kraftwerk: 12, labor: 12, hq: 4, turm: -18, waffe: 45, flugfeld: 24, luftabwehr: -6, raketen: 8, bunker: -4, handel: 34 } as Record<BuildingType, number>,
   /** Eine Welle zieht sich zurück, wenn sie im Umkreis so deutlich unterlegen ist. */
   retreatRadius: 22,
   retreatBelow: 0.45,

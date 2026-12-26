@@ -376,21 +376,26 @@ function tower(): ModelSource {
   top.use('metall', DARK).cylinder(0.2, 0.18, 0.2, 12, { at: [0.36, 1.0, -0.2] }).box(0.4, 0.3, 0.32, { at: [0.36, 1.18, -0.16], bevel: 0.05 });
   top.use('glas', '#2a7f9c', 1, 0.35).box(0.26, 0.15, 0.03, { at: [0.36, 1.27, 0.01], bevel: 0 }).set({ glow: 0 });
   const at: P3 = [0, 3.1, 0];
+  // Zwei Startkästen mit je vier Lenkraketen statt Kanonen
   const gun = (s: 1 | -1): Mesh => {
     const g = new Mesh();
-    const x = s * 0.32;
-    g.use('blech', DEEP).box(0.36, 0.4, 0.46, { at: [x, -0.2, 0.14], bevel: 0.07 });
-    g.use('metall', DARK).box(0.2, 0.22, 0.7, { at: [x, -0.11, 0.7], bevel: 0.04 }).cylinder(0.062, 0.056, 1.15, 12, { at: [x, 0, 1.0], rot: FORWARD });
-    g.use('metall', STEEL).cylinder(0.09, 0.09, 0.4, 12, { at: [x, 0, 1.2], rot: FORWARD });
-    g.use('metall', DARK).box(0.2, 0.13, 0.26, { at: [x, -0.065, 2.12], bevel: 0.03 });
-    g.use('metall', '#0a0a0a').cylinder(0.045, 0.045, 0.012, 10, { at: [x, 0, 2.252], rot: FORWARD, bevel: 0 });
+    const x = s * 0.62;
+    g.use('metall', DARK).rod([s * 0.2, 0, -0.2], [x, 0, -0.2], 0.11, 9);
+    g.use('blech', WHITE).box(0.72, 0.74, 1.95, { at: [x, -0.37, 0], bevel: 0.05 });
+    for (const z of [-0.8, 0.1, 0.8]) g.use('metall', STEEL).box(0.77, 0.79, 0.08, { at: [x, -0.395, z], bevel: 0.015 });
+    for (const dx of [-0.17, 0.17]) for (const dy of [-0.17, 0.17]) {
+      g.use('metall', '#0b0d0e').cylinder(0.14, 0.14, 0.02, 13, { at: [x + dx, dy, 0.97], rot: FORWARD, bevel: 0 });
+      g.use('lack', '#e4e2d8').lathe([[0.1, 0], [0.09, 0.08], [0.05, 0.2], [0, 0.26]], 12, { at: [x + dx, dy, 0.92], rot: FORWARD });
+      g.use('metall', '#15171a').cylinder(0.12, 0.12, 0.03, 12, { at: [x + dx, dy, -1.0], rot: FORWARD, bevel: 0 });
+    }
+    g.use('licht', CYAN, 1, 0.9).box(0.02, 0.05, 0.9, { at: [x + s * 0.37, 0.05, 0.1], bevel: 0 }).set({ glow: 0 });
     return g;
   };
   const gunAt: P3 = [0, 0.68, 0.62];
   const gunWorld: P3 = [0, 3.78, 0.62];
   return usa('turm', [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }, { name: 'gun', mesh: gun(1), at: gunAt }, { name: 'gun2', mesh: gun(-1), at: gunAt }, { name: 'radar', mesh: radarBar(0.9), at: [-0.3, 1.04, -0.6] }], {
     place: { top: at, gun: gunWorld, gun2: gunWorld, radar: [-0.3, 4.14, -0.6] }, alone: ['gun', 'gun2', 'radar'],
-    soot: SIDES.map((s) => ({ part: s > 0 ? 'gun' : 'gun2', at: [s * 0.32, 3.78, 2.8] as P3, radius: 0.55, strength: 0.9 })),
+    soot: SIDES.map((s) => ({ part: s > 0 ? 'gun' : 'gun2', at: [s * 0.62, 3.78, -0.5] as P3, radius: 0.55, strength: 0.9 })),
     decals: [band('top', [0, 4.12, -0.78], [1.0, 0.14]), star('body', [0, 2.3, 1.06], [0, 0.2, 1], 0.34)],
   });
 }

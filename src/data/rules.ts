@@ -1,7 +1,7 @@
 /** Allgemeine Spielregeln. */
 export const RULES = {
   /** Truppenlimit je Seite. */
-  unitCap: 70,
+  unitCap: 80,
   startMoney: 4000,
   /** Einkommen pro Sekunde, solange das Hauptquartier steht. */
   hqIncome: 5,
@@ -118,13 +118,17 @@ export const MARCH = {
 /** Unbewaffnete Fahrzeuge zwängen sich an engen Stellen durch. Durch Wände und Fels geht es nie. */
 export const SQUEEZE = {
   /** So oft wird geprüft, ob das Fahrzeug vom Fleck kommt, und wie weit es dabei mindestens kommen muss. */
-  every: 1.6,
-  least: 1.4,
-  seconds: 2.6,
+  every: 2.8,
+  least: 0.9,
+  /** Das Gleiche über einen längeren Zeitraum, falls es nur hin und her rangiert. */
+  leastLong: 5,
+  seconds: 3.2,
+  /** Nur auf dem Weg, nicht beim Warten kurz vor dem Ziel. */
+  notBefore: 7,
   /** So viel schmaler gilt das Fahrzeug solange, gegenüber eigenen Einheiten, Wracks und Gebäudekanten. */
-  units: 1.1,
+  units: 0.95,
   wrecks: 1.2,
-  buildings: 0.7,
+  buildings: 0.5,
 };
 
 export const HARVEST = {
@@ -135,6 +139,21 @@ export const HARVEST = {
   unloadPerSecond: 300,
   /** So nah an der Abladestelle beginnt das Abladen. */
   unloadReach: 2.6,
+};
+
+/** Erschöpftes Kupfer wächst langsam nach: Anteil der vollen Menge je Sekunde, und ab diesem Anteil lohnt sich das Sammeln wieder. */
+export const REGROW = { perSecond: 0.0016, from: 0.25 };
+
+/** Ein- und Aussteigen bei Fahrzeugen und Hubschraubern. */
+export const TRANSPORT = {
+  /** So nah muss ein Soldat an das Fahrzeug. */
+  reach: 2.6,
+  /** Sekunden zwischen zwei aussteigenden Soldaten. */
+  every: 0.45,
+  /** Anteil der Lebenspunkte, der nach der Zerstörung des Fahrzeugs bleibt. */
+  survivors: 0.4,
+  /** Tempo beim Abseilen. */
+  ropeSpeed: 6,
 };
 
 /** Beförderung: verdiente Punkte (Wert der Abschüsse) im Verhältnis zum eigenen Preis. */

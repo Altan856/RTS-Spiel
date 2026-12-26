@@ -1,6 +1,7 @@
 import type { Armor, WeaponDef } from './weapons';
 
-export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke' | 'koloss' | 'adler' | 'hagel' | 'stachel' | 'sperber' | 'habicht' | 'drohne' | 'walze';
+export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke' | 'koloss' | 'adler' | 'hagel' | 'stachel' | 'sperber' | 'habicht' | 'drohne' | 'walze' | 'technical'
+  | 'scharfschuetze' | 'pionier' | 'sanitaeter' | 'moerser' | 'kommando' | 'transporter' | 'lastenheli' | 'taifun';
 
 export interface UnitDef {
   name: string;
@@ -35,6 +36,14 @@ export interface UnitDef {
   jet?: { ammo: number; reloadSeconds: number };
   /** Gibt es nur bei einem bestimmten General oder Land, siehe `generals.ts` und `countries.ts`. */
   special?: boolean;
+  /** Höchstzahl je Seite. */
+  limit?: number;
+  /** Trägt so viele Soldaten. `fire`: Sie schießen von dort aus. */
+  carries?: { room: number; fire?: boolean };
+  /** Heilt Soldaten im Umkreis: Radius und Lebenspunkte je Sekunde. */
+  heals?: { radius: number; perSecond: number };
+  /** Nimmt feindliche Gebäude ein, Sekunden bis dahin. */
+  captures?: number;
 }
 
 export const UNITS: Record<UnitType, UnitDef> = {
@@ -132,6 +141,48 @@ export const UNITS: Record<UnitType, UnitDef> = {
     name: 'Feuerwalze', text: 'Flammenpanzer. Verbrennt Infanterie und räumt Häuser.', cost: 750, buildTime: 9, hp: 520, speed: 6.6, radius: 1.85, body: { width: 3.5, length: 5.1 },
     armor: 'vehicle', builtAt: 'fabrik', special: true, sight: 9, turnRate: 2.8, acceleration: 3.2, aimRate: 4,
     weapon: { kind: 'flame', damage: 10, cooldown: 0.2, range: 7.5, splash: 1.9, muzzle: { forward: 2.9, height: 1.72 } },
+  },
+  technical: {
+    name: 'Kampfwagen', text: 'Pick-up mit Raketenwerfer auf der Ladefläche. Billig, sehr schnell, dünnes Blech.', cost: 480, buildTime: 6, hp: 170, speed: 12.5, radius: 1.3, body: { width: 2.4, length: 4.6 },
+    armor: 'vehicle', builtAt: 'fabrik', special: true, sight: 12, turnRate: 5, aimRate: 4.5,
+    weapon: { kind: 'rocket', damage: 30, cooldown: 1.2, range: 14, muzzle: { forward: 0.9, height: 2.35, side: 0.3 } },
+  },
+  scharfschuetze: {
+    name: 'Scharfschütze', text: 'Schaltet Soldaten aus großer Entfernung mit einem Schuss aus. Fast wirkungslos gegen Fahrzeuge.', cost: 450, buildTime: 9, hp: 60, speed: 4.4, radius: 0.7, body: { width: 0.85, length: 0.85 },
+    armor: 'infantry', builtAt: 'kaserne', sight: 15, aimRate: 8,
+    weapon: { kind: 'sniper', damage: 70, cooldown: 2.8, range: 23, muzzle: { forward: 1.5, height: 1.67 } },
+  },
+  moerser: {
+    name: 'Mörsertrupp', text: 'Leichte Artillerie zu Fuß. Trifft Gruppen und Stellungen über Hindernisse hinweg.', cost: 400, buildTime: 8, hp: 75, speed: 4, radius: 0.7, body: { width: 0.95, length: 0.95 },
+    armor: 'infantry', builtAt: 'kaserne', sight: 10, aimRate: 6,
+    weapon: { kind: 'mortar', damage: 42, cooldown: 3, range: 21, minRange: 5, splash: 2.8, spread: 1.8, stationary: true, muzzle: { forward: 0.7, height: 1.5 } },
+  },
+  sanitaeter: {
+    name: 'Sanitäter', text: 'Heilt alle Soldaten in seiner Nähe. Trägt keine Waffe.', cost: 300, buildTime: 7, hp: 80, speed: 5.2, radius: 0.7, body: { width: 0.85, length: 0.85 },
+    armor: 'infantry', builtAt: 'kaserne', sight: 9, heals: { radius: 8, perSecond: 7 },
+  },
+  pionier: {
+    name: 'Pionier', text: 'Nimmt feindliche Gebäude ein: Gebäude rechtsklicken. Danach gehört es dir.', cost: 500, buildTime: 10, hp: 75, speed: 4.8, radius: 0.7, body: { width: 0.85, length: 0.85 },
+    armor: 'infantry', builtAt: 'kaserne', sight: 9, captures: 7,
+  },
+  kommando: {
+    name: 'Kommandosoldat', text: 'Elitekämpfer mit schwerem Gewehr. Stark gegen alles am Boden, nur einer erlaubt.', cost: 1500, buildTime: 20, hp: 260, speed: 6.2, radius: 0.7, body: { width: 0.85, length: 0.85 },
+    armor: 'infantry', builtAt: 'kaserne', requires: 'labor', limit: 1, sight: 14, aimRate: 14,
+    weapon: { kind: 'cannon', damage: 34, cooldown: 0.42, range: 15, muzzle: { forward: 1.4, height: 1.67 } },
+  },
+  transporter: {
+    name: 'Truppentransporter', text: 'Bringt sechs Soldaten geschützt nach vorn. Sie schießen aus den Luken.', cost: 700, buildTime: 9, hp: 420, speed: 9.5, radius: 1.7, body: { width: 3, length: 5.6 },
+    armor: 'vehicle', builtAt: 'fabrik', sight: 11, turnRate: 3.6, acceleration: 4, aimRate: 4.5, carries: { room: 6, fire: true },
+    weapon: { kind: 'mg', damage: 7, cooldown: 0.2, range: 12, muzzle: { forward: 1.0, height: 2.75 } },
+  },
+  taifun: {
+    name: 'Taifun', text: 'Verschießt einzelne schwere Raketen über die halbe Karte. Lädt lange nach.', cost: 1900, buildTime: 20, hp: 220, speed: 4.6, radius: 1.9, body: { width: 3.2, length: 6.8 },
+    armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', limit: 4, sight: 9, turnRate: 2, aimRate: 1.4, heavyTurret: { acceleration: 3, tolerance: 0.12 },
+    weapon: { kind: 'ballistic', damage: 330, cooldown: 15, range: 48, minRange: 14, splash: 6.5, spread: 3, stationary: true, muzzle: { forward: 1.2, height: 3.6 } },
+  },
+  lastenheli: {
+    name: 'Transporthubschrauber', text: 'Fliegt acht Soldaten über jedes Hindernis. Sie seilen sich am Ziel ab.', cost: 1000, buildTime: 13, hp: 380, speed: 11, radius: 2.1, body: { width: 8, length: 9 },
+    armor: 'air', builtAt: 'flugfeld', sight: 12, turnRate: 2.6, carries: { room: 8 },
   },
 };
 

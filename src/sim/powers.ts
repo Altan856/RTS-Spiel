@@ -83,6 +83,7 @@ function stepBombs(w: World, dt: number): void {
     if (b.t > 0) continue;
     w.emit({ type: 'bombHit', kind: b.kind, x: b.x, z: b.z });
     splash(w, b.x, b.z, b.radius, b.damage, 'bomb', powerSource(b.team));
+    if (b.hazard) w.hazards.push({ kind: b.hazard.kind, team: b.team, x: b.x, z: b.z, radius: b.hazard.radius, left: b.hazard.seconds });
   }
   w.bombs = w.bombs.filter((b) => b.t > 0);
 }

@@ -1,7 +1,7 @@
 /** Vorschaubilder für die Karten, gerendert aus den echten Modellen. */
 import * as THREE from 'three';
 import { BUILDING_TYPES, type BuildingType, CIVIL_TYPES } from '../data/buildings';
-import { UNIT_TYPES, type UnitType } from '../data/units';
+import { UNIT_TYPES, UNITS, type UnitType } from '../data/units';
 import { newSoldierPose, SoldierRenderer } from './animated/soldiers';
 import { isVehicle, newVehiclePose, VehicleRenderer } from './animated/vehicles';
 import type { Look } from '../data/construction';
@@ -77,10 +77,10 @@ interface Subject {
 function buildSubject(type: EntityType, assets: ModelAssets, look: Look): Subject {
   const own = assets.looks.get(look);
   const model = new THREE.Scene();
-  if (type === 'schuetze' || type === 'rakete') {
-    const soldiers = new SoldierRenderer(model, own?.soldiers.get(type) ?? assets.soldiers[type]);
+  if (type in UNITS && UNITS[type as UnitType].armor === 'infantry') {
+    const soldiers = new SoldierRenderer(model, own?.soldiers.get(type) ?? assets.soldiers[type as 'schuetze']);
     soldiers.begin();
-    soldiers.draw(0, { ...newSoldierPose(0, 0, 0), clip: 'feuern', time: 1.5 }, 0, 0.6);
+    soldiers.draw(0, { ...newSoldierPose(0, 0, 0), clip: type === 'moerser' ? 'moerser' : type === 'sanitaeter' || type === 'pionier' ? 'stehen' : 'feuern', time: 1.5 }, 0, 0.6);
     soldiers.end();
     return { model, center: new THREE.Vector3(0, 1.5, 0.1), radius: 0.7 };
   }
@@ -89,7 +89,7 @@ function buildSubject(type: EntityType, assets: ModelAssets, look: Look): Subjec
     vehicles.begin();
     vehicles.draw(0, { ...newVehiclePose(type, 0, 0, 0, 0.3), ground: 0, groundPitch: 0, groundRoll: 0 }, 1);
     vehicles.end();
-    return { model, center: new THREE.Vector3(0, type === 'hagel' ? 1.7 : 1.3, type === 'fuchs' || type === 'hagel' ? 0 : 0.4), radius: { fuchs: 2.2, koloss: 3.5, hagel: 3.4, stachel: 2.9 }[type as string] ?? 2.9 };
+    return { model, center: new THREE.Vector3(0, type === 'hagel' || type === 'taifun' ? 1.8 : 1.3, type === 'fuchs' || type === 'hagel' ? 0 : 0.4), radius: { fuchs: 2.2, koloss: 3.5, hagel: 3.4, stachel: 2.9, technical: 2.4, transporter: 2.9, taifun: 3.7 }[type as string] ?? 2.9 };
   }
   const source = own?.models.get(type) ?? assets.models[type as ModelName];
   const material = surfaceMaterial(mapsFor(source, 0));
@@ -100,7 +100,7 @@ function buildSubject(type: EntityType, assets: ModelAssets, look: Look): Subjec
     mesh.position.copy(part.at);
     // Rohre und Radar sitzen auf dem Oberteil.
     if (part === parts.gun || part === parts.gun2 || part === parts.radar) mesh.position.add(parts.top!.at);
-    if (part === parts.gun && type === 'luftabwehr') mesh.rotation.x = -0.45;
+    if (part === parts.gun && (type === 'luftabwehr' || type === 'raketen')) mesh.rotation.x = -0.45;
     if (part === parts.rotor) mesh.rotation.y = 0.5;
     model.add(mesh);
   }
@@ -108,6 +108,6 @@ function buildSubject(type: EntityType, assets: ModelAssets, look: Look): Subjec
   return {
     model,
     center: bounds.getCenter(new THREE.Vector3()),
-    radius: bounds.getSize(new THREE.Vector3()).length() * (type === 'falke' || type === 'adler' ? 0.33 : type === 'drohne' ? 0.42 : type === 'sperber' || type === 'habicht' ? 0.4 : 0.46),
+    radius: bounds.getSize(new THREE.Vector3()).length() * (type === 'falke' || type === 'adler' || type === 'lastenheli' ? 0.33 : type === 'drohne' ? 0.42 : type === 'sperber' || type === 'habicht' ? 0.4 : 0.46),
   };
 }

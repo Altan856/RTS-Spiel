@@ -36,10 +36,10 @@ export function orderMove(w: World, units: Unit[], kind: MoveKind, x: number, z:
   const wanted = cellAt(x, z);
   const goalCell = freeCellNear(w, wanted);
   const blocked = isBlocked(w, wanted);
-  const gx = blocked ? cellX(goalCell) : x;
-  const gz = blocked ? cellZ(goalCell) : z;
   // Fahrzeuge zuerst in die Mitte, Infanterie füllt den Rand. Hubschrauber haben ihre eigene Höhe.
   for (const air of [false, true]) {
+    // Über Fels und Dächern darf nur geflogen werden.
+    const [gx, gz] = blocked && !air ? [cellX(goalCell), cellZ(goalCell)] : [x, z];
     const left = units.filter((u) => (u.def.armor === 'air') === air).sort((a, b) => roomOf(b) - roomOf(a));
     const taken: { x: number; z: number; room: number }[] = [];
     let from = 0;

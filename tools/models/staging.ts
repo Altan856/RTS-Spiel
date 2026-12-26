@@ -100,7 +100,7 @@ export function staged(source: ModelSource, type = source.name, look: Look = '')
   const body = source.parts.find((p) => p.name === 'body')!.mesh;
   addPhases(body);
   const extra = new Mesh();
-  for (const s of site.scaffolds) scaffold(extra, s, look === 'china');
+  for (const s of site.scaffolds) scaffold(extra, s, look === 'china' || look === 'grf');
   supplies(extra, Math.max(...body.v.filter((v) => v.p.y < 0.2).map((v) => v.p.x)));
   return {
     ...source,

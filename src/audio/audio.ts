@@ -3,7 +3,7 @@ import { loadText, saveText } from '../app/storage';
 
 export type Sound =
   | 'mg' | 'flame' | 'cannon' | 'tower' | 'rocket' | 'artillery' | 'boom' | 'pop' | 'jet' | 'alarm' | 'done'
-  | 'ready' | 'rank' | 'click' | 'order' | 'attack' | 'error' | 'place' | 'salvo' | 'launch' | 'mega' | 'emp' | 'gatling' | 'sam' | 'missile';
+  | 'ready' | 'rank' | 'click' | 'order' | 'attack' | 'error' | 'place' | 'salvo' | 'launch' | 'mega' | 'emp' | 'gatling' | 'sam' | 'missile' | 'sniper' | 'mortar' | 'ballistic' | 'beam' | 'nuke';
 
 interface Listener {
   x: number;
@@ -13,7 +13,7 @@ interface Listener {
 
 /** Mindestabstand zwischen zwei gleichen Tönen in Sekunden. */
 const MIN_GAP: Partial<Record<Sound, number>> = {
-  mg: 0.05, cannon: 0.06, rocket: 0.08, artillery: 0.1, boom: 0.06, pop: 0.06, jet: 1, salvo: 0.08, gatling: 0.07, sam: 0.1, missile: 0.08, mega: 0.5,
+  mg: 0.05, cannon: 0.06, rocket: 0.08, artillery: 0.1, boom: 0.06, pop: 0.06, jet: 1, salvo: 0.08, gatling: 0.07, sam: 0.1, missile: 0.08, mega: 0.5, beam: 0.9, nuke: 2, sniper: 0.08, mortar: 0.1,
 };
 const LOUDEST = 0.8;
 const MUTE_KEY = 'rts-mute';
@@ -134,6 +134,11 @@ export class GameAudio {
       case 'flame': noise(700, 320, 0.34, 0.3, 0.7, 'bandpass'); break;
       case 'sam': noise(700, 3600, 0.8, 0.42, 1.6, 'bandpass'); noise(400, 80, 0.3, 0.4); break;
       case 'missile': noise(900, 2800, 0.5, 0.32, 2, 'bandpass'); break;
+      case 'sniper': noise(5200, 300, 0.32, 0.55); tone(260, 60, 0.14, 0.4); noise(1400, 200, 0.7, 0.12); break;
+      case 'mortar': noise(700, 110, 0.2, 0.55); tone(170, 70, 0.16, 0.6); break;
+      case 'ballistic': noise(260, 2200, 2.2, 0.75, 0.9, 'bandpass'); noise(500, 50, 0.9, 0.7); tone(60, 30, 1, 0.5); break;
+      case 'beam': tone(95, 130, 1.1, 0.3, 'sawtooth'); noise(3000, 5200, 1.1, 0.22, 4, 'bandpass'); break;
+      case 'nuke': noise(2600, 24, 5.5, 1.3); tone(58, 14, 4.5, 1.2); noise(180, 30, 7, 0.9); break;
       case 'cannon': noise(1500, 120, 0.28, 0.7); tone(140, 40, 0.22, 0.6); break;
       case 'tower': noise(1500, 120, 0.2, 0.5); break;
       case 'rocket': noise(900, 2600, 0.45, 0.28, 2, 'bandpass'); break;

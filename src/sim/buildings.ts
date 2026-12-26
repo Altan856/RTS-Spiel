@@ -2,13 +2,12 @@
 import { RULES } from '../data/rules';
 import { clamp, wrapAngle } from '../core/math';
 import { findTarget, isDoomed, reload, shoot } from './combat';
-import { unitFor } from '../data/generals';
 import { orderMove } from './orders';
 import { freeSlot, parkedFlight, parkHeading, slotPosition } from './jets';
 import { doorOf, frontOf } from './pathing';
 import { chargeSuperweapon } from './superweapons';
 import type { Building, World } from './types';
-import { distanceTo, isSeen, lowPower, spawnUnit, updatePower } from './world';
+import { defOf, distanceTo, isSeen, lowPower, spawnUnit, updatePower } from './world';
 
 export function stepBuilding(w: World, b: Building, dt: number): void {
   b.cooldown -= dt;
@@ -22,6 +21,25 @@ export function stepBuilding(w: World, b: Building, dt: number): void {
   if (b.def.weapon && !lowPower(w, b.team)) defend(w, b, dt);
   if (b.queue.length) produce(w, b, dt);
   if (b.type === 'waffe') chargeSuperweapon(w, b, dt);
+  if (b.research) study(w, b, dt);
+}
+
+function study(w: World, b: Building, dt: number): void {
+  const r = b.research!;
+  r.left -= dt * (lowPower(w, b.team) ? RULES.lowPowerFactor : 1);
+  if (r.left > 0) return;
+  b.research = null;
+  if (w.upgrades[b.team].includes(r.upgrade)) return;
+  w.upgrades[b.team] = [...w.upgrades[b.team], r.upgrade];
+  // Vorhandene Einheiten werden sofort besser, ihr Schaden bleibt anteilig gleich.
+  for (const u of w.units) {
+    if (u.team !== b.team) continue;
+    const share = u.hp / u.maxHp;
+    u.def = defOf(w, u.team, u.type);
+    u.maxHp = u.def.hp;
+    u.hp = u.maxHp * share;
+  }
+  w.emit({ type: 'researched', team: b.team, upgrade: r.upgrade });
 }
 
 /** Baut `dt` Sekunden lang weiter. Ruft ein Bulldozer auf, solange er vor Ort ist. */
@@ -66,7 +84,8 @@ function defend(w: World, b: Building, dt: number): void {
     const home = b.team ? Math.PI * 1.25 : Math.PI * 0.25;
     turnBarrels(b, home + Math.sin(w.time * speed + b.id) * angle, turnRate, dt);
   } else if (turnBarrels(b, Math.atan2(b.target.x - b.x, b.target.z - b.z), RULES.towerTurnRate, dt) && b.cooldown <= 0) {
-    reload(b, weapon.cooldown, dt);
+    if (weapon.burst) b.burstLeft = (b.burstLeft || weapon.burst.count) - 1;
+    reload(b, weapon.burst && b.burstLeft ? weapon.burst.interval : weapon.cooldown, dt);
     shoot(w, b, b.target, weapon);
   }
 }
@@ -83,7 +102,7 @@ function turnBarrels(b: Building, angle: number, rate: number, dt: number): bool
 
 function produce(w: World, b: Building, dt: number): void {
   const type = b.queue[0]!;
-  const { buildTime, body, armor, jet } = unitFor(w.generals[b.team], type, w.countries[b.team]);
+  const { buildTime, body, armor, jet } = defOf(w, b.team, type);
   b.queueProgress += (dt / buildTime) * (lowPower(w, b.team) ? RULES.lowPowerFactor : 1);
   if (b.queueProgress < 1) return;
   const parking = jet ? freeSlot(w, b.team, b) : null;

@@ -15,6 +15,21 @@ function star(ctx: Ctx, x: number, y: number, r: number, turn = 0): void {
 }
 
 const FLAGS: Record<CountryType, (ctx: Ctx, w: number, h: number) => void> = {
+  // Erfundene Bewegung, deshalb eine erfundene Flagge
+  grf(ctx, w, h) {
+    ['#24201c', '#c9a25e', '#5b2f7e'].forEach((c, i) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(0, (i * h) / 3, w, h / 3 + 1);
+    });
+    ctx.fillStyle = '#8f2a22';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(w * 0.42, h / 2);
+    ctx.lineTo(0, h);
+    ctx.fill();
+    ctx.fillStyle = '#f2ead6';
+    star(ctx, w * 0.145, h / 2, h * 0.17);
+  },
   usa(ctx, w, h) {
     const stripe = h / 13;
     for (let i = 0; i < 13; i++) {

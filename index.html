@@ -22,7 +22,7 @@
   <div id="goal" hidden></div>
   <div id="supers" hidden><p id="super0" hidden><span></span><b></b></p><p id="super1" class="foe" hidden><span></span><b></b></p></div>
   <div id="squads" hidden></div>
-  <div id="tip" hidden></div>
+  <div id="dossier" hidden></div><div id="tip" hidden></div>
   <div id="toast" role="status"></div>
   <div id="place" hidden><button id="pOk" style="background:var(--cu);color:#1d0d04">Hier bauen</button><button id="pNo">Abbrechen</button></div>
   <section id="menu" class="loading" data-page="main">
@@ -57,7 +57,7 @@
           <h2>Schwierigkeit</h2><div class="row" id="diff"><button data-d="0">Leicht</button><button data-d="1">Normal</button><button data-d="2">Schwer</button></div>
         </section>
         <section class="side" data-part="rules">
-          <h2>Karte</h2><div id="mapPick"><canvas id="mapView" width="216" height="216"></canvas><div><b id="mapName"></b><p id="mapText"></p><small>Weitere Karten folgen.</small></div></div>
+          <h2>Karte</h2><div id="mapPick"><canvas id="mapView" width="216" height="216"></canvas><div><b id="mapName"></b><p id="mapText"></p></div></div><div id="maps"></div>
           <h2>Startgeld</h2><div class="row" id="money"></div>
           <h2>Spieltempo</h2><div class="row" id="speed"></div>
         </section>
@@ -127,7 +127,7 @@
   <div id="cmd">
     <button id="cArmy"><span>Armee</span></button><button id="cAir"><span>Luftwaffe</span></button><button id="cDoz"><span>Bulldozer</span></button><button id="cBase"><span>Basis</span></button>
     <button id="cAm"><span>Angriffsmarsch</span></button><button id="cGuard"><span>Bereich sichern</span></button><button id="cStance"><span>Angreifen</span></button><button id="cForm"><span>Formation</span></button><button id="cStop"><span>Stopp</span></button>
-    <button id="cBox"><span>Rahmen</span></button><button id="cRep"><span>Reparieren</span></button><button id="cEvac"><span>Haus räumen</span></button><button id="cSell"><span>Verkaufen</span></button><button id="cNone"><span>Abwählen</span></button>
+    <button id="cBox"><span>Rahmen</span></button><button id="cRep"><span>Reparieren</span></button><button id="cEvac"><span>Aussteigen</span></button><button id="cSell"><span>Verkaufen</span></button><button id="cNone"><span>Abwählen</span></button>
   </div>
   <aside id="info" aria-label="Auswahl"></aside>
 </div>

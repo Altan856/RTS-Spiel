@@ -1,23 +1,22 @@
-/** Superwaffen: Countdown in der Waffenzentrale, Auslösen und Ablauf des Angriffs. */
+/** Superwaffen: Aufladen in der Waffenzentrale, Auslösen und Einschläge. */
 import { TAU } from '../core/math';
-import { GENERALS } from '../data/generals';
-import { BOMBERS, FALL_SECONDS, SUPERWEAPON_CHARGE, type SuperweaponType, SUPERWEAPONS } from '../data/superweapons';
+import { superweaponFor } from '../data/generals';
+import { beamOffset, BOMBERS, BY_BOMBER, FALL_SECONDS, SUPERWEAPON_CHARGE, type SuperweaponType, SUPERWEAPONS } from '../data/superweapons';
 import { WORLD } from '../map/terrain';
 import { strikeDirection } from './powers';
 import type { Building, SuperStrike, Team, World } from './types';
 import { lowPower } from './world';
 
-export const superweaponOf = (w: World, team: Team): SuperweaponType | null => {
+export function superweaponOf(w: World, team: Team): SuperweaponType | null {
   const general = w.generals[team];
-  return general && GENERALS[general].superweapon;
-};
+  return general && superweaponFor(general, w.countries[team]);
+}
 
-/** Fertige Waffenzentrale einer Seite. */
-export const weaponCentre = (w: World, team: Team): Building | undefined =>
-  w.buildings.find((b) => b.team === team && b.type === 'waffe' && b.done && !b.dead);
+export const weaponCentre = (w: World, team: Team): Building | undefined => w.buildings.find((b) => b.team === team && b.type === 'waffe' && b.done && !b.dead);
 
+/** Lädt nur mit genug Energie. */
 export function chargeSuperweapon(w: World, b: Building, dt: number): void {
-  if (b.charge >= SUPERWEAPON_CHARGE || lowPower(w, b.team)) return;
+  if (!superweaponOf(w, b.team) || b.charge >= SUPERWEAPON_CHARGE || lowPower(w, b.team)) return;
   b.charge = Math.min(SUPERWEAPON_CHARGE, b.charge + dt);
   if (b.charge >= SUPERWEAPON_CHARGE) w.emit({ type: 'superReady', team: b.team });
 }
@@ -40,32 +39,47 @@ const hitTime = (kind: SuperweaponType, i: number): number => (SUPERWEAPONS[kind
 export function stepSuperweapons(w: World, dt: number): void {
   for (const s of w.superStrikes) {
     s.t += dt;
-    const { shots } = SUPERWEAPONS[s.kind];
-    const fall = FALL_SECONDS[shotOf[s.kind]];
-    while (s.fired < shots && s.t >= hitTime(s.kind, s.fired) - fall) release(w, s, fall);
+    const { shots, shot } = SUPERWEAPONS[s.kind];
+    while (s.fired < shots && s.t >= hitTime(s.kind, s.fired) - FALL_SECONDS[shot]) release(w, s);
   }
   w.superStrikes = w.superStrikes.filter((s) => s.t < SUPERWEAPONS[s.kind].duration + 4);
 }
 
-const shotOf = { einschlag: 'einschlag', teppich: 'bombe', raketenhagel: 'rakete' } as const;
-
-function release(w: World, s: SuperStrike, fall: number): void {
+function release(w: World, s: SuperStrike): void {
   const def = SUPERWEAPONS[s.kind];
   let [x, z] = [s.x, s.z];
-  if (s.kind === 'teppich') {
+  if (BY_BOMBER.has(s.kind)) {
     // Streifen in Flugrichtung, die Bomben fallen vom Anfang bis zum Ende
     const along = (s.fired / (def.shots - 1)) * 2 - 1;
     x += w.rng.centered() * BOMBERS.width;
     z += strikeDirection(s.team) * along * def.radius + w.rng.centered() * 3;
-  } else if (s.kind === 'raketenhagel') {
-    const a = w.rng.next() * TAU;
-    const r = Math.sqrt(w.rng.next()) * def.radius;
-    x += Math.cos(a) * r;
-    z += Math.sin(a) * r;
+  } else if (s.kind === 'partikel') {
+    const [dx, dz] = beamOffset(s.fired / (def.shots - 1));
+    x += dx;
+    z += dz;
+  } else if (def.shots > 1) {
+    const prey = s.kind === 'drohnenschwarm' ? pickPrey(w, s, def.radius) : null;
+    if (prey) [x, z] = [prey.x + w.rng.centered() * 2, prey.z + w.rng.centered() * 2];
+    else {
+      // Wenige schwere Raketen decken das Gebiet gleichmäßig ab, die erste trifft die Mitte.
+      const few = def.shots < 20;
+      const a = few ? s.fired * 2.4 : w.rng.next() * TAU;
+      const r = Math.sqrt(few ? s.fired / def.shots : w.rng.next()) * def.radius;
+      x += Math.cos(a) * r;
+      z += Math.sin(a) * r;
+    }
   }
-  s.fired++;
+  const { hazard } = def;
   w.bombs.push({
-    team: s.team, kind: shotOf[s.kind], x: Math.min(WORLD, Math.max(0, x)), z: Math.min(WORLD, Math.max(0, z)),
-    t: fall, damage: def.damage, radius: def.splash,
+    team: s.team, kind: def.shot, x: Math.min(WORLD, Math.max(0, x)), z: Math.min(WORLD, Math.max(0, z)),
+    t: FALL_SECONDS[def.shot], damage: def.damage, radius: def.splash,
+    ...(hazard && s.fired % hazard.every === 0 && { hazard: { kind: hazard.kind, radius: hazard.radius, seconds: hazard.seconds } }),
   });
+  s.fired++;
+}
+
+/** Drohnen verteilen sich auf alles Feindliche im Gebiet. */
+function pickPrey(w: World, s: SuperStrike, radius: number): { x: number; z: number } | null {
+  const near = [...w.units, ...w.buildings].filter((e) => e.team !== s.team && !e.dead && !(e.kind === 'unit' && e.y > 3) && Math.hypot(e.x - s.x, e.z - s.z) < radius);
+  return near[Math.floor(w.rng.next() * near.length)] ?? null;
 }

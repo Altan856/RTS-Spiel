@@ -16,5 +16,3 @@ export const DEFAULT_SPEED = 1;
 
 export const DEFAULT_COLORS: [TeamColor, TeamColor] = ['blau', 'rot'];
 
-/** Karten zur Auswahl. Weitere folgen in einem späteren Meilenstein. */
-export const MAPS = [{ name: 'Rotfelstal', text: '1 gegen 1, Dorf und See in der Mitte' }] as const;

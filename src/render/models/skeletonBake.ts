@@ -30,11 +30,31 @@ export interface SoldierModel {
 /** Knochen, die sich beim Zielen mit dem Oberkörper drehen. */
 const UPPER_BODY = /^(spine|chest|head|upperArm|lowerArm|hand|weapon)/;
 
-export function bakeSkeleton(model: Model): SoldierModel {
+/** `shared`: Hat die Datei keine eigenen Animationen, gelten die dieses Soldaten. Alle haben dasselbe Skelett. */
+export function bakeSkeleton(model: Model, shared?: SoldierModel): SoldierModel {
   const { gltf } = model;
   const mesh = gltf.scene.getObjectByName('soldier');
   if (!(mesh instanceof THREE.SkinnedMesh)) throw new Error(`Skelettmodell „${model.name}“ fehlt`);
   const { skeleton } = mesh;
+  const own = gltf.animations.length > 0 || !shared;
+  const { bones, clips } = own ? bakeClips(model, skeleton) : shared;
+  const geometry = mesh.geometry as THREE.BufferGeometry;
+  const skinIndex = geometry.getAttribute('skinIndex');
+  const skinWeight = geometry.getAttribute('skinWeight');
+  const upper = skeleton.bones.map((b) => (UPPER_BODY.test(b.name) ? 1 : 0));
+  // Vier Zahlen je Eckpunkt: Knochen 1, Knochen 2, Gewicht von Knochen 1, Anteil am Oberkörper
+  const bind = new Float32Array(skinIndex.count * 4);
+  for (let i = 0; i < skinIndex.count; i++) {
+    const [a, b, w] = [skinIndex.getX(i), skinIndex.getY(i), skinWeight.getX(i)];
+    bind.set([a, b, w, upper[a]! * w + upper[b]! * (1 - w)], i * 4);
+  }
+  geometry.setAttribute('_bind', new THREE.BufferAttribute(bind, 4));
+  geometry.deleteAttribute('skinIndex');
+  geometry.deleteAttribute('skinWeight');
+  return { model, geometry, bones, clips, stride: mesh.userData.stride as number, waist: 1.2 };
+}
+
+function bakeClips({ gltf }: Model, skeleton: THREE.Skeleton): Pick<SoldierModel, 'bones' | 'clips'> {
   const mixer = new THREE.AnimationMixer(gltf.scene);
   const clips: Record<string, BakedClip> = {};
   let rows = 0;
@@ -65,19 +85,5 @@ export function bakeSkeleton(model: Model): SoldierModel {
   }
   const bones = new THREE.DataTexture(data, width, rows, THREE.RGBAFormat, THREE.FloatType);
   bones.needsUpdate = true;
-
-  const geometry = mesh.geometry as THREE.BufferGeometry;
-  const skinIndex = geometry.getAttribute('skinIndex');
-  const skinWeight = geometry.getAttribute('skinWeight');
-  const upper = skeleton.bones.map((b) => (UPPER_BODY.test(b.name) ? 1 : 0));
-  // Vier Zahlen je Eckpunkt: Knochen 1, Knochen 2, Gewicht von Knochen 1, Anteil am Oberkörper
-  const bind = new Float32Array(skinIndex.count * 4);
-  for (let i = 0; i < skinIndex.count; i++) {
-    const [a, b, w] = [skinIndex.getX(i), skinIndex.getY(i), skinWeight.getX(i)];
-    bind.set([a, b, w, upper[a]! * w + upper[b]! * (1 - w)], i * 4);
-  }
-  geometry.setAttribute('_bind', new THREE.BufferAttribute(bind, 4));
-  geometry.deleteAttribute('skinIndex');
-  geometry.deleteAttribute('skinWeight');
-  return { model, geometry, bones, clips, stride: mesh.userData.stride as number, waist: 1.2 };
+  return { bones, clips };
 }
