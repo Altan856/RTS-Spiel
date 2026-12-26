@@ -347,11 +347,104 @@ async function phone(browser, watch, name, device) {
   await context.close();
 }
 
+/** Einführung durchspielen, nur mit den Knöpfen, die sie zeigt. */
+async function training(browser, watch, name, device) {
+  const context = await browser.newContext(device ?? { viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  const touch = Boolean(device);
+  const press = (selector) => (touch ? page.tap(selector) : page.click(selector));
+  await lowQuality(page);
+  watch(page, name);
+  await page.goto(URL);
+  await ready(page);
+  await press('#learn');
+  await page.waitForFunction(() => window.game.session.mode === 'play', null, { timeout: 45_000 });
+  const title = () => page.evaluate(() => (document.getElementById('coach').hidden ? '' : document.querySelector('#coach b').textContent));
+  const reach = (t) => page.waitForFunction((x) => document.querySelector('#coach b').textContent === x, t, { timeout: 60_000 });
+  // Schneller spielen, sonst dauert der Bau hier zu lange
+  await page.evaluate(() => (window.game.session.world.speed = 4));
+  expect((await title()) === 'Umsehen', 'Einführung beginnt mit dem Umsehen');
+  await page.waitForTimeout(600);
+  await shot(page, `${name}-1-umsehen`);
+  await page.evaluate(() => {
+    const { stage } = window.game.view;
+    stage.look.x += 15;
+    stage.distance += 6;
+  });
+  await reach('Strom');
+  await page.evaluate(() => {
+    window.game.actions.showBase();
+    window.game.view.stage.distance = 80;
+  });
+  /** Tippt den gezeigten Knopf an und sucht dann eine erlaubte Stelle, von `goal` aus nach außen. */
+  const build = async (goal) => {
+    if (await page.locator('#tabs .zeig').count()) await press('#tabs .zeig');
+    await press('.card.zeig');
+    const box = await page.locator('#gl').boundingBox();
+    const [gx, gy] = await page.evaluate((at) => {
+      const { session, view } = window.game;
+      const spot = at === 'pfeil' ? session.beacon : session.world.buildings.find((b) => b.team === 0 && b.type === 'hq');
+      return view.stage.toScreen(spot.x, 0, spot.z);
+    }, goal);
+    for (let i = 0; i < 120; i++) {
+      const [r, a] = [50 + i * 2.2, i * 2.4];
+      const [x, y] = [gx + Math.cos(a) * r, gy + Math.sin(a) * r * 0.8];
+      if (x < 20 || y < 190 || x > box.width - 20 || y > box.height - 110) continue;
+      if (touch) await page.touchscreen.tap(box.x + x, box.y + y);
+      else await page.mouse.move(box.x + x, box.y + y);
+      await page.waitForTimeout(60);
+      if ((await page.evaluate(() => window.game.session.ghostProblem)) !== '') continue;
+      if (touch) await press('#pOk');
+      else await page.mouse.click(box.x + x, box.y + y);
+      return;
+    }
+    throw new Error(`Kein Bauplatz bei ${goal} gefunden`);
+  };
+  await page.waitForTimeout(400);
+  await shot(page, `${name}-2-strom`);
+  await build('hq');
+  await reach('Geld');
+  await page.waitForTimeout(400);
+  await shot(page, `${name}-3-geld`);
+  await build('pfeil');
+  await reach('Soldaten');
+  await page.waitForFunction(() => document.querySelector('.card.zeig, #tabs .zeig') && !document.querySelector('.card.zeig')?.classList.contains('off'), null, { timeout: 60_000 });
+  await build('hq');
+  await reach('Trupp');
+  await page.waitForSelector('.zeig');
+  if (await page.locator('#tabs .zeig').count()) await press('#tabs .zeig');
+  await press('.card.zeig');
+  await reach('Auswählen');
+  await press('#squads .zeig');
+  await reach('Formation');
+  await page.waitForTimeout(400);
+  await shot(page, `${name}-4-formation`);
+  await press('#cForm.zeig');
+  await press('#shapes .zeig');
+  await reach('Angriff');
+  await page.waitForTimeout(400);
+  await shot(page, `${name}-5-angriff`);
+  await page.evaluate(() => {
+    const { session, view } = window.game;
+    Object.assign(view.stage.look, session.beacon);
+  });
+  await page.waitForTimeout(300);
+  const box = await page.locator('#gl').boundingBox();
+  const [x, y] = await page.evaluate(() => window.game.view.stage.toScreen(window.game.session.beacon.x, 1.5, window.game.session.beacon.z));
+  if (touch) await page.touchscreen.tap(box.x + x, box.y + y);
+  else await page.mouse.click(box.x + x, box.y + y, { button: 'right' });
+  await page.waitForFunction(() => window.game.session.mode === 'end', null, { timeout: 120_000 });
+  await shot(page, `${name}-6-geschafft`);
+  await context.close();
+}
+
 const SCENARIOS = {
   laptop,
   gefecht: battle,
   leistungstest: benchmark,
   animation: showcase,
+  einfuehrung: (b, w) => training(b, w, 'einfuehrung'),
+  einfuehrung_handy: (b, w) => training(b, w, 'einfuehrung_handy', devices['Pixel 7']),
   handy: (b, w) => phone(b, w, 'handy', devices['Pixel 7']),
   quer: (b, w) => phone(b, w, 'quer', devices['Pixel 7 landscape']),
 };

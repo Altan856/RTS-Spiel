@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { clamp } from '../core/math';
 import type { ClimateDef } from '../data/climate';
-import { CAMERA_PITCH, SUN } from '../data/light';
+import { CAMERA_PITCH, type DaytimeDef, SUN } from '../data/light';
 import { QUALITY, type QualityLevel } from '../data/graphics';
 import { WORLD } from '../map/terrain';
 import { PostProcess } from './post';
@@ -12,6 +12,8 @@ export const CAMERA_FOV = 38;
 const VIEW_MARGIN = 12;
 export const MIN_ZOOM = 26;
 export const MAX_ZOOM = 105;
+
+const tone = new THREE.Color();
 
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
@@ -66,12 +68,14 @@ export class Stage {
   }
 
   /** Licht passend zur Karte. */
-  setClimate(c: ClimateDef): void {
-    this.sun.color.set(c.sun);
-    this.sun.intensity = c.intensity;
-    this.fill.color.set(c.sky);
-    this.fill.groundColor.set(c.ground);
-    this.fill.intensity = c.ambient;
+  setClimate(c: ClimateDef, day: DaytimeDef): void {
+    this.sun.color.set(c.sun).multiply(tone.set(day.sun));
+    this.sun.intensity = c.intensity * day.intensity;
+    this.fill.color.set(c.sky).multiply(tone.set(day.sky));
+    this.fill.groundColor.set(c.ground).multiply(tone);
+    this.fill.intensity = c.ambient * day.ambient;
+    // Spiegelungen des Himmels werden mit dunkler
+    this.scene.environmentIntensity = day.ambient;
   }
 
   setQuality(level: QualityLevel, scale: number): void {

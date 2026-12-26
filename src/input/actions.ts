@@ -1,4 +1,6 @@
 /** Was Klicks, Gesten, Tasten und Knöpfe im Spiel auslösen. Übersetzt alles in Befehle. */
+import { canMarch } from '../sim/march';
+import { FORMATIONS, type Shape, SHAPES } from '../data/rules';
 import type { SquadType } from '../data/squads';
 import { type Kind, KINDS } from './kinds';
 import { HUMAN, type Session, type Tool } from '../app/session';
@@ -18,7 +20,7 @@ import { effectOn } from '../sim/combat';
 import { type Command, execute, missingForBuilding, PRODUCERS } from '../sim/commands';
 import { capacityOf, isHouse, isInfantry, ownerOf } from '../sim/houses';
 import { nextFacing } from '../core/facing';
-import { inFormation } from '../sim/march';
+import { } from '../sim/march';
 import { isHurt, mendsAt } from '../sim/mend';
 import type { Building, Entity, House, Unit } from '../sim/types';
 import { weaponCentre } from '../sim/superweapons';
@@ -165,13 +167,25 @@ export class Actions {
     this.audio.play('click');
   }
 
-  /** Formation für die Auswahl ein- oder ausschalten. */
-  toggleFormation(): void {
-    const units = this.session.selectedUnits();
-    const on = !inFormation(units);
-    if (!this.command({ type: 'formation', units: ids(units), on })) return;
-    this.ui.toast(on ? 'Formation: Alle marschieren im gleichen Tempo und warten aufeinander' : 'Formation aufgelöst', true);
-    this.audio.play('click');
+  /** Aufstellung der gewählten Truppen, leer = keine. */
+  setFormation(shape: Shape | ''): void {
+    const units = this.session.selectedUnits().filter(canMarch);
+    if (!this.command({ type: 'formation', units: ids(units), on: shape !== '', ...(shape && { shape }) })) return;
+    this.ui.toast(shape ? `${FORMATIONS[shape].name}: ${FORMATIONS[shape].text}` : 'Formation aufgelöst', true);
+    this.audio.play('order');
+    this.ui.refresh();
+  }
+
+  /** Aufstellung, in der die Auswahl gemeinsam steht. */
+  shapeOfSelection(): Shape | '' {
+    const units = this.session.selectedUnits().filter(canMarch);
+    const shape = units[0]?.formation ?? '';
+    return units.length > 1 && units.every((u) => u.formation === shape) ? shape : '';
+  }
+
+  /** Taste: der Reihe nach Linie, Kolonne, Karree, aus. */
+  cycleFormation(): void {
+    this.setFormation(SHAPES[SHAPES.indexOf(this.shapeOfSelection() as Shape) + 1] ?? '');
   }
 
   finishDragBox(): void {

@@ -48,6 +48,13 @@ export const KIND_ICONS = {
   schiffe: line('<path d="M3 14h18l-3 6H6zM7 14V9h7l3 5M10 9V4h2v5M2 22c2-1.500 4-1.500 6 0 2-1.500 4-1.500 6 0 2-1.500 4-1.500 6 0"/>'),
 };
 
+export const SHAPE_ICONS = {
+  linie: line('<path fill="currentColor" d="M1.5 6h3v3h-3zM7 6h3v3h-3zM12.5 6h3v3h-3zM18 6h3v3h-3z"/><path d="M4 12h3v3h-3zM10.5 12h3v3h-3zM17 12h3v3h-3z"/>'),
+  kolonne: line('<path fill="currentColor" d="M7 1.5h3v3h-3zM13.5 1.5h3v3h-3z"/><path d="M7 7.5h3v3h-3zM13.5 7.5h3v3h-3zM7 13.5h3v3h-3zM13.5 13.5h3v3h-3zM7 19.5h3v3h-3zM13.5 19.5h3v3h-3z"/>'),
+  karree: line('<path fill="currentColor" d="M3 3h3v3h-3zM10.5 3h3v3h-3zM18 3h3v3h-3zM3 10.5h3v3h-3zM18 10.5h3v3h-3zM3 18h3v3h-3zM10.5 18h3v3h-3zM18 18h3v3h-3z"/><path d="M10.5 10.5h3v3h-3z"/>'),
+  aus: line('<path d="M6 6l12 12M18 6L6 18"/>'),
+};
+
 export const COMMAND_ICONS: Record<string, string> = {
   cBox: line('<path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5" /><path d="M8 12h8M12 8v8"/>'),
   cDoz: line('<path d="M3 5v14M3 12h4M8 17h12M8 17V9h6l2 4h4v4M9 9V6h4v3"/><circle cx="10" cy="19" r="1.5"/><circle cx="18" cy="19" r="1.5"/>'),

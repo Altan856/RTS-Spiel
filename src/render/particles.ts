@@ -36,6 +36,11 @@ export class Particles {
   private readonly size: THREE.BufferAttribute;
 
   /** `shaded`: Rauch bekommt eine helle Sonnenseite. */
+  /** Rauch und Staub leuchten nicht selbst, nachts sind sie dunkel. */
+  setDaylight(color: THREE.Color): void {
+    this.material.uniforms.daylight!.value.copy(color);
+  }
+
   constructor(scene: THREE.Scene, private readonly max: number, blending: THREE.Blending, shaded: boolean) {
     const attribute = (name: string, itemSize: number): THREE.BufferAttribute => {
       const a = new THREE.BufferAttribute(new Float32Array(max * itemSize), itemSize).setUsage(THREE.DynamicDrawUsage);
@@ -50,7 +55,7 @@ export class Particles {
       transparent: true,
       depthWrite: false,
       blending,
-      uniforms: { pointScale: { value: 600 }, sprites: { value: spriteTexture() } },
+      uniforms: { daylight: { value: new THREE.Color(1, 1, 1) }, pointScale: { value: 600 }, sprites: { value: spriteTexture() } },
       vertexShader: `
         attribute vec4 particleColor;
         attribute vec3 look;
@@ -65,6 +70,7 @@ export class Particles {
           gl_PointSize = look.x * pointScale / -p.z;
         }`,
       fragmentShader: `
+        uniform vec3 daylight;
         uniform sampler2D sprites;
         varying vec4 vColor;
         varying vec3 vTurn;
@@ -80,7 +86,7 @@ export class Particles {
           vec2 n = mat2(vTurn.y, -vTurn.z, vTurn.z, vTurn.y) * (s.gb * 2. - 1.);
           float sun = clamp(.42 + dot(n, vec2(-.5, -.62)) + dot(q, vec2(-.35, -.6)), 0., 1.3);
           c *= mix(vec3(.34, .4, .5), vec3(1.75, 1.6, 1.38), sun);` : 'c *= 2.6 + a * 2.2;'}
-          gl_FragColor = vec4(c, a);
+          gl_FragColor = vec4(c * daylight, a);
         }`,
     });
     const points = new THREE.Points(this.geometry, this.material);

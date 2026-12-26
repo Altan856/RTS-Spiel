@@ -1,4 +1,6 @@
 /** Leiste im Spiel: Kupfer, Energie, Ziel, Knöpfe und Karten zum Bauen. */
+import { FORMATIONS, type Shape, SHAPES } from '../data/rules';
+import { COMMAND_HELP } from '../data/help';
 import { type SquadDef, SQUADS, SQUAD_TYPES, type SquadType } from '../data/squads';
 import { type Kind, KIND_TYPES, KINDS } from '../input/kinds';
 import { squadCost } from '../sim/commands';
@@ -27,8 +29,8 @@ import { superweaponOf, weaponCentre } from '../sim/superweapons';
 import { MAX_TEAMS, type Unit } from '../sim/types';
 import { targetsOf } from '../data/weapons';
 import { allied, buildingDefOf, countUnits, defOf, hasBuilding, isSeen, lowPower, unitCap } from '../sim/world';
-import { byId, setText } from './dom';
-import { COMMAND_ICONS, KIND_ICONS, POWER_ICONS, STANCE_ICONS, SUPER_ICONS, TAB_ICONS, UPGRADE_ICONS } from './icons';
+import { byId, press, setText } from './dom';
+import { COMMAND_ICONS, KIND_ICONS, SHAPE_ICONS, POWER_ICONS, STANCE_ICONS, SUPER_ICONS, TAB_ICONS, UPGRADE_ICONS } from './icons';
 import { Dossier } from './dossier';
 import { InfoPanel } from './infoPanel';
 
@@ -90,6 +92,7 @@ export class Hud {
     this.dossier = new Dossier(session, thumbnails);
     for (const [id, icon] of Object.entries(COMMAND_ICONS)) document.getElementById(id)?.insertAdjacentHTML('afterbegin', icon);
     for (const b of document.querySelectorAll<HTMLElement>('#tabs button')) b.insertAdjacentHTML('afterbegin', TAB_ICONS[b.dataset.t as keyof typeof TAB_ICONS]);
+    for (const [id, { name, text }] of Object.entries(COMMAND_HELP)) this.explain(byId(id), () => `<b>${name}<span>${byId(id).dataset.key ?? ''}</span></b><p>${text}</p>`);
     keys.onChange(() => this.showKeys());
     this.showKeys();
     byId('tabs').onclick = (e) => {
@@ -103,7 +106,17 @@ export class Hud {
     byId('cJets').onclick = () => actions.toggleStrike();
     byId('cGuard').onclick = () => actions.toggleTool('guard');
     byId('cStance').onclick = () => actions.cycleStance();
-    byId('cForm').onclick = () => actions.toggleFormation();
+    byId('shapes').innerHTML = SHAPES.map((f) => `<button data-f="${f}">${SHAPE_ICONS[f]}<span>${FORMATIONS[f].name}</span></button>`).join('') + `<button data-f="">${SHAPE_ICONS.aus}<span>Keine</span></button>`;
+    byId('cForm').onclick = () => {
+      byId('shapes').hidden = !byId('shapes').hidden;
+      this.updateButtons();
+    };
+    byId('shapes').onclick = (e) => {
+      const shape = (e.target as HTMLElement).closest('button')?.dataset.f;
+      if (shape === undefined) return;
+      byId('shapes').hidden = true;
+      actions.setFormation(shape as Shape | '');
+    };
     byId('cStop').onclick = () => actions.stop();
     byId('cNone').onclick = () => actions.clearSelection();
     byId('cDoz').onclick = () => actions.nextBuilder();
@@ -124,6 +137,7 @@ export class Hud {
   }
 
   setVisible(visible: boolean): void {
+    byId('shapes').hidden = true;
     for (const id of ['hud', 'top', 'goal', 'supers', 'squads']) byId(id).hidden = !visible;
     if (!visible) byId('place').hidden = byId('tip').hidden = byId('dossier').hidden = true;
   }
@@ -268,6 +282,8 @@ export class Hud {
     byId('cJets').classList.toggle('on', s.tool === 'strike' || flying);
     setText(byId('cJets').querySelector('span')!, flying ? 'Jets zurück' : 'Jets schicken');
     byId('cForm').classList.toggle('on', inFormation(units));
+    if (units.filter(canMarch).length < 2) byId('shapes').hidden = true;
+    press('shapes', (b) => b.dataset.f === this.actions.shapeOfSelection());
     setText(byId('cSell').querySelector('span')!, building && !building.done ? 'Abbrechen' : 'Verkaufen');
     byId('cRep').classList.toggle('on', building?.repairing ?? false);
     byId('cAm').classList.toggle('on', s.tool === 'attackMove');
@@ -388,7 +404,7 @@ export class Hud {
       tip.innerHTML = text();
       tip.hidden = false;
       const x = button.getBoundingClientRect().left - byId('view').getBoundingClientRect().left;
-      tip.style.left = `${Math.max(8, Math.min(x, byId('view').clientWidth - 300))}px`;
+      tip.style.left = `${Math.max(8, Math.min(x, byId('view').clientWidth - 340))}px`;
     });
     button.addEventListener('pointerleave', () => (tip.hidden = true));
   }
@@ -423,6 +439,7 @@ export class Hud {
     const c = this.createCard(box, def.name, String(def.cost), title, this.thumbnail(type), () =>
       this.actions.toggleBuilding(type),
     );
+    c.button.dataset.card = type;
     return {
       button: c.button,
       update: () => {
@@ -452,6 +469,7 @@ export class Hud {
       };
       const c = this.createCard(box, def.name, String(cost), title, this.thumbnail(SQUAD_FACE[squad]), () => this.actions.trainSquad(squad, at));
       c.button.classList.add('squad');
+      c.button.dataset.card = squad;
       c.button.querySelector('span')!.insertAdjacentHTML('afterend', `<dfn>${def.units.length} Mann</dfn>`);
       return {
         button: c.button,

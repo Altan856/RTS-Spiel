@@ -27,3 +27,27 @@ export const WALKS: Partial<Record<BuildingType, readonly (readonly [number, num
 export const WORKER = { pace: 1.5, workSeconds: 4.5, turn: 7 };
 /** So viele bauen gleichzeitig an einer Baustelle. */
 export const BUILDERS = 3;
+
+/** Zivilverkehr auf Karten mit Straßen. Reine Kulisse, die Simulation kennt ihn nicht. */
+export const TRAFFIC = {
+  /** Ein Auto je so viele Meter Straße, höchstens `most`. */
+  per: 95,
+  most: 16,
+  speed: 5.4,
+  /** Tempo auf der Flucht, wie weit weg geschossen wird und wie lange die Angst anhält. */
+  panicSpeed: 9.5,
+  panicRadius: 26,
+  panicSeconds: 9,
+  /** Abstand, ab dem gebremst wird, Lenkgeschwindigkeit und Chance, an einer Kreuzung abzubiegen. */
+  brakeAt: 7,
+  turnRate: 2.1,
+  turnChance: 0.45,
+  /** Nach so vielen Sekunden kommt für ein zerstörtes Auto anderswo ein neues. */
+  replaceAfter: 25,
+};
+
+/** Bäume und Büsche unter Ketten: Falldauer, wie lange sie liegen, und wann sich Büsche wieder aufrichten. */
+export const FELLING = { seconds: 1.15, lieFor: 45, bushFor: 6 };
+
+/** Vogelschwärme über der Karte. */
+export const BIRDS = { flocks: 3, size: 9, height: 13, speed: 6.5, flap: 11 };

@@ -1,0 +1,16 @@
+/** Kurze Erklärungen zu den Befehlsknöpfen, am PC beim Darüberfahren. */
+export const COMMAND_HELP: Record<string, { name: string; text: string }> = {
+  cDoz: { name: 'Nächster Bulldozer', text: 'Wählt einen Bulldozer aus und springt hin. Noch einmal: der nächste.' },
+  cBase: { name: 'Zur Basis', text: 'Springt zu deinem Hauptquartier.' },
+  cAm: { name: 'Angriffsmarsch', text: 'Danach auf die Karte klicken: Die Truppen kämpfen sich dorthin durch, statt nur zu fahren.' },
+  cGuard: { name: 'Bereich sichern', text: 'Danach auf die Karte klicken: Die Truppen bekämpfen alles im Kreis und kehren immer wieder zurück.' },
+  cJets: { name: 'Jets schicken', text: 'Für Flugzeugträger. Ziel anklicken, die Jets fliegen hin. Noch einmal drücken ruft sie zurück.' },
+  cStance: { name: 'Haltung', text: 'Wechselt zwischen Angreifen, Stellung halten und nur auf Befehl schießen.' },
+  cForm: { name: 'Formation', text: 'Wähle Linie, Kolonne oder Karree. Alle marschieren zusammen, in Engstellen wird daraus von selbst eine Kolonne.' },
+  cStop: { name: 'Stopp', text: 'Bricht den Befehl ab, die Truppen bleiben stehen.' },
+  cBox: { name: 'Auswahlrahmen', text: 'Danach einen Rahmen über die Truppen ziehen.' },
+  cRep: { name: 'Reparieren', text: 'Truppen fahren zur Reparatur, Gebäude werden an Ort und Stelle repariert.' },
+  cEvac: { name: 'Aussteigen', text: 'Alle Soldaten verlassen das Gebäude oder Fahrzeug.' },
+  cSell: { name: 'Verkaufen', text: 'Reißt das Gebäude ab, du bekommst einen Teil des Kupfers zurück.' },
+  cNone: { name: 'Abwählen', text: 'Hebt die Auswahl auf.' },
+};

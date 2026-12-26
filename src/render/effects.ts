@@ -31,6 +31,7 @@ const isWaterAt = (x: number, z: number): boolean => heightAt(x, z) < SEA_LEVEL 
 /** Trifft im Mittel `perSecond`-mal pro Sekunde zu. */
 const chance = (perSecond: number, dt: number): boolean => Math.random() < perSecond * dt;
 
+const LEAF: Rgba = [0.3, 0.38, 0.16, 0.9];
 const DUST: Rgba = [0.85, 0.66, 0.46, 0.3];
 /** Auf Asphalt wirbelt nur wenig grauer Staub auf. */
 const ASPHALT_DUST: Rgba = [0.62, 0.6, 0.57, 0.1];
@@ -463,6 +464,16 @@ export class Effects {
     this.sparks(x, y + 0.5, z, car ? 12 : 5);
     for (let i = 0; i < (car ? 7 : 3); i++) this.smoke.add(x + mid(), y + 0.3, z + mid(), mid() * 2, 0.8 + rnd(), mid() * 2, 0.9 + rnd() * 0.5, 0.5, 1.8, DUST);
     if (car) this.shake += 0.03;
+  }
+
+  setDaylight(color: string): void {
+    this.smoke.setDaylight(new THREE.Color(color));
+  }
+
+  /** Ein Baum schlägt auf: Staub und Blätter. */
+  felled(x: number, y: number, z: number): void {
+    for (let i = 0; i < 5; i++) this.smoke.add(x + mid() * 2, y + 0.4, z + mid() * 2, mid() * 2, 0.5 + rnd(), mid() * 2, 1 + rnd() * 0.6, 0.6, 1.9, DUST);
+    for (let i = 0; i < 6; i++) this.smoke.add(x + mid() * 2.5, y + 1 + rnd() * 1.5, z + mid() * 2.5, mid() * 3, 1 + rnd(), mid() * 3, 1.3, 0.12, 0.16, LEAF);
   }
 
   /** Hochenergielaser: feiner grüner Strahl, der auf dem Ziel Funken schlägt. Jeder Schuss hält bis zum nächsten. */

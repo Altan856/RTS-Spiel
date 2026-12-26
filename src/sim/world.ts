@@ -1,4 +1,5 @@
 /** Spielwelt anlegen, Einheiten und Gebäude erzeugen, Zustand abfragen. */
+import type { Daytime } from '../data/light';
 import { newMounts } from './mounts';
 import type { Facing } from '../core/facing';
 import { Rng } from '../core/rng';
@@ -46,6 +47,7 @@ export function createWorld(difficulty: Difficulty, seed: number, map: MapType =
     countries: each(() => 'syndikat' as const),
     colors: perTeam(n, (t) => DEFAULT_COLORS[t]!),
     speed: 1,
+    daytime: 'tag',
     careers: each(newCareer),
     rng: new Rng(seed),
     time: 0,
@@ -111,6 +113,7 @@ export function createAi(difficulty: Difficulty): AiState {
 
 /** Einstellungen vor dem Start. Ohne Angabe gelten die Vorgaben. */
 export interface MatchSetup {
+  daytime?: Daytime;
   money?: number;
   colors?: readonly TeamColor[];
   /** Bündnis je Seite. Ohne Angabe kämpft jeder für sich. */
@@ -122,7 +125,7 @@ export interface MatchSetup {
 /** Neue Partie mit Startaufstellung. `aiTeams`: welche Seiten der Computer steuert. */
 export function createMatch(
   difficulty: Difficulty, seed: number, aiTeams: readonly Team[] = [1], generals: readonly (GeneralType | null)[] = [null, null],
-  countries: readonly CountryType[] = ['syndikat', 'syndikat'], { money = RULES.startMoney, colors = DEFAULT_COLORS, speed = 1, map = 'rotfels', sides = countries.map((_, i) => i) }: MatchSetup = {},
+  countries: readonly CountryType[] = ['syndikat', 'syndikat'], { money = RULES.startMoney, colors = DEFAULT_COLORS, speed = 1, map = 'rotfels', daytime = 'tag', sides = countries.map((_, i) => i) }: MatchSetup = {},
 ): World {
   const n = countries.length;
   const w = createWorld(difficulty, seed, map, sides);
@@ -131,6 +134,7 @@ export function createMatch(
   w.money = perTeam(n, () => money);
   w.colors = perTeam(n, (t) => colors[t] ?? DEFAULT_COLORS[t]!);
   w.speed = speed;
+  w.daytime = daytime;
   for (const team of w.teams) {
     const [x, z] = w.homes[team];
     const s = homeSide(w, team);
@@ -175,7 +179,7 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
     homeX: x, homeZ: z, goalX: x, goalZ: z, goalCell: cellAt(x, z),
     waypoint: null, leg: null, repathIn: 0, stuckFor: 0,
     steerOffset: 0, steerPace: 1, steerSide: 1, steerIn: 0, blockedFor: 0, reverseFor: 0, closest: Infinity, noProgressFor: 0, squeezeFor: 0,
-    probeX: x, probeZ: z, probeFor: 0, formation: false, march: null,
+    probeX: x, probeZ: z, probeFor: 0, formation: '', march: null,
     target: null, passingTarget: null, burstLeft: 0, stun: 0,
     cooldown: 0, scanIn: w.rng.next() * 0.3, side: 1,
     lastHit: -99, calledAt: -99, xp: 0, rank: 0,

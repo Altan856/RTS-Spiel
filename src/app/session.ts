@@ -57,6 +57,8 @@ export class Session {
   /** Objekt, auf das lange gedrückt wird, und wo der Zeiger steht. */
   inspected: { entity: Entity; x: number; y: number } | null = null;
   readonly markers: Marker[] = [];
+  /** Pfeil auf der Karte in der Einführung. */
+  beacon: { x: number; z: number } | null = null;
   /** Letzter Alarm, blinkt auf der Minikarte. */
   ping: { x: number; z: number; time: number } | null = null;
 
@@ -70,7 +72,7 @@ export class Session {
     this.ghost = null;
     this.facing = 0;
     this.dragBox = null;
-    this.ping = null;
+    this.ping = this.beacon = null;
     this.hovered = this.inspected = null;
   }
 

@@ -1,4 +1,6 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
+import { TRAINING } from '../data/training';
+import { createTraining, Training } from './training';
 import { ambience } from '../audio/ambience';
 import { GameAudio } from '../audio/audio';
 import { COUNTRIES, COUNTRY_TYPES, type CountryType } from '../data/countries';
@@ -71,6 +73,7 @@ export class Game {
 
   private quality: QualitySetting = readQuality();
   private auto: AutoQuality;
+  private training: Training | null = null;
   private benchmark: Benchmark | null = null;
   private showcase: Showcase | null = null;
 
@@ -120,13 +123,14 @@ export class Game {
       resume: () => this.resume(),
       startBenchmark: (preset) => this.startBenchmark(preset),
       startShowcase: () => this.startShowcase(),
+      startTraining: () => this.startTraining(),
       home: () => this.home(),
       setQuality: (setting) => this.setQuality(setting),
       mission: (campaign, index) => this.startMission(campaign, index),
       challenge: (l) => this.startChallenge(l),
       setSpeed: (factor) => {
         this.session.world.speed = factor;
-        storeGame(this.session.world);
+        if (!this.training) storeGame(this.session.world);
       },
     }, this.pictures);
     new KeyEditor(this.keys);
@@ -170,7 +174,7 @@ export class Game {
     for (const c of [foeCountry, ...slots.map((s) => s.country)]) countries.push(c ?? any(COUNTRY_TYPES.filter((t) => !countries.includes(t))));
     const colors = colorsOf(choice);
     void this.whenLoaded(countries, colors, map, () => {
-      const setup = { colors, money, speed: SPEEDS[speed]!.factor, map, sides };
+      const setup = { colors, money, speed: SPEEDS[speed]!.factor, map, sides, daytime: choice.daytime };
       const computers = sides.map((_, i) => i as Team).filter((t) => t !== HUMAN);
       this.enterWorld(createMatch(difficulty, Date.now() | 0, computers, generals, countries, setup));
       this.showStart(countries[1]!, generals[1]!);
@@ -307,6 +311,21 @@ export class Game {
     this.perf.setVisible(true);
   }
 
+  /** Einführung: kleine Übung mit Anleitung. */
+  startTraining(): void {
+    this.audio.unlock();
+    void this.whenLoaded([TRAINING.country, 'syndikat'], DEFAULT_COLORS, TRAINING.map, () => {
+      this.enterWorld(createTraining());
+      this.actions.showBase();
+      this.play();
+      this.training = new Training(this.session, () => this.audio.play('done'));
+      byId('coachEnd').onclick = () => {
+        this.training?.end();
+        this.home();
+      };
+    });
+  }
+
   startShowcase(): void {
     this.audio.unlock();
     const showcase = new Showcase();
@@ -332,10 +351,10 @@ export class Game {
     }
     this.session.paused = true;
     this.pointer.reset();
-    storeGame(this.session.world);
+    if (!this.training) storeGame(this.session.world);
     this.menu.showSpeed(this.session.world.speed);
     this.audio.setLoops({});
-    this.menu.open('pause', true, 'Pause', 'Dein Spielstand ist auf diesem Gerät gespeichert.');
+    this.menu.open('pause', true, 'Pause', this.training ? 'Die Einführung geht danach weiter.' : 'Dein Spielstand ist auf diesem Gerät gespeichert.');
   }
 
   /** Hauptmenü mit laufendem Gefecht im Hintergrund. */
@@ -369,11 +388,19 @@ export class Game {
   }
 
   private finish(): void {
+    if (this.training) {
+      this.training.end();
+      this.training = null;
+      this.menu.offerNext(null);
+      this.menu.learned();
+      this.showResult(TRAINING.name, TRAINING.praise);
+      return;
+    }
     deleteSavedGame();
     const w = this.session.world;
     const minutes = Math.floor(w.time / 60);
     const seconds = String(Math.floor(w.time % 60)).padStart(2, '0');
-    const outcome = w.result > 0 ? 'Der Gegner ist vom Pass vertrieben.' : 'Deine Basis ist gefallen.';
+    const outcome = w.result > 0 ? w.teams.length > 2 ? 'Alle Gegner sind besiegt.' : 'Der Gegner ist besiegt.' : w.teams.length > 2 && w.teams.some((t) => t !== HUMAN && allied(w, t, HUMAN)) ? 'Euer Bündnis ist gefallen.' : 'Deine Basis ist gefallen.';
     this.offerNext(w);
     const story = w.mission && w.result > 0 ? missionOf(w.mission).outcome : outcome;
     this.showResult(
@@ -420,6 +447,8 @@ export class Game {
     this.menu.open('result', restoreGame() !== null, title, text);
     this.benchmark = null;
     this.showcase = null;
+    this.training?.end();
+    this.training = null;
     this.session.sandboxHint = '';
     this.applyQuality();
     this.resize();
@@ -428,6 +457,7 @@ export class Game {
   private enterWorld(w: World): void {
     useMap(w.map);
     if (this.view.setMap()) this.minimap.repaint();
+    this.view.setDaytime(w.daytime);
     this.benchmark = null;
     this.showcase = null;
     this.session.sandboxHint = '';
@@ -531,6 +561,7 @@ export class Game {
       step(this.session.world);
     }
     const simulated = performance.now();
+    this.training?.update(this.view.stage.look, this.view.stage.distance, dt);
 
     this.uiIn -= dt;
     if (this.uiIn <= 0) {
@@ -565,7 +596,7 @@ export class Game {
     this.saveIn -= dt;
     if (this.saveIn <= 0) {
       this.saveIn = SAVE_INTERVAL;
-      if (!this.session.sandboxHint) storeGame(this.session.world);
+      if (!this.session.sandboxHint && !this.training) storeGame(this.session.world);
     }
   }
 

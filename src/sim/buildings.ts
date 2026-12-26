@@ -148,6 +148,6 @@ function produce(w: World, b: Building, dt: number): void {
   w.emit({ type: 'trained', unit });
   if (!squad) return;
   unit.squad = squad;
-  unit.formation = true;
+  unit.formation = 'linie';
   if (!b.queueSquad.includes(squad)) w.emit({ type: 'squadReady', squad, team: b.team });
 }

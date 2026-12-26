@@ -1,4 +1,5 @@
 /** Spielstand als einfache Werte, passend für localStorage. Fliegende Geschosse werden nicht gespeichert. */
+import type { Daytime } from '../data/light';
 import { MAPS, type MapType } from '../data/map';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import type { Difficulty } from '../data/difficulty';
@@ -8,11 +9,11 @@ import type { Stance } from '../data/rules';
 import { TEAM_COLORS } from '../data/teamColors';
 import { UNITS, type UnitType } from '../data/units';
 import { cellAt, CELLS } from '../map/terrain';
-import type { Building, Flight, Hazard, Occupant, Scan, Team, World } from './types';
+import type { Building, Flight, Hazard, Occupant, Scan, Team, Unit, World } from './types';
 import { addHouse } from './houses';
 import { createWorld, spawnBuilding, spawnUnit, updateVision } from './world';
 
-const VERSION = 16;
+const VERSION = 18;
 
 interface SavedUnit {
   type: UnitType; team: Team; x: number; z: number; heading: number; hp: number;
@@ -21,7 +22,7 @@ interface SavedUnit {
   flight: Flight | null; field: number;
   occupants: Occupant[];
   /** Gesicherter Bereich und eigener Platz darin. */
-  guard: { x: number; z: number; r: number } | null; stance: Stance; formation: boolean; squad: number; homeX: number; homeZ: number;
+  guard: { x: number; z: number; r: number } | null; stance: Stance; formation: Unit['formation']; squad: number; homeX: number; homeZ: number;
 }
 
 interface SavedBuilding {
@@ -39,6 +40,7 @@ export interface SaveGame {
   countries: World['countries'];
   colors: World['colors'];
   speed: number;
+  daytime: Daytime;
   careers: World['careers'];
   scans: Scan[];
   hazards: Hazard[];
@@ -71,6 +73,7 @@ export function saveWorld(w: World): SaveGame {
     countries: w.countries,
     colors: w.colors,
     speed: w.speed,
+    daytime: w.daytime,
     careers: w.careers,
     scans: w.scans,
     hazards: w.hazards,

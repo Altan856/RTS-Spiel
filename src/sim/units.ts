@@ -276,10 +276,10 @@ export function moveTowards(
     [u.probeX, u.probeZ, u.probeFor] = [u.x, u.z, 0];
     return true;
   }
-  // In Formation gilt das Tempo der Gruppe. Wer zu weit vorn ist, wartet.
+  // In Formation gilt das Tempo der Gruppe.
   // Auf der Straße rollt es sich leichter
-  const own = u.def.speed * (u.def.armor === 'vehicle' && ROAD_CELLS[cellAt(u.x, u.z)] ? RULES.roadPace : 1);
-  const top = u.march ? Math.min(own, u.march.speed) : own;
+  const road = u.def.armor === 'vehicle' && ROAD_CELLS[cellAt(u.x, u.z)] ? RULES.roadPace : 1;
+  const top = (u.march ? u.march.speed : u.def.speed) * road;
   if (top < 0.05) {
     u.speed *= Math.max(0, 1 - dt * 6);
     shift(w, u, Math.sin(u.heading) * u.speed * dt, Math.cos(u.heading) * u.speed * dt);

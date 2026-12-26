@@ -42,6 +42,7 @@ export function drawOverlay(overlay: Overlay, stage: Stage, s: Session, dt: numb
   drawRallyPoints(ctx, stage, s);
   drawMarkers(ctx, stage, s, dt);
   drawSite(ctx, stage, s);
+  drawBeacon(ctx, stage, s);
   drawDragBox(ctx, s);
   drawPowerTarget(ctx, stage, s);
   drawGuards(ctx, stage, s);
@@ -182,6 +183,35 @@ function drawMarkers(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, dt
     groundCircle(ctx, x, y, r, m.color, 3);
     ctx.globalAlpha = 1;
   }
+}
+
+/** Hüpfender Pfeil über dem Ziel, am Bildrand zeigt er in dessen Richtung. */
+function drawBeacon(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
+  if (!s.beacon) return;
+  const [x, y] = stage.toScreen(s.beacon.x, 1, s.beacon.z);
+  const t = performance.now() / 1000;
+  const [px, py] = [clamp(x, 46, stage.width - 46), clamp(y, 150, stage.height - 90)];
+  const outside = px !== x || py !== y;
+  if (!outside) groundCircle(ctx, x, y, (3 + Math.sin(t * 4) * 0.4) * stage.pixelsPerUnit, '#ffb347', 3);
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(outside ? Math.atan2(y - py, x - px) - Math.PI / 2 : 0);
+  ctx.translate(0, outside ? Math.abs(Math.sin(t * 4)) * 10 : -34 - Math.abs(Math.sin(t * 4)) * 14);
+  ctx.fillStyle = '#ffb347';
+  ctx.strokeStyle = 'rgba(4,14,18,.9)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, 22);
+  ctx.lineTo(19, 0);
+  ctx.lineTo(8, 0);
+  ctx.lineTo(8, -20);
+  ctx.lineTo(-8, -20);
+  ctx.lineTo(-8, 0);
+  ctx.lineTo(-19, 0);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.fill();
+  ctx.restore();
 }
 
 /** Grundriss, freizuhaltende Ausfahrt und der Grund, falls hier nicht gebaut werden kann. */

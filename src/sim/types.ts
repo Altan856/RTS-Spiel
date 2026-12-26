@@ -1,3 +1,5 @@
+import type { Shape } from '../data/rules';
+import type { Daytime } from '../data/light';
 import type { BuildingDef, BuildingType } from '../data/buildings';
 import type { Difficulty } from '../data/difficulty';
 import type { CountryType } from '../data/countries';
@@ -93,7 +95,7 @@ export interface Unit extends EntityBase {
   probeZ: number;
   probeFor: number;
   /** Soll in Formation marschieren, sobald die Gruppe einen Auftrag bekommt. */
-  formation: boolean;
+  formation: Shape | '';
   /** Laufender Marsch: Gruppe, Platz bei der Aufstellung, Abstand nach hinten und zur Seite und erlaubtes Tempo. */
   march: { group: March; x: number; z: number; back: number; side: [x: number, z: number]; speed: number; /** Spur neben der Linie und Punkt, bei dem die Einheit gerade ist. */ lane: number; at: number } | null;
   /** Ziel, auf das im Vorbeifahren geschossen wird. */
@@ -370,8 +372,8 @@ export interface March {
   gathering: boolean;
   time: number;
   limit: number;
-  /** So lange wartet die Gruppe schon auf Nachzügler. */
-  waited: number;
+  /** Gewählte Aufstellung. */
+  shape: Shape;
   /** Gemeinsame Linie zum Ziel, x und z abwechselnd, alle `MARCH.stride` ein Punkt. Leer: kein gemeinsamer Weg. */
   path: number[];
   /** Freier Platz links und rechts jedes Punktes, abwechselnd. */
@@ -455,6 +457,8 @@ export interface World {
   homes: PerTeam<readonly [number, number]>;
   generals: PerTeam<GeneralType | null>;
   countries: PerTeam<CountryType>;
+  /** Tageszeit, nur fürs Auge. */
+  daytime: Daytime;
   /** Gewählte Farben und Spieltempo. Die Simulation selbst benutzt beides nicht, es gehört aber zum Spielstand. */
   colors: PerTeam<TeamColor>;
   speed: number;

@@ -1,4 +1,5 @@
 /** Hauptmenü mit Unterseiten, dazu Pause und Ergebnis. Der Aufbau der Seiten steht in index.html. */
+import { trainingDone } from '../app/training';
 import type { GameAudio } from '../audio/audio';
 import { SPEEDS } from '../data/match';
 import { type Track, TRACKS } from '../data/music';
@@ -21,6 +22,7 @@ interface MenuHooks {
   resume(): void;
   startBenchmark(preset: BenchmarkPreset): void;
   startShowcase(): void;
+  startTraining(): void;
   /** Zurück zum Hauptmenü. */
   home(): void;
   setQuality(setting: QualitySetting): void;
@@ -68,6 +70,8 @@ export class Menu {
     byId('bench').onclick = () => hooks.startBenchmark(BENCHMARK.presets.gemischt);
     byId('benchTanks').onclick = () => hooks.startBenchmark(BENCHMARK.presets.panzer);
     byId('show').onclick = () => hooks.startShowcase();
+    for (const id of ['learn', 'learnAgain']) byId(id).onclick = () => hooks.startTraining();
+    byId('learn').hidden = trainingDone();
     byId('quality').onclick = (e) => {
       const q = (e.target as HTMLElement).dataset.q as QualitySetting | undefined;
       if (q) hooks.setQuality(q);
@@ -121,6 +125,11 @@ export class Menu {
     };
     showMusic();
     show();
+  }
+
+  /** Einführung geschafft: Der Knopf auf der Startseite wird nicht mehr gebraucht. */
+  learned(): void {
+    byId('learn').hidden = trainingDone();
   }
 
   private click(e: MouseEvent, hooks: MenuHooks): void {

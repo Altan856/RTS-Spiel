@@ -10,6 +10,8 @@ import { withFog } from './fog';
 import { InstanceBatch, pose } from './instances';
 import { loadModel, type Model } from './models/assets';
 import { surfaceMaterial } from './surface';
+import { type Car, Traffic } from './traffic';
+import { TRAFFIC } from '../data/life';
 
 /** Straßen liegen knapp über dem Boden, Kreuzungen darüber. */
 const LIFT = { country: 0.045, city: 0.05, junction: 0.075 };
@@ -37,7 +39,10 @@ export class Streets {
   private readonly pieces: Piece[] = [];
   private batches: Map<string, InstanceBatch> | null = null;
   private gone = false;
+  /** So viele Teile gehören fest zur Straße, danach kommen Wracks fahrender Autos. */
+  private standing = 0;
   private checkIn = 0;
+  private readonly traffic: Traffic | null = null;
 
   constructor(private readonly scene: THREE.Scene, private readonly onCrush: (x: number, y: number, z: number, car: boolean) => void) {
     if (!STREETS.roads.length) return;
@@ -47,6 +52,8 @@ export class Streets {
     const bridges = bridgeGeometry();
     if (bridges) this.show(bridges, withFog(new THREE.MeshStandardMaterial({ color: '#a29f96', roughness: 0.9 })), 0, true);
     this.furnish(new MapRng(MAP.seed + 17));
+    this.standing = this.pieces.length;
+    this.traffic = new Traffic(new MapRng(MAP.seed + 23));
     void (models ??= loadModel('strasse')).then((m) => {
       if (this.gone) return;
       const paint = surfaceMaterial(m.maps);
@@ -75,6 +82,7 @@ export class Streets {
 
   /** Neue Partie: alles steht wieder. */
   reset(): void {
+    this.pieces.length = this.standing;
     for (const p of this.pieces) p.fallen = null;
   }
 
@@ -160,8 +168,34 @@ export class Streets {
     this.onCrush(p.x, p.y, p.z, isCar(p.part));
   }
 
+  /** Stehende Laternen und fahrende Autos für die Beleuchtung am Abend. */
+  *lanterns(): Iterable<readonly [number, number, number]> {
+    for (const p of this.pieces) if (p.part === 'laterne' && p.fallen === null) yield [p.x, p.z, p.turn];
+  }
+
+  *headlights(): Iterable<readonly [number, number, number]> {
+    for (const c of this.traffic?.cars ?? []) if (!c.gone) yield [c.x, c.z, c.heading];
+  }
+
+  /** Autos in der Nähe geben Gas. */
+  scare(x: number, z: number): void {
+    this.traffic?.scare(x, z);
+  }
+
   blast(x: number, z: number, radius: number): void {
+    this.traffic?.scare(x, z);
+    for (const c of this.traffic?.cars ?? []) if (!c.gone && Math.hypot(c.x - x, c.z - z) < radius) this.wreck(c, Math.atan2(c.x - x, c.z - z));
     for (const p of this.pieces) if (p.fallen === null && Math.hypot(p.x - x, p.z - z) < radius) this.topple(p, Math.atan2(p.x - x, p.z - z));
+  }
+
+  /** Ein fahrendes Auto wird zum Wrack. */
+  private wreck(c: Car, push: number): void {
+    c.gone = TRAFFIC.replaceAfter;
+    // Alte Wracks verschwinden, wenn es zu viele werden
+    if (this.pieces.length > this.standing + 24) this.pieces.splice(this.standing, 1);
+    const p: Piece = { part: c.part, x: c.x, y: heightAt(c.x, c.z), z: c.z, turn: c.heading, fallen: null, push: 0 };
+    this.pieces.push(p);
+    this.topple(p, push);
   }
 
   draw(w: World, dt: number, inView: (x: number, z: number) => boolean): void {
@@ -171,7 +205,9 @@ export class Streets {
       this.checkIn = 0.1;
       this.crush(w);
     }
+    if (dt > 0) this.traffic?.update(w, dt, inView, (c, push) => this.wreck(c, push));
     for (const b of this.batches.values()) b.begin();
+    for (const c of this.traffic?.cars ?? []) if (!c.gone && inView(c.x, c.z)) this.batches.get(c.part)!.push(pose(c.x, heightAt(c.x, c.z), c.z, 1, 1, 1, 0, c.heading));
     for (const p of this.pieces) {
       if (p.fallen !== null) p.fallen += dt;
       if (!inView(p.x, p.z)) continue;

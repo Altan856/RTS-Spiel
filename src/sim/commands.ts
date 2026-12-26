@@ -2,6 +2,7 @@
  * Alle Eingriffe ins Spiel laufen über Befehle. Mensch und KI benutzen dieselben.
  * Befehle enthalten nur einfache Werte, damit man sie später auch über ein Netz schicken kann.
  */
+import type { Shape } from '../data/rules';
 import { type SquadDef, SQUADS, type SquadType } from '../data/squads';
 import { orderStrike, recallJets } from './carrier';
 import { type Facing, isFacing } from '../core/facing';
@@ -36,7 +37,7 @@ export type Command =
   /** Zur Reparatur in die Basis, ohne `target` ins nächste passende Gebäude. */
   | { type: 'mend'; units: number[]; target?: number }
   /** Formation ein- oder ausschalten. */
-  | { type: 'formation'; units: number[]; on: boolean }
+  | { type: 'formation'; units: number[]; on: boolean; shape?: Shape }
   | { type: 'stance'; units: number[]; stance: Stance }
   /** Mit `ore`: dort sammeln. Ohne: zur Raffinerie fahren und abladen. */
   | { type: 'harvest'; units: number[]; ore?: number }
@@ -148,7 +149,7 @@ export function execute(w: World, team: Team, c: Command): string {
       const units = ownUnits(w, team, c.units).filter(canMarch);
       if (c.on && units.length < 2) return 'Für eine Formation brauchst du mindestens zwei bewaffnete Truppen';
       for (const u of units) {
-        u.formation = c.on;
+        u.formation = c.on ? (c.shape ?? 'linie') : '';
         if (!c.on) u.march = null;
       }
       // Wer gerade nichts tut, stellt sich sofort auf.

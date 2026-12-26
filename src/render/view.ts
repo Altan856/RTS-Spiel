@@ -1,4 +1,7 @@
 /** Die 3D-Ansicht: hält alle Teile der Darstellung zusammen und zeichnet ein Bild. */
+import { type Daytime, DAYTIMES } from '../data/light';
+import { Birds } from './birds';
+import { Lamps } from './lamps';
 import { facingAngle } from '../core/facing';
 import { wrapAngle } from '../core/math';
 import * as THREE from 'three';
@@ -45,6 +48,11 @@ export class GameView {
   private ghostModel: THREE.Group | null = null;
   private ghostType = '';
   private propsDirty = true;
+  private shownDaytime: Daytime | null = null;
+  private readonly lamps: Lamps;
+  private readonly birds: Birds;
+
+  private readonly onFell = (x: number, y: number, z: number): void => this.effects.felled(x, y, z);
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -57,11 +65,13 @@ export class GameView {
     const scene = this.stage.scene;
     setEnvironment(createEnvironment(this.stage.renderer));
     this.terrain = new TerrainMesh(scene, models.arena);
-    this.scenery = new Scenery(scene, models.arena);
+    this.scenery = new Scenery(scene, models.arena, this.onFell);
     this.effects = new Effects(scene, models.arena.blast, this.stage.look, onExplosion);
     this.streets = this.createStreets();
     this.entities = new EntityRenderer(scene, this.effects, models, this.stage.inView);
     this.contacts = new ContactShadows(scene);
+    this.lamps = new Lamps(scene);
+    this.birds = new Birds(scene);
     this.rings = new InstanceBatch(
       scene,
       new THREE.RingGeometry(0.86, 1, 36).rotateX(-Math.PI / 2),
@@ -88,12 +98,21 @@ export class GameView {
     this.terrain.dispose();
     this.scenery.dispose();
     this.terrain = new TerrainMesh(this.stage.scene, this.models.arena);
-    this.scenery = new Scenery(this.stage.scene, this.models.arena);
+    this.scenery = new Scenery(this.stage.scene, this.models.arena, this.onFell);
     this.streets.dispose();
     this.streets = this.createStreets();
-    this.stage.setClimate(CLIMATES[MAP.climate]);
+    this.shownDaytime = null;
     this.propsDirty = true;
     return true;
+  }
+
+  setDaytime(t: Daytime): void {
+    if (this.shownDaytime === t) return;
+    this.shownDaytime = t;
+    this.stage.setClimate(CLIMATES[MAP.climate], DAYTIMES[t]);
+    this.scenery.setTint(DAYTIMES[t].plants);
+    this.lamps.setDaytime(t);
+    this.effects.setDaylight(DAYTIMES[t].plants);
   }
 
   private createStreets(): Streets {
@@ -104,6 +123,7 @@ export class GameView {
   reset(): void {
     this.effects.clear();
     this.streets.reset();
+    this.scenery.reset();
     this.entities.clear();
     resetFog();
     this.stage.shake = 0;
@@ -119,8 +139,12 @@ export class GameView {
     this.entities.handle(e);
     if (e.type === 'gridChanged') this.propsDirty = true;
     this.effects.handle(s.world, e);
-    if (e.type === 'bombHit') this.streets.blast(e.x, e.z, e.kind === 'jet' ? 5 : 9);
-    else if (e.type === 'impact' && (e.weapon === 'artillery' || e.weapon === 'salvo' || e.damage > 150)) this.streets.blast(e.x, e.z, 2.6);
+    if (e.type === 'shot') this.streets.scare(e.x, e.z);
+    const radius = e.type === 'bombHit' ? (e.kind === 'jet' ? 5 : 9) : e.type === 'impact' && (e.weapon === 'artillery' || e.weapon === 'salvo' || e.damage > 150) ? 2.6 : 0;
+    if ((e.type === 'bombHit' || e.type === 'impact') && radius) {
+      this.streets.blast(e.x, e.z, radius);
+      this.scenery.blast(e.x, e.z, radius);
+    }
   }
 
   /** `alpha`: Anteil zwischen letztem und aktuellem Simulationsschritt (0 bis 1). */
@@ -143,6 +167,8 @@ export class GameView {
     updateFog(w, dt);
     driftClouds(dt);
     this.contacts.draw(w, alpha, this.stage.inView);
+    this.birds.draw(dt, this.stage.inView);
+    this.lamps.draw(w, alpha, this.stage.inView, this.streets.lanterns(), this.streets.headlights());
     this.stage.updateCamera();
     setViewDistance(this.stage.distance);
     this.stage.render();

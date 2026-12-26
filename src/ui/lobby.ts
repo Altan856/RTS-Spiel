@@ -1,4 +1,5 @@
 /** Gefechtsauswahl: Land, General und Farbe beider Seiten, Schwierigkeit, Karte, Startgeld und Tempo. */
+import { type Daytime, DAYTIME_TYPES, DAYTIMES } from '../data/light';
 import { loadText, saveText } from '../app/storage';
 import { COUNTRIES, COUNTRY_TYPES, type CountryType } from '../data/countries';
 import type { Difficulty } from '../data/difficulty';
@@ -40,12 +41,13 @@ export interface MatchChoice {
   money: number;
   /** Stelle in `SPEEDS`. */
   speed: number;
+  daytime: Daytime;
   map: MapType;
 }
 
 const START: MatchChoice = {
   mode: 'duell', slots: [],
-  difficulty: 1, country: 'usa', general: 'panzer', foeCountry: null, foe: null, colors: [DEFAULT_COLORS[0]!, DEFAULT_COLORS[1]!], money: DEFAULT_MONEY, speed: DEFAULT_SPEED, map: 'rotfels',
+  difficulty: 1, country: 'usa', general: 'panzer', foeCountry: null, foe: null, colors: [DEFAULT_COLORS[0]!, DEFAULT_COLORS[1]!], money: DEFAULT_MONEY, speed: DEFAULT_SPEED, daytime: 'tag', map: 'rotfels',
 };
 
 /** Letzte Wahl. Unbekannte Werte aus älteren Versionen fallen auf die Vorgabe zurück. */
@@ -56,7 +58,7 @@ function remembered(): MatchChoice {
       s.mode in MODES && Array.isArray(s.slots) && s.slots.every((o) => (o.country === null || o.country in COUNTRIES) && (o.general === null || o.general in GENERALS)) &&
       s.country in COUNTRIES && s.general in GENERALS && (s.foeCountry === null || s.foeCountry in COUNTRIES) && (s.foe === null || s.foe in GENERALS) &&
       Array.isArray(s.colors) && s.colors.length === 2 && s.colors.every((c) => c in TEAM_COLORS) &&
-      [0, 1, 2].includes(s.difficulty) && (START_MONEY as readonly number[]).includes(s.money) && SPEEDS[s.speed] !== undefined && s.map in MAPS;
+      [0, 1, 2].includes(s.difficulty) && (START_MONEY as readonly number[]).includes(s.money) && SPEEDS[s.speed] !== undefined && s.daytime in DAYTIMES && s.map in MAPS;
     return known ? s : structuredClone(START);
   } catch {
     return structuredClone(START);
@@ -114,6 +116,7 @@ export class Lobby {
     const swatches = TEAM_COLOR_TYPES.map((c) => `<button data-v="${c}" aria-label="${TEAM_COLORS[c].name}" title="${TEAM_COLORS[c].name}" style="--farbe:${TEAM_COLORS[c].paint}"></button>`).join('');
     byId('color').innerHTML = byId('foeColor').innerHTML = swatches;
     byId('money').innerHTML = START_MONEY.map((m) => `<button data-v="${m}">${m.toLocaleString('de-DE')}</button>`).join('');
+    byId('daytime').innerHTML = DAYTIME_TYPES.map((t) => `<button data-v="${t}">${DAYTIMES[t].name}</button>`).join('');
     byId('speed').innerHTML = SPEEDS.map((s, i) => `<button data-v="${i}">${s.name}</button>`).join('');
     byId('maps').innerHTML = MAP_TYPES.map((m) => `<button data-v="${m}"><img alt="" src="${mapPicture(m)}"><b>${MAPS[m].name}</b></button>`).join('');
     mountFlags(byId('lobby'));
@@ -150,6 +153,7 @@ export class Lobby {
     row('diff', 'd', (v) => (choice.difficulty = Number(v) as Difficulty));
     row('money', 'v', (v) => (choice.money = Number(v)));
     row('maps', 'v', (v) => (choice.map = v as MapType));
+    row('daytime', 'v', (v) => (choice.daytime = v as Daytime));
     row('speed', 'v', (v) => (choice.speed = Number(v)));
     row('color', 'v', (v) => this.paint(0, v as TeamColor));
     row('foeColor', 'v', (v) => this.paint(1, v as TeamColor));
@@ -212,6 +216,7 @@ export class Lobby {
     press('maps', (b) => b.dataset.v === map);
     setText(byId('mapName'), MAPS[map].name);
     setText(byId('mapText'), MAPS[map].text);
+    press('daytime', (b) => b.dataset.v === this.choice.daytime);
     press('speed', (b) => Number(b.dataset.v) === speed);
     const side = (t: number, name: string): string => `<i style="--farbe:${TEAM_COLORS[colorsOf(this.choice)[t]!].paint}"></i>${name}`;
     const named = (c: CountryType | null): string => (c ? COUNTRIES[c].name : 'Zufall');

@@ -98,37 +98,45 @@ export const BUILDER = {
 export const MARCH = {
   /** So oft wird das Tempo der Gruppe abgestimmt. */
   every: 0.2,
-  /** Ab dieser Entfernung stellt sich die Gruppe erst auf. */
+  /** Ab dieser Entfernung stellt sich die Gruppe kurz auf, höchstens so lange. Den Rest ordnet sie unterwegs. */
   gatherFrom: 16,
-  /** Höchstdauer der Aufstellung und Zugabe zur errechneten Zeit. */
-  gatherMost: 12,
-  gatherSpare: 1.5,
+  gatherMost: 1.8,
   /** So nah am eigenen Platz gilt man als aufgestellt. */
-  inPlace: 1.6,
-  /** So weit darf der Vorderste dem Letzten voraus sein, dann wartet er. */
-  spread: 5,
-  /** So lange wartet die Gruppe auf einen Nachzügler. */
-  patience: 9,
+  inPlace: 2.2,
+  /** Marschtempo: So viel schneller als allein darf jeder gehen, und so schnell geht die Gruppe im Verhältnis zum Langsamsten. */
+  haste: 1.5,
+  pace: 1.18,
+  /** Elastisch statt starr: Wer so viele Meter vor der Mitte liegt, geht nur noch halb so schnell. Niemand bleibt stehen. */
+  stretch: 7,
+  slowest: 0.45,
   /** Auf dem letzten Stück sucht jeder nur noch seinen Platz. */
-  releaseAt: 5,
+  releaseAt: 6,
   /** Fahrzeuge ab so vielen Lebenspunkten fahren vorn. */
   heavyFrom: 350,
-  /** Größer = breitere, flachere Aufstellung. */
-  wideness: 2.4,
   infantryGap: 0.45,
   /** Soldaten verteilen sich hinter den Panzern auf deren ganze Breite, aber höchstens so weit auseinander. */
   infantrySpread: 3.4,
   /** Gemeinsame Linie: Abstand der Punkte, so weit wird links und rechts nach Platz geschaut und so weit voraus. */
   stride: 2,
-  corridor: 16,
-  lookAhead: 16,
-  /** Schmalere Stellen durchfährt die Gruppe als Kolonne, einer hinter dem anderen. */
-  fileBelow: 11,
+  corridor: 24,
+  lookAhead: 14,
+  /** Schmalere Stellen durchfährt die Gruppe als Kolonne: Fahrzeuge einzeln, Soldaten zu zweit. */
+  fileBelow: 9,
+  fileWidth: 4,
   /** Wieder auffächern frühestens nach so vielen Sekunden. */
-  fanOutAfter: 2.5,
+  fanOutAfter: 2,
   /** Bei einem Angriff löst sich die Marschordnung so weit vor dem Ziel. */
-  attackFrom: 40,
+  attackFrom: 34,
 };
+
+/** Aufstellungen. `wide`: Breite im Verhältnis zur Tiefe, `most`: höchstens so viele Meter breit. */
+export const FORMATIONS = {
+  linie: { name: 'Linie', text: 'Breite Front: Panzer vorn, Soldaten dahinter, Artillerie hinten. Volle Feuerkraft nach vorn.', wide: 3.4, most: 36 },
+  kolonne: { name: 'Kolonne', text: 'Schmal und lang: gut für Straßen, Brücken und schnelle Märsche.', wide: 0.25, most: 9.5 },
+  karree: { name: 'Karree', text: 'Panzer außen herum, Soldaten und Artillerie geschützt in der Mitte. Gut gegen Angriffe von allen Seiten.', wide: 1, most: 40 },
+} as const;
+export type Shape = keyof typeof FORMATIONS;
+export const SHAPES = Object.keys(FORMATIONS) as Shape[];
 
 /** Unbewaffnete Fahrzeuge zwängen sich an engen Stellen durch. Durch Wände und Fels geht es nie. */
 export const SQUEEZE = {

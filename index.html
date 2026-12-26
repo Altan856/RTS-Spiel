@@ -27,8 +27,10 @@
   </div>
   <div id="perf" hidden></div>
   <div id="goal" hidden></div>
+  <div id="coach" hidden role="status"><small></small><b></b><p></p><button id="coachEnd">Überspringen</button></div>
   <div id="supers" hidden><p id="super0" hidden><span></span><b></b></p><p id="super1" class="foe" hidden><span></span><b></b></p><p id="super2" class="foe" hidden><span></span><b></b></p><p id="super3" class="foe" hidden><span></span><b></b></p><p id="super4" class="foe" hidden><span></span><b></b></p><p id="super5" class="foe" hidden><span></span><b></b></p></div>
   <div id="squads" hidden></div>
+  <div id="shapes" hidden role="group" aria-label="Aufstellung"></div>
   <div id="dossier" hidden></div><div id="tip" hidden></div>
   <div id="toast" role="status"></div>
   <div id="place" hidden><button id="pOk" style="background:var(--cu);color:#1d0d04">Hier bauen</button><button id="pTurn">Drehen</button><button id="pNo">Abbrechen</button></div>
@@ -37,6 +39,7 @@
     <div id="load" role="progressbar" aria-label="Laden"><i></i><span>Lädt …</span></div>
     <nav class="page list" data-page="main">
       <button id="cont" class="first" hidden><b>Weiterspielen</b><small>Dein letztes Gefecht</small></button>
+      <button id="learn" class="first"><b>Einführung</b><small>In fünf Minuten alles Wichtige lernen</small></button>
       <button data-go="solo"><b>Einzelspieler</b><small>Gefecht, Kampagne, Herausforderung</small></button>
       <button data-go="multi"><b>Mehrspieler</b><small>Gegen Freunde und online</small></button>
       <button data-go="options"><b>Optionen</b><small>Grafik, Ton, Tasten, Leistungstest</small></button>
@@ -68,6 +71,7 @@
         <section class="side" data-part="rules">
           <h2>Karte</h2><div id="mapPick"><canvas id="mapView" width="216" height="216"></canvas><div><b id="mapName"></b><p id="mapText"></p></div></div><div id="maps"></div>
           <h2>Startgeld</h2><div class="row" id="money"></div>
+          <h2>Tageszeit</h2><div class="row" id="daytime"></div>
           <h2>Spieltempo</h2><div class="row" id="speed"></div>
         </section>
       </div>
@@ -106,7 +110,7 @@
       <p>Einheiten kämpfen %SECONDS% Sekunden lang, danach siehst du die Bildrate. Bei „Automatisch“ läuft der Test auf Stufe Mittel.</p>
       <div class="row"><button id="bench">%UNITS% Einheiten</button><button id="benchTanks">50 Panzer</button></div>
     </div>
-    <div class="page" data-page="help" data-title="So wird gespielt" hidden><ul>
+    <div class="page" data-page="help" data-title="So wird gespielt" hidden><button id="learnAgain"><b>Einführung spielen</b></button><ul>
       <li><b>PC:</b> Linksklick und Ziehen wählt aus, Rechtsklick befiehlt, Mausrad zoomt, Pfeiltasten oder Bildrand bewegen die Karte. Umschalt+1–9 speichert eine Gruppe, 1–9 ruft sie auf.</li>
       <li><b>Handy:</b> Wischen bewegt die Karte, zwei Finger zoomen. Tippen wählt aus oder gibt den Befehl. Lange drücken und ziehen wählt mehrere aus.</li>
       <li><b>Bauen:</b> Gebäude wählen und frei platzieren, der nächste freie Bulldozer fährt hin. Ausfahrten und Wege müssen offen bleiben. Ruht eine Baustelle, Bulldozer wählen und sie antippen (PC: Rechtsklick).</li>
@@ -117,13 +121,16 @@
       <li><b>Haltung:</b> Truppen greifen Gegner in der Nähe von selbst an und helfen einander. Mit dem Fadenkreuz-Knopf bleiben sie stattdessen stehen oder schießen nur auf Befehl.</li>
       <li><b>Gruppen:</b> Truppen wählen und auf „+ Gruppe“ tippen. Ein Tipp auf das Kärtchen wählt sie wieder, ein zweiter springt hin. Am PC auch mit Umschalt + 1 bis 9.</li>
       <li><b>Reparieren:</b> Beschädigte Truppen wählen und den Schraubenschlüssel drücken, oder direkt auf das Gebäude rechtsklicken. Fahrzeuge fahren zur Fabrik, Soldaten zur Kaserne, Hubschrauber zum Flughafen, Schiffe zum Hafen. Jets werden am Stellplatz repariert.</li>
-      <li><b>Formation:</b> Truppen wählen und den Formations-Knopf drücken. Sie stellen sich auf, marschieren im gleichen Tempo, warten aufeinander und greifen gemeinsam an.</li>
+      <li><b>Formation:</b> Truppen wählen, Formations-Knopf drücken und eine Aufstellung wählen. <b>Linie:</b> Panzer als Schutz vorn, Soldaten dahinter, Artillerie hinten. <b>Kolonne:</b> schmal, für Straßen und schnelle Märsche. <b>Karree:</b> Panzer außen herum, der Rest geschützt in der Mitte. An Brücken fahren alle von selbst hintereinander. Taste L wechselt durch.</li>
+      <li><b>Schnellwahl:</b> Unten links wählst du mit einem Tipp alle, nur Panzer, nur Soldaten, Luft oder Schiffe. Zweimal tippen springt hin.</li>
+      <li><b>Trupps:</b> Die Kaserne bildet fertige Trupps mit Commander und Sanitäter aus. Ein Tipp wählt den ganzen Trupp, ein zweiter nur den einen Soldaten. Nahe am Commander halten Soldaten mehr aus und schießen schneller.</li>
+      <li><b>Verbündete:</b> Bei 2 gegen 2 und mehr seht ihr dasselbe und helft einander. Verloren ist erst, wenn das ganze Bündnis gefallen ist.</li>
       <li><b>Werte ansehen:</b> Lange auf eine Einheit oder ein Gebäude drücken zeigt Feuerkraft, Schutz, Tempo und Reichweite.</li>
       <li><b>Einsteigen:</b> Soldaten wählen und auf Transporter, Hubschrauber, Landungsboot oder Bunker rechtsklicken. Der Knopf mit dem Pfeil lässt sie aussteigen, aus dem Hubschrauber seilen sie sich ab.</li>
       <li><b>Einnehmen:</b> Pioniere übernehmen feindliche Gebäude. Einfach auf das Gebäude rechtsklicken.</li>
       <li><b>Geld im späten Spiel:</b> Kupfer wächst langsam nach. Handelsposten (je Land anders benannt) und besetzte Ölpumpen bringen dauerhaft Geld.</li>
       <li><b>Forschung:</b> Das Techzentrum anklicken: Verbesserungen für alle Truppen, zum Beispiel dickere Panzerung.</li>
-      <li><b>See:</b> Auf Karten mit Meer steht der Hafen halb im Wasser. Flugzeugträger bringen eigene Jets mit: „Jets schicken“ drücken und ein Ziel irgendwo auf der Karte antippen, der Träger bleibt liegen. Noch einmal drücken ruft sie zurück.</li>
+      <li><b>See:</b> Auf Karten mit Meer steht der Hafen halb im Wasser. Der Flugzeugträger hat sechs eigene Jets: Träger wählen und auf einen Gegner oder an Land tippen, dann fliegen sie hin, egal wie weit. Tippen aufs Wasser fährt das Schiff. Zwei Jets kreisen immer als Schutz.</li>
       <li><b>Bereich sichern:</b> Truppen wählen, Schild-Knopf drücken und auf die Karte tippen. Sie bekämpfen jeden Gegner im Kreis und kehren danach auf ihren Platz zurück. Jets kreisen darüber, laden am Flughafen nach und kommen von selbst wieder.</li>
       <li><b>Häuser und Ölpumpen:</b> Soldaten wählen und auf ein leeres Gebäude rechtsklicken (Handy: antippen). Drinnen sind sie geschützt und schießen aus den Fenstern. Besetzte Ölpumpen bringen Kupfer.</li>
       <li><b>General:</b> Abschüsse bringen Ränge und Punkte. Damit schaltest du im Reiter „General“ Fähigkeiten in drei Stufen frei (Umschalt+Taste = nächste Stufe).</li>

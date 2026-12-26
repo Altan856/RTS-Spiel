@@ -1,8 +1,9 @@
 /** Bäume, Büsche, Felsbrocken und Kupfererz aus Fotoscans. */
 import * as THREE from 'three';
 import { MapRng } from '../core/rng';
-import { TAU } from '../core/math';
+import { clamp, TAU } from '../core/math';
 import { CLIMATES } from '../data/climate';
+import { FELLING } from '../data/life';
 import { CAMERA_PITCH, SUN } from '../data/light';
 import {
   CELL, cellAt, DECORATION_SEED, heightAt, HOMES, lakeField, MAP, ORE_AT, roadDistance, ROCK_CELLS, rockField, STREETS, WORLD,
@@ -27,15 +28,28 @@ interface Rock extends Prop {
   matrix: THREE.Matrix4;
 }
 
-interface Fir extends Prop {
+/** Was umfallen kann: Sekunden seit dem Umfallen und die Richtung. Büsche richten sich wieder auf. */
+interface Growth extends Prop {
+  fallen: number | null;
+  push: number;
+  bush: boolean;
+}
+
+interface Fir extends Growth {
   matrix: THREE.Matrix4;
 }
 
-interface Plant extends Prop {
+interface Plant extends Growth {
   cell: [number, number];
   picture: THREE.Matrix4;
   shadow: THREE.Matrix4;
 }
+
+const foot = new THREE.Vector3();
+const across = new THREE.Vector3();
+const scratch = new THREE.Matrix4();
+const helper = new THREE.Matrix4();
+const clamp01 = (v: number): number => clamp(v, 0, 1);
 
 /** Größe der Pflanzen in Spieleinheiten, von bis. */
 const PLANT_HEIGHT: Record<PlantSprite['kind'], [number, number]> = { baum: [3.4, 5.4], akazie: [5, 7], busch: [1, 2.1] };
@@ -45,13 +59,17 @@ export class Scenery {
   private readonly plants: Plant[] = [];
   private readonly rockBatches: InstanceBatch[];
   private readonly pictures: InstanceBatch;
+  private readonly leaf: THREE.MeshBasicMaterial;
   private readonly plantShadows: InstanceBatch;
   private readonly oreBatch: InstanceBatch;
   private readonly firBatch: InstanceBatch;
   private readonly firs: Fir[] = [];
   private readonly time = { value: 0 };
+  private byCell: Map<number, Growth[]> | null = null;
+  private readonly falling = new Set<Growth>();
+  private trampleIn = 0;
 
-  constructor(scene: THREE.Scene, private readonly arena: ArenaAssets) {
+  constructor(scene: THREE.Scene, private readonly arena: ArenaAssets, private readonly onFell: (x: number, y: number, z: number) => void) {
     const shadows = { castShadow: true, receiveShadow: true };
     const climate = CLIMATES[MAP.climate];
     const stone = surfaceMaterial(arena.rockMaps);
@@ -59,10 +77,16 @@ export class Scenery {
     this.rockBatches = arena.rocks.map((g) => new InstanceBatch(scene, g, stone, shadows, 64));
     this.oreBatch = new InstanceBatch(scene, arena.ore, surfaceMaterial(arena.rockMaps), shadows, 64);
     const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
-    this.pictures = new InstanceBatch(scene, quad, this.pictureMaterial(), { attributes: { iCell: 2 } }, 128);
+    this.leaf = this.pictureMaterial();
+    this.pictures = new InstanceBatch(scene, quad, this.leaf, { attributes: { iCell: 2 } }, 128);
     this.plantShadows = new InstanceBatch(scene, quad, invisible(), { castShadow: true, attributes: { iCell: 2 }, depthMaterial: this.shadowMaterial() }, 128);
     this.firBatch = new InstanceBatch(scene, fir(), withFog(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide })), shadows, 64);
     this.scatter(new MapRng(DECORATION_SEED));
+  }
+
+  /** Die Pflanzen sind schon fertig beleuchtet, deshalb färbt sie die Tageszeit direkt. */
+  setTint(color: string): void {
+    this.leaf.color.set(CLIMATES[MAP.climate].leaf).multiply(new THREE.Color(color));
   }
 
   /** Entfernt alles aus der Szene, wenn eine andere Karte geladen wird. Die Formen gehören weiter zur Arena. */
@@ -93,7 +117,7 @@ export class Scenery {
         count[kind]++;
         if (kind === 'baum' && CLIMATES[MAP.climate].firs) {
           const h = 2.6 + rng.next() * 2.8;
-          this.firs.push({ x, z, reach: 1, hidden: false, matrix: pose(x, heightAt(x, z) - 0.1, z, h * (0.9 + rng.next() * 0.25), h, h * (0.9 + rng.next() * 0.25), 0, rng.next() * TAU).clone() });
+          this.firs.push({ x, z, reach: 1, hidden: false, fallen: null, push: 0, bush: false, matrix: pose(x, heightAt(x, z) - 0.1, z, h * (0.9 + rng.next() * 0.25), h, h * (0.9 + rng.next() * 0.25), 0, rng.next() * TAU).clone() });
           return;
         }
         this.addPlant(list[Math.floor(rng.next() * list.length)]!, x, z, rng.next());
@@ -142,7 +166,7 @@ export class Scenery {
     // Etwas zur Kamera und zur Sonne gerückt, damit vordere Äste nicht im Boden verschwinden
     const nudge = height * 0.4;
     this.plants.push({
-      x, z, reach: sprite.kind === 'busch' ? height * 0.55 : 0.9, hidden: false,
+      x, z, reach: sprite.kind === 'busch' ? height * 0.55 : 0.9, hidden: false, fallen: null, push: 0, bush: sprite.kind === 'busch',
       cell: [index % columns, Math.floor(index / columns)],
       picture: facing(TO_CAMERA, foot, sprite.span * height, sprite.foot, nudge),
       shadow: facing(TO_SUN, foot, sprite.shadowSpan * height, sprite.shadowFoot, nudge),
@@ -161,17 +185,95 @@ export class Scenery {
     }
   }
 
+  /** Neue Partie: alles steht wieder. */
+  reset(): void {
+    for (const p of [...this.plants, ...this.firs]) p.fallen = null;
+    this.falling.clear();
+  }
+
+  /** Bäume und Büsche nach Kartenzelle, damit nicht jedes Fahrzeug alle prüfen muss. */
+  private growth(cell: number): Growth[] {
+    if (!this.byCell) {
+      this.byCell = new Map();
+      for (const p of [...this.plants, ...this.firs]) this.byCell.set(cellAt(p.x, p.z), [...(this.byCell.get(cellAt(p.x, p.z)) ?? []), p]);
+    }
+    return this.byCell.get(cell) ?? [];
+  }
+
+  private fell(p: Growth, push: number): void {
+    if (p.fallen !== null || p.hidden) return;
+    p.fallen = 0;
+    p.push = push;
+    this.falling.add(p);
+  }
+
+  /** Fahrzeuge walzen Bäume um und Büsche platt. */
+  private trample(w: World): void {
+    for (const u of w.units) {
+      if (u.def.armor !== 'vehicle' || u.speed < 0.5) continue;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        const [x, z] = [u.x + a * CELL, u.z + b * CELL];
+        if (x < 0 || z < 0 || x >= WORLD || z >= WORLD) continue;
+        for (const p of this.growth(cellAt(x, z))) if (p.fallen === null && Math.hypot(p.x - u.x, p.z - u.z) < u.radius + 0.25) this.fell(p, u.heading);
+      }
+    }
+  }
+
+  blast(x: number, z: number, radius: number): void {
+    const n = Math.ceil(radius / CELL);
+    for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) {
+      const [cx, cz] = [x + a * CELL, z + b * CELL];
+      if (cx < 0 || cz < 0 || cx >= WORLD || cz >= WORLD) continue;
+      for (const p of this.growth(cellAt(cx, cz))) if (Math.hypot(p.x - x, p.z - z) < radius) this.fell(p, Math.atan2(p.x - x, p.z - z));
+    }
+  }
+
+  /** Lage eines umgeworfenen Baums: kippt um den Fuß, federt nach, bleibt liegen und verschwindet. Büsche richten sich wieder auf. */
+  private toppled(p: Growth, matrix: THREE.Matrix4, axis: THREE.Vector3, side: number): THREE.Matrix4 {
+    const age = p.fallen!;
+    foot.set(p.x, heightAt(p.x, p.z), p.z);
+    if (p.bush) {
+      const flat = Math.min(1, age * 5) * (1 - clamp01((age - FELLING.bushFor) / 2.5));
+      return scratch.makeTranslation(foot).multiply(helper.makeScale(1 + flat * 0.15, 1 - flat * 0.62, 1 + flat * 0.15)).multiply(helper.makeTranslation(-foot.x, -foot.y, -foot.z)).multiply(matrix);
+    }
+    const t = clamp01(age / FELLING.seconds);
+    const bounce = Math.sin(clamp01((age - FELLING.seconds) * 3) * Math.PI) * 0.05;
+    const leave = 1 - clamp01((age - FELLING.lieFor) / 3);
+    return scratch.makeTranslation(foot).multiply(helper.makeRotationAxis(axis, (t * t * t * 1.42 - bounce) * side)).multiply(helper.makeScale(leave, leave, leave)).multiply(helper.makeTranslation(-foot.x, -foot.y, -foot.z)).multiply(matrix);
+  }
+
   draw(w: World, dt: number, inView: (x: number, z: number) => boolean): void {
     this.time.value += dt;
+    if ((this.trampleIn -= dt) <= 0) {
+      this.trampleIn = 0.1;
+      this.trample(w);
+    }
+    for (const p of this.falling) {
+      const before = p.fallen!;
+      p.fallen = before + dt;
+      if (!p.bush && before < FELLING.seconds && p.fallen >= FELLING.seconds) this.onFell(p.x + Math.sin(p.push) * 1.5, heightAt(p.x, p.z), p.z + Math.cos(p.push) * 1.5);
+      if (p.bush && p.fallen > FELLING.bushFor + 2.5) p.fallen = null;
+      if (p.fallen === null || p.fallen > FELLING.lieFor + 3) this.falling.delete(p);
+    }
     const all = [...this.rockBatches, this.pictures, this.plantShadows, this.oreBatch, this.firBatch];
     for (const b of all) b.begin();
     for (const r of this.rocks) if (!r.hidden && inView(r.x, r.z)) this.rockBatches[r.shape]!.push(r.matrix);
     for (const p of this.plants) {
-      if (p.hidden || !inView(p.x, p.z)) continue;
+      if (p.hidden || !inView(p.x, p.z) || (p.fallen !== null && p.fallen > FELLING.lieFor + 3)) continue;
+      if (p.fallen !== null) {
+        // Das Bild kippt in seiner Ebene zur Seite, in die der Baum fällt
+        const side = Math.sin(p.push) >= 0 ? -1 : 1;
+        this.pictures.push(this.toppled(p, p.picture, TO_CAMERA, side), ...p.cell);
+        this.plantShadows.push(this.toppled(p, p.shadow, TO_SUN, side), ...p.cell);
+        continue;
+      }
       this.pictures.push(p.picture, ...p.cell);
       this.plantShadows.push(p.shadow, ...p.cell);
     }
-    for (const f of this.firs) if (!f.hidden && inView(f.x, f.z)) this.firBatch.push(f.matrix);
+    for (const f of this.firs) {
+      if (f.hidden || !inView(f.x, f.z) || (f.fallen !== null && f.fallen > FELLING.lieFor + 3)) continue;
+      this.firBatch.push(f.fallen === null ? f.matrix : this.toppled(f, f.matrix, across.set(Math.cos(f.push), 0, -Math.sin(f.push)), 1));
+    }
     // Erzbrocken schrumpfen mit dem Abbau.
     w.ore.forEach((o, i) => {
       if (o.amount <= 0 || !inView(o.x, o.z)) return;
@@ -190,7 +292,7 @@ export class Scenery {
   }
 
   /** Vorab gerenderte Pflanzen, das Licht steckt schon im Bild. */
-  private pictureMaterial(): THREE.Material {
+  private pictureMaterial(): THREE.MeshBasicMaterial {
     const material = new THREE.MeshBasicMaterial({ map: this.arena.plantColor, color: CLIMATES[MAP.climate].leaf, alphaTest: 0.38, alphaToCoverage: true });
     return withFog(material, undefined, {
       key: 'pflanzen',
