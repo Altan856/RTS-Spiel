@@ -8,7 +8,7 @@ import { earnCareer } from './career';
 import { evacuate, isHouse } from './houses';
 import { footprint } from './pathing';
 import type { Building, DamageSource, Entity, Projectile, Team, Unit, World, Wreck } from './types';
-import { buildingsChanged, distanceTo, isSeen } from './world';
+import { buildingsChanged, distanceTo, flaresOf, isSeen } from './world';
 
 /** Geparkte und rollende Jets sind für Bodenwaffen Fahrzeuge. */
 export const isGrounded = (u: Unit): boolean => u.flight !== null && u.flight.alt < FLIGHT.groundedBelow;
@@ -148,7 +148,7 @@ function counter(w: World, p: Projectile, u: Unit): void {
   p.tried = true;
   const flare = u.flares > 0;
   if (flare) {
-    if (u.flares === FLARES.count) u.flareIn = FLARES.reload;
+    if (u.flares === flaresOf(w, u.team)) u.flareIn = FLARES.reload;
     u.flares--;
   }
   p.lost = w.rng.next() < (flare ? FLARES.success : u.flight ? FLARES.dodge.jet : FLARES.dodge.helicopter);

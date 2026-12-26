@@ -1,5 +1,5 @@
 /** Bauphasen für Gebäude: teilt ein fertiges Modell in Abschnitte und stellt Gerüst und Material dazu. */
-import { type Scaffold, SITES, type SiteDef } from '../../src/data/construction.ts';
+import { type Look, type Scaffold, type SiteDef, siteOf } from '../../src/data/construction.ts';
 import type { BuildingType } from '../../src/data/buildings.ts';
 import { Mesh, type P3, type Vertex } from './mesh.ts';
 import type { ModelSource } from './model.ts';
@@ -93,8 +93,8 @@ function supplies(m: Mesh, half: number): void {
 }
 
 /** Ergänzt ein Gebäude um Bauphasen und Baustelle. */
-export function staged(source: ModelSource): ModelSource {
-  const site: SiteDef = SITES[source.name as BuildingType];
+export function staged(source: ModelSource, type = source.name, look: Look = ''): ModelSource {
+  const site: SiteDef = siteOf(type as BuildingType, look);
   const body = source.parts.find((p) => p.name === 'body')!.mesh;
   addPhases(body);
   const extra = new Mesh();

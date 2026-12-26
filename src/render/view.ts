@@ -1,6 +1,8 @@
 /** Die 3D-Ansicht: hält alle Teile der Darstellung zusammen und zeichnet ein Bild. */
 import * as THREE from 'three';
 import type { Session } from '../app/session';
+import type { Look } from '../data/construction';
+import { COUNTRIES } from '../data/countries';
 import { heightAt } from '../map/terrain';
 import { whyNotHere } from '../sim/placement';
 import type { GameEvent } from '../sim/types';
@@ -58,6 +60,11 @@ export class GameView {
       }),
       { renderOrder: 2 },
     );
+  }
+
+  /** Modelle eines nachgeladenen Landes übernehmen. */
+  addLook(look: Look): void {
+    this.entities.addLook(look);
   }
 
   /** Nach dem Wechsel zu einer anderen Welt aufrufen. */
@@ -127,7 +134,8 @@ export class GameView {
     }
     if (!s.ghost) return;
     if (!this.ghostModel) {
-      const { parts } = this.models.models[s.ghost.type];
+      const { look } = COUNTRIES[s.world.countries[0]];
+      const { parts } = this.models.looks.get(look)?.models.get(s.ghost.type) ?? this.models.models[s.ghost.type];
       const body = parts.body ?? parts.building!;
       this.ghostModel = new THREE.Group().add(new THREE.Mesh(body.geometry, this.ghostMaterial));
       if (parts.top) {

@@ -1,13 +1,13 @@
 /**
  * Ablauf der sichtbaren Bauphasen. Zeiten sind Anteile der Bauzeit (0 bis 1),
  * Lagen in Einheiten ab der Gebäudemitte. Modell-Skript und Spiel benutzen dieselben Werte.
- * Fraktionen bekommen später eine eigene Bauweise, also eine eigene Tabelle wie `SITES`.
+ * Länder können eine eigene Bauweise haben, siehe `USA_SITES`.
  */
 import type { BuildingType } from './buildings';
 
 export interface CraneLift {
-  /** Was am Haken hängt: Turmring, Stahlträger oder das Oberteil des Gebäudes. */
-  load: 'ring' | 'traeger' | 'top';
+  /** Was am Haken hängt: Turmring, Stahlträger, Fertigteil oder das Oberteil des Gebäudes. */
+  load: 'ring' | 'traeger' | 'top' | 'modul';
   /** Zu diesem Zeitpunkt sitzt das Teil an seinem Platz. */
   lands: number;
   x: number;
@@ -126,3 +126,25 @@ export const SITES: Record<BuildingType, SiteDef> = {
     scaffolds: [around(-0.4, -0.9, 5.8, 4.7, 2.7), around(-1.1, -1.1, 3.5, 3.1, 4.2, 2.7)],
   },
 };
+
+/** Eigenes Aussehen eines Landes. Leer = die Bauweise des Syndikats. */
+export type Look = '' | 'usa';
+
+const prefab = (lands: number, x: number, y: number, z: number, fromX: number, fromZ: number): CraneLift => ({ load: 'modul', lands, x, y, z, fromX, fromZ });
+const topOf = (type: BuildingType): CraneLift[] => SITES[type].lifts.filter((l) => l.load === 'top');
+
+/** USA: Fertigteile statt Gerüst. Der Kran setzt ein Modul nach dem anderen. */
+export const USA_SITES: Partial<Record<BuildingType, SiteDef>> = {
+  kraftwerk: { crane: { x: 0, z: -2.62, height: 7.4 }, lifts: [prefab(0.3, -1.35, 1.6, -0.95, -2.2, 1.6), prefab(0.52, 1.35, 1.6, -0.95, 2.2, 1.6), prefab(0.76, -0.3, 0.7, 1.25, 2.2, 1.6)], scaffolds: [] },
+  raffinerie: { crane: { x: -0.6, z: -3.65, height: 8.4 }, lifts: [prefab(0.3, -2.6, 0.6, -1.5, 3, 1.6), prefab(0.5, -1.2, 1.6, -1.5, 3, 1.6), prefab(0.74, 1.2, 2.4, -2.2, 3, 1.6)], scaffolds: [] },
+  kaserne: { crane: { x: 0.8, z: -3, height: 6.6 }, lifts: [prefab(0.28, -1.62, 0.7, -1.05, -2.2, 1.6), prefab(0.46, 0, 0.7, -1.05, -2.2, 1.6), prefab(0.64, 1.62, 0.7, -1.05, -2.2, 1.6), prefab(0.82, 0, 2, -1.4, -2.2, 1.6)], scaffolds: [] },
+  fabrik: { crane: { x: 0, z: -3.75, height: 8 }, lifts: [prefab(0.3, -2.7, 1, -0.95, -3, 2.6), prefab(0.54, 2.7, 1, -0.95, 3, 2.6), prefab(0.78, 0, 2.6, -0.95, -3, 2.6)], scaffolds: [] },
+  turm: { crane: { x: 0, z: -1.95, height: 7.4 }, lifts: [prefab(0.45, 0, 1.4, 0, 1.4, 1.4), ...topOf('turm')], scaffolds: [] },
+  labor: { crane: { x: -0.4, z: -2.85, height: 7.8 }, lifts: [prefab(0.3, -1.4, 0.6, -0.5, -2.4, 2.4), prefab(0.55, 0.6, 0.6, 0.4, -2.4, 2.4), ...topOf('labor')], scaffolds: [] },
+  waffe: { crane: { x: -0.2, z: -3.65, height: 8.4 }, lifts: [prefab(0.34, -2.35, 1.6, -2.2, -3, 2.4), prefab(0.6, -2.45, 0.6, 0.6, -3, 2.4), ...topOf('waffe')], scaffolds: [] },
+  luftabwehr: { crane: { x: 0, z: -1.95, height: 7.2 }, lifts: [prefab(0.45, 0, 0.7, 0, 1.4, 1.4), ...topOf('luftabwehr')], scaffolds: [] },
+  flugfeld: { crane: { x: 6.1, z: -2.2, height: 9 }, lifts: [prefab(0.36, 5.95, 0.8, 0, 3, -5.4), prefab(0.62, 5.95, 2.2, 0, 3, -5.4)], scaffolds: [] },
+  hq: { crane: { x: 0.4, z: -3.65, height: 9.2 }, lifts: [prefab(0.24, -2, 0.8, -0.9, 3, -0.6), prefab(0.42, 0.8, 0.8, -0.9, 3, -0.6), prefab(0.62, -1.1, 2.7, -1.1, 3, -0.6), ...topOf('hq')], scaffolds: [] },
+};
+
+export const siteOf = (type: BuildingType, look: Look): SiteDef => (look === 'usa' && USA_SITES[type]) || SITES[type];

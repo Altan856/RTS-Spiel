@@ -83,7 +83,7 @@ function storm(w: World, u: Unit, h: House): boolean {
     h.occupants.shift();
     w.kills[u.team]++;
     w.losses[h.team]++;
-    earnCareer(w, u.team, unitFor(w.generals[h.team], foe.type).cost);
+    earnCareer(w, u.team, unitFor(w.generals[h.team], foe.type, w.countries[h.team]).cost);
     u.hp *= 0.75;
     return h.occupants.length === 0;
   }
@@ -121,7 +121,7 @@ export function stepHouses(w: World, dt: number): void {
 function fireFromWindow(w: World, h: House, o: Occupant, dt: number): void {
   o.cooldown -= dt;
   if (o.cooldown > 0) return;
-  const { weapon } = unitFor(w.generals[h.team], o.type);
+  const { weapon } = unitFor(w.generals[h.team], o.type, w.countries[h.team]);
   if (!weapon) return;
   const range = weapon.range + GARRISON.rangeBonus;
   const target = findTarget(w, h, weapon, range);

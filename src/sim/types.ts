@@ -1,5 +1,6 @@
 import type { BuildingDef, BuildingType } from '../data/buildings';
 import type { Difficulty } from '../data/difficulty';
+import type { CountryType } from '../data/countries';
 import type { GeneralType } from '../data/generals';
 import type { PowerType } from '../data/powers';
 import type { SuperweaponType } from '../data/superweapons';
@@ -329,6 +330,7 @@ export interface World {
   difficulty: Difficulty;
   /** Gewählte Generäle. null = Grundwerte ohne eigene Einheit und Superwaffe. */
   generals: [GeneralType | null, GeneralType | null];
+  countries: [CountryType, CountryType];
   careers: [Career, Career];
   rng: Rng;
   time: number;

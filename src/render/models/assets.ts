@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import type { Look } from '../../data/construction';
 import type { Team } from '../../sim/types';
 import type { SurfaceMaps } from '../surface';
 import { type ArenaAssets, loadArena } from '../arenaAssets';
@@ -88,7 +89,38 @@ export const SOLDIER_NAMES = ['schuetze', 'rakete'] as const;
 export type ModelName = (typeof MODEL_NAMES)[number];
 export type SoldierName = (typeof SOLDIER_NAMES)[number];
 
+/** Modelle eines Landes. Sie werden erst geladen, wenn es mitspielt. */
+export interface LookAssets {
+  /** Schlüssel ist die Art, also zum Beispiel `hq`, `schuetze` oder `drohne`. */
+  models: Map<string, Model>;
+  soldiers: Map<string, SoldierModel>;
+}
+
+const LOOK_MODELS: Record<Exclude<Look, ''>, { own: string[]; shared: string[] }> = {
+  usa: { own: ['hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'labor', 'waffe', 'luftabwehr', 'flugfeld', 'modul'], shared: ['drohne'] },
+};
+
+/** Lädt das Aussehen eines Landes nach. `progress`: Anteil von 0 bis 1. */
+export async function loadLook(assets: ModelAssets, look: Look, progress: (share: number) => void): Promise<void> {
+  if (!look || assets.looks.has(look)) return;
+  const { own, shared } = LOOK_MODELS[look];
+  const total = own.length + shared.length + SOLDIER_NAMES.length;
+  let done = 0;
+  const load = async (type: string, file: string): Promise<[string, Model]> => {
+    const model = await loadModel(file);
+    progress(++done / total);
+    return [type, model];
+  };
+  const [models, soldiers] = await Promise.all([
+    Promise.all([...own.map((t) => load(t, `${look}-${t}`)), ...shared.map((t) => load(t, t))]),
+    Promise.all(SOLDIER_NAMES.map((t) => load(t, `${look}-${t}`))),
+  ]);
+  assets.looks.set(look, { models: new Map(models), soldiers: new Map(soldiers.map(([t, m]) => [t, bakeSkeleton(m)])) });
+}
+
 export interface ModelAssets {
+  /** Nachgeladene Länder. */
+  looks: Map<Look, LookAssets>;
   models: Record<ModelName, Model>;
   soldiers: Record<SoldierName, SoldierModel>;
   arena: ArenaAssets;
@@ -109,6 +141,7 @@ export async function loadModels(progress: (share: number) => void): Promise<Mod
     loadArena().then((a) => (progress(++done / total), a)),
   ]);
   return {
+    looks: new Map(),
     arena,
     models: Object.fromEntries(MODEL_NAMES.map((name, i) => [name, models[i]!])) as Record<ModelName, Model>,
     soldiers: Object.fromEntries(SOLDIER_NAMES.map((name, i) => [name, bakeSkeleton(soldiers[i]!)])) as Record<SoldierName, SoldierModel>,

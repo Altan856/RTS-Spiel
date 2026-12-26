@@ -194,14 +194,14 @@ function build(w: World, team: Team, type: BuildingType, x: number, z: number, w
 }
 
 function train(w: World, team: Team, type: UnitType): string {
-  if (!hasUnit(w.generals[team], type)) return 'Diese Einheit hat dein General nicht';
-  const def = unitFor(w.generals[team], type);
+  if (!hasUnit(w.generals[team], type, w.countries[team])) return 'Diese Einheit hat dein General nicht';
+  const def = unitFor(w.generals[team], type, w.countries[team]);
   for (const needed of [def.builtAt, def.requires]) {
     if (needed && !hasBuilding(w, team, needed)) return `Dafür brauchst du: ${BUILDINGS[needed].name}`;
   }
   if (w.money[team] < def.cost) return 'Nicht genug Kupfer';
   if (countUnits(w, team) + countQueued(w, team) >= RULES.unitCap) return `Truppenlimit erreicht (${RULES.unitCap})`;
-  if (def.jet && openSlots(w, team, (t) => unitFor(w.generals[team], t).jet !== undefined) <= 0) return 'Kein freier Stellplatz am Flughafen';
+  if (def.jet && openSlots(w, team, (t) => unitFor(w.generals[team], t, w.countries[team]).jet !== undefined) <= 0) return 'Kein freier Stellplatz am Flughafen';
   const producer = w.buildings
     .filter((b) => b.team === team && b.done && !b.dead && b.type === def.builtAt)
     .reduce((a, b) => (b.queue.length < a.queue.length ? b : a));
@@ -217,7 +217,7 @@ function cancelTraining(w: World, team: Team, type: UnitType): string {
     if (i < 0) continue;
     b.queue.splice(i, 1);
     if (i === 0) b.queueProgress = 0;
-    w.money[team] += unitFor(w.generals[team], type).cost;
+    w.money[team] += unitFor(w.generals[team], type, w.countries[team]).cost;
     return OK;
   }
   return 'Kein Auftrag vorhanden';
@@ -228,6 +228,6 @@ function sell(w: World, b: Building): void {
   // Eine Baustelle abbrechen kostet nur, was schon verbaut ist.
   const share = b.done ? RULES.sellRefund * (b.hp / b.maxHp) : RULES.cancelRefund * (1 - b.progress);
   w.money[b.team] += b.def.cost * share;
-  for (const type of b.queue) w.money[b.team] += unitFor(w.generals[b.team], type).cost;
+  for (const type of b.queue) w.money[b.team] += unitFor(w.generals[b.team], type, w.countries[b.team]).cost;
   destroy(w, b, null);
 }

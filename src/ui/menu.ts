@@ -2,19 +2,36 @@
 import type { GameAudio } from '../audio/audio';
 import { loadText, saveText } from '../app/storage';
 import type { Difficulty } from '../data/difficulty';
+import { COMING_COUNTRIES, COUNTRIES, COUNTRY_TYPES, type CountryType } from '../data/countries';
 import { GENERAL_TYPES, GENERALS, type GeneralType } from '../data/generals';
 import { BENCHMARK, type BenchmarkPreset, type QualitySetting } from '../data/graphics';
 import { SUPERWEAPONS } from '../data/superweapons';
 import { UNITS } from '../data/units';
-import type { EntityType } from '../render/thumbnails';
+import type { Pictures } from '../render/thumbnails';
 import { byId, setText } from './dom';
 import { GENERAL_ICONS } from './icons';
 
 const GENERAL_KEY = 'rts-general';
+const COUNTRY_KEY = 'rts-land';
+
+/** Füllt den Ladebalken. */
+export function showProgress(share: number): void {
+  const bar = byId('load');
+  bar.style.setProperty('--anteil', `${share * 100}%`);
+  setText(bar.querySelector('span')!, `Lädt … ${Math.round(share * 100)} %`);
+}
+
+/** Was im Menü für ein Gefecht gewählt wurde. null = Zufall. */
+export interface MatchChoice {
+  difficulty: Difficulty;
+  country: CountryType;
+  general: GeneralType;
+  foeCountry: CountryType | null;
+  foe: GeneralType | null;
+}
 
 interface MenuHooks {
-  /** `foe`: General des Gegners, null = Zufall. */
-  start(difficulty: Difficulty, general: GeneralType, foe: GeneralType | null): void;
+  start(choice: MatchChoice): void;
   resume(): void;
   startBenchmark(preset: BenchmarkPreset): void;
   startShowcase(): void;
@@ -32,6 +49,8 @@ export class Menu {
   private difficulty: Difficulty = 1;
   private general: GeneralType = 'panzer';
   private foe: GeneralType | null = null;
+  private country: CountryType = 'usa';
+  private foeCountry: CountryType | null = null;
   /** Weg von der Startseite bis zur gezeigten Seite. */
   private path: string[] = ['main'];
   /** Überschrift und Text der Startseite dieses Menüs. */
@@ -40,7 +59,7 @@ export class Menu {
   private readonly mainTitle = this.title;
   private readonly mainText = this.text;
 
-  constructor(private readonly audio: GameAudio, hooks: MenuHooks, thumbnails: Map<EntityType, string>) {
+  constructor(private readonly audio: GameAudio, hooks: MenuHooks, thumbnails: Pictures) {
     this.showGenerals(thumbnails);
     this.root.addEventListener('click', (e) => this.click(e, hooks));
     byId('back').onclick = () => this.back();
@@ -56,7 +75,7 @@ export class Menu {
       this.difficulty = Number(d) as Difficulty;
       press('diff', (b) => b.dataset.d === d);
     };
-    byId('go').onclick = () => hooks.start(this.difficulty, this.general, this.foe);
+    byId('go').onclick = () => hooks.start({ difficulty: this.difficulty, country: this.country, general: this.general, foeCountry: this.foeCountry, foe: this.foe });
     for (const id of ['cont', 'load1', 'resume']) byId(id).onclick = () => hooks.resume();
     byId('bench').onclick = () => hooks.startBenchmark(BENCHMARK.presets.gemischt);
     byId('benchTanks').onclick = () => hooks.startBenchmark(BENCHMARK.presets.panzer);
@@ -118,35 +137,58 @@ export class Menu {
     this.root.scrollTop = 0;
   }
 
-  /** Auswahl des eigenen Generals mit Stärken, Schwächen, Einheit und Superwaffe, dazu der des Gegners. */
-  private showGenerals(thumbnails: Map<EntityType, string>): void {
+  /** Auswahl von Land und General mit Stärken, Schwächen, Einheit und Superwaffe, dazu der Gegner. */
+  private showGenerals(thumbnails: Pictures): void {
     const saved = loadText(GENERAL_KEY) as GeneralType | null;
     if (saved && saved in GENERALS) this.general = saved;
+    const savedCountry = loadText(COUNTRY_KEY) as CountryType | null;
+    if (savedCountry && savedCountry in COUNTRIES) this.country = savedCountry;
+    byId('lands').innerHTML =
+      COUNTRY_TYPES.map((c) => `<button data-c="${c}">${COUNTRIES[c].name}</button>`).join('') +
+      COMING_COUNTRIES.map((name) => `<button data-soon="${name} kommt als eines der nächsten Länder.">${name}</button>`).join('');
     byId('gens').innerHTML = GENERAL_TYPES.map((g) => {
-      const { name, title, strengths, weaknesses, unit, superweapon } = GENERALS[g];
-      return `<button data-g="${g}"><img alt="" src="${thumbnails.get(unit) ?? ''}">${GENERAL_ICONS[g]}<b>${name}</b><small>${title}</small>` +
+      const { title, strengths, weaknesses, unit, superweapon } = GENERALS[g];
+      return `<button data-g="${g}"><img alt="" src="${thumbnails.get(unit) ?? ''}">${GENERAL_ICONS[g]}<b></b><small>${title}</small>` +
         `<span class="plus">${strengths.join(', ')}</span><span class="minus">${weaknesses.join(', ')}</span>` +
         `<span>Einheit: ${UNITS[unit].name}</span><span>Superwaffe: ${SUPERWEAPONS[superweapon].name}</span></button>`;
     }).join('');
+    byId('foeLand').innerHTML = ['<button data-c="">Zufall</button>', ...COUNTRY_TYPES.map((c) => `<button data-c="${c}">${COUNTRIES[c].name}</button>`)].join('');
     byId('foe').innerHTML = ['<button data-f="">Zufall</button>', ...GENERAL_TYPES.map((g) => `<button data-f="${g}">${GENERALS[g].title}</button>`)].join('');
     const show = (): void => {
+      const { perk, generals } = COUNTRIES[this.country];
+      setText(byId('perk'), perk);
+      for (const g of GENERAL_TYPES) setText(byId('gens').querySelector(`[data-g="${g}"] b`)!, generals[g]);
+      press('lands', (b) => b.dataset.c === this.country);
       press('gens', (b) => b.dataset.g === this.general);
+      press('foeLand', (b) => b.dataset.c === (this.foeCountry ?? ''));
       press('foe', (b) => b.dataset.f === (this.foe ?? ''));
     };
-    byId('gens').onclick = (e) => {
-      const g = (e.target as HTMLElement).closest<HTMLElement>('[data-g]')?.dataset.g as GeneralType | undefined;
-      if (!g) return;
-      this.general = g;
+    /** Merkt sich die Wahl beim Klick auf einen Knopf der Reihe. */
+    const choose = (row: string, key: string, set: (value: string) => void): void => {
+      byId(row).onclick = (e) => {
+        const value = (e.target as HTMLElement).closest('button')?.dataset[key];
+        if (value === undefined) return;
+        set(value);
+        show();
+      };
+    };
+    choose('lands', 'c', (c) => {
+      this.country = c as CountryType;
+      saveText(COUNTRY_KEY, c);
+    });
+    choose('gens', 'g', (g) => {
+      this.general = g as GeneralType;
       saveText(GENERAL_KEY, g);
-      show();
-    };
-    byId('foe').onclick = (e) => {
-      const f = (e.target as HTMLElement).dataset.f;
-      if (f === undefined) return;
-      this.foe = f ? (f as GeneralType) : null;
-      show();
-    };
+    });
+    choose('foeLand', 'c', (c) => (this.foeCountry = c ? (c as CountryType) : null));
+    choose('foe', 'f', (f) => (this.foe = f ? (f as GeneralType) : null));
     show();
+  }
+
+  /** Ladebalken, während die Modelle eines Landes geholt werden. */
+  showLoading(share: number | null): void {
+    this.root.classList.toggle('loading', share !== null);
+    if (share !== null) showProgress(share);
   }
 
   /** Laden ist abgeschlossen. */

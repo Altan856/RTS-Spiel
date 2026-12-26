@@ -11,7 +11,7 @@ import { stepEnter } from './houses';
 import { stepJet } from './jets';
 import { steer } from './steering';
 import type { Building, Entity, Unit, World } from './types';
-import { AIR_HEIGHT, distanceTo, isSeen } from './world';
+import { AIR_HEIGHT, distanceTo, flaresOf, isSeen } from './world';
 
 const DEFAULT_AIM_RATE = 4.5;
 const DEFAULT_ACCELERATION = 5;
@@ -21,7 +21,7 @@ const isWide = (u: Unit): boolean => u.def.body.width > 2;
 export const flies = (u: Unit): boolean => u.def.armor === 'air';
 
 export function stepUnit(w: World, u: Unit, dt: number): void {
-  if (u.def.armor === 'air') stepFlares(u, dt);
+  if (u.def.armor === 'air') stepFlares(w, u, dt);
   if (!u.flight) {
     u.cooldown -= dt;
     u.scanIn -= dt;
@@ -43,9 +43,9 @@ export function stepUnit(w: World, u: Unit, dt: number): void {
   if (u.evade > 0 && !u.flight) dodgeSideways(w, u, dt);
 }
 
-function stepFlares(u: Unit, dt: number): void {
+function stepFlares(w: World, u: Unit, dt: number): void {
   u.evade = Math.max(0, u.evade - dt);
-  if (u.flares >= FLARES.count) return;
+  if (u.flares >= flaresOf(w, u.team)) return;
   u.flareIn -= dt;
   if (u.flareIn > 0) return;
   u.flares++;

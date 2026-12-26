@@ -122,7 +122,7 @@ function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: B
       execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.vehicles[general], stachel: flak }) });
     }
     if (b.type === 'flugfeld' && w.units.filter((u) => u.team === team && u.def.armor === 'air').length < AI.aircraftMax[general]) {
-      execute(w, team, { type: 'train', unit: pick(w, team, AI.aircraft[general]) });
+      execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.aircraft[general], drohne: AI.drone }) });
     }
   }
 }
@@ -131,8 +131,8 @@ function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: B
 function pick(w: World, team: Team, weights: Partial<Record<UnitType, number>>): UnitType {
   const general = w.generals[team];
   const options = (Object.entries(weights) as [UnitType, number][]).filter(([type]) => {
-    const { requires } = unitFor(general, type);
-    return hasUnit(general, type) && (!requires || hasBuilding(w, team, requires));
+    const { requires } = unitFor(general, type, w.countries[team]);
+    return hasUnit(general, type, w.countries[team]) && (!requires || hasBuilding(w, team, requires));
   });
   let r = w.rng.next() * options.reduce((sum, [, weight]) => sum + weight, 0);
   for (const [type, weight] of options) if ((r -= weight) < 0) return type;

@@ -10,7 +10,7 @@ import { isAircraft, UNIT_TYPES, UNITS, type UnitType } from '../data/units';
 import { CARD_KEYS, type KeyAction } from '../data/keys';
 import type { Actions } from '../input/actions';
 import type { KeyBindings } from '../input/keyBindings';
-import type { EntityType } from '../render/thumbnails';
+import type { EntityType, Pictures } from '../render/thumbnails';
 import { builderAt, buildersOf } from '../sim/builders';
 import { PRODUCERS } from '../sim/commands';
 import { ownerOf } from '../sim/houses';
@@ -40,7 +40,7 @@ interface CardParts {
 
 const HOLD_MS = 480;
 /** Reihenfolge der Truppenkarten, die eigene Einheit des Generals steht vorn bei den Panzern. */
-const UNIT_CARDS = UNIT_TYPES.filter((t) => !UNITS[t].special).flatMap((t) => (t === 'bulle' ? [t, ...UNIT_TYPES.filter((u) => UNITS[u].special && !isAircraft(u))] : t === 'falke' ? [t, 'adler' as const] : [t]));
+const UNIT_CARDS = UNIT_TYPES.filter((t) => !UNITS[t].special).flatMap((t) => (t === 'bulle' ? [t, ...UNIT_TYPES.filter((u) => UNITS[u].special && !isAircraft(u))] : t === 'falke' ? [t, 'adler' as const, 'drohne' as const] : [t]));
 
 /** Hinweise für den Anfang, der Reihe nach. */
 const GOALS: [BuildingType, string][] = [
@@ -63,7 +63,7 @@ export class Hud {
     private readonly session: Session,
     private readonly actions: Actions,
     private readonly audio: GameAudio,
-    private readonly thumbnails: Map<EntityType, string>,
+    private readonly thumbnails: Pictures,
     private readonly keys: KeyBindings,
   ) {
     this.info = new InfoPanel(session, actions, thumbnails);
@@ -121,7 +121,7 @@ export class Hud {
     box.textContent = '';
     const general = this.session.world.generals[HUMAN];
     if (tab === 'b') this.cards = BUILDING_TYPES.filter((t) => general || t !== 'waffe').map((t) => this.buildingCard(box, t));
-    else if (tab === 'u' || tab === 'a') this.cards = UNIT_CARDS.filter((t) => hasUnit(general, t) && isAircraft(t) === (tab === 'a')).map((t) => this.unitCard(box, t));
+    else if (tab === 'u' || tab === 'a') this.cards = UNIT_CARDS.filter((t) => hasUnit(general, t, this.session.world.countries[HUMAN]) && isAircraft(t) === (tab === 'a')).map((t) => this.unitCard(box, t));
     else {
       this.cards = POWER_TYPES.map((t) => this.powerCard(box, t));
       if (general) this.cards.push(this.superCard(box));
@@ -285,7 +285,7 @@ export class Hud {
   }
 
   private unitCard(box: HTMLElement, type: UnitType): Card {
-    const def = unitFor(this.session.world.generals[HUMAN], type);
+    const def = unitFor(this.session.world.generals[HUMAN], type, this.session.world.countries[HUMAN]);
     const title = `${def.name}: ${def.hp} Leben${def.weapon ? `, Reichweite ${def.weapon.range}, trifft ${targetsOf(def.weapon.kind)}` : ''}`;
     const c = this.createCard(
       box, def.name, String(def.cost), title, this.thumbnail(type),

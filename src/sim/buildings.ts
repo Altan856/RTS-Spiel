@@ -82,7 +82,7 @@ function turnBarrels(b: Building, angle: number, rate: number, dt: number): bool
 
 function produce(w: World, b: Building, dt: number): void {
   const type = b.queue[0]!;
-  const { buildTime, body, armor, jet } = unitFor(w.generals[b.team], type);
+  const { buildTime, body, armor, jet } = unitFor(w.generals[b.team], type, w.countries[b.team]);
   b.queueProgress += (dt / buildTime) * (lowPower(w, b.team) ? RULES.lowPowerFactor : 1);
   if (b.queueProgress < 1) return;
   const parking = jet ? freeSlot(w, b.team, b) : null;

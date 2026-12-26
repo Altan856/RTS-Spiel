@@ -54,6 +54,8 @@ export interface Seam {
 
 export interface SurfaceSpec {
   resolution: number;
+  /** Eigene Farben eines Landes, sonst die üblichen. */
+  liveries?: [Livery, Livery];
   /** Gehört niemandem: eine Farbtextur für beide Seiten genügt. */
   neutral?: boolean;
   /** `fahrzeug`: Tarnung und Kampfspuren, `mensch`: feine Tarnung, `gebaeude`: einfarbig mit Witterung. */
@@ -319,7 +321,8 @@ function shade(spec: SurfaceSpec, c: Point): Texel {
   const grain = 1 + noise(x * 31, y * 31, z * 31) * 0.05;
   const person = spec.style === 'mensch';
 
-  const base = LIVERIES.map((l): THREE.Color => {
+  const liveries = spec.liveries ?? LIVERIES;
+  const base = liveries.map((l): THREE.Color => {
     if (v.paint === 'T') return linear(l.team).multiplyScalar(0.92);
     if (v.paint !== 'H' && v.paint !== 'D') return linear(v.paint);
     if (spec.style === 'gebaeude') return linear(l.building).multiplyScalar(v.paint === 'D' ? 0.42 : 1);
@@ -350,7 +353,7 @@ function shade(spec: SurfaceSpec, c: Point): Texel {
     const r = p.clone().sub(new THREE.Vector3(...d.at));
     if (Math.abs(r.dot(normal)) > 0.2) continue;
     const mask = decalMask(d, r.dot(right) / d.size[0], r.dot(up) / d.size[1]) * step(-0.62, -0.42, noise(x * 13, y * 13, z * 13));
-    if (mask) base.forEach((color, i) => color.lerp(linear(d.color === 'team' ? LIVERIES[i]!.team : d.color), mask * 0.92));
+    if (mask) base.forEach((color, i) => color.lerp(linear(d.color === 'team' ? liveries[i]!.team : d.color), mask * 0.92));
   }
 
   switch (kind) {

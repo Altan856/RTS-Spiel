@@ -118,6 +118,43 @@ function jetSource(name: string, hull: Mesh, gear: Mesh, decals: Decal[], nozzle
   };
 }
 
+/** Kampfdrohne der USA: flacher Deltakörper, in der Mitte ein ummantelter Hubrotor, darunter vier Lenkraketen. */
+export function combatDrone(): ModelSource {
+  const m = new Mesh();
+  const outline: P2[] = [[0, 2.1], [0.55, 1.15], [2.0, -0.7], [1.85, -1.25], [0.85, -1.0], [0.4, -1.55], [-0.4, -1.55], [-0.85, -1.0], [-1.85, -1.25], [-2.0, -0.7], [-0.55, 1.15]];
+  const clockwise = [...outline].reverse();
+  m.use('lack', '#8f9395').loft(clockwise, -0.04, clockwise.map(([x, z]): P2 => [x * 0.9, z * 0.9]), 0.2, { bevel: 0.04 });
+  m.use('lack', '#6f7477').loft(clockwise.map(([x, z]): P2 => [x * 0.55, z * 0.7]), -0.2, clockwise.map(([x, z]): P2 => [x * 0.8, z * 0.85]), -0.02, { bevel: 0.03 });
+  // Ringkanal für den Rotor
+  m.use('metall', DARK).cylinder(0.92, 0.92, 0.34, 28, { at: [0, -0.06, -0.15], bevel: 0.03 });
+  m.use('metall', '#0c0e0f').cylinder(0.78, 0.78, 0.02, 28, { at: [0, 0.285, -0.15], bevel: 0 });
+  for (let k = 0; k < 3; k++) m.use('metall', STEEL).box(1.55, 0.03, 0.06, { at: [0, 0.3, -0.15], rot: [0, (k * Math.PI) / 3, 0], bevel: 0 });
+  // Sensorkugel, Antennenbuckel, Positionslichter
+  m.use('lack', '#33383b').lathe([[0, -0.17], [0.13, -0.1], [0.17, 0], [0.13, 0.1], [0, 0.17]], 14, { at: [0, -0.16, 1.45] });
+  m.use('glas', '#2a7f9c', 1, 0.5).cylinder(0.08, 0.08, 0.02, 12, { at: [0, -0.16, 1.61], ...along, bevel: 0 }).set({ glow: 0 });
+  m.use('lack', '#d9dad2').tube([[0, 0.95, -0.2, 0.08, 0.04], [0, 1.2, -0.24, 0.17, 0.12], [0, 1.5, -0.2, 0.12, 0.08], [0, 1.75, -0.14, 0.04, 0.03]], 12, along);
+  for (const s of SIDES) {
+    m.use('lack', '#8f9395').box(0.05, 0.5, 0.5, { at: [s * 0.75, 0.12, -1.15], rot: [0, 0, -s * 0.4], top: [0.8, 0.6], shift: [0, -0.12], bevel: 0.015 });
+    m.use('licht', s > 0 ? '#42e07a' : '#ff4030', 1, 1.1).box(0.05, 0.05, 0.12, { at: [s * 1.9, 0.08, -0.95], bevel: 0 }).set({ glow: 0 });
+    for (const x of [0.75, 1.1]) {
+      m.use('metall', DARK).box(0.05, 0.1, 0.4, { at: [s * x, -0.18, -0.25], bevel: 0 });
+      m.use('lack', '#b9b7ab').cylinder(0.055, 0.055, 0.85, 9, { at: [s * x, -0.25, -0.7], ...along }).lathe([[0.055, 0], [0.035, 0.1], [0, 0.16]], 9, { at: [s * x, -0.25, 0.15], ...along });
+    }
+    m.use('metall', STEEL).rod([s * 0.5, -0.1, 0.5], [s * 0.6, -0.5, 0.55], 0.025, 5);
+  }
+  const rotor = new Mesh();
+  rotor.use('metall', STEEL).cylinder(0.11, 0.09, 0.08, 12, { at: [0, 0, 0] });
+  for (let k = 0; k < 5; k++) rotor.group({ rot: [0, (k * Math.PI * 2) / 5, 0] }, () => rotor.use('metall', '#33383b').box(0.17, 0.025, 0.66, { at: [0, 0.02, 0.42], rot: [0.02, 0, 0.25], bevel: 0 }));
+  const at: P3 = [0, 0.24, -0.15];
+  return {
+    name: 'drohne', parts: [{ name: 'hull', mesh: m }, { name: 'rotor', mesh: rotor, at }],
+    surface: vehicleSurface({
+      resolution: 512, dustHeight: -9, dustAmount: 0.1, place: { rotor: at }, alone: ['rotor'], soot: [],
+      decals: SIDES.map((s): Decal => ({ part: 'hull', at: [s * 1.35, 0.2, -0.65], normal: [0, 1, 0], up: [0, 0, 1], size: [0.22, 0.7], shape: 'streifen', color: 'team' })),
+    }),
+  };
+}
+
 /** Flugabwehrpanzer mit Vierlingskanone und Suchradar. */
 export function flakTank(): ModelSource {
   const { gear, path, length } = buildRunningGear();

@@ -6,18 +6,13 @@ import './style.css';
 import { Game } from './app/game';
 import { loadModels } from './render/models/assets';
 import { byId } from './ui/dom';
+import { showProgress } from './ui/menu';
 
 declare global {
   interface Window {
     /** Zugriff für die automatischen Browsertests. */
     game?: Game;
   }
-}
-
-function showProgress(share: number): void {
-  const bar = byId('load');
-  bar.style.setProperty('--anteil', `${share * 100}%`);
-  bar.querySelector('span')!.textContent = `Lädt … ${Math.round(share * 100)} %`;
 }
 
 try {

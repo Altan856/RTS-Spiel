@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Rig } from './glb.ts';
 import { type Kind, Mesh, type P2, type Paint } from './mesh.ts';
 import type { ModelSource } from './model.ts';
+import type { SurfaceSpec } from './surface.ts';
 import { type Bone, boneIndex, restOf, rigBones, solve } from './skeleton.ts';
 import { CLIPS, RUN_STRIDE } from './soldierClips.ts';
 
@@ -13,18 +14,20 @@ const BLACK = '#232323';
 
 export type Weapon = 'gewehr' | 'werfer';
 
-export function soldier(name: string, weapon: Weapon): ModelSource {
+/** `liveries`: Farben eines Landes. Dann trägt der Soldat auch dessen Ausrüstung. */
+export function soldier(name: string, weapon: Weapon, liveries?: SurfaceSpec['liveries']): ModelSource {
   const m = new Mesh();
   torso(m, weapon);
   head(m);
   for (const s of SIDES) limbs(m, s);
+  if (liveries) modernKit(m);
   if (weapon === 'gewehr') rifle(m);
   else launcher(m);
   return {
     name,
     parts: [{ name: 'soldier', mesh: m, extras: { stride: RUN_STRIDE } }],
     rig: { bones: rigBones, clips: bakeClips() },
-    surface: { resolution: 512, style: 'mensch', dustHeight: 0.75, dustAmount: 0.8, reach: 0.3 },
+    surface: { resolution: 512, style: 'mensch', dustHeight: 0.75, dustAmount: 0.8, reach: 0.3, ...(liveries && { liveries }) },
   };
 }
 
@@ -127,6 +130,31 @@ function limbs(m: Mesh, s: 1 | -1): void {
   bone(m, `hand${side}`, 'leder', '#2f2c26').tube([[arm, 0.94, 0.012, 0.03, 0.04], [arm, 0.98, 0.012, 0.042, 0.052], [arm, 1.05, 0.005, 0.042, 0.05], [arm, 1.12, 0, 0.046, 0.049]], 8, { boxy: 3 });
   // Armbinde in Teamfarbe
   bone(m, `upperArm${side}`, 'stoff', 'T').tube([[arm, 1.555, 0, 0.075, 0.08], [arm, 1.63, 0, 0.08, 0.086]], 10, { open: true });
+}
+
+/** Zusätzliche Ausrüstung der US-Soldaten: Nachtsichtgerät, Gehörschutz mit Mikrofon, Schulterplatten, Tablet, Knieschoner, Rückenpack mit Antenne. */
+function modernKit(m: Mesh): void {
+  const y = 1.84;
+  const TAN = '#9a8560';
+  // Hochgeklapptes Nachtsichtgerät mit vier Röhren
+  bone(m, 'head', 'metall', '#1c1f21').box(0.07, 0.05, 0.06, { at: [0, y + 0.3, 0.15], bevel: 0.01 });
+  for (const x of [-0.06, -0.022, 0.022, 0.06]) bone(m, 'head', 'metall', '#1c1f21').cylinder(0.019, 0.022, 0.1, 9, { at: [x, y + 0.345, 0.13], rot: [0.9, 0, 0] });
+  for (const s of SIDES) {
+    bone(m, 'head', 'lack', '#4d4a3c').lathe([[0.052, 0], [0.05, 0.03], [0.03, 0.04]], 12, { at: [s * 0.128, y + 0.13, 0], rot: [0, 0, (-s * Math.PI) / 2] });
+    // Schienen am Helm, Schulterplatten mit Landesstreifen
+    bone(m, 'head', 'metall', '#1c1f21').box(0.018, 0.03, 0.13, { at: [s * 0.146, y + 0.215, 0], bevel: 0.004 });
+    const [side, arm] = [s > 0 ? 'L' : 'R', s * 0.285] as const;
+    bone(m, `upperArm${side}`, 'stoff', TAN).box(0.09, 0.17, 0.19, { at: [arm, 1.63, 0], rot: [0, 0, -s * 0.18], bevel: 0.035 });
+    bone(m, `upperArm${side}`, 'stoff', 'T').box(0.02, 0.07, 0.11, { at: [arm + s * 0.045, 1.68, 0], rot: [0, 0, -s * 0.18], bevel: 0.006 });
+    bone(m, `shin${side}`, 'lack', '#3b3a34').box(0.125, 0.16, 0.06, { at: [s * 0.12, 0.525, 0.092], top: [0.8, 0.65], bevel: 0.03 });
+    bone(m, `thigh${side}`, 'stoff', TAN, 0.9).box(0.06, 0.2, 0.16, { at: [s * 0.23, 0.8, 0.01], bevel: 0.025 });
+  }
+  bone(m, 'head', 'metall', '#1c1f21').rod([-0.13, y + 0.1, 0.03], [-0.05, y + 0.05, 0.135], 0.007, 4);
+  // Tablet auf der Brust, Rückenpack mit Trinkschlauch und zwei Antennen
+  bone(m, 'chest', 'metall', '#1c1f21').box(0.13, 0.09, 0.02, { at: [-0.02, 1.6, 0.185], rot: [-0.5, 0, 0], bevel: 0.006 });
+  bone(m, 'chest', 'licht', '#7fdcff').set({ glow: 0.6 }).box(0.11, 0.07, 0.005, { at: [-0.02, 1.612, 0.197], rot: [-0.5, 0, 0], bevel: 0 }).set({ glow: 0 });
+  bone(m, 'chest', 'stoff', TAN, 0.92).box(0.3, 0.42, 0.13, { at: [0, 1.36, -0.26], top: [0.88, 0.8], bevel: 0.045 });
+  bone(m, 'chest', 'metall', '#1c1f21').rod([0.1, 1.74, -0.27], [0.13, 2.2, -0.3], 0.007, 4).rod([-0.1, 1.74, -0.27], [-0.12, 1.98, -0.29], 0.007, 4);
 }
 
 /** Sturmgewehr. Der Waffenknochen sitzt am Pistolengriff, der Lauf zeigt nach +z. */

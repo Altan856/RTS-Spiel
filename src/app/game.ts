@@ -1,7 +1,7 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
 import { GameAudio } from '../audio/audio';
-import type { Difficulty } from '../data/difficulty';
-import { GENERAL_TYPES, GENERALS, type GeneralType } from '../data/generals';
+import { COUNTRIES, COUNTRY_TYPES, type CountryType } from '../data/countries';
+import { GENERAL_TYPES, type GeneralType } from '../data/generals';
 import { CAREER } from '../data/powers';
 import { SUPERWEAPONS } from '../data/superweapons';
 import { BENCHMARK, type BenchmarkPreset, QUALITY, type QualityLevel, type QualitySetting } from '../data/graphics';
@@ -11,8 +11,8 @@ import { KeyBindings } from '../input/keyBindings';
 import { KeyboardInput } from '../input/keyboard';
 import { PointerInput } from '../input/pointer';
 import { AutoQuality } from '../render/autoQuality';
-import type { ModelAssets } from '../render/models/assets';
-import { renderThumbnails } from '../render/thumbnails';
+import { loadLook, type ModelAssets } from '../render/models/assets';
+import { Pictures, renderThumbnails } from '../render/thumbnails';
 import { GameView } from '../render/view';
 import { step } from '../sim/step';
 import type { GameEvent, World } from '../sim/types';
@@ -21,7 +21,7 @@ import { byId } from '../ui/dom';
 import { edgeCursor, initCursors, setCursor } from '../ui/cursors';
 import { Hud } from '../ui/hud';
 import { KeyEditor } from '../ui/keyEditor';
-import { Menu } from '../ui/menu';
+import { type MatchChoice, Menu } from '../ui/menu';
 import { Minimap } from '../ui/minimap';
 import { PerfPanel } from '../ui/perfPanel';
 import { Toast } from '../ui/toast';
@@ -72,7 +72,10 @@ export class Game {
   private simMs = 0;
   private drawMs = 0;
 
-  constructor(models: ModelAssets) {
+  /** Vorschaubilder für Karten und Anzeigen. */
+  private readonly pictures = new Pictures();
+
+  constructor(private readonly models: ModelAssets) {
     this.view = new GameView(byId<HTMLCanvasElement>('gl'), byId<HTMLCanvasElement>('ov'), models, (x, z, size, small) =>
       this.audio.play(small ? 'pop' : 'boom', { x, z }, size),
     );
@@ -84,8 +87,8 @@ export class Game {
       toast: (text, info) => this.showToast(text, info),
       refresh: () => this.hud.update(),
     });
-    const thumbnails = renderThumbnails(stage.renderer, models);
-    this.hud = new Hud(this.session, this.actions, this.audio, thumbnails, this.keys);
+    this.pictures.add('', renderThumbnails(stage.renderer, models));
+    this.hud = new Hud(this.session, this.actions, this.audio, this.pictures, this.keys);
     this.minimap = new Minimap(this.session, stage, (x, z) => this.actions.moveSelectionTo(x, z));
     this.pointer = new PointerInput(byId<HTMLCanvasElement>('gl'), this.session, stage, this.actions, () => this.hud.update());
     this.keyboard = new KeyboardInput(this.session, this.actions, this.keys, {
@@ -95,13 +98,13 @@ export class Game {
       togglePerfPanel: () => this.perf.toggle(),
     });
     this.menu = new Menu(this.audio, {
-      start: (difficulty, general, foe) => this.start(difficulty, general, foe),
+      start: (choice) => this.start(choice),
       resume: () => this.resume(),
       startBenchmark: (preset) => this.startBenchmark(preset),
       startShowcase: () => this.startShowcase(),
       home: () => this.home(),
       setQuality: (setting) => this.setQuality(setting),
-    }, thumbnails);
+    }, this.pictures);
     new KeyEditor(this.keys);
     initCursors();
     byId('bPause').onclick = () => this.pause();
@@ -132,16 +135,44 @@ export class Game {
 
   /* ---------- Ablauf ---------- */
 
-  /** `foe`: General des Gegners, null = Zufall. */
-  start(difficulty: Difficulty, general: GeneralType, foe: GeneralType | null): void {
+  start({ difficulty, country, general, foeCountry, foe }: MatchChoice): void {
     this.audio.unlock();
-    const rival = foe ?? GENERAL_TYPES[Math.floor(Math.random() * GENERAL_TYPES.length)]!;
-    this.enterWorld(createMatch(difficulty, Date.now() | 0, [1], [general, rival]));
+    const any = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
+    const rival = foe ?? any(GENERAL_TYPES);
+    const rivalCountry = foeCountry ?? any(COUNTRY_TYPES);
+    void this.whenLoaded([country, rivalCountry], () => {
+      this.enterWorld(createMatch(difficulty, Date.now() | 0, [1], [general, rival], [country, rivalCountry]));
+      this.showStart(rivalCountry, rival);
+    });
+  }
+
+  /** Holt fehlende Modelle der beteiligten Länder und macht dann weiter. */
+  private async whenLoaded(countries: CountryType[], then: () => void): Promise<void> {
+    const missing = [...new Set(countries.map((c) => COUNTRIES[c].look))].filter((look) => look && !this.models.looks.has(look));
+    try {
+      for (const [i, look] of missing.entries()) {
+        this.menu.showLoading(i / missing.length);
+        await loadLook(this.models, look, (share) => this.menu.showLoading((i + share) / missing.length));
+        this.view.addLook(look);
+        this.pictures.add(look, renderThumbnails(this.view.stage.renderer, this.models, look));
+        this.resize();
+      }
+    } catch (error) {
+      this.menu.showLoading(null);
+      this.menu.open('result', restoreGame() !== null, 'Laden fehlgeschlagen', 'Prüfe deine Internetverbindung und versuche es noch einmal.');
+      throw error;
+    }
+    if (missing.length) this.menu.showLoading(null);
+    this.pictures.look = COUNTRIES[countries[HUMAN]!].look;
+    then();
+  }
+
+  private showStart(rivalCountry: CountryType, rival: GeneralType): void {
     const { look } = this.view.stage;
     look.x = HOMES[HUMAN][0] * CELL;
     look.z = HOMES[HUMAN][1] * CELL + 2;
     this.play();
-    this.showToast(`Dein Gegner: ${GENERALS[rival].name}, ${GENERALS[rival].title}`, true);
+    this.showToast(`Dein Gegner: ${COUNTRIES[rivalCountry].generals[rival]}, ${COUNTRIES[rivalCountry].name}`, true);
   }
 
   resume(): void {
@@ -156,9 +187,11 @@ export class Game {
       this.menu.open('result', false, 'Spielstand defekt', 'Der gespeicherte Stand lässt sich nicht laden.');
       return;
     }
-    this.enterWorld(w);
-    this.actions.showBase();
-    this.play();
+    void this.whenLoaded(w.countries, () => {
+      this.enterWorld(w);
+      this.actions.showBase();
+      this.play();
+    });
   }
 
   startBenchmark(preset: BenchmarkPreset): void {

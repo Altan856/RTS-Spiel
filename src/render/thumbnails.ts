@@ -4,7 +4,8 @@ import { BUILDING_TYPES, type BuildingType, CIVIL_TYPES } from '../data/building
 import { UNIT_TYPES, type UnitType } from '../data/units';
 import { newSoldierPose, SoldierRenderer } from './animated/soldiers';
 import { isVehicle, newVehiclePose, VehicleRenderer } from './animated/vehicles';
-import { mapsFor, type ModelAssets } from './models/assets';
+import type { Look } from '../data/construction';
+import { mapsFor, type ModelAssets, type ModelName } from './models/assets';
 import { surfaceMaterial } from './surface';
 
 export type EntityType = UnitType | BuildingType;
@@ -12,8 +13,22 @@ export type EntityType = UnitType | BuildingType;
 const WIDTH = 240;
 const HEIGHT = 200;
 
+/** Vorschaubilder aller Länder. Gezeigt werden die des eigenen Landes. */
+export class Pictures {
+  look: Look = '';
+  private readonly images = new Map<string, string>();
+
+  add(look: Look, images: Map<EntityType, string>): void {
+    for (const [type, url] of images) this.images.set(look + type, url);
+  }
+
+  get(type: EntityType): string | undefined {
+    return this.images.get(this.look + type) ?? this.images.get(type);
+  }
+}
+
 /** Verändert die Größe des Renderers. Danach muss die Ansicht neu angepasst werden. */
-export function renderThumbnails(renderer: THREE.WebGLRenderer, models: ModelAssets): Map<EntityType, string> {
+export function renderThumbnails(renderer: THREE.WebGLRenderer, models: ModelAssets, look: Look = ''): Map<EntityType, string> {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#1c3d47');
   const light = new THREE.DirectionalLight('#ffe0b8', 3.6);
@@ -28,8 +43,10 @@ export function renderThumbnails(renderer: THREE.WebGLRenderer, models: ModelAss
   const ctx = canvas.getContext('2d')!;
 
   const images = new Map<EntityType, string>();
-  for (const type of [...UNIT_TYPES, ...BUILDING_TYPES, ...CIVIL_TYPES]) {
-    const { model, center, radius } = buildSubject(type, models);
+  const own = models.looks.get(look);
+  const all: EntityType[] = [...UNIT_TYPES, ...BUILDING_TYPES, ...CIVIL_TYPES];
+  for (const type of all.filter((t) => (own ? own.models.has(t) || own.soldiers.has(t) : t !== 'drohne'))) {
+    const { model, center, radius } = buildSubject(type, models, look);
     scene.add(model);
     const distance = (radius / Math.sin((14 * Math.PI) / 180)) * 0.92;
     camera.position.set(distance * 0.55, distance * 0.42, distance * 0.72).add(center);
@@ -48,10 +65,11 @@ interface Subject {
   radius: number;
 }
 
-function buildSubject(type: EntityType, assets: ModelAssets): Subject {
+function buildSubject(type: EntityType, assets: ModelAssets, look: Look): Subject {
+  const own = assets.looks.get(look);
   const model = new THREE.Scene();
   if (type === 'schuetze' || type === 'rakete') {
-    const soldiers = new SoldierRenderer(model, assets.soldiers[type]);
+    const soldiers = new SoldierRenderer(model, own?.soldiers.get(type) ?? assets.soldiers[type]);
     soldiers.begin();
     soldiers.draw(0, { ...newSoldierPose(0, 0, 0), clip: 'feuern', time: 1.5 }, 0, 0.6);
     soldiers.end();
@@ -64,8 +82,9 @@ function buildSubject(type: EntityType, assets: ModelAssets): Subject {
     vehicles.end();
     return { model, center: new THREE.Vector3(0, type === 'hagel' ? 1.7 : 1.3, type === 'fuchs' || type === 'hagel' ? 0 : 0.4), radius: { fuchs: 2.2, koloss: 3.5, hagel: 3.4, stachel: 2.9 }[type as string] ?? 2.9 };
   }
-  const material = surfaceMaterial(mapsFor(assets.models[type], 0));
-  const { parts } = assets.models[type];
+  const source = own?.models.get(type) ?? assets.models[type as ModelName];
+  const material = surfaceMaterial(mapsFor(source, 0));
+  const { parts } = source;
   for (const part of [parts.body ?? parts.building ?? parts.hull!, parts.top ?? parts.rotor, parts.gun, parts.gun2, parts.radar]) {
     if (!part) continue;
     const mesh = new THREE.Mesh(part.geometry, material);
@@ -80,6 +99,6 @@ function buildSubject(type: EntityType, assets: ModelAssets): Subject {
   return {
     model,
     center: bounds.getCenter(new THREE.Vector3()),
-    radius: bounds.getSize(new THREE.Vector3()).length() * (type === 'falke' || type === 'adler' ? 0.33 : type === 'sperber' || type === 'habicht' ? 0.4 : 0.46),
+    radius: bounds.getSize(new THREE.Vector3()).length() * (type === 'falke' || type === 'adler' ? 0.33 : type === 'drohne' ? 0.42 : type === 'sperber' || type === 'habicht' ? 0.4 : 0.46),
   };
 }

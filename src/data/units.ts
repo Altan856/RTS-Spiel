@@ -1,6 +1,6 @@
 import type { Armor, WeaponDef } from './weapons';
 
-export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke' | 'koloss' | 'adler' | 'hagel' | 'stachel' | 'sperber' | 'habicht';
+export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke' | 'koloss' | 'adler' | 'hagel' | 'stachel' | 'sperber' | 'habicht' | 'drohne';
 
 export interface UnitDef {
   name: string;
@@ -31,7 +31,7 @@ export interface UnitDef {
   weapon?: WeaponDef;
   /** Kampfjet: Schuss je Einsatz und Sekunden zum Nachladen je Schuss. Braucht einen Stellplatz am Flughafen. */
   jet?: { ammo: number; reloadSeconds: number };
-  /** Gibt es nur bei einem bestimmten General, siehe `generals.ts`. */
+  /** Gibt es nur bei einem bestimmten General oder Land, siehe `generals.ts` und `countries.ts`. */
   special?: boolean;
 }
 
@@ -120,6 +120,11 @@ export const UNITS: Record<UnitType, UnitDef> = {
     name: 'Habicht', cost: 1400, buildTime: 15, hp: 280, speed: 21, radius: 1.6, body: { width: 4.8, length: 5.8 },
     armor: 'air', builtAt: 'flugfeld', requires: 'labor', sight: 13, turnRate: 1.6, jet: { ammo: 2, reloadSeconds: 6 },
     weapon: { kind: 'bomb', damage: 330, cooldown: 0.16, range: 15, splash: 5.2, spread: 2.4, muzzle: { forward: 0, height: 0 } },
+  },
+  drohne: {
+    name: 'Kampfdrohne', cost: 650, buildTime: 8, hp: 110, speed: 13, radius: 1.2, body: { width: 4, length: 4 },
+    armor: 'air', builtAt: 'flugfeld', special: true, sight: 15, turnRate: 4.2, aimRate: 5,
+    weapon: { kind: 'missile', damage: 26, cooldown: 1.3, range: 13, muzzle: { forward: 0.6, height: -0.2, side: 0.9 } },
   },
 };
 

@@ -43,6 +43,8 @@ export const AI = {
     luft: { falke: 26, adler: 24, sperber: 26, habicht: 24 },
     artillerie: { sperber: 55, habicht: 25, falke: 20 },
   } as Record<GeneralType | 'keiner', Partial<Record<UnitType, number>>>,
+  /** Gewicht der Kampfdrohne, wenn das Land sie hat. */
+  drone: 30,
   aircraftMax: { keiner: 5, panzer: 3, luft: 14, artillerie: 4 } as Record<GeneralType | 'keiner', number>,
   /** Zusätzliches Gewicht für den Flugabwehrpanzer je feindlichem Flugzeug. */
   flakPerAircraft: 7,

@@ -6,6 +6,7 @@ import type { BuildingType } from '../data/buildings';
 import { DIFFICULTIES, type Difficulty } from '../data/difficulty';
 import { buildingFor, unitFor } from '../data/generals';
 import { POWER_TYPES, POWERS, type PowerType } from '../data/powers';
+import { COUNTRIES } from '../data/countries';
 import { FLARES, RULES } from '../data/rules';
 import type { UnitType } from '../data/units';
 import { CELL, cellAt, CELLS, cellX, cellZ, GRID, heightAt, HOMES, ORE_SPOTS } from '../map/terrain';
@@ -27,6 +28,7 @@ export function createWorld(difficulty: Difficulty, seed: number): World {
   return {
     difficulty,
     generals: [null, null],
+    countries: ['syndikat', 'syndikat'],
     careers: [newCareer(), newCareer()],
     rng: new Rng(seed),
     time: 0,
@@ -79,9 +81,11 @@ export function createAi(difficulty: Difficulty): AiState {
 /** Neue Partie mit Startaufstellung. `aiTeams`: welche Seiten der Computer steuert. */
 export function createMatch(
   difficulty: Difficulty, seed: number, aiTeams: Team[] = [1], generals: World['generals'] = [null, null],
+  countries: World['countries'] = ['syndikat', 'syndikat'],
 ): World {
   const w = createWorld(difficulty, seed);
   w.generals = [...generals];
+  w.countries = [...countries];
   for (const team of TEAMS) {
     const [x, z] = HOMES[team];
     const s = team === 0 ? 1 : -1;
@@ -100,8 +104,11 @@ export function createMatch(
 
 const startHeading = (team: Team): number => (team ? Math.PI * 1.25 : Math.PI * 0.25);
 
+/** Täuschkörper je Flugzeug. */
+export const flaresOf = (w: World, team: Team): number => FLARES.count + COUNTRIES[w.countries[team]].flares;
+
 export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: number, init: Partial<Unit> = {}): Unit {
-  const def = unitFor(w.generals[team], type);
+  const def = unitFor(w.generals[team], type, w.countries[team]);
   const heading = init.heading ?? startHeading(team);
   const unit: Unit = {
     kind: 'unit',
@@ -121,7 +128,7 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
     lastHit: -99, xp: 0, rank: 0,
     cargo: 0, unloading: false, skipOre: -1, oreIndex: -1, buildId: 0, houseId: 0, workSpot: null, workLeft: 0, stayPut: false,
     inWave: false, exit: null, fall: 0,
-    flares: def.armor === 'air' ? FLARES.count : 0, flareIn: 0, evade: 0,
+    flares: def.armor === 'air' ? flaresOf(w, team) : 0, flareIn: 0, evade: 0,
     flight: def.jet
       ? { phase: 'fly', base: 0, slot: -1, ammo: def.jet.ammo, alt: FLIGHT.altitude, prevAlt: FLIGHT.altitude, reload: 0, away: false, loiter: FLIGHT.loiter }
       : null,

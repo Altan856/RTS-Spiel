@@ -1,5 +1,6 @@
 /** Anzeige der Auswahl: Bild, Zustand und Werte, bei mehreren Einheiten eine Übersicht nach Art. */
 import { HUMAN, type Session } from '../app/session';
+import { COUNTRIES } from '../data/countries';
 import { GENERALS } from '../data/generals';
 import { CAREER } from '../data/powers';
 import { damagePerSecond, targetsOf } from '../data/weapons';
@@ -7,7 +8,7 @@ import { RANKS } from '../data/rules';
 import type { UnitType } from '../data/units';
 import { UNITS } from '../data/units';
 import type { Actions } from '../input/actions';
-import type { EntityType } from '../render/thumbnails';
+import type { Pictures } from '../render/thumbnails';
 import { builderAt } from '../sim/builders';
 import { capacityOf, isHouse } from '../sim/houses';
 import { rankProgress } from '../sim/career';
@@ -31,7 +32,7 @@ export class InfoPanel {
   constructor(
     private readonly session: Session,
     private readonly actions: Actions,
-    private readonly thumbnails: Map<EntityType, string>,
+    private readonly thumbnails: Pictures,
   ) {}
 
   update(): void {
@@ -46,17 +47,18 @@ export class InfoPanel {
 
   /** Ohne Auswahl: der eigene General mit Rang und Fortschritt. */
   private showGeneral(): void {
-    const { generals, careers } = this.session.world;
+    const { generals, careers, countries } = this.session.world;
     const general = generals[HUMAN];
     if (!general) {
       this.rebuild('', '<div class="idle"><i></i><span>Keine Auswahl</span></div>');
       return;
     }
-    const { name, title } = GENERALS[general];
+    const { title } = GENERALS[general];
+    const { name: country, generals: names } = COUNTRIES[countries[HUMAN]];
     const c = careers[HUMAN];
     this.rebuild(
-      `general ${general}`,
-      `<div class="general">${GENERAL_ICONS[general]}<div class="data"><b>${name}</b><p>${title}</p><span class="stars"></span><div class="life"><i></i></div><dl><dt>Rang</dt><dd></dd><dt>Punkte</dt><dd></dd></dl></div></div>`,
+      `general ${general} ${countries[HUMAN]}`,
+      `<div class="general">${GENERAL_ICONS[general]}<div class="data"><b>${names[general]}</b><p>${title}, ${country}</p><span class="stars"></span><div class="life"><i></i></div><dl><dt>Rang</dt><dd></dd><dt>Punkte</dt><dd></dd></dl></div></div>`,
     );
     const max = CAREER.thresholds.length;
     setText(this.root.querySelector('.stars')!, '★'.repeat(c.rank) + '☆'.repeat(max - c.rank));

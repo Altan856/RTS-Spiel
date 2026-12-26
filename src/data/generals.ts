@@ -1,8 +1,9 @@
 /**
  * Generäle: jeder verändert Werte von Einheiten und Gebäuden, bringt eine eigene Einheit und eine Superwaffe mit.
- * Reine Daten. Die Spiellogik fragt immer `unitFor` und `buildingFor`, nie die Grundwerte.
+ * Den Namen bekommt er von seinem Land, siehe `countries.ts`. Reine Daten. Die Spiellogik fragt immer `unitFor` und `buildingFor`, nie die Grundwerte.
  */
 import { BUILDINGS, type BuildingDef, type BuildingType } from './buildings';
+import { COUNTRIES, type CountryType } from './countries';
 import type { SuperweaponType } from './superweapons';
 import { UNITS, type UnitDef, type UnitType } from './units';
 
@@ -20,7 +21,6 @@ interface Tuning {
 }
 
 export interface GeneralDef {
-  name: string;
   /** Fachgebiet, für Karte und Anzeige. */
   title: string;
   strengths: string[];
@@ -33,7 +33,7 @@ export interface GeneralDef {
 
 export const GENERALS: Record<GeneralType, GeneralDef> = {
   panzer: {
-    name: 'General Stahl', title: 'Panzer',
+    title: 'Panzer',
     strengths: ['Panzer billiger und zäher'],
     weaknesses: ['teure Flugzeuge'],
     unit: 'koloss', superweapon: 'einschlag',
@@ -41,7 +41,7 @@ export const GENERALS: Record<GeneralType, GeneralDef> = {
     buildings: {},
   },
   luft: {
-    name: 'General Sturm', title: 'Luftwaffe',
+    title: 'Luftwaffe',
     strengths: ['Flugzeuge billiger und ohne Techzentrum'],
     weaknesses: ['schwache Panzer'],
     unit: 'adler', superweapon: 'teppich',
@@ -49,7 +49,7 @@ export const GENERALS: Record<GeneralType, GeneralDef> = {
     buildings: {},
   },
   artillerie: {
-    name: 'General Donner', title: 'Artillerie',
+    title: 'Artillerie',
     strengths: ['mehr Reichweite, bessere Türme'],
     weaknesses: ['langsam, schwach im Nahkampf'],
     unit: 'hagel', superweapon: 'raketenhagel',
@@ -74,19 +74,31 @@ function tune<T extends UnitDef | BuildingDef>(def: T, t: Tuning): T {
   return out;
 }
 
-const entries = <K extends string, V>(o: Record<K, V>): [K, V][] => Object.entries(o) as [K, V][];
-const unitDefs = Object.fromEntries(GENERAL_TYPES.map((g) => [
-  g, Object.fromEntries(entries(UNITS).map(([t, def]) => [t, tune(def, GENERALS[g].units[t] ?? {})])),
-])) as Record<GeneralType, Record<UnitType, UnitDef>>;
-const buildingDefs = Object.fromEntries(GENERAL_TYPES.map((g) => [
-  g, Object.fromEntries(entries(BUILDINGS).map(([t, def]) => [t, tune(def, GENERALS[g].buildings[t] ?? {})])),
-])) as Record<GeneralType, Record<BuildingType, BuildingDef>>;
+/** Merkt sich berechnete Werte je Land, General und Art. */
+const cache = new Map<string, UnitDef | BuildingDef>();
+function remembered<T extends UnitDef | BuildingDef>(key: string, make: () => T): T {
+  const known = cache.get(key) as T | undefined;
+  if (known) return known;
+  const made = make();
+  cache.set(key, made);
+  return made;
+}
 
-/** Werte einer Einheit unter diesem General. Ohne General (Tests, Leistungstest) gelten die Grundwerte. */
-export const unitFor = (general: GeneralType | null, type: UnitType): UnitDef => (general ? unitDefs[general][type] : UNITS[type]);
+/** Werte einer Einheit unter diesem General und Land. Ohne beides (Tests, Leistungstest) gelten die Grundwerte. */
+export function unitFor(general: GeneralType | null, type: UnitType, country: CountryType = 'syndikat'): UnitDef {
+  const { cost, sight } = COUNTRIES[country];
+  if (!general && cost === 1 && sight === 1) return UNITS[type];
+  return remembered(`${country}/${general}/${type}`, () => {
+    const own = (general && GENERALS[general].units[type]) || {};
+    const def = tune(UNITS[type], { ...own, cost: (own.cost ?? 1) * cost });
+    def.sight = Math.round(def.sight * sight);
+    return def;
+  });
+}
+
 export const buildingFor = (general: GeneralType | null, type: BuildingType): BuildingDef =>
-  general ? buildingDefs[general][type] : BUILDINGS[type];
+  general ? remembered(`${general}/${type}`, () => tune(BUILDINGS[type], GENERALS[general].buildings[type] ?? {})) : BUILDINGS[type];
 
-/** Einheiten anderer Generäle gibt es nicht. */
-export const hasUnit = (general: GeneralType | null, type: UnitType): boolean =>
-  !UNITS[type].special || (general !== null && GENERALS[general].unit === type);
+/** Eigene Einheiten anderer Generäle und Länder gibt es nicht. */
+export const hasUnit = (general: GeneralType | null, type: UnitType, country: CountryType = 'syndikat'): boolean =>
+  !UNITS[type].special || (general !== null && GENERALS[general].unit === type) || COUNTRIES[country].special === type;
