@@ -1,5 +1,5 @@
 /**
- * Erzeugt die kleinen Bilder der Generals-Einheiten für die Länderauswahl. Nach neuen Modellen ausführen:
+ * Erzeugt die kleinen Bilder der Generals-Einheiten, Hauptquartiere und Spezialeinheiten für die Länderauswahl. Nach neuen Modellen ausführen:
  * Entwicklungsserver starten, dann `node tools/previews.cjs http://localhost:5173/`.
  */
 const { mkdirSync } = require('node:fs');
@@ -7,8 +7,9 @@ const { chromium } = require('playwright');
 const sharp = require('sharp');
 
 /** Als zweites Argument `karten` oder ein einzelnes Land, sonst alles. */
-const LOOKS = ['usa', 'china', 'grf'].filter((l) => !['usa', 'china', 'grf'].includes(process.argv[3]) || l === process.argv[3]);
-const UNITS = ['koloss', 'adler', 'hagel'];
+const ALL = ['usa', 'china', 'grf', 'tuerkei', 'russland', 'europa', 'arabien', 'indien', 'pakistan', 'japan', 'afrika', 'suedamerika'];
+const LOOKS = ALL.filter((l) => !ALL.includes(process.argv[3]) || l === process.argv[3]);
+const UNITS = ['koloss', 'adler', 'hagel', 'hq', 'spezial'];
 
 (async () => {
   const out = `${__dirname}/../src/assets/vorschau/`;
@@ -44,7 +45,8 @@ const UNITS = ['koloss', 'adler', 'hagel'];
       const choice = { difficulty: 0, country, general: 'panzer', foeCountry: country, foe: 'panzer', colors: ['blau', 'rot'], money: 5000, speed: 1, map: 'rotfels' };
       game.start(choice);
       while (game.session.mode !== 'play') await new Promise((r) => setTimeout(r, 200));
-      return units.map((u) => game.pictures.of(country, u));
+      const { COUNTRIES } = await import('/src/data/countries.ts');
+      return units.map((u) => game.pictures.of(country, u === 'spezial' ? COUNTRIES[country].special : u));
     }, [look, UNITS]);
     for (const [i, unit] of UNITS.entries()) {
       await sharp(Buffer.from(images[i].split(',')[1], 'base64')).webp({ quality: 82 }).toFile(`${out}${look}-${unit}.webp`);

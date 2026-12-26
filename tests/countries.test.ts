@@ -9,7 +9,7 @@ import { BUILDING_TYPES, type BuildingType } from '../src/data/buildings';
 import { UNIT_TYPES, UNITS } from '../src/data/units';
 import { execute } from '../src/sim/commands';
 import { loadWorld, saveWorld } from '../src/sim/save';
-import { createMatch, spawnUnit } from '../src/sim/world';
+import { createMatch, spawnBuilding, spawnUnit } from '../src/sim/world';
 import { run } from './helpers';
 
 describe('Länder', () => {
@@ -26,6 +26,37 @@ describe('Länder', () => {
         }
       }
       expect(existsSync(`src/assets/models/${special}.glb`) || existsSync(`src/assets/models/${look}-${special}.glb`)).toBe(true);
+    }
+  });
+
+  it('jedes Land hat seine Spezialeinheit für sich allein, und sie trifft', () => {
+    for (const c of COUNTRY_TYPES) {
+      const { special } = COUNTRIES[c];
+      if (!special) continue;
+      for (const other of COUNTRY_TYPES) if (other !== c) expect(hasUnit('panzer', special, other), `${special} bei ${other}`).toBe(false);
+      const w = createMatch(1, 5, [], ['panzer', 'panzer'], [c, 'syndikat']);
+      expect(hasUnit('panzer', special, c), special).toBe(true);
+      w.units.length = 0;
+      w.revealAll = true;
+      const hero = spawnUnit(w, special, 0, 84, 160, { heading: 0 });
+      const target = spawnUnit(w, 'koloss', 1, 84, 171, { stun: 90 });
+      hero.maxHp = hero.hp = 1e6;
+      run(w, 14);
+      expect(target.hp, special).toBeLessThan(target.maxHp);
+    }
+  });
+
+  it('Laser- und Railgun-Türme holen auch Flugzeuge vom Himmel', () => {
+    for (const c of ['europa', 'japan'] as const) {
+      const w = createMatch(1, 5, [], ['panzer', 'panzer'], [c, 'usa']);
+      w.units.length = 0;
+      w.revealAll = true;
+      const hq = w.buildings.find((b) => b.team === 0)!;
+      spawnBuilding(w, 'kraftwerk', 0, Math.round(hq.x / 2) - 8, Math.round(hq.z / 2), true);
+      const tower = spawnBuilding(w, 'turm', 0, Math.round(hq.x / 2) + 8, Math.round(hq.z / 2), true);
+      const heli = spawnUnit(w, 'falke', 1, tower.x + 9, tower.z, { stun: 90 });
+      run(w, 12);
+      expect(heli.hp, c).toBeLessThan(heli.maxHp);
     }
   });
 

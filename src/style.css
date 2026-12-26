@@ -608,6 +608,49 @@ button:focus-visible {
   margin: 10px 0 14px !important;
   color: var(--glow);
 }
+#landCard {
+  display: grid;
+  grid-template-columns: 116px 116px 1fr;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 16px;
+  padding: 8px 12px 8px 8px;
+  background: linear-gradient(100deg, rgba(20, 58, 66, 0.75), rgba(10, 26, 32, 0.5));
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+#landCard[hidden] {
+  display: none;
+}
+#landCard img {
+  width: 100%;
+  height: 84px;
+  object-fit: contain;
+}
+#landCard p {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  max-width: none;
+}
+#landCard small {
+  font-size: 13px;
+  color: var(--glow);
+}
+#landCard b {
+  font-size: 18px;
+}
+#landCard span {
+  font-size: 14px;
+  line-height: 1.3;
+}
+@media (max-width: 700px) {
+  #landCard {
+    grid-template-columns: 1fr 1fr;
+  }
+  #landCard p {
+    grid-column: 1 / -1;
+  }
+}
 #pauseSpeed {
   padding: 4px 0 2px;
 }

@@ -81,6 +81,8 @@ export interface SurfaceSpec {
   noBottom?: string[];
   /** Wie verrostet, 0 = frisch lackiert, 1 = Schrott. */
   rust?: number;
+  /** Wie stark Farbe an Kanten abplatzt, 1 ist normal. */
+  wear?: number;
   /** Bauabschnitt je Eckpunkt: Später gebaute Teile werfen auf frühere keinen Schatten. */
   buildStart?: (v: Vertex) => number;
 }
@@ -452,7 +454,7 @@ function shade(spec: SurfaceSpec, c: Point): Texel {
     // Nicht jede Kante gleich: grobes Rauschen legt fest, wo viel angestoßen wurde
     const exposed = noise(x * 1.6 + 13, y * 1.6, z * 1.6) * 0.5 - 0.12;
     const worn = step(-0.03, 0.1, chips * 0.8 + (1 - c.edge / reach) * 0.34 - 0.3 + exposed);
-    const bare = c.edge < reach ? worn : step(0.5, 0.56, chips);
+    const bare = (c.edge < reach ? worn : step(0.5, 0.56, chips)) * (spec.wear ?? 1);
     // Rund um blanke Stellen ist der Lack heller gerieben
     all((color) => color.lerp(new THREE.Color(0.42, 0.39, 0.33), step(0.07, 0.0, c.edge) * 0.13 * clamp(0.6 + exposed * 2)));
     if (bare > 0) {

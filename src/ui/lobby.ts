@@ -134,6 +134,7 @@ export class Lobby {
     const { country, general, foeCountry, foe, colors, difficulty, money, speed, map } = this.choice;
     const { perk, generals, look, superweapons } = COUNTRIES[country];
     setText(byId('perk'), perk);
+    this.showSpecial(country);
     for (const g of GENERAL_TYPES) {
       const card = byId('gens').querySelector<HTMLElement>(`[data-v="${g}"]`)!;
       setText(card.querySelector('b')!, generals[g]);
@@ -160,6 +161,18 @@ export class Lobby {
     byId('versus').innerHTML =
       `<i style="--farbe:${TEAM_COLORS[colors[0]].paint}"></i>${COUNTRIES[country].name}, ${generals[general]} <em>gegen</em> <i style="--farbe:${TEAM_COLORS[colors[1]].paint}"></i>${rival}`;
     this.drawMap();
+  }
+
+  /** Hauptquartier und Spezialeinheit des gewählten Landes. */
+  private showSpecial(country: CountryType): void {
+    const { look, special } = COUNTRIES[country];
+    const card = byId('landCard');
+    const pictures = (['hq', 'spezial'] as const).map((p) => PREVIEWS[`../assets/vorschau/${look}-${p}.webp`]);
+    card.hidden = !special || pictures.some((p) => !p);
+    if (!special || card.hidden) return;
+    card.querySelectorAll('img').forEach((img, i) => (img.src = pictures[i]!));
+    setText(card.querySelector('b')!, UNITS[special].name);
+    setText(card.querySelector('span')!, UNITS[special].text);
   }
 
   /** Vorschau der Karte mit Kupfer, Häusern und beiden Startplätzen in den gewählten Farben. */

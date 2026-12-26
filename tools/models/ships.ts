@@ -377,7 +377,7 @@ function ship(s: Style, p: Paint, type: string, m: Mesh, o: Fitting): ModelSourc
   return {
     name: nameOf(s, type), parts,
     surface: vehicleSurface({
-      livery: s.livery, dustHeight: 0.25, dustAmount: p.form === 'frachter' ? 0.35 : 0.06, reach: 0.9, noBottom: ['hull'], resolution: o.resolution, rust: p.rust ?? 0.2,
+      livery: s.livery, dustHeight: 0.25, dustAmount: p.form === 'frachter' ? 0.35 : 0.06, reach: 0.9, noBottom: ['hull'], resolution: o.resolution, rust: p.rust ?? 0.2, wear: p.form === 'frachter' ? 1 : 0.5,
       place, alone: Object.keys(place),
       ...(o.soot && { soot: [{ part: 'hull', at: o.soot, radius: 0.9, strength: 0.85 }] }),
       decals: [
@@ -753,8 +753,12 @@ function harbour(s: Style): ModelSource {
   return staged({ name: nameOf(s, 'werft'), parts: [{ name: 'body', mesh: m }], surface: { resolution: 1024, style: 'gebaeude', dustHeight: 0.6, dustAmount: 0.5, reach: 0.95, noBottom: ['body'], livery: s.livery, decals: [{ part: 'body', at: [hx, h + 0.2, hz + d / 2 + 0.12], normal: [0, 0, 1], up: [0, 1, 0], size: [w - 0.4, 0.2], shape: 'streifen', color: 'team' }] } }, 'werft', s.look);
 }
 
+const dim = (hex: string, k: number): string => `#${[1, 3, 5].map((i) => Math.round(Number.parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('')}`;
+
 export function shipSources(s: Style): Record<string, () => ModelSource> {
-  const p = paintOf(s);
+  const bright = paintOf(s);
+  // Unter der Sonne im Spiel wirkt Marinegrau heller als auf dem Farbfächer
+  const p: Paint = { ...bright, hull: dim(bright.hull, 0.9), house: dim(bright.house, 0.8) };
   return {
     [nameOf(s, 'patrouille')]: () => patrolBoat(s, p), [nameOf(s, 'zerstoerer')]: () => destroyer(s, p), [nameOf(s, 'kreuzer')]: () => cruiser(s, p), [nameOf(s, 'schlachtschiff')]: () => battleship(s, p),
     [nameOf(s, 'landungsboot')]: () => landingCraft(s, p), [nameOf(s, 'traeger')]: () => carrier(s, p), [nameOf(s, 'werft')]: () => harbour(s),
