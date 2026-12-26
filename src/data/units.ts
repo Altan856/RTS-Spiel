@@ -7,6 +7,9 @@ export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' |
 
 export interface UnitDef {
   name: string;
+  /** Gattung, wenn der Name allein nichts verrät, dazu die Bedeutung des Namens. */
+  role?: string;
+  meaning?: string;
   /** Erklärung in einem Satz, für die Karte im Pult. */
   text: string;
   cost: number;
@@ -219,7 +222,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
     armor: 'infantry', builtAt: 'kaserne', sight: 9, captures: 7,
   },
   kommando: {
-    name: 'Kommandosoldat', text: 'Elitekämpfer mit schwerem Gewehr. Stark gegen alles am Boden, nur einer erlaubt.', cost: 1500, buildTime: 20, hp: 260, speed: 6.2, radius: 0.7, body: { width: 0.85, length: 0.85 },
+    name: 'Kommando', text: 'Elitekämpfer mit schwerem Gewehr. Stark gegen alles am Boden, nur einer erlaubt.', cost: 1500, buildTime: 20, hp: 260, speed: 6.2, radius: 0.7, body: { width: 0.85, length: 0.85 },
     armor: 'infantry', builtAt: 'kaserne', requires: 'labor', limit: 1, sight: 14, aimRate: 14,
     weapon: { kind: 'cannon', damage: 34, cooldown: 0.42, range: 15, muzzle: { forward: 1.4, height: 1.67 } },
   },

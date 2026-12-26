@@ -71,7 +71,7 @@ export class Dossier {
     const w = this.session.world;
     const civil = e.kind === 'building' && e.civil && !e.occupants.length;
     const side = civil ? 'Unbewohnt' : COUNTRIES[w.countries[e.team]].name;
-    const kind = e.kind === 'unit' ? ARMOUR[e.def.armor] : 'Gebäude';
+    const kind = e.kind === 'unit' ? (e.def.role ?? ARMOUR[e.def.armor]) : 'Gebäude';
     const image = this.thumbnails.of(COUNTRIES[w.countries[e.team]].look, e.type);
     return `<header>${image ? `<img alt="" src="${image}">` : ''}<div><b>${def.name}</b><small>${side}, ${kind}${RANK[rank] ? `, ${RANK[rank]}` : ''}</small><div class="life"><i style="width:${(100 * e.hp) / e.maxHp}%"></i></div></div></header>` +
       `<dl>${rows.join('')}</dl>${weapon ? `<p>Trifft ${targetsOf(weapon.kind)}</p>` : ''}<p>${def.text}</p>`;

@@ -436,13 +436,14 @@ export class Hud {
       if (def.carries) values.push(['Plätze', String(def.carries.room)]);
       if (now.weapon) values.push(['Schaden', `${Math.round(firepower(now))} /s`], ['Reichweite', String(Math.round(now.weapon.range))], ['Trifft', targetsOf(now.weapon.kind)]);
       const lacking = [def.builtAt, def.requires].find((b) => b && !hasBuilding(this.session.world, HUMAN, b));
-      return this.tipText(def.name, def.cost, def.text, values, lacking ? `Braucht: ${buildingDefOf(this.session.world, HUMAN, lacking).name}` : '');
+      return this.tipText(def.role ? `${def.name}, ${def.role}` : def.name, def.cost, def.meaning ? `${def.text} Der Name bedeutet „${def.meaning}“.` : def.text, values, lacking ? `Braucht: ${buildingDefOf(this.session.world, HUMAN, lacking).name}` : '');
     };
     const c = this.createCard(
       box, def.name, String(def.cost), title, this.thumbnail(type),
       () => this.actions.train(type, at),
       () => this.actions.cancelTraining(type, def.name),
     );
+    if (def.role) c.button.querySelector('span')!.insertAdjacentHTML('afterend', `<dfn>${def.role}</dfn>`);
     return {
       button: c.button,
       cancel: () => this.actions.cancelTraining(type, def.name),

@@ -2,7 +2,7 @@
 import { loadText, saveText } from '../app/storage';
 import { COUNTRIES, COUNTRY_TYPES, type CountryType } from '../data/countries';
 import type { Difficulty } from '../data/difficulty';
-import { GENERAL_TYPES, GENERALS, type GeneralType } from '../data/generals';
+import { GENERAL_TYPES, GENERALS, type GeneralType, unitFor } from '../data/generals';
 import { DEFAULT_COLORS, DEFAULT_MONEY, DEFAULT_SPEED, MODE_TYPES, MODES, type Mode, SPEEDS, START_MONEY } from '../data/match';
 import { SUPERWEAPONS } from '../data/superweapons';
 import { TEAM_COLOR_TYPES, TEAM_COLORS, type TeamColor } from '../data/teamColors';
@@ -104,10 +104,10 @@ export class Lobby {
     byId('lands').innerHTML = COUNTRY_TYPES.map(country).join('');
     byId('foeLand').innerHTML = '<button data-v=""><span>?</span><b>Zufall</b></button>' + COUNTRY_TYPES.map(country).join('');
     byId('gens').innerHTML = GENERAL_TYPES.map((g) => {
-      const { title, strengths, weaknesses, unit } = GENERALS[g];
+      const { title, strengths, weaknesses } = GENERALS[g];
       return `<button data-v="${g}"><img alt="">${GENERAL_ICONS[g]}<b></b><small>${title}</small>` +
         `<span class="plus">${strengths.join(', ')}</span><span class="minus">${weaknesses.join(', ')}</span>` +
-        `<span>Einheit: ${UNITS[unit].name}</span><span class="sw"></span></button>`;
+        `<span class="eh"></span><span class="sw"></span></button>`;
     }).join('');
     byId('mode').innerHTML = MODE_TYPES.map((m) => `<button data-v="${m}">${MODES[m].name}</button>`).join('');
     byId('foe').innerHTML = '<button data-v="">Zufall</button>' + GENERAL_TYPES.map((g) => `<button data-v="${g}">${GENERALS[g].title}</button>`).join('');
@@ -193,6 +193,8 @@ export class Lobby {
       const card = byId('gens').querySelector<HTMLElement>(`[data-v="${g}"]`)!;
       setText(card.querySelector('b')!, generals[g]);
       const weapon = SUPERWEAPONS[superweapons[g]];
+      const own = unitFor(g, GENERALS[g].unit, country);
+      setText(card.querySelector('.eh')!, `Einheit: ${own.name}${own.role ? ` (${own.role})` : ''}`);
       setText(card.querySelector('.sw')!, `Superwaffe: ${weapon.name}`);
       card.title = `${weapon.name}: ${weapon.text}`;
       const { unit } = GENERALS[g];

@@ -3,6 +3,7 @@
  * Den Namen bekommt er von seinem Land, siehe `countries.ts`. Reine Daten. Die Spiellogik fragt immer `unitFor` und `buildingFor`, nie die Grundwerte.
  */
 import { BUILDINGS, type BuildingDef, type BuildingType } from './buildings';
+import { NAMES, ROLES } from './names';
 import { COUNTRIES, type CountryType } from './countries';
 import type { SuperweaponType } from './superweapons';
 import { UPGRADE_FACTORS, type UpgradeType } from './upgrades';
@@ -84,10 +85,17 @@ function remembered<T extends UnitDef | BuildingDef>(key: string, make: () => T)
   return made;
 }
 
+/** Name des Landes für diese Einheit, dazu Gattung und Bedeutung. */
+function named(type: UnitType, country: CountryType, def: UnitDef): UnitDef {
+  const own = NAMES[country]?.[type];
+  if (!own) return def;
+  return { ...def, name: own[0], role: ROLES[type], meaning: own[1] };
+}
+
 /** Werte einer Einheit unter diesem General und Land, mit erforschten Verbesserungen. Ohne alles gelten die Grundwerte. */
 export function unitFor(general: GeneralType | null, type: UnitType, country: CountryType = 'syndikat', upgrades: readonly UpgradeType[] = []): UnitDef {
   const { cost, hp, sight, pace } = COUNTRIES[country];
-  if (!general && cost === 1 && hp === 1 && sight === 1 && pace === 1 && !upgrades.length) return UNITS[type];
+  if (!general && country === 'syndikat' && !upgrades.length) return named(type, country, UNITS[type]);
   return remembered(`${country}/${general}/${type}/${upgrades.join()}`, () => {
     const own = (general && GENERALS[general].units[type]) || {};
     const base = UNITS[type];
@@ -103,7 +111,7 @@ export function unitFor(general: GeneralType | null, type: UnitType, country: Co
     });
     def.sight = Math.round(def.sight * sight);
     def.buildTime *= pace;
-    return def;
+    return named(type, country, def);
   });
 }
 

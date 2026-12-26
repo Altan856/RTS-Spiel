@@ -6,6 +6,7 @@ import { hasUnit, unitFor } from '../src/data/generals';
 import { SPEEDS, START_MONEY } from '../src/data/match';
 import { TEAM_COLOR_TYPES } from '../src/data/teamColors';
 import { BUILDING_TYPES, type BuildingType } from '../src/data/buildings';
+import { ROLES } from '../src/data/names';
 import { UNIT_TYPES, UNITS } from '../src/data/units';
 import { execute } from '../src/sim/commands';
 import { loadWorld, saveWorld } from '../src/sim/save';
@@ -57,6 +58,14 @@ describe('Länder', () => {
       const heli = spawnUnit(w, 'falke', 1, tower.x + 9, tower.z, { stun: 90 });
       run(w, 12);
       expect(heli.hp, c).toBeLessThan(heli.maxHp);
+    }
+  });
+
+  it('Fahrzeuge und Flugzeuge heißen in jedem Land anders', () => {
+    for (const type of Object.keys(ROLES) as (keyof typeof UNITS)[]) {
+      const names = COUNTRY_TYPES.map((c) => unitFor('panzer', type, c).name);
+      expect(new Set(names).size, type).toBe(names.length);
+      for (const c of COUNTRY_TYPES) if (c !== 'syndikat') expect(unitFor('panzer', type, c).role, `${type} ${c}`).toBeTruthy();
     }
   });
 

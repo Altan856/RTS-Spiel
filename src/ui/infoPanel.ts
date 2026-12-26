@@ -7,7 +7,8 @@ import { CAREER } from '../data/powers';
 import { targetsOf } from '../data/weapons';
 import { RANKS } from '../data/rules';
 import type { UnitType } from '../data/units';
-import { firepower, UNITS } from '../data/units';
+import { firepower } from '../data/units';
+import { defOf } from '../sim/world';
 import type { Actions } from '../input/actions';
 import type { Pictures } from '../render/thumbnails';
 import { builderAt } from '../sim/builders';
@@ -85,7 +86,7 @@ export class InfoPanel {
     const life = this.root.querySelector<HTMLElement>('.life i')!;
     life.style.width = `${share * 100}%`;
     life.className = share > 0.6 ? '' : share > 0.3 ? 'warn' : 'bad';
-    setText(this.root.querySelector('b')!, e.def.name);
+    setText(this.root.querySelector('b')!, 'role' in e.def && e.def.role ? `${e.def.name}, ${e.def.role}` : e.def.name);
     setText(this.root.querySelector('p')!, e.kind === 'unit' ? this.unitState(e) : this.buildingState(e));
     const values: [string, string][] = [['Leben', `${Math.ceil(e.hp)} / ${e.maxHp}`]];
     const weapon = e.def.weapon;
@@ -123,7 +124,7 @@ export class InfoPanel {
     if (b.stun > 0) return `Lahmgelegt, noch ${Math.ceil(b.stun)} s`;
     if (!b.done) return builderAt(this.session.world, b) ? `Im Bau: ${Math.floor(b.progress * 100)} %` : 'Wartet auf einen Bulldozer';
     if (b.research) return `Forscht: ${UPGRADES[b.research.upgrade].name}, ${Math.ceil(b.research.left)} s`;
-    if (b.queue.length) return `Bildet aus: ${UNITS[b.queue[0]!].name}${b.queue.length > 1 ? ` und ${b.queue.length - 1} weitere` : ''}`;
+    if (b.queue.length) return `Bildet aus: ${defOf(this.session.world, b.team, b.queue[0]!).name}${b.queue.length > 1 ? ` und ${b.queue.length - 1} weitere` : ''}`;
     return b.repairing ? 'Wird repariert' : 'In Betrieb';
   }
 
@@ -133,7 +134,7 @@ export class InfoPanel {
     const types = [...counts.keys()];
     const isNew = this.rebuild(
       `gruppe ${types.join()}`,
-      `<div class="group">${types.map((t) => `<button title="Nur ${UNITS[t].name} wählen"><img alt="" src="${this.thumbnails.get(t) ?? ''}"><em></em><i></i></button>`).join('')}</div>`,
+      `<div class="group">${types.map((t) => `<button title="Nur ${defOf(this.session.world, HUMAN, t).name} wählen"><img alt="" src="${this.thumbnails.get(t) ?? ''}"><em></em><i></i></button>`).join('')}</div>`,
     );
     const buttons = this.root.querySelectorAll<HTMLElement>('.group button');
     types.forEach((t, i) => {
