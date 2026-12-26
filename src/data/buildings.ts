@@ -2,7 +2,7 @@ import type { WeaponDef } from './weapons';
 
 /** Zivilgebäude der Karte. Niemand baut sie, Soldaten können sie besetzen. */
 export type CivilType = 'wohnhaus' | 'hochhaus' | 'lagerhalle' | 'oelpumpe';
-export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'luftabwehr' | 'raketen' | 'bunker' | 'handel' | CivilType;
+export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'luftabwehr' | 'raketen' | 'bunker' | 'handel' | 'werft' | CivilType;
 
 export interface BuildingDef {
   name: string;
@@ -26,6 +26,8 @@ export interface BuildingDef {
   civil?: { capacity: number; income?: number };
   /** Eigenes Gebäude mit Plätzen für Soldaten, die von dort schießen. */
   shelter?: number;
+  /** Steht halb im Wasser und baut Schiffe. */
+  shore?: boolean;
   /** Kupfer je Sekunde, dauerhaft. */
   income?: number;
   /** Höchstzahl je Seite. */
@@ -81,6 +83,10 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   handel: {
     name: 'Handelsposten', text: 'Dauerhaftes Einkommen, auch wenn das Kupfer verbraucht ist.', cost: 2000, size: 3, hp: 900, power: -2, buildTime: 14,
     requires: 'raffinerie', sight: 8, height: 4.5, income: 13, limit: 5,
+  },
+  werft: {
+    name: 'Hafen', text: 'Baut Schiffe. Muss an tiefem Wasser stehen, halb an Land und halb im Meer.', cost: 1400, size: 5, hp: 1600, power: -4, buildTime: 16,
+    requires: 'raffinerie', sight: 11, height: 5, shore: true,
   },
   flugfeld: {
     name: 'Flughafen', text: 'Baut Jets, Hubschrauber und Drohnen. Platz für vier Jets.', cost: 1200, size: 8, hp: 1700, power: -4, buildTime: 16,

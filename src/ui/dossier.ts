@@ -19,7 +19,7 @@ const BEST = {
 };
 const RANK = ['', 'Veteran', 'Elite'];
 const LEVELS: [number, string][] = [[0.18, 'sehr gering'], [0.38, 'gering'], [0.6, 'mittel'], [0.82, 'hoch'], [9, 'sehr hoch']];
-const ARMOUR = { infantry: 'Soldat', vehicle: 'Fahrzeug', building: 'Gebäude', air: 'Luftfahrzeug' };
+const ARMOUR = { infantry: 'Soldat', vehicle: 'Fahrzeug', building: 'Gebäude', air: 'Luftfahrzeug', ship: 'Schiff' };
 
 export class Dossier {
   private shown: Entity | null = null;

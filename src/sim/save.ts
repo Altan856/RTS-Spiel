@@ -28,7 +28,7 @@ interface SavedUnit {
 interface SavedBuilding {
   type: BuildingType; team: Team; cellX: number; cellZ: number; hp: number; progress: number;
   queue: UnitType[]; queueProgress: number; known: boolean; rally: [number, number] | null;
-  charge: number; stun: number; occupants: Occupant[]; research: Building['research'];
+  charge: number; stun: number; captured: boolean; occupants: Occupant[]; research: Building['research'];
 }
 
 export interface SaveGame {
@@ -42,6 +42,8 @@ export interface SaveGame {
   careers: [Career, Career];
   scans: Scan[];
   hazards: Hazard[];
+  mission: World['mission'];
+  challenge: World['challenge'];
   upgrades: World['upgrades'];
   growing: number[];
   time: number;
@@ -71,6 +73,8 @@ export function saveWorld(w: World): SaveGame {
     careers: w.careers,
     scans: w.scans,
     hazards: w.hazards,
+    mission: w.mission,
+    challenge: w.challenge,
     upgrades: w.upgrades,
     growing: w.ore.map((o) => round(o.growing)),
     time: w.time,
@@ -89,7 +93,7 @@ export function saveWorld(w: World): SaveGame {
     buildings: w.buildings.map((b) => ({
       type: b.type, team: b.team, cellX: b.cellX, cellZ: b.cellZ, hp: b.hp, progress: b.progress,
       queue: b.queue, queueProgress: b.queueProgress, known: b.known, rally: b.rally,
-      charge: b.charge, stun: b.stun, occupants: b.occupants, research: b.research,
+      charge: b.charge, stun: b.stun, captured: b.captured, occupants: b.occupants, research: b.research,
     })),
     houses: w.houses.map((h) => ({ type: h.type, cellX: h.cellX, cellZ: h.cellZ, hp: h.hp, team: h.team, occupants: h.occupants })),
     ore: w.ore.map((o) => Math.floor(o.amount)),
@@ -112,6 +116,8 @@ export function loadWorld(raw: unknown): World | null {
   w.careers = s.careers;
   w.scans = s.scans;
   w.hazards = s.hazards;
+  w.mission = s.mission;
+  w.challenge = s.challenge;
   // Vor den Einheiten, sonst bekämen sie die Grundwerte.
   w.upgrades = s.upgrades;
   w.time = s.time;

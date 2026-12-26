@@ -486,7 +486,7 @@ function technical(): ModelSource {
   };
 }
 
-const STYLE: Style = { look: 'grf', wall: MUD, stone: MUD_DARK, roof: TIN, trim: '#93432c', gun: '#6b6a48', livery: GRF_LIVERY };
+export const GRF_STYLE: Style = { look: 'grf', wall: MUD, stone: MUD_DARK, roof: TIN, trim: '#93432c', gun: '#6b6a48', livery: GRF_LIVERY };
 
 export const GRF_SOURCES: Record<string, () => ModelSource> = {
   'grf-hq': camp, 'grf-raffinerie': smelter, 'grf-kaserne': trainingCamp, 'grf-fabrik': workshop, 'grf-turm': rocketNest, 'grf-labor': tinkerers,
@@ -503,7 +503,7 @@ export const GRF_SOURCES: Record<string, () => ModelSource> = {
   'grf-adler': () => weld(gunship(), 'adler', (m) => patch(m, 0.78, 0.2, 0.4, 0.45, 0.9, 2)),
   'grf-sperber': () => weld(interceptor(), 'sperber', () => undefined),
   'grf-habicht': () => weld(strikeJet(), 'habicht', () => undefined),
-  ...lateSources(STYLE),
+  ...lateSources(GRF_STYLE),
 };
 
 

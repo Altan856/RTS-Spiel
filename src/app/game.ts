@@ -15,7 +15,11 @@ import { KeyBindings } from '../input/keyBindings';
 import { KeyboardInput } from '../input/keyboard';
 import { PointerInput } from '../input/pointer';
 import { AutoQuality } from '../render/autoQuality';
-import { freeUnused, loadLook, type ModelAssets } from '../render/models/assets';
+import { MAPS, type MapType } from '../data/map';
+import { CAMPAIGNS, CHALLENGE } from '../data/missions';
+import { createMission, missionOf } from '../sim/mission';
+import { ladder, type Ladder, missionWon, saveLadder } from './progress';
+import { freeUnused, loadFleet, loadLook, type ModelAssets } from '../render/models/assets';
 import { Pictures, renderThumbnails } from '../render/thumbnails';
 import { setTeamColors } from '../render/surface';
 import { GameView } from '../render/view';
@@ -111,6 +115,8 @@ export class Game {
       startShowcase: () => this.startShowcase(),
       home: () => this.home(),
       setQuality: (setting) => this.setQuality(setting),
+      mission: (campaign, index) => this.startMission(campaign, index),
+      challenge: (l) => this.startChallenge(l),
       setSpeed: (factor) => {
         this.session.world.speed = factor;
         storeGame(this.session.world);
@@ -151,15 +157,42 @@ export class Game {
     const any = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
     const rival = foe ?? any(GENERAL_TYPES);
     const rivalCountry = foeCountry ?? any(COUNTRY_TYPES);
-    void this.whenLoaded([country, rivalCountry], colors, () => {
+    void this.whenLoaded([country, rivalCountry], colors, map, () => {
       const setup = { colors, money, speed: SPEEDS[speed]!.factor, map };
       this.enterWorld(createMatch(difficulty, Date.now() | 0, [1], [general, rival], [country, rivalCountry], setup));
       this.showStart(rivalCountry, rival);
     });
   }
 
+  private startMission(campaign: number, index: number): void {
+    this.audio.unlock();
+    const { country, missions } = CAMPAIGNS[campaign]!;
+    const { foe, map, briefing } = missions[index]!;
+    void this.whenLoaded([country, foe.country], [...DEFAULT_COLORS], map, () => {
+      this.enterWorld(createMission(campaign, index, [...DEFAULT_COLORS], 1));
+      this.showStart(foe.country, foe.general);
+      this.showToast(briefing, true, 9);
+    });
+  }
+
+  private startChallenge(l: Ladder): void {
+    this.audio.unlock();
+    saveLadder(l);
+    const foe = l.foes[l.step]!;
+    const { difficulty, foeMoney, map } = CHALLENGE.steps[l.step]!;
+    void this.whenLoaded([l.country, foe.country], [...DEFAULT_COLORS], map, () => {
+      const w = createMatch(difficulty, Date.now() | 0, [1], [l.general, foe.general], [l.country, foe.country], { money: CHALLENGE.money, map });
+      w.money[1] = foeMoney;
+      w.challenge = l.step;
+      this.enterWorld(w);
+      this.showStart(foe.country, foe.general);
+      const lines = CHALLENGE.taunts[foe.general];
+      this.showToast(`${COUNTRIES[foe.country].generals[foe.general]}: „${lines[l.step % lines.length]}“`, true, 6);
+    });
+  }
+
   /** Holt fehlende Modelle der beteiligten Länder und macht dann weiter. */
-  private async whenLoaded(countries: CountryType[], colors: World['colors'], then: () => void): Promise<void> {
+  private async whenLoaded(countries: CountryType[], colors: World['colors'], map: MapType, then: () => void): Promise<void> {
     // Neue eigene Farbe: Vorschaubilder neu zeichnen, damit sie zu den Truppen passen.
     const repaint = colors[HUMAN] !== this.pictureColor;
     setTeamColors(colors);
@@ -174,6 +207,15 @@ export class Game {
         await loadLook(this.models, look, (share) => this.menu.showLoading((i + share) / missing.length));
         this.view.addLook(look);
         this.drawPictures(look);
+      }
+      if (MAPS[map].islands || MAPS[map].naval) {
+        for (const look of new Set(countries.map((c) => COUNTRIES[c].look))) {
+          const fleet = await loadFleet(this.models, look, (share) => this.menu.showLoading(share));
+          if (!fleet) continue;
+          this.view.addFleet(look, fleet);
+          this.drawPictures(look);
+          this.menu.showLoading(null);
+        }
       }
     } catch (error) {
       this.menu.showLoading(null);
@@ -211,7 +253,7 @@ export class Game {
       this.menu.open('result', false, 'Spielstand defekt', 'Der gespeicherte Stand lässt sich nicht laden.');
       return;
     }
-    void this.whenLoaded(w.countries, w.colors, () => {
+    void this.whenLoaded(w.countries, w.colors, w.map, () => {
       this.enterWorld(w);
       this.actions.showBase();
       this.play();
@@ -297,10 +339,37 @@ export class Game {
     const minutes = Math.floor(w.time / 60);
     const seconds = String(Math.floor(w.time % 60)).padStart(2, '0');
     const outcome = w.result > 0 ? 'Der Gegner ist vom Pass vertrieben.' : 'Deine Basis ist gefallen.';
+    this.offerNext(w);
+    const story = w.mission && w.result > 0 ? missionOf(w.mission).outcome : outcome;
     this.showResult(
       w.result > 0 ? 'Sieg' : 'Niederlage',
-      `${outcome} Spielzeit ${minutes}:${seconds}, ${w.kills[HUMAN]} Abschüsse, ${w.losses[HUMAN]} Verluste.`,
+      `${story} Spielzeit ${minutes}:${seconds}, ${w.kills[HUMAN]} Abschüsse, ${w.losses[HUMAN]} Verluste.`,
     );
+  }
+
+  /** Fortschritt merken und den passenden nächsten Schritt anbieten. */
+  private offerNext(w: World): void {
+    const won = w.result > 0;
+    if (w.mission) {
+      const { campaign, index } = w.mission;
+      if (won) missionWon(campaign, index);
+      const next = won ? index + 1 : index;
+      if (next < CAMPAIGNS[campaign]!.missions.length) this.menu.offerNext(won ? 'Nächste Mission' : 'Mission wiederholen', () => this.startMission(campaign, next));
+      else this.menu.offerNext(null);
+      return;
+    }
+    const l = ladder();
+    if (w.challenge === null || !l) {
+      this.menu.offerNext(null);
+      return;
+    }
+    if (won) l.step = w.challenge + 1;
+    const finished = l.step >= l.foes.length;
+    saveLadder(finished ? null : l);
+    if (finished) {
+      this.showToast('Alle Generäle besiegt!', true);
+      this.menu.offerNext(null);
+    } else this.menu.offerNext(won ? 'Nächster Gegner' : 'Noch einmal versuchen', () => this.startChallenge(l));
   }
 
   private showResult(title: string, text: string): void {
@@ -490,8 +559,8 @@ export class Game {
     });
   }
 
-  private showToast(text: string, info = false): void {
-    if (this.session.mode === 'play') this.toast.show(text, info);
+  private showToast(text: string, info = false, seconds = 0): void {
+    if (this.session.mode === 'play') this.toast.show(text, info, seconds);
   }
 
   /* ---------- Meldungen der Simulation ---------- */
@@ -547,6 +616,14 @@ export class Game {
         this.audio.play('launch');
         if (e.team === HUMAN) this.showToast(`${SUPERWEAPONS[e.kind].name} ausgelöst`, true);
         else this.alarm(e, `${SUPERWEAPONS[e.kind].name}! Bring deine Truppen weg!`);
+        break;
+      case 'goal':
+        this.showToast(e.left ? `Ziel erreicht: ${e.text}` : 'Alle Ziele erreicht!', true);
+        this.audio.play('rank');
+        break;
+      case 'story':
+        this.showToast(e.text, true, 6);
+        this.audio.play('ready');
         break;
       case 'captured':
         if (e.team === HUMAN) {

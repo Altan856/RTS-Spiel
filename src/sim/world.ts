@@ -9,7 +9,7 @@ import { POWER_TYPES, POWERS, type PowerType } from '../data/powers';
 import { COUNTRIES } from '../data/countries';
 import { DEFAULT_COLORS } from '../data/match';
 import { FLARES, RULES } from '../data/rules';
-import type { MapType } from '../data/map';
+import { type MapType, SEA_LEVEL } from '../data/map';
 import type { UnitDef, UnitType } from '../data/units';
 import { CELL, cellAt, CELLS, cellX, cellZ, GRID, heightAt, HOMES, ORE_SPOTS, useMap } from '../map/terrain';
 import { newCareer } from './career';
@@ -40,6 +40,8 @@ export function createWorld(difficulty: Difficulty, seed: number, map: MapType =
     time: 0,
     result: 0,
     sandbox: false,
+    mission: null,
+    challenge: null,
     units: [],
     buildings: [],
     houses: [],
@@ -63,6 +65,8 @@ export function createWorld(difficulty: Difficulty, seed: number, map: MapType =
     occupied: new Int32Array(CELLS),
     nearBlocked: new Uint8Array(CELLS),
     narrow: new Uint8Array(CELLS),
+    nearShore: new Uint8Array(CELLS),
+    straits: new Uint8Array(CELLS),
     fields: new Map(),
     incoming: new Map(),
     focus: new Map(),
@@ -86,7 +90,7 @@ export function createAi(difficulty: Difficulty): AiState {
     saving: false,
     alarm: null,
     noSite: {},
-    nextRaid: d.firstWave * 0.8,
+    nextRaid: d.firstWave * 0.8, nextFleet: 0,
   };
 }
 
@@ -141,7 +145,7 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
     kind: 'unit',
     id: w.nextId++,
     type, team, def, x, z,
-    y: def.armor === 'air' ? AIR_HEIGHT : heightAt(x, z),
+    y: def.armor === 'air' ? AIR_HEIGHT : def.armor === 'ship' ? SEA_LEVEL : heightAt(x, z),
     prevX: x, prevZ: z,
     heading, prevHeading: heading, turret: heading, prevTurret: heading,
     hp: def.hp, maxHp: def.hp, radius: def.radius, dead: false,
@@ -155,7 +159,7 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
     cooldown: 0, scanIn: w.rng.next() * 0.3, side: 1,
     lastHit: -99, calledAt: -99, xp: 0, rank: 0,
     cargo: 0, unloading: false, skipOre: -1, oreIndex: -1, buildId: 0, houseId: 0, workSpot: null, workLeft: 0, stayPut: false,
-    guard: null, stance: 'frei', inWave: false, exit: null, fall: 0, onRope: false, occupants: [], dropping: false, dropIn: 0, healedAt: -99,
+    guard: null, stance: 'frei', inWave: false, exit: null, fall: 0, onRope: false, occupants: [], dropping: false, dropIn: 0, healedAt: -99, refit: 0,
     flares: def.armor === 'air' ? flaresOf(w, team) : 0, flareIn: 0, evade: 0,
     flight: def.jet
       ? { phase: 'fly', base: 0, slot: -1, ammo: def.jet.ammo, alt: FLIGHT.altitude, prevAlt: FLIGHT.altitude, reload: 0, away: false, loiter: FLIGHT.loiter, wing: null }
@@ -176,13 +180,13 @@ export function newBuilding(w: World, type: BuildingType, team: Team, cx: number
     kind: 'building',
     id: w.nextId++,
     type, team, def,
-    cellX: cx, cellZ: cz, x, z, y: heightAt(x, z),
+    cellX: cx, cellZ: cz, x, z, y: def.shore ? Math.max(0, heightAt(x, z)) : heightAt(x, z),
     hp: done ? def.hp : def.hp * RULES.constructionStartHp, maxHp: def.hp,
     radius: def.size * CELL * 0.46, dead: false,
     done, progress: done ? 1 : 0,
     queue: [], queueProgress: 0, rally: null, repairing: false, turretSpeed: 0, dock: 0,
     known: team === 0,
-    turret, prevTurret: turret, target: null, cooldown: 0, scanIn: 0, side: 1, stun: 0, charge: 0, occupants: [], burstLeft: 0, research: null,
+    turret, prevTurret: turret, target: null, cooldown: 0, scanIn: 0, side: 1, stun: 0, charge: 0, occupants: [], burstLeft: 0, research: null, captured: false,
   };
 }
 
@@ -226,7 +230,7 @@ export const hasBuilding = (w: World, team: Team, type: BuildingType, includeUnf
 
 export function countUnits(w: World, team: Team, type?: UnitType): number {
   let n = 0;
-  for (const u of w.units) if (u.team === team && !u.dead && (!type || u.type === type)) n++;
+  for (const u of w.units) if (u.team === team && !u.dead && (type ? u.type === type : !u.def.crew)) n++;
   // Wer in einem Haus, Bunker oder Fahrzeug sitzt, zählt weiter mit.
   for (const h of [...w.houses, ...w.buildings, ...w.units]) {
     if (h.team === team && !h.dead && h.occupants.length) n += type ? h.occupants.filter((o) => o.type === type).length : h.occupants.length;

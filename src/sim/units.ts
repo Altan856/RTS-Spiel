@@ -6,9 +6,12 @@ import { UPGRADE_FACTORS } from '../data/upgrades';
 import { cellAt, heightAt, WORLD } from '../map/terrain';
 import { aimAt, findTarget, isDoomed, reload, shoot, turnTurret } from './combat';
 import { setGoal, standHere } from './orders';
-import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint } from './pathing';
+import { SEA_LEVEL } from '../data/map';
+import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint, onWater } from './pathing';
 import { isBuilder, stepBuilder } from './builders';
 import { stepCapture, stepEnter } from './houses';
+import { stepCarrier } from './carrier';
+import { stepMend } from './mend';
 import { stepJet } from './jets';
 import { steer } from './steering';
 import type { Building, Entity, Unit, World } from './types';
@@ -20,8 +23,17 @@ const DEFAULT_ACCELERATION = 5;
 /** Fahrzeuge brauchen breitere Wege als Soldaten. */
 const isWide = (u: Unit): boolean => u.def.body.width > 2;
 export const flies = (u: Unit): boolean => u.def.armor === 'air';
+export const swims = (u: Unit): boolean => u.def.armor === 'ship';
+/** Wo sich die Einheit bewegt. Einheiten auf verschiedenen Ebenen stehen sich nie im Weg. */
+export const layerOf = (u: Unit): Layer => (flies(u) ? 'air' : swims(u) ? 'sea' : 'land');
+export type Layer = 'land' | 'sea' | 'air';
+export const LAYERS: Layer[] = ['land', 'sea', 'air'];
 
 export function stepUnit(w: World, u: Unit, dt: number): void {
+  onWater(swims(u), () => stepAnyUnit(w, u, dt));
+}
+
+function stepAnyUnit(w: World, u: Unit, dt: number): void {
   u.squeezeFor = Math.max(0, u.squeezeFor - dt);
   if (u.def.armor === 'air') stepFlares(w, u, dt);
   if (!u.flight) {
@@ -42,7 +54,11 @@ export function stepUnit(w: World, u: Unit, dt: number): void {
   else if (isBuilder(u)) stepBuilder(w, u, dt);
   else if (u.order === 'enter') stepEnter(w, u, dt);
   else if (u.order === 'capture') stepCapture(w, u, dt);
-  else if (u.def.weapon) stepFighter(w, u, dt);
+  else if (u.order === 'mend') stepMend(w, u, dt);
+  else if (u.def.weapon) {
+    stepFighter(w, u, dt);
+    if (u.def.squadron) stepCarrier(w, u, dt);
+  }
   else stepUnarmed(w, u, dt);
   if (u.evade > 0 && !u.flight) dodgeSideways(w, u, dt);
 }
@@ -78,7 +94,7 @@ export function updateHeight(u: Unit): void {
     u.y = heightAt(u.x, u.z) * Math.max(0, 1 - u.flight.alt / 6) + u.flight.alt;
     return;
   }
-  u.y = flies(u) ? AIR_HEIGHT : heightAt(u.x, u.z) + Math.max(0, u.fall);
+  u.y = flies(u) ? AIR_HEIGHT : swims(u) ? SEA_LEVEL : heightAt(u.x, u.z) + Math.max(0, u.fall);
 }
 
 /** Sanitäter, Pioniere und Transporthubschrauber: nur fahren oder fliegen. */
@@ -153,7 +169,7 @@ function engage(w: World, u: Unit, t: Entity, dt: number, hold = false): void {
   } else if (d > weapon.range * 0.93) {
     // In Formation bleibt jeder auf seiner Bahn, statt dass alle auf einen Punkt zulaufen.
     const [sx, sz] = u.march && d > weapon.range ? u.march.side : [0, 0];
-    moving = !moveTowards(w, u, t.x + sx, t.z + sz, (wide) => fieldToEntity(w, t, wide), dt);
+    moving = !moveTowards(w, u, t.x + sx, t.z + sz, (wide) => fieldToEntity(w, u, t, wide), dt);
     if (!moving && d > weapon.range && u.order === 'idle') u.target = null;
   } else {
     u.speed = 0;
@@ -189,8 +205,9 @@ function stepGuard(w: World, u: Unit, dt: number): void {
   turnTurret(u, out, 1.2, dt);
 }
 
-const fieldToEntity = (w: World, t: Entity, wide: boolean): Uint16Array =>
-  t.kind === 'building' ? fieldToBuilding(w, t, wide) : fieldToCell(w, freeCellNear(w, cellAt(t.x, t.z)), wide);
+const fieldToEntity = (w: World, u: Unit, t: Entity, wide: boolean): Uint16Array =>
+  // Schiffe fahren an die Stelle im Wasser, die dem Ziel am nächsten liegt.
+  t.kind === 'building' && !swims(u) ? fieldToBuilding(w, t, wide) : fieldToCell(w, freeCellNear(w, cellAt(t.x, t.z)), wide);
 
 function scan(w: World, u: Unit): void {
   const weapon = u.def.weapon!;
@@ -319,7 +336,7 @@ export function moveTowards(
 }
 
 /** Sammler und Bulldozer dürfen sich an engen Stellen durchzwängen. */
-const canSqueeze = (u: Unit): boolean => !u.def.weapon && u.def.turnRate !== undefined && !flies(u);
+const canSqueeze = (u: Unit): boolean => !u.def.weapon && u.def.turnRate !== undefined && layerOf(u) === 'land';
 export const squeezes = (u: Unit): boolean => u.squeezeFor > 0 && canSqueeze(u);
 
 /** Kommt das Fahrzeug trotz Auftrag kaum vom Fleck, macht es sich für kurze Zeit schmal. */
@@ -377,11 +394,14 @@ function reverse(w: World, u: Unit, dt: number): void {
 export function shift(w: World, u: Unit, dx: number, dz: number): void {
   let x = clamp(u.x + dx, 2, WORLD - 2);
   let z = clamp(u.z + dz, 2, WORLD - 2);
-  if (!flies(u) && isBlocked(w, cellAt(x, z)) && !isBlocked(w, cellAt(u.x, u.z))) {
+  const stuck = !flies(u) && onWater(swims(u), () => {
+    if (!isBlocked(w, cellAt(x, z)) || isBlocked(w, cellAt(u.x, u.z))) return false;
     if (!isBlocked(w, cellAt(x, u.z))) z = u.z;
     else if (!isBlocked(w, cellAt(u.x, z))) x = u.x;
-    else return;
-  }
+    else return true;
+    return false;
+  });
+  if (stuck) return;
   u.x = x;
   u.z = z;
 }

@@ -2,6 +2,9 @@
 import { RULES } from '../data/rules';
 import { clamp, wrapAngle } from '../core/math';
 import { findTarget, isDoomed, reload, shoot } from './combat';
+import { CELL, cellX, cellZ } from '../map/terrain';
+import { freeSpot } from './collision';
+import { launchCell } from './placement';
 import { orderMove } from './orders';
 import { freeSlot, parkedFlight, parkHeading, slotPosition } from './jets';
 import { doorOf, frontOf } from './pathing';
@@ -116,6 +119,15 @@ function produce(w: World, b: Building, dt: number): void {
   if (jet && parking) {
     const [x, z] = slotPosition(parking.base, parking.slot);
     const unit = spawnUnit(w, type, b.team, x, z, { heading: parkHeading(parking.slot), flight: parkedFlight(parking.base, parking.slot, jet.ammo) });
+    w.emit({ type: 'trained', unit });
+    return;
+  }
+  if (armor === 'ship') {
+    // Stapellauf: Das Schiff liegt gleich im tiefen Wasser neben dem Hafen.
+    const cell = launchCell(w, b.x, b.z, (b.def.size * CELL) / 2);
+    const [sx, sz] = freeSpot(w, type, cellX(cell), cellZ(cell));
+    const unit = spawnUnit(w, type, b.team, sx, sz, { heading: Math.atan2(sx - b.x, sz - b.z) });
+    if (b.rally) orderMove(w, [unit], unit.def.weapon ? 'attackMove' : 'move', ...b.rally);
     w.emit({ type: 'trained', unit });
     return;
   }

@@ -2,8 +2,9 @@
 import { TAU } from '../core/math';
 import { GUARD, STEERING } from '../data/rules';
 import { cellAt, cellX, cellZ, WORLD } from '../map/terrain';
-import { freeCellNear, isBlocked, lineIsFree } from './pathing';
+import { freeCellNear, isBlocked, lineIsFree, onWater } from './pathing';
 import type { Entity, Unit, World } from './types';
+import { layerOf, LAYERS } from './units';
 
 /** Plätze um den Zielpunkt, von innen nach außen. */
 const SPOTS: [number, number][] = [[0, 0]];
@@ -33,35 +34,38 @@ const roomOf = (u: Unit): number => (u.def.body.width + u.def.body.length) / 4 +
 
 /** Schickt eine Gruppe los. Jede Einheit bekommt einen Platz, auf den sie mit ihrer Größe passt. */
 export function orderMove(w: World, units: Unit[], kind: MoveKind, x: number, z: number): void {
+  // Fahrzeuge zuerst in die Mitte, Infanterie füllt den Rand. Hubschrauber und Schiffe haben ihre eigene Ebene.
+  for (const layer of LAYERS) {
+    const left = units.filter((u) => layerOf(u) === layer).sort((a, b) => roomOf(b) - roomOf(a));
+    if (left.length) onWater(layer === 'sea', () => spreadOut(w, left, kind, x, z, layer === 'air'));
+  }
+}
+
+function spreadOut(w: World, left: Unit[], kind: MoveKind, x: number, z: number, air: boolean): void {
   const wanted = cellAt(x, z);
   const goalCell = freeCellNear(w, wanted);
-  const blocked = isBlocked(w, wanted);
-  // Fahrzeuge zuerst in die Mitte, Infanterie füllt den Rand. Hubschrauber haben ihre eigene Höhe.
-  for (const air of [false, true]) {
-    // Über Fels und Dächern darf nur geflogen werden.
-    const [gx, gz] = blocked && !air ? [cellX(goalCell), cellZ(goalCell)] : [x, z];
-    const left = units.filter((u) => (u.def.armor === 'air') === air).sort((a, b) => roomOf(b) - roomOf(a));
-    const taken: { x: number; z: number; room: number }[] = [];
-    let from = 0;
-    while (left.length) {
-      const room = roomOf(left[0]!);
-      const spot = findSpot(w, gx, gz, room, air, taken, from);
-      if (!spot) {
-        for (const u of left) setGoal(w, u, gx, gz, kind, goalCell);
-        break;
-      }
-      from = spot.index;
-      taken.push({ ...spot, room });
-      // Von allen gleich großen Einheiten nimmt die nächste den Platz.
-      let nearest = 0;
-      let nearestDist = Infinity;
-      for (let i = 0; i < left.length && roomOf(left[i]!) === room; i++) {
-        const d = Math.hypot(left[i]!.x - spot.x, left[i]!.z - spot.z);
-        if (d < nearestDist) [nearestDist, nearest] = [d, i];
-      }
-      setGoal(w, left.splice(nearest, 1)[0]!, spot.x, spot.z, kind, goalCell);
-      if (left.length && roomOf(left[0]!) !== room) from = 0;
+  // Über Fels und Dächern darf nur geflogen werden.
+  const [gx, gz] = isBlocked(w, wanted) && !air ? [cellX(goalCell), cellZ(goalCell)] : [x, z];
+  const taken: { x: number; z: number; room: number }[] = [];
+  let from = 0;
+  while (left.length) {
+    const room = roomOf(left[0]!);
+    const spot = findSpot(w, gx, gz, room, air, taken, from);
+    if (!spot) {
+      for (const u of left) setGoal(w, u, gx, gz, kind, goalCell);
+      break;
     }
+    from = spot.index;
+    taken.push({ ...spot, room });
+    // Von allen gleich großen Einheiten nimmt die nächste den Platz.
+    let nearest = 0;
+    let nearestDist = Infinity;
+    for (let i = 0; i < left.length && roomOf(left[i]!) === room; i++) {
+      const d = Math.hypot(left[i]!.x - spot.x, left[i]!.z - spot.z);
+      if (d < nearestDist) [nearestDist, nearest] = [d, i];
+    }
+    setGoal(w, left.splice(nearest, 1)[0]!, spot.x, spot.z, kind, goalCell);
+    if (left.length && roomOf(left[0]!) !== room) from = 0;
   }
 }
 

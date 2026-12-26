@@ -37,8 +37,8 @@
     </nav>
     <nav class="page list" data-page="solo" data-title="Einzelspieler" hidden>
       <button data-go="skirmish"><b>Gefecht</b><small>General wählen und gegen den Computer antreten</small></button>
-      <button data-soon="Die Kampagne mit zusammenhängenden Missionen ist geplant, aber noch nicht gebaut."><b>Kampagne</b><small>Missionen mit Geschichte</small></button>
-      <button data-soon="Die Herausforderung kommt später: alle Generäle nacheinander besiegen."><b>Generals-Herausforderung</b><small>Besiege alle Generäle nacheinander</small></button>
+      <button data-go="campaign"><b>Kampagne</b><small>Missionen mit Geschichte</small></button>
+      <button data-go="challenge"><b>Generals-Herausforderung</b><small>Besiege alle Generäle nacheinander</small></button>
       <button id="load1" hidden><b>Spiel laden</b><small>Letzten Spielstand fortsetzen</small></button>
       <button id="show"><b>Animationsprobe</b><small>Alle Einheiten im Dauergefecht ansehen</small></button>
     </nav>
@@ -64,6 +64,8 @@
       </div>
       <div class="start"><p id="versus"></p><button id="go">Gefecht starten</button></div>
     </div>
+    <div class="page" data-page="campaign" data-title="Kampagne" hidden><div id="campaigns"></div></div>
+    <div class="page" data-page="challenge" data-title="Generals-Herausforderung" hidden><div id="challenge"></div></div>
     <nav class="page list" data-page="multi" data-title="Mehrspieler" hidden>
       <button data-soon="Mehrspieler kommt erst, wenn das Einzelspiel fertig ist."><b>Spiel erstellen</b><small>Eigenen Raum öffnen und Freunde einladen</small></button>
       <button data-soon="Mehrspieler kommt erst, wenn das Einzelspiel fertig ist."><b>Spiel beitreten</b><small>Mit einem Code in einen Raum gehen</small></button>
@@ -101,6 +103,14 @@
       <li><b>Gebäude anklicken:</b> Kaserne, Fabrik, Flughafen und Hauptquartier zeigen sofort, was sie bauen. Der Auftrag geht dann genau an dieses Gebäude.</li>
       <li><b>Haltung:</b> Truppen greifen Gegner in der Nähe von selbst an und helfen einander. Mit dem Fadenkreuz-Knopf bleiben sie stattdessen stehen oder schießen nur auf Befehl.</li>
       <li><b>Gruppen:</b> Truppen wählen und auf „+ Gruppe“ tippen. Ein Tipp auf das Kärtchen wählt sie wieder, ein zweiter springt hin. Am PC auch mit Umschalt + 1 bis 9.</li>
+      <li><b>Reparieren:</b> Beschädigte Truppen wählen und den Schraubenschlüssel drücken, oder direkt auf das Gebäude rechtsklicken. Fahrzeuge fahren zur Fabrik, Soldaten zur Kaserne, Hubschrauber zum Flughafen, Schiffe zum Hafen. Jets werden am Stellplatz repariert.</li>
+      <li><b>Formation:</b> Truppen wählen und den Formations-Knopf drücken. Sie stellen sich auf, marschieren im gleichen Tempo, warten aufeinander und greifen gemeinsam an.</li>
+      <li><b>Werte ansehen:</b> Lange auf eine Einheit oder ein Gebäude drücken zeigt Feuerkraft, Schutz, Tempo und Reichweite.</li>
+      <li><b>Einsteigen:</b> Soldaten wählen und auf Transporter, Hubschrauber, Landungsboot oder Bunker rechtsklicken. Der Knopf mit dem Pfeil lässt sie aussteigen, aus dem Hubschrauber seilen sie sich ab.</li>
+      <li><b>Einnehmen:</b> Pioniere übernehmen feindliche Gebäude. Einfach auf das Gebäude rechtsklicken.</li>
+      <li><b>Geld im späten Spiel:</b> Kupfer wächst langsam nach. Handelsposten (je Land anders benannt) und besetzte Ölpumpen bringen dauerhaft Geld.</li>
+      <li><b>Forschung:</b> Das Techzentrum anklicken: Verbesserungen für alle Truppen, zum Beispiel dickere Panzerung.</li>
+      <li><b>See:</b> Auf Karten mit Meer steht der Hafen halb im Wasser. Flugzeugträger bringen vier eigene Jets mit.</li>
       <li><b>Bereich sichern:</b> Truppen wählen, Schild-Knopf drücken und auf die Karte tippen. Sie bekämpfen jeden Gegner im Kreis und kehren danach auf ihren Platz zurück. Jets kreisen darüber, laden am Flughafen nach und kommen von selbst wieder.</li>
       <li><b>Häuser und Ölpumpen:</b> Soldaten wählen und auf ein leeres Gebäude rechtsklicken (Handy: antippen). Drinnen sind sie geschützt und schießen aus den Fenstern. Besetzte Ölpumpen bringen Kupfer.</li>
       <li><b>General:</b> Abschüsse bringen Ränge und Punkte. Damit schaltest du im Reiter „General“ Fähigkeiten in drei Stufen frei (Umschalt+Taste = nächste Stufe).</li>
@@ -115,6 +125,7 @@
       <button data-home><b>Hauptmenü</b><small>Dein Spielstand bleibt gespeichert</small></button>
     </nav>
     <nav class="page list" data-page="result" hidden>
+      <button id="nextOne" class="first" hidden><b></b></button>
       <button data-go="skirmish" class="first"><b>Neues Gefecht</b></button>
       <button data-home><b>Hauptmenü</b></button>
     </nav>
@@ -123,7 +134,7 @@
 </div>
 <div id="hud" hidden>
   <div id="radar"><canvas id="map" width="324" height="324" aria-label="Minikarte"></canvas></div>
-  <div id="build"><div id="tabs" role="tablist"><button role="tab" data-t="b"><span>Gebäude</span></button><button role="tab" data-t="u"><span>Boden</span></button><button role="tab" data-t="a"><span>Luft</span></button><button role="tab" data-t="g"><span>General</span><b id="gPts" hidden></b></button><p id="sel"></p></div><div id="cards"></div></div>
+  <div id="build"><div id="tabs" role="tablist"><button role="tab" data-t="b"><span>Gebäude</span></button><button role="tab" data-t="u"><span>Boden</span></button><button role="tab" data-t="a"><span>Luft</span></button><button role="tab" data-t="s" hidden><span>See</span></button><button role="tab" data-t="g"><span>General</span><b id="gPts" hidden></b></button><p id="sel"></p></div><div id="cards"></div></div>
   <div id="cmd">
     <button id="cArmy"><span>Armee</span></button><button id="cAir"><span>Luftwaffe</span></button><button id="cDoz"><span>Bulldozer</span></button><button id="cBase"><span>Basis</span></button>
     <button id="cAm"><span>Angriffsmarsch</span></button><button id="cGuard"><span>Bereich sichern</span></button><button id="cStance"><span>Angreifen</span></button><button id="cForm"><span>Formation</span></button><button id="cStop"><span>Stopp</span></button>

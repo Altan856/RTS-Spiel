@@ -37,7 +37,7 @@ describe('Luft und Boden', () => {
   });
 
   it('entstehen in getrennten Gebäuden', () => {
-    for (const t of UNIT_TYPES) expect(UNITS[t].builtAt === 'flugfeld', t).toBe(isAircraft(t));
+    for (const t of UNIT_TYPES) if (!UNITS[t].crew) expect(UNITS[t].builtAt === 'flugfeld', t).toBe(isAircraft(t));
   });
 
   it('Flugabwehr schießt auf Hubschrauber, der Wachturm nicht', () => {

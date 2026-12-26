@@ -98,6 +98,9 @@ const TROOPS: SoldierName[] = ['scharfschuetze', 'moerser', 'sanitaeter', 'pioni
 /** Neuere Modelle, die auch das Syndikat erst beim Spielstart lädt. */
 const LATE = ['raketen', 'bunker', 'handel', 'transporter', 'taifun', 'lastenheli'];
 
+/** Schiffe und Hafen, geladen nur für Karten mit Meer. */
+const NAVAL = ['patrouille', 'zerstoerer', 'kreuzer', 'landungsboot', 'traeger', 'werft'];
+
 const BUILDINGS = ['hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'labor', 'waffe', 'luftabwehr', 'flugfeld'];
 const VEHICLES = ['bulldozer', 'bulle', 'fuchs', 'haubitze', 'sammler', 'falke', 'koloss', 'adler', 'hagel', 'stachel', 'sperber', 'habicht'];
 
@@ -124,6 +127,20 @@ export async function loadLook(assets: ModelAssets, look: Look, progress: (share
     Promise.all(troops.map((t) => load(t, look ? `${look}-${t}` : t))),
   ]);
   assets.looks.set(look, { models: new Map(models), soldiers: new Map(soldiers.map(([t, m]) => [t, bakeSkeleton(m, assets.soldiers.schuetze)])) });
+}
+
+/** Lädt die Schiffe eines Landes zu einem schon geladenen Aussehen. Liefert, was neu dazukam. */
+export async function loadFleet(assets: ModelAssets, look: Look, progress: (share: number) => void): Promise<Map<string, Model> | null> {
+  const own = assets.looks.get(look);
+  if (!own || own.models.has('werft')) return null;
+  let done = 0;
+  const models = await Promise.all(NAVAL.map(async (t): Promise<[string, Model]> => {
+    const model = await loadModel(look ? `${look}-${t}` : t);
+    progress(++done / NAVAL.length);
+    return [t, model];
+  }));
+  for (const [t, m] of models) own.models.set(t, m);
+  return new Map(models);
 }
 
 /** Gibt den Grafikspeicher der Länder frei, die nicht mitspielen. Wird ein Modell doch gebraucht, lädt Three.js es von selbst neu hoch. */

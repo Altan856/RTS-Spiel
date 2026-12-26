@@ -1,6 +1,7 @@
 /** Gelände aus Fototexturen: Sand, Geröll, Klippen und Gras gehen nach Höhe und Hang ineinander über. Dazu Wasser. */
 import * as THREE from 'three';
 import { lerp, smoothstep } from '../core/math';
+import { SEA_LEVEL } from '../data/map';
 import { CLIMATES } from '../data/climate';
 import { SUN } from '../data/light';
 import { CELL, computeHeight, fbm, heightAt, lakeField, MAP, rockField, WORLD } from '../map/terrain';
@@ -11,7 +12,7 @@ import { addDetailLevels, useDetailLevels } from './models/detail';
 /** Feinheit des Geländes und Kacheln je Seite. Nur sichtbare Kacheln werden gezeichnet. */
 const SEGMENTS = 432;
 const TILES = 6;
-const WATER_LEVEL = -0.75;
+const WATER_LEVEL = SEA_LEVEL;
 
 export class TerrainMesh {
   private readonly waterTime = { value: 0 };
@@ -84,7 +85,7 @@ function createGround(arena: ArenaAssets): THREE.Mesh[] {
   const shaded = withFog(material, undefined, {
     key: 'gelaende',
     patch: (shader) => {
-      Object.assign(shader.uniforms, { groundColor: { value: arena.groundColor }, groundRelief: { value: arena.groundRelief }, climateTint: { value: new THREE.Vector3(...climate.tint) }, snowAmount: { value: climate.snow } });
+      Object.assign(shader.uniforms, { groundColor: { value: arena.groundColor }, groundRelief: { value: arena.groundRelief }, climateTint: { value: new THREE.Vector3(...climate.tint) }, snowAmount: { value: climate.snow }, rockGrey: { value: climate.grey } });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
           attribute vec4 splat;
@@ -175,6 +176,7 @@ const LAYERS = `
   uniform sampler2DArray groundRelief;
   uniform vec3 climateTint;
   uniform float snowAmount;
+  uniform float rockGrey;
   varying vec4 vSplat;
   varying float vTint;
   varying vec3 vPlace;
@@ -239,6 +241,7 @@ const BLEND = `
     groundRough = mix(groundRough, lx.relief.z * side.x + lz.relief.z * side.y, k);
     groundCavity = mix(groundCavity, lx.relief.w * side.x + lz.relief.w * side.y, k);
   }
+  groundTone = mix(groundTone, vec3(dot(groundTone, vec3(.4, .45, .15))) * vec3(.92, .98, 1.08), rockGrey * max(cliff, max(gravel * .8, wet * .6)));
   groundTone *= vTint * mix(1., .5, wet) * climateTint;
   if (snowAmount > 0.) {
     // Schnee liegt auf flachen Stellen, auf Steinen und Kanten bleibt er dünn, an Steilwänden fällt er ab

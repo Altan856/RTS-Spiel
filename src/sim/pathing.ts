@@ -1,5 +1,5 @@
 /** Wegfindung: ein Flussfeld je Ziel, das sich alle Einheiten mit diesem Ziel teilen. */
-import { CELL, CELLS, cellAt, cellX, cellZ, GRID, ROCK_CELLS } from '../map/terrain';
+import { CELL, CELLS, cellAt, cellX, cellZ, GRID, hasSea, ROCK_CELLS, SEA_CELLS } from '../map/terrain';
 import type { Building, World } from './types';
 
 const UNREACHED = 65535;
@@ -11,34 +11,46 @@ const NEIGHBOURS = [
 ] as const;
 const NEAR_BLOCKED_COST = 7;
 
-export const isBlocked = (w: World, c: number): boolean => ROCK_CELLS[c] !== 0 || w.occupied[c] !== 0;
+/**
+ * Gerade wird für ein Schiff gerechnet. Alle Wegfunktionen dieser Datei gelten dann auf dem Wasser statt an Land.
+ * Gesetzt wird das nur über `onWater`, damit es nie vergessen wird zurückzustellen.
+ */
+let atSea = false;
+
+export function onWater<T>(sea: boolean, run: () => T): T {
+  const before = atSea;
+  atSea = sea;
+  try {
+    return run();
+  } finally {
+    atSea = before;
+  }
+}
+
+export const isBlocked = (w: World, c: number): boolean => (atSea ? !SEA_CELLS[c] : ROCK_CELLS[c] !== 0) || w.occupied[c] !== 0;
 
 const inside = (x: number, z: number): boolean => x >= 0 && z >= 0 && x < GRID && z < GRID;
 
 /** Nach jeder Änderung an Gebäuden aufrufen. */
 export function gridChanged(w: World): void {
   w.fields.clear();
-  for (let z = 0; z < GRID; z++) {
-    for (let x = 0; x < GRID; x++) {
-      let near = 0;
-      for (let a = -1; a <= 1 && !near; a++) {
-        for (let b = -1; b <= 1; b++) {
-          if (!inside(x + a, z + b) || isBlocked(w, (z + b) * GRID + x + a)) {
-            near = 1;
-            break;
-          }
-        }
-      }
-      w.nearBlocked[z * GRID + x] = near;
-    }
-  }
+  survey(w, w.nearBlocked, w.narrow, 1);
+  // Schiffe halten mehr Abstand zum Ufer.
+  if (hasSea) onWater(true, () => survey(w, w.nearShore, w.straits, 2));
+  w.emit({ type: 'gridChanged' });
+}
+
+/** Merkt sich Zellen neben Hindernissen und Engstellen. */
+function survey(w: World, nearBlocked: Uint8Array, narrow: Uint8Array, reach: number): void {
   const closed = (x: number, z: number): boolean => !inside(x, z) || isBlocked(w, z * GRID + x);
   for (let z = 0; z < GRID; z++) {
     for (let x = 0; x < GRID; x++) {
-      w.narrow[z * GRID + x] = (closed(x - 1, z) && closed(x + 1, z)) || (closed(x, z - 1) && closed(x, z + 1)) ? 1 : 0;
+      let near = 0;
+      for (let a = -reach; a <= reach && !near; a++) for (let b = -reach; b <= reach && !near; b++) if (closed(x + a, z + b)) near = 1;
+      nearBlocked[z * GRID + x] = near;
+      narrow[z * GRID + x] = (closed(x - 1, z) && closed(x + 1, z)) || (closed(x, z - 1) && closed(x, z + 1)) ? 1 : 0;
     }
   }
-  w.emit({ type: 'gridChanged' });
 }
 
 /** Schräge Schritte nur, wenn beide angrenzenden Zellen frei sind. */
@@ -53,7 +65,8 @@ const buckets: number[][] = Array.from({ length: 32 }, () => []);
 
 /** `wide`: für Fahrzeuge, Engstellen gelten dann als gesperrt. */
 function field(w: World, name: string, seeds: number[], wide: boolean): Uint16Array {
-  const key = wide ? `${name}w` : name;
+  const key = `${name}${wide ? 'w' : ''}${atSea ? 's' : ''}`;
+  const [nearBlocked, narrow] = atSea ? [w.nearShore, w.straits] : [w.nearBlocked, w.narrow];
   const cached = w.fields.get(key);
   if (cached) {
     // Zuletzt benutzte Felder ans Ende, damit die ältesten zuerst gelöscht werden.
@@ -79,8 +92,8 @@ function field(w: World, name: string, seeds: number[], wide: boolean): Uint16Ar
       for (const [dx, dz, cost] of NEIGHBOURS) {
         // Erst die billige Prüfung: Schon besser erreichte Nachbarn sind der häufigste Fall.
         const n = (z + dz) * GRID + x + dx;
-        const v = d + cost + (w.nearBlocked[n] ? NEAR_BLOCKED_COST : 0);
-        if (v < dist[n]! && !(wide && w.narrow[n]) && canStep(w, x, z, dx, dz)) {
+        const v = d + cost + (nearBlocked[n] ? NEAR_BLOCKED_COST : 0);
+        if (v < dist[n]! && !(wide && narrow[n]) && canStep(w, x, z, dx, dz)) {
           dist[n] = v;
           buckets[v & 31]!.push(n);
           open++;
@@ -109,7 +122,7 @@ export function cellsUnder(x: number, z: number, half: number): number[] {
 export const footprint = (b: Building): number[] => cellsUnder(b.x, b.z, (b.def.size * CELL) / 2);
 
 /** Nächste freie Zelle, falls die gewünschte belegt ist. */
-export function freeCellNear(w: World, cell: number, maxRadius = 14): number {
+export function freeCellNear(w: World, cell: number, maxRadius = atSea ? 70 : 14): number {
   if (!isBlocked(w, cell)) return cell;
   const x = cell % GRID;
   const z = (cell - x) / GRID;

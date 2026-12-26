@@ -12,7 +12,7 @@ import { EntityRenderer } from './entities';
 import { ContactShadows } from './contact';
 import { resetFog, driftClouds, updateFog } from './fog';
 import { InstanceBatch, pose } from './instances';
-import type { ModelAssets, ModelName } from './models/assets';
+import type { Model, ModelAssets, ModelName } from './models/assets';
 import { setViewDistance } from './models/detail';
 import { drawOverlay, Overlay } from './overlay';
 import { Scenery } from './scenery';
@@ -70,6 +70,10 @@ export class GameView {
   /** Modelle eines nachgeladenen Landes übernehmen. */
   addLook(look: Look): void {
     this.entities.addLook(look);
+  }
+
+  addFleet(look: Look, models: Map<string, Model>): void {
+    this.entities.addFleet(look, models);
   }
 
   /** Baut Gelände, Bewuchs und Licht für die geladene Karte neu auf. false = sie steht schon. */

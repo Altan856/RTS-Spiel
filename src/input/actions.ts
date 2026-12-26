@@ -7,7 +7,7 @@ import { POWERS, type PowerType } from '../data/powers';
 import { SUPERWEAPON_CHARGE } from '../data/superweapons';
 import type { UnitType } from '../data/units';
 import type { UpgradeType } from '../data/upgrades';
-import { cellAt, ROCK_CELLS } from '../map/terrain';
+import { cellAt, ROCK_CELLS, SEA_CELLS } from '../map/terrain';
 import type { Stage } from '../render/stage';
 import type { CursorKind } from '../ui/cursors';
 import { builderAt, buildersOf } from '../sim/builders';
@@ -16,6 +16,7 @@ import { effectOn } from '../sim/combat';
 import { type Command, execute, missingForBuilding, PRODUCERS } from '../sim/commands';
 import { capacityOf, isHouse, isInfantry, ownerOf } from '../sim/houses';
 import { inFormation } from '../sim/march';
+import { isHurt, mendsAt } from '../sim/mend';
 import type { Building, Entity, House, Unit } from '../sim/types';
 import { weaponCentre } from '../sim/superweapons';
 import { isSeen } from '../sim/world';
@@ -92,7 +93,7 @@ export class Actions {
   /** Alle Jets und Hubschrauber, getrennt von den Bodentruppen. */
   selectAirforce(): void {
     this.cancelPlacing();
-    this.select(this.session.world.units.filter((u) => u.team === HUMAN && u.def.armor === 'air'));
+    this.select(this.session.world.units.filter((u) => u.team === HUMAN && u.def.armor === 'air' && !u.def.crew));
   }
 
   /** Auswahl als Gruppe merken, ohne Nummer in der nächsten freien. Eine Einheit gehört immer nur zu einer Gruppe. */
@@ -156,7 +157,7 @@ export class Actions {
     const [x0, x1] = [Math.min(box.x0, box.x1), Math.max(box.x0, box.x1)];
     const [y0, y1] = [Math.min(box.y0, box.y1), Math.max(box.y0, box.y1)];
     const inside = this.session.world.units.filter((u) => {
-      if (u.team !== HUMAN) return false;
+      if (u.team !== HUMAN || u.def.crew) return false;
       const [x, y] = this.stage.toScreen(u.x, u.y + 0.8, u.z);
       return x >= x0 && x <= x1 && y >= y0 && y <= y1;
     });
@@ -176,7 +177,7 @@ export class Actions {
     let nearest: Unit | null = null;
     let nearestScore = Infinity;
     for (const u of world.units) {
-      if (!isSeen(world, u)) continue;
+      if (!isSeen(world, u) || (u.def.crew && u.team === HUMAN)) continue;
       const tall = u.def.armor === 'infantry' ? 2.1 : 1.5;
       const [x0, y0] = this.stage.toScreen(u.x, u.y, u.z);
       const [x1, y1] = this.stage.toScreen(u.x, u.y + tall, u.z);
@@ -249,7 +250,7 @@ export class Actions {
     // Bulldozer gewählt und eine Baustelle angetippt: dort weiterbauen
     if (target && this.continueSite(units, target, o)) return;
     // Soldaten steigen ein, Pioniere übernehmen feindliche Gebäude.
-    if (target && (o.touch || o.right) && (this.board(units, target) || this.capture(units, target))) return;
+    if (target && (o.touch || o.right) && (this.board(units, target) || this.capture(units, target) || this.mend(units, target))) return;
     if (target?.team === HUMAN && !o.right) {
       this.tapOwn(target, o.shift ?? false);
       return;
@@ -303,6 +304,16 @@ export class Actions {
     const soldiers = units.filter(isInfantry);
     if (!soldiers.length || target.team !== HUMAN || !capacityOf(target) || (target.kind === 'building' && isHouse(target))) return false;
     if (!this.command({ type: 'garrison', units: ids(soldiers), house: target.id })) return true;
+    this.session.mark(target.x, target.z, MOVE_MARK);
+    this.audio.play('order');
+    return true;
+  }
+
+  /** Beschädigte Einheiten auf die passende eigene Werkstatt geschickt. */
+  private mend(units: Unit[], target: Entity): boolean {
+    if (target.kind !== 'building' || target.team !== HUMAN || !target.done) return false;
+    const hurt = units.filter((u) => isHurt(u) && mendsAt(u) === target.type);
+    if (!hurt.length || !this.command({ type: 'mend', units: ids(hurt), target: target.id })) return false;
     this.session.mark(target.x, target.z, MOVE_MARK);
     this.audio.play('order');
     return true;
@@ -467,6 +478,13 @@ export class Actions {
   }
 
   toggleRepair(): void {
+    const units = this.session.selectedUnits();
+    if (units.length) {
+      if (!this.command({ type: 'mend', units: ids(units) })) return;
+      this.ui.toast('Zur Reparatur in die Basis', true);
+      this.audio.play('order');
+      return;
+    }
     for (const b of this.session.selectedBuildings()) {
       this.command({ type: 'repair', buildings: [b.id], on: !b.repairing });
     }
@@ -530,6 +548,7 @@ export class Actions {
     }
     if (target && units.some(isInfantry) && target.team === HUMAN && capacityOf(target) > target.occupants.length && !s.selection.has(target)) return 'enter';
     if (target?.kind === 'building' && target.team !== HUMAN && units.some((u) => u.def.captures)) return 'enter';
+    if (target?.kind === 'building' && target.team === HUMAN && target.done && units.some((u) => isHurt(u) && mendsAt(u) === target.type)) return 'build';
     if (target && target.team !== HUMAN) {
       const armed = units.filter((u) => u.def.weapon);
       if (!armed.length) return 'move';
@@ -542,8 +561,9 @@ export class Actions {
     }
     const g = this.stage.groundAt(px, py);
     if (units.some((u) => u.type === 'sammler') && s.world.ore.some((o) => o.amount > 0 && Math.hypot(o.x - g.x, o.z - g.z) < 2.6)) return 'harvest';
-    const flying = units.every((u) => u.def.armor === 'air');
-    return !flying && s.world.vision[cellAt(g.x, g.z)] && ROCK_CELLS[cellAt(g.x, g.z)] ? 'no' : 'move';
+    const cell = cellAt(g.x, g.z);
+    const possible = units.some((u) => u.def.armor === 'air' || (u.def.armor === 'ship' ? SEA_CELLS[cell] : !ROCK_CELLS[cell]));
+    return s.world.vision[cell] && !possible ? 'no' : 'move';
   }
 
   /** Escape: Schritt für Schritt abbrechen. false = es gab nichts abzubrechen. */

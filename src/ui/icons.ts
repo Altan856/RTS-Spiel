@@ -68,6 +68,7 @@ export const TAB_ICONS = {
   b: line('<path d="M3 21V9l6 4V9l6 4V4h6v17zM7 17h2M12 17h2M17 17h1"/>'),
   u: COMMAND_ICONS.cArmy!,
   a: COMMAND_ICONS.cAir!,
+  s: line('<path d="M3 14h18l-3 6H6zM7 14V9h7l3 5M10 9V4h2v5M2 22c2-1.5 4-1.5 6 0 2-1.5 4-1.5 6 0 2-1.5 4-1.5 6 0"/>'),
   g: line('<path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21l1.4-7L2 9.3l7-.8z"/>'),
 };
 

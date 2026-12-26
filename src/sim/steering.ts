@@ -8,7 +8,7 @@ import { type Capsule, capsuleOf, freeSpot, gapBetween, wreckCapsules } from './
 import { setGoal } from './orders';
 import { lineIsFree } from './pathing';
 import type { Unit, World } from './types';
-import { flies, squeezes } from './units';
+import { flies, layerOf, squeezes } from './units';
 
 interface Neighbour {
   c: Capsule;
@@ -35,11 +35,11 @@ export function buildNeighbourhood(w: World): void {
 function around(u: Unit, reach: number): Neighbour[] {
   const list: Neighbour[] = [];
   const at = (v: number): number => Math.min(COLUMNS - 1, Math.max(0, Math.floor(v / CELL)));
-  const air = flies(u);
+  const layer = layerOf(u);
   for (let z = at(u.z - reach); z <= at(u.z + reach); z++) {
     for (let x = at(u.x - reach); x <= at(u.x + reach); x++) {
       for (const n of grid[z * COLUMNS + x] ?? []) {
-        if (n.u === u || (n.u ? flies(n.u) !== air : air)) continue;
+        if (n.u === u || (n.u ? layerOf(n.u) !== layer : layer !== 'land')) continue;
         // Soldaten machen Fahrzeugen selbst Platz.
         if (n.u && u.def.turnRate && !n.u.def.turnRate) continue;
         if (Math.abs(n.c.x - u.x) < reach && Math.abs(n.c.z - u.z) < reach) list.push(n);

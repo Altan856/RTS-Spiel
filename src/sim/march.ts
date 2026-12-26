@@ -5,9 +5,9 @@
 import { clamp } from '../core/math';
 import { MARCH, STEERING } from '../data/rules';
 import { CELL, cellAt, GRID, WORLD } from '../map/terrain';
-import { fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree } from './pathing';
+import { fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, onWater } from './pathing';
 import type { March, Unit, World } from './types';
-import { flies } from './units';
+import { flies, layerOf, LAYERS, swims } from './units';
 import { distanceTo } from './world';
 
 type Place = [x: number, z: number];
@@ -74,32 +74,35 @@ function settle(w: World, u: Unit, x: number, z: number, cx: number, cz: number)
 
 /** Bildet aus den Einheiten mit eingeschalteter Formation eine Gruppe. Aufträge und Ziele sind da schon verteilt. */
 export function formMarch(w: World, units: Unit[], order: March['order'], x: number, z: number): void {
-  for (const air of [false, true]) {
-    const group = units.filter((u) => u.formation && canMarch(u) && flies(u) === air && !u.dead);
-    if (group.length < 2) continue;
-    const mx = group.reduce((sum, u) => sum + u.x, 0) / group.length;
-    const mz = group.reduce((sum, u) => sum + u.z, 0) / group.length;
-    const way = Math.hypot(x - mx, z - mz);
-    const angle = way > 3 ? Math.atan2(x - mx, z - mz) : group[0]!.heading;
-    const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
-    const places = layout(group, angle);
-    const pace = Math.min(...group.map((u) => u.def.speed));
-    const start = air ? cellAt(mx, mz) : freeCellNear(w, cellAt(mx, mz));
-    const [sx, sz]: Place = isBlocked(w, cellAt(mx, mz)) && !air ? [((start % GRID) + 0.5) * CELL, (Math.floor(start / GRID) + 0.5) * CELL] : [mx, mz];
-    const goal = air ? cellAt(x, z) : freeCellNear(w, cellAt(x, z));
-    const [gx, gz]: Place = isBlocked(w, cellAt(x, z)) && !air ? [((goal % GRID) + 0.5) * CELL, (Math.floor(goal / GRID) + 0.5) * CELL] : [x, z];
-    const march: March = { order, x: gx, z: gz, cell: goal, pace, gathering: way > MARCH.gatherFrom, time: 0, limit: 0, waited: 0 };
-    let farthest = 0;
-    for (const u of group) {
-      const { side, back } = places.get(u)!;
-      const at = (cx: number, cz: number): Place => settle(w, u, cx + cos * side - sin * back, cz - sin * side - cos * back, cx, cz);
-      const [ax, az] = at(sx, sz);
-      farthest = Math.max(farthest, Math.hypot(ax - u.x, az - u.z));
-      u.march = { group: march, x: ax, z: az, back, side: [cos * side, -sin * side], speed: pace };
-      if (order !== 'attack') [u.goalX, u.goalZ] = at(gx, gz);
-    }
-    march.limit = Math.min(MARCH.gatherMost, farthest / pace + MARCH.gatherSpare);
+  for (const layer of LAYERS) {
+    const group = units.filter((u) => u.formation && canMarch(u) && layerOf(u) === layer && !u.dead);
+    if (group.length > 1) onWater(layer === 'sea', () => formGroup(w, group, order, x, z, layer === 'air'));
   }
+}
+
+function formGroup(w: World, group: Unit[], order: March['order'], x: number, z: number, air: boolean): void {
+  const mx = group.reduce((sum, u) => sum + u.x, 0) / group.length;
+  const mz = group.reduce((sum, u) => sum + u.z, 0) / group.length;
+  const way = Math.hypot(x - mx, z - mz);
+  const angle = way > 3 ? Math.atan2(x - mx, z - mz) : group[0]!.heading;
+  const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+  const places = layout(group, angle);
+  const pace = Math.min(...group.map((u) => u.def.speed));
+  const start = air ? cellAt(mx, mz) : freeCellNear(w, cellAt(mx, mz));
+  const [sx, sz]: Place = isBlocked(w, cellAt(mx, mz)) && !air ? [((start % GRID) + 0.5) * CELL, (Math.floor(start / GRID) + 0.5) * CELL] : [mx, mz];
+  const goal = air ? cellAt(x, z) : freeCellNear(w, cellAt(x, z));
+  const [gx, gz]: Place = isBlocked(w, cellAt(x, z)) && !air ? [((goal % GRID) + 0.5) * CELL, (Math.floor(goal / GRID) + 0.5) * CELL] : [x, z];
+  const march: March = { order, x: gx, z: gz, cell: goal, pace, gathering: way > MARCH.gatherFrom, time: 0, limit: 0, waited: 0 };
+  let farthest = 0;
+  for (const u of group) {
+    const { side, back } = places.get(u)!;
+    const at = (cx: number, cz: number): Place => settle(w, u, cx + cos * side - sin * back, cz - sin * side - cos * back, cx, cz);
+    const [ax, az] = at(sx, sz);
+    farthest = Math.max(farthest, Math.hypot(ax - u.x, az - u.z));
+    u.march = { group: march, x: ax, z: az, back, side: [cos * side, -sin * side], speed: pace };
+    if (order !== 'attack') [u.goalX, u.goalZ] = at(gx, gz);
+  }
+  march.limit = Math.min(MARCH.gatherMost, farthest / pace + MARCH.gatherSpare);
 }
 
 /** Weg, den diese Einheit noch vor sich hat, bis die Formation am Ziel oder in Schussweite ist. */
@@ -107,7 +110,7 @@ function remaining(w: World, u: Unit, m: March, straight: boolean): number {
   if (m.order === 'attack' && u.target) {
     const range = u.def.weapon!.range * 0.93;
     if (straight || flies(u)) return distanceTo(u, u.target) - range;
-    const field = u.target.kind === 'building' ? fieldToBuilding(w, u.target) : fieldToCell(w, freeCellNear(w, cellAt(u.target.x, u.target.z)));
+    const field = u.target.kind === 'building' && !swims(u) ? fieldToBuilding(w, u.target) : fieldToCell(w, freeCellNear(w, cellAt(u.target.x, u.target.z)));
     return (field[cellAt(u.x, u.z)]! * CELL) / 10 - range;
   }
   if (straight || flies(u)) return Math.hypot(u.goalX - u.x, u.goalZ - u.z);
@@ -139,7 +142,7 @@ export function stepMarches(w: World, dt: number): void {
       for (const u of units) u.march!.speed = u.def.speed;
       continue;
     }
-    march(w, m, units);
+    onWater(layerOf(units[0]!) === 'sea', () => march(w, m, units));
   }
 }
 

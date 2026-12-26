@@ -285,7 +285,7 @@ export function destroy(w: World, t: Entity, source: DamageSource | null, weapon
   }
   // Wer im Bunker oder Fahrzeug saß, kommt angeschlagen heraus. In der Luft überlebt niemand.
   if (t.occupants.length) {
-    if (t.kind === 'unit' && t.y > 3) t.occupants = [];
+    if (t.kind === 'unit' && (t.y > 3 || t.def.armor === 'ship')) t.occupants = [];
     else evacuate(w, t, TRANSPORT.survivors);
   }
   const from = source && source.kind !== 'power' ? source : t;
@@ -295,12 +295,17 @@ export function destroy(w: World, t: Entity, source: DamageSource | null, weapon
     if (t.type === 'flugfeld') for (const u of w.units) if (!u.dead && u.flight?.base === t.id && isGrounded(u)) destroy(w, u, source, weapon);
     freeCells(w, t);
   }
-  else leaveWreck(w, t);
+  else {
+    // Mit dem Träger gehen auch die Jets an Deck unter.
+    if (t.def.squadron) for (const u of w.units) if (!u.dead && u.flight?.base === t.id && u.flight.phase === 'parked') destroy(w, u, source, weapon);
+    leaveWreck(w, t);
+  }
 }
 
 /** Fahrzeuge hinterlassen ein Wrack. Über Gebäuden abgeschossene Hubschrauber zerbersten in der Luft. */
 function leaveWreck(w: World, u: Unit): void {
   if (u.def.armor === 'infantry') return;
+  if (u.def.crew && u.flight?.phase === 'parked') return;
   if (u.flight && !isGrounded(u)) {
     // Stürzt in Flugrichtung ab
     const [x, z] = [u.x + Math.sin(u.heading) * 11, u.z + Math.cos(u.heading) * 11];

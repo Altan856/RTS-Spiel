@@ -73,6 +73,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
       raffinerie: { name: 'Schmelzofen', text: 'Hier laden die Sammler ihr Kupfer ab.' },
       labor: { name: 'Bastelwerkstatt', text: 'Schaltet schwere Einheiten und Verbesserungen frei.' },
       waffe: { name: 'Raketenversteck', text: 'Lädt die Superwaffe deines Kommandanten auf.' },
+      werft: { name: 'Fischerhafen', text: 'Rüstet Kutter und Frachter zu Kriegsschiffen um. Muss an tiefem Wasser stehen.' },
       flugfeld: { name: 'Feldflugplatz', text: 'Sandpiste mit Tarnnetzen. Platz für vier Jets.' },
       turm: {
         name: 'Raketennest', text: 'Schützen mit Raketenwerfern hinter Sandsäcken. Trifft Boden und Luft.', cost: 500,

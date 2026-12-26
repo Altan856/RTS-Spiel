@@ -91,10 +91,11 @@ function buildSubject(type: EntityType, assets: ModelAssets, look: Look): Subjec
     vehicles.end();
     return { model, center: new THREE.Vector3(0, type === 'hagel' || type === 'taifun' ? 1.8 : 1.3, type === 'fuchs' || type === 'hagel' ? 0 : 0.4), radius: { fuchs: 2.2, koloss: 3.5, hagel: 3.4, stachel: 2.9, technical: 2.4, transporter: 2.9, taifun: 3.7 }[type as string] ?? 2.9 };
   }
+  if (type in UNITS && UNITS[type as UnitType].crew) return { model, center: new THREE.Vector3(), radius: 1 };
   const source = own?.models.get(type) ?? assets.models[type as ModelName];
   const material = surfaceMaterial(mapsFor(source, 0));
   const { parts } = source;
-  for (const part of [parts.body ?? parts.building ?? parts.hull!, parts.top ?? parts.rotor, parts.gun, parts.gun2, parts.radar]) {
+  for (const part of [parts.body ?? parts.building ?? parts.hull!, parts.top ?? parts.rotor ?? parts.turret, parts.gun, parts.gun2, parts.radar]) {
     if (!part) continue;
     const mesh = new THREE.Mesh(part.geometry, material);
     mesh.position.copy(part.at);

@@ -6,6 +6,7 @@ import { SITES } from '../data/construction';
 import { AIRSTRIKE, FIELD_REPAIR } from '../data/powers';
 import { HARVEST } from '../data/rules';
 import { BOMBERS, FALL_SECONDS } from '../data/superweapons';
+import { SEA_LEVEL } from '../data/map';
 import { heightAt } from '../map/terrain';
 import { aimHeight } from '../sim/combat';
 import type { BombKind, Building, Entity, GameEvent, Projectile, Unit, World } from '../sim/types';
@@ -22,10 +23,14 @@ const FUEL: ReadonlySet<string> = new Set(['raffinerie', 'fabrik', 'kraftwerk'])
 const rnd = Math.random;
 /** Zufall zwischen -0,5 und 0,5. */
 const mid = (): number => Math.random() - 0.5;
+const isWaterAt = (x: number, z: number): boolean => heightAt(x, z) < SEA_LEVEL - 0.1;
 /** Trifft im Mittel `perSecond`-mal pro Sekunde zu. */
 const chance = (perSecond: number, dt: number): boolean => Math.random() < perSecond * dt;
 
 const DUST: Rgba = [0.85, 0.66, 0.46, 0.3];
+/** Gischt und zerlaufendes Kielwasser. */
+const FOAM: Rgba = [0.86, 0.93, 0.94, 0.5];
+const WASH: Rgba = [0.74, 0.88, 0.9, 0.26];
 const FLASH: Rgba = [1, 0.75, 0.3, 0.9];
 const WHITE_SMOKE: Rgba = [0.9, 0.86, 0.8, 0.45];
 
@@ -490,6 +495,47 @@ export class Effects {
     }
   }
 
+  /** Bugwelle und Kielwasser: Gischt an beiden Seiten und ein heller Streifen, der hinter dem Heck zerläuft. */
+  wake(x: number, z: number, heading: number, speed: number, width: number, length: number, dt: number): void {
+    if (dt <= 0 || speed < 0.6) return;
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    const y = SEA_LEVEL + 0.12;
+    const strength = Math.min(1, speed / 7) * Math.min(1, this.smoke.room * 2);
+    for (const s of [-1, 1]) {
+      if (chance(34 * strength, dt)) {
+        const [side, front] = [s * width * 0.3, length * 0.4];
+        this.smoke.add(x + sin * front + cos * side, y, z + cos * front - sin * side, cos * s * speed * 0.42, 0.7 + rnd() * 0.8, -sin * s * speed * 0.42, 1.1 + rnd() * 0.6, 0.4 + width * 0.06, 1.2 + width * 0.2, FOAM, { gravity: 2.4 });
+      }
+      if (chance(26 * strength, dt)) {
+        const side = s * width * 0.34 + mid() * width * 0.2;
+        this.smoke.add(x - sin * length * 0.48 + cos * side, y, z - cos * length * 0.48 - sin * side, cos * s * 0.6 + mid() * 0.5, 0, -sin * s * 0.6 + mid() * 0.5, 2.8 + rnd() * 1.6, 0.6 + width * 0.12, 1.6 + width * 0.42, WASH);
+      }
+    }
+  }
+
+  /** Untergang: Feuer, Ölqualm, Blasen und Gischt über dem versinkenden Rumpf. `t`: 0 bis 1. */
+  sinking(x: number, z: number, heading: number, length: number, t: number, dt: number): void {
+    const along = mid() * length * (1 - t * 0.5);
+    const [px, pz] = [x + Math.sin(heading) * along, z + Math.cos(heading) * along];
+    if (t < 0.65 && chance(30, dt)) this.fire.add(px, SEA_LEVEL + 1.4, pz, mid(), 2 + rnd() * 2, mid(), 0.5 + rnd() * 0.4, 1.9, 0.5, [1, 0.5, 0.14, 0.85]);
+    if (chance(20 * (1.1 - t), dt)) this.smoke.add(px, SEA_LEVEL + 1.8, pz, 0.5, 2.6 + rnd(), mid(), 2.4 + rnd(), 1.4, 4.6, [0.09, 0.08, 0.08, 0.6]);
+    if (chance(42, dt)) this.smoke.add(px + mid() * 3, SEA_LEVEL + 0.1, pz + mid() * 3, mid() * 1.5, 0.8 + rnd() * 2.2, mid() * 1.5, 1 + rnd() * 0.7, 0.5, 1.9, FOAM, { gravity: 3 });
+    if (t > 0.25 && t < 0.3 && chance(6, dt)) this.explode(px, SEA_LEVEL + 1, pz, 1.4, 'oelbrand');
+  }
+
+  /** Einschlag im Wasser: eine Säule aus Gischt statt Erde. */
+  private splashdown(x: number, z: number, s: number): void {
+    for (let i = 0; i < 26 * s; i++) {
+      const a = rnd() * TAU;
+      const v = rnd() * 2.2 * s;
+      this.smoke.add(x, SEA_LEVEL + 0.2, z, Math.cos(a) * v, 6 + rnd() * 9 * s, Math.sin(a) * v, 1.1 + rnd() * 0.7, 0.5, 2.2 * s, FOAM, { gravity: 13 });
+    }
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU;
+      this.smoke.add(x, SEA_LEVEL + 0.1, z, Math.cos(a) * 5 * s, 0, Math.sin(a) * 5 * s, 1.2, 0.7, 2.4 * s, WASH);
+    }
+  }
+
   /** Flammen und Qualm über einem Wrack, `age` in Sekunden seit dem Abschuss. */
   burningWreck(x: number, y: number, z: number, age: number, dt: number): void {
     const heat = Math.max(0, 1 - age / TANK_WRECK.fireFor);
@@ -660,6 +706,10 @@ export class Effects {
 
   /** Einschlag im Boden: Erde und Steine schießen nach oben. */
   private dirtFountain(x: number, z: number, s: number): void {
+    if (isWaterAt(x, z)) {
+      this.splashdown(x, z, s);
+      return;
+    }
     const y = heightAt(x, z) + 0.2;
     for (let i = 0; i < 16 * s; i++) {
       const a = rnd() * TAU;
@@ -669,6 +719,7 @@ export class Effects {
   }
 
   private scorch(x: number, z: number, size: number): void {
+    if (isWaterAt(x, z)) return;
     const i = this.scorchIndex++ % MAX_SCORCH;
     this.scorchMarks.setMatrixAt(i, pose(x, heightAt(x, z) + 0.07, z, size, 1, size, 0, rnd() * 7));
     this.scorchMarks.instanceMatrix.needsUpdate = true;
@@ -704,6 +755,12 @@ export class Effects {
     }
     if (u.def.armor !== 'infantry' && u.hp < u.maxHp * 0.45 && chance(9, dt)) {
       this.smoke.add(x, u.y + 1.6, z, mid(), 2, mid(), 1.3, 0.6, 2.2, [0.16, 0.14, 0.13, 0.55]);
+    }
+    // Schweißfunken oder grünes Leuchten, während die Einheit versorgt wird
+    if (w.time - u.healedAt < 0.15 && u.y < 3) {
+      if (u.def.armor === 'infantry') {
+        if (chance(5, dt)) this.fire.add(x + mid() * 0.7, u.y + 0.6 + rnd(), z + mid() * 0.7, 0, 1.2, 0, 0.9, 0.3, 0.12, [0.4, 1, 0.6, 0.9]);
+      } else if (chance(3.5, dt)) this.sparks(x + mid() * u.def.body.width, u.y + 0.8 + rnd() * 0.8, z + mid() * u.def.body.length * 0.7, 5);
     }
     if (u.order === 'harvest' && u.oreIndex >= 0 && !u.unloading && u.speed === 0 && chance(6, dt)) {
       const o = w.ore[u.oreIndex]!;

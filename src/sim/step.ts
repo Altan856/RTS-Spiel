@@ -7,6 +7,8 @@ import { countFire, stepProjectiles } from './combat';
 import { stepPowers } from './powers';
 import { buildNeighbourhood } from './steering';
 import { stepHouses } from './houses';
+import { stepWorkshops } from './mend';
+import { stepMission } from './mission';
 import { stepMarches } from './march';
 import { stepSuperweapons } from './superweapons';
 import { type Team, TEAMS, type World } from './types';
@@ -49,6 +51,7 @@ export function step(w: World): void {
   }
   for (const b of w.buildings) if (!b.dead) stepBuilding(w, b, dt);
   stepHouses(w, dt);
+  stepWorkshops(w, dt);
   for (const r of w.wrecks) r.age += dt;
   resolveCollisions(w);
   for (const u of w.units) updateHeight(u);
@@ -73,11 +76,14 @@ export function step(w: World): void {
     w.aiIn = AI_INTERVAL;
     think(w, 1);
     think(w, 0);
+    stepMission(w);
   }
   if (!w.result && !w.sandbox) {
     const human = w.buildings.some((b) => b.team === 0);
     const computer = w.buildings.some((b) => b.team === 1);
-    if (!human || !computer) w.result = computer ? -1 : 1;
+    // In einer Mission entscheidet die Zielliste über den Sieg.
+    if (!human) w.result = -1;
+    else if (!computer && !w.mission) w.result = 1;
   }
 }
 

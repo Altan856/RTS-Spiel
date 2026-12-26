@@ -1,8 +1,9 @@
 /** Kampfjets: starten vom Flughafen, fliegen Angriffe im Vorbeiflug und kehren zum Nachladen zurück. */
 import { clamp, turnTowards, wrapAngle } from '../core/math';
-import { AIRFIELD, FLIGHT } from '../data/airfield';
+import { AIRFIELD, DECK, FLIGHT } from '../data/airfield';
 import { WORLD } from '../map/terrain';
 import { destroy, findTarget, isDoomed, reload, shoot } from './combat';
+import { deckPosition } from './carrier';
 import type { Building, Entity, Flight, Team, Unit, World } from './types';
 
 /** Startrichtung: immer zur Kartenmitte hin. Gelandet wird aus derselben Richtung. */
@@ -11,7 +12,7 @@ export const runwayDirection = (b: { z: number }): 1 | -1 => (b.z > WORLD / 2 ? 
 const airfields = (w: World, team: Team): Building[] =>
   w.buildings.filter((b) => b.team === team && b.type === 'flugfeld' && b.done && !b.dead);
 
-const jetsOf = (w: World, team: Team): Unit[] => w.units.filter((u) => u.team === team && u.flight && !u.dead);
+const jetsOf = (w: World, team: Team): Unit[] => w.units.filter((u) => u.team === team && u.flight && !u.def.crew && !u.dead);
 
 /** Freier Stellplatz auf irgendeinem Flughafen, bevorzugt auf `first`. */
 export function freeSlot(w: World, team: Team, first?: Building): { base: Building; slot: number } | null {
@@ -81,6 +82,13 @@ export function stepJet(w: World, u: Unit, dt: number): void {
   f.prevAlt = f.alt;
   u.cooldown -= dt;
   u.scanIn -= dt;
+  const ship = u.def.crew ? w.units.find((o) => o.id === f.base && !o.dead) : undefined;
+  if (ship) {
+    if (f.phase === 'fly') airborne(w, u, dt);
+    else onDeck(u, ship, dt);
+    u.turret = u.heading;
+    return;
+  }
   const base = w.buildings.find((b) => b.id === f.base && !b.dead) ?? rebase(w, u);
   if (!base) {
     // Kein Stellplatz mehr: Der Treibstoff geht zur Neige.
@@ -99,6 +107,59 @@ function rebase(w: World, u: Unit): Building | null {
   f.base = free?.base.id ?? 0;
   f.slot = free?.slot ?? -1;
   return free?.base ?? null;
+}
+
+/** Alles an Bord eines Trägers: mitfahren, vom Katapult starten, von achtern landen. */
+function onDeck(u: Unit, ship: Unit, dt: number): void {
+  const f = u.flight!;
+  const [x, z] = deckPosition(ship, f.slot);
+  const [sin, cos] = [Math.sin(ship.heading), Math.cos(ship.heading)];
+  switch (f.phase) {
+    case 'parked':
+      [u.x, u.z, u.speed, f.alt, u.heading] = [x, z, 0, DECK.height, ship.heading];
+      u.hp = Math.min(u.maxHp, u.hp + u.maxHp * FLIGHT.repairRate * dt);
+      if (f.ammo < u.def.jet!.ammo && (f.reload += dt) >= u.def.jet!.reloadSeconds) {
+        f.reload = 0;
+        f.ammo++;
+      }
+      if (u.target?.dead) [u.target, u.order] = [null, 'idle'];
+      if (wantsToFly(u) && f.ammo >= u.def.jet!.ammo) f.phase = 'roll';
+      return;
+    case 'roll':
+      u.speed = Math.min(u.def.speed, u.speed + DECK.thrust * dt);
+      u.x += Math.sin(u.heading) * u.speed * dt;
+      u.z += Math.cos(u.heading) * u.speed * dt;
+      if (u.speed > u.def.speed * 0.45) climbTo(f, FLIGHT.altitude, dt);
+      if (f.alt > DECK.freeAt) {
+        f.phase = 'fly';
+        f.loiter = FLIGHT.loiter;
+      }
+      return;
+    case 'home': {
+      climbTo(f, 9, dt);
+      // Erst hinter das Heck, dann geradeaus aufs Deck
+      const [ax, az] = [ship.x - sin * DECK.approach, ship.z - cos * DECK.approach];
+      fly(u, Math.atan2(ax - u.x, az - u.z), 0.75, dt);
+      if (Math.hypot(ax - u.x, az - u.z) < 9) f.phase = 'final';
+      return;
+    }
+    default: {
+      const left = Math.hypot(x - u.x, z - u.z);
+      u.heading = turnTowards(u.heading, left > 2 ? Math.atan2(x - u.x, z - u.z) : ship.heading, 2.4 * dt);
+      u.speed += (Math.min(u.def.speed * 0.6, 3 + left * 0.9) + ship.speed - u.speed) * Math.min(1, dt * 3);
+      const step = Math.min(left, u.speed * dt);
+      if (left > 0.01) {
+        u.x += ((x - u.x) / left) * step;
+        u.z += ((z - u.z) / left) * step;
+      }
+      f.alt = Math.max(DECK.height, Math.min(f.alt, DECK.height + left * 0.32));
+      if (left > 0.25) return;
+      f.phase = 'parked';
+      f.wing = null;
+      u.order = 'idle';
+      u.target = null;
+    }
+  }
 }
 
 /** Alles rund um den Flughafen: parken, rollen, starten, landen. */

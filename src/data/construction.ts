@@ -113,6 +113,11 @@ export const SITES: Record<BuildingType, SiteDef> = {
     lifts: [beams(0.4, -1, 1.8, -0.6, -2.2, 1.8), beams(0.7, 1, 1.8, -0.6, -2.2, 1.8)],
     scaffolds: [around(0, -0.6, 4.4, 3.2, 2.2)],
   },
+  werft: {
+    crane: { x: 3.6, z: -3.9, height: 9 },
+    lifts: [beams(0.35, -2.4, 1.8, -1, 3, 2.6), beams(0.65, 1.6, 2.4, -1, 3, 2.6)],
+    scaffolds: [around(-2.6, -1, 3.2, 4.6, 3.2)],
+  },
   flugfeld: {
     crane: { x: 7.1, z: -2.3, height: 11.3 },
     lifts: [beams(0.36, 6.85, 2, 0, 3.4, -1.2), beams(0.6, 6.85, 3.4, 0, 3.4, -1.2)],

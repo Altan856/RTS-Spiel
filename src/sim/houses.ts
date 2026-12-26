@@ -10,7 +10,7 @@ import { freeSpot } from './collision';
 import { earnCareer } from './career';
 import { findTarget, reload, shoot } from './combat';
 import { orderMove } from './orders';
-import { fieldToBuilding, fieldToCell, freeCellNear } from './pathing';
+import { fieldToBuilding, fieldToCell, freeCellNear, isBlocked } from './pathing';
 import type { Building, Entity, House, Occupant, Team, Unit, World } from './types';
 import { moveTowards } from './units';
 import { AIR_HEIGHT, defOf, gridSettled, newBuilding, spawnUnit } from './world';
@@ -65,7 +65,7 @@ const stopHere = (u: Unit): void => {
 function approach(w: World, u: Unit, h: Entity, dt: number): boolean {
   const half = h.kind === 'building' ? (h.def.size * CELL) / 2 : h.radius * 0.6;
   const away = Math.hypot(Math.max(0, Math.abs(u.x - h.x) - half), Math.max(0, Math.abs(u.z - h.z) - half));
-  if (away <= (h.kind === 'building' ? GARRISON.reach : TRANSPORT.reach)) return true;
+  if (away <= (h.kind === 'building' ? GARRISON.reach : h.def.armor === 'ship' ? TRANSPORT.reachShip : TRANSPORT.reach)) return true;
   const field = h.kind === 'building' ? () => fieldToBuilding(w, h) : (wide: boolean) => fieldToCell(w, freeCellNear(w, cellAt(h.x, h.z)), wide);
   if (moveTowards(w, u, h.x, h.z, field, dt) && h.kind === 'building') stopHere(u);
   return false;
@@ -108,6 +108,12 @@ function storm(w: World, u: Unit, h: House): boolean {
   w.losses[u.team]++;
   earnCareer(w, h.team, u.def.cost);
   return false;
+}
+
+/** Liegt das Schiff nah genug am Ufer, um Soldaten abzusetzen? */
+export function atShore(w: World, ship: Unit): boolean {
+  const cell = freeCellNear(w, cellAt(ship.x, ship.z), 6);
+  return !isBlocked(w, cell) && Math.hypot(((cell % GRID) + 0.5) * CELL - ship.x, (Math.floor(cell / GRID) + 0.5) * CELL - ship.z) < TRANSPORT.reachShip + 1.5;
 }
 
 /** Alle steigen aus. `share`: Anteil der Lebenspunkte, der ihnen bleibt. */
@@ -230,7 +236,7 @@ function takeOver(w: World, b: Building, team: Team): void {
   const from = b.team;
   evacuate(w, b, 1);
   const fresh = newBuilding(w, b.type, team, b.cellX, b.cellZ, true);
-  Object.assign(b, { team, def: fresh.def, maxHp: fresh.maxHp, hp: fresh.maxHp * share, queue: [], queueProgress: 0, rally: null, target: null, repairing: false, charge: 0, research: null, known: true });
+  Object.assign(b, { team, def: fresh.def, maxHp: fresh.maxHp, hp: fresh.maxHp * share, queue: [], queueProgress: 0, rally: null, target: null, repairing: false, charge: 0, research: null, known: true, captured: true });
   // Jets ohne Flughafen suchen sich einen neuen.
   for (const o of w.units) if (o.flight?.base === b.id && o.team === from) o.flight.base = 0;
   gridSettled(w, b);

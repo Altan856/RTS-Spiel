@@ -19,6 +19,7 @@ describe('Länder', () => {
       if (!look) continue;
       for (const type of [...BUILDING_TYPES, ...UNIT_TYPES]) {
         if (type in UNITS && UNITS[type as keyof typeof UNITS].special && !['koloss', 'adler', 'hagel'].includes(type)) continue;
+        if (type in UNITS && UNITS[type as keyof typeof UNITS].crew) continue;
         if (!hasBuildingType(type as BuildingType, c)) continue;
         for (const end of ['.glb', '-farbe.webp', '-relief.webp']) {
           expect(existsSync(`src/assets/models/${look}-${type}${end}`), `${look}-${type}${end}`).toBe(true);

@@ -37,3 +37,14 @@ export const FLIGHT = {
   /** Unter dieser Höhe treffen auch Bodenwaffen. */
   groundedBelow: 1.6,
 };
+
+/** Deck des Flugzeugträgers: Stellplätze seitlich und nach vorn ab der Schiffsmitte, Höhe über dem Wasser. */
+export const DECK = {
+  slots: [[2.6, -8.2], [2.6, -3.8], [2.6, 0.8], [-0.4, -9]] as const,
+  height: 3.5,
+  /** Katapult: Beschleunigung, und ab dieser Höhe fliegt der Jet frei. */
+  thrust: 26,
+  freeAt: 6.5,
+  /** So weit hinter dem Heck beginnt der Endanflug. */
+  approach: 22,
+};

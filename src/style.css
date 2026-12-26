@@ -1900,3 +1900,147 @@ button:focus-visible {
   aspect-ratio: 1;
   border-radius: 4px;
 }
+
+/* ---------- Kampagne und Herausforderung ---------- */
+
+#goal span {
+  display: block;
+  line-height: 1.45;
+}
+
+#goal .done {
+  color: #6fd694;
+}
+
+#campaigns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+#campaigns header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+#campaigns header canvas,
+#challenge canvas {
+  width: 64px;
+  height: 42px;
+  flex: none;
+}
+
+#campaigns h2 {
+  margin: 0;
+}
+
+#campaigns header p {
+  margin: 0;
+  font-size: 14px;
+}
+
+#campaigns details {
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  background: rgb(8 26 31 / 0.82);
+  border-left: 3px solid #2e5f66;
+}
+
+#campaigns details.won,
+#challenge li.won {
+  border-left-color: #6fd694;
+}
+
+#campaigns details.next,
+#challenge li.next {
+  border-left-color: #ff9a4a;
+}
+
+#campaigns details.locked,
+#challenge li.locked {
+  opacity: 0.6;
+}
+
+#campaigns summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 30px;
+  align-items: center;
+  cursor: pointer;
+}
+
+#campaigns summary small {
+  color: #9cc7c8;
+}
+
+#campaigns details p {
+  margin: 8px 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+#campaigns ul {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  font-size: 14px;
+}
+
+#campaigns details button,
+#challenge .big {
+  width: 100%;
+  min-height: 46px;
+  font-weight: 700;
+  color: #1d0d04;
+  background: var(--cu);
+}
+
+#challenge .lands,
+#challenge .gens {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+#challenge .lands button,
+#challenge .gens button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 6px;
+}
+
+#challenge .gens svg {
+  width: 40px;
+  height: 40px;
+}
+
+#challenge ol {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+
+#challenge li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 12px;
+  background: rgb(8 26 31 / 0.82);
+  border-left: 3px solid #2e5f66;
+}
+
+#challenge li div {
+  flex: 1;
+}
+
+#challenge li small {
+  display: block;
+  color: #9cc7c8;
+}

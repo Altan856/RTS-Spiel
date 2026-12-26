@@ -1,7 +1,7 @@
 /** Bauplatz prüfen: frei auf der Karte, aber mit Abstand, freien Ausfahrten und offenen Wegen. */
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { RULES } from '../data/rules';
-import { CELL, cellAt, GRID, ORE_AT, ROCK_CELLS, WORLD } from '../map/terrain';
+import { CELL, cellAt, GRID, lakeField, ORE_AT, ROCK_CELLS, SEA_CELLS, WORLD } from '../map/terrain';
 import { cellsUnder, doorOf, isBlocked } from './pathing';
 import type { Building, Team, World } from './types';
 
@@ -13,14 +13,25 @@ export function whyNotHere(w: World, team: Team, type: BuildingType, x: number, 
   if (x - half < CELL || z - half < CELL || x + half > WORLD - CELL || z + half > WORLD - CELL) return 'Hier endet das Gelände';
   // Etwas Spiel am Rand, damit eine angeschnittene Felszelle nicht gleich stört
   const slack = 0.35;
+  let [wet, dry, cells] = [0, 0, 0];
   for (const c of cellsInside(x - half + slack, z - half + slack, x + half - slack, z + half - slack)) {
     if (team === 0 && !w.vision[c]) return 'Das Gelände ist noch nicht erkundet';
+    cells++;
+    if (def.shore && isWater(c)) {
+      wet++;
+      continue;
+    }
+    if (!ROCK_CELLS[c]) dry++;
     if (ROCK_CELLS[c]) return 'Fels oder Wasser ist im Weg';
     if (ORE_AT[c]! >= 0 && w.ore[ORE_AT[c]!]!.amount > 0) return 'Hier liegt Kupfer';
   }
+  if (def.shore) {
+    if (wet < cells * 0.35 || dry < cells * 0.15) return 'Der Hafen muss halb an Land und halb im Wasser stehen';
+    if (launchCell(w, x, z, half) < 0) return 'Hier ist das Wasser zu flach für Schiffe';
+  }
   // Fahrzeuge brauchen vor dem Tor Platz zum Rangieren.
   const lane = Math.max(apron, CELL);
-  for (const c of cellsInside(x - half + slack, z + half, x + half - slack, z + half + lane - slack)) {
+  if (!def.shore) for (const c of cellsInside(x - half + slack, z + half, x + half - slack, z + half + lane - slack)) {
     if (ROCK_CELLS[c]) return 'Die Ausfahrt ist versperrt';
   }
   for (const b of [...w.buildings, ...w.houses]) {
@@ -28,6 +39,22 @@ export function whyNotHere(w: World, team: Team, type: BuildingType, x: number, 
     if (problem) return problem;
   }
   return waysStayOpen(w, cellsUnder(x, z, half)) ? '' : 'Das würde den Weg versperren';
+}
+
+const isWater = (c: number): boolean => lakeField((c % GRID) + 0.5, Math.floor(c / GRID) + 0.5) > -0.02;
+
+/** Nächste Stelle mit tiefem Wasser direkt am Hafen, -1 wenn es keine gibt. */
+export function launchCell(w: World, x: number, z: number, half: number): number {
+  let best = -1;
+  let nearest = Infinity;
+  for (const c of cellsInside(x - half - 7, z - half - 7, x + half + 7, z + half + 7)) {
+    const [cx, cz] = [((c % GRID) + 0.5) * CELL, (Math.floor(c / GRID) + 0.5) * CELL];
+    const out = Math.max(Math.abs(cx - x), Math.abs(cz - z)) - half;
+    if (!SEA_CELLS[c] || w.occupied[c] || out < 1.5) continue;
+    const d = Math.abs(out - 5);
+    if (d < nearest) [nearest, best] = [d, c];
+  }
+  return best;
 }
 
 export const canPlace = (w: World, team: Team, type: BuildingType, x: number, z: number, buildGap?: number): boolean =>

@@ -9,6 +9,7 @@ import type { HazardKind, ShotKind, SuperweaponType } from '../data/superweapons
 import type { UpgradeType } from '../data/upgrades';
 import type { UnitDef, UnitType } from '../data/units';
 import type { WeaponKind } from '../data/weapons';
+import type { MissionState } from './mission';
 import type { MapType } from '../data/map';
 import type { Rng } from '../core/rng';
 
@@ -17,7 +18,7 @@ export type Team = 0 | 1;
 export const TEAMS: readonly Team[] = [0, 1];
 
 /** Aktueller Auftrag einer Einheit. */
-export type Order = 'idle' | 'move' | 'attackMove' | 'attack' | 'harvest' | 'build' | 'enter' | 'capture' | 'guard';
+export type Order = 'idle' | 'move' | 'attackMove' | 'attack' | 'harvest' | 'build' | 'enter' | 'capture' | 'mend' | 'guard';
 
 interface EntityBase {
   id: number;
@@ -132,6 +133,8 @@ export interface Unit extends EntityBase {
   dropIn: number;
   /** Wann zuletzt ein Sanitäter geholfen hat. */
   healedAt: number;
+  /** Flugzeugträger: Sekunden bis zum nächsten Ersatzjet. */
+  refit: number;
 }
 
 /** Zustand eines Kampfjets. */
@@ -179,6 +182,8 @@ export interface Building extends EntityBase {
   burstLeft: number;
   /** Laufende Forschung im Techzentrum und Sekunden bis zum Ende. */
   research: { upgrade: UpgradeType; left: number } | null;
+  /** Wurde einmal von einem Pionier eingenommen. */
+  captured: boolean;
   /** Vom Menschen schon entdeckt. */
   known: boolean;
 }
@@ -360,6 +365,8 @@ export interface AiState {
   noSite: Partial<Record<BuildingType, number>>;
   /** Nächster Störangriff auf Sammler und Bulldozer. */
   nextRaid: number;
+  /** Nächstes Auslaufen der Flotte. */
+  nextFleet: number;
 }
 
 /** Meldungen der Simulation an Darstellung, Ton und Oberfläche. */
@@ -387,6 +394,9 @@ export type GameEvent =
   | { type: 'superReady'; team: Team }
   | { type: 'superLaunch'; team: Team; kind: SuperweaponType; x: number; z: number }
   | { type: 'airdrop'; team: Team; x: number; z: number }
+  /** Missionsziel erreicht, `left`: so viele sind noch offen. */
+  | { type: 'goal'; text: string; left: number }
+  | { type: 'story'; text: string }
   | { type: 'oreChanged' }
   | { type: 'gridChanged' };
 
@@ -406,6 +416,10 @@ export interface World {
   result: 0 | 1 | -1;
   /** Ohne Siegbedingung, für Startbildschirm und Leistungstest. */
   sandbox: boolean;
+  /** Laufende Mission, sonst ein freies Gefecht. */
+  mission: MissionState | null;
+  /** Nummer der Runde in der Generals-Herausforderung, sonst null. */
+  challenge: number | null;
   units: Unit[];
   buildings: Building[];
   /** Leer stehende Zivilgebäude, die Soldaten besetzen können. */
@@ -435,6 +449,9 @@ export interface World {
   nearBlocked: Uint8Array;
   /** Engstellen, durch die keine Fahrzeuge passen. */
   narrow: Uint8Array;
+  /** Dasselbe für Schiffe: Zellen nah am Ufer und Engstellen im Wasser. */
+  nearShore: Uint8Array;
+  straits: Uint8Array;
   /** Flussfelder nach Ziel. */
   fields: Map<string, Uint16Array>;
   /** Sicht des Menschen: 0 unbekannt, 1 erkundet, 2 sichtbar. */

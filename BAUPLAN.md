@@ -92,22 +92,22 @@ Nach jedem Punkt: Tests, Bild ansehen, Commit, Push, Haken setzen.
 - [x] 3. Superwaffen mit mehr Reichweite
 - [x] 4. Bedienfeld schöner, auf Laptop und Handy
 - [x] 5. Grafik: Licht, Leuchten, Boden, Schüsse, Raketen der Hubschrauber, Einschläge
-- [ ] 6. Drittes Land: Global Resistance Front (GRF), braucht keine Energie
-- [ ] 7. Länder unterscheiden sich mehr: eigene Kraftwerke (Name und Art), eigene Abwehr (Wachturm, Flugabwehr und weitere Stellungen), auch mit Raketen
-- [ ] 8. Größerer, realistischerer Flughafen
-- [ ] 9. Mehr Einheiten: Scharfschütze, Pionier (nimmt Gebäude ein), Kommandosoldat, Sanitäter, Mörsertrupp, Transporthubschrauber und Truppentransporter (einsteigen, abseilen), Fallschirmjäger, mehr Artillerie. Gebäude drehen, Upgrades
-- [ ] 9b. Superwaffen je Land verschieden (passend zum General), darunter die Atombombe: Pilzwolke, verstrahltes Gebiet schadet Soldaten und vergeht nach einer Minute
-- [ ] 9c. Schneller Geld verdienen, wenn das Kupfer in der Nähe zu Ende geht: Kupfer wächst nach, Versorgungsabwurf oder Nachschubzentrum mit Dauereinkommen
-- [ ] 9d. Lange auf eine Einheit halten zeigt ihre Stärke, Geschwindigkeit und Reichweite
+- [x] 6. Drittes Land: Global Resistance Front (GRF), braucht keine Energie
+- [x] 7. Länder unterscheiden sich mehr: eigene Kraftwerke (Name und Art), eigene Abwehr (Wachturm, Flugabwehr und weitere Stellungen), auch mit Raketen
+- [x] 8. Größerer, realistischerer Flughafen
+- [x] 9. Mehr Einheiten: Scharfschütze, Pionier (nimmt Gebäude ein), Kommandosoldat, Sanitäter, Mörsertrupp, Transporthubschrauber und Truppentransporter (einsteigen, abseilen), Fallschirmjäger, mehr Artillerie. Gebäude drehen, Upgrades
+- [x] 9b. Superwaffen je Land verschieden (passend zum General), darunter die Atombombe: Pilzwolke, verstrahltes Gebiet schadet Soldaten und vergeht nach einer Minute
+- [x] 9c. Schneller Geld verdienen, wenn das Kupfer in der Nähe zu Ende geht: Kupfer wächst nach, Versorgungsabwurf oder Nachschubzentrum mit Dauereinkommen
+- [x] 9d. Lange auf eine Einheit halten zeigt ihre Stärke, Geschwindigkeit und Reichweite
 - [ ] 9e. Animationen überall flüssiger: weiches Anfahren und Drehen, mehr Bewegungen der Soldaten
-- [ ] 10. Mehr Karten
-- [ ] 11. Schiffe, Häfen nur am Wasser, Flugzeugträger, Seekarte, KI baut Schiffe
-- [ ] 12. Generals-Herausforderung
-- [ ] 13. Kampagne
+- [x] 10. Mehr Karten
+- [x] 11. Schiffe, Häfen nur am Wasser, Flugzeugträger, Seekarte, KI baut Schiffe
+- [x] 12. Generals-Herausforderung
+- [x] 13. Kampagne
 - [ ] 14. Feinschliff: Musik, Sounds, Stimmen, Gebäude-Animationen, Handy-Bedienung, Einstellungen, vom Startbildschirm starten
-- [ ] 14b. Formation: Gruppe stellt sich auf, marschiert im gleichen Tempo, wartet auf Nachzügler und greift gemeinsam an (Code steht, Prüfung offen)
-- [ ] 14c. Sammler zwängen sich an engen Stellen durch, aber nie durch Wände (Code steht, Prüfung offen)
-- [ ] 14d. Reparatur in der Basis: Fahrzeuge fahren zur Fabrik, Soldaten zur Kaserne, Flugzeuge zum Flughafen
+- [x] 14b. Formation: Gruppe stellt sich auf, marschiert im gleichen Tempo, wartet auf Nachzügler und greift gemeinsam an
+- [x] 14c. Sammler zwängen sich an engen Stellen durch, aber nie durch Wände
+- [x] 14d. Reparatur in der Basis: Fahrzeuge fahren zur Fabrik, Soldaten zur Kaserne, Flugzeuge zum Flughafen
 - [ ] 15. Gesamtprüfung: Balance, Leistung, Downloadgröße, alle Szenarien
 
 ## Fraktionen (Meilenstein 5)

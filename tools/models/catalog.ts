@@ -3,9 +3,10 @@ import { BUILDING_SOURCES } from './buildings.ts';
 import { bomber, gunship, heavyTank, rocketLauncher } from './generals.ts';
 import { CHINA_LIVERY, CHINA_SOURCES } from './china.ts';
 import { CHINA_VEHICLES } from './chinaVehicles.ts';
-import { GRF_LIVERY, GRF_SOURCES } from './grf.ts';
+import { GRF_LIVERY, GRF_SOURCES, GRF_STYLE } from './grf.ts';
 import { HOUSE_SOURCES } from './houses.ts';
 import { lateSources, type Style } from './late.ts';
+import { shipSources } from './ships.ts';
 import type { ModelSource } from './model.ts';
 import { plant } from './plant.ts';
 import { soldier } from './soldier.ts';
@@ -66,6 +67,6 @@ export const MODELS: Record<string, () => ModelSource> = {
   'china-sammler': () => repaint(harvester(), 'china', CHINA_LIVERY),
   'china-bulldozer': () => repaint(bulldozer(), 'china', CHINA_LIVERY),
   ...GRF_SOURCES,
-  ...Object.assign({}, ...STYLES.map(lateSources)),
+  ...Object.assign({}, ...STYLES.map(lateSources), ...[...STYLES, GRF_STYLE].map(shipSources)),
   ...soldiers(),
 };

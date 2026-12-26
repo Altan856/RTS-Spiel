@@ -1,7 +1,8 @@
 import type { Armor, WeaponDef } from './weapons';
 
 export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke' | 'koloss' | 'adler' | 'hagel' | 'stachel' | 'sperber' | 'habicht' | 'drohne' | 'walze' | 'technical'
-  | 'scharfschuetze' | 'pionier' | 'sanitaeter' | 'moerser' | 'kommando' | 'transporter' | 'lastenheli' | 'taifun';
+  | 'scharfschuetze' | 'pionier' | 'sanitaeter' | 'moerser' | 'kommando' | 'transporter' | 'lastenheli' | 'taifun'
+  | 'patrouille' | 'zerstoerer' | 'kreuzer' | 'landungsboot' | 'traeger' | 'bordjet';
 
 export interface UnitDef {
   name: string;
@@ -18,7 +19,7 @@ export interface UnitDef {
   body: { width: number; length: number };
   armor: Exclude<Armor, 'building'>;
   /** Gebäude, in dem die Einheit entsteht. */
-  builtAt: 'hq' | 'kaserne' | 'fabrik' | 'flugfeld';
+  builtAt: 'hq' | 'kaserne' | 'fabrik' | 'flugfeld' | 'werft';
   /** Zusätzlich nötiges Gebäude. */
   requires?: 'labor';
   /** Sichtweite in Kartenzellen. */
@@ -44,6 +45,10 @@ export interface UnitDef {
   heals?: { radius: number; perSecond: number };
   /** Nimmt feindliche Gebäude ein, Sekunden bis dahin. */
   captures?: number;
+  /** Flugzeugträger: Bordjets, die er selbst startet und ersetzt. Reichweite, in der er sie einsetzt, und Sekunden je Ersatz. */
+  squadron?: { type: UnitType; count: number; range: number; every: number };
+  /** Gehört fest zu einem Schiff, lässt sich nicht einzeln bauen oder wählen. */
+  crew?: boolean;
 }
 
 export const UNITS: Record<UnitType, UnitDef> = {
@@ -184,9 +189,40 @@ export const UNITS: Record<UnitType, UnitDef> = {
     name: 'Transporthubschrauber', text: 'Fliegt acht Soldaten über jedes Hindernis. Sie seilen sich am Ziel ab.', cost: 1000, buildTime: 13, hp: 380, speed: 11, radius: 2.1, body: { width: 8, length: 9 },
     armor: 'air', builtAt: 'flugfeld', sight: 12, turnRate: 2.6, carries: { room: 8 },
   },
+  patrouille: {
+    name: 'Patrouillenboot', text: 'Schnelles Boot mit Gatling. Gut gegen Flugzeuge und Soldaten am Ufer.', cost: 600, buildTime: 8, hp: 340, speed: 10.5, radius: 1.9, body: { width: 2.7, length: 7.6 },
+    armor: 'ship', builtAt: 'werft', sight: 13, turnRate: 1.9, acceleration: 2, aimRate: 5,
+    weapon: { kind: 'gatling', damage: 9, cooldown: 0.11, range: 17, muzzle: { forward: 1.3, height: 2.4, side: 0.12 } },
+  },
+  zerstoerer: {
+    name: 'Zerstörer', text: 'Kriegsschiff mit schnellem Geschütz. Beherrscht die See und beschießt die Küste.', cost: 1500, buildTime: 16, hp: 1150, speed: 7.6, radius: 3, body: { width: 4.2, length: 13.6 },
+    armor: 'ship', builtAt: 'werft', sight: 14, turnRate: 1.05, acceleration: 1.3, aimRate: 2, heavyTurret: { acceleration: 6, tolerance: 0.1 },
+    weapon: { kind: 'cannon', damage: 84, cooldown: 1.35, range: 23, splash: 1.6, muzzle: { forward: 2.9, height: 3.2 } },
+  },
+  kreuzer: {
+    name: 'Raketenkreuzer', text: 'Feuert Raketensalven weit ins Land. Braucht Geleitschutz.', cost: 2400, buildTime: 22, hp: 1300, speed: 6.2, radius: 3.4, body: { width: 4.8, length: 15.6 },
+    armor: 'ship', builtAt: 'werft', requires: 'labor', sight: 13, turnRate: 0.85, acceleration: 1, aimRate: 1.6, heavyTurret: { acceleration: 4, tolerance: 0.1 },
+    weapon: { kind: 'salvo', damage: 62, cooldown: 7.5, range: 42, minRange: 9, splash: 3.4, spread: 4.5, burst: { count: 10, interval: 0.2 }, muzzle: { forward: 0.6, height: 3.8, side: 0.7 } },
+  },
+  landungsboot: {
+    name: 'Landungsboot', text: 'Setzt zehn Soldaten an jeder Küste ab.', cost: 700, buildTime: 9, hp: 560, speed: 8.4, radius: 2.5, body: { width: 4, length: 8.8 },
+    armor: 'ship', builtAt: 'werft', sight: 11, turnRate: 1.5, acceleration: 1.8, carries: { room: 10 },
+  },
+  traeger: {
+    name: 'Flugzeugträger', text: 'Schwimmender Flughafen mit vier eigenen Jets, die er selbst ersetzt.', cost: 4200, buildTime: 34, hp: 3200, speed: 5, radius: 5.5, body: { width: 8.6, length: 25 },
+    armor: 'ship', builtAt: 'werft', requires: 'labor', limit: 2, sight: 16, turnRate: 0.5, acceleration: 0.7, aimRate: 4,
+    weapon: { kind: 'gatling', damage: 10, cooldown: 0.11, range: 17, muzzle: { forward: 1, height: 5.2, side: 0.12 } },
+    squadron: { type: 'bordjet', count: 4, range: 56, every: 16 },
+  },
+  bordjet: {
+    name: 'Bordjet', text: 'Startet vom Flugzeugträger, wirft Raketen ab und landet wieder an Deck.', cost: 0, buildTime: 1, hp: 210, speed: 23, radius: 1.5, body: { width: 4, length: 5 },
+    armor: 'air', builtAt: 'werft', crew: true, sight: 12, turnRate: 2.2, jet: { ammo: 2, reloadSeconds: 5 },
+    weapon: { kind: 'missile', damage: 95, cooldown: 0.5, range: 17, muzzle: { forward: 1.6, height: 0, side: 0.8 } },
+  },
 };
 
 export const UNIT_TYPES = Object.keys(UNITS) as UnitType[];
 
 /** Flugzeuge und Hubschrauber haben eine eigene Karte in der Leiste. */
 export const isAircraft = (type: UnitType): boolean => UNITS[type].armor === 'air';
+export const isShip = (type: UnitType): boolean => UNITS[type].armor === 'ship';

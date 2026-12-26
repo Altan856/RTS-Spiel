@@ -3,6 +3,8 @@ import type { CivilType } from './buildings';
 /** Zellen je Seite und Kantenlänge einer Zelle in Spieleinheiten, auf allen Karten gleich. */
 export const MAP_GRID = 108;
 export const MAP_CELL = 2;
+/** Höhe des Wasserspiegels. */
+export const SEA_LEVEL = -0.75;
 
 /** Ellipse in Zellen: Mitte x, Mitte z, Radius x, Radius z. */
 export type Ellipse = readonly [x: number, z: number, rx: number, rz: number];
@@ -20,6 +22,8 @@ export interface MapDef {
   lakes: readonly Ellipse[];
   /** Nur diese Flächen sind Land, alles andere ist Meer. */
   islands?: readonly Ellipse[];
+  /** Hat ein Meer für Schiffe, obwohl es Landwege gibt. */
+  naval?: boolean;
   /** Startplätze: Mensch, Computer. */
   homes: readonly [readonly [number, number], readonly [number, number]];
   /** Kupferfelder: Mitte x, Mitte z, Anzahl der Vorkommen, Kupfer je Vorkommen. */
@@ -88,7 +92,7 @@ export const MAPS: Record<MapType, MapDef> = {
     houses: [['wohnhaus', 28, 66], ['wohnhaus', 33, 62], ['lagerhalle', 60, 78], ['oelpumpe', 46, 86], ['oelpumpe', 16, 50], ['hochhaus', 58, 47]],
   },
   bucht: {
-    name: 'Smaragdbucht', text: 'Meer in der Mitte, Kampf an Land und auf See', climate: 'tropen', seed: 12,
+    name: 'Smaragdbucht', text: 'Meer in der Mitte, Kampf an Land und auf See', climate: 'tropen', seed: 12, naval: true,
     rocks: [[6, 40, 4, 5], [44, 100, 5, 3.4], [23, 66, 2.6, 2.4]],
     lakes: [[54, 54, 15, 12], [40, 41, 13, 11], [26, 27, 11, 9], [42, 68, 11, 9], [60, 40, 8, 7]],
     homes: [[18, 88], [90, 20]],

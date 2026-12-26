@@ -3,6 +3,8 @@ import type { GameAudio } from '../audio/audio';
 import { SPEEDS } from '../data/match';
 import { BENCHMARK, type BenchmarkPreset, type QualitySetting } from '../data/graphics';
 import type { Pictures } from '../render/thumbnails';
+import type { Ladder } from '../app/progress';
+import { CampaignPages } from './campaign';
 import { byId, press, setText } from './dom';
 import { Lobby, type MatchChoice } from './lobby';
 
@@ -23,6 +25,8 @@ interface MenuHooks {
   setQuality(setting: QualitySetting): void;
   /** Tempo der laufenden Partie. */
   setSpeed(factor: number): void;
+  mission(campaign: number, index: number): void;
+  challenge(l: Ladder): void;
 }
 
 /** Seiten, mit denen das Menü beginnen kann. */
@@ -32,6 +36,7 @@ export class Menu {
   private readonly root = byId('menu');
   private readonly pages = [...this.root.querySelectorAll<HTMLElement>('.page')];
   private readonly lobby: Lobby;
+  private readonly campaign: CampaignPages;
   /** Weg von der Startseite bis zur gezeigten Seite. */
   private path: string[] = ['main'];
   /** Überschrift und Text der Startseite dieses Menüs. */
@@ -42,6 +47,7 @@ export class Menu {
 
   constructor(private readonly audio: GameAudio, hooks: MenuHooks, thumbnails: Pictures) {
     this.lobby = new Lobby(thumbnails, (choice) => hooks.start(choice));
+    this.campaign = new CampaignPages(hooks);
     this.root.addEventListener('click', (e) => this.click(e, hooks));
     byId('back').onclick = () => this.back();
     window.addEventListener('keydown', (e) => {
@@ -117,6 +123,8 @@ export class Menu {
     byId('back').hidden = start;
     this.root.scrollTop = 0;
     if (name === 'skirmish') this.lobby.open();
+    if (name === 'campaign') this.campaign.showCampaign();
+    if (name === 'challenge') this.campaign.showChallenge();
   }
 
   /** Ladebalken, während die Modelle eines Landes geholt werden. */
@@ -153,6 +161,14 @@ export class Menu {
     this.root.classList.toggle('solid', text.includes('\n'));
     this.show([page]);
     this.root.hidden = false;
+  }
+
+  /** Großer Knopf nach einer Mission oder Runde: nächste oder noch einmal. */
+  offerNext(label: string | null, act: () => void = () => undefined): void {
+    const b = byId('nextOne');
+    b.hidden = label === null;
+    setText(b.querySelector('b')!, label ?? '');
+    b.onclick = act;
   }
 
   close(): void {

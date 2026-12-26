@@ -50,6 +50,14 @@ export const AI = {
   infantryMost: { sanitaeter: 2, pionier: 1 } as Partial<Record<UnitType, number>>,
   /** Schwere Raketenwerfer in der Fabrik, zusätzlich zu den übrigen Gewichten. */
   taifun: 7,
+  /** Seekrieg: Gewichte im Hafen, größte Flotte, ab so vielen Schiffen läuft sie aus, und so weit weg darf der Hafen stehen. */
+  ships: { patrouille: 34, zerstoerer: 38, kreuzer: 20, traeger: 9 } as Partial<Record<UnitType, number>>,
+  fleetMost: 12,
+  fleetFrom: 4,
+  fleetEvery: 70,
+  shoreSearch: 36,
+  /** Auf Inselkarten zählt die Luftwaffe doppelt, Bodentruppen dienen nur der Verteidigung. */
+  islandGarrison: 10,
   /** Forschung in dieser Reihenfolge, sobald so viel Geld übrig ist. */
   research: ['nachschub', 'panzerung', 'munition', 'westen', 'antrieb'] as UpgradeType[],
   researchReserve: 900,
@@ -66,7 +74,7 @@ export const AI = {
   repairBelow: 0.6,
   repairMinMoney: 600,
   /** Lohnende Ziele: So viele Einheiten Umweg nimmt eine Welle dafür in Kauf. Negativ = meiden. */
-  targetValue: { raffinerie: 26, fabrik: 22, kaserne: 14, kraftwerk: 12, labor: 12, hq: 4, turm: -18, waffe: 45, flugfeld: 24, luftabwehr: -6, raketen: 8, bunker: -4, handel: 34 } as Record<BuildingType, number>,
+  targetValue: { raffinerie: 26, fabrik: 22, kaserne: 14, kraftwerk: 12, labor: 12, hq: 4, turm: -18, waffe: 45, flugfeld: 24, luftabwehr: -6, raketen: 8, bunker: -4, handel: 34, werft: 26 } as Record<BuildingType, number>,
   /** Eine Welle zieht sich zurück, wenn sie im Umkreis so deutlich unterlegen ist. */
   retreatRadius: 22,
   retreatBelow: 0.45,

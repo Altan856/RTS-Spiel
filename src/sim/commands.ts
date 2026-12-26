@@ -13,11 +13,12 @@ import { builderAt, buildersOf, isBuilder, startBuilding } from './builders';
 import { learn } from './career';
 import { launchSuperweapon } from './superweapons';
 import { CELL } from '../map/terrain';
-import { capacityOf, evacuate, findShelter, freeRoom, isHouse, isInfantry, orderEnter, ownerOf } from './houses';
+import { atShore, capacityOf, evacuate, findShelter, freeRoom, isHouse, isInfantry, orderEnter, ownerOf } from './houses';
 import { openSlots } from './jets';
 import { whyNotHere } from './placement';
 import { destroy, effectOn } from './combat';
 import { canMarch, formMarch } from './march';
+import { isHurt, mendsAt, nearestWorkshop, orderMend } from './mend';
 import { formWing, orderAttack, orderGuard, orderMove, orderStop } from './orders';
 import { usePower } from './powers';
 import type { Building, Entity, Team, Unit, World } from './types';
@@ -29,6 +30,8 @@ export type Command =
   /** Bereich sichern: Gegner darin bekämpfen und immer wieder dorthin zurückkehren. */
   | { type: 'guard'; units: number[]; x: number; z: number }
   | { type: 'stop'; units: number[] }
+  /** Zur Reparatur in die Basis, ohne `target` ins nächste passende Gebäude. */
+  | { type: 'mend'; units: number[]; target?: number }
   /** Formation ein- oder ausschalten. */
   | { type: 'formation'; units: number[]; on: boolean }
   | { type: 'stance'; units: number[]; stance: Stance }
@@ -104,6 +107,21 @@ export function execute(w: World, team: Team, c: Command): string {
       for (const u of units) if (isBuilder(u)) u.stayPut = true;
       return OK;
     }
+    case 'mend': {
+      let sent = 0;
+      let missing = '';
+      for (const u of ownUnits(w, team, c.units)) {
+        const type = mendsAt(u);
+        if (!type || !isHurt(u)) continue;
+        const b = w.buildings.find((o) => o.id === c.target && o.team === team && o.type === type && o.done) ?? nearestWorkshop(w, u);
+        if (b) {
+          orderMend(u, b);
+          sent++;
+        } else missing = buildingDefOf(w, team, type).name;
+      }
+      if (sent) return OK;
+      return missing ? `Zur Reparatur fehlt: ${missing}` : 'Hier ist alles heil';
+    }
     case 'formation': {
       const units = ownUnits(w, team, c.units).filter(canMarch);
       if (c.on && units.length < 2) return 'Für eine Formation brauchst du mindestens zwei bewaffnete Truppen';
@@ -156,6 +174,7 @@ export function execute(w: World, team: Team, c: Command): string {
       const shelter = findShelter(w, c.house);
       if (shelter?.occupants.length && shelter.team !== team) return 'Das gehört dir nicht';
       if (!shelter?.occupants.length) return 'Hier ist niemand, der aussteigen kann';
+      if (shelter.kind === 'unit' && shelter.def.armor === 'ship' && !atShore(w, shelter)) return 'Fahr näher an die Küste';
       if (shelter.kind === 'unit' && shelter.def.armor === 'air') shelter.dropping = true;
       else evacuate(w, shelter);
       return OK;

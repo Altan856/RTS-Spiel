@@ -144,10 +144,25 @@ export const HARVEST = {
 /** Erschöpftes Kupfer wächst langsam nach: Anteil der vollen Menge je Sekunde, und ab diesem Anteil lohnt sich das Sammeln wieder. */
 export const REGROW = { perSecond: 0.0016, from: 0.25 };
 
+/** Reparatur neben Fabrik, Kaserne, Flughafen und Hafen. */
+export const MEND = {
+  /** Abstand zum Gebäude, in dem geholfen wird. */
+  reach: 8,
+  /** Anteil der vollen Lebenspunkte je Sekunde. */
+  perSecond: 0.07,
+  /** Preis einer vollen Reparatur im Verhältnis zum Kaufpreis. */
+  price: 0.2,
+  /** Erst so viele Sekunden nach dem letzten Treffer. */
+  calm: 3,
+  /** Unter diesem Anteil schickt der Computer seine Einheiten zur Reparatur. */
+  aiBelow: 0.55,
+};
+
 /** Ein- und Aussteigen bei Fahrzeugen und Hubschraubern. */
 export const TRANSPORT = {
   /** So nah muss ein Soldat an das Fahrzeug. */
   reach: 2.6,
+  reachShip: 7.5,
   /** Sekunden zwischen zwei aussteigenden Soldaten. */
   every: 0.45,
   /** Anteil der Lebenspunkte, der nach der Zerstörung des Fahrzeugs bleibt. */

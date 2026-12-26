@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { execute } from '../src/sim/commands';
 import { SQUEEZE } from '../src/data/rules';
 import type { Unit, World } from '../src/sim/types';
-import { createMatch, spawnUnit } from '../src/sim/world';
+import { createMatch, spawnBuilding, spawnUnit } from '../src/sim/world';
 import { run } from './helpers';
 
 const field = (): World => {
@@ -76,5 +76,26 @@ describe('Sammler', () => {
     run(w, 26);
     expect(truck.x).toBeGreaterThan(116);
     expect(SQUEEZE.units).toBeLessThan(2);
+  });
+});
+
+describe('Reparatur in der Basis', () => {
+  it('Panzer fahren zur Fabrik, Soldaten gehen zur Kaserne, beide werden heil', () => {
+    const w = field();
+    w.money = [5000, 5000];
+    const factory = spawnBuilding(w, 'fabrik', 0, 30, 66, true);
+    const barracks = spawnBuilding(w, 'kaserne', 0, 40, 66, true);
+    spawnBuilding(w, 'kraftwerk', 0, 46, 60, true);
+    const tank = spawnUnit(w, 'bulle', 0, 96, 160);
+    const soldier = spawnUnit(w, 'schuetze', 0, 98, 164);
+    tank.hp = 100;
+    soldier.hp = 10;
+    expect(execute(w, 0, { type: 'mend', units: ids([tank, soldier]) })).toBe('');
+    run(w, 34);
+    expect(tank.hp).toBeCloseTo(tank.maxHp, 0);
+    expect(soldier.hp).toBeCloseTo(soldier.maxHp, 0);
+    expect(Math.hypot(tank.x - factory.x, tank.z - factory.z)).toBeLessThan(18);
+    expect(Math.hypot(soldier.x - barracks.x, soldier.z - barracks.z)).toBeLessThan(18);
+    expect(execute(w, 0, { type: 'mend', units: ids([tank]) })).toContain('heil');
   });
 });

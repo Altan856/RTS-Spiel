@@ -8,7 +8,8 @@ describe('Daten', () => {
   it('hat für alles sinnvolle Werte', () => {
     for (const t of UNIT_TYPES) {
       const u = UNITS[t];
-      expect(u.cost, t).toBeGreaterThan(0);
+      // Bordjets gehören zum Träger und kosten nichts extra.
+      if (!u.crew) expect(u.cost, t).toBeGreaterThan(0);
       expect(u.buildTime, t).toBeGreaterThan(0);
       if (u.weapon?.minRange) expect(u.weapon.minRange, t).toBeLessThan(u.weapon.range);
     }

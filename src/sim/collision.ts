@@ -5,9 +5,9 @@
 import { UNITS, type UnitType } from '../data/units';
 import { SQUEEZE, WRECKS } from '../data/rules';
 import { CELL, cellAt, GRID, ROCK_CELLS, WORLD } from '../map/terrain';
-import { isBlocked } from './pathing';
+import { isBlocked, onWater } from './pathing';
 import type { Building, Unit, World } from './types';
-import { flies, shift, squeezes } from './units';
+import { flies, type Layer, layerOf, shift, squeezes, swims } from './units';
 import { TICK } from './world';
 
 export interface Capsule {
@@ -31,6 +31,8 @@ export const capsuleOf = (u: Unit): Capsule => capsuleAt(u.type, u.x, u.z, u.hea
 export function wreckCapsules(w: World): Capsule[] {
   const list: Capsule[] = [];
   for (const r of w.wrecks) {
+    // Schiffe sinken, da bleibt nichts im Weg.
+    if (UNITS[r.type].armor === 'ship') continue;
     // Ein Hubschrauberwrack ist so breit wie sein Rumpf, nicht wie der Rotor.
     if (UNITS[r.type].armor === 'air') list.push({ x: r.x, z: r.z, hx: Math.sin(r.heading) * 2.2, hz: Math.cos(r.heading) * 2.2, r: 1 });
     else list.push(capsuleAt(r.type, r.x, r.z, r.heading));
@@ -180,6 +182,7 @@ interface Body {
   reach: number;
   mass: number;
   air: boolean;
+  layer: Layer;
   /** Wer wartet, wird nicht weggeschoben. */
   still: boolean;
   parked: boolean;
@@ -187,7 +190,7 @@ interface Body {
 
 function bodyOf(u: Unit): Body {
   const { width, length } = u.def.body;
-  return { u, c: capsuleOf(u), reach: length / 2, mass: width * length, air: flies(u), still: Math.abs(u.speed) < 0.4, parked: u.order === 'idle' && !u.target };
+  return { u, c: capsuleOf(u), reach: length / 2, mass: width * length, air: flies(u), layer: layerOf(u), still: Math.abs(u.speed) < 0.4, parked: u.order === 'idle' && !u.target };
 }
 
 const limited = (d: number): number => Math.max(-MAX_PUSH, Math.min(MAX_PUSH, d));
@@ -228,9 +231,9 @@ export function resolveCollisions(w: World): void {
     for (let j = i + 1; j < order.length; j++) {
       const b = order[j]!;
       const dx = b.u.x - a.u.x;
-      if (dx > 7 + margin) break;
+      if (dx > 26 + margin) break;
       const reach = a.reach + b.reach + margin;
-      if (dx < reach && Math.abs(b.u.z - a.u.z) < reach && a.air === b.air) pairs.push([a, b]);
+      if (dx < reach && Math.abs(b.u.z - a.u.z) < reach && a.layer === b.layer) pairs.push([a, b]);
     }
   }
   const wrecks = wreckCapsules(w);
@@ -239,7 +242,7 @@ export function resolveCollisions(w: World): void {
   const slim = (c: Capsule, less: number): Capsule => ({ ...c, r: Math.max(0.3, c.r - less) });
   const obstacles: { b: Body; wrecks: Capsule[]; buildings: Building[] }[] = [];
   for (const b of order) {
-    if (b.air) continue;
+    if (b.air || b.layer === 'sea') continue;
     const { u } = b;
     const reach = b.reach + margin;
     const nearWrecks = wrecks.filter((r) => Math.abs(r.x - u.x) < reach + 3 && Math.abs(r.z - u.z) < reach + 3);
@@ -282,7 +285,7 @@ export function resolveCollisions(w: World): void {
     if (!touching) break;
   }
   for (const b of order) {
-    if (b.air || !b.u.def.turnRate || b.u.exit) continue;
+    if (b.layer !== 'land' || !b.u.def.turnRate || b.u.exit) continue;
     const push = squeezes(b.u) ? null : pushFromRock(b.c);
     if (push) move(w, b, push[0], push[1]);
   }
@@ -299,8 +302,12 @@ export function resolveCollisions(w: World): void {
 
 /** Freie Stelle für eine neue Einheit, möglichst nah am gewünschten Ort. */
 export function freeSpot(w: World, type: UnitType, x: number, z: number, heading = 0): [number, number] {
+  return onWater(UNITS[type].armor === 'ship', () => searchSpot(w, type, x, z, heading));
+}
+
+function searchSpot(w: World, type: UnitType, x: number, z: number, heading = 0): [number, number] {
   const air = UNITS[type].armor === 'air';
-  const others = w.units.filter((u) => !u.dead && !u.flight && flies(u) === air).map(capsuleOf);
+  const others = w.units.filter((u) => !u.dead && !u.flight && flies(u) === air && swims(u) === (UNITS[type].armor === 'ship')).map(capsuleOf);
   if (!air) others.push(...wreckCapsules(w));
   for (let ring = 0; ring < 16; ring++) {
     const count = ring ? ring * 6 : 1;

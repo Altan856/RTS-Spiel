@@ -14,6 +14,7 @@ export const KEY_ACTIONS = {
   tabBuildings: { label: 'Leiste: Gebäude', group: 'Leiste', code: 'KeyQ' },
   tabUnits: { label: 'Leiste: Boden', group: 'Leiste', code: 'KeyW' },
   tabAir: { label: 'Leiste: Luft', group: 'Leiste', code: 'KeyE' },
+  tabSea: { label: 'Leiste: See', group: 'Leiste', code: 'KeyI' },
   tabPowers: { label: 'Leiste: General', group: 'Leiste', code: 'KeyR' },
   card1: { label: 'Karte 1', group: 'Leiste', code: 'KeyZ' },
   card2: { label: 'Karte 2', group: 'Leiste', code: 'KeyX' },
