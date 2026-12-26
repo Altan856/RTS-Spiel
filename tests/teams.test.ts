@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterAll, describe, expect, it } from 'vitest';
 import { MODE_TYPES, MODES } from '../src/data/match';
 import { MAP_TYPES, MAPS } from '../src/data/map';
@@ -83,6 +84,11 @@ describe('Teams', () => {
 });
 
 describe('Karten', () => {
+  it('jede Karte hat ihr eigenes Vorschaubild', () => {
+    const pictures = MAP_TYPES.map((m) => readFileSync(new URL(`../src/assets/vorschau/karte-${m}.webp`, import.meta.url)).toString('base64'));
+    expect(new Set(pictures).size).toBe(MAP_TYPES.length);
+  });
+
   it.each(MAP_TYPES)('%s: Startplätze frei und verbunden, Straßen befahrbar', (map) => {
     useMap(map);
     const { homes, islands } = MAPS[map];

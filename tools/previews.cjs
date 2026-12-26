@@ -30,6 +30,8 @@ const UNITS = ['koloss', 'adler', 'hagel', 'hq', 'spezial'];
       return [m, canvas.toDataURL('image/png')];
     });
   });
+  // Ein lange laufender Entwicklungsserver kann Module doppelt laden, dann malt er immer dieselbe Karte
+  if (new Set(pictures.map(([, url]) => url)).size !== pictures.length) throw new Error('Kartenbilder sind gleich: Entwicklungsserver neu starten');
   for (const [m, url] of pictures) await sharp(Buffer.from(url.split(',')[1], 'base64')).webp({ quality: 80 }).toFile(`${out}karte-${m}.webp`);
   await maps.close();
   if (process.argv[3] === 'karten') {
