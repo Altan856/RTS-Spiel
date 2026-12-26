@@ -2,6 +2,7 @@
  * Alle Eingriffe ins Spiel laufen über Befehle. Mensch und KI benutzen dieselben.
  * Befehle enthalten nur einfache Werte, damit man sie später auch über ein Netz schicken kann.
  */
+import { orderStrike, recallJets } from './carrier';
 import { type Facing, isFacing } from '../core/facing';
 import type { BuildingType } from '../data/buildings';
 import { COUNTRIES } from '../data/countries';
@@ -22,8 +23,8 @@ import { canMarch, formMarch } from './march';
 import { isHurt, mendsAt, nearestWorkshop, orderMend } from './mend';
 import { formWing, orderAttack, orderGuard, orderMove, orderStop } from './orders';
 import { usePower } from './powers';
-import type { Building, Entity, Team, Unit, World } from './types';
-import { buildingDefOf, countQueued, countUnits, defOf, hasBuilding, spawnBuilding } from './world';
+import type { Building, Team, Unit, World } from './types';
+import { buildingDefOf, countQueued, countUnits, defOf, hasBuilding, spawnBuilding, findEntity } from './world';
 
 export type Command =
   | { type: 'move' | 'attackMove'; units: number[]; x: number; z: number }
@@ -40,6 +41,8 @@ export type Command =
   | { type: 'harvest'; units: number[]; ore?: number }
   /** `x`, `z`: Mitte des Gebäudes. `units`: Bulldozer, die dafür gewählt sind. Sonst übernimmt der nächste freie. */
   | { type: 'build'; building: BuildingType; x: number; z: number; units?: number[]; facing?: Facing }
+  /** Flugzeugträger schickt seine Jets los und bleibt selbst liegen. Ohne Ort: zurückrufen. */
+  | { type: 'strike'; units: number[]; x?: number; z?: number; target?: number }
   /** Bulldozer an einer begonnenen Baustelle weiterarbeiten lassen. */
   | { type: 'construct'; units: number[]; target: number }
   /** Soldaten besetzen ein Zivilgebäude, oder alle verlassen es wieder. */
@@ -85,7 +88,10 @@ export function execute(w: World, team: Team, c: Command): string {
     case 'attack': {
       const target = findEntity(w, c.target);
       if (!target || target.team === team) return 'Kein gültiges Ziel';
-      const units = ownUnits(w, team, c.units).filter((u) => u.def.weapon);
+      const armed = ownUnits(w, team, c.units).filter((u) => u.def.weapon);
+      // Träger fahren nicht selbst hin, sie schicken ihre Jets.
+      for (const ship of armed) if (ship.def.squadron) orderStrike(w, ship, target.x, target.z, target);
+      const units = armed.filter((u) => !u.def.squadron);
       const able = units.filter((u) => effectOn(u.def.weapon!.kind, target));
       orderAttack(able, target);
       formWing(w, able);
@@ -93,6 +99,18 @@ export function execute(w: World, team: Team, c: Command): string {
       const others = units.filter((u) => !able.includes(u));
       if (others.length) orderMove(w, others, 'attackMove', target.x, target.z);
       formMarch(w, able, 'attack', target.x, target.z);
+      return OK;
+    }
+    case 'strike': {
+      const ships = ownUnits(w, team, c.units).filter((u) => u.def.squadron);
+      if (!ships.length) return 'Dafür brauchst du einen Flugzeugträger';
+      const target = c.target ? findEntity(w, c.target) : null;
+      if (target?.team === team) return 'Kein gültiges Ziel';
+      for (const ship of ships) {
+        if (target) orderStrike(w, ship, target.x, target.z, target);
+        else if (c.x !== undefined && c.z !== undefined) orderStrike(w, ship, c.x, c.z, null);
+        else recallJets(w, ship);
+      }
       return OK;
     }
     case 'guard': {
@@ -224,9 +242,6 @@ function ownUnits(w: World, team: Team, ids: number[]): Unit[] {
 function ownBuildings(w: World, team: Team, ids: number[]): Building[] {
   return w.buildings.filter((b) => b.team === team && !b.dead && ids.includes(b.id));
 }
-
-const findEntity = (w: World, id: number): Entity | undefined =>
-  w.units.find((u) => u.id === id && !u.dead) ?? [...w.buildings, ...w.houses].find((b) => b.id === id && !b.dead);
 
 function harvest(w: World, team: Team, ids: number[], ore?: number): string {
   if (ore !== undefined && !w.ore[ore]) return 'Kein gültiges Ziel';

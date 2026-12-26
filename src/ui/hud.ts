@@ -95,6 +95,7 @@ export class Hud {
     byId('cAir').onclick = () => actions.selectAirforce();
     byId('cBox').onclick = () => actions.toggleTool('box');
     byId('cAm').onclick = () => actions.toggleTool('attackMove');
+    byId('cJets').onclick = () => actions.toggleStrike();
     byId('cGuard').onclick = () => actions.toggleTool('guard');
     byId('cStance').onclick = () => actions.cycleStance();
     byId('cForm').onclick = () => actions.toggleFormation();
@@ -125,7 +126,7 @@ export class Hud {
   /** Tastenkürzel auf Knöpfen und Karten. */
   private showKeys(): void {
     const hints: [string, KeyAction][] = [
-      ['cArmy', 'army'], ['cAir', 'airforce'], ['cBox', 'box'], ['cAm', 'attackMove'], ['cGuard', 'guard'], ['cStance', 'stance'], ['cForm', 'formation'], ['cStop', 'stop'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'], ['pTurn', 'turn'],
+      ['cArmy', 'army'], ['cAir', 'airforce'], ['cBox', 'box'], ['cAm', 'attackMove'], ['cGuard', 'guard'], ['cJets', 'strike'], ['cStance', 'stance'], ['cForm', 'formation'], ['cStop', 'stop'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'], ['pTurn', 'turn'],
     ];
     for (const [id, action] of hints) {
       const b = byId(id);
@@ -245,13 +246,16 @@ export class Hud {
     const needed: Record<string, boolean> = {
       cArmy: true, cDoz: true, cBase: true, cBox: true,
       cAir: s.world.units.some((u) => u.team === HUMAN && u.def.armor === 'air'),
-      cAm: armed.length > 0, cGuard: armed.length > 0, cStance: armed.length > 0, cForm: units.filter(canMarch).length > 1, cStop: units.length > 0,
+      cAm: armed.length > 0, cGuard: armed.length > 0, cJets: units.some((u) => u.def.squadron), cStance: armed.length > 0, cForm: units.filter(canMarch).length > 1, cStop: units.length > 0,
       cNone: s.selection.size > 0, cEvac: s.selectedShelter() !== null,
       cRep: units.length ? units.some((u) => isHurt(u) && mendsAt(u) !== null) : building !== undefined && building.done && building.hp < building.maxHp,
       cSell: building !== undefined && !(building.done && building.type === 'hq'),
     };
     for (const [id, on] of Object.entries(needed)) byId(id).classList.toggle('idle', !on);
     byId('cGuard').classList.toggle('on', s.tool === 'guard');
+    const flying = units.some((u) => u.strike);
+    byId('cJets').classList.toggle('on', s.tool === 'strike' || flying);
+    setText(byId('cJets').querySelector('span')!, flying ? 'Jets zurück' : 'Jets schicken');
     byId('cForm').classList.toggle('on', inFormation(units));
     setText(byId('cSell').querySelector('span')!, building && !building.done ? 'Abbrechen' : 'Verkaufen');
     byId('cRep').classList.toggle('on', building?.repairing ?? false);

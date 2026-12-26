@@ -174,7 +174,7 @@ function onDeck(u: Unit, ship: Unit, dt: number): void {
       f.phase = 'parked';
       f.wing = null;
       u.order = 'idle';
-      u.target = null;
+      u.target = u.guard = null;
     }
   }
 }

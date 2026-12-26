@@ -10,7 +10,7 @@ const speakerOf = (def: UnitDef): Speaker =>
   def.armor === 'ship' ? 'schiff' : def.armor === 'air' ? 'flieger' : !def.weapon && def.armor === 'vehicle' ? 'arbeiter' : def.armor === 'infantry' ? 'soldat' : 'fahrzeug';
 
 export class Voice {
-  on = loadText(KEY) !== '0';
+  on = loadText(KEY) === '1';
   country: CountryType = 'usa';
   private last = -99;
   private previous = '';

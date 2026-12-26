@@ -136,6 +136,8 @@ export interface Unit extends EntityBase {
   healedAt: number;
   /** Flugzeugträger: Sekunden bis zum nächsten Ersatzjet. */
   refit: number;
+  /** Einsatz der Bordjets eines Trägers: Ort oder Ziel. Der Träger bleibt, wo er ist. */
+  strike: { x: number; z: number; target: number } | null;
 }
 
 /** Zustand eines Kampfjets. */

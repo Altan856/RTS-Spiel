@@ -2,8 +2,9 @@
 import { DECK } from '../data/airfield';
 import { findTarget, isDoomed } from './combat';
 import type { Building, Entity, Unit, World } from './types';
+import { GUARD } from '../data/rules';
 import { UNITS } from '../data/units';
-import { distanceTo, spawnUnit } from './world';
+import { distanceTo, findEntity, spawnUnit } from './world';
 
 /** Heimat eines Jets: Flughafen oder Träger. */
 export const isCarrier = (home: Building | Unit | undefined): home is Unit => home?.kind === 'unit';
@@ -32,8 +33,16 @@ export function stepCarrier(w: World, ship: Unit, dt: number): void {
       });
     }
   }
+  const { strike } = ship;
+  const quarry = (strike?.target && findEntity(w, strike.target)) || null;
+  if (strike?.target && !quarry) ship.strike = null;
   const ready = jets.filter((j) => j.flight!.phase === 'parked' && j.flight!.ammo >= j.def.jet!.ammo && j.order === 'idle');
-  if (!ready.length || ship.stance === 'ruhe') return;
+  if (!ready.length) return;
+  if (ship.strike) {
+    sendJets(ready, ship.strike, quarry);
+    return;
+  }
+  if (ship.stance === 'ruhe') return;
   const weapon = ready[0]!.def.weapon!;
   // Ein vom Spieler gewähltes Ziel geht vor, sonst das nächste in Reichweite.
   const chosen = ship.target && ship.order === 'attack' && distanceTo(ship, ship.target) < range ? ship.target : null;
@@ -42,5 +51,30 @@ export function stepCarrier(w: World, ship: Unit, dt: number): void {
   for (const j of ready) {
     j.order = 'attack';
     j.target = target;
+  }
+}
+
+/** Schickt Bordjets zu einem Ziel oder lässt sie einen Bereich überwachen. */
+function sendJets(jets: Unit[], strike: { x: number; z: number }, target: Entity | null): void {
+  for (const j of jets) {
+    j.order = target ? 'attack' : 'guard';
+    j.target = target;
+    j.guard = target ? null : { x: strike.x, z: strike.z, r: GUARD.jetRadius };
+    [j.goalX, j.goalZ] = [strike.x, strike.z];
+  }
+}
+
+/** Einsatzbefehl für die Bordjets, egal wie weit weg. Wer schon fliegt und noch Munition hat, dreht sofort um. */
+export function orderStrike(w: World, ship: Unit, x: number, z: number, target: Entity | null): void {
+  ship.strike = { x, z, target: target?.id ?? 0 };
+  sendJets(crewOf(w, ship).filter((j) => j.flight!.phase === 'fly' && j.flight!.ammo > 0), ship.strike, target);
+}
+
+export function recallJets(w: World, ship: Unit): void {
+  ship.strike = null;
+  for (const j of crewOf(w, ship)) {
+    j.guard = j.target = null;
+    j.order = 'idle';
+    if (j.flight!.phase === 'fly') j.flight!.phase = 'home';
   }
 }

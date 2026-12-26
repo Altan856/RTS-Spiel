@@ -215,6 +215,8 @@ function drawPowerTarget(ctx: CanvasRenderingContext2D, stage: Stage, s: Session
 function drawGuards(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
   const areas = new Map<string, { x: number; z: number; r: number }>();
   for (const u of s.selectedUnits()) if (u.guard) areas.set(`${u.guard.x}/${u.guard.z}/${u.guard.r}`, u.guard);
+  for (const u of s.selectedUnits()) if (u.strike) areas.set(`jets${u.id}`, { x: u.strike.x, z: u.strike.z, r: u.strike.target ? 5 : GUARD.jetRadius });
+  if (s.tool === 'strike' && s.pointer) areas.set('neu', { ...stage.groundAt(s.pointer.x, s.pointer.y), r: 6 });
   if (s.tool === 'guard' && s.pointer) {
     const { x, z } = stage.groundAt(s.pointer.x, s.pointer.y);
     const jets = s.selectedUnits().every((u) => u.flight);

@@ -160,7 +160,7 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
     cooldown: 0, scanIn: w.rng.next() * 0.3, side: 1,
     lastHit: -99, calledAt: -99, xp: 0, rank: 0,
     cargo: 0, unloading: false, skipOre: -1, oreIndex: -1, buildId: 0, houseId: 0, workSpot: null, workLeft: 0, stayPut: false,
-    guard: null, stance: 'frei', inWave: false, exit: null, fall: 0, onRope: false, occupants: [], dropping: false, dropIn: 0, healedAt: -99, refit: 0,
+    guard: null, stance: 'frei', inWave: false, exit: null, fall: 0, onRope: false, strike: null, occupants: [], dropping: false, dropIn: 0, healedAt: -99, refit: 0,
     flares: def.armor === 'air' ? flaresOf(w, team) : 0, flareIn: 0, evade: 0,
     flight: def.jet
       ? { phase: 'fly', base: 0, slot: -1, ammo: def.jet.ammo, alt: FLIGHT.altitude, prevAlt: FLIGHT.altitude, reload: 0, away: false, loiter: FLIGHT.loiter, wing: null }
@@ -274,3 +274,6 @@ export function updateVision(w: World): void {
   for (const s of w.scans) if (s.team === 0) reveal(s, s.radius / CELL);
   for (const b of w.buildings) if (!b.known && footprint(b).some((c) => v[c] === 2)) b.known = true;
 }
+
+export const findEntity = (w: World, id: number): Entity | undefined =>
+  w.units.find((u) => u.id === id && !u.dead) ?? [...w.buildings, ...w.houses].find((b) => b.id === id && !b.dead);

@@ -228,7 +228,13 @@ function commandArmy(w: World, team: Team, ai: AiState, base: Building, enemy: B
 function commandFleet(w: World, team: Team, ai: AiState, enemy: Building[]): void {
   const fleet = w.units.filter((u) => u.team === team && swims(u) && u.def.weapon);
   if (!fleet.length) return;
-  const idle = fleet.filter((u) => u.order === 'idle' && !u.target);
+  // Träger schicken ihre Jets über die ganze Karte, ohne den Hafen zu verlassen
+  for (const u of fleet) {
+    if (!u.def.squadron || u.strike || !enemy.length) continue;
+    const target = nearest(enemy, u.x, u.z, (b) => -AI.targetValue[b.type] * 0.8);
+    execute(w, team, { type: 'strike', units: [u.id], target: target.id });
+  }
+  const idle = fleet.filter((u) => u.order === 'idle' && !u.target && !u.def.squadron);
   const waiting = idle.filter((u) => !u.inWave);
   if (w.time > ai.nextFleet && waiting.length >= AI.fleetFrom) {
     for (const u of waiting) u.inWave = true;

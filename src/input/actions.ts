@@ -240,6 +240,11 @@ export class Actions {
     }
     const target = this.entityAt(px, py, o.touch ?? false);
     const units = s.selectedUnits();
+    if (s.tool === 'strike') {
+      s.tool = 'none';
+      this.strike(units, target, ground);
+      return;
+    }
     if (s.tool === 'attackMove') {
       s.tool = 'none';
       this.sendAttack(units, target, ground);
@@ -419,12 +424,36 @@ export class Actions {
     this.audio.play('order');
   }
 
-  toggleTool(tool: 'box' | 'attackMove' | 'guard'): void {
+  /** Bordjets losschicken, der Träger bleibt liegen. */
+  private strike(units: Unit[], target: Entity | null, ground: { x: number; z: number }): void {
+    const foe = target && target.team !== HUMAN ? target : null;
+    const spot = foe ?? ground;
+    if (!this.command({ type: 'strike', units: ids(units), x: spot.x, z: spot.z, ...(foe && { target: foe.id }) })) return;
+    this.session.mark(spot.x, spot.z, ATTACK_MARK);
+    this.ui.toast(foe ? 'Jets greifen an' : 'Jets sichern den Bereich', true);
+    this.audio.play('attack');
+  }
+
+  /** Knopf am Träger: Ziel wählen, oder laufenden Einsatz beenden. */
+  toggleStrike(): void {
+    const ships = this.session.selectedUnits().filter((u) => u.def.squadron);
+    if (!ships.length) return;
+    if (ships.some((u) => u.strike)) {
+      this.command({ type: 'strike', units: ids(ships) });
+      this.ui.toast('Jets kehren zurück', true);
+      this.ui.refresh();
+      return;
+    }
+    this.toggleTool('strike');
+  }
+
+  toggleTool(tool: 'box' | 'attackMove' | 'guard' | 'strike'): void {
     if (tool !== 'box' && !this.session.selectedUnits().length) return;
     this.cancelPlacing();
     this.session.tool = this.session.tool === tool ? 'none' : tool;
     if (this.session.tool === 'box') this.ui.toast('Über die Einheiten ziehen', true);
     if (this.session.tool === 'guard') this.ui.toast('Bereich antippen, den die Truppen sichern sollen', true);
+    if (this.session.tool === 'strike') this.ui.toast('Ziel oder Ort antippen. Der Träger bleibt liegen, die Jets fliegen hin.', true);
     if (this.session.tool === 'attackMove') this.ui.toast('Ziel antippen: kämpft sich dorthin durch', true);
     this.ui.refresh();
   }
@@ -538,6 +567,7 @@ export class Actions {
     if (s.tool === 'box') return 'box';
     if (s.tool === 'attackMove') return 'attackMove';
     if (s.tool === 'guard') return 'guard';
+    if (s.tool === 'strike') return 'attackMove';
     const target = this.entityAt(px, py, false);
     s.hovered = target;
     const units = s.selectedUnits();

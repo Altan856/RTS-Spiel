@@ -1,4 +1,5 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
+import { ambience } from '../audio/ambience';
 import { GameAudio } from '../audio/audio';
 import { COUNTRIES, COUNTRY_TYPES, type CountryType } from '../data/countries';
 import type { Look } from '../data/construction';
@@ -9,7 +10,7 @@ import { CAREER } from '../data/powers';
 import { UPGRADES } from '../data/upgrades';
 import { SUPERWEAPONS } from '../data/superweapons';
 import { BENCHMARK, type BenchmarkPreset, QUALITY, type QualityLevel, type QualitySetting } from '../data/graphics';
-import { CELL, HOMES, useMap } from '../map/terrain';
+import { CELL, cellAt, hasSea, HOMES, SEA_CELLS, useMap } from '../map/terrain';
 import { Actions } from '../input/actions';
 import { KeyBindings } from '../input/keyBindings';
 import { KeyboardInput } from '../input/keyboard';
@@ -90,9 +91,7 @@ export class Game {
   private pictureColor: TeamColor = DEFAULT_COLORS[HUMAN];
 
   constructor(private readonly models: ModelAssets) {
-    this.view = new GameView(byId<HTMLCanvasElement>('gl'), byId<HTMLCanvasElement>('ov'), models, (x, z, size, small) =>
-      this.audio.play(small ? 'pop' : 'boom', { x, z }, size),
-    );
+    this.view = new GameView(byId<HTMLCanvasElement>('gl'), byId<HTMLCanvasElement>('ov'), models, (x, z, size, small) => this.hearBlast(x, z, size, small));
     const { stage } = this.view;
     this.audio = new GameAudio(() => ({ ...stage.look, range: stage.distance * 1.1 + 20 }));
     this.gpu = stage.gpuName;
@@ -111,6 +110,11 @@ export class Game {
       togglePause: () => (this.session.paused ? this.resume() : this.pause()),
       togglePerfPanel: () => this.perf.toggle(),
     });
+    // Erst nach einer Berührung darf es klingen, dann spielt im Menü Musik.
+    window.addEventListener('pointerdown', () => {
+      this.audio.unlock();
+      if (this.session.mode === 'menu') this.audio.menuMusic();
+    }, { once: true });
     this.menu = new Menu(this.audio, {
       start: (choice) => this.start(choice),
       resume: () => this.resume(),
@@ -306,6 +310,7 @@ export class Game {
     this.pointer.reset();
     storeGame(this.session.world);
     this.menu.showSpeed(this.session.world.speed);
+    this.audio.setLoops({});
     this.menu.open('pause', true, 'Pause', 'Dein Spielstand ist auf diesem Gerät gespeichert.');
   }
 
@@ -315,6 +320,7 @@ export class Game {
     this.session.paused = false;
     this.audio.enabled = false;
     this.audio.stopMusic();
+    this.audio.menuMusic();
     this.toast.hide();
     this.hud.setVisible(false);
     this.perf.setPlaying(false);
@@ -453,6 +459,13 @@ export class Game {
     this.view.resize(e.clientWidth, e.clientHeight);
   }
 
+  /** Explosion: klein, normal oder gewaltig, über Wasser mit Fontäne. */
+  private hearBlast(x: number, z: number, size: number, small: boolean): void {
+    const at = { x, z };
+    this.audio.play(small ? 'pop' : size > 1.9 ? 'bigboom' : 'boom', at, small ? size : Math.max(0.6, size));
+    if (hasSea && SEA_CELLS[cellAt(x, z)]) this.audio.play('splash', at, size);
+  }
+
   /* ---------- Ein Bild ---------- */
 
   private frame(t: number): void {
@@ -471,6 +484,13 @@ export class Game {
     for (const u of w.units) if (u.team === HUMAN && (w.time - u.lastHit < 6 || u.target)) n++;
     if (w.time - this.lastAlarm < 8) n += 6;
     return Math.min(1, n / 14);
+  }
+
+  /** Nieten und Hämmern auf Baustellen in der Nähe. */
+  private hearBuilders(): void {
+    const w = this.session.world;
+    const site = w.buildings.find((b) => !b.done && !b.dead && b.progress > 0 && isVisibleAt(w, b.x, b.z) && Math.random() < 0.12);
+    if (site) this.audio.play('build', site);
   }
 
   private playFrame(elapsed: number, dt: number): void {
@@ -494,6 +514,9 @@ export class Game {
       this.hud.update();
       this.minimap.draw();
       this.heat = this.battleHeat();
+      const { look, distance } = this.view.stage;
+      this.audio.setLoops(ambience(this.session.world, { ...look, range: distance * 1.1 + 20 }, this.heat));
+      this.hearBuilders();
       if (this.perf.visible) this.updatePerfPanel();
     }
     this.audio.updateMusic(this.heat, dt);
@@ -588,7 +611,10 @@ export class Game {
     const w = this.session.world;
     switch (e.type) {
       case 'shot':
-        if (e.weapon !== 'bomb' && isVisibleAt(w, e.shooter.x, e.shooter.z)) this.audio.play(e.weapon, e);
+        if (e.weapon === 'bomb' || !isVisibleAt(w, e.shooter.x, e.shooter.z)) break;
+        // Schiffsgeschütze sind eine Nummer größer.
+        this.audio.play(e.shooter.kind === 'unit' && e.shooter.def.armor === 'ship' && (e.weapon === 'cannon' || e.weapon === 'artillery') ? 'naval' : e.weapon, e);
+        if ((e.weapon === 'mg' || e.weapon === 'gatling') && Math.random() < 0.1) this.audio.play('ricochet', e.target);
         break;
       case 'killed':
         this.session.selection.delete(e.entity);

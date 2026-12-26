@@ -1,6 +1,7 @@
 /** Hauptmenü mit Unterseiten, dazu Pause und Ergebnis. Der Aufbau der Seiten steht in index.html. */
 import type { GameAudio } from '../audio/audio';
 import { SPEEDS } from '../data/match';
+import { type Track, TRACKS } from '../data/music';
 import { BENCHMARK, type BenchmarkPreset, type QualitySetting } from '../data/graphics';
 import type { Pictures } from '../render/thumbnails';
 import type { Ladder } from '../app/progress';
@@ -72,6 +73,15 @@ export class Menu {
       if (q) hooks.setQuality(q);
     };
     this.bindSound();
+    this.showCredits();
+  }
+
+  /** Namensnennung der Musik, verlangt die Lizenz. */
+  private showCredits(): void {
+    const list = Object.values(TRACKS) as Track[];
+    const byArtist = new Map<string, Track[]>();
+    for (const t of list) byArtist.set(t.artist, [...(byArtist.get(t.artist) ?? []), t]);
+    byId('credits').innerHTML = `<h2>Musik und Klänge</h2>${[...byArtist].map(([artist, tracks]) => `<p><b>${artist}</b>: ${tracks.map((t) => `„${t.title}“`).join(', ')}. ${tracks[0]!.license}. Gekürzt und in der Lautstärke angepasst.</p>`).join('')}<p><b>Klänge</b>: USC Optical Sound Effects Library und Sunset Editorial, Internet Archive, CC0 1.0. Geschnitten und bearbeitet.</p>`;
   }
 
   private bindSound(): void {

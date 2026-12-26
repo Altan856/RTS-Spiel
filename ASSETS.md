@@ -10,12 +10,16 @@ Nur Inhalte, die in einem verkauften Spiel verwendet werden dürfen.
 | Bodentexturen `sandy_gravel_02`, `dry_ground_rocks`, `cliff_side`, `aerial_grass_rock` | `src/assets/arena/boden-*` | https://polyhaven.com | CC0 1.0 (kommerzielle Nutzung erlaubt, keine Namensnennung nötig) |
 | Felsen `namaqualand_boulder_02`, `_03`, `_04`, `_06`, auch als Kupfererz umgefärbt | `src/assets/arena/felsen*` | https://polyhaven.com | CC0 1.0 |
 | Pflanzen `quiver_tree_01`, `quiver_tree_02`, `jacaranda_tree`, `searsia_lucida`, `searsia_burchellii`, `wild_rooibos_bush`, als Bilder gerendert | `src/assets/arena/pflanzen*` | https://polyhaven.com | CC0 1.0 |
+| Klänge aus der USC Optical Sound Effects Library und der Sammlung Sunset Editorial (Waffen, Explosionen, Motoren, Flugzeuge, Alarm), geschnitten und bearbeitet mit `tools/sounds/build.ts` | `src/assets/ton/` | https://archive.org/details/SSE_Library_GUNS und weitere, genaue Liste in `tools/sounds/clips.ts` | CC0 1.0 |
+| Musik von Kevin MacLeod, Titel in `src/data/music.ts`, gekürzt und in der Lautstärke angepasst | `src/assets/musik/` | https://incompetech.com | CC BY 4.0 (kommerzielle Nutzung erlaubt, Namensnennung Pflicht: steht unter Optionen, Ton) |
+| Gustav Holst, „Mars“, gespielt von der USAF Heritage of America Band | `src/assets/musik/mars.mp3` | https://archive.org/details/Holst-ThePlanets | gemeinfrei: Werk von 1916, Aufnahme der US-Regierung |
+| Materialaufnahmen für die Modelle (Lack, Rost, Stahl, Beton, Stoff, Holz), Liste in `tools/models/scans.ts` | eingerechnet in `src/assets/models/*.webp` | https://polyhaven.com | CC0 1.0 |
 
 Nur zum Erzeugen der Modelle, nicht im Spiel enthalten: glTF Transform, three-mesh-bvh, watlas (alle MIT), sharp (Apache 2.0).
 
 Die Lizenztexte liegen in `public/lizenzen.txt` und werden mit dem Spiel ausgeliefert.
 
-Alle anderen Modelle, Animationen, Texturen, Explosionen, Symbole, Töne und die Musik (`src/audio/music.ts`) entstehen im Code dieses Projekts. Die GLB- und WebP-Dateien in `src/assets/models/` erzeugt `npm run models` aus `tools/models/`.
+Alle anderen Modelle, Animationen, Texturen, Explosionen und Symbole entstehen im Code dieses Projekts. Die GLB- und WebP-Dateien in `src/assets/models/` erzeugt `npm run models` aus `tools/models/`.
 `docs/fraktionen-vorschau.png` ist eine Stilvorlage und nicht Teil des Spiels.
 
 ## Stimmen

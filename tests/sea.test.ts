@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { cellAt, cellX, cellZ, CELLS, hasSea, landConnected, SEA_CELLS, useMap } from '../src/map/terrain';
+import { crewOf } from '../src/sim/carrier';
 import { execute } from '../src/sim/commands';
 import { whyNotHere } from '../src/sim/placement';
 import type { World } from '../src/sim/types';
@@ -93,4 +94,29 @@ describe('Seekrieg', () => {
     expect(w.buildings.some((b) => b.team === 1 && b.type === 'werft')).toBe(true);
     expect(w.units.filter((u) => u.team === 1 && u.def.armor === 'ship').length).toBeGreaterThan(2);
   });
+});
+
+it('der Träger schickt seine Jets über die ganze Karte und bleibt dabei liegen', () => {
+  const w = createMatch(1, 4, [], ['luft', 'panzer'], ['usa', 'china'], { map: 'bucht', money: 9000 });
+  w.units = [];
+  w.revealAll = true;
+  const cell = SEA_CELLS.findIndex((s, i) => s === 1 && i % 108 > 50 && i > 108 * 50);
+  const ship = spawnUnit(w, 'traeger', 0, cellX(cell), cellZ(cell));
+  const count = ship.def.squadron!.count;
+  run(w, ship.def.squadron!.every * (count + 1));
+  expect(crewOf(w, ship)).toHaveLength(count);
+  const hq = w.buildings.find((b) => b.team === 1 && b.type === 'hq')!;
+  hq.hp = hq.maxHp = 1e6;
+  const [x, z] = [ship.x, ship.z];
+  expect(execute(w, 0, { type: 'strike', units: [ship.id], x: hq.x, z: hq.z, target: hq.id })).toBe('');
+  run(w, 45);
+  const damage = hq.maxHp - hq.hp;
+  expect(damage).toBeGreaterThan(300);
+  // Nach dem Nachladen fliegen sie von selbst wieder los.
+  run(w, 45);
+  expect(hq.maxHp - hq.hp).toBeGreaterThan(damage * 1.4);
+  expect(Math.hypot(ship.x - x, ship.z - z)).toBeLessThan(3);
+  execute(w, 0, { type: 'strike', units: [ship.id] });
+  run(w, 40);
+  expect(crewOf(w, ship).every((j) => j.flight!.phase === 'parked')).toBe(true);
 });

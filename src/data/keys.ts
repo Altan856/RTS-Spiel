@@ -4,6 +4,7 @@ export const KEY_ACTIONS = {
   guard: { label: 'Bereich sichern', group: 'Truppen', code: 'KeyU' },
   stance: { label: 'Haltung wechseln', group: 'Truppen', code: 'KeyO' },
   formation: { label: 'Formation ein oder aus', group: 'Truppen', code: 'KeyL' },
+  strike: { label: 'Träger: Jets schicken oder zurückrufen', group: 'Truppen', code: 'KeyY' },
   stop: { label: 'Stopp', group: 'Truppen', code: 'KeyS' },
   army: { label: 'Ganze Armee wählen', group: 'Truppen', code: 'KeyD' },
   airforce: { label: 'Alle Flugzeuge wählen', group: 'Truppen', code: 'KeyF' },

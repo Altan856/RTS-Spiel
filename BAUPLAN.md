@@ -115,8 +115,8 @@ Nach jedem Punkt: Tests, Bild ansehen, Commit, Push, Haken setzen.
 
 Zweite Runde, vom Nutzer am 26.12. freigegeben: alles am Stück durchbauen, ohne zwischendurch auf Freigaben zu warten. Meilenstein 7 und 8 bleiben zu.
 
-- [ ] 17. Echte Klänge und Kriegsmusik aus freien Quellen (nur CC0 oder gleichwertig, Eintrag in `ASSETS.md`)
-- [ ] 18. Flugzeugträger schickt seine Jets los, ohne selbst hinzufahren
+- [x] 17. Echte Klänge und Kriegsmusik aus freien Quellen (nur CC0 oder gleichwertig, Eintrag in `ASSETS.md`)
+- [x] 18. Flugzeugträger schickt seine Jets los, ohne selbst hinzufahren
 - [ ] 19. Schiffe neu: mehrere Geschütztürme, Startzellen, Nahbereichsabwehr, Flugabwehr, Railgun
 - [ ] 20. Oberflächen aus echten Fotoaufnahmen: Lack, Stahl, Beton, Gummi, Stoff, für Schiffe, Flugzeuge, Fahrzeuge und Gebäude
 - [ ] 21. Flugzeuge mit mehr Einzelheiten
