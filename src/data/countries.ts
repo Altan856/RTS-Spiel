@@ -89,10 +89,10 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     name: 'Türkei', look: 'tuerkei', perk: 'Meister der Drohnen: Langstreckendrohne, weite Sicht. Flugzeuge haben mehr Täuschkörper.',
     generals: { panzer: 'General Aslan', luft: 'General Yıldırım', artillerie: 'General Demir' },
     superweapons: { panzer: 'raketenhagel', luft: 'drohnenschwarm', artillerie: 'einschlag' },
-    special: 'langdrohne', sight: 1.12, cost: 1.02, hp: 1.02, pace: 1, flares: 1,
+    special: 'langdrohne', sight: 1.12, cost: 0.97, hp: 1.05, pace: 1, flares: 1,
     buildings: {
       kraftwerk: { name: 'Erdwärmekraftwerk', text: 'Heißer Dampf aus der Tiefe treibt die Turbinen.', power: 10, cost: 500 },
-      turm: { name: 'Lenkwaffenturm', text: 'Zwei Kästen mit Lenkraketen gegen Fahrzeuge und Gebäude.', cost: 700, weapon: { kind: 'missile', damage: 46, cooldown: 1.1, range: 19, muzzle: { forward: 2.85, height: 3.78, side: 0.32 } } },
+      turm: { name: 'Lenkwaffenturm', text: 'Zwei Kästen mit Lenkraketen gegen Fahrzeuge und Gebäude.', cost: 700, weapon: { kind: 'missile', damage: 46, cooldown: 1.1, range: 19, muzzle: { forward: 1.4, height: 3.95, side: 0.72 } } },
       handel: { name: 'Basar', text: 'Handel bringt dauerhaft Geld, auch ohne Kupfer.' },
     },
   },
@@ -108,10 +108,10 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     },
   },
   europa: {
-    name: 'Europa', look: 'europa', perk: 'Laserabwehr gegen Flugzeuge und sauberer Windstrom. Einheiten sind teurer, aber gut geschützt.',
+    name: 'Europa', look: 'europa', perk: 'Laserabwehr gegen Flugzeuge und sauberer Windstrom. Einheiten sind gut geschützt.',
     generals: { panzer: 'General Brandt', luft: 'General Moreau', artillerie: 'General Lindqvist' },
     superweapons: { panzer: 'partikel', luft: 'feuersturm', artillerie: 'einschlag' },
-    special: 'lichtlanze', sight: 1.08, cost: 1.03, hp: 1.16, pace: 1, flares: 1,
+    special: 'lichtlanze', sight: 1.08, cost: 1, hp: 1.16, pace: 1, flares: 1,
     buildings: {
       kraftwerk: { name: 'Windpark', text: 'Drei Windräder mit Speicher liefern sauberen Strom.', power: 10, cost: 520 },
       turm: { name: 'Laserturm', text: 'Bündelt Licht auf ein Ziel. Trifft auch Flugzeuge.', cost: 800, power: -4, weapon: { kind: 'laser', damage: 5.4, cooldown: 0.1, range: 17, muzzle: { forward: 0.95, height: 3.92 } } },
@@ -133,7 +133,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     name: 'Indien', look: 'indien', perk: 'Günstige, große Armee und der Donnerkeil mit Überschallraketen.',
     generals: { panzer: 'General Rathore', luft: 'General Iyer', artillerie: 'General Khanna' },
     superweapons: { panzer: 'atom', luft: 'teppich', artillerie: 'einschlag' },
-    special: 'donnerkeil', sight: 1, cost: 0.92, hp: 0.98, pace: 0.96, flares: 0,
+    special: 'donnerkeil', sight: 1, cost: 0.96, hp: 0.98, pace: 0.96, flares: 0,
     buildings: {
       kraftwerk: { name: 'Solarpark', text: 'Große Solarfelder mit Umspannwerk.', power: 9, cost: 460 },
       turm: { name: 'Sandsteinfestung', text: 'Schnelle Zwillingskanone hinter rotem Sandstein.', cost: 640, weapon: { kind: 'tower', damage: 30, cooldown: 0.72, range: 17, muzzle: { forward: 2.85, height: 3.78, side: 0.32 } } },
@@ -147,7 +147,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     special: 'bergpanzer', sight: 1, cost: 0.95, hp: 0.99, pace: 0.97, flares: 1,
     buildings: {
       kraftwerk: { name: 'Wasserkraftwerk', text: 'Ein Staudamm mit zwei Turbinen.', power: 10, cost: 500 },
-      turm: { name: 'Raketenturm', text: 'Lenkraketen gegen Boden und Luft.', cost: 640, weapon: { kind: 'rocket', damage: 38, cooldown: 0.98, range: 17, muzzle: { forward: 2.85, height: 3.78, side: 0.32 } } },
+      turm: { name: 'Raketenturm', text: 'Lenkraketen gegen Boden und Luft.', cost: 640, weapon: { kind: 'rocket', damage: 38, cooldown: 0.98, range: 17, muzzle: { forward: 1.4, height: 3.95, side: 0.72 } } },
       handel: { name: 'Textilhandel', text: 'Der Export bringt dauerhaft Geld.' },
     },
   },
@@ -177,7 +177,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     name: 'Südamerika', look: 'suedamerika', perk: 'Der Radpanzer Jaguar jagt schnell und weit. Sammler und Bau sind günstig.',
     generals: { panzer: 'General Vargas', luft: 'General Oliveira', artillerie: 'General Quispe' },
     superweapons: { panzer: 'einschlag', luft: 'feuersturm', artillerie: 'giftsturm' },
-    special: 'jaguar', sight: 1.04, cost: 0.96, hp: 0.98, pace: 0.98, flares: 0,
+    special: 'jaguar', sight: 1.04, cost: 0.94, hp: 0.99, pace: 0.98, flares: 0,
     buildings: {
       kraftwerk: { name: 'Biogasanlage', text: 'Gärkuppeln machen aus Pflanzen Strom.', power: 10, cost: 480 },
       turm: { name: 'Bastion', text: 'Zwillingskanone auf einer alten Hafenfestung.', cost: 640, weapon: { kind: 'tower', damage: 34, cooldown: 0.84, range: 17, muzzle: { forward: 2.85, height: 3.78, side: 0.32 } } },
@@ -193,6 +193,4 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
   },
 };
 
-/** Länder, deren Modelle noch entstehen. Zur Wahl stehen sie nur beim Entwickeln. */
-const UNFINISHED: readonly CountryType[] = import.meta.env.MODE === 'development' ? [] : ['europa', 'arabien', 'indien', 'pakistan', 'japan', 'afrika', 'suedamerika'];
-export const COUNTRY_TYPES = (Object.keys(COUNTRIES) as CountryType[]).filter((c) => !UNFINISHED.includes(c));
+export const COUNTRY_TYPES = Object.keys(COUNTRIES) as CountryType[];

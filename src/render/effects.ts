@@ -50,6 +50,8 @@ const PLUMES: Partial<Record<Look, readonly (readonly [number, number, number, R
   usa: [], europa: [], arabien: [], indien: [], japan: [], afrika: [], tuerkei: [[0.95, 3, -1.9, STEAM], [2, 3, -1.55, STEAM]], russland: [[-0.42, 4.7, -2.35, EXHAUST], [0.42, 4.7, -2.35, EXHAUST]],
   pakistan: [[-0.8, 0.4, 0.1, STEAM], [0.9, 0.4, 0.1, STEAM]], suedamerika: [[2.45, 2.7, 2.1, EXHAUST]],
 };
+/** Ab diesem Schaden gilt eine Lenkrakete als schwer: größer, mit längerer Fahne und stärkerem Einschlag. */
+const HEAVY_MISSILE = 150;
 const COOLING_TOWERS = [[-1.35, 4.6, -1, STEAM], [1.35, 4.6, -1, STEAM]] as const;
 
 interface Tracer {
@@ -232,6 +234,11 @@ export class Effects {
           for (let i = 0; i < 5; i++) this.blasts.push({ x: e.x + mid() * 8, y: e.y, z: e.z + mid() * 8, size: 0.9 + rnd() * 0.5, delay: 0.05 + i * 0.05, small: true, kind: i % 2 ? 'oelbrand' : 'granate' });
           this.dirtFountain(e.x, e.z, 2.2);
           this.scorch(e.x, e.z, 11);
+        } else if (e.damage > HEAVY_MISSILE) {
+          this.explode(e.x, e.y, e.z, 1.9, 'feuerball');
+          this.blasts.push({ x: e.x + mid() * 2, y: e.y + 0.6, z: e.z + mid() * 2, size: 1.2, delay: 0.07, small: true, kind: 'oelbrand' });
+          this.dirtFountain(e.x, e.z, 1.6);
+          this.scorch(e.x, e.z, 6);
         } else if (e.weapon === 'sam') this.explode(e.x, e.y, e.z, 0.85, 'feuerball');
         else if (e.weapon === 'rocket' || e.weapon === 'missile') this.explode(e.x, e.y, e.z, 0.6, 'feuerball', true);
         else this.explode(e.x, e.y, e.z, 0.5, 'granate', true);
@@ -470,13 +477,16 @@ export class Effects {
       const [px, py, pz] = [lerp(x, t.x, k), lerp(y, ty, k), lerp(z, t.z, k)];
       this.smoke.add(px, py, pz, mid() * 0.6, 0.4 + rnd() * 0.4, mid() * 0.6, 0.9 + rnd() * 0.5, 0.2, 0.9, [0.72, 0.84, 0.95, 0.34]);
     }
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 22; i++) {
       const a = rnd() * TAU;
-      this.fire.add(x, y, z, sin * 16 * rnd() + Math.cos(a) * 4, mid() * 4, cos * 16 * rnd() + Math.sin(a) * 4, 0.16 + rnd() * 0.12, 1.1, 0.2, [0.6, 0.85, 1, 1], { sprite: SPRITE.soft });
+      const push = 6 + rnd() * 20;
+      this.fire.add(x, y, z, sin * push + Math.cos(a) * 2.2, mid() * 3, cos * push + Math.sin(a) * 2.2, 0.14 + rnd() * 0.16, 0.7, 1.9, [1, 0.5 + rnd() * 0.25, 0.16, 0.85], { sprite: SPRITE.soft });
+      // Seitlich verdrängte Luft neben den Schienen
+      if (i % 2) this.smoke.add(x, y, z, sin * push * 0.4 + Math.cos(a) * 3, 0.6, cos * push * 0.4 + Math.sin(a) * 3, 0.8 + rnd() * 0.5, 0.5, 2.2, [0.8, 0.77, 0.72, 0.4]);
     }
-    this.fire.add(x, y, z, 0, 0, 0, 0.1, 4.2, 2, [0.8, 0.95, 1, 1], { sprite: SPRITE.flash });
-    this.fire.add(t.x, ty, t.z, 0, 0, 0, 0.14, 4, 1.5, [0.85, 0.95, 1, 1], { sprite: SPRITE.flash });
-    this.sparks(t.x, ty, t.z, 22);
+    this.fire.add(x, y, z, 0, 0, 0, 0.07, 1.6, 2.6, [1, 0.92, 0.75, 1], { sprite: SPRITE.soft });
+    this.fire.add(t.x, ty, t.z, 0, 0, 0, 0.1, 1.8, 2.4, [1, 0.9, 0.7, 1], { sprite: SPRITE.soft });
+    this.sparks(t.x, ty, t.z, 26);
     this.explode(t.x, ty, t.z, 0.8, 'feuerball', true);
     this.glow(x, z, 12, 0.14);
     this.glow(t.x, t.z, 9, 0.16);
@@ -976,7 +986,7 @@ export class Effects {
         this.shellBatch.push(pose(x, y, z, size, size, size, p.pitch, p.yaw));
         this.trail(p, x, y, z, 1.6, [0.72, 0.69, 0.64, 0.2], 0.25, 1.1, 0.8);
       } else {
-        const big = p.kind === 'ballistic' ? 3 : p.kind === 'sam' ? 1.35 : p.kind === 'salvo' ? 0.95 : 0.8;
+        const big = p.kind === 'ballistic' ? 3 : p.damage > HEAVY_MISSILE ? 2.2 : p.kind === 'sam' ? 1.35 : p.kind === 'salvo' ? 0.95 : 0.8;
         this.rocketBatch.push(pose(x, y, z, big, big, big, p.pitch, p.yaw));
         this.trail(p, x, y, z, 0.75, [0.86, 0.84, 0.8, 0.5], 0.32 * big, 1.75 * big, 1.35);
         if (dt > 0) {

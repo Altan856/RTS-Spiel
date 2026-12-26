@@ -4,7 +4,7 @@ import { InstanceBatch, pose } from './instances';
 
 const LOOKS = {
   laser: { color: '#10e860', core: 0.035, halo: 0.24, life: 0.12 },
-  railgun: { color: '#2f9dff', core: 0.07, halo: 0.42, life: 0.3 },
+  railgun: { color: '#2f9dff', core: 0.05, halo: 0.24, life: 0.28 },
 } as const;
 export type BeamKind = keyof typeof LOOKS;
 

@@ -380,7 +380,7 @@ export interface AiState {
 /** Meldungen der Simulation an Darstellung, Ton und Oberfläche. */
 export type GameEvent =
   | { type: 'shot'; shooter: Entity; weapon: WeaponKind; x: number; y: number; z: number; yaw: number; target: Entity }
-  | { type: 'impact'; weapon: WeaponKind; x: number; y: number; z: number }
+  | { type: 'impact'; weapon: WeaponKind; damage: number; x: number; y: number; z: number }
   | { type: 'bombHit'; kind: BombKind; x: number; z: number }
   /** `weapon`: womit zerstört, null beim Verkauf. `fromX`, `fromZ`: Herkunft des Schadens. */
   | { type: 'killed'; entity: Entity; weapon: WeaponKind | null; fromX: number; fromZ: number }

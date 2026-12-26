@@ -465,7 +465,7 @@ const grey = (hull: string, deck: string, house: string, accent: string, o: Part
 
 const NATIONS: Nation[] = [
   {
-    kit: base({ look: 'tuerkei', livery: { camo: ['#7a7350', '#4b4a34', '#9b9169'], building: '#cfc4ad' }, wall: '#d3c8b1', stone: '#a79b84', roof: '#7f8d92', trim: '#a5382c', gold: '#c49a3c', cover: 'kuppel', arch: 'spitz', dome: 'flach', crown: 'kuppel', power: 'erdwaerme', mast: 'rund', brick: '#a8705a' }),
+    kit: base({ look: 'tuerkei', tower: 'raketen', works: { fabrik: { cover: 'saege', roof: '#8f979b', wall: '#cfc8b8' }, raffinerie: { cover: 'ziegel', roof: '#b2623f' }, kaserne: { cover: 'ziegel', roof: '#b2623f' }, kraftwerk: { cover: 'flach' }, waffe: { cover: 'flach' } }, livery: { camo: ['#7a7350', '#4b4a34', '#9b9169'], building: '#cfc4ad' }, wall: '#d3c8b1', stone: '#a79b84', roof: '#7f8d92', trim: '#a5382c', gold: '#c49a3c', cover: 'kuppel', arch: 'spitz', dome: 'flach', crown: 'kuppel', power: 'erdwaerme', mast: 'rund', brick: '#a8705a' }),
     ship: grey('#8b949a', '#565e63', '#a3abb0', '#c9402e', { form: 'kantig' }), bulle: ['usa', ''], koloss: ['china', 'usa'], others: { fuchs: 'usa', hagel: 'usa', falke: 'usa', adler: '', sperber: 'usa', habicht: '', stachel: 'usa' },
     dress: ['kacheln', 'taschen'], soldiers: { kit: 'usa', cloth: '#7d7550' }, special: ['langdrohne', longDrone],
   },
@@ -475,27 +475,27 @@ const NATIONS: Nation[] = [
     dress: ['kacheln', 'holz'], soldiers: { kit: 'china', cloth: '#4d5638' }, special: ['glutwerfer', fireRain],
   },
   {
-    kit: base({ look: 'europa', livery: { camo: ['#59603f', '#33382a', '#6a5a42'], building: '#d9d5c8' }, wall: '#ddd8ca', stone: '#a7a498', roof: '#8c4a36', trim: '#5b6a72', gold: '#d9b23a', cover: 'sattel', arch: 'eckig', crown: 'glas', power: 'wind', tower: 'licht', light: '#ffe2b0', lamp: '#dff1ff', mast: 'schlank', brick: '#a2604a', hangar: [[-1, 0], [-1, 2.0], [0, 3.1], [1, 2.0], [1, 0]] }),
+    kit: base({ look: 'europa', works: { fabrik: { cover: 'saege', roof: '#7f888c' } }, livery: { camo: ['#59603f', '#33382a', '#6a5a42'], building: '#d9d5c8' }, wall: '#ddd8ca', stone: '#a7a498', roof: '#8c4a36', trim: '#5b6a72', gold: '#d9b23a', cover: 'sattel', arch: 'eckig', crown: 'glas', power: 'wind', tower: 'licht', light: '#ffe2b0', lamp: '#dff1ff', mast: 'schlank', brick: '#a2604a', hangar: [[-1, 0], [-1, 2.0], [0, 3.1], [1, 2.0], [1, 0]] }),
     ship: grey('#8d979c', '#4d565b', '#a9b2b6', '#d9b23a', { form: 'kantig', rust: 0.06 }), bulle: ['', 'usa'], koloss: ['usa', ''], others: { fuchs: '', haubitze: 'usa', hagel: '', stachel: '', falke: '', adler: 'usa', sperber: '', habicht: 'usa' },
     dress: ['keile'], soldiers: { kit: 'usa', cloth: '#5b6344' }, special: ['lichtlanze', laserCarrier],
   },
   {
-    kit: base({ look: 'arabien', livery: { camo: ['#c2a26c', '#a07f4c', '#d9c08c'], building: '#d8bd8a' }, wall: '#dcc08c', stone: '#b89a68', roof: '#c9a24a', trim: '#2f7f78', gold: '#d8a93a', cover: 'zinnen', arch: 'kiel', dome: 'spitz', crown: 'windturm', power: 'solarturm', door: '#6b4a2c', mast: 'eckig', brick: '#c79c66' }),
+    kit: base({ look: 'arabien', works: { fabrik: { cover: 'tonne', roof: '#b9b2a0' }, raffinerie: { cover: 'flach' } }, livery: { camo: ['#c2a26c', '#a07f4c', '#d9c08c'], building: '#d8bd8a' }, wall: '#dcc08c', stone: '#b89a68', roof: '#c9a24a', trim: '#2f7f78', gold: '#d8a93a', cover: 'zinnen', arch: 'kiel', dome: 'spitz', crown: 'windturm', power: 'solarturm', door: '#6b4a2c', mast: 'eckig', brick: '#c79c66' }),
     ship: grey('#a9a99b', '#6d6654', '#c4c0ac', '#2f7f78', { form: 'kantig' }), bulle: ['usa', 'usa'], koloss: ['usa', 'china'], others: { fuchs: 'usa', haubitze: '', hagel: 'usa', stachel: 'usa', falke: 'usa', adler: 'usa', sperber: 'usa', habicht: '' },
     dress: ['netz', 'taschen'], soldiers: { kit: 'usa', cloth: '#b99f6c', wrapped: true }, special: ['wuestenjaeger', dune],
   },
   {
-    kit: base({ look: 'indien', livery: { camo: ['#7f7a4c', '#5a4a30', '#a39a63'], building: '#b5694a' }, wall: '#b9704f', stone: '#d8c9a8', roof: '#e2d8c2', trim: '#8f3f2a', gold: '#d9a93a', cover: 'pavillon', arch: 'kiel', dome: 'bauchig', crown: 'kiosk', power: 'solarpark', brick: '#a85a3e', mast: 'rund', pillars: false }),
+    kit: base({ look: 'indien', works: { fabrik: { cover: 'saege', roof: '#8d9492' }, raffinerie: { cover: 'flach' }, kraftwerk: { cover: 'flach' } }, livery: { camo: ['#7f7a4c', '#5a4a30', '#a39a63'], building: '#b5694a' }, wall: '#b9704f', stone: '#d8c9a8', roof: '#e2d8c2', trim: '#8f3f2a', gold: '#d9a93a', cover: 'pavillon', arch: 'kiel', dome: 'bauchig', crown: 'kiosk', power: 'solarpark', brick: '#a85a3e', mast: 'rund', pillars: false }),
     ship: grey('#8f999d', '#5e6a5c', '#a8b1b3', '#e08a2e', { domes: true, ramp: true }), bulle: ['china', ''], koloss: ['china', 'china'], others: { fuchs: '', haubitze: 'china', hagel: 'china', stachel: '', falke: '', adler: 'china', sperber: 'china', habicht: '' },
     dress: ['kacheln', 'gitter'], soldiers: { kit: 'china', cloth: '#7a7448' }, special: ['donnerkeil', thunderTruck],
   },
   {
-    kit: base({ look: 'pakistan', livery: { camo: ['#8a7f58', '#5c5236', '#b0a577'], building: '#e0dccf' }, wall: '#e2ddd0', stone: '#b7ae9c', roof: '#dfe3dd', trim: '#1f6b45', gold: '#c9a640', cover: 'kuppel', arch: 'spitz', dome: 'spitz', crown: 'weiss', power: 'damm', brick: '#a4674c', mast: 'schlank', door: '#5b3f2a' }),
+    kit: base({ look: 'pakistan', tower: 'raketen', works: { fabrik: { cover: 'saege', roof: '#939a96' }, raffinerie: { cover: 'flach' }, kaserne: { cover: 'flach' }, kraftwerk: { cover: 'flach' }, waffe: { cover: 'flach' } }, livery: { camo: ['#8a7f58', '#5c5236', '#b0a577'], building: '#e0dccf' }, wall: '#e2ddd0', stone: '#b7ae9c', roof: '#dfe3dd', trim: '#1f6b45', gold: '#c9a640', cover: 'kuppel', arch: 'spitz', dome: 'spitz', crown: 'weiss', power: 'damm', brick: '#a4674c', mast: 'schlank', door: '#5b3f2a' }),
     ship: grey('#979f9b', '#55604f', '#b2b9b3', '#1f8a55'), bulle: ['', 'china'], koloss: ['usa', 'usa'], others: { fuchs: 'china', haubitze: 'usa', hagel: '', stachel: 'china', falke: 'china', adler: 'china', sperber: '', habicht: 'china' },
     dress: ['keile', 'taschen'], soldiers: { kit: 'usa', cloth: '#8c7f58' }, special: ['bergpanzer', mountainTank],
   },
   {
-    kit: base({ look: 'japan', livery: { camo: ['#5d6654', '#3a4038', '#7b7a66'], building: '#e4e0d4' }, wall: '#e6e2d6', stone: '#8b8a84', roof: '#3a4149', trim: '#4a3328', gold: '#b99a4a', cover: 'pagode', arch: 'eckig', crown: 'pagode', power: 'fusion', pillars: true, tower: 'rail', light: '#ffe0a6', lamp: '#ffd08a', mast: 'schlank', brick: '#6d6a64', door: '#3a2a22', hangar: [[-1, 0], [-1, 2.2], [-1.12, 2.15], [-0.6, 2.6], [0, 3.3], [0.6, 2.6], [1.12, 2.15], [1, 2.2], [1, 0]] }),
+    kit: base({ look: 'japan', works: { fabrik: { cover: 'saege', roof: '#56606a' }, raffinerie: { cover: 'walm' } }, livery: { camo: ['#5d6654', '#3a4038', '#7b7a66'], building: '#e4e0d4' }, wall: '#e6e2d6', stone: '#8b8a84', roof: '#3a4149', trim: '#4a3328', gold: '#b99a4a', cover: 'pagode', arch: 'eckig', crown: 'pagode', power: 'fusion', pillars: true, tower: 'rail', light: '#ffe0a6', lamp: '#ffd08a', mast: 'schlank', brick: '#6d6a64', door: '#3a2a22', hangar: [[-1, 0], [-1, 2.2], [-1.12, 2.15], [-0.6, 2.6], [0, 3.3], [0.6, 2.6], [1.12, 2.15], [1, 2.2], [1, 0]] }),
     ship: grey('#7f898e', '#6a3f36', '#97a1a5', '#d8403a', { form: 'kantig', rust: 0.04 }), bulle: ['usa', 'china'], koloss: ['usa', 'usa'], others: { fuchs: 'usa', haubitze: 'usa', hagel: 'usa', stachel: 'usa', falke: 'usa', adler: 'usa', sperber: 'usa', habicht: 'usa' },
     dress: ['keile'], soldiers: { kit: 'usa', cloth: '#5f6853' }, special: ['railpanzer', railTank],
   },

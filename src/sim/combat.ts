@@ -134,7 +134,7 @@ export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponD
     targetY: aimHeight(target),
     targetZ: target.z + w.rng.centered() * spread,
     damage, splash: weapon.splash ?? 0,
-    speed: PROJECTILE_SPEED[weapon.kind as Projectile['kind']],
+    speed: weapon.speed ?? PROJECTILE_SPEED[weapon.kind as Projectile['kind']],
     distance: Math.max(Math.hypot(target.x - x, target.z - z), 1), travelled: 0,
     pitch: 0, yaw: from.angle, tried: false, lost: false,
   });
@@ -160,7 +160,7 @@ export function stepProjectiles(w: World, dt: number): void {
     const stepLength = p.speed * dt;
     if (left <= stepLength + 0.3) {
       w.projectiles.splice(i, 1);
-      w.emit({ type: 'impact', weapon: p.kind, x: p.targetX, y: p.targetY, z: p.targetZ });
+      w.emit({ type: 'impact', weapon: p.kind, damage: p.damage, x: p.targetX, y: p.targetY, z: p.targetZ });
       if (p.splash) splash(w, p.targetX, p.targetZ, p.splash, p.damage, p.kind, p.source);
       else if (!p.lost && !p.target.dead && Math.hypot(p.target.x - p.targetX, p.target.z - p.targetZ) < p.target.radius + 1.6) {
         damageEntity(w, p.target, p.damage, p.kind, p.source);

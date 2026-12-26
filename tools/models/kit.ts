@@ -33,14 +33,16 @@ export interface Kit {
   gun: string;
   gunDark: string;
   wallKind: Kind;
-  cover: 'walm' | 'pagode' | 'sattel' | 'ziegel' | 'kuppel' | 'zinnen' | 'lehm' | 'pavillon';
+  cover: 'walm' | 'pagode' | 'sattel' | 'ziegel' | 'kuppel' | 'zinnen' | 'lehm' | 'pavillon' | 'saege' | 'tonne' | 'flach';
   arch: 'eckig' | 'rund' | 'spitz' | 'kiel';
   /** Kuppelform: flach gewölbt, bauchig oder spitz zulaufend. */
   dome: 'flach' | 'bauchig' | 'spitz';
   pillars: boolean;
   crown: 'kuppel' | 'zwiebel' | 'pagode' | 'glas' | 'windturm' | 'kiosk' | 'lehm' | 'glockengiebel' | 'weiss';
   power: 'erdwaerme' | 'gas' | 'wind' | 'solarturm' | 'solarpark' | 'damm' | 'fusion' | 'biogas' | 'lehmsolar';
-  tower: 'zwilling' | 'licht' | 'rail';
+  tower: 'zwilling' | 'licht' | 'rail' | 'raketen';
+  /** Zweckbauten sehen anders aus als Repräsentationsbauten: Abweichungen je Gebäude. */
+  works?: Partial<Record<'fabrik' | 'raffinerie' | 'kaserne' | 'kraftwerk' | 'waffe', Partial<Kit>>>;
   airbase: AirbaseStyle;
 }
 
@@ -161,7 +163,7 @@ function hip(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: num
       }
     }
   }
-  m.use('lack', k.gold).box(long ? rw + 0.25 : 0.18, 0.13, long ? 0.18 : rd + 0.25, { at: [x, y + h - 0.02, z], bevel: 0.03 });
+  m.use(k.cover === 'pagode' ? 'lack' : 'beton', k.cover === 'pagode' ? k.gold : k.roof, k.cover === 'pagode' ? 1 : 0.72).box(long ? rw + 0.25 : 0.18, 0.13, long ? 0.18 : rd + 0.25, { at: [x, y + h - 0.02, z], bevel: 0.03 });
   if (!swing) return;
   for (const sx of SIDES) for (const sz of SIDES) {
     m.use('lack', k.cover === 'pagode' ? k.stone : k.gold).rod([x + sx * ow * 0.4, y + h * 0.31, z + sz * od * 0.37], [x + (sx * ow) / 2, y + 0.07, z + (sz * od) / 2], 0.045, 5);
@@ -223,8 +225,53 @@ function gable(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: n
   });
 }
 
+/** Sägezahndach einer Werkhalle: steile Glasbänder, dahinter flach abfallendes Blech. */
+function sawtooth(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: number, h: number): void {
+  const n = Math.max(2, Math.round(d / 1.3));
+  const t = d / n;
+  m.use('beton', k.stone, 1.05).box(w + 0.12, 0.12, d + 0.12, { at: [x, y - 0.1, z], bevel: 0.02 });
+  for (let i = 0; i < n; i++) {
+    const front = z + d / 2 - i * t;
+    m.share(`zahn ${w} ${t}`, () => {
+      m.use('blech', k.roof).loft(rect(x, front - t / 2, w, t - 0.02), y, rect(x, front - 0.05, w, 0.08), y + h * 0.95, { bevel: 0.01 });
+      m.use('glas', '#4a7886').box(w * 0.94, h * 0.7, 0.03, { at: [x, y + h * 0.13, front + 0.005], bevel: 0 });
+      m.use('metall', '#d3d6d3');
+      const bars = Math.round(w / 0.32);
+      for (let b = 0; b <= bars; b++) m.box(0.028, h * 0.72, 0.03, { at: [x - w * 0.47 + (b * w * 0.94) / bars, y + h * 0.12, front + 0.02], bevel: 0 });
+      m.box(w * 0.94, 0.028, 0.03, { at: [x, y + h * 0.47, front + 0.02], bevel: 0 });
+      m.use('metall', STEEL).box(w + 0.08, 0.05, 0.16, { at: [x, y + h * 0.95, front - 0.05], bevel: 0.01 });
+      return m;
+    });
+  }
+}
+
+/** Tonnendach aus Wellblech mit Lüftern auf dem First. */
+function barrelVault(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: number, h: number): void {
+  const N = 10;
+  const at = (i: number): P2 => [x - Math.cos((i / N) * PI) * (w / 2 + 0.05), y + Math.sin((i / N) * PI) * h];
+  for (let i = 0; i < N; i++) {
+    const [a, b] = [at(i), at(i + 1)];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    m.use('blech', k.roof, i % 2 ? 0.97 : 1.03).box(len + 0.03, 0.07, d + 0.2, { at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 0.03, z], rot: [0, 0, Math.atan2(b[1] - a[1], b[0] - a[0])], bevel: 0 });
+  }
+  for (const s of SIDES) m.use(k.wallKind, k.wall).loft(Array.from({ length: N + 1 }, (_, i): P2 => [at(i)[0] - x, -(at(i)[1] - y)]), 0, Array.from({ length: N + 1 }, (_, i): P2 => [at(i)[0] - x, -(at(i)[1] - y)]), 0.06, { at: [x, y, z + (s * d) / 2 - 0.03], rot: FORWARD, bevel: 0 });
+  for (const dz of [-d * 0.28, d * 0.28]) m.use('metall', '#a9aeac').cylinder(0.13, 0.13, 0.22, 12, { at: [x, y + h, z + dz] }).lathe([[0.2, 0], [0.16, 0.1], [0, 0.16]], 12, { at: [x, y + h + 0.2, z + dz] });
+}
+
+/** Schlichtes Flachdach mit Brüstung, Oberlicht und Lüftung. */
+function flatRoof(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: number): void {
+  parapet(k, m, x, y - 0.05, z, w, d, false);
+  m.use('glas', '#20414e').box(Math.min(1.1, w * 0.35), 0.1, Math.min(0.7, d * 0.35), { at: [x - w * 0.18, y + 0.02, z], bevel: 0.01 });
+  if (Math.min(w, d) > 1.5) cooler(m, x + w * 0.24, y + 0.02, z - d * 0.1, 0.75);
+}
+
 export function roof(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: number, h: number, over = 0.32): void {
   const small = Math.min(w, d) < 0.8;
+  if (!small) {
+    if (k.cover === 'saege') return sawtooth(k, m, x, y, z, w, d, h);
+    if (k.cover === 'tonne') return barrelVault(k, m, x, y, z, w, d, h);
+    if (k.cover === 'flach') return flatRoof(k, m, x, y, z, w, d);
+  }
   switch (k.cover) {
     case 'walm': return hip(k, m, x, y, z, w, d, h, over, 0);
     case 'pagode':
@@ -686,6 +733,7 @@ function beamTower(k: Kit): ModelSource {
   m.use(k.wallKind, k.wall).cylinder(1.35, 1.0, 2.2, 8, { at: [0, 0.55, 0], rot: [0, PI / 8, 0], bevel: 0.04 });
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * PI * 2;
+    if (k.tower === 'raketen') break;
     m.use('metall', '#d0d5d5').rod([Math.sin(a) * 1.36, 0.55, Math.cos(a) * 1.36], [Math.sin(a) * 1.01, 2.72, Math.cos(a) * 1.01], 0.06, 6);
     m.use('licht', k.tower === 'licht' ? '#8dffb8' : '#8fdcff', 1, 1).box(0.4, 0.06, 0.03, { at: [Math.sin(a + PI / 8) * 1.02, 2.1, Math.cos(a + PI / 8) * 1.02], rot: [0, a + PI / 8, 0], bevel: 0 }).set({ glow: 0 });
   }
@@ -702,7 +750,20 @@ function beamTower(k: Kit): ModelSource {
   }
   top.use('metall', STEEL).cylinder(0.09, 0.06, 0.52, 10, { at: [0, 0.68, -0.75] });
   const gun = thrifty();
-  if (k.tower === 'licht') {
+  if (k.tower === 'raketen') {
+    // Zwei Startkästen mit je vier Lenkraketen
+    gun.use('metall', STEEL).cylinder(0.12, 0.12, 1.5, 12, { at: [0.75, 0.05, -0.2], rot: [0, 0, PI / 2] });
+    for (const s of SIDES) {
+      gun.use('lack', k.gun).box(0.62, 0.72, 1.75, { at: [s * 0.72, -0.31, 0.1], bevel: 0.04 });
+      for (const z of [-0.62, 0.1, 0.8]) gun.use('lack', k.gunDark).box(0.67, 0.77, 0.08, { at: [s * 0.72, -0.335, z], bevel: 0.015 });
+      for (const dx of [-0.15, 0.15]) for (const dy of [-0.12, 0.22]) {
+        gun.use('metall', '#0b0b0b').cylinder(0.125, 0.125, 0.02, 14, { at: [s * 0.72 + dx, dy, 0.975], rot: FORWARD, bevel: 0 });
+        gun.use('lack', '#e4e0d2').lathe([[0.095, 0], [0.07, 0.1], [0, 0.19]], 12, { at: [s * 0.72 + dx, dy, 0.96], rot: FORWARD });
+      }
+    }
+    gun.use('lack', k.gunDark).box(0.42, 0.34, 0.4, { at: [0, -0.1, 0.1], bevel: 0.04 });
+    gun.use('glas', '#2f6f8c').cylinder(0.1, 0.1, 0.03, 14, { at: [0, 0.08, 0.31], rot: FORWARD, bevel: 0 });
+  } else if (k.tower === 'licht') {
     gun.use('lack', k.gun).cylinder(0.42, 0.42, 1.1, 24, { at: [0, 0.05, -0.55], rot: FORWARD, bevel: 0.04 });
     gun.use('metall', '#d0d5d5').cylinder(0.46, 0.46, 0.12, 24, { at: [0, 0.05, 0.42], rot: FORWARD, bevel: 0.02 });
     gun.use('glas', '#0d3a24').cylinder(0.36, 0.36, 0.03, 24, { at: [0, 0.05, 0.54], rot: FORWARD, bevel: 0 });
@@ -772,6 +833,25 @@ function command(K: Kit): ModelSource {
   });
 }
 
+/** Stählerner Portalkran mit Laufkatze und Greifer über dem Trichter. */
+function gantry(m: Mesh): void {
+  const paint = '#c8982c';
+  for (const z of [1.75, 3.35]) {
+    for (const s of SIDES) {
+      const x = -0.1 + s * 1.85;
+      m.use('lack', paint).box(0.09, 2.15, 0.26, { at: [x - 0.08, 0.2, z], bevel: 0.01 }).box(0.09, 2.15, 0.26, { at: [x + 0.08, 0.2, z], bevel: 0.01 }).box(0.1, 2.15, 0.06, { at: [x, 0.2, z], bevel: 0 });
+      m.use('metall', STEEL).box(0.42, 0.06, 0.42, { at: [x, 0.2, z], bevel: 0.01 }).rod([x, 1.65, z], [x - s * 0.6, 2.36, z], 0.045, 6);
+    }
+    m.use('lack', paint).box(4.0, 0.07, 0.24, { at: [-0.1, 2.35, z], bevel: 0.01 }).box(4.0, 0.2, 0.07, { at: [-0.1, 2.4, z], bevel: 0 }).box(4.0, 0.07, 0.24, { at: [-0.1, 2.58, z], bevel: 0.01 });
+  }
+  for (const s of SIDES) m.use('lack', paint, 0.9).box(0.16, 0.18, 1.7, { at: [-0.1 + s * 1.85, 2.4, 2.55], bevel: 0.02 });
+  // Laufkatze
+  m.use('metall', '#4b5154').box(0.75, 0.16, 1.75, { at: [0.55, 2.66, 2.55], bevel: 0.02 });
+  m.use('lack', '#8f959a').box(0.5, 0.34, 0.6, { at: [0.55, 2.8, 2.55], bevel: 0.05 });
+  m.use('metall', DARK).rod([0.45, 2.66, 2.55], [0.45, 1.95, 2.55], 0.015, 4).rod([0.65, 2.66, 2.55], [0.65, 1.95, 2.55], 0.015, 4);
+  m.use('metall', '#6b6257').box(0.42, 0.3, 0.42, { at: [0.55, 1.65, 2.55], top: [0.7, 0.7], bevel: 0.03 });
+}
+
 function refinery(K: Kit): ModelSource {
   const m = thrifty();
   slab(m, 7.7);
@@ -801,15 +881,17 @@ function refinery(K: Kit): ModelSource {
   m.use('beton', K.stone).box(3.7, 0.36, 2.0, { at: [-0.1, 0.18, 2.55], top: [0.96, 0.86], bevel: 0.05 });
   m.use('metall', DARK).box(1.9, 0.7, 1.3, { at: [-0.1, 0.45, 2.55], top: [1.25, 1.2], bevel: 0.03 });
   m.use('erde', '#5c4032').box(2.0, 0.14, 1.3, { at: [-0.1, 1.04, 2.55], top: [0.7, 0.7], bevel: 0.03 });
-  for (const s of SIDES) for (const z of [1.75, 3.35]) m.use('lack', K.trim).cylinder(0.14, 0.12, 2.3, 12, { at: [-0.1 + s * 1.85, 0.2, z] });
-  roof(K, m, -0.1, 2.55, 1.75, 3.9, 0.36, 0.4, 0.18);
-  m.use('lack', K.trim).box(4.3, 0.18, 0.24, { at: [-0.1, 2.42, 3.35], bevel: 0.03 });
-  m.use('lack', K.gold).box(4.5, 0.08, 0.3, { at: [-0.1, 2.6, 3.35], bevel: 0.02 });
+  if (K.look === 'japan') {
+    for (const s of SIDES) for (const z of [1.75, 3.35]) m.use('lack', K.trim).cylinder(0.14, 0.12, 2.3, 12, { at: [-0.1 + s * 1.85, 0.2, z] });
+    roof(K, m, -0.1, 2.55, 1.75, 3.9, 0.36, 0.4, 0.18);
+    m.use('lack', K.trim).box(4.3, 0.18, 0.24, { at: [-0.1, 2.42, 3.35], bevel: 0.03 });
+    m.use('lack', K.gold).box(4.5, 0.08, 0.3, { at: [-0.1, 2.6, 3.35], bevel: 0.02 });
+  } else gantry(m);
   barrel(m, -3.3, 1.6, '#4f6a4a');
   barrel(m, -3.0, 1.85, '#4f6a4a');
   barrel(m, -3.35, 2.05, '#8c2a20');
   flag(m, 3.45, 2.6, 0.2, 4.2);
-  return make(K, 'raffinerie', [{ name: 'body', mesh: m }], { decals: [band('body', [-1.85, 1.86, 0.27], [3.0, 0.13]), band('body', [-0.1, 2.51, 3.48], [1.6, 0.14])], soot: [{ part: 'body', at: [-3, 5.8, -2.85], radius: 0.6, strength: 0.9 }] });
+  return make(K, 'raffinerie', [{ name: 'body', mesh: m }], { decals: [band('body', [-1.85, 1.86, 0.27], [3.0, 0.13]), band('body', [-0.1, 2.5, 3.4], [1.6, 0.13])], soot: [{ part: 'body', at: [-3, 5.8, -2.85], radius: 0.6, strength: 0.9 }] });
 }
 
 function barracks(K: Kit): ModelSource {
@@ -1058,8 +1140,11 @@ function airDefence(K: Kit): ModelSource {
 
 
 /** Alle zehn Gebäude eines Landes. */
-export const buildingSources = (k: Kit): Record<string, () => ModelSource> => ({
-  [`${k.look}-hq`]: () => command(k), [`${k.look}-kraftwerk`]: () => plant(k), [`${k.look}-raffinerie`]: () => refinery(k), [`${k.look}-kaserne`]: () => barracks(k),
-  [`${k.look}-fabrik`]: () => factory(k), [`${k.look}-turm`]: () => tower(k), [`${k.look}-labor`]: () => laboratory(k), [`${k.look}-waffe`]: () => weaponCentre(k),
-  [`${k.look}-luftabwehr`]: () => airDefence(k), [`${k.look}-flugfeld`]: () => airbase(k.look, k.airbase),
-});
+export function buildingSources(k: Kit): Record<string, () => ModelSource> {
+  const as = (type: keyof NonNullable<Kit['works']>): Kit => ({ ...k, ...k.works?.[type] });
+  return {
+    [`${k.look}-hq`]: () => command(k), [`${k.look}-kraftwerk`]: () => plant(as('kraftwerk')), [`${k.look}-raffinerie`]: () => refinery(as('raffinerie')), [`${k.look}-kaserne`]: () => barracks(as('kaserne')),
+    [`${k.look}-fabrik`]: () => factory(as('fabrik')), [`${k.look}-turm`]: () => tower(k), [`${k.look}-labor`]: () => laboratory(k), [`${k.look}-waffe`]: () => weaponCentre(as('waffe')),
+    [`${k.look}-luftabwehr`]: () => airDefence(k), [`${k.look}-flugfeld`]: () => airbase(k.look, k.airbase),
+  };
+}

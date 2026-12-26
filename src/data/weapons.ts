@@ -47,6 +47,8 @@ export interface WeaponDef {
   cooldown: number;
   range: number;
   minRange?: number;
+  /** Eigene Geschossgeschwindigkeit, sonst gilt `PROJECTILE_SPEED`. */
+  speed?: number;
   /** Radius des Flächenschadens. */
   splash?: number;
   /** Streuung um das Ziel. */

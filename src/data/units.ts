@@ -178,7 +178,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
   donnerkeil: {
     name: 'Donnerkeil', text: 'Lastwagen mit Überschallraketen. Jeder Treffer reißt ein Loch in Gebäude, Panzer und Schiffe.', cost: 1650, buildTime: 16, hp: 260, speed: 6, radius: 1.9, body: { width: 3.1, length: 7 },
     armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', special: true, sight: 11, turnRate: 2.1, aimRate: 1.8, heavyTurret: { acceleration: 3, tolerance: 0.12 },
-    weapon: { kind: 'missile', damage: 230, cooldown: 7.4, range: 33, minRange: 8, splash: 3, muzzle: { forward: 0.8, height: 2.95, side: 0.5 } },
+    weapon: { kind: 'missile', damage: 230, cooldown: 7.4, speed: 58, range: 33, minRange: 8, splash: 3, muzzle: { forward: 0.8, height: 2.95, side: 0.5 } },
   },
   bergpanzer: {
     name: 'Bergpanzer', text: 'Leichter Kampfpanzer mit Ladeautomatik: flink und mit doppelter Feuerrate.', cost: 900, buildTime: 10, hp: 360, speed: 8.6, radius: 1.75, body: { width: 3.2, length: 4.8 },
