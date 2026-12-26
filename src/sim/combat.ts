@@ -1,8 +1,9 @@
 /** Zielwahl, Schüsse, Schaden, Zerstörung. */
 import { clamp, lerp, turnTowards, wrapAngle } from '../core/math';
 import { RANKS, RULES, WRECKS } from '../data/rules';
-import { EFFECT, PROJECTILE_SPEED, type Armor, type WeaponDef, type WeaponKind } from '../data/weapons';
+import { EFFECT, isArcing, PROJECTILE_SPEED, type Armor, type WeaponDef, type WeaponKind } from '../data/weapons';
 import { cellAt } from '../map/terrain';
+import { earnCareer } from './career';
 import { footprint } from './pathing';
 import type { Building, DamageSource, Entity, Team, Unit, World, Wreck } from './types';
 import { buildingsChanged, distanceTo, isSeen } from './world';
@@ -81,7 +82,7 @@ export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponD
     damageEntity(w, target, damage, weapon.kind, shooter);
     return;
   }
-  const spread = weapon.kind === 'artillery' ? 2.4 : 0;
+  const spread = weapon.spread ?? 0;
   w.projectiles.push({
     kind: weapon.kind,
     x, y, z, prevX: x, prevY: y, prevZ: z, startY: y,
@@ -127,7 +128,7 @@ export function stepProjectiles(w: World, dt: number): void {
     p.travelled += stepLength;
     const k = clamp(p.travelled / p.distance, 0, 1);
     p.y =
-      p.kind === 'artillery'
+      isArcing(p.kind)
         ? lerp(p.startY, 0.3, k) + Math.sin(k * Math.PI) * p.distance * 0.36
         : lerp(p.startY, p.targetY, k);
     p.pitch = -Math.atan2(p.y - p.prevY, stepLength);
@@ -174,6 +175,7 @@ export function destroy(w: World, t: Entity, source: DamageSource | null, weapon
   if (source) {
     w.kills[source.team]++;
     w.losses[t.team]++;
+    earnCareer(w, source.team, t.def.cost);
     if (source.kind === 'unit' && !source.dead) earnXp(w, source, t.def.cost);
   }
   const from = source && source.kind !== 'power' ? source : t;

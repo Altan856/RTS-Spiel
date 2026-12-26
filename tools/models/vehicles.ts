@@ -12,14 +12,14 @@ const LAMP = '#ffe9b8';
 const GLASS = '#101c21';
 const FORWARD = [Math.PI / 2, 0, 0] as const;
 
-const vehicleSurface = (o: Partial<SurfaceSpec>): SurfaceSpec => ({ resolution: 1024, style: 'fahrzeug', dustHeight: 1.1, reach: 0.55, cullInside: true, ...o });
+export const vehicleSurface = (o: Partial<SurfaceSpec>): SurfaceSpec => ({ resolution: 1024, style: 'fahrzeug', dustHeight: 1.1, reach: 0.55, cullInside: true, ...o });
 
-const number = (part: string, side: 1 | -1, at: P3, text: string): Decal => ({
+export const number = (part: string, side: 1 | -1, at: P3, text: string): Decal => ({
   part, at, normal: [side, 0, 0], up: [0, 1, 0], size: [0.34, 0.2], shape: 'zahl', text, color: '#d8d3c2',
 });
 
 /** Geländereifen mit Stollen und Felge, drehbar über den Zusatzwert a. */
-function wheel(m: Mesh, s: 1 | -1, x: number, y: number, z: number, r: number, width: number): void {
+export function wheel(m: Mesh, s: 1 | -1, x: number, y: number, z: number, r: number, width: number): void {
   const side = { rot: [0, 0, (-s * Math.PI) / 2] as const };
   const at = (d: number): P3 => [s * (x + d), y, z];
   m.set({ a: [1, z, y, s], b: [r, 0] });
@@ -39,7 +39,7 @@ function wheel(m: Mesh, s: 1 | -1, x: number, y: number, z: number, r: number, w
   m.set({ a: [0, 0, 0, s], b: [0, 0] });
 }
 
-function lamp(m: Mesh, x: number, y: number, z: number, red = false): void {
+export function lamp(m: Mesh, x: number, y: number, z: number, red = false): void {
   m.use('metall', DARK).box(0.22, 0.17, 0.1, { at: [x, y, z - (red ? -0.02 : 0.03)], bevel: 0.03 });
   m.use('licht', red ? '#ff5038' : LAMP, 1, red ? 0.6 : 0.75).box(0.14, 0.09, 0.03, { at: [x, y + 0.04, z + (red ? -0.04 : 0.035)], bevel: 0 });
   m.set({ glow: 0 });

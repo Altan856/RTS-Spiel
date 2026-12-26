@@ -16,6 +16,12 @@ const ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swif
 const expect = (ok, text) => {
   if (!ok) throw new Error(`Erwartung verfehlt: ${text}`);
 };
+const ready = (page) => page.waitForSelector('#menu:not(.loading)');
+/** Wie ein Mensch durchs Menü: Einzelspieler, Gefecht. Danach ist der Startknopf zu sehen. */
+const openSkirmish = async (page, press = 'click') => {
+  await page[press]('.page:not([hidden]) [data-go="solo"]');
+  await page[press]('.page:not([hidden]) [data-go="skirmish"]');
+};
 const shot = (page, name) => page.screenshot({ path: path.join(out, `${name}.png`) });
 /** Bildschirmposition des ersten passenden Objekts, relativ zur Seite. */
 const locate = (page, type, team = 0) =>
@@ -42,12 +48,23 @@ async function laptop(browser, watch) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   watch(page, 'laptop');
   await page.goto(URL);
-  await page.waitForSelector('#go:not([disabled])');
+  await ready(page);
   await page.waitForTimeout(1200);
   await shot(page, 'laptop-1-start');
+  await page.click('[data-go="multi"]');
+  await page.click('.page:not([hidden]) [data-soon]');
+  expect((await page.textContent('#soon')).includes('Mehrspieler'), 'Mehrspieler sagt, dass er später kommt');
+  await page.keyboard.press('Escape');
+  await openSkirmish(page);
+  await page.click('[data-g="luft"]');
+  await page.click('[data-f="panzer"]');
   await page.click('[data-d="0"]');
+  await page.waitForTimeout(400);
+  await shot(page, 'laptop-1b-gefecht');
   await page.click('#go');
   await page.waitForTimeout(1500);
+  const generals = await page.evaluate(() => window.game.session.world.generals);
+  expect(generals.join() === 'luft,panzer', `Gewählte Generäle: ${generals}`);
   await page.keyboard.press('f');
 
   // Einheit anklicken, Rechtsklick schickt sie los.
@@ -118,7 +135,43 @@ async function laptop(browser, watch) {
   await shot(page, 'laptop-5-truppen');
   await page.click('[data-t="g"]');
   await page.waitForTimeout(300);
+  // Ein Generalspunkt schaltet die Luftlandung frei.
+  await page.click('.card:nth-child(2)');
+  await page.waitForTimeout(300);
   await shot(page, 'laptop-6-general');
+  const career = await page.evaluate(() => window.game.session.world.careers[0]);
+  expect(career.levels.drop === 1 && career.points === 0, `Luftlandung freigeschaltet: ${JSON.stringify(career)}`);
+
+  // Superwaffe laden und auslösen.
+  await page.evaluate(async () => {
+    const w = window.game.session.world;
+    const place = (type, dx, dz) => {
+      const hq = w.buildings.find((b) => b.type === 'hq' && b.team === 0);
+      window.game.actions.command({ type: 'build', building: type, x: hq.x + dx, z: hq.z + dz });
+      const b = w.buildings.at(-1);
+      Object.assign(b, { done: true, progress: 1, hp: b.maxHp });
+      return b;
+    };
+    w.generals[0] && place('raffinerie', 14, -10);
+    place('kaserne', 16, 2);
+    place('fabrik', 0, 14);
+    place('labor', 14, 14);
+    place('waffe', 26, 10);
+    w.buildings.find((b) => b.type === 'waffe').charge = 1e3;
+    window.game.hud.showTab('g');
+  });
+  await page.waitForTimeout(400);
+  await page.click('.card.super');
+  await page.mouse.click(760, 200);
+  await page.waitForTimeout(2500);
+  await shot(page, 'laptop-7-superwaffe');
+  expect(await page.evaluate(() => window.game.session.world.superStrikes.length === 1), 'Superwaffe ist unterwegs');
+
+  // Zurück ins Hauptmenü, der Spielstand bleibt.
+  await page.click('#bPause');
+  await page.click('.page:not([hidden]) [data-home]');
+  await page.waitForTimeout(500);
+  expect((await state(page)).mode === 'menu' && (await page.isVisible('#cont')), 'Hauptmenü mit „Weiterspielen“');
   await page.close();
 }
 
@@ -126,8 +179,9 @@ async function benchmark(browser, watch) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   watch(page, 'leistungstest');
   await page.goto(URL);
-  await page.waitForSelector('#go:not([disabled])');
-  await page.click('#gfx summary');
+  await ready(page);
+  await page.click('[data-go="options"]');
+  await page.click('[data-go="perftest"]');
   await page.waitForTimeout(300);
   await shot(page, 'test-1-menue');
   await page.click('#bench');
@@ -148,7 +202,8 @@ async function battle(browser, watch) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   watch(page, 'gefecht');
   await page.goto(URL);
-  await page.waitForSelector('#go:not([disabled])');
+  await ready(page);
+  await openSkirmish(page);
   await page.click('#go');
   await page.evaluate(() => {
     const { game } = window;
@@ -160,6 +215,7 @@ async function battle(browser, watch) {
     game.view.stage.look.x = fighting.x;
     game.view.stage.look.z = fighting.z;
     w.cooldowns[0].luft = 0;
+    w.careers[0].levels.luft = 3;
     game.actions.usePower('luft', fighting.x, fighting.z);
   });
   await page.waitForTimeout(4500);
@@ -181,7 +237,8 @@ async function showcase(browser, watch) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   watch(page, 'animation');
   await page.goto(URL);
-  await page.waitForSelector('#show:not([disabled])');
+  await ready(page);
+  await page.click('[data-go="solo"]');
   await page.click('#show');
   await page.evaluate(() => {
     const { game } = window;
@@ -205,9 +262,12 @@ async function phone(browser, watch, name, device) {
   const page = await context.newPage();
   watch(page, name);
   await page.goto(URL);
-  await page.waitForSelector('#go:not([disabled])');
+  await ready(page);
   await page.waitForTimeout(800);
   await shot(page, `${name}-1-start`);
+  await openSkirmish(page, 'tap');
+  await page.waitForTimeout(400);
+  await shot(page, `${name}-1b-gefecht`);
   await page.tap('#go');
   await page.waitForTimeout(1500);
   await page.tap('#bPerf');

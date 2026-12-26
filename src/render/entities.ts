@@ -15,7 +15,8 @@ import {
 } from './animated/soldiers';
 import { SpinningModel } from './animated/structures';
 import { TrackMarks } from './animated/trackMarks';
-import { fireVehicle, moveVehicle, newVehiclePose, type TurretOffset, type VehiclePose, VehicleRenderer, type VehicleType } from './animated/vehicles';
+import { fireVehicle, isVehicle, moveVehicle, newVehiclePose, type TurretOffset, type VehiclePose, VehicleRenderer, type VehicleType } from './animated/vehicles';
+import { BOMBERS, FALL_SECONDS, SUPERWEAPONS } from '../data/superweapons';
 import { type Effects, JET } from './effects';
 import { InstanceBatch, pose } from './instances';
 import { mapsFor, type ModelAssets, type SoldierName } from './models/assets';
@@ -24,7 +25,11 @@ import { surfaceMaterial } from './surface';
 type Killed = Extract<GameEvent, { type: 'killed' }>;
 
 const isSoldier = (type: UnitType): type is SoldierName => type === 'schuetze' || type === 'rakete';
-const isVehicle = (type: UnitType): type is VehicleType => type in VEHICLE_MOTION;
+const HELICOPTERS = ['falke', 'adler'] as const;
+type HelicopterType = (typeof HELICOPTERS)[number];
+const isHelicopter = (type: UnitType): type is HelicopterType => (HELICOPTERS as readonly string[]).includes(type);
+/** Diese Fahrzeuge hinterlassen Kettenspuren. */
+const TRACKED: ReadonlySet<UnitType> = new Set(['bulle', 'koloss', 'haubitze', 'bulldozer']);
 
 interface Fallen {
   type: SoldierName;
@@ -58,9 +63,10 @@ const CRASH_SECONDS = 1.1;
 export class EntityRenderer {
   private readonly vehicles: Record<VehicleType, VehicleRenderer>;
   private readonly soldiers: Record<SoldierName, SoldierRenderer>;
-  private readonly helicopters: SpinningModel;
+  private readonly helicopters: Record<HelicopterType, SpinningModel>;
   private readonly buildings: BuildingRenderer;
   private readonly jets: [InstanceBatch, InstanceBatch];
+  private readonly bombers: [InstanceBatch, InstanceBatch];
   private readonly marks: TrackMarks;
 
   private vehiclePoses = new WeakMap<Unit, VehiclePose>();
@@ -84,11 +90,15 @@ export class EntityRenderer {
       Object.fromEntries(names.map((name) => [name, make(name)])) as Record<K, V>;
     this.vehicles = each(Object.keys(VEHICLE_MOTION) as VehicleType[], (name) => new VehicleRenderer(scene, models[name]));
     this.soldiers = each(['schuetze', 'rakete'], (name) => new SoldierRenderer(scene, soldiers[name]));
-    this.helicopters = new SpinningModel(scene, models.falke, 'hull', 'rotor');
+    this.helicopters = each(HELICOPTERS, (name) => new SpinningModel(scene, models[name], 'hull', 'rotor'));
     this.buildings = new BuildingRenderer(scene, models);
-    const jets = (team: Team): InstanceBatch =>
-      new InstanceBatch(scene, models.jet.parts.hull!.geometry, surfaceMaterial(mapsFor(models.jet, team)), { castShadow: true }, 6);
-    this.jets = [jets(0), jets(1)];
+    const planes = (name: 'jet' | 'bomber'): [InstanceBatch, InstanceBatch] => {
+      const batch = (team: Team): InstanceBatch =>
+        new InstanceBatch(scene, models[name].parts.hull!.geometry, surfaceMaterial(mapsFor(models[name], team)), { castShadow: true }, 6);
+      return [batch(0), batch(1)];
+    };
+    this.jets = planes('jet');
+    this.bombers = planes('bomber');
     this.marks = new TrackMarks(scene);
   }
 
@@ -105,7 +115,7 @@ export class EntityRenderer {
   handle(e: GameEvent): void {
     if (e.type === 'shot' && e.shooter.kind === 'unit') {
       const vehicle = this.vehiclePoses.get(e.shooter);
-      if (vehicle) fireVehicle(vehicle);
+      if (vehicle) fireVehicle(vehicle, e.shooter.type === 'koloss' ? e.shooter.side : 1);
       const soldier = this.soldierPoses.get(e.shooter);
       if (soldier) fireSoldier(soldier);
     } else if (e.type === 'killed') this.killed(e);
@@ -114,7 +124,7 @@ export class EntityRenderer {
   update(w: World, dt: number, alpha: number): void {
     this.time += dt;
     const all = [
-      ...Object.values(this.vehicles), ...Object.values(this.soldiers), this.helicopters, this.buildings, ...this.jets,
+      ...Object.values(this.vehicles), ...Object.values(this.soldiers), ...Object.values(this.helicopters), this.buildings, ...this.jets, ...this.bombers,
     ];
     for (const r of all) r.begin();
     for (const u of w.units) if (this.inView(u.x, u.z) && isSeen(w, u)) this.drawUnit(u, dt, alpha);
@@ -123,6 +133,7 @@ export class EntityRenderer {
     this.drawFallen(w, dt);
     this.drawRuins(w, dt);
     this.drawJets(w, dt, alpha);
+    this.drawBombers(w, dt, alpha);
     for (const r of all) r.end();
     this.marks.update(dt);
   }
@@ -140,7 +151,7 @@ export class EntityRenderer {
       if (!p || Math.hypot(x - p.x, z - p.z) > MAX_JUMP) this.soldierPoses.set(u, (p = newSoldierPose(x, z, u.id)));
       moveSoldier(this.assets.soldiers[u.type], p, { x, z, heading, turret, speed: u.speed, engaged: u.target !== null }, dt);
       this.soldiers[u.type].draw(u.team, p, heightAt(x, z) + Math.max(0, u.fall), heading);
-    } else this.drawHelicopter(u, x, z, heading, dt);
+    } else if (isHelicopter(u.type)) this.drawHelicopter(u, u.type, x, z, heading, dt);
   }
 
   private drawVehicle(u: Unit, type: VehicleType, x: number, z: number, heading: number, turret: number, dt: number): void {
@@ -150,7 +161,7 @@ export class EntityRenderer {
     moveVehicle(p, x, z, heading, turret, dt);
     if (p.sinceMark > p.motion.markSpacing) {
       p.sinceMark = 0;
-      if (type === 'bulle' || type === 'haubitze' || type === 'bulldozer') this.marks.add(p);
+      if (TRACKED.has(type)) this.marks.add(p);
     }
     this.effects.vehicleDust(p, dt, p.velocity - before);
     // Der Bulldozer senkt sein Schild nur an der Baustelle.
@@ -166,7 +177,7 @@ export class EntityRenderer {
     return next;
   }
 
-  private drawHelicopter(u: Unit, x: number, z: number, heading: number, dt: number): void {
+  private drawHelicopter(u: Unit, type: HelicopterType, x: number, z: number, heading: number, dt: number): void {
     let b = this.banks.get(u);
     if (!b) this.banks.set(u, (b = { roll: 0, pitch: 0, heading }));
     // Neigt sich beim Beschleunigen nach vorn und legt sich in die Kurve
@@ -176,7 +187,7 @@ export class EntityRenderer {
     b.pitch += (u.speed * 0.024 - b.pitch) * share;
     b.heading = heading;
     const y = AIR_HEIGHT + Math.sin(this.time * 1.8 + u.id) * 0.25;
-    this.helicopters.draw(u.team, x, y, z, b.pitch, heading, b.roll, this.time * 26 + u.id);
+    this.helicopters[type].draw(u.team, x, y, z, b.pitch, heading, b.roll, this.time * (type === 'adler' ? 19 : 26) + u.id);
   }
 
   /* ---------- Gebäude ---------- */
@@ -240,8 +251,8 @@ export class EntityRenderer {
 
   private drawWreck(r: Wreck, dt: number): void {
     const sink = Math.max(0, r.age - (WRECKS.life - 2.5)) * TANK_WRECK.sinkSpeed;
-    if (r.type === 'falke') {
-      this.drawCrash(r, sink, dt);
+    if (isHelicopter(r.type)) {
+      this.drawCrash(r, r.type, sink, dt);
       return;
     }
     if (!isVehicle(r.type)) return;
@@ -272,12 +283,12 @@ export class EntityRenderer {
     };
   }
 
-  private drawCrash(r: Wreck, sink: number, dt: number): void {
+  private drawCrash(r: Wreck, type: HelicopterType, sink: number, dt: number): void {
     const t = Math.min(1, r.age / CRASH_SECONDS);
     const ground = heightAt(r.x, r.z) + 0.55;
     const y = lerp(AIR_HEIGHT, ground, t * t) - sink;
     const spin = r.heading + (1 - (1 - t) ** 2) * 2.4;
-    this.helicopters.draw(r.team, r.x, y, r.z, 0.14 * t, spin, 0.3 * t, r.age < CRASH_SECONDS ? r.age * 14 : 14 * CRASH_SECONDS, true);
+    this.helicopters[type].draw(r.team, r.x, y, r.z, 0.14 * t, spin, 0.3 * t, r.age < CRASH_SECONDS ? r.age * 14 : 14 * CRASH_SECONDS, true);
     if (t >= 1 && !this.landed.has(r)) {
       this.landed.add(r);
       this.effects.thud(r.x, r.z);
@@ -296,6 +307,24 @@ export class EntityRenderer {
         const z = s.z + dir * (t * JET.speed - (j === 1 ? 0 : JET.leaderAhead));
         this.jets[s.team].push(pose(x, JET.height, z, 1, 1, 1, 0, s.team ? 0 : Math.PI));
         this.effects.jetExhaust(x, JET.height + 0.1, z - dir * 3.8, dt);
+      }
+    }
+  }
+
+  /** Drei Bomber ziehen über den Streifen, unter ihnen fallen die Bomben. */
+  private drawBombers(w: World, dt: number, alpha: number): void {
+    const { duration, radius } = SUPERWEAPONS.teppich;
+    const speed = (radius * 2) / duration;
+    for (const s of w.superStrikes) {
+      if (s.kind !== 'teppich') continue;
+      const dir = strikeDirection(s.team);
+      const t = s.t - (1 - alpha) * TICK + FALL_SECONDS.bombe - duration / 2;
+      for (let j = 0; j < BOMBERS.count; j++) {
+        const offset = j - (BOMBERS.count - 1) / 2;
+        const x = s.x + offset * BOMBERS.spacing;
+        const z = s.z + dir * (t * speed - Math.abs(offset) * 5);
+        this.bombers[s.team].push(pose(x, BOMBERS.height, z, 1, 1, 1, 0, s.team ? 0 : Math.PI));
+        for (const e of [-1.55, 1.55]) this.effects.jetExhaust(x + e, BOMBERS.height + 0.2, z - dir * 2.2, dt);
       }
     }
   }

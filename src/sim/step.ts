@@ -5,6 +5,7 @@ import { stepBuilding } from './buildings';
 import { stepProjectiles } from './combat';
 import { stepPowers } from './powers';
 import { buildNeighbourhood } from './steering';
+import { stepSuperweapons } from './superweapons';
 import { TEAMS, type World } from './types';
 import { resolveCollisions } from './collision';
 import { incomeFactor, stepUnit, updateHeight } from './units';
@@ -44,6 +45,7 @@ export function step(w: World): void {
   resolveCollisions(w);
   for (const u of w.units) updateHeight(u);
   stepProjectiles(w, dt);
+  stepSuperweapons(w, dt);
   stepPowers(w, dt);
 
   if (w.units.some((u) => u.dead)) w.units = w.units.filter((u) => !u.dead);

@@ -5,7 +5,7 @@ import type { Building, Entity, Unit, World } from '../sim/types';
 
 export type Mode = 'menu' | 'play' | 'end';
 /** Was der nächste Klick auf die Karte bewirkt. */
-export type Tool = 'none' | 'box' | 'attackMove' | PowerType;
+export type Tool = 'none' | 'box' | 'attackMove' | 'super' | PowerType;
 
 export interface Ghost {
   type: BuildingType;

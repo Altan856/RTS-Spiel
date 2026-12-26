@@ -8,9 +8,15 @@ const RUBBER = '#1d1d1c';
 export const SIDES = [-1, 1] as const;
 
 /** Mitte der Kette, Breite, Dicke. */
-const TRACK = { x: 1.27, width: 0.6, links: 46, thickness: 0.075 };
+export interface TrackSpec {
+  x: number;
+  width: number;
+  links: number;
+  thickness: number;
+}
+const BULLE_TRACK: TrackSpec = { x: 1.27, width: 0.6, links: 46, thickness: 0.075 };
 /** Räder: z, y, Radius. Erst das Leitrad vorn, dann die Laufrollen, dann das Antriebsrad. */
-const WHEELS: [number, number, number][] = [
+const BULLE_WHEELS: [number, number, number][] = [
   [2.02, 0.68, 0.3],
   [1.5, 0.45, 0.37],
   [0.9, 0.45, 0.37],
@@ -122,7 +128,7 @@ function buildHull(): Mesh {
   );
   // Unsichtbar hinter den Rollen: wirft den Schatten des Laufwerks, das selbst zu viele Dreiecke dafür hat
   for (const s of SIDES)
-    m.set({ kind: 'gummi', paint: '#0c0c0c' }).box(0.3, 0.62, 3.9, { at: [s * TRACK.x, 0.14, 0], bevel: 0 });
+    m.set({ kind: 'gummi', paint: '#0c0c0c' }).box(0.3, 0.62, 3.9, { at: [s * BULLE_TRACK.x, 0.14, 0], bevel: 0 });
   // Oberwanne mit schräger Bugplatte
   m.set({ kind: 'lack', paint: 'H' }).loft(
     [
@@ -350,9 +356,9 @@ function buildBarrel(): Mesh {
  * Laufwerk. Zusatzwert a = (Art, u, v, Seite):
  * Art 0 = fest, 1 = Rad mit Mitte (u = z, v = y) und Radius in b, 2 = Kettenglied an der Stelle u der Kette.
  */
-export function buildRunningGear(): { gear: Mesh; path: number[]; length: number } {
+export function buildRunningGear(TRACK: TrackSpec = BULLE_TRACK, WHEELS: [number, number, number][] = BULLE_WHEELS): { gear: Mesh; path: number[]; length: number } {
   const m = new Mesh();
-  const { path, length } = trackPath();
+  const { path, length } = trackPath(TRACK, WHEELS);
   for (const s of SIDES) {
     WHEELS.forEach(([z, y, r], i) => {
       const drive = i === WHEELS.length - 1;
@@ -360,14 +366,14 @@ export function buildRunningGear(): { gear: Mesh; path: number[]; length: number
       m.share(`rad ${s} ${r} ${drive}`, () => {
         const side = { rot: [0, 0, (-s * Math.PI) / 2] as const };
         m.set({ a: [1, z, y, s], b: [r, 0] });
-        m.set({ kind: 'gummi', paint: RUBBER }).cylinder(r, r, 0.36, 14, { at: at(TRACK.x - 0.18), ...side, bevel: 0 });
+        m.set({ kind: 'gummi', paint: RUBBER }).cylinder(r, r, TRACK.width * 0.6, 14, { at: at(TRACK.x - TRACK.width * 0.3), ...side, bevel: 0 });
         m.set({ kind: drive ? 'metall' : 'lack', paint: drive ? STEEL : 'D' }).cylinder(r * 0.74, r * 0.7, 0.05, 12, {
-          at: at(TRACK.x + 0.17),
+          at: at(TRACK.x + TRACK.width * 0.283),
           ...side,
           bevel: 0,
         });
         m.set({ kind: 'metall', paint: STEEL }).cylinder(r * 0.3, r * 0.24, 0.06, 8, {
-          at: at(TRACK.x + 0.21),
+          at: at(TRACK.x + TRACK.width * 0.35),
           ...side,
           bevel: 0,
         });
@@ -375,14 +381,14 @@ export function buildRunningGear(): { gear: Mesh; path: number[]; length: number
         for (let k = 0; k < 5; k++) {
           const a = (k / 5) * Math.PI * 2;
           m.set({ kind: 'metall', paint: DARK }).box(0.03, 0.08, 0.08, {
-            at: [s * (TRACK.x + 0.225), y + Math.cos(a) * r * 0.52 - 0.04, z + Math.sin(a) * r * 0.52],
+            at: [s * (TRACK.x + TRACK.width * 0.375), y + Math.cos(a) * r * 0.52 - 0.04, z + Math.sin(a) * r * 0.52],
             bevel: 0,
           });
         }
       });
     });
     m.set({ a: [0, 0, 0, s], b: [0, 0] });
-    m.set({ kind: 'metall', paint: DARK }).box(0.1, 0.24, 3.7, { at: [s * 0.98, 0.42, 0], bevel: 0 });
+    m.set({ kind: 'metall', paint: DARK }).box(0.1, 0.24, WHEELS[1]![0] * 2 + 0.7, { at: [s * (TRACK.x - 0.29), 0.42, 0], bevel: 0 });
     const pitch = length / TRACK.links;
     for (let i = 0; i < TRACK.links; i++) {
       m.set({ a: [2, i / TRACK.links, 0, s], b: [0, 0] });
@@ -403,7 +409,7 @@ export function buildRunningGear(): { gear: Mesh; path: number[]; length: number
 }
 
 /** Umriss der Kette als 64 Punkte (z, y) mit gleichem Abstand. */
-function trackPath(): { path: number[]; length: number } {
+function trackPath(TRACK: TrackSpec, WHEELS: [number, number, number][]): { path: number[]; length: number } {
   const points: P2[] = [];
   for (const [z, y, r] of WHEELS) {
     for (let i = 0; i < 48; i++) {

@@ -1,4 +1,5 @@
 import type { Session } from '../app/session';
+import { SUPERWEAPONS } from '../data/superweapons';
 import { CELLS, GRID, lakeField, ROCK_CELLS, WORLD } from '../map/terrain';
 import type { Stage } from '../render/stage';
 import { isSeen } from '../sim/world';
@@ -87,6 +88,13 @@ export class Minimap {
       if (!isSeen(w, u)) continue;
       ctx.fillStyle = u.team ? '#ff3b26' : this.session.selection.has(u) ? '#fff' : '#39b6ff';
       ctx.fillRect(u.x * PER_UNIT - 2, u.z * PER_UNIT - 2, 4.5, 4.5);
+    }
+    for (const s of w.superStrikes) {
+      ctx.strokeStyle = Math.sin(w.time * 9) > 0 ? '#fff' : '#ff4a35';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(s.x * PER_UNIT, s.z * PER_UNIT, SUPERWEAPONS[s.kind].radius * PER_UNIT, 0, 7);
+      ctx.stroke();
     }
     this.drawCameraFrame();
     this.drawPing();

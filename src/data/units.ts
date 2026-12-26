@@ -1,6 +1,6 @@
 import type { Armor, WeaponDef } from './weapons';
 
-export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke';
+export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke' | 'koloss' | 'adler' | 'hagel';
 
 export interface UnitDef {
   name: string;
@@ -29,6 +29,8 @@ export interface UnitDef {
   /** Träger Turm, der erst Schwung holen und wieder abbremsen muss. Schießt erst, wenn er so genau zielt. */
   heavyTurret?: { acceleration: number; tolerance: number };
   weapon?: WeaponDef;
+  /** Gibt es nur bei einem bestimmten General, siehe `generals.ts`. */
+  special?: boolean;
 }
 
 export const UNITS: Record<UnitType, UnitDef> = {
@@ -67,7 +69,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
     name: 'Haubitze', cost: 1000, buildTime: 13, hp: 180, speed: 4.8, radius: 1.7, body: { width: 3.5, length: 5.2 },
     armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', sight: 9, turnRate: 2, aimRate: 2.4, heavyTurret: { acceleration: 6, tolerance: 0.12 },
     weapon: {
-      kind: 'artillery', damage: 85, cooldown: 4.4, range: 27, minRange: 7, splash: 3.6, stationary: true,
+      kind: 'artillery', damage: 85, cooldown: 4.4, range: 27, minRange: 7, splash: 3.6, spread: 2.4, stationary: true,
       muzzle: { forward: 4.1, height: 4 },
     },
   },
@@ -77,6 +79,29 @@ export const UNITS: Record<UnitType, UnitDef> = {
     weapon: {
       kind: 'rocket', damage: 34, cooldown: 1.1, range: 13,
       muzzle: { forward: 0.6, height: 0, side: 1.4 },
+    },
+  },
+  koloss: {
+    name: 'Koloss', cost: 1800, buildTime: 19, hp: 1050, speed: 4.4, radius: 2.3, body: { width: 4.3, length: 6.5 },
+    armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', special: true, sight: 10, turnRate: 1.9, acceleration: 2.2,
+    aimRate: 2.4, heavyTurret: { acceleration: 7, tolerance: 0.12 },
+    weapon: { kind: 'cannon', damage: 68, cooldown: 0.95, range: 14, muzzle: { forward: 4.9, height: 2.2, side: 0.42 } },
+  },
+  adler: {
+    name: 'Adler', cost: 1600, buildTime: 17, hp: 480, speed: 9.5, radius: 2, body: { width: 8.2, length: 8.2 },
+    armor: 'air', builtAt: 'fabrik', requires: 'labor', special: true, sight: 13, turnRate: 2.6, aimRate: 3.6,
+    weapon: {
+      kind: 'rocket', damage: 44, cooldown: 0.75, range: 14.5,
+      muzzle: { forward: 0.8, height: -0.1, side: 1.9 },
+    },
+  },
+  hagel: {
+    name: 'Hagel', cost: 1500, buildTime: 17, hp: 240, speed: 5, radius: 1.8, body: { width: 3.2, length: 6.3 },
+    armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', special: true, sight: 9, turnRate: 2.2, aimRate: 1.8,
+    heavyTurret: { acceleration: 5, tolerance: 0.14 },
+    weapon: {
+      kind: 'salvo', damage: 40, cooldown: 7.5, range: 31, minRange: 9, splash: 3.2, spread: 6, stationary: true,
+      burst: { count: 10, interval: 0.17 }, muzzle: { forward: 1.2, height: 3.5, side: 0.5 },
     },
   },
 };

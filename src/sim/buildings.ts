@@ -1,9 +1,10 @@
 /** Gebäude: Baufortschritt, Produktion, Reparatur, Türme. */
 import { RULES } from '../data/rules';
-import { UNITS } from '../data/units';
 import { aimAt, findTarget, reload, shoot } from './combat';
+import { unitFor } from '../data/generals';
 import { orderMove } from './orders';
 import { doorOf, frontOf } from './pathing';
+import { chargeSuperweapon } from './superweapons';
 import type { Building, World } from './types';
 import { distanceTo, isSeen, lowPower, spawnUnit, updatePower } from './world';
 
@@ -11,9 +12,14 @@ export function stepBuilding(w: World, b: Building, dt: number): void {
   b.cooldown -= dt;
   b.scanIn -= dt;
   if (!b.done) return;
+  if (b.stun > 0) {
+    b.stun -= dt;
+    return;
+  }
   if (b.repairing) repair(w, b, dt);
   if (b.def.weapon && !lowPower(w, b.team)) defend(w, b, dt);
   if (b.queue.length) produce(w, b, dt);
+  if (b.type === 'waffe') chargeSuperweapon(w, b, dt);
 }
 
 /** Baut `dt` Sekunden lang weiter. Ruft ein Bulldozer auf, solange er vor Ort ist. */
@@ -25,6 +31,8 @@ export function construct(w: World, b: Building, dt: number): void {
   b.done = true;
   b.progress = 1;
   updatePower(w);
+  // Eine Superwaffe bleibt keiner Seite verborgen.
+  if (b.type === 'waffe') b.known = true;
   // Jede Raffinerie bringt einen Sammler mit.
   if (b.type === 'raffinerie') {
     const [x, z] = doorOf(b);
@@ -57,13 +65,14 @@ function defend(w: World, b: Building, dt: number): void {
 
 function produce(w: World, b: Building, dt: number): void {
   const type = b.queue[0]!;
-  b.queueProgress += (dt / UNITS[type].buildTime) * (lowPower(w, b.team) ? RULES.lowPowerFactor : 1);
+  const { buildTime, body, armor } = unitFor(w.generals[b.team], type);
+  b.queueProgress += (dt / buildTime) * (lowPower(w, b.team) ? RULES.lowPowerFactor : 1);
   if (b.queueProgress < 1) return;
   b.queueProgress = 0;
   b.queue.shift();
   // Bodeneinheiten entstehen im Gebäude und kommen durch das Tor heraus.
-  const { length } = UNITS[type].body;
-  const air = UNITS[type].armor === 'air';
+  const { length } = body;
+  const air = armor === 'air';
   const front = frontOf(b);
   const exit = air ? null : { building: b.id, z: front + length / 2 + 0.4 };
   const unit = spawnUnit(w, type, b.team, b.x, b.z - (air ? 0 : 0.6), { heading: 0, exit });

@@ -1,13 +1,18 @@
 /** Anzeige der Auswahl: Bild, Zustand und Werte, bei mehreren Einheiten eine Übersicht nach Art. */
-import type { Session } from '../app/session';
+import { HUMAN, type Session } from '../app/session';
+import { GENERALS } from '../data/generals';
+import { CAREER } from '../data/powers';
+import { damagePerSecond } from '../data/weapons';
 import { RANKS } from '../data/rules';
 import type { UnitType } from '../data/units';
 import { UNITS } from '../data/units';
 import type { Actions } from '../input/actions';
 import type { EntityType } from '../render/thumbnails';
 import { builderAt } from '../sim/builders';
+import { rankProgress } from '../sim/career';
 import type { Building, Unit } from '../sim/types';
 import { byId, setText } from './dom';
+import { GENERAL_ICONS } from './icons';
 
 const ORDERS: Record<Unit['order'], string> = {
   idle: 'Wartet', move: 'Unterwegs', attackMove: 'Rückt kämpfend vor', attack: 'Greift an', harvest: 'Sammelt Kupfer', build: 'Baut',
@@ -31,7 +36,29 @@ export class InfoPanel {
     if (units.length > 1) this.showGroup(units);
     else if (units.length) this.showOne(units[0]!);
     else if (building) this.showOne(building);
-    else this.rebuild('', '<div class="idle"><i></i><span>Keine Auswahl</span></div>');
+    else this.showGeneral();
+  }
+
+  /** Ohne Auswahl: der eigene General mit Rang und Fortschritt. */
+  private showGeneral(): void {
+    const { generals, careers } = this.session.world;
+    const general = generals[HUMAN];
+    if (!general) {
+      this.rebuild('', '<div class="idle"><i></i><span>Keine Auswahl</span></div>');
+      return;
+    }
+    const { name, title } = GENERALS[general];
+    const c = careers[HUMAN];
+    this.rebuild(
+      `general ${general}`,
+      `<div class="general">${GENERAL_ICONS[general]}<div class="data"><b>${name}</b><p>${title}</p><span class="stars"></span><div class="life"><i></i></div><dl><dt>Rang</dt><dd></dd><dt>Punkte</dt><dd></dd></dl></div></div>`,
+    );
+    const max = CAREER.thresholds.length;
+    setText(this.root.querySelector('.stars')!, '★'.repeat(c.rank) + '☆'.repeat(max - c.rank));
+    this.root.querySelector<HTMLElement>('.life i')!.style.width = `${rankProgress(c) * 100}%`;
+    const [rank, points] = this.root.querySelectorAll('dd');
+    setText(rank!, c.rank < max ? `${c.rank}, noch ${Math.ceil(CAREER.thresholds[c.rank]! - c.xp)} bis ${c.rank + 1}` : `${c.rank}, höchster`);
+    setText(points!, String(c.points));
   }
 
   private rebuild(key: string, html: string): boolean {
@@ -56,7 +83,7 @@ export class InfoPanel {
     const weapon = e.def.weapon;
     if (weapon) {
       const rank = e.kind === 'unit' ? RANKS.damage[e.rank]! : 1;
-      values.push(['Schaden', String(Math.round((weapon.damage * rank) / weapon.cooldown)) + ' /s'], ['Reichweite', String(weapon.range)]);
+      values.push(['Schaden', String(Math.round(damagePerSecond(weapon) * rank)) + ' /s'], ['Reichweite', String(weapon.range)]);
     }
     if (e.kind === 'unit' && weapon) values.push(['Rang', RANK_NAMES[e.rank]!]);
     if (e.type === 'sammler') values.push(['Ladung', String(Math.floor((e as Unit).cargo))]);
@@ -70,11 +97,13 @@ export class InfoPanel {
   }
 
   private unitState(u: Unit): string {
+    if (u.stun > 0) return `Lahmgelegt, noch ${Math.ceil(u.stun)} s`;
     if (u.target && u.order !== 'harvest') return 'Im Gefecht';
     return ORDERS[u.order];
   }
 
   private buildingState(b: Building): string {
+    if (b.stun > 0) return `Lahmgelegt, noch ${Math.ceil(b.stun)} s`;
     if (!b.done) return builderAt(this.session.world, b) ? `Im Bau: ${Math.floor(b.progress * 100)} %` : 'Wartet auf einen Bulldozer';
     if (b.queue.length) return `Bildet aus: ${UNITS[b.queue[0]!].name}${b.queue.length > 1 ? ` und ${b.queue.length - 1} weitere` : ''}`;
     return b.repairing ? 'Wird repariert' : 'In Betrieb';

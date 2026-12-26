@@ -1,0 +1,92 @@
+/**
+ * Generäle: jeder verändert Werte von Einheiten und Gebäuden, bringt eine eigene Einheit und eine Superwaffe mit.
+ * Reine Daten. Die Spiellogik fragt immer `unitFor` und `buildingFor`, nie die Grundwerte.
+ */
+import { BUILDINGS, type BuildingDef, type BuildingType } from './buildings';
+import type { SuperweaponType } from './superweapons';
+import { UNITS, type UnitDef, type UnitType } from './units';
+
+export type GeneralType = 'panzer' | 'luft' | 'artillerie';
+
+/** Faktoren auf die Grundwerte. */
+interface Tuning {
+  cost?: number;
+  hp?: number;
+  speed?: number;
+  damage?: number;
+  range?: number;
+  /** Braucht kein zusätzliches Gebäude mehr. */
+  early?: boolean;
+}
+
+export interface GeneralDef {
+  name: string;
+  /** Fachgebiet, für Karte und Anzeige. */
+  title: string;
+  strengths: string[];
+  weaknesses: string[];
+  unit: UnitType;
+  superweapon: SuperweaponType;
+  units: Partial<Record<UnitType, Tuning>>;
+  buildings: Partial<Record<BuildingType, Tuning>>;
+}
+
+export const GENERALS: Record<GeneralType, GeneralDef> = {
+  panzer: {
+    name: 'General Stahl', title: 'Panzer',
+    strengths: ['Panzer billiger und zäher'],
+    weaknesses: ['teure Flugzeuge'],
+    unit: 'koloss', superweapon: 'einschlag',
+    units: { bulle: { cost: 0.9, hp: 1.1 }, falke: { cost: 1.35 } },
+    buildings: {},
+  },
+  luft: {
+    name: 'General Sturm', title: 'Luftwaffe',
+    strengths: ['Flugzeuge billiger und ohne Techzentrum'],
+    weaknesses: ['schwache Panzer'],
+    unit: 'adler', superweapon: 'teppich',
+    units: { falke: { cost: 0.75, hp: 1.15, early: true }, bulle: { cost: 1.1, hp: 0.9 } },
+    buildings: {},
+  },
+  artillerie: {
+    name: 'General Donner', title: 'Artillerie',
+    strengths: ['mehr Reichweite, bessere Türme'],
+    weaknesses: ['langsam, schwach im Nahkampf'],
+    unit: 'hagel', superweapon: 'raketenhagel',
+    units: {
+      haubitze: { cost: 0.85, range: 1.2 },
+      bulle: { speed: 0.85, damage: 0.88 }, fuchs: { speed: 0.88, damage: 0.88 }, schuetze: { damage: 0.9 },
+    },
+    buildings: { turm: { cost: 0.9, hp: 1.2, damage: 1.1, range: 1.15 } },
+  },
+};
+
+export const GENERAL_TYPES = Object.keys(GENERALS) as GeneralType[];
+
+function tune<T extends UnitDef | BuildingDef>(def: T, t: Tuning): T {
+  const round = (v: number, step: number): number => Math.round(v / step) * step;
+  const out = { ...def, cost: round(def.cost * (t.cost ?? 1), 10), hp: round(def.hp * (t.hp ?? 1), 5) };
+  if (t.early) delete out.requires;
+  if ('speed' in out) out.speed *= t.speed ?? 1;
+  if (out.weapon) {
+    out.weapon = { ...out.weapon, damage: out.weapon.damage * (t.damage ?? 1), range: round(out.weapon.range * (t.range ?? 1), 0.5) };
+  }
+  return out;
+}
+
+const entries = <K extends string, V>(o: Record<K, V>): [K, V][] => Object.entries(o) as [K, V][];
+const unitDefs = Object.fromEntries(GENERAL_TYPES.map((g) => [
+  g, Object.fromEntries(entries(UNITS).map(([t, def]) => [t, tune(def, GENERALS[g].units[t] ?? {})])),
+])) as Record<GeneralType, Record<UnitType, UnitDef>>;
+const buildingDefs = Object.fromEntries(GENERAL_TYPES.map((g) => [
+  g, Object.fromEntries(entries(BUILDINGS).map(([t, def]) => [t, tune(def, GENERALS[g].buildings[t] ?? {})])),
+])) as Record<GeneralType, Record<BuildingType, BuildingDef>>;
+
+/** Werte einer Einheit unter diesem General. Ohne General (Tests, Leistungstest) gelten die Grundwerte. */
+export const unitFor = (general: GeneralType | null, type: UnitType): UnitDef => (general ? unitDefs[general][type] : UNITS[type]);
+export const buildingFor = (general: GeneralType | null, type: BuildingType): BuildingDef =>
+  general ? buildingDefs[general][type] : BUILDINGS[type];
+
+/** Einheiten anderer Generäle gibt es nicht. */
+export const hasUnit = (general: GeneralType | null, type: UnitType): boolean =>
+  !UNITS[type].special || (general !== null && GENERALS[general].unit === type);

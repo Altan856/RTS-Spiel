@@ -1,11 +1,16 @@
 /** Computergegner. Er sieht die ganze Karte, spielt aber nur mit denselben Befehlen wie der Mensch. */
 import { AI } from '../data/ai';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
+import { buildingFor, hasUnit, unitFor } from '../data/generals';
+import { EMP, FIELD_REPAIR, type PowerType } from '../data/powers';
+import { SUPERWEAPON_CHARGE, SUPERWEAPONS } from '../data/superweapons';
+import type { UnitType } from '../data/units';
 import { DIFFICULTIES } from '../data/difficulty';
 import { CELL, HOMES } from '../map/terrain';
 import { buildersOf } from '../sim/builders';
 import { canPlace } from '../sim/placement';
 import { execute } from '../sim/commands';
+import { superweaponOf, weaponCentre } from '../sim/superweapons';
 import type { AiState, Building, Team, Unit, World } from '../sim/types';
 import { countUnits, hasBuilding, lowPower } from '../sim/world';
 
@@ -27,7 +32,10 @@ export function think(w: World, team: Team): void {
     }
   }
   commandArmy(w, team, ai, base, enemy);
+  spendPoints(w, team);
   callAirstrike(w, team, ai, enemy);
+  usePowers(w, team);
+  fireSuperweapon(w, team, enemy);
 }
 
 /** Nächstes Gebäude laut Bauplan, dazu die Position im Plan. */
@@ -37,19 +45,20 @@ function nextBuilding(w: World, team: Team, own: Building[]): { type: BuildingTy
   if (!hasBuilding(w, team, 'hq', true)) return { type: 'hq', index: 0 };
   const planned = new Map<BuildingType, number>();
   let index = 0;
-  for (const type of AI.buildPlan) {
+  const plan = AI.buildPlan.filter((t) => t !== 'waffe' || (w.generals[team] && DIFFICULTIES[w.difficulty].superweapon));
+  for (const type of plan) {
     const count = (planned.get(type) ?? 0) + 1;
     planned.set(type, count);
     if (own.filter((b) => b.type === type).length < count) break;
     index++;
   }
   if (lowPower(w, team) && hasBuilding(w, team, 'kraftwerk')) return { type: 'kraftwerk', index };
-  return { type: AI.buildPlan[index] ?? null, index };
+  return { type: plan[index] ?? null, index };
 }
 
 function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: Building): void {
   const { type: wanted, index } = nextBuilding(w, team, own);
-  const wantedCost = wanted ? BUILDINGS[wanted].cost : 0;
+  const wantedCost = wanted ? buildingFor(w.generals[team], wanted).cost : 0;
   if (wanted && w.money[team] >= wantedCost) {
     const site = findSite(w, team, wanted, base);
     if (site) execute(w, team, { type: 'build', building: wanted, x: site[0], z: site[1] });
@@ -91,12 +100,15 @@ function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: B
   }
 }
 
-function pickVehicle(w: World, team: Team): 'haubitze' | 'falke' | 'fuchs' | 'bulle' {
-  const lab = hasBuilding(w, team, 'labor');
-  const r = w.rng.next();
-  if (lab && r < AI.howitzerShare) return 'haubitze';
-  if (lab && r < AI.howitzerShare + AI.hawkShare) return 'falke';
-  return r < AI.howitzerShare + AI.hawkShare + AI.foxShare ? 'fuchs' : 'bulle';
+function pickVehicle(w: World, team: Team): UnitType {
+  const general = w.generals[team];
+  const options = (Object.entries(AI.vehicles[general ?? 'keiner']) as [UnitType, number][]).filter(([type]) => {
+    const { requires } = unitFor(general, type);
+    return hasUnit(general, type) && (!requires || hasBuilding(w, team, requires));
+  });
+  let r = w.rng.next() * options.reduce((sum, [, weight]) => sum + weight, 0);
+  for (const [type, weight] of options) if ((r -= weight) < 0) return type;
+  return 'bulle';
 }
 
 function nearest(list: Building[], x: number, z: number, extra: (b: Building) => number = () => 0): Building {
@@ -187,6 +199,61 @@ function callAirstrike(w: World, team: Team, ai: AiState, enemy: Building[]): vo
   if (execute(w, team, { type: 'power', power: 'luft', x: target.x, z: target.z }) === '') {
     ai.nextAirstrike = w.time + every;
   }
+}
+
+/** Gibt Generalspunkte in der geplanten Reihenfolge aus. */
+function spendPoints(w: World, team: Team): void {
+  const { points, levels } = w.careers[team];
+  if (!points) return;
+  const planned: Partial<Record<PowerType, number>> = {};
+  for (const power of AI.powerPlan) {
+    const level = (planned[power] = (planned[power] ?? 0) + 1);
+    if (levels[power] < level && execute(w, team, { type: 'learn', power }) === '') return;
+  }
+}
+
+const centreOf = (list: { x: number; z: number }[]): { x: number; z: number } => ({
+  x: list.reduce((s, e) => s + e.x, 0) / list.length, z: list.reduce((s, e) => s + e.z, 0) / list.length,
+});
+
+/** Feldreparatur für angeschlagene Truppen, Störimpuls und Luftlandung zur Unterstützung einer Welle. */
+function usePowers(w: World, team: Team): void {
+  const ready = (p: PowerType): boolean => w.careers[team].levels[p] > 0 && w.cooldowns[team][p] <= 0;
+  const army = w.units.filter((u) => u.team === team && u.def.weapon);
+  const around = <T extends { x: number; z: number }>(list: T[], at: { x: number; z: number }, radius: number): T[] =>
+    list.filter((e) => Math.hypot(e.x - at.x, e.z - at.z) < radius);
+  if (ready('rep')) {
+    const { radius } = FIELD_REPAIR.levels[w.careers[team].levels.rep - 1]!;
+    const hurt = army.filter((u) => u.hp < u.maxHp * 0.6);
+    const group = hurt.map((u) => around(hurt, u, radius)).sort((a, b) => b.length - a.length)[0];
+    if (group && group.length >= AI.repairFrom) execute(w, team, { type: 'power', power: 'rep', ...centreOf(group) });
+  }
+  // Auf „Leicht“ bleibt es bei der Reparatur.
+  const wave = army.filter((u) => u.inWave && u.target);
+  if (!w.difficulty || wave.length < AI.empFrom) return;
+  const front = centreOf(wave);
+  if (ready('emp')) {
+    const { radius } = EMP.levels[w.careers[team].levels.emp - 1]!;
+    const threats = [
+      ...w.units.filter((u) => u.team !== team && u.def.weapon && u.def.armor === 'vehicle'),
+      ...w.buildings.filter((b) => b.team !== team && b.def.weapon && b.done),
+    ].filter((e) => Math.hypot(e.x - front.x, e.z - front.z) < AI.retreatRadius);
+    const group = threats.map((e) => around(threats, e, radius)).sort((a, b) => b.length - a.length)[0];
+    if (group && group.length >= AI.empFrom) execute(w, team, { type: 'power', power: 'emp', ...centreOf(group) });
+  }
+  if (ready('drop')) execute(w, team, { type: 'power', power: 'drop', ...front });
+}
+
+/** Superwaffe auf die Stelle, an der am meisten Wert steht. */
+function fireSuperweapon(w: World, team: Team, enemy: Building[]): void {
+  const kind = superweaponOf(w, team);
+  if (!kind || (weaponCentre(w, team)?.charge ?? 0) < SUPERWEAPON_CHARGE || !enemy.length) return;
+  const { radius } = SUPERWEAPONS[kind];
+  const targets = [...enemy, ...w.units.filter((u) => u.team !== team && u.def.armor !== 'air')];
+  const valueAt = (at: Building): number =>
+    targets.reduce((sum, t) => sum + t.def.cost * Math.max(0, 1 - Math.hypot(t.x - at.x, t.z - at.z) / radius), 0);
+  const best = enemy.map((b) => ({ b, value: valueAt(b) })).sort((a, b) => b.value - a.value)[0]!.b;
+  execute(w, team, { type: 'superweapon', x: best.x, z: best.z });
 }
 
 /** Bester Bauplatz: Raffinerie ans Kupfer, Türme Richtung Gegner, der Rest nah am Hauptquartier. */

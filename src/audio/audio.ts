@@ -3,7 +3,7 @@ import { loadText, saveText } from '../app/storage';
 
 export type Sound =
   | 'mg' | 'cannon' | 'tower' | 'rocket' | 'artillery' | 'boom' | 'pop' | 'jet' | 'alarm' | 'done'
-  | 'ready' | 'rank' | 'click' | 'order' | 'attack' | 'error' | 'place';
+  | 'ready' | 'rank' | 'click' | 'order' | 'attack' | 'error' | 'place' | 'salvo' | 'launch' | 'mega' | 'emp';
 
 interface Listener {
   x: number;
@@ -13,15 +13,18 @@ interface Listener {
 
 /** Mindestabstand zwischen zwei gleichen Tönen in Sekunden. */
 const MIN_GAP: Partial<Record<Sound, number>> = {
-  mg: 0.05, cannon: 0.06, rocket: 0.08, artillery: 0.1, boom: 0.06, pop: 0.06, jet: 1,
+  mg: 0.05, cannon: 0.06, rocket: 0.08, artillery: 0.1, boom: 0.06, pop: 0.06, jet: 1, salvo: 0.08, mega: 0.5,
 };
-const VOLUME = 0.5;
+const LOUDEST = 0.8;
 const MUTE_KEY = 'rts-mute';
+const VOLUME_KEY = 'rts-volume';
 
 export class GameAudio {
   /** Nur während des Spiels gibt es Töne. */
   enabled = false;
   muted = loadText(MUTE_KEY) === '1';
+  /** Lautstärke von 0 bis 1. */
+  volume = Math.min(1, Math.max(0, Number(loadText(VOLUME_KEY) ?? 0.6) || 0));
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private noiseBuffer!: AudioBuffer;
@@ -38,7 +41,7 @@ export class GameAudio {
     try {
       const ctx = new AudioContext();
       this.master = ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : VOLUME;
+      this.master.gain.value = this.gain;
       this.master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
       this.noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const data = this.noiseBuffer.getChannelData(0);
@@ -51,8 +54,26 @@ export class GameAudio {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
-    if (this.ctx) this.master.gain.value = muted ? 0 : VOLUME;
+    if (this.ctx) this.master.gain.value = this.gain;
     saveText(MUTE_KEY, muted ? '1' : '0');
+  }
+
+  private get gain(): number {
+    return this.muted ? 0 : this.volume * LOUDEST;
+  }
+
+  setVolume(volume: number): void {
+    this.volume = volume;
+    if (this.ctx) this.master.gain.value = this.gain;
+    saveText(VOLUME_KEY, String(volume));
+  }
+
+  /** Probeton im Menü, wo sonst Stille ist. */
+  preview(): void {
+    const before = this.enabled;
+    this.enabled = true;
+    this.play('done');
+    this.enabled = before;
   }
 
   /** Mit Ort wird der Ton leiser, je weiter er von der Bildmitte entfernt ist. */
@@ -112,6 +133,10 @@ export class GameAudio {
       case 'cannon': noise(1500, 120, 0.28, 0.7); tone(140, 40, 0.22, 0.6); break;
       case 'tower': noise(1500, 120, 0.2, 0.5); break;
       case 'rocket': noise(900, 2600, 0.45, 0.28, 2, 'bandpass'); break;
+      case 'salvo': noise(1400, 3400, 0.5, 0.34, 1.6, 'bandpass'); noise(500, 90, 0.25, 0.3); break;
+      case 'launch': noise(300, 1800, 2.6, 0.7, 0.8, 'bandpass'); [0, 0.5, 1].forEach((d) => tone(420, 880, 0.42, 0.22, 'sawtooth', d)); break;
+      case 'mega': noise(1600, 30, 3.2, 1.2); tone(70, 18, 2.4, 1.1); noise(260, 40, 4, 0.7); break;
+      case 'emp': tone(1800, 60, 0.7, 0.35, 'sawtooth'); noise(5000, 300, 0.5, 0.3, 3, 'bandpass'); break;
       case 'artillery': noise(900, 70, 0.5, 0.9); tone(95, 30, 0.4, 0.8); break;
       case 'boom': noise(1100, 50, 0.6 + 0.4 * size, Math.min(1.1, 0.6 * size)); tone(80, 26, 0.5, 0.7); break;
       case 'pop': noise(1800, 150, 0.22, 0.4); break;

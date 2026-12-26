@@ -1,6 +1,6 @@
 import type { WeaponDef } from './weapons';
 
-export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor';
+export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe';
 
 export interface BuildingDef {
   name: string;
@@ -18,6 +18,8 @@ export interface BuildingDef {
   /** Höhe, nur für die Anzeige. */
   height: number;
   weapon?: WeaponDef;
+  /** Höchstzahl je Seite. */
+  limit?: number;
 }
 
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
@@ -45,6 +47,10 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   labor: {
     name: 'Techzentrum', cost: 1200, size: 3, hp: 1000, power: -4, buildTime: 12,
     requires: 'fabrik', sight: 9, height: 6,
+  },
+  waffe: {
+    name: 'Waffenzentrale', cost: 3000, size: 4, hp: 2000, power: -8, buildTime: 30, limit: 1,
+    requires: 'labor', sight: 9, height: 6,
   },
   hq: { name: 'Hauptquartier', cost: 2500, size: 4, hp: 3200, power: 6, buildTime: 24, apron: 3, sight: 13, height: 7 },
 };

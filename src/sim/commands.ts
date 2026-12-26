@@ -3,10 +3,13 @@
  * Befehle enthalten nur einfache Werte, damit man sie später auch über ein Netz schicken kann.
  */
 import { BUILDINGS, type BuildingType } from '../data/buildings';
+import { buildingFor, hasUnit, unitFor } from '../data/generals';
 import { POWERS, type PowerType } from '../data/powers';
 import { RULES } from '../data/rules';
 import { UNITS, type UnitType } from '../data/units';
 import { builderAt, buildersOf, isBuilder, startBuilding } from './builders';
+import { learn } from './career';
+import { launchSuperweapon } from './superweapons';
 import { CELL } from '../map/terrain';
 import { whyNotHere } from './placement';
 import { destroy, effectOn } from './combat';
@@ -30,7 +33,10 @@ export type Command =
   | { type: 'rally'; buildings: number[]; x: number; z: number }
   | { type: 'repair'; buildings: number[]; on: boolean }
   | { type: 'sell'; buildings: number[] }
-  | { type: 'power'; power: PowerType; x: number; z: number };
+  | { type: 'power'; power: PowerType; x: number; z: number }
+  /** Nächste Stufe einer Fähigkeit mit einem Generalspunkt freischalten. */
+  | { type: 'learn'; power: PowerType }
+  | { type: 'superweapon'; x: number; z: number };
 
 const OK = '';
 /** Gebäude, aus denen Einheiten kommen. */
@@ -97,7 +103,12 @@ export function execute(w: World, team: Team, c: Command): string {
     case 'sell':
       for (const b of ownBuildings(w, team, c.buildings)) sell(w, b);
       return OK;
+    case 'learn':
+      return learn(w, team, c.power);
+    case 'superweapon':
+      return launchSuperweapon(w, team, c.x, c.z);
     case 'power':
+      if (!w.careers[team].levels[c.power]) return `${POWERS[c.power].name} ist noch nicht freigeschaltet`;
       if (w.cooldowns[team][c.power] > 0) return `${POWERS[c.power].name} ist noch nicht bereit`;
       usePower(w, team, c.power, c.x, c.z);
       return OK;
@@ -133,7 +144,11 @@ function harvest(w: World, team: Team, ids: number[], ore?: number): string {
 
 /** Fehlende Voraussetzung als Text, sonst leer. */
 export function missingForBuilding(w: World, team: Team, type: BuildingType): string {
-  const def = BUILDINGS[type];
+  const def = buildingFor(w.generals[team], type);
+  if (type === 'waffe' && !w.generals[team]) return 'Dafür brauchst du einen General';
+  if (def.limit && w.buildings.filter((b) => b.team === team && b.type === type && !b.dead).length >= def.limit) {
+    return `Nur eine ${def.name} erlaubt`;
+  }
   if (!buildersOf(w, team).length) return 'Dafür brauchst du einen Bulldozer aus dem Hauptquartier';
   if (def.requires && !hasBuilding(w, team, def.requires)) return `Dafür brauchst du: ${BUILDINGS[def.requires].name}`;
   if (w.money[team] < def.cost) return 'Nicht genug Kupfer';
@@ -145,8 +160,8 @@ function build(w: World, team: Team, type: BuildingType, x: number, z: number, w
   if (missing) return missing;
   const problem = whyNotHere(w, team, type, x, z);
   if (problem) return problem;
-  w.money[team] -= BUILDINGS[type].cost;
-  const { size } = BUILDINGS[type];
+  const { cost, size } = buildingFor(w.generals[team], type);
+  w.money[team] -= cost;
   const site = spawnBuilding(w, type, team, x / CELL - size / 2, z / CELL - size / 2, false);
   // Sind alle beschäftigt, wartet die Baustelle, bis ein Bulldozer frei wird.
   const free = buildersOf(w, team).filter((u) => u.order !== 'build');
@@ -159,7 +174,8 @@ function build(w: World, team: Team, type: BuildingType, x: number, z: number, w
 }
 
 function train(w: World, team: Team, type: UnitType): string {
-  const def = UNITS[type];
+  if (!hasUnit(w.generals[team], type)) return 'Diese Einheit hat dein General nicht';
+  const def = unitFor(w.generals[team], type);
   for (const needed of [def.builtAt, def.requires]) {
     if (needed && !hasBuilding(w, team, needed)) return `Dafür brauchst du: ${BUILDINGS[needed].name}`;
   }
@@ -180,7 +196,7 @@ function cancelTraining(w: World, team: Team, type: UnitType): string {
     if (i < 0) continue;
     b.queue.splice(i, 1);
     if (i === 0) b.queueProgress = 0;
-    w.money[team] += UNITS[type].cost;
+    w.money[team] += unitFor(w.generals[team], type).cost;
     return OK;
   }
   return 'Kein Auftrag vorhanden';
@@ -191,6 +207,6 @@ function sell(w: World, b: Building): void {
   // Eine Baustelle abbrechen kostet nur, was schon verbaut ist.
   const share = b.done ? RULES.sellRefund * (b.hp / b.maxHp) : RULES.cancelRefund * (1 - b.progress);
   w.money[b.team] += b.def.cost * share;
-  for (const type of b.queue) w.money[b.team] += UNITS[type].cost;
+  for (const type of b.queue) w.money[b.team] += unitFor(w.generals[b.team], type).cost;
   destroy(w, b, null);
 }

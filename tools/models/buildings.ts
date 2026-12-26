@@ -493,6 +493,84 @@ function laboratory(): ModelSource {
   });
 }
 
+/** Waffenzentrale: Startschacht mit offenen Panzertoren, Leitstand und drehendes Radar. */
+function weaponCentre(): ModelSource {
+  const m = new Mesh();
+  slab(m, 7.7);
+  const [cx, cz] = [0.95, 0.35];
+  // Abgeschrägter Betonsockel rund um den Schacht
+  const ring = (r: number): [number, number][] => Array.from({ length: 8 }, (_, i) => {
+    const a = ((i + 0.5) / 8) * Math.PI * 2;
+    return [cx - Math.sin(a) * r, cz + Math.cos(a) * r];
+  });
+  m.use('beton', LIGHT_CONCRETE).loft(ring(2.55), 0.2, ring(2.05), 1.5, { bevel: 0.08 });
+  m.use('beton', CONCRETE).cylinder(1.75, 1.75, 0.18, 32, { at: [cx, 1.5, cz], bevel: 0.04 });
+  m.use('metall', '#0b0c0d').cylinder(1.38, 1.38, 0.03, 28, { at: [cx, 1.68, cz], bevel: 0 });
+  m.use('metall', STEEL);
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2;
+    m.box(0.2, 0.1, 0.16, { at: [cx + Math.sin(a) * 1.56, 1.67, cz + Math.cos(a) * 1.56], rot: [0, a, 0], bevel: 0.02 });
+  }
+  // Im Schacht steht der Flugkörper bereit
+  m.use('lack', '#b9b4a4').cylinder(0.62, 0.62, 0.5, 18, { at: [cx, 1.7, cz], bevel: 0.02 }).lathe([[0.62, 0], [0.55, 0.45], [0.34, 0.95], [0, 1.35]], 18, { at: [cx, 2.2, cz] });
+  m.use('lack', '#a8402c').cylinder(0.635, 0.635, 0.14, 18, { at: [cx, 1.98, cz], bevel: 0 });
+  m.use('licht', '#ff6a3a', 1, 0.9);
+  for (let k = 0; k < 8; k++) {
+    const a = ((k + 0.5) / 8) * Math.PI * 2;
+    m.box(0.12, 0.05, 0.12, { at: [cx + Math.sin(a) * 1.18, 1.71, cz + Math.cos(a) * 1.18], bevel: 0 });
+  }
+  m.set({ glow: 0 });
+  // Aufgeklappte Tore auf Hydraulikstempeln
+  for (const s of SIDES) {
+    m.use('blech', '#5d615c').box(0.26, 2.0, 2.5, { at: [cx + s * 1.98, 1.55, cz], rot: [0, 0, -s * 0.42], bevel: 0.05 });
+    m.use('metall', DARK);
+    for (const z of [-0.8, 0, 0.8]) m.box(0.12, 1.8, 0.16, { at: [cx + s * 2.1, 1.62, cz + z], rot: [0, 0, -s * 0.42], bevel: 0.02 });
+    m.use('lack', YELLOW).box(0.28, 0.14, 2.5, { at: [cx + s * 2.72, 3.28, cz], rot: [0, 0, -s * 0.42], bevel: 0.02 });
+    for (const z of [-1.0, 1.0]) m.use('metall', STEEL).rod([cx + s * 2.25, 0.9, cz + z], [cx + s * 2.42, 2.4, cz + z], 0.08, 7);
+  }
+  // Leitstand mit Turm
+  m.use('beton', LIGHT_CONCRETE, 0.97).box(1.8, 4.0, 1.8, { at: [-2.35, 0.2, -2.2], bevel: 0.08 });
+  m.use('beton', CONCRETE).box(2.1, 0.2, 2.1, { at: [-2.35, 3.6, -2.2], bevel: 0.05 });
+  windowPane(m, -2.35, 2.75, -1.28, 1.3, 0.44);
+  windowPane(m, -2.35, 1.7, -1.28, 0.8, 0.3);
+  m.use('beton', LIGHT_CONCRETE).box(1.9, 1.5, 3.3, { at: [-2.45, 0.2, 0.45], bevel: 0.08 });
+  m.use('beton', CONCRETE).box(2.05, 0.16, 3.45, { at: [-2.45, 1.7, 0.45], bevel: 0.05 });
+  m.use('metall', DARK).box(0.95, 1.15, 0.1, { at: [-2.5, 0.2, 2.1], bevel: 0.03 });
+  m.use('blech', '#5d5a52').box(1.3, 0.08, 0.6, { at: [-2.5, 1.4, 2.35], bevel: 0.02 });
+  cooler(m, -2.8, 1.86, 1.3, 1.0);
+  cooler(m, -2.0, 1.86, 1.3, 1.0);
+  cooler(m, -2.4, 1.86, 0.2, 1.0);
+  ladder(m, -1.41, -2.5, 0.2, 3.7, 0, 0.14);
+  // Treibstofftanks und Leitungen
+  for (const x of [0.2, 1.55, 2.9]) {
+    m.use('lack', '#8f9189').tube([[0, 0, 0, 0.05, 0.05], [0, 0.12, 0, 0.42, 0.42], [0, 1.0, 0, 0.42, 0.42], [0, 1.12, 0, 0.05, 0.05]], 14, { at: [x + 0.56, 0.72, -2.95], rot: [0, 0, Math.PI / 2] });
+    m.use('metall', DARK).box(0.12, 0.35, 0.7, { at: [x - 0.25, 0.2, -2.95], bevel: 0 }).box(0.12, 0.35, 0.7, { at: [x + 0.25, 0.2, -2.95], bevel: 0 });
+  }
+  pipe(m, [[0.2, 1.2, -2.95], [0.2, 1.35, -2.3], [0.6, 1.35, -1.8]], 0.07);
+  pipe(m, [[1.6, 1.2, -2.95], [1.6, 1.35, -2.3], [1.4, 1.35, -1.8]], 0.07, '#a8402c');
+  warningStripes(m, 4.4, 3.2);
+  sandbags(m, -3.5, 3.3, -1.4, 3.45);
+  crate(m, 3.3, 0.2, 2.9, 0.5, 0.3, '#6d7068');
+  crate(m, 3.25, 0.2, -1.7, 0.42, -0.2, '#6d7068');
+  floodlight(m, 3.5, 3.5, 3.0);
+  floodlight(m, -3.5, -3.5, 3.0);
+  flag(m, -3.5, 2.6, 0.2, 3.9);
+
+  const top = new Mesh();
+  top.use('metall', STEEL).cylinder(0.2, 0.14, 0.6, 12, { at: [0, -0.05, 0] }).box(0.44, 0.34, 0.44, { at: [0, 0.45, 0], bevel: 0.05 });
+  top.use('lack', '#a7a599').lathe([[0.03, 0], [0.55, 0.1], [0.95, 0.32], [1.12, 0.52]], 20, { at: [0, 0.75, 0.25], rot: [1.05, 0, 0] }).lathe([[1.12, 0.54], [0.95, 0.35], [0.55, 0.13], [0.03, 0.03]], 20, { at: [0, 0.75, 0.25], rot: [1.05, 0, 0] });
+  top.use('metall', DARK).rod([0, 0.75, 0.25], [0, 1.2, 1.05], 0.035, 5).box(0.16, 0.16, 0.16, { at: [0, 1.14, 1.05], bevel: 0.03 });
+  const at: P3 = [-2.35, 4.2, -2.2];
+  return staged({
+    name: 'waffe', parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }],
+    surface: surface({
+      place: { top: at }, alone: ['top'],
+      soot: [{ part: 'body', at: [cx, 1.7, cz], radius: 1.9, strength: 0.55 }],
+      decals: [roofBand('body', [-2.45, 1.86, 1.85], [1.9, 0.16]), { part: 'body', at: [-2.35, 3.35, -1.3], normal: [0, 0, 1], up: [0, 1, 0], size: [0.4, 0.4], shape: 'raute', color: 'team' }],
+    }),
+  });
+}
+
 export const BUILDING_SOURCES: Record<string, () => ModelSource> = {
-  hq: headquarters, raffinerie: refinery, kaserne: barracks, fabrik: factory, turm: guardTower, labor: laboratory,
+  hq: headquarters, raffinerie: refinery, kaserne: barracks, fabrik: factory, turm: guardTower, labor: laboratory, waffe: weaponCentre,
 };

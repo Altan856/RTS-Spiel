@@ -1,6 +1,8 @@
 import type { BuildingDef, BuildingType } from '../data/buildings';
 import type { Difficulty } from '../data/difficulty';
+import type { GeneralType } from '../data/generals';
 import type { PowerType } from '../data/powers';
+import type { SuperweaponType } from '../data/superweapons';
 import type { UnitDef, UnitType } from '../data/units';
 import type { WeaponKind } from '../data/weapons';
 import type { Rng } from '../core/rng';
@@ -31,6 +33,8 @@ interface EntityBase {
   scanIn: number;
   /** Seite des nächsten Schusses bei Doppelrohren. */
   side: 1 | -1;
+  /** So viele Sekunden noch durch einen Störimpuls lahmgelegt. */
+  stun: number;
 }
 
 export interface Unit extends EntityBase {
@@ -70,6 +74,8 @@ export interface Unit extends EntityBase {
   squeezeFor: number;
   /** Ziel, auf das im Vorbeifahren geschossen wird. */
   passingTarget: Entity | null;
+  /** Noch ausstehende Schüsse der laufenden Salve. */
+  burstLeft: number;
   lastHit: number;
   xp: number;
   rank: number;
@@ -108,6 +114,8 @@ export interface Building extends EntityBase {
   repairing: boolean;
   /** Sammler, der gerade ablädt oder den Platz angesteuert hat, sonst 0. */
   dock: number;
+  /** Ladung der Superwaffe in Sekunden. */
+  charge: number;
   /** Vom Menschen schon entdeckt. */
   known: boolean;
 }
@@ -162,13 +170,51 @@ export interface Strike {
   /** Zeit relativ zum Überflug, negativ = Anflug. */
   t: number;
   dropped: number;
+  /** Ausbaustufe, ab 0. */
+  level: number;
 }
 
-export interface Bomb {
+/** Angriff einer Superwaffe. `t` ist die Zeit ab dem ersten Einschlag, vorher negativ. */
+export interface SuperStrike {
   team: Team;
+  kind: SuperweaponType;
   x: number;
   z: number;
   t: number;
+  fired: number;
+}
+
+export interface Scan {
+  team: Team;
+  x: number;
+  z: number;
+  /** Restliche Sekunden. */
+  t: number;
+  radius: number;
+}
+
+/** Laufbahn eines Generals. */
+export interface Career {
+  xp: number;
+  /** Rang ab 1. */
+  rank: number;
+  /** Nicht ausgegebene Generalspunkte. */
+  points: number;
+  /** Stufe je Fähigkeit, 0 = nicht freigeschaltet. */
+  levels: Record<PowerType, number>;
+}
+
+export type BombKind = 'jet' | 'bombe' | 'rakete' | 'einschlag';
+
+export interface Bomb {
+  team: Team;
+  kind: BombKind;
+  x: number;
+  z: number;
+  /** Sekunden bis zum Einschlag. */
+  t: number;
+  damage: number;
+  radius: number;
 }
 
 export interface RepairField {
@@ -176,6 +222,7 @@ export interface RepairField {
   x: number;
   z: number;
   t: number;
+  level: number;
 }
 
 export interface Ore {
@@ -200,7 +247,7 @@ export interface AiState {
 export type GameEvent =
   | { type: 'shot'; shooter: Entity; weapon: WeaponKind; x: number; y: number; z: number; target: Entity }
   | { type: 'impact'; weapon: WeaponKind; x: number; y: number; z: number }
-  | { type: 'bombHit'; x: number; z: number }
+  | { type: 'bombHit'; kind: BombKind; x: number; z: number }
   /** `weapon`: womit zerstört, null beim Verkauf. `fromX`, `fromZ`: Herkunft des Schadens. */
   | { type: 'killed'; entity: Entity; weapon: WeaponKind | null; fromX: number; fromZ: number }
   | { type: 'placed'; building: Building }
@@ -209,12 +256,19 @@ export type GameEvent =
   | { type: 'promoted'; unit: Unit }
   | { type: 'underAttack'; target: Entity }
   | { type: 'airstrike'; team: Team; x: number; z: number }
+  | { type: 'emp'; team: Team; x: number; z: number; radius: number }
+  | { type: 'generalRank'; team: Team; rank: number }
+  | { type: 'superReady'; team: Team }
+  | { type: 'superLaunch'; team: Team; kind: SuperweaponType; x: number; z: number }
   | { type: 'airdrop'; team: Team; x: number; z: number }
   | { type: 'oreChanged' }
   | { type: 'gridChanged' };
 
 export interface World {
   difficulty: Difficulty;
+  /** Gewählte Generäle. null = Grundwerte ohne eigene Einheit und Superwaffe. */
+  generals: [GeneralType | null, GeneralType | null];
+  careers: [Career, Career];
   rng: Rng;
   time: number;
   /** 0 = läuft, 1 = Mensch gewinnt, -1 = Computer gewinnt. */
@@ -228,6 +282,8 @@ export interface World {
   strikes: Strike[];
   bombs: Bomb[];
   repairFields: RepairField[];
+  superStrikes: SuperStrike[];
+  scans: Scan[];
   ore: Ore[];
   money: [number, number];
   power: [PowerBalance, PowerBalance];

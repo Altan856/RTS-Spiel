@@ -37,7 +37,7 @@ Ein Panzer und ein Soldat in Endqualität, bevor weitere Einheiten entstehen.
 Bulldozer statt Bauen aus dem Nichts, Bau in sichtbaren Schritten für alle Gebäude, größere und abwechslungsreichere Explosionen, bessere KI, Balance.
 Dazu gekommen: möglichst fotorealistisches Aussehen, auch für die Arena (Boden, Klippen, Pflanzen und Wasser aus Fotoscans), Fahrzeuge weichen aus statt zu schieben, freies Platzieren mit offenen Wegen, Mauszeiger je Aktion, änderbare Tastenbelegung und eine neue Bedienleiste (vorgezogen aus Meilenstein 6).
 **Fertig, wenn** eine ganze Runde Spaß macht und auf „Leicht“ etwa 15 Minuten dauert.
-**Freigegeben.** Offen ist noch die Messung auf dem Testgerät nach der letzten Beschleunigung. Davor waren es auf „Hoch“ 48,9 Bilder pro Sekunde im Schnitt, 27,7 im Tief.
+**Freigegeben.** Gemessen auf dem Testgerät mit 150 Einheiten auf Hoch: im Schnitt 60,0 Bilder pro Sekunde, langsamste 1 % bei 56,0.
 
 ### 4. Generäle
 | General | Stärke | Schwäche | Eigene Einheit | Superwaffe |
@@ -46,7 +46,9 @@ Dazu gekommen: möglichst fotorealistisches Aussehen, auch für die Arena (Boden
 | Luftwaffe | Flugzeuge billiger, früher verfügbar | schwache Panzer | Adler, schwerer Kampfhubschrauber | Bombenteppich |
 | Artillerie | mehr Reichweite, bessere Türme | langsam, schwach im Nahkampf | Hagel, Raketenwerfer | Raketenhagel über 12 Sekunden |
 
-Dazu Generalspunkte und fünf Fähigkeiten in bis zu drei Stufen.
+Dazu Generalspunkte und fünf Fähigkeiten in bis zu drei Stufen: Luftschlag, Luftlandung, Feldreparatur, Aufklärung, Störimpuls.
+Die Superwaffe lädt in einer eigenen Waffenzentrale. Der Computergegner spielt ebenfalls einen General.
+Dazu gekommen: Hauptmenü mit Einzelspieler, Mehrspieler und Optionen (vorgezogen aus Meilenstein 6). Kampagne, Herausforderung und Mehrspieler stehen dort schon als „kommt später“.
 
 ### 5. Tiefe
 Ölpumpen, besetzbare Häuser, Upgrades, drei Karten, Generals-Herausforderung gegen alle KI-Generäle nacheinander.
@@ -63,6 +65,7 @@ Kommen ganz zuletzt und nur ohne Pay-to-win: Käufe geben nie einen Vorteil im S
 Multiplayer kommt frühestens nach Meilenstein 6 und nur, wenn das Einzelspiel steht.
 
 ## Wünsche für später (noch keinem Meilenstein zugeordnet)
+- Kampagne mit zusammenhängenden Missionen und Geschichte (Platz im Hauptmenü ist da)
 - Gebäude beim Platzieren drehen
 - Mehr Flugzeuge mit Start und Landung am Flugfeld
 - Schiffe, dafür braucht es Karten mit befahrbarem Wasser

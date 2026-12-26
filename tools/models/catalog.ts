@@ -1,4 +1,5 @@
 import { BUILDING_SOURCES } from './buildings.ts';
+import { bomber, gunship, heavyTank, rocketLauncher } from './generals.ts';
 import type { ModelSource } from './model.ts';
 import { plant } from './plant.ts';
 import { soldier } from './soldier.ts';
@@ -16,6 +17,10 @@ export const MODELS: Record<string, () => ModelSource> = {
   sammler: harvester,
   falke: helicopter,
   jet,
+  koloss: heavyTank,
+  adler: gunship,
+  hagel: rocketLauncher,
+  bomber,
   kraftwerk: plant,
   ...BUILDING_SOURCES,
   schuetze: () => soldier('schuetze', 'gewehr'),

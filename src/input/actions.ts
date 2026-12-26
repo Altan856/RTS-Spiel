@@ -3,6 +3,7 @@ import { HUMAN, type Session, type Tool } from '../app/session';
 import type { GameAudio } from '../audio/audio';
 import type { BuildingType } from '../data/buildings';
 import { POWERS, type PowerType } from '../data/powers';
+import { SUPERWEAPON_CHARGE } from '../data/superweapons';
 import type { UnitType } from '../data/units';
 import { cellAt, ROCK_CELLS } from '../map/terrain';
 import type { Stage } from '../render/stage';
@@ -12,6 +13,7 @@ import { canPlace } from '../sim/placement';
 import { effectOn } from '../sim/combat';
 import { type Command, execute, missingForBuilding, PRODUCERS } from '../sim/commands';
 import type { Building, Entity, Unit } from '../sim/types';
+import { weaponCentre } from '../sim/superweapons';
 import { isSeen } from '../sim/world';
 
 const MOVE_MARK = '#9ff0b0';
@@ -140,6 +142,11 @@ export class Actions {
       else this.confirmPlacing();
       return;
     }
+    if (s.tool === 'super') {
+      s.tool = 'none';
+      if (this.command({ type: 'superweapon', x: ground.x, z: ground.z })) s.mark(ground.x, ground.z, ATTACK_MARK);
+      return;
+    }
     if (isPower(s.tool)) {
       this.usePower(s.tool, ground.x, ground.z);
       return;
@@ -256,7 +263,32 @@ export class Actions {
     this.ui.refresh();
   }
 
+  /** Nächste Stufe einer Fähigkeit freischalten. */
+  learn(power: PowerType): void {
+    if (!this.command({ type: 'learn', power })) return;
+    const level = this.session.world.careers[HUMAN].levels[power];
+    this.ui.toast(`${POWERS[power].name} Stufe ${level}: ${POWERS[power].levels[level - 1]}`, true);
+    this.audio.play('rank');
+  }
+
+  toggleSuperweapon(): void {
+    const centre = weaponCentre(this.session.world, HUMAN);
+    if (!centre || centre.charge < SUPERWEAPON_CHARGE) {
+      this.ui.toast(centre ? 'Der Countdown läuft noch' : 'Dafür brauchst du eine Waffenzentrale');
+      this.audio.play('error');
+      return;
+    }
+    this.cancelPlacing();
+    this.session.tool = this.session.tool === 'super' ? 'none' : 'super';
+    if (this.session.tool === 'super') this.ui.toast('Ziel der Superwaffe antippen', true);
+    this.ui.refresh();
+  }
+
   togglePower(power: PowerType): void {
+    if (!this.session.world.careers[HUMAN].levels[power]) {
+      this.learn(power);
+      return;
+    }
     if (this.session.world.cooldowns[HUMAN][power] > 0) {
       this.ui.toast('Noch nicht bereit');
       this.audio.play('error');
@@ -327,7 +359,7 @@ export class Actions {
   hover(px: number, py: number): CursorKind {
     const s = this.session;
     if (s.ghost) return s.ghostProblem ? 'no' : 'build';
-    if (isPower(s.tool)) return 'power';
+    if (isPower(s.tool) || s.tool === 'super') return 'power';
     if (s.tool === 'box') return 'box';
     if (s.tool === 'attackMove') return 'attackMove';
     const target = this.entityAt(px, py, false);

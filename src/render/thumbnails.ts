@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { BUILDING_TYPES, type BuildingType } from '../data/buildings';
 import { UNIT_TYPES, type UnitType } from '../data/units';
 import { newSoldierPose, SoldierRenderer } from './animated/soldiers';
-import { newVehiclePose, VehicleRenderer } from './animated/vehicles';
+import { isVehicle, newVehiclePose, VehicleRenderer } from './animated/vehicles';
 import { mapsFor, type ModelAssets } from './models/assets';
 import { surfaceMaterial } from './surface';
 
@@ -57,12 +57,12 @@ function buildSubject(type: EntityType, assets: ModelAssets): Subject {
     soldiers.end();
     return { model, center: new THREE.Vector3(0, 1.5, 0.1), radius: 0.7 };
   }
-  if (type === 'bulle' || type === 'fuchs' || type === 'haubitze' || type === 'sammler' || type === 'bulldozer') {
+  if (isVehicle(type)) {
     const vehicles = new VehicleRenderer(model, assets.models[type]);
     vehicles.begin();
     vehicles.draw(0, { ...newVehiclePose(type, 0, 0, 0, 0.3), ground: 0, groundPitch: 0, groundRoll: 0 }, 1);
     vehicles.end();
-    return { model, center: new THREE.Vector3(0, 1.3, type === 'fuchs' ? 0 : 0.4), radius: type === 'fuchs' ? 2.2 : 2.9 };
+    return { model, center: new THREE.Vector3(0, type === 'hagel' ? 1.7 : 1.3, type === 'fuchs' || type === 'hagel' ? 0 : 0.4), radius: { fuchs: 2.2, koloss: 3.5, hagel: 3.4 }[type as string] ?? 2.9 };
   }
   const material = surfaceMaterial(mapsFor(assets.models[type], 0));
   const { parts } = assets.models[type];
@@ -77,6 +77,6 @@ function buildSubject(type: EntityType, assets: ModelAssets): Subject {
   return {
     model,
     center: bounds.getCenter(new THREE.Vector3()),
-    radius: bounds.getSize(new THREE.Vector3()).length() * (type === 'falke' ? 0.33 : 0.46),
+    radius: bounds.getSize(new THREE.Vector3()).length() * (type === 'falke' || type === 'adler' ? 0.33 : 0.46),
   };
 }

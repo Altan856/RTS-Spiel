@@ -14,11 +14,17 @@ declare global {
   }
 }
 
+function showProgress(share: number): void {
+  const bar = byId('load');
+  bar.style.setProperty('--anteil', `${share * 100}%`);
+  bar.querySelector('span')!.textContent = `Lädt … ${Math.round(share * 100)} %`;
+}
+
 try {
-  window.game = new Game(await loadModels((share) => (byId('go').textContent = `Lädt … ${Math.round(share * 100)} %`)));
+  window.game = new Game(await loadModels(showProgress));
   window.game.run();
 } catch (error) {
-  // Kein WebGL oder Modelle nicht geladen. Ohne Meldung bliebe der Knopf ewig auf „Lädt …“.
-  byId('go').textContent = 'Laden fehlgeschlagen';
+  // Kein WebGL oder Modelle nicht geladen. Ohne Meldung bliebe die Anzeige ewig auf „Lädt …“.
+  byId('load').querySelector('span')!.textContent = 'Laden fehlgeschlagen';
   throw error;
 }

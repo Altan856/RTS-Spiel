@@ -21,6 +21,11 @@ export const flies = (u: Unit): boolean => u.def.armor === 'air';
 export function stepUnit(w: World, u: Unit, dt: number): void {
   u.cooldown -= dt;
   u.scanIn -= dt;
+  if (u.stun > 0) {
+    u.stun -= dt;
+    u.speed = 0;
+    return;
+  }
   if (u.rank === RANKS.thresholds.length && w.time - u.lastHit > RANKS.selfHealDelay) {
     u.hp = Math.min(u.maxHp, u.hp + u.maxHp * RANKS.selfHealPerSecond * dt);
   }
@@ -112,7 +117,8 @@ function fight(w: World, u: Unit, t: Entity, dt: number, moving: boolean): void 
   if (!aimed || u.cooldown > 0) return;
   const d = distanceTo(u, t);
   if (d > weapon.range || (weapon.minRange && d < weapon.minRange)) return;
-  reload(u, weapon.cooldown * (0.92 + w.rng.next() * 0.16), dt);
+  if (weapon.burst) u.burstLeft = (u.burstLeft || weapon.burst.count) - 1;
+  reload(u, weapon.burst && u.burstLeft ? weapon.burst.interval : weapon.cooldown * (0.92 + w.rng.next() * 0.16), dt);
   shoot(w, u, t, weapon);
 }
 

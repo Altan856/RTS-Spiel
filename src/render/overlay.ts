@@ -2,14 +2,15 @@
 import type { Session } from '../app/session';
 import { clamp, lerp } from '../core/math';
 import { BUILDINGS } from '../data/buildings';
-import { POWERS } from '../data/powers';
+import { POWERS, powerRadius, type PowerType } from '../data/powers';
+import { SUPERWEAPONS } from '../data/superweapons';
 import { CELL } from '../map/terrain';
 import type { Entity } from '../sim/types';
+import { superweaponOf } from '../sim/superweapons';
 import { isSeen } from '../sim/world';
 import type { Stage } from './stage';
 
 const BAR_BACK = 'rgba(8,22,26,.85)';
-const POWER_RADIUS = 9;
 
 export class Overlay {
   readonly ctx: CanvasRenderingContext2D;
@@ -38,6 +39,7 @@ export function drawOverlay(overlay: Overlay, stage: Stage, s: Session, dt: numb
   drawSite(ctx, stage, s);
   drawDragBox(ctx, s);
   drawPowerTarget(ctx, stage, s);
+  drawWarnings(ctx, stage, s);
 }
 
 function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: Entity, alpha: number): void {
@@ -156,8 +158,43 @@ function drawDragBox(ctx: CanvasRenderingContext2D, s: Session): void {
 }
 
 function drawPowerTarget(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
-  if (!(s.tool in POWERS) || !s.pointer) return;
-  groundCircle(ctx, s.pointer.x, s.pointer.y, POWER_RADIUS * stage.pixelsPerUnit, '#ffe2a6', 2);
+  if (!s.pointer) return;
+  const superweapon = s.tool === 'super' ? superweaponOf(s.world, 0) : null;
+  if (!superweapon && !(s.tool in POWERS)) return;
+  const radius = superweapon ? SUPERWEAPONS[superweapon].radius : powerRadius(s.tool as PowerType, s.world.careers[0].levels[s.tool as PowerType]);
+  worldCircle(ctx, stage, stage.groundAt(s.pointer.x, s.pointer.y), radius, superweapon ? '#ff6b57' : '#ffe2a6', 2);
+}
+
+/** Zielgebiet einer ausgelösten Superwaffe, für beide Seiten sichtbar, und aufgeklärte Gebiete. */
+function drawWarnings(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
+  const w = s.world;
+  for (const scan of w.scans) if (scan.team === 0) worldCircle(ctx, stage, scan, scan.radius, `rgba(99,226,232,${Math.min(0.7, scan.t * 0.3)})`, 1.5, [4, 8]);
+  for (const strike of w.superStrikes) {
+    const { radius, duration } = SUPERWEAPONS[strike.kind];
+    if (strike.t > duration) continue;
+    const beat = 0.55 + 0.45 * Math.sin(w.time * 9);
+    ctx.globalAlpha = beat;
+    worldCircle(ctx, stage, strike, radius, '#ff4a35', 4);
+    ctx.globalAlpha = 1;
+    // Ring, der sich bis zum Einschlag zusammenzieht
+    if (strike.t < 0) worldCircle(ctx, stage, strike, radius * (-strike.t / SUPERWEAPONS[strike.kind].warning), '#ffb09f', 2);
+  }
+}
+
+/** Kreis am Boden in Spieleinheiten, mit richtiger Perspektive. */
+function worldCircle(
+  ctx: CanvasRenderingContext2D, stage: Stage, at: { x: number; z: number }, radius: number, color: string, line: number, dash: number[] = [],
+): void {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = line;
+  ctx.setLineDash(dash);
+  ctx.beginPath();
+  for (let i = 0; i <= 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    ctx.lineTo(...stage.toScreen(at.x + Math.cos(a) * radius, 0.2, at.z + Math.sin(a) * radius));
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
 }
 
 /** Kreis am Boden, durch den Blickwinkel leicht gestaucht. */

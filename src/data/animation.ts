@@ -39,6 +39,14 @@ export const VEHICLE_MOTION = {
     ...TANK, stiffness: 48, damping: 5, pitchPerAccel: 0.009, rollPerTurn: 0.008, shotKick: 0.1, recoil: 0,
     trackHalfWidth: 1, groundLength: 1.25, groundWidth: 0.95, exhaust: [0.6, 0.6, 1.9],
   },
+  koloss: {
+    ...TANK, stiffness: 50, damping: 8, pitchPerAccel: 0.009, shotKick: 0.75, recoil: 0.62, recoilReturn: 0.75,
+    trackHalfWidth: 1.6, groundLength: 2.2, groundWidth: 1.5, markSpacing: 0.8, exhaust: [0.95, 1.5, 3],
+  },
+  hagel: {
+    ...TANK, stiffness: 42, damping: 6.5, pitchPerAccel: 0.008, rollPerTurn: 0.01, shotKick: 0.28, recoil: 0,
+    trackHalfWidth: 1.25, groundLength: 2, groundWidth: 1.15, exhaust: [1.0, 1.2, 0.4],
+  },
   bulldozer: { ...TANK, stiffness: 54, damping: 7, pitchPerAccel: 0.013, shotKick: 0, recoil: 0, exhaust: [0.42, 2.8, -1.2] },
   sammler: {
     ...TANK, stiffness: 40, damping: 6.5, pitchPerAccel: 0.008, rollPerTurn: 0.012, shotKick: 0, recoil: 0,

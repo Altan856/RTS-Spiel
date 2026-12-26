@@ -5,10 +5,11 @@ import { RUIN, TANK_WRECK } from '../data/animation';
 import { SITES } from '../data/construction';
 import { AIRSTRIKE, FIELD_REPAIR } from '../data/powers';
 import { HARVEST } from '../data/rules';
+import { BOMBERS, FALL_SECONDS } from '../data/superweapons';
 import { heightAt } from '../map/terrain';
 import { aimHeight } from '../sim/combat';
-import type { Building, Entity, GameEvent, Unit, World } from '../sim/types';
-import { isVisibleAt } from '../sim/world';
+import type { BombKind, Building, Entity, GameEvent, Unit, World } from '../sim/types';
+import { isVisibleAt, TICK } from '../sim/world';
 import { createInstances, HIDDEN, InstanceBatch, pose } from './instances';
 import { type BlastKind, Blasts } from './blasts';
 import type { VehiclePose } from './animated/vehicles';
@@ -79,6 +80,8 @@ export class Effects {
   private readonly tracerBatch: InstanceBatch;
   private readonly projectileBatch: InstanceBatch;
   private readonly debrisBatch: InstanceBatch;
+  /** Fallende Bomben und Raketen der Superwaffen. */
+  private readonly bombBatch: InstanceBatch;
   private readonly scorchMarks: THREE.InstancedMesh;
   private scorchIndex = 0;
   private readonly tracers: Tracer[] = [];
@@ -116,6 +119,12 @@ export class Effects {
       shard(),
       new THREE.MeshStandardMaterial({ color: '#2c2723', roughness: 0.85, flatShading: true }),
       {}, 120, 120,
+    );
+    this.bombBatch = new InstanceBatch(
+      scene,
+      bombShape(),
+      new THREE.MeshStandardMaterial({ color: '#4d5148', roughness: 0.55, metalness: 0.3 }),
+      { castShadow: true }, 32, 64,
     );
     this.glowBatch = new InstanceBatch(
       scene,
@@ -161,20 +170,97 @@ export class Effects {
           this.explode(e.x, e.y, e.z, 1.35, 'granate');
           this.dirtFountain(e.x, e.z, 1);
           this.scorch(e.x, e.z, 4);
+        } else if (e.weapon === 'salvo') {
+          this.explode(e.x, e.y, e.z, 0.95, rnd() < 0.5 ? 'granate' : 'feuerball', true);
+          this.dirtFountain(e.x, e.z, 0.6);
+          this.scorch(e.x, e.z, 2.8);
         } else if (e.weapon === 'rocket') this.explode(e.x, e.y, e.z, 0.6, 'feuerball', true);
         else this.explode(e.x, e.y, e.z, 0.5, 'granate', true);
         break;
       case 'bombHit':
-        if (!isVisibleAt(w, e.x, e.z)) break;
-        this.explode(e.x, heightAt(e.x, e.z) + 0.3, e.z, 2.1, 'pilz');
-        this.scorch(e.x, e.z, 6.5);
-        this.dirtFountain(e.x, e.z, 1.5);
-        this.shockwave(e.x, e.z, 9);
+        if (isVisibleAt(w, e.x, e.z)) this.bombHit(e.kind, e.x, e.z);
         break;
+      case 'emp':
+        if (isVisibleAt(w, e.x, e.z)) this.pulse(e.x, e.z, e.radius);
+        break;
+      case 'superLaunch': {
+        const centre = w.buildings.find((b) => b.team === e.team && b.type === 'waffe');
+        if (centre && isVisibleAt(w, centre.x, centre.z)) this.launchPlume(centre);
+        break;
+      }
       case 'killed':
         if (isVisibleAt(w, e.entity.x, e.entity.z)) this.death(e.entity);
         break;
     }
+  }
+
+  private bombHit(kind: BombKind, x: number, z: number): void {
+    const y = heightAt(x, z) + 0.3;
+    if (kind === 'einschlag') {
+      this.impact(x, y, z);
+      return;
+    }
+    if (kind === 'rakete') {
+      this.explode(x, y, z, 1.55, rnd() < 0.55 ? 'granate' : 'feuerball');
+      this.scorch(x, z, 4.6);
+      this.dirtFountain(x, z, 1);
+      return;
+    }
+    this.explode(x, y, z, 2.1, kind === 'jet' || rnd() < 0.6 ? 'pilz' : 'oelbrand');
+    this.scorch(x, z, 6.5);
+    this.dirtFountain(x, z, kind === 'jet' ? 1.5 : 0.8);
+    this.shockwave(x, z, 9);
+  }
+
+  /** Der große Einschlag: Lichtblitz, Feuerwand, mehrere Druckwellen und ein verbrannter Krater. */
+  private impact(x: number, y: number, z: number): void {
+    this.fire.add(x, y + 2, z, 0, 0, 0, 0.35, 60, 30, [1, 0.95, 0.85, 1]);
+    this.glow(x, z, 38, 0.5);
+    this.explode(x, y, z, 4.6, 'pilz');
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * TAU + rnd() * 0.3;
+      const r = i % 2 ? 6 + rnd() * 3 : 11 + rnd() * 4;
+      const kind = (['oelbrand', 'feuerball', 'pilz', 'granate'] as const)[i % 4]!;
+      this.blasts.push({ x: x + Math.cos(a) * r, y, z: z + Math.sin(a) * r, size: 1.5 + rnd() * 1.1, delay: 0.06 + r * 0.028 + rnd() * 0.1, small: false, kind });
+    }
+    for (const [reach, delay] of [[14, 0], [22, 0.12], [30, 0.3]] as const) this.waves.push({ x, z, reach, delay });
+    this.dirtFountain(x, z, 4);
+    for (const size of [34, 24, 14]) this.scorch(x, z, size);
+    this.shake += 1.2 * Math.max(0.25, 1 - Math.hypot(x - this.look.x, z - this.look.z) / 90);
+  }
+
+  /** Störimpuls: blauer Ring, der nach außen läuft, und überspringende Funken. */
+  private pulse(x: number, z: number, radius: number): void {
+    this.fire.add(x, 2, z, 0, 0, 0, 0.3, radius * 1.6, radius * 2.6, [0.35, 0.7, 1, 0.8]);
+    const n = Math.round(radius * 9);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU;
+      const v = radius * (1.6 + rnd() * 0.25);
+      this.fire.add(x, heightAt(x, z) + 0.6, z, Math.cos(a) * v, 0.6, Math.sin(a) * v, 0.6, 1.1, 1.9, [0.3, 0.65, 1, 0.85]);
+    }
+    for (let i = 0; i < radius * 6; i++) {
+      const a = rnd() * TAU;
+      const r = Math.sqrt(rnd()) * radius;
+      this.electric(x + Math.cos(a) * r, 0.6 + rnd() * 2, z + Math.sin(a) * r);
+    }
+    this.shake += 0.12;
+  }
+
+  private electric(x: number, y: number, z: number): void {
+    this.fire.add(x, y, z, mid() * 5, 1 + rnd() * 3, mid() * 5, 0.25 + rnd() * 0.3, 0.3, 0.1, [0.5, 0.8, 1, 1], { sprite: SPRITE.soft });
+  }
+
+  /** Start aus der Waffenzentrale: Feuerstrahl und Qualmsäule über dem Schacht. */
+  private launchPlume(b: Building): void {
+    const [x, z] = [b.x + 0.95, b.z + 0.35];
+    for (let i = 0; i < 46; i++) {
+      const v = 6 + rnd() * 26;
+      this.smoke.add(x + mid(), b.y + 2, z + mid(), mid() * 2, v, mid() * 2, 1.8 + rnd() * 1.6, 1, 4.5, [0.86, 0.82, 0.76, 0.5]);
+      this.fire.add(x, b.y + 2, z, mid() * 1.5, v * 1.3, mid() * 1.5, 0.5 + rnd() * 0.5, 1.8, 0.5, [1, 0.7, 0.3, 0.9]);
+    }
+    this.shockwave(x, z, 9);
+    this.glow(x, z, 30, 0.9);
+    this.shake += 0.3 * Math.max(0, 1 - Math.hypot(x - this.look.x, z - this.look.z) / 45);
   }
 
   private muzzleFlash(e: Extract<GameEvent, { type: 'shot' }>): void {
@@ -400,6 +486,7 @@ export class Effects {
 
   private unitTrail(w: World, u: Unit, dt: number): void {
     const { x, z } = u;
+    if (u.stun > 0 && chance(14, dt)) this.electric(x + mid() * u.radius, u.y + 1 + rnd(), z + mid() * u.radius);
     if (u.fall > 0) {
       this.fire.add(x, u.y + 3, z, 0, 0, 0, 0.05, 3, 3, [0.9, 0.85, 0.7, 0.35]);
       return;
@@ -416,6 +503,7 @@ export class Effects {
   }
 
   private buildingSmoke(b: Building, dt: number): void {
+    if (b.stun > 0 && chance(24, dt)) this.electric(b.x + mid() * b.radius * 1.6, b.y + 1 + rnd() * b.def.height * 0.6, b.z + mid() * b.radius * 1.6);
     if (!b.done) {
       if (chance(24, dt)) {
         const a = rnd() * 7;
@@ -459,7 +547,7 @@ export class Effects {
     for (const f of w.repairFields) {
       if (!chance(30, dt)) continue;
       const a = rnd() * TAU;
-      const r = rnd() * (FIELD_REPAIR.radius - 1);
+      const r = Math.sqrt(rnd()) * (FIELD_REPAIR.levels[f.level]!.radius - 1);
       this.fire.add(f.x + Math.cos(a) * r, 0.3, f.z + Math.sin(a) * r, 0, 2.5, 0, 1, 0.5, 0.2, [0.4, 1, 0.6, 0.8]);
     }
   }
@@ -523,6 +611,40 @@ export class Effects {
       if (!shell && chance(45, dt)) this.smoke.add(x, y, z, 0, 0.3, 0, 0.7, 0.35, 1.1, WHITE_SMOKE);
     }
     this.projectileBatch.end();
+    this.bombBatch.begin();
+    this.drawBombs(w, dt, alpha);
+    this.bombBatch.end();
+  }
+
+  /** Fallende Geschosse der Superwaffen. */
+  private drawBombs(w: World, dt: number, alpha: number): void {
+    for (const b of w.bombs) {
+      if (b.kind === 'jet' || !isVisibleAt(w, b.x, b.z)) continue;
+      const t = b.t + (1 - alpha) * TICK;
+      const ground = heightAt(b.x, b.z);
+      if (b.kind === 'bombe') {
+        const fallen = 1 - t / FALL_SECONDS.bombe;
+        this.bombBatch.push(pose(b.x, ground + BOMBERS.height * (1 - fallen * fallen), b.z, 1, 1, 1, Math.PI / 2 - 0.5 * (1 - fallen)));
+        continue;
+      }
+      // Kommt schräg aus der Richtung der eigenen Basis
+      const side = b.team ? 1 : -1;
+      const [slope, speed] = b.kind === 'rakete' ? [17, 42] : [26, 120];
+      const [x, y, z] = [b.x + side * slope * t, ground + speed * t, b.z - side * slope * t];
+      if (b.kind === 'rakete') {
+        this.bombBatch.push(pose(x, y, z, 0.8, 0.8, 1.5, Math.atan2(speed, slope * 1.41), Math.atan2(-side, side)));
+        if (chance(50, dt)) this.smoke.add(x, y, z, 0, 0.3, 0, 0.9, 0.5, 1.6, WHITE_SMOKE);
+        if (chance(40, dt)) this.fire.add(x, y + 0.6, z, 0, 0, 0, 0.12, 1.4, 0.5, [1, 0.65, 0.25, 0.9]);
+      } else if (dt > 0) {
+        this.fire.add(x, y, z, 0, 0, 0, 0.1, 12, 9, [1, 0.95, 0.85, 1]);
+        for (let i = 0; i < 7; i++) {
+          const back = (i / 7) * 0.09;
+          this.fire.add(x + side * slope * back, y + speed * back, z - side * slope * back, mid(), 0, mid(), 0.5, 5.5 - i * 0.4, 1.5, [1, 0.72, 0.36, 0.8]);
+        }
+        this.smoke.add(x, y + 4, z, mid(), 0, mid(), 2.5, 2, 6, [0.5, 0.45, 0.4, 0.4]);
+        this.glow(b.x, b.z, 30 * (1 - t / FALL_SECONDS.einschlag) + 6, 0.05);
+      }
+    }
   }
 
   private drawDebris(dt: number): void {
@@ -564,6 +686,12 @@ function shard(): THREE.BufferGeometry {
   for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * 1.1, p.getY(i) * 0.35 + p.getX(i) * 0.2, p.getZ(i) * 0.8);
   g.computeVertexNormals();
   return g;
+}
+
+/** Bombe mit Spitze und Leitwerk, zeigt nach +z. */
+function bombShape(): THREE.BufferGeometry {
+  const profile = [[0, -0.95], [0.3, -0.95], [0.12, -0.55], [0.27, -0.2], [0.27, 0.45], [0.16, 0.8], [0, 0.95]];
+  return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 10).rotateX(Math.PI / 2);
 }
 
 function scorchTexture(): THREE.Texture {

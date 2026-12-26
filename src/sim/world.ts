@@ -1,12 +1,14 @@
 /** Spielwelt anlegen, Einheiten und Gebäude erzeugen, Zustand abfragen. */
 import { Rng } from '../core/rng';
 import { AI } from '../data/ai';
-import { BUILDINGS, type BuildingType } from '../data/buildings';
+import type { BuildingType } from '../data/buildings';
 import { DIFFICULTIES, type Difficulty } from '../data/difficulty';
+import { buildingFor, unitFor } from '../data/generals';
 import { POWER_TYPES, POWERS, type PowerType } from '../data/powers';
 import { RULES } from '../data/rules';
-import { UNITS, type UnitType } from '../data/units';
+import type { UnitType } from '../data/units';
 import { CELL, cellAt, CELLS, cellX, cellZ, GRID, heightAt, HOMES, ORE_SPOTS } from '../map/terrain';
+import { newCareer } from './career';
 import { footprint, gridChanged } from './pathing';
 import type { AiState, Building, Entity, Team, Unit, World } from './types';
 import { TEAMS } from './types';
@@ -22,6 +24,8 @@ const startCooldowns = (): Record<PowerType, number> =>
 export function createWorld(difficulty: Difficulty, seed: number): World {
   return {
     difficulty,
+    generals: [null, null],
+    careers: [newCareer(), newCareer()],
     rng: new Rng(seed),
     time: 0,
     result: 0,
@@ -33,6 +37,8 @@ export function createWorld(difficulty: Difficulty, seed: number): World {
     strikes: [],
     bombs: [],
     repairFields: [],
+    superStrikes: [],
+    scans: [],
     ore: ORE_SPOTS.map((o) => ({ cell: o.cell, x: cellX(o.cell), z: cellZ(o.cell), amount: o.amount, max: o.amount })),
     money: [RULES.startMoney, RULES.startMoney],
     power: [{ made: 0, used: 0 }, { made: 0, used: 0 }],
@@ -67,8 +73,11 @@ export function createAi(difficulty: Difficulty): AiState {
 }
 
 /** Neue Partie mit Startaufstellung. `aiTeams`: welche Seiten der Computer steuert. */
-export function createMatch(difficulty: Difficulty, seed: number, aiTeams: Team[] = [1]): World {
+export function createMatch(
+  difficulty: Difficulty, seed: number, aiTeams: Team[] = [1], generals: World['generals'] = [null, null],
+): World {
   const w = createWorld(difficulty, seed);
+  w.generals = [...generals];
   for (const team of TEAMS) {
     const [x, z] = HOMES[team];
     const s = team === 0 ? 1 : -1;
@@ -87,7 +96,7 @@ export function createMatch(difficulty: Difficulty, seed: number, aiTeams: Team[
 const startHeading = (team: Team): number => (team ? Math.PI * 1.25 : Math.PI * 0.25);
 
 export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: number, init: Partial<Unit> = {}): Unit {
-  const def = UNITS[type];
+  const def = unitFor(w.generals[team], type);
   const heading = init.heading ?? startHeading(team);
   const unit: Unit = {
     kind: 'unit',
@@ -102,7 +111,7 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
     homeX: x, homeZ: z, goalX: x, goalZ: z, goalCell: cellAt(x, z),
     waypoint: null, repathIn: 0, stuckFor: 0,
     steerOffset: 0, steerPace: 1, steerSide: 1, steerIn: 0, blockedFor: 0, reverseFor: 0, closest: Infinity, noProgressFor: 0, squeezeFor: 0,
-    target: null, passingTarget: null,
+    target: null, passingTarget: null, burstLeft: 0, stun: 0,
     cooldown: 0, scanIn: w.rng.next() * 0.3, side: 1,
     lastHit: -99, xp: 0, rank: 0,
     cargo: 0, unloading: false, skipOre: -1, oreIndex: -1, buildId: 0, workSpot: null, workLeft: 0, stayPut: false,
@@ -114,7 +123,7 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
 }
 
 export function spawnBuilding(w: World, type: BuildingType, team: Team, cx: number, cz: number, done: boolean): Building {
-  const def = BUILDINGS[type];
+  const def = buildingFor(w.generals[team], type);
   const x = (cx + def.size / 2) * CELL;
   const z = (cz + def.size / 2) * CELL;
   const turret = startHeading(team);
@@ -128,7 +137,7 @@ export function spawnBuilding(w: World, type: BuildingType, team: Team, cx: numb
     done, progress: done ? 1 : 0,
     queue: [], queueProgress: 0, rally: null, repairing: false, dock: 0,
     known: team === 0,
-    turret, prevTurret: turret, target: null, cooldown: 0, scanIn: 0, side: 1,
+    turret, prevTurret: turret, target: null, cooldown: 0, scanIn: 0, side: 1, stun: 0, charge: 0,
   };
   for (const c of footprint(b)) w.occupied[c] = b.id;
   w.buildings.push(b);
@@ -185,7 +194,7 @@ export const distanceTo = (from: { x: number; z: number }, to: Entity): number =
 export function updateVision(w: World): void {
   const v = w.vision;
   for (let i = 0; i < CELLS; i++) if (v[i] === 2) v[i] = 1;
-  const reveal = (e: Entity, sight: number): void => {
+  const reveal = (e: { x: number; z: number }, sight: number): void => {
     const cx = Math.floor(e.x / CELL);
     const cz = Math.floor(e.z / CELL);
     const r = Math.ceil(sight);
@@ -198,5 +207,6 @@ export function updateVision(w: World): void {
   };
   for (const u of w.units) if (u.team === 0) reveal(u, u.def.sight);
   for (const b of w.buildings) if (b.team === 0) reveal(b, b.done ? b.def.sight : RULES.constructionSight);
+  for (const s of w.scans) if (s.team === 0) reveal(s, s.radius / CELL);
   for (const b of w.buildings) if (!b.known && footprint(b).some((c) => v[c] === 2)) b.known = true;
 }

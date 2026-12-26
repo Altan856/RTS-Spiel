@@ -1,6 +1,9 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
 import { GameAudio } from '../audio/audio';
 import type { Difficulty } from '../data/difficulty';
+import { GENERAL_TYPES, GENERALS, type GeneralType } from '../data/generals';
+import { CAREER } from '../data/powers';
+import { SUPERWEAPONS } from '../data/superweapons';
 import { BENCHMARK, type BenchmarkPreset, QUALITY, type QualityLevel, type QualitySetting } from '../data/graphics';
 import { CELL, HOMES } from '../map/terrain';
 import { Actions } from '../input/actions';
@@ -22,7 +25,7 @@ import { Menu } from '../ui/menu';
 import { Minimap } from '../ui/minimap';
 import { PerfPanel } from '../ui/perfPanel';
 import { Toast } from '../ui/toast';
-import { createBackdrop } from './backdrop';
+import { createBackdrop, directBackdrop } from './backdrop';
 import { Benchmark, describeResult } from './benchmark';
 import { FrameStats } from './frameStats';
 import { Showcase } from './showcase';
@@ -81,7 +84,8 @@ export class Game {
       toast: (text, info) => this.showToast(text, info),
       refresh: () => this.hud.update(),
     });
-    this.hud = new Hud(this.session, this.actions, this.audio, renderThumbnails(stage.renderer, models), this.keys);
+    const thumbnails = renderThumbnails(stage.renderer, models);
+    this.hud = new Hud(this.session, this.actions, this.audio, thumbnails, this.keys);
     this.minimap = new Minimap(this.session, stage, (x, z) => this.actions.moveSelectionTo(x, z));
     this.pointer = new PointerInput(byId<HTMLCanvasElement>('gl'), this.session, stage, this.actions, () => this.hud.update());
     this.keyboard = new KeyboardInput(this.session, this.actions, this.keys, {
@@ -91,12 +95,13 @@ export class Game {
       togglePerfPanel: () => this.perf.toggle(),
     });
     this.menu = new Menu(this.audio, {
-      start: (difficulty) => this.start(difficulty),
+      start: (difficulty, general, foe) => this.start(difficulty, general, foe),
       resume: () => this.resume(),
       startBenchmark: (preset) => this.startBenchmark(preset),
       startShowcase: () => this.startShowcase(),
+      home: () => this.home(),
       setQuality: (setting) => this.setQuality(setting),
-    });
+    }, thumbnails);
     new KeyEditor(this.keys);
     initCursors();
     byId('bPause').onclick = () => this.pause();
@@ -127,13 +132,16 @@ export class Game {
 
   /* ---------- Ablauf ---------- */
 
-  start(difficulty: Difficulty): void {
+  /** `foe`: General des Gegners, null = Zufall. */
+  start(difficulty: Difficulty, general: GeneralType, foe: GeneralType | null): void {
     this.audio.unlock();
-    this.enterWorld(createMatch(difficulty, Date.now() | 0));
+    const rival = foe ?? GENERAL_TYPES[Math.floor(Math.random() * GENERAL_TYPES.length)]!;
+    this.enterWorld(createMatch(difficulty, Date.now() | 0, [1], [general, rival]));
     const { look } = this.view.stage;
     look.x = HOMES[HUMAN][0] * CELL;
     look.z = HOMES[HUMAN][1] * CELL + 2;
     this.play();
+    this.showToast(`Dein Gegner: ${GENERALS[rival].name}, ${GENERALS[rival].title}`, true);
   }
 
   resume(): void {
@@ -145,9 +153,7 @@ export class Game {
     }
     const w = restoreGame();
     if (!w) {
-      this.menu.open({
-        title: 'Spielstand defekt', text: 'Der gespeicherte Stand lässt sich nicht laden.', startLabel: 'Neues Spiel', canResume: false,
-      });
+      this.menu.open('result', false, 'Spielstand defekt', 'Der gespeicherte Stand lässt sich nicht laden.');
       return;
     }
     this.enterWorld(w);
@@ -197,9 +203,20 @@ export class Game {
     this.session.paused = true;
     this.pointer.reset();
     storeGame(this.session.world);
-    this.menu.open({
-      title: 'Pause', text: 'Dein Spielstand ist auf diesem Gerät gespeichert.', startLabel: 'Neu starten', canResume: true,
-    });
+    this.menu.open('pause', true, 'Pause', 'Dein Spielstand ist auf diesem Gerät gespeichert.');
+  }
+
+  /** Hauptmenü mit laufendem Gefecht im Hintergrund. */
+  private home(): void {
+    this.session.mode = 'menu';
+    this.session.paused = false;
+    this.audio.enabled = false;
+    this.toast.hide();
+    this.hud.setVisible(false);
+    this.perf.setPlaying(false);
+    this.enterWorld(createBackdrop());
+    this.menu.open('main', restoreGame() !== null);
+    this.resize();
   }
 
   private play(): void {
@@ -236,7 +253,7 @@ export class Game {
     this.pointer.reset();
     this.hud.setVisible(false);
     this.perf.setPlaying(false);
-    this.menu.open({ title, text, startLabel: 'Neues Spiel', canResume: restoreGame() !== null });
+    this.menu.open('result', restoreGame() !== null, title, text);
     this.benchmark = null;
     this.showcase = null;
     this.session.sandboxHint = '';
@@ -355,14 +372,22 @@ export class Game {
     }
   }
 
-  /** Langsame Kamerafahrt hinter Startbildschirm und Ergebnis. */
+  /** Langsame Kamerafahrt über das Gefecht hinter Hauptmenü und Ergebnis. */
   private backdropFrame(t: number, dt: number): void {
     const { stage } = this.view;
+    if (this.session.mode === 'menu') {
+      this.accumulator += dt;
+      while (this.accumulator >= TICK) {
+        this.accumulator -= TICK;
+        directBackdrop(this.session.world);
+        step(this.session.world);
+      }
+    }
     const [x, z] = HOMES[HUMAN];
     stage.look.x = (x + 9 + Math.sin(t * 0.00006) * 7) * CELL;
     stage.look.z = (z - 2 + Math.cos(t * 0.00005) * 4) * CELL;
     stage.distance = stage.width < stage.height ? 64 : 52;
-    this.view.draw(this.session, dt, 1);
+    this.view.draw(this.session, dt, this.session.mode === 'menu' ? this.accumulator / TICK : 1);
   }
 
   private scroll(dt: number): void {
@@ -421,6 +446,7 @@ export class Game {
         if (e.building.team === HUMAN) this.audio.play('place', e.building);
         break;
       case 'built':
+        if (e.building.type === 'waffe' && e.building.team !== HUMAN) this.alarm(e.building, 'Der Gegner hat eine Waffenzentrale!');
         if (e.building.team !== HUMAN || this.showcase) break;
         this.showToast(`${e.building.def.name} fertig`, true);
         this.audio.play('done');
@@ -438,6 +464,28 @@ export class Game {
       case 'airstrike':
         this.audio.play('jet', e);
         if (e.team !== HUMAN) this.alarm(e, 'Feindlicher Luftschlag!');
+        break;
+      case 'emp':
+        this.audio.play('emp', e);
+        if (e.team !== HUMAN) this.alarm(e, 'Feindlicher Störimpuls!');
+        break;
+      case 'generalRank':
+        if (e.team !== HUMAN) break;
+        this.showToast(`Generalsrang ${e.rank}! ${CAREER.points[e.rank - 1]} neue Punkte im Reiter „General“`, true);
+        this.audio.play('rank');
+        break;
+      case 'superReady':
+        if (e.team === HUMAN) this.showToast('Superwaffe bereit!', true);
+        else this.showToast('Die feindliche Superwaffe ist bereit!');
+        this.audio.play(e.team === HUMAN ? 'done' : 'alarm');
+        break;
+      case 'superLaunch':
+        this.audio.play('launch');
+        if (e.team === HUMAN) this.showToast(`${SUPERWEAPONS[e.kind].name} ausgelöst`, true);
+        else this.alarm(e, `${SUPERWEAPONS[e.kind].name}! Bring deine Truppen weg!`);
+        break;
+      case 'bombHit':
+        if (e.kind === 'einschlag') this.audio.play('mega');
         break;
       case 'airdrop':
         this.audio.play('jet', e);

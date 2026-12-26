@@ -18,6 +18,7 @@ export const KEY_ACTIONS = {
   card6: { label: 'Karte 6', group: 'Leiste', code: 'KeyN' },
   card7: { label: 'Karte 7', group: 'Leiste', code: 'KeyM' },
   card8: { label: 'Karte 8', group: 'Leiste', code: 'Comma' },
+  card9: { label: 'Karte 9', group: 'Leiste', code: 'Period' },
   base: { label: 'Zur Basis', group: 'Ansicht', code: 'KeyH' },
   alarm: { label: 'Zum letzten Alarm', group: 'Ansicht', code: 'Space' },
   perf: { label: 'Bildrate anzeigen', group: 'Ansicht', code: 'KeyF' },
