@@ -20,7 +20,7 @@ import { byId, setText } from './dom';
 import { GENERAL_ICONS } from './icons';
 
 const ORDERS: Record<Unit['order'], string> = {
-  idle: 'Wartet', move: 'Unterwegs', attackMove: 'Rückt kämpfend vor', attack: 'Greift an', harvest: 'Sammelt Kupfer', build: 'Baut', enter: 'Besetzt ein Haus', capture: 'Nimmt ein Gebäude ein', mend: 'Zur Reparatur', guard: 'Sichert den Bereich',
+  idle: 'Wartet', move: 'Unterwegs', attackMove: 'Rückt kämpfend vor', attack: 'Greift an', harvest: 'Sammelt Vorräte', build: 'Baut', enter: 'Besetzt ein Haus', capture: 'Nimmt ein Gebäude ein', mend: 'Zur Reparatur', guard: 'Sichert den Bereich',
 };
 const FLIGHT_STATES: Partial<Record<Flight['phase'], string>> = {
   parked: 'Am Stellplatz', out: 'Rollt zum Start', roll: 'Startet', home: 'Kehrt zurück', final: 'Landet', rollout: 'Landet', in: 'Rollt zum Stellplatz',
@@ -100,7 +100,7 @@ export class InfoPanel {
     if (e.type === 'sammler') values.push(['Ladung', String(Math.floor((e as Unit).cargo))]);
     if (e.kind === 'building' && isHouse(e)) {
       values.push(['Besatzung', `${e.occupants.length} / ${capacityOf(e)}`]);
-      if (e.def.civil!.income) values.push(['Kupfer', `+${e.def.civil!.income} /s`]);
+      if (e.def.civil!.income) values.push(['Vorräte', `+${e.def.civil!.income} /s`]);
     } else if (e.kind === 'building' && e.def.power) values.push(['Energie', `${e.def.power > 0 ? '+' : ''}${e.def.power}`]);
     if (e.kind === 'unit' && e.def.squadron) {
       const jets = crewOf(this.session.world, e);

@@ -7,7 +7,7 @@
 | Ordner | Inhalt |
 |---|---|
 | `src/data/` | Alle Werte: Einheiten, Gebäude, Waffen, Schwierigkeit, Karte, Grafikstufen, Länder, Missionen, Spielname |
-| `src/map/` | Gelände, begehbare Zellen, Kupfer |
+| `src/map/` | Gelände, begehbare Zellen, Straßen, Vorräte |
 | `src/sim/` | Simulation in festen Schritten (30 pro Sekunde), ohne Grafik. Eingriffe nur über Befehle (`commands.ts`) |
 | `src/ai/` | Computergegner |
 | `src/render/` | Darstellung mit Three.js |

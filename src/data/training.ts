@@ -35,7 +35,7 @@ export const TRAINING_STEPS: TrainingStep[] = [
     point: card('kraftwerk', 'b'), done: (s) => hasBuilding(s.world, 0, 'kraftwerk'),
   },
   {
-    title: 'Geld', mouse: 'Baue eine Raffinerie nah am Kupfer, dort wo der Pfeil steht. Ihr Sammler bringt dir von selbst Geld.', touch: 'Baue eine Raffinerie nah am Kupfer, dort wo der Pfeil steht. Ihr Sammler bringt dir von selbst Geld.',
+    title: 'Geld', mouse: 'Baue ein Depot nah an den Vorräten, dort wo der Pfeil steht. Sein Sammler bringt dir von selbst Geld.', touch: 'Baue ein Depot nah an den Vorräten, dort wo der Pfeil steht. Sein Sammler bringt dir von selbst Geld.',
     point: card('raffinerie', 'b'), place: 'kupfer', done: (s) => hasBuilding(s.world, 0, 'raffinerie'),
   },
   {

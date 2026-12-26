@@ -46,7 +46,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
         name: 'Raketenbatterie', text: 'Lenkraketen gegen Fahrzeuge und Gebäude, mit großer Reichweite.', cost: 750,
         weapon: { kind: 'missile', damage: 52, cooldown: 1.15, range: 20, muzzle: { forward: 1.5, height: 3.95, side: 0.62 } },
       },
-      handel: { name: 'Versorgungszentrum', text: 'Bekommt laufend Nachschub aus der Luft: dauerhaftes Einkommen, auch ohne Kupfer.' },
+      handel: { name: 'Versorgungszentrum', text: 'Bekommt laufend Nachschub aus der Luft: dauerhaftes Einkommen, auch ohne Vorräte auf der Karte.' },
     },
   },
   china: {
@@ -60,7 +60,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
         name: 'Zwillingsgeschütz', text: 'Zwei schwere Kanonen in einem runden Panzerturm.',
         weapon: { kind: 'tower', damage: 40, cooldown: 0.95, range: 16.5, muzzle: { forward: 2.85, height: 3.78, side: 0.32 } },
       },
-      handel: { name: 'Rechenzentrum', text: 'Verdient dauerhaft Geld, auch wenn das Kupfer verbraucht ist.' },
+      handel: { name: 'Rechenzentrum', text: 'Verdient dauerhaft Geld, auch wenn die Lager leer sind.' },
     },
   },
   grf: {
@@ -72,7 +72,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
       hq: { name: 'Lager', text: 'Kommandozelt der Widerstandsfront. Bildet Bulldozer aus.' },
       kaserne: { name: 'Ausbildungslager', cost: 700, text: 'Zelte und Übungsplatz, hier entstehen Soldaten.' },
       fabrik: { name: 'Werkstatt', cost: 1900, text: 'Schweißt aus allem Fahrbaren Kampfwagen und Panzer.' },
-      raffinerie: { name: 'Schmelzofen', cost: 1700, text: 'Hier laden die Sammler ihr Kupfer ab.' },
+      raffinerie: { name: 'Umschlagplatz', cost: 1700, text: 'Hier laden die Sammler ihre Vorräte ab.' },
       labor: { name: 'Bastelwerkstatt', cost: 1700, text: 'Schaltet schwere Einheiten und Verbesserungen frei.' },
       waffe: { name: 'Raketenversteck', text: 'Lädt die Superwaffe deines Kommandanten auf.' },
       werft: { name: 'Fischerhafen', text: 'Rüstet Kutter und Frachter zu Kriegsschiffen um. Muss an tiefem Wasser stehen.' },
@@ -82,7 +82,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
         weapon: { kind: 'rocket', damage: 34, cooldown: 0.95, range: 16, muzzle: { forward: 1.1, height: 3.2, side: 0.6 } },
       },
       luftabwehr: { name: 'Flakstellung', text: 'Vierlingsflak gegen Flugzeuge, auch gut gegen Infanterie.', cost: 550, weapon: { kind: 'gatling', damage: 7.5, cooldown: 0.12, range: 18, muzzle: { forward: 2, height: 3.3, side: 0.5 } } },
-      handel: { name: 'Schwarzmarkt', text: 'Dauerhaftes Einkommen aus dunklen Geschäften, auch ohne Kupfer.' },
+      handel: { name: 'Schwarzmarkt', text: 'Dauerhaftes Einkommen aus dunklen Geschäften, auch ohne Vorräte auf der Karte.' },
     },
   },
   tuerkei: {
@@ -93,7 +93,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     buildings: {
       kraftwerk: { name: 'Erdwärmekraftwerk', text: 'Heißer Dampf aus der Tiefe treibt die Turbinen.', power: 10, cost: 500 },
       turm: { name: 'Lenkwaffenturm', text: 'Zwei Kästen mit Lenkraketen gegen Fahrzeuge und Gebäude.', cost: 700, weapon: { kind: 'missile', damage: 46, cooldown: 1.1, range: 19, muzzle: { forward: 1.4, height: 3.95, side: 0.72 } } },
-      handel: { name: 'Basar', text: 'Handel bringt dauerhaft Geld, auch ohne Kupfer.' },
+      handel: { name: 'Basar', text: 'Handel bringt dauerhaft Geld, auch ohne Vorräte auf der Karte.' },
     },
   },
   russland: {
@@ -115,7 +115,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     buildings: {
       kraftwerk: { name: 'Windpark', text: 'Drei Windräder mit Speicher liefern sauberen Strom.', power: 11, cost: 500 },
       turm: { name: 'Laserturm', text: 'Bündelt Licht auf ein Ziel. Trifft auch Flugzeuge.', cost: 650, power: -2, weapon: { kind: 'laser', damage: 7.2, cooldown: 0.1, range: 18.5, muzzle: { forward: 0.95, height: 3.92 } } },
-      handel: { name: 'Logistikzentrum', text: 'Verdient dauerhaft Geld, auch wenn das Kupfer verbraucht ist.' },
+      handel: { name: 'Logistikzentrum', text: 'Verdient dauerhaft Geld, auch wenn die Lager leer sind.' },
     },
   },
   arabien: {

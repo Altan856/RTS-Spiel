@@ -1,4 +1,5 @@
 /** Gebäude: Baufortschritt, Produktion, Reparatur, Türme. */
+import { formMarch } from './march';
 import { SQUAD_BUILD_TIME } from '../data/squads';
 import { RULES } from '../data/rules';
 import { clamp, wrapAngle } from '../core/math';
@@ -105,10 +106,37 @@ function turnBarrels(b: Building, angle: number, rate: number, dt: number): bool
   return Math.abs(off) < 0.12;
 }
 
+/** Ein Trupp ist ein einziger Auftrag: Alle werden zugleich fertig, marschieren zu zweit aus dem Tor und stellen sich davor auf. */
+function produceSquad(w: World, b: Building, squad: number, dt: number): void {
+  const members = b.queue.filter((_, i) => b.queueSquad[i] === squad);
+  const time = members.reduce((sum, t) => sum + defOf(w, b.team, t).buildTime, 0) * SQUAD_BUILD_TIME;
+  b.queueProgress += (dt / time) * (lowPower(w, b.team) ? RULES.lowPowerFactor : 1);
+  if (b.queueProgress < 1) return;
+  b.queueProgress = 0;
+  b.queue = b.queue.filter((_, i) => b.queueSquad[i] !== squad);
+  b.queueSquad = b.queueSquad.filter((id) => id !== squad);
+  const half = (b.def.size * CELL) / 2;
+  const units = members.map((type, i) => {
+    const row = Math.floor(i / 2);
+    const deep = Math.min(row, 3) * 1.15;
+    const exit = { building: b.id, facing: b.facing, left: deep + half + 1.4, wait: Math.max(0, row - 3) * 0.3 };
+    const unit = spawnUnit(w, type, b.team, ...at(b, i % 2 ? 0.55 : -0.55, -deep), { heading: facingAngle(b.facing), exit });
+    unit.squad = squad;
+    unit.formation = 'linie';
+    return unit;
+  });
+  const [gx, gz] = b.rally ?? inFront(b, 11);
+  orderMove(w, units, 'attackMove', gx, gz);
+  formMarch(w, units, 'attackMove', gx, gz);
+  for (const unit of units) w.emit({ type: 'trained', unit });
+  w.emit({ type: 'squadReady', squad, team: b.team });
+}
+
 function produce(w: World, b: Building, dt: number): void {
+  if (b.queueSquad[0]) return produceSquad(w, b, b.queueSquad[0], dt);
   const type = b.queue[0]!;
   const { buildTime, body, armor, jet } = defOf(w, b.team, type);
-  b.queueProgress += (dt / (buildTime * (b.queueSquad[0] ? SQUAD_BUILD_TIME : 1))) * (lowPower(w, b.team) ? RULES.lowPowerFactor : 1);
+  b.queueProgress += (dt / buildTime) * (lowPower(w, b.team) ? RULES.lowPowerFactor : 1);
   if (b.queueProgress < 1) return;
   const parking = jet ? freeSlot(w, b.team, b) : null;
   // Kein Stellplatz frei: Der fertige Jet wartet im Hangar.
@@ -118,7 +146,7 @@ function produce(w: World, b: Building, dt: number): void {
   }
   b.queueProgress = 0;
   b.queue.shift();
-  const squad = b.queueSquad.shift() ?? 0;
+  b.queueSquad.shift();
   if (jet && parking) {
     const [x, z] = slotPosition(parking.base, parking.slot);
     const unit = spawnUnit(w, type, b.team, x, z, { heading: parkHeading(parking.base, parking.slot), flight: parkedFlight(parking.base, parking.slot, jet.ammo) });
@@ -146,8 +174,4 @@ function produce(w: World, b: Building, dt: number): void {
     orderMove(w, [unit], unit.def.weapon ? 'attackMove' : 'move', gx, gz);
   }
   w.emit({ type: 'trained', unit });
-  if (!squad) return;
-  unit.squad = squad;
-  unit.formation = 'linie';
-  if (!b.queueSquad.includes(squad)) w.emit({ type: 'squadReady', squad, team: b.team });
 }

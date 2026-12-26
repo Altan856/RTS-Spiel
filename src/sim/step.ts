@@ -1,5 +1,5 @@
 import { think } from '../ai/ai';
-import { AIRDROP, POWER_TYPES } from '../data/powers';
+import { POWER_TYPES } from '../data/powers';
 import { UPGRADE_FACTORS } from '../data/upgrades';
 import { REGROW, RULES, WRECKS } from '../data/rules';
 import { stepBuilding } from './buildings';
@@ -15,7 +15,7 @@ import type { Team, World } from './types';
 import { resolveCollisions } from './collision';
 import { incomeFactor, stepUnit, updateHeight } from './units';
 import { stepHazards } from './hazards';
-import { allied, hasBuilding, lowPower, TICK, updateVision } from './world';
+import { allied, fallRate, hasBuilding, lowPower, TICK, updateVision } from './world';
 
 const VISION_INTERVAL = 0.2;
 /** Schritte zwischen zwei Gedanken eines Computers, also eine Sekunde. */
@@ -47,7 +47,7 @@ export function step(w: World): void {
   for (let i = 0; i < unitCount; i++) {
     const u = w.units[i]!;
     if (u.dead) continue;
-    if (u.fall > 0) u.fall -= dt * AIRDROP.fallSpeed;
+    if (u.fall > 0) u.fall -= dt * fallRate(u);
     else stepUnit(w, u, dt);
   }
   for (const b of w.buildings) if (!b.dead) stepBuilding(w, b, dt);

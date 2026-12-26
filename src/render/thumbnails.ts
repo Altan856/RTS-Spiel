@@ -85,7 +85,7 @@ function buildSubject(type: EntityType, assets: ModelAssets, look: Look): Subjec
     return { model, center: new THREE.Vector3(0, 1.5, 0.1), radius: 0.7 };
   }
   if (isVehicle(type)) {
-    const vehicles = new VehicleRenderer(model, own?.models.get(type) ?? assets.models[type as ModelName]);
+    const vehicles = new VehicleRenderer(model, own?.models.get(type) ?? assets.models[type as ModelName], assets.models.vorrat);
     vehicles.begin();
     vehicles.draw(0, { ...newVehiclePose(type, 0, 0, 0, 0.3), ground: 0, groundPitch: 0, groundRoll: 0 }, 1);
     vehicles.end();

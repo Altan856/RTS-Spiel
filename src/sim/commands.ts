@@ -2,8 +2,10 @@
  * Alle Eingriffe ins Spiel laufen über Befehle. Mensch und KI benutzen dieselben.
  * Befehle enthalten nur einfache Werte, damit man sie später auch über ein Netz schicken kann.
  */
+import { TRANSPORT } from '../data/rules';
+import { freeCellNear } from './pathing';
 import type { Shape } from '../data/rules';
-import { type SquadDef, SQUADS, type SquadType } from '../data/squads';
+import { SQUAD_PRICE, type SquadDef, SQUADS, type SquadType } from '../data/squads';
 import { orderStrike, recallJets } from './carrier';
 import { type Facing, isFacing } from '../core/facing';
 import type { BuildingType } from '../data/buildings';
@@ -16,7 +18,7 @@ import { UNITS, type UnitType } from '../data/units';
 import { builderAt, buildersOf, isBuilder, startBuilding } from './builders';
 import { learn } from './career';
 import { launchSuperweapon } from './superweapons';
-import { CELL } from '../map/terrain';
+import { CELL, cellAt, cellX, cellZ } from '../map/terrain';
 import { atShore, capacityOf, evacuate, findShelter, freeRoom, isHouse, isInfantry, orderEnter, ownerOf } from './houses';
 import { openSlots } from './jets';
 import { whyNotHere } from './placement';
@@ -193,6 +195,12 @@ export function execute(w: World, team: Team, c: Command): string {
       const room = storming ? capacityOf(shelter) : freeRoom(shelter);
       if (room <= 0) return 'Hier ist kein Platz mehr';
       orderEnter(soldiers.slice(0, room), shelter);
+      // Der Hubschrauber kommt herunter. Über Dächern und Fels sucht er sich erst eine freie Stelle
+      if (shelter.kind === 'unit' && shelter.def.armor === 'air') {
+        const cell = freeCellNear(w, cellAt(shelter.x, shelter.z));
+        if (cell === cellAt(shelter.x, shelter.z)) orderStop([shelter]);
+        else orderMove(w, [shelter], 'move', cellX(cell), cellZ(cell));
+      }
       return OK;
     }
     case 'evacuate': {
@@ -200,7 +208,11 @@ export function execute(w: World, team: Team, c: Command): string {
       if (shelter?.occupants.length && shelter.team !== team) return 'Das gehört dir nicht';
       if (!shelter?.occupants.length) return 'Hier ist niemand, der aussteigen kann';
       if (shelter.kind === 'unit' && shelter.def.armor === 'ship' && !atShore(w, shelter)) return 'Fahr näher an die Küste';
-      if (shelter.kind === 'unit' && shelter.def.armor === 'air') shelter.dropping = true;
+      if (shelter.kind === 'unit' && shelter.def.armor === 'air') {
+        if (!shelter.dropping) shelter.dropIn = TRANSPORT.ropesFirst;
+        shelter.dropping = true;
+        orderStop([shelter]);
+      }
       else evacuate(w, shelter);
       return OK;
     }
@@ -276,7 +288,7 @@ export function missingForBuilding(w: World, team: Team, type: BuildingType): st
   }
   if (!buildersOf(w, team).length) return 'Dafür brauchst du einen Bulldozer aus dem Hauptquartier';
   if (def.requires && !hasBuilding(w, team, def.requires)) return `Dafür brauchst du: ${buildingDefOf(w, team, def.requires).name}`;
-  if (w.money[team] < def.cost) return 'Nicht genug Kupfer';
+  if (w.money[team] < def.cost) return 'Nicht genug Vorräte';
   return OK;
 }
 
@@ -305,7 +317,7 @@ function train(w: World, team: Team, type: UnitType, at?: number): string {
     if (needed && !hasBuilding(w, team, needed)) return `Dafür brauchst du: ${buildingDefOf(w, team, needed).name}`;
   }
   if (def.limit && countUnits(w, team, type) + w.buildings.reduce((n, b) => n + (b.team === team ? b.queue.filter((q) => q === type).length : 0), 0) >= def.limit) return def.limit === 1 ? `Nur ein ${def.name} erlaubt` : `Höchstens ${def.limit} Einheiten dieser Art`;
-  if (w.money[team] < def.cost) return 'Nicht genug Kupfer';
+  if (w.money[team] < def.cost) return 'Nicht genug Vorräte';
   if (countUnits(w, team) + countQueued(w, team) >= unitCap(w)) return `Truppenlimit erreicht (${unitCap(w)})`;
   if (def.jet && openSlots(w, team, (t) => defOf(w, team, t).jet !== undefined) <= 0) return 'Kein freier Stellplatz am Flughafen';
   const able = w.buildings.filter((b) => b.team === team && b.done && !b.dead && b.type === def.builtAt);
@@ -316,13 +328,13 @@ function train(w: World, team: Team, type: UnitType, at?: number): string {
   return OK;
 }
 
-export const squadCost = (w: World, team: Team, squad: SquadType): number => SQUADS[squad].units.reduce((sum, t) => sum + defOf(w, team, t).cost, 0);
+export const squadCost = (w: World, team: Team, squad: SquadType): number => Math.round((SQUADS[squad].units.reduce((sum, t) => sum + defOf(w, team, t).cost, 0) * SQUAD_PRICE) / 10) * 10;
 
 function trainSquad(w: World, team: Team, squad: SquadType, at?: number): string {
   const { units, requires }: SquadDef = SQUADS[squad];
   for (const needed of ['kaserne', requires] as const) if (needed && !hasBuilding(w, team, needed)) return `Dafür brauchst du: ${buildingDefOf(w, team, needed).name}`;
   const cost = squadCost(w, team, squad);
-  if (w.money[team] < cost) return 'Nicht genug Kupfer';
+  if (w.money[team] < cost) return 'Nicht genug Vorräte';
   if (countUnits(w, team) + countQueued(w, team) + units.length > unitCap(w)) return `Kein Platz für den ganzen Trupp, Truppenlimit ${unitCap(w)}`;
   const able = w.buildings.filter((b) => b.team === team && b.done && !b.dead && b.type === 'kaserne');
   const producer = able.find((b) => b.id === at) ?? able.reduce((a, b) => (b.queue.length < a.queue.length ? b : a));
@@ -354,7 +366,7 @@ export function whyNotResearch(w: World, team: Team, upgrade: UpgradeType): stri
   if (!labs.length) return `Dafür brauchst du: ${buildingDefOf(w, team, 'labor').name}`;
   if (labs.some((b) => b.research?.upgrade === upgrade)) return 'Wird schon erforscht';
   if (labs.every((b) => b.research)) return 'Es läuft schon eine Forschung';
-  return w.money[team] < UPGRADES[upgrade].cost ? 'Nicht genug Kupfer' : OK;
+  return w.money[team] < UPGRADES[upgrade].cost ? 'Nicht genug Vorräte' : OK;
 }
 
 function research(w: World, team: Team, upgrade: UpgradeType): string {

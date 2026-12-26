@@ -75,11 +75,11 @@ describe('Bewegen und Angreifen', () => {
 
 describe('Bauen und Ausbilden', () => {
   it('verlangt Geld, Voraussetzungen und einen gültigen Platz', () => {
-    expect(execute(w, 0, { type: 'build', building: 'fabrik', x: 43, z: 119 })).toContain('Raffinerie');
+    expect(execute(w, 0, { type: 'build', building: 'fabrik', x: 43, z: 119 })).toContain('Depot');
     // Mitten im Gelände des Gegners, noch nicht erkundet
     expect(execute(w, 0, { type: 'build', building: 'kraftwerk', x: 83, z: 23 })).toContain('nicht erkundet');
     w.money[0] = 10;
-    expect(execute(w, 0, { type: 'build', building: 'kraftwerk', x: 43, z: 119 })).toContain('Kupfer');
+    expect(execute(w, 0, { type: 'build', building: 'kraftwerk', x: 43, z: 119 })).toContain('Vorräte');
     expect(w.money[0]).toBe(10);
   });
 
@@ -107,7 +107,7 @@ describe('Bauen und Ausbilden', () => {
     spawnBuilding(w, 'kraftwerk', 0, 18, 50, true);
     spawnBuilding(w, 'kaserne', 0, 18, 56, true);
     w.money[0] = 100_000;
-    for (let i = 0; i < 80; i++) execute(w, 0, { type: 'train', unit: 'schuetze' });
+    for (let i = 0; i < RULES.unitCap[2]!; i++) execute(w, 0, { type: 'train', unit: 'schuetze' });
     expect(execute(w, 0, { type: 'train', unit: 'schuetze' })).toContain('Truppenlimit');
     const queued = w.buildings.reduce((n, b) => n + b.queue.length, 0);
     expect(queued + w.units.filter((u) => u.team === 0).length).toBe(RULES.unitCap[2]!);

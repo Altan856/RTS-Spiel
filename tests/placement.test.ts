@@ -41,7 +41,7 @@ it('baut an jeder Stelle, nicht nur auf ganzen Feldern', () => {
 it('nennt den Grund, wenn ein Platz nicht geht', () => {
   const w = match();
   const ore = w.ore[0]!;
-  expect(whyNotHere(w, 0, 'turm', ore.x, ore.z)).toContain('Kupfer');
+  expect(whyNotHere(w, 0, 'turm', ore.x, ore.z)).toContain('Vorräte');
   expect(whyNotHere(w, 0, 'turm', 1, 60)).not.toBe('');
   w.vision.fill(0);
   expect(whyNotHere(w, 0, 'turm', 41, 121)).toContain('erkundet');

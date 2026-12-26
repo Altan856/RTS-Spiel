@@ -6,14 +6,13 @@ import { FLAG_MOUNTS, GATE, PARACHUTE, RUIN, SOLDIER_MOTION, TANK_WRECK, TURRETS
 import type { BuildingType } from '../data/buildings';
 import type { Look } from '../data/construction';
 import { COUNTRIES, type CountryType } from '../data/countries';
-import { AIRDROP } from '../data/powers';
 import { FLARES, HARVEST, TRANSPORT, WRECKS } from '../data/rules';
 import { SEA_LEVEL } from '../data/map';
 import { isShip, UNITS, type UnitType } from '../data/units';
 import { CELL, heightAt } from '../map/terrain';
 import { strikeDirection } from '../sim/powers';
 import { type Building, type GameEvent, type House, MAX_TEAMS, type PerTeam, perTeam, type Team, type Unit, type World, type Wreck } from '../sim/types';
-import { AIR_HEIGHT, allied, isSeen, isVisibleAt, TICK } from '../sim/world';
+import { AIR_HEIGHT, allied, fallRate, isSeen, isVisibleAt, TICK } from '../sim/world';
 import { type BuildingMotion, BuildingRenderer } from './animated/buildings';
 import { FlagRenderer } from './animated/flags';
 import {
@@ -37,6 +36,8 @@ const stanceOf = (u: Unit): ClipName | undefined =>
 type Killed = Extract<GameEvent, { type: 'killed' }>;
 
 const isSoldier = (type: UnitType): type is SoldierName => UNITS[type].armor === 'infantry';
+/** So hoch über dem Boden sitzt der Rumpf, wenn die Räder stehen. */
+const LANDED = 0.25;
 const HELICOPTERS = ['falke', 'adler', 'drohne', 'lastenheli', 'langdrohne'] as const;
 /** Ist ein Modell noch nicht geladen, springt ein ähnliches ein. */
 const STAND_INS: Partial<Record<string, string>> = {
@@ -107,6 +108,9 @@ export class EntityRenderer {
   private readonly bombers: InstanceBatch;
   private readonly chutes: PerTeam<InstanceBatch>;
   private readonly rope: InstanceBatch;
+  private readonly ropes = new WeakMap<Unit, { out: number; gone: number }>();
+  /** Soldaten, die gerade am Seil hängen. */
+  private climbers: Unit[] = [];
   private readonly crate: InstanceBatch;
   private readonly marks: TrackMarks;
   private readonly flags: FlagRenderer;
@@ -146,7 +150,7 @@ export class EntityRenderer {
 
   /** Nimmt ein Fahrzeug oder Flugzeug auf. Anderes wird übergangen. */
   private addModel(look: Look, type: string, model: Model): void {
-    if (isVehicle(type)) this.vehicles.set(look + type, new VehicleRenderer(this.scene, model));
+    if (isVehicle(type)) this.vehicles.set(look + type, new VehicleRenderer(this.scene, model, type === 'sammler' ? this.assets.models.vorrat : undefined));
     else if (isHelicopter(type as UnitType)) this.helicopters.set(look + type, new SpinningModel(this.scene, model, 'hull', 'rotor'));
     else if (type in UNITS && isShip(type as UnitType)) this.ships.set(look + type, new ShipRenderer(this.scene, model));
     else if (isJet(type as UnitType)) this.fighters.set(look + type, new JetRenderer(this.scene, model));
@@ -205,6 +209,7 @@ export class EntityRenderer {
   update(w: World, dt: number, alpha: number): void {
     this.time += dt;
     this.countries = w.countries;
+    this.climbers = w.units.filter((u) => u.onRope && u.fall > 0 && !u.dead);
     this.looks = perTeam(w.teams.length, (t) => COUNTRIES[w.countries[t]].look);
     const all = [
       ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), this.jets, this.bombers, ...this.chutes, this.rope, this.crate,
@@ -239,7 +244,7 @@ export class EntityRenderer {
       const { model, renderer } = this.soldierOf(u.team, u.type);
       moveSoldier(model, p, { x, z, heading, turret, speed: u.speed, engaged: u.target !== null, doing: this.activityOf(w, u, p), shooting: stanceOf(u) }, dt);
       // Fällt gleichmäßig zwischen zwei Schritten der Simulation
-      const y = heightAt(x, z) + Math.max(0, u.fall + (1 - alpha) * TICK * (u.onRope ? TRANSPORT.ropeSpeed : AIRDROP.fallSpeed) * (u.fall > 0 ? 1 : 0));
+      const y = heightAt(x, z) + Math.max(0, u.fall + (u.fall > 0 ? (1 - alpha) * TICK * fallRate(u) : 0));
       if (u.fall > 0) this.drawDescent(u, x, y, z);
       renderer.draw(u.team, p, y, heading);
     } else if (isJet(u.type)) this.drawJet(u, u.type, x, z, heading, dt, alpha);
@@ -260,11 +265,8 @@ export class EntityRenderer {
 
   /** Fallschirm mit Leinen oder Seil bis hinauf zum Hubschrauber. */
   private drawDescent(u: Unit, x: number, y: number, z: number): void {
-    if (u.onRope) {
-      const top = heightAt(x, z) + AIR_HEIGHT;
-      this.rope.push(pose(x, heightAt(x, z), z + 0.12, 1, Math.max(0.1, top - heightAt(x, z)), 1));
-      return;
-    }
+    // Das Seil zeichnet der Hubschrauber, so hängt es auch noch, wenn gerade niemand daran ist
+    if (u.onRope) return;
     const swing = Math.sin(this.time * 2.1 + u.id) * PARACHUTE.swing;
     this.chutes[u.team].push(pose(x + swing * 3, y + PARACHUTE.above, z, PARACHUTE.size, PARACHUTE.size, PARACHUTE.size, 0, u.id, swing));
   }
@@ -335,10 +337,41 @@ export class EntityRenderer {
     b.roll += (-turn * u.speed * 0.012 - b.roll) * share;
     b.pitch += (u.speed * 0.024 - b.pitch) * share;
     b.heading = heading;
-    const y = AIR_HEIGHT + Math.sin(this.time * 1.8 + u.id) * 0.25;
+    const air = u.hover;
+    // Gelandet steht er auf den Rädern, in der Luft schaukelt er leicht
+    const ground = heightAt(x, z);
+    const ease = air * air * (3 - 2 * air);
+    const y = lerp(ground + LANDED, AIR_HEIGHT, ease) + Math.sin(this.time * 1.8 + u.id) * 0.25 * ease;
+    if (air < 0.75 && dt > 0) this.effects.downwash(x, ground, z, dt);
+    if (u.def.carries) this.drawRopes(u, x, y, z, heading, dt);
     // Beim Ausweichen legt er sich auf die Seite
     const dodge = u.evade > 0 ? Math.sin((u.evade / FLARES.evadeSeconds) * Math.PI) * -0.75 * u.steerSide : 0;
     this.pick(this.helicopters, u.team, type)?.draw(u.team, x, y, z, b.pitch, heading, b.roll + dodge, this.time * ROTOR_SPEED[type] + u.id);
+  }
+
+  /** Zwei Seile: fallen heraus, straffen sich, solange jemand daran hängt, und werden am Ende abgeworfen. */
+  private drawRopes(u: Unit, x: number, y: number, z: number, heading: number, dt: number): void {
+    const busy = u.dropping || this.climbers.some((o) => Math.hypot(o.x - u.x, o.z - u.z) < 4);
+    let r = this.ropes.get(u);
+    if (!r && !u.dropping) return;
+    if (!r) this.ropes.set(u, (r = { out: 0, gone: 0 }));
+    r.out += dt;
+    r.gone = busy ? 0 : r.gone + dt;
+    if (r.gone > 1.1) {
+      this.ropes.delete(u);
+      return;
+    }
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    const ground = heightAt(x, z);
+    const unrolled = clamp(r.out / 0.65, 0, 1);
+    const fallen = clamp((r.gone - 0.35) / 0.6, 0, 1);
+    for (const side of [-1, 1]) {
+      const [rx, rz] = [x + cos * side * TRANSPORT.ropeSide, z - sin * side * TRANSPORT.ropeSide];
+      const top = lerp(y + 0.2, ground + 0.2, fallen * fallen);
+      const length = Math.max(0.05, (top - ground) * unrolled * (1 - fallen * 0.9));
+      const sway = (busy ? 0.02 : 0.05) * Math.sin(this.time * 3 + side) * (1 - unrolled * 0.5);
+      this.rope.push(pose(rx, top - length, rz, 1, length, 1, sway, 0, sway * 0.6));
+    }
   }
 
   /* ---------- Gebäude ---------- */
@@ -437,16 +470,15 @@ export class EntityRenderer {
     const scale = JET_SCALE[type] ?? 1;
     // Das Deck liegt 0,9 unter der Höhe, mit der die Spiellogik rechnet.
     const y = (u.def.crew ? SEA_LEVEL - 0.9 : heightAt(x, z) * Math.max(0, 1 - alt / 6)) + alt + 0.9 * scale;
-    // Ausweichmanöver: eine ganze Rolle
-    const spin = u.evade > 0 ? (1 - u.evade / FLARES.evadeSeconds) * Math.PI * -2 * u.steerSide : 0;
-    this.pick(this.fighters, u.team, type)?.draw(u.team, x, y, z, b.pitch, heading, b.roll + spin, alt < 4.5, false, scale);
+    this.pick(this.fighters, u.team, type)?.draw(u.team, x, y, z, b.pitch, heading, b.roll, alt < 4.5, false, scale);
     if (dt <= 0 || u.speed < 4) return;
     // Nachbrenner beim Start, Kondensstreifen an den Flügelspitzen in engen Kurven
     const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
     for (const s of [-1, 1]) {
       const [side, back] = type === 'habicht' ? [0.52, -2.3] : [0.27 * scale, -2.9 * scale];
       this.effects.jetExhaust(x + sin * back + cos * side * s, y + (type === 'habicht' ? 0.48 : 0.05), z + cos * back - sin * side * s, dt);
-      if (flying > 0.9 && Math.abs(turn) > 0.7) this.effects.vapour(x - sin * 1.2 + cos * 2.2 * s, y, z - cos * 1.2 - sin * 2.2 * s, dt);
+      if (f.flee) this.effects.afterburner(x + sin * back + cos * side * s, y, z + cos * back - sin * side * s, dt);
+      if (flying > 0.9 && (Math.abs(turn) > 0.7 || f.flee || f.split)) this.effects.vapour(x - sin * 1.2 + cos * 2.2 * s, y, z - cos * 1.2 - sin * 2.2 * s, dt);
     }
   }
 

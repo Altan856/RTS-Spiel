@@ -4,7 +4,7 @@ export const RULES = {
   /** Fahrzeuge auf Straßen: Faktor auf die Geschwindigkeit. */
   roadPace: 1.22,
   /** Truppenlimit je Seite, nach Zahl der Seiten: Zu sechst sollen zusammen nicht mehr als rund 210 herumfahren. */
-  unitCap: { 2: 80, 3: 60, 4: 52, 5: 42, 6: 35 } as Record<number, number>,
+  unitCap: { 2: 100, 3: 72, 4: 56, 5: 46, 6: 40 } as Record<number, number>,
   startMoney: 4000,
   /** Einkommen pro Sekunde, solange das Hauptquartier steht. */
   hqIncome: 5,
@@ -186,12 +186,19 @@ export const TRANSPORT = {
   /** So nah muss ein Soldat an das Fahrzeug. */
   reach: 2.6,
   reachShip: 7.5,
-  /** Sekunden zwischen zwei aussteigenden Soldaten. */
-  every: 0.45,
+  /** Hubschrauber: Erst fallen die Seile, dann kommt alle paar Zehntel einer herunter, abwechselnd links und rechts. */
+  ropesFirst: 0.75,
+  every: 0.5,
+  ropeSide: 1.35,
+  /** Tempo am Seil, kurz über dem Boden wird gebremst. Unten verteilen sie sich in diesem Abstand und sichern. */
+  ropeSpeed: 6.5,
+  brakeBelow: 1.6,
+  ringAt: 4.6,
+  /** Landen zum Einsteigen: ab dieser Entfernung der Soldaten, Dauer in Sekunden. */
+  landFor: 22,
+  landSeconds: 1.7,
   /** Anteil der Lebenspunkte, der nach der Zerstörung des Fahrzeugs bleibt. */
   survivors: 0.4,
-  /** Tempo beim Abseilen. */
-  ropeSpeed: 6,
 };
 
 /** Beförderung: verdiente Punkte (Wert der Abschüsse) im Verhältnis zum eigenen Preis. */
@@ -217,6 +224,13 @@ export const FLARES = {
   dodge: { jet: 0.4, helicopter: 0.18 },
   /** Dauer des Manövers in Sekunden und seitliches Ausweichen. */
   evadeSeconds: 1.1,
+  /** Jets drehen danach ab und fliehen mit Nachbrenner aus der Gefahr, bevor sie wiederkommen. */
+  fleeSeconds: 3.4,
+  fleePace: 1.35,
+  /** Frühestens so viele Sekunden später flieht derselbe Jet wieder. Unter diesen Anteilen an Leben dreht er ab oder fliegt heim. */
+  fleeAgain: 5,
+  fleeBelow: 0.7,
+  homeBelow: 0.35,
   evadeSpeed: 7,
 };
 

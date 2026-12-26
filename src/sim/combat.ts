@@ -3,7 +3,7 @@ import { clamp, lerp, turnTowards, wrapAngle } from '../core/math';
 import { FLIGHT } from '../data/airfield';
 import { ALERT, DAMAGE_STAGES, FACING, FLARES, FOCUS, GARRISON, RANKS, RULES, TRANSPORT, WRECKS } from '../data/rules';
 import { EFFECT, isArcing, isHoming, isInstant, PROJECTILE_SPEED, type Armor, type WeaponDef, type WeaponKind } from '../data/weapons';
-import { cellAt } from '../map/terrain';
+import { CELL, cellAt } from '../map/terrain';
 import { earnCareer } from './career';
 import { evacuate, isHouse } from './houses';
 import { footprint } from './pathing';
@@ -180,6 +180,18 @@ export function stepProjectiles(w: World, dt: number): void {
   }
 }
 
+/** Jet dreht ab: weg vom Schützen, und wenn es passt, in Richtung der eigenen Basis. */
+function escape(w: World, u: Unit, from: { x: number; z: number }): void {
+  const f = u.flight;
+  if (f?.phase !== 'fly' || f.flee || w.time < (f.calmUntil ?? 0)) return;
+  const away = Math.atan2(u.x - from.x, u.z - from.z);
+  const home = Math.atan2(w.homes[u.team][0] * CELL - u.x, w.homes[u.team][1] * CELL - u.z);
+  const turn = Math.atan2(Math.sin(home - away), Math.cos(home - away));
+  f.flee = { angle: away + clamp(turn, -0.7, 0.7), left: FLARES.fleeSeconds };
+  f.calmUntil = w.time + FLARES.fleeSeconds + FLARES.fleeAgain;
+  f.wing = f.split = null;
+}
+
 /** Flugzeug bemerkt eine Lenkrakete: Täuschkörper werfen oder sie ausmanövrieren. */
 function counter(w: World, p: Projectile, u: Unit): void {
   if (Math.hypot(p.targetX - p.x, p.targetZ - p.z) > FLARES.distance) return;
@@ -193,6 +205,7 @@ function counter(w: World, p: Projectile, u: Unit): void {
   if (!flare && !p.lost) return;
   u.evade = FLARES.evadeSeconds;
   u.steerSide = w.rng.next() < 0.5 ? 1 : -1;
+  escape(w, u, p.source);
   if (p.lost) {
     // Die Rakete fliegt dem Täuschkörper nach oder schießt am Flugzeug vorbei.
     const back = flare ? -4 : 9;
@@ -234,6 +247,16 @@ export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKi
   if (t.dead) return;
   const before = t.hp;
   t.hp -= amount * effectOn(kind, t) * (t.kind === 'building' && !t.done ? RULES.constructionDamage : 1) * facing(t, kind, source) * (t.kind === 'unit' && t.led && w.time < t.ledUntil ? t.led.armour : 1);
+  if (t.kind === 'unit' && t.flight?.phase === 'fly' && t.hp > 0) {
+    const from = 'x' in source ? source : null;
+    // Schwer getroffen: abdrehen. Kurz vor dem Absturz geht es heim zur Reparatur.
+    if (t.hp < t.maxHp * FLARES.homeBelow && t.flight.base) {
+      if (from) escape(w, t, from);
+      t.order = 'idle';
+      t.target = t.guard = null;
+      if (!t.flight.flee) t.flight.phase = 'home';
+    } else if (t.hp < t.maxHp * FLARES.fleeBelow && before >= t.maxHp * FLARES.fleeBelow && from) escape(w, t, from);
+  }
   if (t.kind === 'building' && t.done && t.hp > 0) {
     DAMAGE_STAGES.forEach((share, i) => {
       if (before > t.maxHp * share && t.hp <= t.maxHp * share) w.emit({ type: 'damaged', building: t, stage: (i + 1) as 1 | 2 });

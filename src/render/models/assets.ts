@@ -78,7 +78,7 @@ export async function loadModel(name: string): Promise<Model> {
 
 /** Ausgebaute Fahrzeuge und Gebäude; Soldaten kommen fertig animiert dazu. */
 export const MODEL_NAMES = [
-  'bulldozer', 'bulle', 'fuchs', 'haubitze', 'sammler', 'falke', 'koloss', 'adler', 'hagel', 'stachel', 'sperber', 'habicht', 'bomber', 'baustelle', 'leben', 'hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'labor', 'waffe', 'flugfeld', 'luftabwehr',
+  'bulldozer', 'bulle', 'fuchs', 'haubitze', 'sammler', 'falke', 'koloss', 'adler', 'hagel', 'stachel', 'sperber', 'habicht', 'bomber', 'baustelle', 'leben', 'vorrat', 'hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'labor', 'luftabwehr',
   'wohnhaus', 'hochhaus', 'lagerhalle', 'oelpumpe',
 ] as const;
 const BASE_SOLDIERS = ['schuetze', 'rakete'] as const;
@@ -110,7 +110,7 @@ const VEHICLES = ['bulldozer', 'bulle', 'fuchs', 'haubitze', 'sammler', 'falke',
 const full = (special: string): { own: string[]; shared: string[]; soldiers: SoldierName[] } => ({ own: [...BUILDINGS, ...VEHICLES, ...LATE, special], shared: [], soldiers: [...BASE_SOLDIERS, ...TROOPS] });
 
 const LOOK_MODELS: Record<Look, { own: string[]; shared: string[]; soldiers: SoldierName[] }> = {
-  '': { own: LATE, shared: [], soldiers: TROOPS },
+  '': { own: [...LATE, 'waffe', 'flugfeld'], shared: [], soldiers: TROOPS },
   usa: { own: [...BUILDINGS, ...VEHICLES, ...LATE, 'modul'], shared: ['drohne'], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
   china: { own: [...BUILDINGS, ...VEHICLES, ...LATE], shared: ['walze'], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
   grf: { own: [...BUILDINGS.filter((b) => b !== 'kraftwerk'), ...VEHICLES, ...LATE, 'technical'], shared: [], soldiers: [...BASE_SOLDIERS, ...TROOPS] },

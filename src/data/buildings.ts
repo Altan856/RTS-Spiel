@@ -37,7 +37,7 @@ export interface BuildingDef {
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   kraftwerk: { name: 'Kraftwerk', text: 'Liefert Energie für die Basis.', cost: 500, size: 3, hp: 900, power: 10, buildTime: 8, sight: 8, height: 6 },
   raffinerie: {
-    name: 'Raffinerie', text: 'Hier laden die Sammler ihr Kupfer ab.', cost: 1400, size: 4, hp: 1500, power: -3, buildTime: 10, apron: 4,
+    name: 'Depot', text: 'Hier laden die Sammler ihre Vorräte ab.', cost: 1400, size: 4, hp: 1500, power: -3, buildTime: 10, apron: 4,
     requires: 'kraftwerk', sight: 8, height: 6,
   },
   kaserne: {
@@ -81,7 +81,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     requires: 'kaserne', sight: 10, height: 3, shelter: 5,
   },
   handel: {
-    name: 'Handelsposten', text: 'Dauerhaftes Einkommen, auch wenn das Kupfer verbraucht ist.', cost: 2000, size: 3, hp: 900, power: -2, buildTime: 14,
+    name: 'Handelsposten', text: 'Dauerhaftes Einkommen, auch wenn die Lager leer sind.', cost: 2000, size: 3, hp: 900, power: -2, buildTime: 14,
     requires: 'raffinerie', sight: 8, height: 4.5, income: 13, limit: 5,
   },
   werft: {
@@ -99,10 +99,10 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   wohnhaus: { name: 'Wohnhaus', text: 'Leeres Haus, bietet Soldaten Deckung.', cost: 0, size: 3, hp: 1300, power: 0, buildTime: 1, sight: 11, height: 5, civil: { capacity: 6 } },
   hochhaus: { name: 'Wohnblock', text: 'Hoher Wohnblock mit weiter Sicht.', cost: 0, size: 3, hp: 2200, power: 0, buildTime: 1, sight: 15, height: 9.5, civil: { capacity: 10 } },
   lagerhalle: { name: 'Lagerhalle', text: 'Große Halle, bietet Soldaten Deckung.', cost: 0, size: 4, hp: 1700, power: 0, buildTime: 1, sight: 10, height: 5, civil: { capacity: 8 } },
-  oelpumpe: { name: 'Ölpumpe', text: 'Bringt Kupfer, solange sie besetzt ist.', cost: 0, size: 3, hp: 1500, power: 0, buildTime: 1, sight: 9, height: 5.5, civil: { capacity: 3, income: 7 } },
+  oelpumpe: { name: 'Ölpumpe', text: 'Bringt Vorräte, solange sie besetzt ist.', cost: 0, size: 3, hp: 1500, power: 0, buildTime: 1, sight: 9, height: 5.5, civil: { capacity: 3, income: 7 } },
   buero: { name: 'Bürohaus', text: 'Glasfassade, viele Stockwerke, weite Sicht.', cost: 0, size: 4, hp: 2600, power: 0, buildTime: 1, sight: 16, height: 11, civil: { capacity: 12 } },
   laden: { name: 'Ladenzeile', text: 'Geschäfte unten, Wohnungen oben. Gute Deckung.', cost: 0, size: 4, hp: 1500, power: 0, buildTime: 1, sight: 10, height: 5, civil: { capacity: 8 } },
-  tankstelle: { name: 'Tankstelle', text: 'Bringt Kupfer, solange sie besetzt ist. Brennt gut.', cost: 0, size: 4, hp: 1000, power: 0, buildTime: 1, sight: 9, height: 4, civil: { capacity: 4, income: 5 } },
+  tankstelle: { name: 'Tankstelle', text: 'Bringt Vorräte, solange sie besetzt ist. Brennt gut.', cost: 0, size: 4, hp: 1000, power: 0, buildTime: 1, sight: 9, height: 4, civil: { capacity: 4, income: 5 } },
   hq: { name: 'Hauptquartier', text: 'Herz der Basis. Bildet Bulldozer aus.', cost: 2500, size: 4, hp: 3200, power: 6, buildTime: 24, apron: 3, sight: 13, height: 7 },
 };
 

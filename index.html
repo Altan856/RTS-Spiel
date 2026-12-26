@@ -18,7 +18,7 @@
 <div id="view">
   <canvas id="gl"></canvas><canvas id="ov"></canvas>
   <div id="top" hidden>
-    <div class="stat" title="Kupfer"><svg width="16" height="18" viewBox="0 0 16 18"><path d="M8 0l6 5-2 10-4 3-4-3L2 5z" fill="#ef8a4c"/><path d="M8 0l6 5-6 3z" fill="#ffc093"/></svg><span id="mon">0</span></div>
+    <div class="stat" title="Vorräte"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M1 5l8-4 8 4v8l-8 4-8-4z" fill="#c58a4a"/><path d="M1 5l8 4 8-4M9 9v8M5 3l8 4v3" fill="none" stroke="#3a2412" stroke-width="1.300"/></svg><span id="mon">0</span></div>
     <div class="stat" id="pwr" title="Energie"><svg width="12" height="18" viewBox="0 0 12 18"><path d="M8 0L0 10h5l-2 8 9-11H6z" fill="#f4e7d0"/></svg><span id="pw">0</span></div>
     <span style="flex:1"></span>
     <button id="bFull" aria-label="Vollbild"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 6V1h5M10 1h5v5M15 10v5h-5M6 15H1v-5"/></svg></button>
@@ -35,7 +35,7 @@
   <div id="toast" role="status"></div>
   <div id="place" hidden><button id="pOk" style="background:var(--cu);color:#1d0d04">Hier bauen</button><button id="pTurn">Drehen</button><button id="pNo">Abbrechen</button></div>
   <section id="menu" class="loading" data-page="main">
-    <header><button id="back" hidden>Zurück</button><h1 id="mT">%GAME_NAME%</h1><p id="mP">Sichere das Kupfer und vertreibe das Syndikat vom Pass.</p></header>
+    <header><button id="back" hidden>Zurück</button><h1 id="mT">%GAME_NAME%</h1><p id="mP">Sichere die Vorräte und besiege die gegnerischen Generäle.</p></header>
     <div id="load" role="progressbar" aria-label="Laden"><i></i><span>Lädt …</span></div>
     <nav class="page list" data-page="main">
       <button id="cont" class="first" hidden><b>Weiterspielen</b><small>Dein letztes Gefecht</small></button>
@@ -128,11 +128,11 @@
       <li><b>Werte ansehen:</b> Lange auf eine Einheit oder ein Gebäude drücken zeigt Feuerkraft, Schutz, Tempo und Reichweite.</li>
       <li><b>Einsteigen:</b> Soldaten wählen und auf Transporter, Hubschrauber, Landungsboot oder Bunker rechtsklicken. Der Knopf mit dem Pfeil lässt sie aussteigen, aus dem Hubschrauber seilen sie sich ab.</li>
       <li><b>Einnehmen:</b> Pioniere übernehmen feindliche Gebäude. Einfach auf das Gebäude rechtsklicken.</li>
-      <li><b>Geld im späten Spiel:</b> Kupfer wächst langsam nach. Handelsposten (je Land anders benannt) und besetzte Ölpumpen bringen dauerhaft Geld.</li>
+      <li><b>Geld im späten Spiel:</b> Vorräte werden langsam nachgeliefert. Handelsposten (je Land anders benannt) und besetzte Ölpumpen bringen dauerhaft Geld.</li>
       <li><b>Forschung:</b> Das Techzentrum anklicken: Verbesserungen für alle Truppen, zum Beispiel dickere Panzerung.</li>
       <li><b>See:</b> Auf Karten mit Meer steht der Hafen halb im Wasser. Der Flugzeugträger hat sechs eigene Jets: Träger wählen und auf einen Gegner oder an Land tippen, dann fliegen sie hin, egal wie weit. Tippen aufs Wasser fährt das Schiff. Zwei Jets kreisen immer als Schutz.</li>
       <li><b>Bereich sichern:</b> Truppen wählen, Schild-Knopf drücken und auf die Karte tippen. Sie bekämpfen jeden Gegner im Kreis und kehren danach auf ihren Platz zurück. Jets kreisen darüber, laden am Flughafen nach und kommen von selbst wieder.</li>
-      <li><b>Häuser und Ölpumpen:</b> Soldaten wählen und auf ein leeres Gebäude rechtsklicken (Handy: antippen). Drinnen sind sie geschützt und schießen aus den Fenstern. Besetzte Ölpumpen bringen Kupfer.</li>
+      <li><b>Häuser und Ölpumpen:</b> Soldaten wählen und auf ein leeres Gebäude rechtsklicken (Handy: antippen). Drinnen sind sie geschützt und schießen aus den Fenstern. Besetzte Ölpumpen bringen Vorräte.</li>
       <li><b>General:</b> Abschüsse bringen Ränge und Punkte. Damit schaltest du im Reiter „General“ Fähigkeiten in drei Stufen frei (Umschalt+Taste = nächste Stufe).</li>
       <li><b>Superwaffe:</b> Die Waffenzentrale lädt sie auf, den Countdown sehen beide Seiten. Ein roter Kreis zeigt vorher, wo sie einschlägt.</li>
     </ul></div>

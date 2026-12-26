@@ -470,6 +470,21 @@ export class Effects {
     this.smoke.setDaylight(new THREE.Color(color));
   }
 
+  /** Rotorwind beim Landen: Staub läuft in einem Ring nach außen. */
+  downwash(x: number, y: number, z: number, dt: number): void {
+    if (!chance(34, dt)) return;
+    const a = rnd() * 7;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    this.smoke.add(x + c * 2.6, y + 0.3, z + s * 2.6, c * 7, 0.4, s * 7, 0.9 + rnd() * 0.5, 0.8, 2.6, DUST);
+  }
+
+  /** Nachbrenner auf der Flucht: lange helle Flamme. */
+  afterburner(x: number, y: number, z: number, dt: number): void {
+    if (!chance(60, dt)) return;
+    this.fire.add(x, y, z, 0, 0, 0, 0.16, 0.75, 0.15, [1, 0.62, 0.25, 1]);
+    this.fire.add(x, y, z, 0, 0, 0, 0.3, 0.42, 0.05, [0.5, 0.65, 1, 0.8]);
+  }
+
   /** Ein Baum schlägt auf: Staub und Blätter. */
   felled(x: number, y: number, z: number): void {
     for (let i = 0; i < 5; i++) this.smoke.add(x + mid() * 2, y + 0.4, z + mid() * 2, mid() * 2, 0.5 + rnd(), mid() * 2, 1 + rnd() * 0.6, 0.6, 1.9, DUST);
@@ -844,7 +859,7 @@ export class Effects {
   private unitTrail(w: World, u: Unit, dt: number): void {
     const { x, z } = u;
     if (u.stun > 0 && chance(14, dt)) this.electric(x + mid() * u.radius, u.y + 1 + rnd(), z + mid() * u.radius);
-    if (u.fall > 0) {
+    if (u.fall > 0 && !u.onRope) {
       this.fire.add(x, u.y + 3, z, 0, 0, 0, 0.05, 3, 3, [0.9, 0.85, 0.7, 0.35]);
       return;
     }
@@ -860,7 +875,7 @@ export class Effects {
     if (u.order === 'harvest' && u.oreIndex >= 0 && !u.unloading && u.speed === 0 && chance(6, dt)) {
       const o = w.ore[u.oreIndex]!;
       if (Math.hypot(o.x - x, o.z - z) < HARVEST.reach + 0.2) {
-        this.smoke.add(o.x, 0.8, o.z, mid(), 1.4, mid(), 0.7, 0.4, 1.4, [0.4, 0.75, 0.66, 0.5]);
+        this.smoke.add(o.x, 0.8, o.z, mid(), 1.4, mid(), 0.6, 0.4, 1.2, [0.75, 0.66, 0.5, 0.35]);
       }
     }
   }

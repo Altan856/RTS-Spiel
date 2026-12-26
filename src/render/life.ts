@@ -39,7 +39,8 @@ export class BuildingLife {
     this.leaf = batch('fluegel', 8);
     this.dark = batch('dunkel', 4);
     this.frame = batch('band', 4);
-    this.lump = batch('brocken', 32);
+    const { vorrat } = assets.models;
+    this.lump = new InstanceBatch(scene, vorrat.parts.kiste!.geometry, surfaceMaterial(vorrat.maps), { castShadow: true, receiveShadow: true }, 32);
     this.people = new SoldierRenderer(scene, assets.soldiers.arbeiter);
   }
 
@@ -93,7 +94,7 @@ export class BuildingLife {
     for (let i = 0; i < n; i++) {
       const k = (i + ((time * BELT_MOTION.speed) / BELT_MOTION.spacing + b.id * 0.37) % 1) / n;
       const s = BELT_MOTION.lump * (0.75 + ((i * 7 + b.id) % 5) * 0.1);
-      this.lump.push(matrixOf(ax + dx * k, ay + dy * k + 0.09, az + dz * k, s, s, s, i * 0.9, i * 1.7).premultiply(base));
+      this.lump.push(matrixOf(ax + dx * k, ay + dy * k + 0.02, az + dz * k, s, s, s, 0, i % 3 ? 0.1 : 1.6).premultiply(base));
     }
   }
 

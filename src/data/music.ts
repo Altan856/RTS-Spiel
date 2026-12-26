@@ -1,4 +1,4 @@
-/** Musikstücke je Land: eins für Ruhe und Aufbau, eins für den Kampf. Dateien liegen in `src/assets/musik/`. */
+/** Musikstücke je Land für Ruhe und Kampf, dazu gemeinsame harte Kriegsstücke. Nichts läuft in Dauerschleife. Dateien liegen in `src/assets/musik/`. */
 import type { CountryType } from './countries';
 
 export interface Track {
@@ -32,26 +32,42 @@ export const TRACKS = {
   expedition: macleod('Expeditionary'), exotisch: macleod('Exotic Battle'),
   io: macleod('River of Io', 0, 180), suvaco: macleod('Latin Industries'),
   attentaeter: macleod('Hitman'),
+  // Harte Kriegsmusik, von mehreren Ländern genutzt
+  feuerbefehl: macleod('Ready Aim Fire', 0, 190), reaktion: macleod('Volatile Reaction'), stahl: macleod('Metalmania', 0, 185),
+  vernichtung: macleod('Obliteration'), rausch: macleod('Exhilarate'), jaeger: macleod('Killers', 0, 190),
+  vorstoss: macleod('Take the Lead', 0, 190), titanen: macleod('Strength of the Titans'), einsatz: macleod('Prelude and Action'),
+  schwarz: macleod('Unholy Knight'), verloren: macleod('Desert of Lost Souls'), tabuk: macleod('Tabuk'),
+  akkra: macleod('Accralate', 0, 190), kumasi: macleod('Kumasi Groove', 0, 190), isobel: macleod('Samba Isobel', 0, 190),
+  bewegung: macleod('Movement Proposition'),
+  // Ruhigere Stücke zur Abwechslung beim Aufbau
+  armeen: macleod('Five Armies'), wirbel: macleod('Black Vortex'), herr: macleod('Lord of the Land'),
 } satisfies Record<string, Track>;
 
 export type TrackName = keyof typeof TRACKS;
 
 export const MENU_TRACK: TrackName = 'mars';
 
-/** Schlüssel ist das Aussehen eines Landes. */
-export const MUSIC: Partial<Record<CountryType, { calm: TrackName; battle: TrackName }>> = {
-  usa: { calm: 'startrampe', battle: 'trailer' },
-  china: { calm: 'trommeln', battle: 'bergkaiser' },
-  grf: { calm: 'wuestenstadt', battle: 'mumie' },
-  syndikat: { calm: 'schatten', battle: 'steinwelt' },
-  tuerkei: { calm: 'altestrasse', battle: 'abgrund' },
-  russland: { calm: 'wolga', battle: 'endzaehlung' },
-  europa: { calm: 'gefallene', battle: 'bergkoenig' },
-  arabien: { calm: 'ibn', battle: 'skarabaeus' },
-  indien: { calm: 'jalandhar', battle: 'vadodora' },
-  pakistan: { calm: 'dhaka', battle: 'realitaet' },
-  japan: { calm: 'ishikari', battle: 'mojo' },
-  afrika: { calm: 'expedition', battle: 'exotisch' },
-  suedamerika: { calm: 'io', battle: 'suvaco' },
+/** Eigener Trommelauftakt, der jeden Kampf eröffnet. Selbst erzeugt mit `tools/sounds/drums.ts`. */
+export type Opening = 'marsch' | 'pauken' | 'taiko' | 'gong' | 'davul' | 'darbuka' | 'dhol' | 'djembe' | 'samba' | 'industrie';
+export interface CountryMusic {
+  calm: TrackName[];
+  battle: TrackName[];
+  opening: Opening;
+}
+
+/** Das erste Kampfstück ist das des Landes, danach geht es gemischt weiter. */
+export const MUSIC: Record<CountryType, CountryMusic> = {
+  usa: { calm: ['startrampe', 'armeen'], battle: ['feuerbefehl', 'trailer', 'stahl', 'reaktion', 'vorstoss'], opening: 'marsch' },
+  china: { calm: ['trommeln', 'wirbel'], battle: ['bergkaiser', 'rausch', 'jaeger', 'bewegung', 'feuerbefehl'], opening: 'gong' },
+  grf: { calm: ['wuestenstadt', 'schatten'], battle: ['mumie', 'verloren', 'stahl', 'vernichtung', 'jaeger'], opening: 'darbuka' },
+  syndikat: { calm: ['schatten', 'wirbel'], battle: ['attentaeter', 'jaeger', 'stahl', 'vernichtung', 'steinwelt'], opening: 'industrie' },
+  tuerkei: { calm: ['altestrasse', 'herr'], battle: ['tabuk', 'abgrund', 'rausch', 'feuerbefehl', 'vernichtung'], opening: 'davul' },
+  russland: { calm: ['wolga', 'wirbel'], battle: ['titanen', 'endzaehlung', 'stahl', 'reaktion', 'schwarz'], opening: 'pauken' },
+  europa: { calm: ['gefallene', 'armeen'], battle: ['bergkoenig', 'schwarz', 'einsatz', 'rausch', 'feuerbefehl'], opening: 'marsch' },
+  arabien: { calm: ['ibn', 'wuestenstadt'], battle: ['skarabaeus', 'verloren', 'tabuk', 'reaktion', 'vernichtung'], opening: 'darbuka' },
+  indien: { calm: ['jalandhar', 'herr'], battle: ['vadodora', 'rausch', 'jaeger', 'vorstoss', 'bewegung'], opening: 'dhol' },
+  pakistan: { calm: ['dhaka', 'altestrasse'], battle: ['realitaet', 'tabuk', 'stahl', 'feuerbefehl', 'reaktion'], opening: 'dhol' },
+  japan: { calm: ['ishikari', 'wirbel'], battle: ['mojo', 'bewegung', 'jaeger', 'rausch', 'stahl'], opening: 'taiko' },
+  afrika: { calm: ['expedition', 'kumasi'], battle: ['akkra', 'exotisch', 'rausch', 'reaktion', 'feuerbefehl'], opening: 'djembe' },
+  suedamerika: { calm: ['io', 'herr'], battle: ['isobel', 'suvaco', 'vorstoss', 'stahl', 'vernichtung'], opening: 'samba' },
 };
-export const FALLBACK_MUSIC = { calm: 'schatten', battle: 'attentaeter' } as const;

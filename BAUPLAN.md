@@ -147,11 +147,11 @@ Dritte Runde, Feinschliff, vom Nutzer am 26.12. gewünscht. Ebenfalls am Stück,
 - [x] 44. Schnellwahl: Alle, Panzer, Soldaten, Luft und Schiffe mit einem Tipp, mit Anzahl
 - [x] 45. Fertige Trupps mit Commander, Schützen, Raketentrupps und Sanitäter
 - [x] 46. Formation flotter und stabiler, drei Aufstellungen zur Wahl: Linie, Kolonne, Karree
-- [ ] 47. Jets trennen sich vor dem Ziel und fliehen aus der Gefahr
-- [ ] 48. Härtere Kriegsmusik je Land, wechselnde Stücke
-- [ ] 49. Trupps kommen gemeinsam heraus, sind größer und günstiger
-- [ ] 50. Vorräte statt Kupfer: größere Lager mit Kisten und Containern, günstigere Einheiten
-- [ ] 51. Hubschrauber landen zum Einsteigen, Abseilen und Absprung schöner
+- [x] 47. Jets trennen sich vor dem Ziel und fliehen aus der Gefahr
+- [x] 48. Härtere Kriegsmusik je Land, wechselnde Stücke
+- [x] 49. Trupps kommen gemeinsam heraus, sind größer und günstiger
+- [x] 50. Vorräte statt Kupfer: größere Lager mit Kisten und Containern, günstigere Einheiten
+- [x] 51. Hubschrauber landen zum Einsteigen, Abseilen und Absprung schöner
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

@@ -82,6 +82,11 @@ export function stepEnter(w: World, u: Unit, dt: number): void {
     return;
   }
   if (!approach(w, u, h, dt)) return;
+  // Am Hubschrauber warten, bis er gelandet ist
+  if (h.kind === 'unit' && h.def.armor === 'air' && h.hover > 0.08) {
+    u.speed = 0;
+    return;
+  }
   if (h.occupants.length && !own && !storm(w, u, h as House)) return;
   h.team = u.team;
   h.occupants.push({ type: u.type, hp: u.hp, xp: u.xp, rank: u.rank, cooldown: 0.4 });
@@ -150,12 +155,16 @@ export function stepUnload(w: World, u: Unit, dt: number): void {
     return;
   }
   u.dropIn = TRANSPORT.every;
-  const side = u.occupants.length % 2 ? 1.1 : -1.1;
+  const side = u.occupants.length % 2 ? TRANSPORT.ropeSide : -TRANSPORT.ropeSide;
   const [sin, cos] = [Math.sin(u.heading), Math.cos(u.heading)];
   const cell = freeCellNear(w, cellAt(u.x, u.z));
   const free = cell === cellAt(u.x, u.z);
   const [x, z] = free ? [u.x + cos * side, u.z - sin * side] : [((cell % GRID) + 0.5) * CELL, (Math.floor(cell / GRID) + 0.5) * CELL];
-  leave(w, u, o, x, z, 1, { fall: AIR_HEIGHT - 0.6, onRope: true, heading: u.heading });
+  const unit = leave(w, u, o, x, z, 1, { fall: AIR_HEIGHT - 0.6, onRope: true, heading: u.heading });
+  if (free) [unit.x, unit.z, unit.prevX, unit.prevZ] = [x, z, x, z];
+  // Unten laufen sie auseinander und sichern rundum
+  const a = u.heading + (side > 0 ? Math.PI / 2 : -Math.PI / 2) + ((u.occupants.length >> 1) % 4) * 0.55 - 0.8;
+  orderMove(w, [unit], 'attackMove', x + Math.sin(a) * TRANSPORT.ringAt, z + Math.cos(a) * TRANSPORT.ringAt);
   if (!u.occupants.length) w.emit({ type: 'garrison', shelter: u, team: u.team, inside: false });
 }
 

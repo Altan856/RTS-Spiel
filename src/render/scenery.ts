@@ -12,6 +12,7 @@ import type { World } from '../sim/types';
 import type { ArenaAssets, PlantSprite } from './arenaAssets';
 import { withFog } from './fog';
 import { InstanceBatch, pose } from './instances';
+import type { Model } from './models/assets';
 import { surfaceMaterial } from './surface';
 import { visibleHeight } from './terrainMesh';
 
@@ -45,6 +46,8 @@ interface Plant extends Growth {
   shadow: THREE.Matrix4;
 }
 
+/** Teile des Modells `vorrat`: voll, halb, Rest. */
+const STACKS = ['voll', 'halb', 'rest'].flatMap((fill) => [0, 1, 2].map((kind) => `${fill}${kind}`));
 const foot = new THREE.Vector3();
 const across = new THREE.Vector3();
 const scratch = new THREE.Matrix4();
@@ -61,7 +64,8 @@ export class Scenery {
   private readonly pictures: InstanceBatch;
   private readonly leaf: THREE.MeshBasicMaterial;
   private readonly plantShadows: InstanceBatch;
-  private readonly oreBatch: InstanceBatch;
+  /** Vorratsstapel: je drei Arten in drei Füllständen. */
+  private readonly supplies: InstanceBatch[];
   private readonly firBatch: InstanceBatch;
   private readonly firs: Fir[] = [];
   private readonly time = { value: 0 };
@@ -69,13 +73,14 @@ export class Scenery {
   private readonly falling = new Set<Growth>();
   private trampleIn = 0;
 
-  constructor(scene: THREE.Scene, private readonly arena: ArenaAssets, private readonly onFell: (x: number, y: number, z: number) => void) {
+  constructor(scene: THREE.Scene, private readonly arena: ArenaAssets, supplies: Model, private readonly onFell: (x: number, y: number, z: number) => void) {
     const shadows = { castShadow: true, receiveShadow: true };
     const climate = CLIMATES[MAP.climate];
     const stone = surfaceMaterial(arena.rockMaps);
     (stone as THREE.MeshStandardMaterial).color.set(climate.stone);
     this.rockBatches = arena.rocks.map((g) => new InstanceBatch(scene, g, stone, shadows, 64));
-    this.oreBatch = new InstanceBatch(scene, arena.ore, surfaceMaterial(arena.rockMaps), shadows, 64);
+    const paint = surfaceMaterial(supplies.maps);
+    this.supplies = STACKS.map((name) => new InstanceBatch(scene, supplies.parts[name]!.geometry, paint, shadows, 16));
     const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
     this.leaf = this.pictureMaterial();
     this.pictures = new InstanceBatch(scene, quad, this.leaf, { attributes: { iCell: 2 } }, 128);
@@ -91,7 +96,7 @@ export class Scenery {
 
   /** Entfernt alles aus der Szene, wenn eine andere Karte geladen wird. Die Formen gehören weiter zur Arena. */
   dispose(): void {
-    for (const b of [...this.rockBatches, this.pictures, this.plantShadows, this.oreBatch, this.firBatch]) b.dispose();
+    for (const b of [...this.rockBatches, this.pictures, this.plantShadows, ...this.supplies, this.firBatch]) b.dispose();
   }
 
   /* ---------- Verteilung ---------- */
@@ -255,7 +260,7 @@ export class Scenery {
       if (p.bush && p.fallen > FELLING.bushFor + 2.5) p.fallen = null;
       if (p.fallen === null || p.fallen > FELLING.lieFor + 3) this.falling.delete(p);
     }
-    const all = [...this.rockBatches, this.pictures, this.plantShadows, this.oreBatch, this.firBatch];
+    const all = [...this.rockBatches, this.pictures, this.plantShadows, ...this.supplies, this.firBatch];
     for (const b of all) b.begin();
     for (const r of this.rocks) if (!r.hidden && inView(r.x, r.z)) this.rockBatches[r.shape]!.push(r.matrix);
     for (const p of this.plants) {
@@ -274,11 +279,12 @@ export class Scenery {
       if (f.hidden || !inView(f.x, f.z) || (f.fallen !== null && f.fallen > FELLING.lieFor + 3)) continue;
       this.firBatch.push(f.fallen === null ? f.matrix : this.toppled(f, f.matrix, across.set(Math.cos(f.push), 0, -Math.sin(f.push)), 1));
     }
-    // Erzbrocken schrumpfen mit dem Abbau.
+    // Stapel werden mit dem Abtransport kleiner
     w.ore.forEach((o, i) => {
       if (o.amount <= 0 || !inView(o.x, o.z)) return;
-      const s = 0.5 + (0.6 * o.amount) / o.max;
-      this.oreBatch.push(pose(o.x, heightAt(o.x, o.z) - 0.05, o.z, s, s, s, 0, i * 1.7));
+      const share = o.amount / o.max;
+      const fill = share > 0.62 ? 0 : share > 0.25 ? 1 : 2;
+      this.supplies[fill * 3 + (i % 3)]!.push(pose(o.x, heightAt(o.x, o.z), o.z, 1, 1, 1, 0, Math.round(i * 1.7) * (Math.PI / 2) + Math.sin(i * 5.1) * 0.16));
     });
     for (const b of all) b.end();
   }

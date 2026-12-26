@@ -233,7 +233,7 @@ export function resolveCollisions(w: World): void {
       const dx = b.u.x - a.u.x;
       if (dx > 26 + margin) break;
       const reach = a.reach + b.reach + margin;
-      if (dx < reach && Math.abs(b.u.z - a.u.z) < reach && a.layer === b.layer) pairs.push([a, b]);
+      if (dx < reach && Math.abs(b.u.z - a.u.z) < reach && a.layer === b.layer && !(a.u.exit && a.u.exit.building === b.u.exit?.building)) pairs.push([a, b]);
     }
   }
   const wrecks = wreckCapsules(w);

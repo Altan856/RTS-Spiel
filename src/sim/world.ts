@@ -1,4 +1,5 @@
 /** Spielwelt anlegen, Einheiten und Gebäude erzeugen, Zustand abfragen. */
+import { clamp } from '../core/math';
 import type { Daytime } from '../data/light';
 import { newMounts } from './mounts';
 import type { Facing } from '../core/facing';
@@ -8,11 +9,11 @@ import { FLIGHT } from '../data/airfield';
 import type { BuildingDef, BuildingType } from '../data/buildings';
 import { DIFFICULTIES, type Difficulty } from '../data/difficulty';
 import { buildingFor, type GeneralType, unitFor } from '../data/generals';
-import { POWER_TYPES, POWERS, type PowerType } from '../data/powers';
+import { AIRDROP, POWER_TYPES, POWERS, type PowerType } from '../data/powers';
 import { COUNTRIES, type CountryType } from '../data/countries';
 import type { TeamColor } from '../data/teamColors';
 import { DEFAULT_COLORS } from '../data/match';
-import { FLARES, RULES } from '../data/rules';
+import { FLARES, RULES, TRANSPORT } from '../data/rules';
 import { type MapType, SEA_LEVEL } from '../data/map';
 import type { UnitDef, UnitType } from '../data/units';
 import { CELL, cellAt, CELLS, cellX, cellZ, GRID, heightAt, ORE_SPOTS, useMap } from '../map/terrain';
@@ -26,6 +27,8 @@ import { perTeam } from './types';
 /** Fester Zeitschritt der Simulation in Sekunden. */
 export const TICK = 1 / 30;
 export const AIR_HEIGHT = 7;
+/** Fallgeschwindigkeit am Schirm oder am Seil. Am Seil wird kurz vor dem Boden gebremst. */
+export const fallRate = (u: Unit): number => (u.onRope ? TRANSPORT.ropeSpeed * clamp(u.fall / TRANSPORT.brakeBelow, 0.35, 1) : AIRDROP.fallSpeed);
 
 const startCooldowns = (): Record<PowerType, number> =>
   Object.fromEntries(POWER_TYPES.map((p) => [p, POWERS[p].firstReady])) as Record<PowerType, number>;
@@ -184,7 +187,7 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
     cooldown: 0, scanIn: w.rng.next() * 0.3, side: 1,
     lastHit: -99, calledAt: -99, xp: 0, rank: 0,
     cargo: 0, unloading: false, skipOre: -1, oreIndex: -1, buildId: 0, houseId: 0, workSpot: null, workLeft: 0, stayPut: false,
-    guard: null, stance: 'frei', inWave: false, exit: null, fall: 0, onRope: false, strike: null, mounts: newMounts(def.mounts), occupants: [], dropping: false, dropIn: 0, ledUntil: 0, led: null, squad: 0, healedAt: -99, refit: 0,
+    guard: null, stance: 'frei', inWave: false, exit: null, hover: 1, fall: 0, onRope: false, strike: null, mounts: newMounts(def.mounts), occupants: [], dropping: false, dropIn: 0, ledUntil: 0, led: null, squad: 0, healedAt: -99, refit: 0,
     flares: def.armor === 'air' ? flaresOf(w, team) : 0, flareIn: 0, evade: 0,
     flight: def.jet
       ? { phase: 'fly', base: 0, slot: -1, ammo: def.jet.ammo, alt: FLIGHT.altitude, prevAlt: FLIGHT.altitude, reload: 0, away: false, loiter: FLIGHT.loiter, wing: null }

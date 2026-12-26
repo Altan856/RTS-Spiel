@@ -5,7 +5,7 @@ import { execute, squadCost } from '../src/sim/commands';
 import { damageEntity } from '../src/sim/combat';
 import { loadWorld, saveWorld } from '../src/sim/save';
 import type { Unit, World } from '../src/sim/types';
-import { createMatch, spawnBuilding, spawnUnit } from '../src/sim/world';
+import { createMatch, spawnBuilding, spawnUnit, unitCap } from '../src/sim/world';
 import { run } from './helpers';
 
 const match = (map: World['map'] = 'duenen'): World => {
@@ -35,7 +35,7 @@ describe('Trupps', () => {
     expect(squad.map((u) => u.type).sort()).toEqual([...SQUADS.sturm.units].sort());
     expect(squad.every((u) => u.formation)).toBe(true);
     const loaded = loadWorld(JSON.parse(JSON.stringify(saveWorld(w))))!;
-    expect(loaded.units.filter((u) => u.squad === ready[0])).toHaveLength(8);
+    expect(loaded.units.filter((u) => u.squad === ready[0])).toHaveLength(SQUADS.sturm.units.length);
   });
 
   it('der Spezialtrupp braucht das Techzentrum, ohne Platz gibt es keinen halben Trupp', () => {
@@ -43,7 +43,7 @@ describe('Trupps', () => {
     const hq = w.buildings.find((b) => b.team === 0)!;
     spawnBuilding(w, 'kaserne', 0, hq.cellX + 9, hq.cellZ, true);
     expect(execute(w, 0, { type: 'trainSquad', squad: 'spezial' })).not.toBe('');
-    for (let i = 0; i < 76; i++) spawnUnit(w, 'schuetze', 0, 60 + (i % 10) * 2, 100 + Math.floor(i / 10) * 2);
+    for (let i = 0; i < unitCap(w) - 5; i++) spawnUnit(w, 'schuetze', 0, 60 + (i % 10) * 2, 100 + Math.floor(i / 10) * 2);
     const money = w.money[0];
     expect(execute(w, 0, { type: 'trainSquad', squad: 'sturm' })).toContain('Truppenlimit');
     expect(w.money[0]).toBe(money);
@@ -61,7 +61,49 @@ describe('Trupps', () => {
   });
 });
 
+describe('Transporthubschrauber', () => {
+  it('landet zum Einsteigen, hebt ab und seilt alle nacheinander ab', () => {
+    const w = match();
+    const heli = spawnUnit(w, 'lastenheli', 0, 100, 150);
+    const men = Array.from({ length: 8 }, (_, i) => spawnUnit(w, 'schuetze', 0, 90 + i * 1.5, 160));
+    expect(execute(w, 0, { type: 'garrison', units: ids(men), house: heli.id })).toBe('');
+    let lowest = 1;
+    for (let t = 0; t < 20; t++) {
+      run(w, 0.5);
+      lowest = Math.min(lowest, heli.hover);
+      // Solange er in der Luft ist, steigt niemand ein
+      if (lowest > 0.1) expect(heli.occupants).toHaveLength(0);
+    }
+    expect(lowest).toBeLessThan(0.1);
+    expect(heli.occupants).toHaveLength(8);
+    expect(heli.hover).toBe(1);
+    execute(w, 0, { type: 'evacuate', house: heli.id });
+    run(w, 2);
+    expect(w.units.some((u) => u.onRope && u.fall > 0)).toBe(true);
+    run(w, 8);
+    const down = w.units.filter((u) => u.type === 'schuetze');
+    expect(down).toHaveLength(8);
+    expect(down.every((u) => u.fall <= 0)).toBe(true);
+    expect(Math.max(...down.map((u) => Math.hypot(u.x - heli.x, u.z - heli.z)))).toBeGreaterThan(3);
+  });
+});
+
 describe('Marschordnung', () => {
+  it('im Karree stehen Panzer außen und die Artillerie in der Mitte', () => {
+    const w = match();
+    const units = (['bulle', 'schuetze', 'bulle', 'haubitze', 'bulle', 'schuetze', 'bulle', 'schuetze', 'bulle', 'schuetze', 'bulle', 'bulle', 'bulle'] as const).map((t, i) => spawnUnit(w, t, 0, 100 + (i % 4) * 5, 140 + Math.floor(i / 4) * 5));
+    execute(w, 0, { type: 'formation', units: ids(units), on: true, shape: 'karree' });
+    execute(w, 0, { type: 'move', units: ids(units), x: 160, z: 150 });
+    run(w, 40);
+    const [mx, mz] = [units.reduce((n, u) => n + u.x, 0) / units.length, units.reduce((n, u) => n + u.z, 0) / units.length];
+    const away = (type: string): number => {
+      const list = units.filter((u) => u.type === type);
+      return list.reduce((n, u) => n + Math.hypot(u.x - mx, u.z - mz), 0) / list.length;
+    };
+    expect(away('haubitze')).toBeLessThan(away('bulle') * 0.7);
+    expect(away('schuetze')).toBeLessThan(away('bulle'));
+  });
+
   const crowd = (w: World, x: number, z: number): Unit[] =>
     (['haubitze', 'schuetze', 'bulle', 'schuetze', 'rakete', 'bulle', 'schuetze', 'schuetze', 'bulle', 'sanitaeter'] as const).map((t, i) => spawnUnit(w, t, 0, x + (i % 4) * 4, z + Math.floor(i / 4) * 5));
 

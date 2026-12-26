@@ -1,8 +1,8 @@
 /** Verhalten der Einheiten in einem Zeitschritt: bewegen, kämpfen, sammeln. */
 import { laneAhead } from './march';
-import { clamp, turnTowards, wrapAngle } from '../core/math';
+import { clamp, lerp, turnTowards, wrapAngle } from '../core/math';
 import { DIFFICULTIES } from '../data/difficulty';
-import { ALERT, FLARES, HARVEST, RANKS, RULES, STEERING, SQUEEZE } from '../data/rules';
+import { ALERT, FLARES, HARVEST, RANKS, RULES, SQUEEZE, STEERING, TRANSPORT } from '../data/rules';
 import { UPGRADE_FACTORS } from '../data/upgrades';
 import { cellAt, heightAt, ROAD_CELLS, WORLD } from '../map/terrain';
 import { aimAt, findTarget, isDoomed, reload, shoot, turnTurret } from './combat';
@@ -84,8 +84,13 @@ function dodgeSideways(w: World, u: Unit, dt: number): void {
 
 /** Geradeaus durch das Tor, bis die ganze Einheit draußen ist. */
 function leaveBuilding(u: Unit, dt: number): void {
-  u.speed += (u.def.speed * 0.7 - u.speed) * Math.min(1, dt * 4);
   const exit = u.exit!;
+  if (exit.wait && (exit.wait -= dt) > 0) {
+    u.speed = 0;
+    return;
+  }
+  exit.wait = 0;
+  u.speed += (u.def.speed * 0.7 - u.speed) * Math.min(1, dt * 4);
   const way = u.speed * dt;
   const [dx, dz] = turned(exit.facing, 0, way);
   u.x += dx;
@@ -103,12 +108,23 @@ export function updateHeight(u: Unit): void {
     u.y = heightAt(u.x, u.z) * Math.max(0, 1 - u.flight.alt / 6) + u.flight.alt;
     return;
   }
-  u.y = flies(u) ? AIR_HEIGHT : swims(u) ? SEA_LEVEL : heightAt(u.x, u.z) + Math.max(0, u.fall);
+  u.y = flies(u) ? lerp(heightAt(u.x, u.z) + 0.2, AIR_HEIGHT, u.hover) : swims(u) ? SEA_LEVEL : heightAt(u.x, u.z) + Math.max(0, u.fall);
+}
+
+/** Landet, solange Soldaten einsteigen wollen, und hebt danach wieder ab. true = steht oder schwebt gerade auf der Stelle. */
+function stepLanding(w: World, u: Unit, dt: number): boolean {
+  const waiting = w.units.some((o) => !o.dead && o.order === 'enter' && o.houseId === u.id && Math.hypot(o.x - u.x, o.z - u.z) < TRANSPORT.landFor);
+  const down = waiting && u.order === 'idle' && !u.dropping && !isBlocked(w, cellAt(u.x, u.z));
+  u.hover = clamp(u.hover + ((down ? -1 : 1) * dt) / TRANSPORT.landSeconds, 0, 1);
+  if (u.hover > 0.6 && !down) return false;
+  u.speed = 0;
+  return true;
 }
 
 /** Sanitäter, Pioniere und Transporthubschrauber: nur fahren oder fliegen. */
 function stepUnarmed(w: World, u: Unit, dt: number): void {
   u.target = null;
+  if (flies(u) && stepLanding(w, u, dt)) return;
   if (u.march?.group.gathering) {
     const { x, z } = u.march;
     const cell = freeCellNear(w, cellAt(x, z));

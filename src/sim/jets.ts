@@ -1,4 +1,5 @@
 /** Kampfjets: starten vom Flughafen, fliegen Angriffe im Vorbeiflug und kehren zum Nachladen zurück. */
+import { FLARES } from '../data/rules';
 import { clamp, turnTowards, wrapAngle } from '../core/math';
 import { at, facingAngle, type Facing, unturned } from '../core/facing';
 import { AIRFIELD, DECK, FLIGHT } from '../data/airfield';
@@ -68,8 +69,17 @@ function taxi(u: Unit, x: number, z: number, dt: number): boolean {
 
 /** In der Luft auf einen Winkel zudrehen und vorwärts fliegen. */
 function fly(u: Unit, angle: number, pace: number, dt: number): void {
-  // Ausweichmanöver: hart zur Seite wegziehen
-  if (u.evade > 0) angle = u.heading + u.steerSide * 1.4;
+  const { flee, split } = u.flight!;
+  if (flee) {
+    // Abdrehen und mit Nachbrenner aus der Gefahr
+    angle = flee.angle;
+    pace = FLARES.fleePace;
+    if ((flee.left -= dt) <= 0) u.flight!.flee = null;
+  } else if (split) {
+    // Vor dem Ziel schert jeder zu seiner Seite aus
+    angle += split.angle;
+    if ((split.left -= dt) <= 0) u.flight!.split = null;
+  }
   u.heading = wrapAngle(u.heading + clamp(wrapAngle(angle - u.heading), -u.def.turnRate! * dt, u.def.turnRate! * dt));
   u.speed += (u.def.speed * pace - u.speed) * Math.min(1, dt * 1.6);
   u.x += Math.sin(u.heading) * u.speed * dt;
@@ -320,6 +330,7 @@ function inFormation(w: World, u: Unit, dt: number): boolean {
   const [tx, tz] = u.target ? [u.target.x, u.target.z] : u.guard ? [u.guard.x, u.guard.z] : [u.goalX, u.goalZ];
   const left = Math.hypot(tx - u.x, tz - u.z);
   if (f.ammo < u.def.jet!.ammo || left < FLIGHT.breakFormation || u.order === 'idle') {
+    if (left < FLIGHT.breakFormation && wing.index > 0) f.split = { angle: (wing.index % 2 ? 1 : -1) * Math.min(1.5, Math.ceil(wing.index / 2) * FLIGHT.splitAngle), left: FLIGHT.splitSeconds };
     f.wing = null;
     return false;
   }
@@ -367,7 +378,7 @@ function attackRun(w: World, u: Unit, dt: number): void {
   const edge = Math.min(u.x, u.z, WORLD - u.x, WORLD - u.z) < 5;
   fly(u, f.away && !edge ? u.heading : angle, 1, dt);
   const aimed = Math.abs(wrapAngle(angle - u.heading)) < 0.32;
-  if (u.cooldown > 0 || (bombs ? distance > 4.5 : f.away || !aimed || distance > weapon.range)) return;
+  if (u.cooldown > 0 || f.flee || (bombs ? distance > 4.5 : f.away || !aimed || distance > weapon.range)) return;
   // Was schon unterwegs ist, reicht: Munition sparen und neues Ziel suchen, außer es wurde ausdrücklich markiert.
   if (isDoomed(w, t)) {
     if (u.order !== 'attack') u.target = null;

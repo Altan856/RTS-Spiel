@@ -126,7 +126,8 @@ export interface Unit extends EntityBase {
   /** Gehört zu einer Angriffswelle der KI. */
   inWave: boolean;
   /** Fährt gerade aus einem Gebäude: dessen Nummer, die Richtung und der Weg, der noch fehlt. */
-  exit: { building: number; facing: Facing; left: number } | null;
+  /** Verlässt gerade ein Gebäude: restlicher Weg und, bei einem Trupp, Sekunden bis er an der Reihe ist. */
+  exit: { building: number; facing: Facing; left: number; wait?: number } | null;
   /** Nur bei Kampfjets. */
   flight: Flight | null;
   /** Flugzeuge: übrige Täuschkörper, Zeit bis zum nächsten, und laufendes Ausweichmanöver (Sekunden, Seite im Vorzeichen). */
@@ -138,6 +139,8 @@ export interface Unit extends EntityBase {
   onRope: boolean;
   /** Hubschrauber setzt gerade Soldaten ab, Sekunden bis zum nächsten. */
   dropping: boolean;
+  /** Hubschrauber: 1 = in der Luft, 0 = gelandet. */
+  hover: number;
   dropIn: number;
   /** Wann zuletzt ein Sanitäter geholfen hat. */
   healedAt: number;
@@ -171,6 +174,11 @@ export interface Flight {
   loiter: number;
   /** Gemeinsam losgeschickte Jets fliegen in Formation: Nummer der Gruppe, eigener Platz und bisherige Wartezeit. */
   wing: { id: number; index: number; waited: number } | null;
+  /** Schert vor dem Ziel aus: Richtung und restliche Sekunden. */
+  split?: { angle: number; left: number } | null;
+  /** Flieht: Richtung und restliche Sekunden. */
+  flee?: { angle: number; left: number } | null;
+  calmUntil?: number;
 }
 
 export interface Building extends EntityBase {

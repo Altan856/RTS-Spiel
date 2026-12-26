@@ -65,7 +65,7 @@ export class GameView {
     const scene = this.stage.scene;
     setEnvironment(createEnvironment(this.stage.renderer));
     this.terrain = new TerrainMesh(scene, models.arena);
-    this.scenery = new Scenery(scene, models.arena, this.onFell);
+    this.scenery = new Scenery(scene, models.arena, models.models.vorrat, this.onFell);
     this.effects = new Effects(scene, models.arena.blast, this.stage.look, onExplosion);
     this.streets = this.createStreets();
     this.entities = new EntityRenderer(scene, this.effects, models, this.stage.inView);
@@ -98,7 +98,7 @@ export class GameView {
     this.terrain.dispose();
     this.scenery.dispose();
     this.terrain = new TerrainMesh(this.stage.scene, this.models.arena);
-    this.scenery = new Scenery(this.stage.scene, this.models.arena, this.onFell);
+    this.scenery = new Scenery(this.stage.scene, this.models.arena, this.models.models.vorrat, this.onFell);
     this.streets.dispose();
     this.streets = this.createStreets();
     this.shownDaytime = null;

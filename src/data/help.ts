@@ -11,6 +11,6 @@ export const COMMAND_HELP: Record<string, { name: string; text: string }> = {
   cBox: { name: 'Auswahlrahmen', text: 'Danach einen Rahmen über die Truppen ziehen.' },
   cRep: { name: 'Reparieren', text: 'Truppen fahren zur Reparatur, Gebäude werden an Ort und Stelle repariert.' },
   cEvac: { name: 'Aussteigen', text: 'Alle Soldaten verlassen das Gebäude oder Fahrzeug.' },
-  cSell: { name: 'Verkaufen', text: 'Reißt das Gebäude ab, du bekommst einen Teil des Kupfers zurück.' },
+  cSell: { name: 'Verkaufen', text: 'Reißt das Gebäude ab, du bekommst einen Teil der Vorräte zurück.' },
   cNone: { name: 'Abwählen', text: 'Hebt die Auswahl auf.' },
 };

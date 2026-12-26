@@ -14,19 +14,20 @@ export interface SquadDef {
 export const SQUADS = {
   sturm: {
     name: 'Sturmtrupp', text: 'Gemischter Trupp für jeden Zweck. Bleibt in Formation zusammen, ein Tipp wählt alle.',
-    units: ['offizier', 'schuetze', 'schuetze', 'schuetze', 'schuetze', 'rakete', 'rakete', 'sanitaeter'],
+    units: ['offizier', 'schuetze', 'schuetze', 'schuetze', 'schuetze', 'schuetze', 'schuetze', 'schuetze', 'schuetze', 'rakete', 'rakete', 'rakete', 'sanitaeter'],
   },
   panzerjagd: {
     name: 'Panzerjäger', text: 'Trupp gegen Fahrzeuge und Flugzeuge.',
-    units: ['offizier', 'schuetze', 'schuetze', 'rakete', 'rakete', 'rakete', 'rakete', 'sanitaeter'],
+    units: ['offizier', 'schuetze', 'schuetze', 'schuetze', 'schuetze', 'rakete', 'rakete', 'rakete', 'rakete', 'rakete', 'rakete', 'sanitaeter'],
   },
   spezial: {
     name: 'Spezialtrupp', text: 'Scharfschützen und Mörser, von Schützen gedeckt. Wirkt auf weite Entfernung.', requires: 'labor',
-    units: ['offizier', 'schuetze', 'schuetze', 'schuetze', 'scharfschuetze', 'scharfschuetze', 'moerser', 'sanitaeter'],
+    units: ['offizier', 'schuetze', 'schuetze', 'schuetze', 'schuetze', 'scharfschuetze', 'scharfschuetze', 'scharfschuetze', 'moerser', 'moerser', 'sanitaeter'],
   },
 } satisfies Record<string, SquadDef>;
 
 export type SquadType = keyof typeof SQUADS;
 export const SQUAD_TYPES = Object.keys(SQUADS) as SquadType[];
-/** Ein Trupp ist zusammen schneller ausgebildet als jeder Soldat einzeln. */
-export const SQUAD_BUILD_TIME = 0.6;
+/** Ein Trupp ist zusammen schneller ausgebildet und billiger als jeder Soldat einzeln. */
+export const SQUAD_BUILD_TIME = 0.4;
+export const SQUAD_PRICE = 0.75;

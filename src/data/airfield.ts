@@ -27,7 +27,10 @@ export const FLIGHT = {
   assembleSeconds: 18,
   wingBack: 4.5,
   wingSide: 5,
-  breakFormation: 30,
+  breakFormation: 46,
+  /** Dort schert jeder zu seiner Seite aus und greift aus einer anderen Richtung an: Winkel je Reihe und Dauer. */
+  splitAngle: 0.85,
+  splitSeconds: 1.5,
   /** Ohne weiteres Ziel in der Nähe geht es nach so vielen Sekunden heim. */
   afterKill: 3,
   /** Reparatur auf dem Stellplatz, Anteil je Sekunde. */

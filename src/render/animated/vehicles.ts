@@ -186,7 +186,11 @@ type Batches = Partial<Record<PartName, InstanceBatch>>;
 export class VehicleRenderer {
   private readonly batches: Record<string, Batches> = {};
 
-  constructor(scene: THREE.Scene, private readonly model: Model) {
+  /** Passt die Kisten auf die Ladefläche dieses Fahrzeugs an. */
+  private readonly fit = new THREE.Vector3(1, 1, 1);
+
+  /** `load`: Modell der Ladung, die statt der eingebauten gezeichnet wird. */
+  constructor(scene: THREE.Scene, private readonly model: Model, load?: Model) {
     const deform = gearDeform(model.parts.gear!.extras);
     const shadows = { castShadow: true, receiveShadow: true };
     for (const burnt of [false, true]) {
@@ -198,6 +202,12 @@ export class VehicleRenderer {
         if (!part) continue;
         // Das Laufwerk hat zu viele Dreiecke für einen eigenen Schatten, den wirft ein einfacher Klotz in der Wanne.
         const options = name === 'gear' ? { receiveShadow: true, attributes: GEAR_ATTRIBUTES } : shadows;
+        if (name === 'cargo' && load) {
+          part.geometry.computeBoundingBox();
+          part.geometry.boundingBox!.getSize(this.fit);
+          batches[name] = new InstanceBatch(scene, load.parts.ladung!.geometry, surfaceMaterial(load.maps, { burnt }), options);
+          continue;
+        }
         batches[name] = new InstanceBatch(scene, part.geometry, name === 'gear' ? gear : body, options);
       }
       this.batches[`${burnt}`] = batches;
@@ -226,7 +236,7 @@ export class VehicleRenderer {
 
     if (batch.cargo && cargo > 0.05) {
       const { at } = this.model.parts.cargo!;
-      turretMatrix.copy(hullMatrix).multiply(translation(at.x, at.y, at.z)).multiply(local.makeScale(1, 0.25 + 0.75 * cargo, 1));
+      turretMatrix.copy(hullMatrix).multiply(translation(at.x, at.y, at.z)).multiply(this.fit.x === 1 ? local.makeScale(1, 0.25 + 0.75 * cargo, 1) : local.makeScale(this.fit.x * 0.95, Math.min(1.5, this.fit.x * 0.8) * (0.35 + 0.65 * cargo), this.fit.z * 0.92));
       batch.cargo.push(turretMatrix);
     }
     if (batch.blade) {

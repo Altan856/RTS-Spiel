@@ -52,14 +52,14 @@ export interface CampaignDef {
 
 export const CAMPAIGNS: CampaignDef[] = [
   {
-    country: 'usa', title: 'Operation Morgenlicht', text: 'Die USA sichern die Kupferstraße gegen die GRF.',
+    country: 'usa', title: 'Operation Morgenlicht', text: 'Die USA sichern die Nachschubstraße gegen die GRF.',
     missions: [
       {
         title: 'Brückenkopf', map: 'duenen', general: 'panzer', foe: { country: 'grf', general: 'panzer' }, difficulty: 0, money: 9000, foeMoney: 3000,
         briefing: 'Die GRF hat das Dünenmeer besetzt und überfällt jeden Konvoi. Deine Vorhut ist gelandet. Errichte einen Stützpunkt und nimm ihnen die Ölquellen.',
         outcome: 'Der Brückenkopf steht. Aus abgefangenen Funksprüchen wissen wir: Der Feind baut etwas Großes in den Bergen.',
         goals: [
-          { type: 'bauen', building: 'raffinerie', count: 1, text: 'Baue eine Raffinerie' },
+          { type: 'bauen', building: 'raffinerie', count: 1, text: 'Baue ein Depot' },
           { type: 'oelpumpen', count: 2, text: 'Besetze zwei Ölpumpen mit Soldaten' },
           { type: 'vernichten', text: 'Vertreibe die GRF' },
         ],
@@ -80,7 +80,7 @@ export const CAMPAIGNS: CampaignDef[] = [
       {
         title: 'Smaragdküste', map: 'bucht', general: 'luft', foe: { country: 'grf', general: 'luft' }, difficulty: 1, money: 14000, foeMoney: 12000,
         briefing: 'Hier werden die Waffen verschifft. Unsere Flotte kommt zu spät, also baust du eine eigene. Schalte ihren Hafen aus und beende die Sache.',
-        outcome: 'Die Kupferstraße ist frei. Gute Arbeit, General.',
+        outcome: 'Die Nachschubstraße ist frei. Gute Arbeit, General.',
         goals: [{ type: 'bauen', building: 'werft', count: 1, text: 'Baue einen Hafen' }, { type: 'zerstoeren', building: 'werft', text: 'Zerstöre den feindlichen Hafen' }, { type: 'vernichten', text: 'Zerschlage die GRF an der Küste' }],
         start: [{ team: 0, building: 'kraftwerk', x: 6, z: -1 }],
         events: [{ at: 240, text: 'Der Träger ist da. Du hast das Kommando über sechs Jets.', units: { team: 0, list: ['traeger'], x: 24, z: -20 } }],
@@ -121,7 +121,7 @@ export const CAMPAIGNS: CampaignDef[] = [
     missions: [
       {
         title: 'Aus dem Nichts', map: 'rotfels', general: 'panzer', foe: { country: 'syndikat', general: 'luft' }, difficulty: 0, money: 7000, foeMoney: 7000,
-        briefing: 'Das Syndikat gräbt unser Kupfer aus. Wir haben keine Kraftwerke und keine Fabriken wie sie, aber Kampfwagen und Freunde im Dorf. Besetze die Häuser und jag sie fort.',
+        briefing: 'Das Syndikat plündert unsere Vorräte. Wir haben keine Kraftwerke und keine Fabriken wie sie, aber Kampfwagen und Freunde im Dorf. Besetze die Häuser und jag sie fort.',
         outcome: 'Das Dorf gehört wieder uns. Morgen reden alle davon.',
         goals: [{ type: 'oelpumpen', count: 1, text: 'Besetze eine Ölpumpe' }, { type: 'ausbilden', unit: 'technical', count: 6, text: 'Baue sechs Kampfwagen' }, { type: 'vernichten', text: 'Vertreibe das Syndikat' }],
         troops: [{ team: 0, list: ['technical', 'technical', 'schuetze', 'schuetze', 'rakete', 'rakete'], x: 6, z: 3 }],

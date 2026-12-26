@@ -61,7 +61,7 @@ const SQUAD_FACE: Record<SquadType, UnitType> = { sturm: 'offizier', panzerjagd:
 /** Hinweise für den Anfang, der Reihe nach. */
 const GOALS: [BuildingType, string][] = [
   ['kraftwerk', 'Baue für Energie: <b>Kraftwerk</b>.'],
-  ['raffinerie', 'Baue nah am Kupfer: <b>Raffinerie</b>.'],
+  ['raffinerie', 'Baue nah an den Vorräten: <b>Depot</b>.'],
   ['kaserne', 'Baue für Infanterie: <b>Kaserne</b>.'],
   ['fabrik', 'Baue für Panzer: <b>Fabrik</b>.'],
   ['flugfeld', 'Baue für Jets und Hubschrauber: <b>Flughafen</b>.'],
@@ -563,8 +563,8 @@ export class Hud {
         const running = w.buildings.find((b) => b.team === HUMAN && b.research?.upgrade === type)?.research;
         const reason = problem();
         c.button.classList.toggle('done', known);
-        c.button.classList.toggle('off', !running && reason !== '' && reason !== 'Nicht genug Kupfer');
-        c.button.classList.toggle('poor', reason === 'Nicht genug Kupfer');
+        c.button.classList.toggle('off', !running && reason !== '' && reason !== 'Nicht genug Vorräte');
+        c.button.classList.toggle('poor', reason === 'Nicht genug Vorräte');
         setText(c.price, known ? 'erforscht' : running ? `${Math.ceil(running.left)} s` : String(def.cost));
         this.setProgress(c, running ? 1 : 0, running ? 1 - running.left / def.seconds : 0);
         c.badge.hidden = true;

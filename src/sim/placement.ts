@@ -25,7 +25,7 @@ export function whyNotHere(w: World, team: Team, type: BuildingType, x: number, 
     if (!ROCK_CELLS[c]) dry++;
     if (ROAD_CELLS[c]) return 'Hier verläuft eine Straße';
     if (ROCK_CELLS[c]) return 'Fels oder Wasser ist im Weg';
-    if (ORE_AT[c]! >= 0 && w.ore[ORE_AT[c]!]!.amount > 0) return 'Hier liegt Kupfer';
+    if (ORE_AT[c]! >= 0 && w.ore[ORE_AT[c]!]!.amount > 0) return 'Hier lagern Vorräte';
   }
   if (def.shore) {
     if (wet < cells * 0.35 || dry < cells * 0.15) return 'Der Hafen muss halb an Land und halb im Wasser stehen';
