@@ -23,7 +23,11 @@ export interface ParticleOptions {
 
 export type Rgba = readonly [r: number, g: number, b: number, alpha: number];
 
+/** Größte Gesamtfläche aller Teilchen eines Systems in Quadrateinheiten. */
+const MAX_AREA = 6500;
+
 export class Particles {
+  private area = 0;
   private readonly list: Particle[] = [];
   private readonly geometry = new THREE.BufferGeometry();
   private readonly material: THREE.ShaderMaterial;
@@ -84,7 +88,8 @@ export class Particles {
     x: number, y: number, z: number, vx: number, vy: number, vz: number,
     life: number, size0: number, size1: number, [r, g, b, alpha]: Rgba, o: ParticleOptions = {},
   ): void {
-    if (this.list.length < this.max) {
+    // Große, durchsichtige Bilder übereinander sind teuer, deshalb ist auch die Gesamtfläche begrenzt.
+    if (this.list.length < this.max && this.area < MAX_AREA) {
       const sprite = o.sprite ?? (Math.random() < 0.5 ? SPRITE.puff : SPRITE.puff2);
       const angle = Math.random() * 6.28;
       const spin = (Math.random() - 0.5) * 1.2;
@@ -94,7 +99,7 @@ export class Particles {
 
   /** Anteil der freien Plätze. Unwichtige Teilchen entfallen, wenn es eng wird. */
   get room(): number {
-    return 1 - this.list.length / this.max;
+    return 1 - Math.max(this.list.length / this.max, this.area / MAX_AREA);
   }
 
   clear(): void {
@@ -105,6 +110,7 @@ export class Particles {
     this.material.uniforms.pointScale!.value = pointScale;
     const drag = Math.max(0, 1 - 1.6 * dt);
     let n = 0;
+    this.area = 0;
     for (const p of this.list) {
       p.age += dt;
       if (p.age >= p.life) continue;
@@ -118,6 +124,7 @@ export class Particles {
       this.position.setXYZ(n, p.x, p.y, p.z);
       this.color.setXYZW(n, p.r, p.g, p.b, p.alpha * (1 - k) * Math.min(1, k * 8 + 0.3));
       this.size.setXYZ(n, lerp(p.size0, p.size1, Math.sqrt(k)), p.sprite, p.angle + p.spin * p.age);
+      this.area += p.size1 * p.size1;
       this.list[n++] = p;
     }
     this.list.length = n;

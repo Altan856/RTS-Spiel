@@ -1,0 +1,36 @@
+/** Tastenbelegung. Gespeichert wird die Lage der Taste (`code`), nicht der Buchstabe, damit sie auf jeder Tastatur gleich liegt. */
+export const KEY_ACTIONS = {
+  attackMove: { label: 'Angriffsmarsch', group: 'Truppen', code: 'KeyA' },
+  stop: { label: 'Stopp', group: 'Truppen', code: 'KeyS' },
+  army: { label: 'Ganze Armee wählen', group: 'Truppen', code: 'KeyD' },
+  box: { label: 'Auswahlrahmen', group: 'Truppen', code: 'KeyG' },
+  builder: { label: 'Nächster Bulldozer', group: 'Bauen', code: 'Tab' },
+  repair: { label: 'Reparieren', group: 'Bauen', code: 'KeyR' },
+  sell: { label: 'Verkaufen oder Bau abbrechen', group: 'Bauen', code: 'Delete' },
+  tabBuildings: { label: 'Leiste: Gebäude', group: 'Leiste', code: 'KeyQ' },
+  tabUnits: { label: 'Leiste: Truppen', group: 'Leiste', code: 'KeyW' },
+  tabPowers: { label: 'Leiste: General', group: 'Leiste', code: 'KeyE' },
+  card1: { label: 'Karte 1', group: 'Leiste', code: 'KeyZ' },
+  card2: { label: 'Karte 2', group: 'Leiste', code: 'KeyX' },
+  card3: { label: 'Karte 3', group: 'Leiste', code: 'KeyC' },
+  card4: { label: 'Karte 4', group: 'Leiste', code: 'KeyV' },
+  card5: { label: 'Karte 5', group: 'Leiste', code: 'KeyB' },
+  card6: { label: 'Karte 6', group: 'Leiste', code: 'KeyN' },
+  card7: { label: 'Karte 7', group: 'Leiste', code: 'KeyM' },
+  card8: { label: 'Karte 8', group: 'Leiste', code: 'Comma' },
+  base: { label: 'Zur Basis', group: 'Ansicht', code: 'KeyH' },
+  alarm: { label: 'Zum letzten Alarm', group: 'Ansicht', code: 'Space' },
+  perf: { label: 'Bildrate anzeigen', group: 'Ansicht', code: 'KeyF' },
+  pause: { label: 'Pause', group: 'Ansicht', code: 'KeyP' },
+} as const;
+
+export type KeyAction = keyof typeof KEY_ACTIONS;
+export const KEY_ACTION_NAMES = Object.keys(KEY_ACTIONS) as KeyAction[];
+/** Karten in der Leiste, der Reihe nach. */
+export const CARD_KEYS = KEY_ACTION_NAMES.filter((a) => a.startsWith('card'));
+
+/** Fest vergeben: abbrechen, Karte verschieben und Gruppen. */
+export const RESERVED_CODES: ReadonlySet<string> = new Set([
+  'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight',
+  'MetaLeft', 'MetaRight', 'F5', 'F11', 'F12', ...Array.from({ length: 9 }, (_, i) => `Digit${i + 1}`),
+]);

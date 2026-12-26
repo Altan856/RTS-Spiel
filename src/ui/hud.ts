@@ -5,14 +5,21 @@ import { BUILDING_TYPES, BUILDINGS, type BuildingType } from '../data/buildings'
 import { POWER_TYPES, POWERS, type PowerType } from '../data/powers';
 import { RULES } from '../data/rules';
 import { UNIT_TYPES, UNITS, type UnitType } from '../data/units';
+import { CARD_KEYS, type KeyAction } from '../data/keys';
 import type { Actions } from '../input/actions';
+import type { KeyBindings } from '../input/keyBindings';
 import type { EntityType } from '../render/thumbnails';
+import { builderAt, buildersOf } from '../sim/builders';
+import { PRODUCERS } from '../sim/commands';
 import { countUnits, hasBuilding, lowPower } from '../sim/world';
 import { byId, setText } from './dom';
+import { InfoPanel } from './infoPanel';
 
 type Tab = 'b' | 'u' | 'g';
 
 interface Card {
+  button: HTMLButtonElement;
+  cancel?: () => void;
   update(): void;
 }
 
@@ -45,13 +52,18 @@ const GOALS: [BuildingType, string][] = [
 export class Hud {
   private cards: Card[] = [];
   private goal = '';
+  private readonly info: InfoPanel;
 
   constructor(
     private readonly session: Session,
     private readonly actions: Actions,
     private readonly audio: GameAudio,
     private readonly thumbnails: Map<EntityType, string>,
+    private readonly keys: KeyBindings,
   ) {
+    this.info = new InfoPanel(session, actions, thumbnails);
+    keys.onChange(() => this.showKeys());
+    this.showKeys();
     byId('tabs').onclick = (e) => {
       const tab = (e.target as HTMLElement).dataset.t as Tab | undefined;
       if (!tab) return;
@@ -63,6 +75,7 @@ export class Hud {
     byId('cAm').onclick = () => actions.toggleTool('attackMove');
     byId('cStop').onclick = () => actions.stop();
     byId('cNone').onclick = () => actions.clearSelection();
+    byId('cDoz').onclick = () => actions.nextBuilder();
     byId('cBase').onclick = () => actions.showBase();
     byId('cRep').onclick = () => actions.toggleRepair();
     byId('cSell').onclick = () => actions.sell();
@@ -75,16 +88,38 @@ export class Hud {
     if (!visible) byId('place').hidden = true;
   }
 
+  /** Tastenkürzel auf Knöpfen und Karten. */
+  private showKeys(): void {
+    const hints: [string, KeyAction][] = [
+      ['cArmy', 'army'], ['cBox', 'box'], ['cAm', 'attackMove'], ['cStop', 'stop'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'],
+    ];
+    for (const [id, action] of hints) byId(id).dataset.key = this.keys.label(action);
+    const tabs: Record<string, KeyAction> = { b: 'tabBuildings', u: 'tabUnits', g: 'tabPowers' };
+    for (const b of document.querySelectorAll<HTMLElement>('#tabs button')) b.dataset.key = this.keys.label(tabs[b.dataset.t!]!);
+    this.cards.forEach((c, i) => {
+      if (CARD_KEYS[i]) c.button.dataset.key = this.keys.label(CARD_KEYS[i]);
+    });
+  }
+
+  /** Karte per Taste auslösen. */
+  pressCard(index: number, cancel: boolean): void {
+    const card = this.cards[index];
+    if (!card) return;
+    if (cancel) card.cancel?.();
+    else card.button.click();
+  }
+
   showTab(tab: Tab): void {
     const box = byId('cards');
     box.textContent = '';
-    if (tab === 'b') this.cards = BUILDING_TYPES.filter((t) => BUILDINGS[t].cost).map((t) => this.buildingCard(box, t));
+    if (tab === 'b') this.cards = BUILDING_TYPES.map((t) => this.buildingCard(box, t));
     else if (tab === 'u') this.cards = UNIT_TYPES.map((t) => this.unitCard(box, t));
     else this.cards = POWER_TYPES.map((t) => this.powerCard(box, t));
     box.scrollLeft = 0;
     for (const b of document.querySelectorAll<HTMLElement>('#tabs button')) {
       b.setAttribute('aria-selected', String(b.dataset.t === tab));
     }
+    this.showKeys();
     this.update();
   }
 
@@ -98,6 +133,8 @@ export class Hud {
     this.updateButtons();
     this.updateGoal();
     byId('place').hidden = !this.session.ghost;
+    byId<HTMLButtonElement>('pOk').disabled = this.session.ghostProblem !== '';
+    this.info.update();
   }
 
   private updateButtons(): void {
@@ -107,7 +144,8 @@ export class Hud {
     byId('cAm').hidden = byId('cStop').hidden = !units.length;
     byId('cNone').hidden = !s.selection.size;
     byId('cRep').hidden = !(building?.done && building.hp < building.maxHp);
-    byId('cSell').hidden = !(building?.done && building.type !== 'hq');
+    byId('cSell').hidden = !building || (building.done && building.type === 'hq');
+    setText(byId('cSell').querySelector('span')!, building && !building.done ? 'Bau abbrechen' : 'Verkaufen');
     byId('cRep').classList.toggle('on', building?.repairing ?? false);
     byId('cAm').classList.toggle('on', s.tool === 'attackMove');
     byId('cBox').classList.toggle('on', s.tool === 'box');
@@ -116,8 +154,9 @@ export class Hud {
     if (units.length === 1) text = `${units[0]!.def.name}, ${Math.ceil(units[0]!.hp)} Leben`;
     else if (units.length) text = `${units.length} ausgewählt`;
     else if (building) {
-      const produces = building.type === 'kaserne' || building.type === 'fabrik';
-      text = building.def.name + (produces ? ', Karte antippen = Sammelpunkt' : '');
+      const produces = building.done && PRODUCERS.has(building.type);
+      const waiting = !building.done && !builderAt(s.world, building);
+      text = building.def.name + (produces ? ', Karte antippen = Sammelpunkt' : waiting ? ' wartet auf einen Bulldozer' : '');
     }
     setText(byId('sel'), text);
   }
@@ -127,7 +166,9 @@ export class Hud {
     const next = GOALS.find(([type]) => !hasBuilding(w, HUMAN, type, true));
     const goal =
       this.session.sandboxHint ||
-      (lowPower(w, HUMAN)
+      (!buildersOf(w, HUMAN).length && hasBuilding(w, HUMAN, 'hq')
+        ? 'Bilde im Hauptquartier einen <b>Bulldozer</b> aus, er errichtet deine Gebäude.'
+        : lowPower(w, HUMAN)
         ? 'Energie knapp: Baue ein weiteres <b>Kraftwerk</b>.'
         : (next?.[1] ?? 'Zerstöre alle Gebäude des <b>Syndikats</b> im Nordosten.'));
     if (goal === this.goal) return;
@@ -144,7 +185,7 @@ export class Hud {
     const button = document.createElement('button');
     button.className = 'card';
     button.title = title;
-    button.innerHTML = `${picture}<em hidden></em><span></span><small></small><i></i>`;
+    button.innerHTML = `${picture}<u></u><em hidden></em><span></span><small></small><i></i>`;
     const badge = button.querySelector('em')!;
     const priceLabel = button.querySelector('small')!;
     const bar = button.querySelector('i')!;
@@ -180,6 +221,9 @@ export class Hud {
     c.badge.hidden = !count;
     setText(c.badge, String(count));
     c.bar.style.width = `${progress * 100}%`;
+    // Dunkler Schleier, der sich mit dem Fortschritt im Uhrzeigersinn öffnet
+    c.button.classList.toggle('busy', count > 0);
+    c.button.style.setProperty('--fertig', `${progress * 360}deg`);
   }
 
   private buildingCard(box: HTMLElement, type: BuildingType): Card {
@@ -189,11 +233,12 @@ export class Hud {
       this.actions.toggleBuilding(type),
     );
     return {
+      button: c.button,
       update: () => {
         const w = this.session.world;
-        const available = !def.requires || hasBuilding(w, HUMAN, def.requires);
+        const available = buildersOf(w, HUMAN).length > 0 && (!def.requires || hasBuilding(w, HUMAN, def.requires));
         c.button.classList.toggle('off', !available);
-        c.button.classList.toggle('poor', available && w.money[HUMAN] < def.cost!);
+        c.button.classList.toggle('poor', available && w.money[HUMAN] < def.cost);
         c.button.classList.toggle('act', this.session.ghost?.type === type);
         const sites = w.buildings.filter((b) => b.team === HUMAN && b.type === type && !b.done);
         this.setProgress(c, sites.length, sites[0]?.progress ?? 0);
@@ -210,6 +255,8 @@ export class Hud {
       () => this.actions.cancelTraining(type, def.name),
     );
     return {
+      button: c.button,
+      cancel: () => this.actions.cancelTraining(type, def.name),
       update: () => {
         const w = this.session.world;
         const available = hasBuilding(w, HUMAN, def.builtAt) && (!def.requires || hasBuilding(w, HUMAN, def.requires));
@@ -230,10 +277,11 @@ export class Hud {
   private powerCard(box: HTMLElement, type: PowerType): Card {
     const def = POWERS[type];
     const icon =
-      '<svg viewBox="-35 0 170 100" style="position:absolute;inset:4px 0 auto;width:100%;height:56%">' +
+      '<svg viewBox="-35 -14 170 150">' +
       `<path d="${POWER_ICONS[type]}" fill="#f4e7d0" stroke="#f4e7d0" stroke-width="2"/></svg>`;
     const c = this.createCard(box, def.name, '', def.name, icon, () => this.actions.togglePower(type));
     return {
+      button: c.button,
       update: () => {
         const left = this.session.world.cooldowns[HUMAN][type];
         setText(c.price, left > 0 ? `${Math.ceil(left)} s` : 'bereit');

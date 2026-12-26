@@ -7,10 +7,8 @@ export const RULES = {
   hqIncome: 5,
   /** Baugeschwindigkeit bei Energiemangel. */
   lowPowerFactor: 0.45,
-  /** Ein neues Gebäude darf höchstens so viele Zellen vom nächsten eigenen entfernt sein. */
-  buildRadius: 7,
-  /** Freie Zellen um jedes Gebäude, damit auch Panzer dazwischen durchpassen. */
-  buildGap: 2,
+  /** Abstand zwischen Gebäuden in Zellen, damit zwei Fahrzeuge aneinander vorbeikommen. */
+  buildGap: 2.5,
   /** Anteil der Lebenspunkte, mit dem ein Bau beginnt. */
   constructionStartHp: 0.1,
   /** Baustellen nehmen mehr Schaden. */
@@ -18,6 +16,8 @@ export const RULES = {
   /** Sichtweite einer Baustelle in Zellen. */
   constructionSight: 4,
   sellRefund: 0.5,
+  /** Anteil des Preises, den eine abgebrochene Baustelle höchstens zurückgibt. */
+  cancelRefund: 1,
   /** Reparatur: Kupfer pro Sekunde und Lebenspunkte je Kupfer. */
   repairCostPerSecond: 40,
   repairHpPerMoney: 3.2,
@@ -39,9 +39,42 @@ export const WRECKS = {
   turretFlight: 1,
 };
 
+/** Ausweichen und Abstand halten beim Fahren. */
+export const STEERING = {
+  /** Sekunden zwischen zwei Entscheidungen. */
+  every: 0.14,
+  /** So weit schauen Fahrzeuge voraus, dazu kommt ein Anteil je Tempo. */
+  look: 3.2,
+  lookInfantry: 1.8,
+  /** Gewünschter seitlicher Abstand zwischen Fahrzeugen. */
+  clearance: 0.45,
+  /** Wartezeit, bis parkende Einheiten Platz machen sollen, und bis zurückgesetzt wird. */
+  askAfter: 0.5,
+  reverseAfter: 1.7,
+  reverseSeconds: 0.9,
+  /** So früh wird Gegenverkehr bemerkt, dann halten sich beide rechts. */
+  oncomingLook: 15,
+  /** Kommt ein Fahrzeug bei Gegenverkehr so viele Sekunden nicht voran, drängt es sich kurz vorbei. */
+  patience: 4,
+  squeezeSeconds: 3.5,
+  /** Abstand zwischen Fahrzeugen in einer Aufstellung. */
+  parkingRoom: 0.85,
+};
+
+/** Arbeit des Bulldozers. */
+export const BUILDER = {
+  /** Abstand zum Rand der Baustelle beim Arbeiten und größter Abstand, bei dem es vorangeht. */
+  distance: 3,
+  reach: 5.5,
+  /** So lange bleibt er an einer Stelle, bevor er weiterrückt. */
+  spotSeconds: 3,
+  /** Alle so viele Sekunden sucht ein freier Bulldozer nach einer wartenden Baustelle. */
+  lookEvery: 0.5,
+};
+
 export const HARVEST = {
   capacity: 300,
-  minePerSecond: 62,
+  minePerSecond: 78,
   /** So nah muss der Sammler am Kupfer stehen. */
   reach: 4.2,
   unloadPerSecond: 300,
@@ -54,8 +87,6 @@ export const RANKS = {
   thresholds: [1.6, 5],
   damage: [1, 1.25, 1.55],
   healOnPromotion: 0.3,
-  /** Punkte für Ziele ohne Preis (Hauptquartier). */
-  defaultValue: 2000,
   /** Höchster Rang heilt sich langsam selbst, wenn er einige Sekunden nicht getroffen wurde. */
   selfHealPerSecond: 0.015,
   selfHealDelay: 4,

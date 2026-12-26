@@ -4,6 +4,7 @@ import { RULES, WRECKS } from '../data/rules';
 import { stepBuilding } from './buildings';
 import { stepProjectiles } from './combat';
 import { stepPowers } from './powers';
+import { buildNeighbourhood } from './steering';
 import { TEAMS, type World } from './types';
 import { resolveCollisions } from './collision';
 import { incomeFactor, stepUnit, updateHeight } from './units';
@@ -29,6 +30,7 @@ export function step(w: World): void {
     for (const p of POWER_TYPES) w.cooldowns[team][p] = Math.max(0, w.cooldowns[team][p] - dt);
   }
 
+  buildNeighbourhood(w);
   // In diesem Schritt neu entstandene Einheiten sind erst beim nächsten Mal an der Reihe.
   const unitCount = w.units.length;
   for (let i = 0; i < unitCount; i++) {

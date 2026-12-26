@@ -9,13 +9,13 @@ import { surfaceMaterial } from './surface';
 
 export type EntityType = UnitType | BuildingType;
 
-const WIDTH = 176;
-const HEIGHT = 132;
+const WIDTH = 240;
+const HEIGHT = 200;
 
 /** Verändert die Größe des Renderers. Danach muss die Ansicht neu angepasst werden. */
 export function renderThumbnails(renderer: THREE.WebGLRenderer, models: ModelAssets): Map<EntityType, string> {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#2a5f69');
+  scene.background = new THREE.Color('#1c3d47');
   const light = new THREE.DirectionalLight('#ffe0b8', 3.6);
   light.position.set(3, 5, 4);
   scene.add(light, new THREE.HemisphereLight('#cfe8f2', '#7a5a3a', 1.9));
@@ -57,7 +57,7 @@ function buildSubject(type: EntityType, assets: ModelAssets): Subject {
     soldiers.end();
     return { model, center: new THREE.Vector3(0, 1.5, 0.1), radius: 0.7 };
   }
-  if (type === 'bulle' || type === 'fuchs' || type === 'haubitze' || type === 'sammler') {
+  if (type === 'bulle' || type === 'fuchs' || type === 'haubitze' || type === 'sammler' || type === 'bulldozer') {
     const vehicles = new VehicleRenderer(model, assets.models[type]);
     vehicles.begin();
     vehicles.draw(0, { ...newVehiclePose(type, 0, 0, 0, 0.3), ground: 0, groundPitch: 0, groundRoll: 0 }, 1);

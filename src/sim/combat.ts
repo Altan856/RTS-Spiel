@@ -23,7 +23,7 @@ export function findTarget(w: World, shooter: Entity, weapon: WeaponDef, radius:
     const d = distanceTo(shooter, t);
     if (d > radius || (weapon.minRange && d < weapon.minRange)) return;
     if (shooter.team === 0 && !isSeen(w, t)) return;
-    const penalty = t.kind === 'building' ? (t.def.weapon ? 2 : 14) : t.type === 'sammler' ? 4 : 0;
+    const penalty = t.kind === 'building' ? (t.def.weapon ? 2 : 14) : !t.def.weapon ? 4 : 0;
     const score = d / effect + penalty;
     if (score < bestScore) {
       bestScore = score;
@@ -152,7 +152,7 @@ export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKi
   if (t.dead) return;
   t.hp -= amount * effectOn(kind, t) * (t.kind === 'building' && !t.done ? RULES.constructionDamage : 1);
   if (t.kind === 'unit') t.lastHit = w.time;
-  if (t.team === 0 && (t.kind === 'building' || t.type === 'sammler') && w.time - w.lastAlarm > RULES.alarmPause) {
+  if (t.team === 0 && (t.kind === 'building' || !t.def.weapon) && w.time - w.lastAlarm > RULES.alarmPause) {
     w.lastAlarm = w.time;
     w.emit({ type: 'underAttack', target: t });
   }
@@ -174,7 +174,7 @@ export function destroy(w: World, t: Entity, source: DamageSource | null, weapon
   if (source) {
     w.kills[source.team]++;
     w.losses[t.team]++;
-    if (source.kind === 'unit' && !source.dead) earnXp(w, source, t.def.cost ?? RANKS.defaultValue);
+    if (source.kind === 'unit' && !source.dead) earnXp(w, source, t.def.cost);
   }
   const from = source && source.kind !== 'power' ? source : t;
   w.emit({ type: 'killed', entity: t, weapon, fromX: from.x, fromZ: from.z });

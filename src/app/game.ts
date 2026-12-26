@@ -4,6 +4,7 @@ import type { Difficulty } from '../data/difficulty';
 import { BENCHMARK, type BenchmarkPreset, QUALITY, type QualityLevel, type QualitySetting } from '../data/graphics';
 import { CELL, HOMES } from '../map/terrain';
 import { Actions } from '../input/actions';
+import { KeyBindings } from '../input/keyBindings';
 import { KeyboardInput } from '../input/keyboard';
 import { PointerInput } from '../input/pointer';
 import { AutoQuality } from '../render/autoQuality';
@@ -14,7 +15,9 @@ import { step } from '../sim/step';
 import type { GameEvent, World } from '../sim/types';
 import { createMatch, isVisibleAt, TICK } from '../sim/world';
 import { byId } from '../ui/dom';
+import { edgeCursor, initCursors, setCursor } from '../ui/cursors';
 import { Hud } from '../ui/hud';
+import { KeyEditor } from '../ui/keyEditor';
 import { Menu } from '../ui/menu';
 import { Minimap } from '../ui/minimap';
 import { PerfPanel } from '../ui/perfPanel';
@@ -30,6 +33,7 @@ import { deleteSavedGame, loadText, restoreGame, saveText, storeGame } from './s
 /** Längere Pausen zwischen zwei Bildern werden nicht nachgeholt, das Spiel wird dann langsamer. */
 const MAX_FRAME = 0.1;
 const UI_INTERVAL = 0.15;
+const CURSOR_INTERVAL = 0.06;
 const SAVE_INTERVAL = 12;
 /** Sekunden zwischen Sieg oder Niederlage und dem Ergebnisbildschirm. */
 const END_DELAY = 2.6;
@@ -41,6 +45,7 @@ export class Game {
   private readonly audio: GameAudio;
   private readonly actions: Actions;
   private readonly pointer: PointerInput;
+  private readonly keys = new KeyBindings();
   private readonly keyboard: KeyboardInput;
   private readonly hud: Hud;
   private readonly minimap: Minimap;
@@ -58,6 +63,7 @@ export class Game {
   private lastTime = 0;
   private accumulator = 0;
   private uiIn = 0;
+  private cursorIn = 0;
   private saveIn = SAVE_INTERVAL;
   private endIn = END_DELAY;
   private simMs = 0;
@@ -75,10 +81,12 @@ export class Game {
       toast: (text, info) => this.showToast(text, info),
       refresh: () => this.hud.update(),
     });
-    this.hud = new Hud(this.session, this.actions, this.audio, renderThumbnails(stage.renderer, models));
+    this.hud = new Hud(this.session, this.actions, this.audio, renderThumbnails(stage.renderer, models), this.keys);
     this.minimap = new Minimap(this.session, stage, (x, z) => this.actions.moveSelectionTo(x, z));
     this.pointer = new PointerInput(byId<HTMLCanvasElement>('gl'), this.session, stage, this.actions, () => this.hud.update());
-    this.keyboard = new KeyboardInput(this.session, this.actions, {
+    this.keyboard = new KeyboardInput(this.session, this.actions, this.keys, {
+      showTab: (tab) => this.hud.showTab(tab),
+      pressCard: (index, cancel) => this.hud.pressCard(index, cancel),
       togglePause: () => (this.session.paused ? this.resume() : this.pause()),
       togglePerfPanel: () => this.perf.toggle(),
     });
@@ -89,6 +97,8 @@ export class Game {
       startShowcase: () => this.startShowcase(),
       setQuality: (setting) => this.setQuality(setting),
     });
+    new KeyEditor(this.keys);
+    initCursors();
     byId('bPause').onclick = () => this.pause();
     byId('bFull').onclick = () => this.toggleFullscreen();
     document.addEventListener('visibilitychange', () => document.hidden && this.pause());
@@ -362,6 +372,16 @@ export class Game {
     const speed = stage.distance * 0.9 * dt;
     stage.look.x += Math.sign(kx + mx) * speed;
     stage.look.z += Math.sign(kz + mz) * speed;
+    this.updateCursor(dt, mx, mz);
+  }
+
+  /** Mauszeiger passend zu dem, was ein Klick bewirken würde. */
+  private updateCursor(dt: number, edgeX: number, edgeZ: number): void {
+    this.cursorIn -= dt;
+    if (this.cursorIn > 0) return;
+    this.cursorIn = CURSOR_INTERVAL;
+    const { pointer } = this.session;
+    setCursor(edgeCursor(edgeX, edgeZ) ?? (pointer && this.session.playing ? this.actions.hover(pointer.x, pointer.y) : 'normal'));
   }
 
   private updatePerfPanel(): void {
@@ -413,7 +433,7 @@ export class Game {
         break;
       case 'underAttack':
         if (this.session.sandboxHint) break;
-        this.alarm(e.target, e.target.kind === 'building' ? 'Basis wird angegriffen!' : 'Sammler wird angegriffen!');
+        this.alarm(e.target, e.target.kind === 'building' ? 'Basis wird angegriffen!' : `${e.target.def.name} wird angegriffen!`);
         break;
       case 'airstrike':
         this.audio.play('jet', e);

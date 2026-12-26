@@ -1,15 +1,15 @@
 /** Die 3D-Ansicht: hält alle Teile der Darstellung zusammen und zeichnet ein Bild. */
 import * as THREE from 'three';
 import type { Session } from '../app/session';
-import { BUILDINGS } from '../data/buildings';
-import { CELL, heightAt } from '../map/terrain';
-import { canPlace } from '../sim/buildings';
+import { heightAt } from '../map/terrain';
+import { whyNotHere } from '../sim/placement';
 import type { GameEvent } from '../sim/types';
 import { Effects, type ExplosionListener } from './effects';
 import { EntityRenderer } from './entities';
 import { resetFog, updateFog } from './fog';
 import { InstanceBatch, pose } from './instances';
 import type { ModelAssets } from './models/assets';
+import { setViewDistance } from './models/detail';
 import { drawOverlay, Overlay } from './overlay';
 import { Scenery } from './scenery';
 import { createEnvironment } from './environment';
@@ -34,7 +34,6 @@ export class GameView {
   });
   private ghostModel: THREE.Group | null = null;
   private ghostType = '';
-  private oreDirty = true;
   private propsDirty = true;
 
   constructor(
@@ -47,9 +46,9 @@ export class GameView {
     this.overlay = new Overlay(overlayCanvas);
     const scene = this.stage.scene;
     setEnvironment(createEnvironment(this.stage.renderer));
-    this.terrain = new TerrainMesh(scene);
-    this.scenery = new Scenery(scene);
-    this.effects = new Effects(scene, this.stage.look, onExplosion);
+    this.terrain = new TerrainMesh(scene, models.arena);
+    this.scenery = new Scenery(scene, models.arena);
+    this.effects = new Effects(scene, models.arena.blast, this.stage.look, onExplosion);
     this.entities = new EntityRenderer(scene, this.effects, models, this.stage.inView);
     this.rings = new InstanceBatch(
       scene,
@@ -67,7 +66,7 @@ export class GameView {
     this.entities.clear();
     resetFog();
     this.stage.shake = 0;
-    this.oreDirty = this.propsDirty = true;
+    this.propsDirty = true;
   }
 
   resize(width: number, height: number): void {
@@ -77,17 +76,16 @@ export class GameView {
 
   handle(s: Session, e: GameEvent): void {
     this.entities.handle(e);
-    if (e.type === 'oreChanged') this.oreDirty = true;
-    else if (e.type === 'gridChanged') this.propsDirty = true;
+    if (e.type === 'gridChanged') this.propsDirty = true;
     this.effects.handle(s.world, e);
   }
 
   /** `alpha`: Anteil zwischen letztem und aktuellem Simulationsschritt (0 bis 1). */
   draw(s: Session, dt: number, alpha: number): void {
     const w = s.world;
-    if (this.oreDirty) this.scenery.updateOre(w);
     if (this.propsDirty) this.scenery.updateProps(w);
-    this.oreDirty = this.propsDirty = false;
+    this.propsDirty = false;
+    this.scenery.draw(w, dt, this.stage.inView);
 
     this.terrain.update(dt);
     this.entities.update(w, dt, alpha);
@@ -100,6 +98,7 @@ export class GameView {
     this.drawGhost(s);
     updateFog(w, dt);
     this.stage.updateCamera();
+    setViewDistance(this.stage.distance);
     this.stage.render();
     drawOverlay(this.overlay, this.stage, s, dt, alpha);
   }
@@ -136,11 +135,9 @@ export class GameView {
       }
       this.stage.scene.add(this.ghostModel);
     }
-    const { cellX, cellZ } = s.ghost;
-    const size = BUILDINGS[s.ghost.type].size;
-    const x = (cellX + size / 2) * CELL;
-    const z = (cellZ + size / 2) * CELL;
+    const { x, z } = s.ghost;
     this.ghostModel.position.set(x, heightAt(x, z) + 0.15, z);
-    this.ghostMaterial.color.set(canPlace(s.world, 0, s.ghost.type, cellX, cellZ) ? GHOST_OK : GHOST_BLOCKED);
+    s.ghostProblem = whyNotHere(s.world, 0, s.ghost.type, x, z);
+    this.ghostMaterial.color.set(s.ghostProblem ? GHOST_BLOCKED : GHOST_OK);
   }
 }

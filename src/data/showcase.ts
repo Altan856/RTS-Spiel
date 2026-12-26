@@ -1,3 +1,4 @@
+import type { BuildingType } from './buildings';
 import type { UnitType } from './units';
 
 /** Aufbau der Animationsprobe. Orte in Zellen. */
@@ -10,9 +11,13 @@ export const SHOWCASE = {
     ['bulle', 4],
     ['schuetze', 9],
   ] as [UnitType, number][],
-  plant: [11, 9] as const,
-  /** Sekunden, die das fertige Kraftwerk stehen bleibt, bevor der Bau von vorn beginnt. */
-  plantRest: 6,
+  /** Linke obere Zelle des Bauplatzes. */
+  site: [11, 9] as const,
+  /** Reihenfolge der gezeigten Gebäude. */
+  buildings: ['kraftwerk', 'fabrik', 'hq', 'raffinerie', 'turm', 'kaserne', 'labor'] as BuildingType[],
+  /** Sekunden, die ein fertiges Gebäude steht, und Pause nach der Sprengung. */
+  stands: 6,
+  pause: 5,
   /** Die nächste Welle kommt, wenn höchstens so viele Gegner übrig sind. */
   nextWaveBelow: 2,
   wavePause: 7,

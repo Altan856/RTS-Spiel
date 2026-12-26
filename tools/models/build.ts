@@ -28,8 +28,8 @@ async function buildOne(name: string): Promise<void> {
     console.log(`  ${file}.webp ${(info.size / 1024).toFixed(0)} kB`);
   };
   await Promise.all([
-    ...LIVERIES.map((l, i) => save(baked.color[i]!, `${name}-${l.name}`, 80)),
-    save(baked.surface, `${name}-relief`, 84),
+    ...LIVERIES.map((l, i) => save(baked.color[i]!, `${name}-${l.name}`, 70)),
+    save(baked.surface, `${name}-relief`, 70),
   ]);
 }
 

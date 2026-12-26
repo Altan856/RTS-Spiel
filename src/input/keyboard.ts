@@ -1,9 +1,14 @@
 import type { Session } from '../app/session';
+import type { KeyAction } from '../data/keys';
 import type { Actions } from './actions';
+import type { KeyBindings } from './keyBindings';
 
 interface KeyboardHooks {
   togglePause(): void;
   togglePerfPanel(): void;
+  showTab(tab: 'b' | 'u' | 'g'): void;
+  /** Karte in der Leiste auslösen, wie ein Klick. `cancel`: letzten Auftrag abbrechen. */
+  pressCard(index: number, cancel: boolean): void;
 }
 
 export class KeyboardInput {
@@ -12,29 +17,30 @@ export class KeyboardInput {
   constructor(
     private readonly session: Session,
     private readonly actions: Actions,
+    private readonly keys: KeyBindings,
     private readonly hooks: KeyboardHooks,
   ) {
     window.addEventListener('keydown', (e) => this.down(e));
-    window.addEventListener('keyup', (e) => this.held.delete(e.key.toLowerCase()));
+    window.addEventListener('keyup', (e) => this.held.delete(e.code));
     window.addEventListener('blur', () => this.held.clear());
   }
 
   /** Richtung der gedrückten Pfeiltasten. */
   scroll(): [number, number] {
     const axis = (minus: string, plus: string): number => Number(this.held.has(plus)) - Number(this.held.has(minus));
-    return [axis('arrowleft', 'arrowright'), axis('arrowup', 'arrowdown')];
+    return [axis('ArrowLeft', 'ArrowRight'), axis('ArrowUp', 'ArrowDown')];
   }
 
   private down(e: KeyboardEvent): void {
     if (this.session.mode !== 'play') return;
-    const key = e.key.toLowerCase();
-    this.held.add(key);
-    if (key.startsWith('arrow')) e.preventDefault();
+    this.held.add(e.code);
+    const action = this.keys.actionFor(e.code);
+    if (e.code.startsWith('Arrow') || (action && !e.ctrlKey && !e.metaKey && !e.altKey && !this.session.paused)) e.preventDefault();
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (key === 'p') return this.hooks.togglePause();
-    if (key === 'f') return this.hooks.togglePerfPanel();
+    if (action === 'pause') return this.hooks.togglePause();
+    if (action === 'perf') return this.hooks.togglePerfPanel();
     if (this.session.paused) {
-      if (key === 'escape') this.hooks.togglePause();
+      if (e.code === 'Escape') this.hooks.togglePause();
       return;
     }
     const digit = /^Digit([1-9])$/.exec(e.code);
@@ -44,14 +50,29 @@ export class KeyboardInput {
       else this.actions.recallGroup(n);
       return;
     }
-    switch (key) {
-      case 'escape':
-        if (!this.actions.cancel()) this.hooks.togglePause();
-        break;
-      case 'a': this.actions.toggleTool('attackMove'); break;
-      case 's': this.actions.stop(); break;
-      case 'e': this.actions.selectArmy(); break;
-      case 'h': this.actions.showBase(); break;
+    if (e.code === 'Escape') {
+      if (!this.actions.cancel()) this.hooks.togglePause();
+    } else if (action) this.run(action, e.shiftKey);
+  }
+
+  private run(action: KeyAction, shift: boolean): void {
+    if (action.startsWith('card')) {
+      this.hooks.pressCard(Number(action.slice(4)) - 1, shift);
+      return;
+    }
+    switch (action) {
+      case 'attackMove': return this.actions.toggleTool('attackMove');
+      case 'stop': return this.actions.stop();
+      case 'army': return this.actions.selectArmy();
+      case 'box': return this.actions.toggleTool('box');
+      case 'builder': return this.actions.nextBuilder();
+      case 'repair': return this.actions.toggleRepair();
+      case 'sell': return this.actions.sell();
+      case 'tabBuildings': return this.hooks.showTab('b');
+      case 'tabUnits': return this.hooks.showTab('u');
+      case 'tabPowers': return this.hooks.showTab('g');
+      case 'base': return this.actions.showBase();
+      case 'alarm': return this.actions.showAlarm();
     }
   }
 }

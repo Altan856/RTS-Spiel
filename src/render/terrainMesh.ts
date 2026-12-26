@@ -1,125 +1,263 @@
-/** Geländemodell mit Farben, Bodentextur und Wasser. */
+/** Gelände aus Fototexturen: Sand, Geröll, Klippen und Gras gehen nach Höhe und Hang ineinander über. Dazu Wasser. */
 import * as THREE from 'three';
-import { smoothstep } from '../core/math';
-import { CELL, fbm, grain, HEIGHT_SEGMENTS, heightAt, lakeField, rockField, WORLD } from '../map/terrain';
+import { lerp, smoothstep } from '../core/math';
+import { SUN } from '../data/light';
+import { CELL, computeHeight, fbm, heightAt, lakeField, rockField, WORLD } from '../map/terrain';
+import type { ArenaAssets } from './arenaAssets';
 import { FOG_FRAGMENT, fogUniform, withFog } from './fog';
+import { addDetailLevels, useDetailLevels } from './models/detail';
 
-const color = (hex: string): THREE.Color => new THREE.Color(hex);
+const SEGMENTS = 288;
+const WATER_LEVEL = -0.75;
 
 export class TerrainMesh {
   private readonly waterTime = { value: 0 };
 
-  constructor(scene: THREE.Scene) {
-    scene.add(createGround(), this.createWater());
+  constructor(scene: THREE.Scene, arena: ArenaAssets) {
+    scene.add(createGround(arena), createWater(this.waterTime));
   }
 
   update(dt: number): void {
     this.waterTime.value += dt;
   }
-
-  private createWater(): THREE.Mesh {
-    const material = new THREE.ShaderMaterial({
-      uniforms: { fogMap: fogUniform, time: this.waterTime },
-      transparent: true,
-      vertexShader: `
-        varying vec2 vWorldXZ;
-        void main() {
-          vec4 p = modelMatrix * vec4(position, 1.);
-          vWorldXZ = p.xz;
-          gl_Position = projectionMatrix * viewMatrix * p;
-        }`,
-      fragmentShader: `
-        uniform sampler2D fogMap;
-        uniform float time;
-        varying vec2 vWorldXZ;
-        void main() {
-          vec2 q = vWorldXZ;
-          float a = sin(q.x * 1.3 + time * 1.1 + sin(q.y * .9 + time * .7) * 1.5)
-                  * sin(q.y * 1.7 - time * .9 + sin(q.x * .7) * 1.4);
-          float b = sin(q.x * 3.1 - time * 1.6 + a * 2.) * sin(q.y * 3.7 + time * 1.3);
-          vec3 c = mix(vec3(.05, .33, .36), vec3(.16, .55, .54), a * .5 + .5);
-          c += vec3(1., .8, .55) * smoothstep(.72, 1., a * .5 + b * .55) * .55;
-          gl_FragColor = vec4(c, .86);
-          ${FOG_FRAGMENT}
-        }`,
-    });
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(36, 30).rotateX(-Math.PI / 2), material);
-    water.position.set(WORLD / 2, -0.75, WORLD / 2);
-    return water;
-  }
 }
 
-function createGround(): THREE.Mesh {
-  const g = new THREE.PlaneGeometry(WORLD, WORLD, HEIGHT_SEGMENTS, HEIGHT_SEGMENTS);
+/** Sichtbare Höhe: Felsen bekommen Stufen und Risse, das begehbare Gelände bleibt genau wie in der Simulation. */
+export function visibleHeight(x: number, z: number): number {
+  const rock = rockField(x / CELL, z / CELL);
+  if (rock <= 0) return heightAt(x, z);
+  const h = computeHeight(x, z);
+  const share = smoothstep(0, 0.34, rock);
+  const band = 1.5;
+  const t = h / band + fbm(x * 0.12 + 7, z * 0.12) * 0.7;
+  const k = Math.floor(t);
+  const stepped = h + (k + smoothstep(0.18, 0.82, t - k) - t) * band * 0.75;
+  const crack = 1 - Math.abs(fbm(x * 0.55 + 30, z * 0.55)) * 3.2;
+  return lerp(h, stepped - Math.max(0, crack) * 0.55 + fbm(x * 0.9, z * 0.9) * 0.4, share);
+}
+
+function createGround(arena: ArenaAssets): THREE.Mesh {
+  const g = new THREE.PlaneGeometry(WORLD, WORLD, SEGMENTS, SEGMENTS);
   g.rotateX(-Math.PI / 2);
   g.translate(WORLD / 2, 0, WORLD / 2);
   const p = g.getAttribute('position');
-  const colors = new Float32Array(p.count * 3);
-  const c = new THREE.Color();
-  const layer = new THREE.Color();
-  const sand = color('#c98f58');
-  const lightSand = color('#e2b57c');
-  const dirt = color('#a5683f');
-  const grass = color('#6f7d3c');
-  const wet = color('#7a5a3a');
-  const strata = ['#a94f30', '#d8895a', '#8f4129', '#e6ad7c', '#b8603a'].map(color);
-  const stratum = (k: number): THREE.Color => strata[((k % 5) + 5) % 5]!;
+  // Anteil von Geröll, Klippe, Gras und Nässe je Eckpunkt, der Rest ist Sand
+  const splat = new Float32Array(p.count * 4);
+  const tint = new Float32Array(p.count);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i);
     const z = p.getZ(i);
-    const y = heightAt(x, z);
-    p.setY(i, y);
-    const n = fbm(x * 0.09 + 3, z * 0.09);
+    p.setY(i, visibleHeight(x, z));
     const lake = lakeField(x / CELL, z / CELL);
     const rock = rockField(x / CELL, z / CELL);
-    c.copy(sand)
-      .lerp(lightSand, smoothstep(-0.4, 0.6, n))
-      .lerp(dirt, smoothstep(0.15, 0.7, fbm(x * 0.035 + 20, z * 0.035)) * 0.7);
-    if (lake > -1.1) c.lerp(grass, smoothstep(-0.95, -0.2, lake + n * 0.35) * 0.85);
-    if (lake > -0.12) c.lerp(wet, smoothstep(-0.12, 0.1, lake));
-    if (rock > -0.15) {
-      // Gesteinsschichten nach Höhe
-      const band = y * 1.05 + n * 1.2;
-      const k = Math.floor(band);
-      layer.copy(stratum(k)).lerp(stratum(k + 1), smoothstep(0.6, 1, band - k));
-      c.lerp(layer, smoothstep(-0.1, 0.06, rock));
-      if (rock > 0.55) c.lerp(lightSand, smoothstep(0.6, 0.85, rock) * 0.75);
-    }
-    c.multiplyScalar(0.93 + 0.14 * grain(i));
-    colors.set([c.r, c.g, c.b], i * 3);
+    const n = fbm(x * 0.09 + 3, z * 0.09);
+    const patches = smoothstep(0.1, 0.55, fbm(x * 0.045 + 20, z * 0.045) + n * 0.25);
+    splat[i * 4] = Math.max(patches * 0.85, smoothstep(-0.55, -0.1, rock + n * 0.25) * 0.9);
+    splat[i * 4 + 1] = smoothstep(-0.06, 0.05, rock);
+    splat[i * 4 + 2] = lake > -1.3 ? smoothstep(-1.05, -0.35, lake + n * 0.45) * (1 - smoothstep(-0.14, -0.02, lake)) : 0;
+    splat[i * 4 + 3] = smoothstep(-0.22, -0.04, lake);
+    tint[i] = 1 + fbm(x * 0.03 + 11, z * 0.03 + 4) * 0.16 + n * 0.06;
   }
-  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  g.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(p.count), 1));
+  g.setAttribute('splat', new THREE.BufferAttribute(splat, 4));
+  g.setAttribute('tint', new THREE.BufferAttribute(tint, 1));
+  followSlopes(g);
   g.computeVertexNormals();
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, map: createGrainTexture(), roughness: 0.96 });
-  const ground = new THREE.Mesh(g, withFog(material));
+  const material = new THREE.MeshStandardMaterial({ roughness: 1 });
+  const ground = new THREE.Mesh(g, withFog(material, undefined, {
+    key: 'gelaende',
+    patch: (shader) => {
+      Object.assign(shader.uniforms, { groundColor: { value: arena.groundColor }, groundRelief: { value: arena.groundRelief } });
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>
+          attribute vec4 splat;
+          attribute float tint;
+          varying vec4 vSplat;
+          varying float vTint;
+          varying vec3 vPlace;
+          varying vec3 vSlope;`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          vSplat = splat; vTint = tint; vPlace = position; vSlope = normal;`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>${LAYERS}`)
+        .replace('#include <map_fragment>', BLEND)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(groundRough, .22, wet * .8);')
+        .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(groundNormal, 0.)).xyz);')
+        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= groundCavity; reflectedLight.directDiffuse *= mix(1., groundCavity, .35);');
+    },
+  }));
   ground.receiveShadow = ground.castShadow = true;
+  // Zuletzt gezeichnet: Was unter Panzern liegt, muss die Grafikkarte dann gar nicht erst berechnen.
+  ground.renderOrder = 0.5;
+  // Aus der Höhe und für den Schatten der Berge reicht eine gröbere Form.
+  void addDetailLevels(g).then(() => useDetailLevels(ground, g));
   return ground;
 }
 
-/** Feine Körnung mit kleinen Steinen. */
-function createGrainTexture(): THREE.Texture {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
-  const image = ctx.createImageData(256, 256);
-  for (let i = 0; i < 65536; i++) {
-    const v = 222 + Math.random() * 33 - (Math.random() < 0.02 ? 45 : 0);
-    image.data.set([v, v, v, 255], i * 4);
+/** Teilt jedes Feld entlang der flacheren Diagonale, sonst bekommen schräge Klippen Zacken. */
+function followSlopes(g: THREE.PlaneGeometry): void {
+  const p = g.getAttribute('position');
+  const row = SEGMENTS + 1;
+  const index = new Uint32Array(SEGMENTS * SEGMENTS * 6);
+  let i = 0;
+  for (let z = 0; z < SEGMENTS; z++) {
+    for (let x = 0; x < SEGMENTS; x++) {
+      const a = z * row + x;
+      const [b, c, d] = [a + row, a + row + 1, a + 1];
+      const flat = Math.abs(p.getY(a) - p.getY(c)) < Math.abs(p.getY(b) - p.getY(d));
+      index.set(flat ? [a, b, c, a, c, d] : [a, b, d, b, c, d], i);
+      i += 6;
+    }
   }
-  ctx.putImageData(image, 0, 0);
-  for (let i = 0; i < 70; i++) {
-    ctx.fillStyle = `rgba(90,60,40,${0.08 + Math.random() * 0.16})`;
-    ctx.beginPath();
-    ctx.ellipse(
-      Math.random() * 256, Math.random() * 256, 1 + Math.random() * 4, 1 + Math.random() * 2, Math.random() * 3, 0, 7,
-    );
-    ctx.fill();
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+}
+
+const LAYERS = `
+  precision highp sampler2DArray;
+  uniform sampler2DArray groundColor;
+  uniform sampler2DArray groundRelief;
+  varying vec4 vSplat;
+  varying float vTint;
+  varying vec3 vPlace;
+  varying vec3 vSlope;
+  struct Layer { vec4 color; vec4 relief; };
+  Layer layerAt(float index, vec2 uv) {
+    return Layer(texture(groundColor, vec3(uv, index)), texture(groundRelief, vec3(uv, index)));
   }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(16, 16);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
+`;
+
+const BLEND = `
+  vec3 slope = normalize(vSlope);
+  vec2 q = vPlace.xz;
+  // Zwei verschieden gedrehte Lagen gegen sichtbare Wiederholung, berechnet wird nur die nötige
+  const mat2 TURN = mat2(.62, .78, -.78, .62);
+  float swap = smoothstep(.35, .65, .5 + .5 * sin(q.x * .21 + sin(q.y * .17) * 2.) * sin(q.y * .19 + sin(q.x * .13) * 2.));
+  Layer ground;
+  if (swap < .99) ground = layerAt(0., q * .115);
+  if (swap > .01) {
+    Layer other = layerAt(0., TURN * q * .083 + .21);
+    if (swap >= .99) ground = other;
+    else ground = Layer(mix(ground.color, other.color, swap), mix(ground.relief, other.relief, swap));
+  }
+  vec2 bump = ground.relief.xy * 2. - 1.;
+  float groundRough = ground.relief.z;
+  float groundCavity = ground.relief.w;
+  vec3 groundTone = ground.color.rgb;
+  float wet = vSplat.w;
+  // Übergänge folgen der Höhe der Steine statt einer weichen Kante
+  float gravel = clamp(vSplat.x + smoothstep(.96, .8, slope.y) * .5, 0., 1.);
+  if (gravel > .05) {
+    Layer l = layerAt(1., q * .125 + .37);
+    float k = smoothstep(.35, .65, gravel + (l.color.a - ground.color.a) * .45);
+    groundTone = mix(groundTone, l.color.rgb, k);
+    bump = mix(bump, (l.relief.xy * 2. - 1.) * 1.2, k);
+    groundRough = mix(groundRough, l.relief.z, k);
+    groundCavity = mix(groundCavity, l.relief.w, k);
+  }
+  if (vSplat.z > .05) {
+    Layer l = layerAt(3., q * .09);
+    float k = smoothstep(.3, .6, vSplat.z + (l.color.a - .5) * .5);
+    groundTone = mix(groundTone, l.color.rgb, k);
+    bump = mix(bump, l.relief.xy * 2. - 1., k);
+    groundRough = mix(groundRough, l.relief.z, k);
+    groundCavity = mix(groundCavity, l.relief.w, k);
+  }
+  vec3 groundNormal = normalize(vec3(slope.x + bump.x * .85, slope.y, slope.z - bump.y * .85));
+  float cliff = vSplat.y * smoothstep(.93, .74, slope.y);
+  if (cliff > .01) {
+    // Klippen von der Seite aufgetragen, damit nichts verzerrt
+    vec2 side = pow(abs(slope.xz), vec2(4.));
+    side /= side.x + side.y + 1e-4;
+    Layer lx = layerAt(2., vec2(vPlace.z, -vPlace.y) * .1);
+    Layer lz = layerAt(2., vec2(vPlace.x, -vPlace.y) * .1 + .5);
+    vec2 bx = lx.relief.xy * 2. - 1.;
+    vec2 bz = lz.relief.xy * 2. - 1.;
+    float height = lx.color.a * side.x + lz.color.a * side.y;
+    float k = smoothstep(.35, .6, cliff + (height - .5) * .35);
+    groundTone = mix(groundTone, lx.color.rgb * side.x + lz.color.rgb * side.y, k);
+    vec3 n = normalize(vec3(slope.x + bz.x * side.y * 1.3, slope.y + (bx.y * side.x + bz.y * side.y) * 1.3, slope.z + bx.x * side.x * 1.3));
+    groundNormal = normalize(mix(groundNormal, n, k));
+    groundRough = mix(groundRough, lx.relief.z * side.x + lz.relief.z * side.y, k);
+    groundCavity = mix(groundCavity, lx.relief.w * side.x + lz.relief.w * side.y, k);
+  }
+  groundTone *= vTint * mix(1., .5, wet);
+  diffuseColor.rgb *= groundTone;
+`;
+
+/* ---------- Wasser ---------- */
+
+function createWater(time: { value: number }): THREE.Mesh {
+  const [width, depth] = [36, 30];
+  const [x0, z0] = [WORLD / 2 - width / 2, WORLD / 2 - depth / 2];
+  // Wassertiefe als kleine Textur, für Uferfarbe und Schaum
+  const size = 96;
+  const data = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    const h = heightAt(x0 + (((i % size) + 0.5) / size) * width, z0 + ((Math.floor(i / size) + 0.5) / size) * depth);
+    data[i * 4] = Math.max(0, Math.min(255, (WATER_LEVEL - h + 0.3) * 120));
+  }
+  const depths = new THREE.DataTexture(data, size, size);
+  depths.magFilter = depths.minFilter = THREE.LinearFilter;
+  depths.needsUpdate = true;
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      fogMap: fogUniform, time, depths: { value: depths },
+      toSun: { value: new THREE.Vector3(...SUN.from).normalize() },
+    },
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      varying vec2 vWorldXZ;
+      varying vec2 vUv;
+      varying vec3 vPlace;
+      void main() {
+        vec4 p = modelMatrix * vec4(position, 1.);
+        vWorldXZ = p.xz;
+        vPlace = p.xyz;
+        vUv = (p.xz - vec2(${x0.toFixed(2)}, ${z0.toFixed(2)})) / vec2(${width.toFixed(1)}, ${depth.toFixed(1)});
+        gl_Position = projectionMatrix * viewMatrix * p;
+      }`,
+    fragmentShader: `
+      uniform sampler2D fogMap;
+      uniform sampler2D depths;
+      uniform float time;
+      uniform vec3 toSun;
+      varying vec2 vWorldXZ;
+      varying vec2 vUv;
+      varying vec3 vPlace;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3. - 2. * f);
+        return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + 1.), f.x), f.y);
+      }
+      float waves(vec2 p) {
+        return noise(p * 1.1 + vec2(time * .35, time * .22)) * .5
+             + noise(p * 2.6 + vec2(-time * .5, time * .4)) * .28
+             + noise(p * 6.1 + vec2(time * .8, -time * .6)) * .12;
+      }
+      void main() {
+        float deep = texture2D(depths, vUv).r * 2.125 - .3;
+        if (deep < -.05) discard;
+        vec2 e = vec2(.06, 0.);
+        float h = waves(vWorldXZ);
+        vec3 n = normalize(vec3(h - waves(vWorldXZ + e.xy), .16, h - waves(vWorldXZ + e.yx)));
+        vec3 view = normalize(cameraPosition - vPlace);
+        float fresnel = .03 + .97 * pow(1. - max(0., dot(n, view)), 5.);
+        vec3 bounce = reflect(-view, n);
+        vec3 sky = mix(vec3(.55, .57, .54), vec3(.16, .26, .37), smoothstep(0., .8, bounce.y));
+        vec3 body = mix(vec3(.2, .23, .15), vec3(.015, .062, .066), smoothstep(0., 1.3, deep));
+        vec3 c = mix(body, sky, fresnel + .07);
+        c += vec3(1., .88, .68) * pow(max(0., dot(bounce, toSun)), 260.) * 3.;
+        float foam = smoothstep(.16, .0, deep + (noise(vWorldXZ * 3. + time * .3) - .5) * .16) * smoothstep(-.06, .02, deep);
+        c = mix(c, vec3(.62, .58, .5), foam * .55);
+        float opacity = mix(.35, .95, smoothstep(0., .9, deep)) * smoothstep(-.05, .06, deep);
+        gl_FragColor = vec4(c, opacity);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        ${FOG_FRAGMENT}
+      }`,
+  });
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2), material);
+  water.position.set(WORLD / 2, WATER_LEVEL, WORLD / 2);
+  return water;
 }

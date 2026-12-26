@@ -1,4 +1,6 @@
 import { CELL, HOMES } from '../map/terrain';
+import type { UnitType } from '../data/units';
+import { freeSpot } from '../sim/collision';
 import type { World } from '../sim/types';
 import { createWorld, spawnBuilding, spawnUnit } from '../sim/world';
 
@@ -13,14 +15,17 @@ export function createBackdrop(): World {
   spawnBuilding(w, 'fabrik', 0, x + 5, z + 1, true);
   spawnBuilding(w, 'turm', 0, x + 10, z - 7, true);
   spawnBuilding(w, 'raffinerie', 0, x - 6, z - 9, true);
+  /** Stellt eine Einheit an die nächste freie Stelle, nie in Fels oder Gebäude. */
+  const place = (type: UnitType, cx: number, cz: number, heading = Math.PI * 0.25): void => {
+    spawnUnit(w, type, 0, ...freeSpot(w, type, cx * CELL, cz * CELL, heading), { heading });
+  };
   for (let i = 0; i < 6; i++) {
     const row = Math.floor(i / 3);
-    const tx = (x + 11 - row * 2 + (i % 3) * 2.7) * CELL;
-    spawnUnit(w, 'bulle', 0, tx, (z - 3.6 + row * 3) * CELL, { heading: Math.PI * 0.7 });
+    place('bulle', x + 11 - row * 2 + (i % 3) * 2.7, z - 3.6 + row * 3, Math.PI * 0.7);
   }
-  for (let i = 0; i < 5; i++) spawnUnit(w, 'schuetze', 0, (x + 1 + i) * CELL, (z + 6.3) * CELL);
-  spawnUnit(w, 'falke', 0, (x + 9) * CELL, (z - 3) * CELL);
-  spawnUnit(w, 'falke', 0, (x + 12) * CELL, (z - 5) * CELL);
-  spawnUnit(w, 'haubitze', 0, (x + 3) * CELL, (z - 2) * CELL);
+  for (let i = 0; i < 5; i++) place('schuetze', x + 1 + i, z + 6.3);
+  place('falke', x + 9, z - 3);
+  place('falke', x + 12, z - 5);
+  place('haubitze', x + 3, z - 2);
   return w;
 }

@@ -25,9 +25,6 @@ function valueNoise(x: number, y: number): number {
 export const fbm = (x: number, y: number): number =>
   valueNoise(x, y) * 0.55 + valueNoise(x * 2.1 + 9, y * 2.1 + 5) * 0.3 + valueNoise(x * 4.3 + 3, y * 4.3 + 8) * 0.15;
 
-/** Fester Streuwert je Index, für leichte Farbunterschiede im Gelände. */
-export const grain = (i: number): number => PERM[i & 4095]!;
-
 /** Rauschen punktsymmetrisch machen, damit beide Seiten fair sind. */
 const symmetric = (f: (x: number, z: number) => number, x: number, z: number): number =>
   (f(x, z) + f(GRID - x, GRID - z)) / 2;
@@ -49,7 +46,8 @@ export const lakeField = (cx: number, cz: number): number =>
   (((cx - MAP.lake.x) / MAP.lake.rx) ** 2 + ((cz - MAP.lake.z) / MAP.lake.rz) ** 2) +
   symmetric((x, z) => fbm(x * 0.25 + 40, z * 0.25), cx, cz) * 0.4;
 
-function computeHeight(x: number, z: number): number {
+/** Genaue Höhe ohne Raster, nur für die Darstellung der Felsen. */
+export function computeHeight(x: number, z: number): number {
   const cx = x / CELL;
   const cz = z / CELL;
   const rock = rockField(cx, cz);

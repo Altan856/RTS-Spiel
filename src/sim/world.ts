@@ -62,6 +62,7 @@ export function createAi(difficulty: Difficulty): AiState {
     nextAirstrike: d.airstrikeEvery * AI.firstAirstrikeFactor,
     saving: false,
     alarm: null,
+    nextRaid: d.firstWave * 0.8,
   };
 }
 
@@ -76,6 +77,7 @@ export function createMatch(difficulty: Difficulty, seed: number, aiTeams: Team[
       spawnUnit(w, 'schuetze', team, (x + s * (4 + (i % 2) * 1.2)) * CELL, (z - s * (i - 1)) * CELL);
     }
     spawnUnit(w, 'fuchs', team, (x + s * 4) * CELL, (z - s * 4) * CELL);
+    spawnUnit(w, 'bulldozer', team, (x - s * 0.5) * CELL, (z - s * 4.2) * CELL);
     if (aiTeams.includes(team)) w.ai[team] = createAi(difficulty);
   }
   updateVision(w);
@@ -99,10 +101,11 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
     order: type === 'sammler' ? 'harvest' : 'idle',
     homeX: x, homeZ: z, goalX: x, goalZ: z, goalCell: cellAt(x, z),
     waypoint: null, repathIn: 0, stuckFor: 0,
+    steerOffset: 0, steerPace: 1, steerSide: 1, steerIn: 0, blockedFor: 0, reverseFor: 0, closest: Infinity, noProgressFor: 0, squeezeFor: 0,
     target: null, passingTarget: null,
     cooldown: 0, scanIn: w.rng.next() * 0.3, side: 1,
     lastHit: -99, xp: 0, rank: 0,
-    cargo: 0, unloading: false, skipOre: -1, departTo: null, oreIndex: -1, stayPut: false,
+    cargo: 0, unloading: false, skipOre: -1, oreIndex: -1, buildId: 0, workSpot: null, workLeft: 0, stayPut: false,
     inWave: false, exit: null, fall: 0,
     ...init,
   };

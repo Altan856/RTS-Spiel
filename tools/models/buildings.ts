@@ -1,6 +1,7 @@
 /** Gebäude außer dem Kraftwerk. Das Tor zeigt nach +z, der Boden liegt bei y = 0. */
 import { Mesh, type P3, type Placement } from './mesh.ts';
 import type { ModelSource } from './model.ts';
+import { staged } from './staging.ts';
 import type { Decal, SurfaceSpec } from './surface.ts';
 
 const DARK = '#26282a';
@@ -16,7 +17,7 @@ const SIDES = [-1, 1] as const;
 const FORWARD = [Math.PI / 2, 0, 0] as const;
 
 const surface = (o: Partial<SurfaceSpec> = {}): SurfaceSpec => ({
-  resolution: 1024, style: 'gebaeude', dustHeight: 1.1, dustAmount: 0.8, reach: 1.0, cullInside: true, noBottom: ['body'], ...o,
+  resolution: 1024, style: 'gebaeude', dustHeight: 1.1, dustAmount: 0.8, reach: 1.0, noBottom: ['body'], ...o,
 });
 
 /** Bodenplatte mit Fugen und angeschütteter Erde am Rand. */
@@ -27,12 +28,15 @@ function slab(m: Mesh, size: number): void {
 }
 
 function warningStripes(m: Mesh, width: number, z: number): void {
+  m.set({ late: true });
   const n = Math.round(width / 0.24);
   for (let i = 0; i < n; i++) m.use('lack', i % 2 ? DARK : YELLOW).box(width / n, 0.02, 0.18, { at: [-width / 2 + (i + 0.5) * (width / n), 0.2, z], bevel: 0 });
+  m.set({ late: false });
 }
 
 /** Sandsackreihe zwischen zwei Punkten. */
 function sandbags(m: Mesh, x0: number, z0: number, x1: number, z1: number, rows = 2): void {
+  m.set({ late: true });
   const length = Math.hypot(x1 - x0, z1 - z0);
   const angle = Math.atan2(x1 - x0, z1 - z0) + Math.PI / 2;
   const n = Math.max(2, Math.round(length / 0.42));
@@ -43,6 +47,7 @@ function sandbags(m: Mesh, x0: number, z0: number, x1: number, z1: number, rows 
         .box(0.45, 0.2, 0.26, { at: [x0 + (x1 - x0) * t, 0.2 + r * 0.17, z0 + (z1 - z0) * t], rot: [0, angle + (((i * 5) % 3) - 1) * 0.07, 0], bevel: 0.085 });
     }
   }
+  m.set({ late: false });
 }
 
 function windowPane(m: Mesh, x: number, y: number, z: number, w: number, h: number, lit = true): void {
@@ -66,26 +71,34 @@ function dish(m: Mesh, o: Placement): void {
 }
 
 function floodlight(m: Mesh, x: number, z: number, height: number): void {
+  m.set({ late: true });
   m.use('metall', STEEL).cylinder(0.05, 0.035, height, 7, { at: [x, 0.2, z] });
   for (const s of SIDES) {
     m.use('metall', DARK).box(0.24, 0.16, 0.12, { at: [x + s * 0.15, height + 0.12, z + 0.03], rot: [0.5, 0, 0], bevel: 0.02 });
     m.use('licht', '#fff0c8', 1, 1).box(0.19, 0.11, 0.02, { at: [x + s * 0.15, height + 0.1, z + 0.1], rot: [0.5, 0, 0], bevel: 0 }).set({ glow: 0 });
   }
+  m.set({ late: false });
 }
 
 function flag(m: Mesh, x: number, z: number, from: number, top: number): void {
+  m.set({ late: true });
   m.use('metall', STEEL).cylinder(0.05, 0.03, top - from, 7, { at: [x, from, z] });
   m.use('stoff', 'T').box(0.85, 0.5, 0.025, { at: [x + 0.46, top - 0.62, z], rot: [0, 0.12, 0], bevel: 0 });
+  m.set({ late: false });
 }
 
 function crate(m: Mesh, x: number, y: number, z: number, s: number, turn: number, paint = '#55573c'): void {
+  m.set({ late: true });
   m.use('holz', paint).box(s * 1.3, s, s, { at: [x, y, z], rot: [0, turn, 0], bevel: 0.02 });
   for (const k of SIDES) m.use('metall', DARK).box(s * 0.07, s * 1.02, s * 1.03, { at: [x + Math.cos(turn) * k * s * 0.4, y, z - Math.sin(turn) * k * s * 0.4], rot: [0, turn, 0], bevel: 0 });
+  m.set({ late: false });
 }
 
 function barrel(m: Mesh, x: number, z: number, paint: string, y = 0.2): void {
+  m.set({ late: true });
   m.use('lack', paint).cylinder(0.17, 0.17, 0.48, 12, { at: [x, y, z], bevel: 0.02 });
   for (const k of [0.15, 0.31]) m.cylinder(0.18, 0.18, 0.025, 12, { at: [x, y + k, z], bevel: 0 });
+  m.set({ late: false });
 }
 
 function pipe(m: Mesh, points: P3[], r: number, paint = '#7d8078'): void {
@@ -162,14 +175,14 @@ function headquarters(): ModelSource {
   for (const a of [0, 2.1, 4.2]) top.use('metall', DARK).rod([Math.sin(a) * 1.2, 1.35 + Math.cos(a) * 1.12, -0.88 - Math.cos(a) * 0.38], [0, 1.55, -1.75], 0.02, 4);
   top.box(0.14, 0.14, 0.2, { at: [0, 1.48, -1.75], bevel: 0.02 });
   const at: P3 = [1.4, 4.2, -1.6];
-  return {
+  return staged({
     name: 'hq', parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }],
     surface: surface({
       place: { top: at }, alone: ['top'],
       decals: [roofBand('body', [-1.5, 5.3, -0.5], [2.3, 0.2]), { part: 'body', at: [-0.4, 1.98, 1.98], normal: [0, 0.1, 1], up: [0, 1, 0], size: [0.42, 0.42], shape: 'raute', color: 'team' }],
       soot: [{ part: 'body', at: [3.2, 2.7, 2.2], radius: 0.4, strength: 0.8 }],
     }),
-  };
+  });
 }
 
 /* ---------- Raffinerie ---------- */
@@ -232,13 +245,13 @@ function refinery(): ModelSource {
   barrel(m, -3.35, 3.15, '#8a3a2c');
   floodlight(m, 3.5, 3.45, 2.8);
   flag(m, 3.45, 1.5, 0.2, 3.6);
-  return {
+  return staged({
     name: 'raffinerie', parts: [{ name: 'body', mesh: m }],
     surface: surface({
       decals: [roofBand('body', [-1.85, 2.85, -0.1], [3.4, 0.22]), { part: 'body', at: [2.55, 2.2, -0.98], normal: [0, 0.1, 1], up: [0, 1, 0], size: [0.6, 0.6], shape: 'raute', color: 'team' }],
       soot: [{ part: 'body', at: [-3, 5.85, -2.85], radius: 0.75, strength: 0.9 }],
     }),
-  };
+  });
 }
 
 /* ---------- Kaserne ---------- */
@@ -298,13 +311,12 @@ function barracks(): ModelSource {
   crate(m, -1.75, 0.2, 1.75, 0.4, 0.05);
   flag(m, 2.45, 0.75, 0.2, 4.3);
   floodlight(m, -2.55, -2.6, 2.7);
-  return {
+  return staged({
     name: 'kaserne', parts: [{ name: 'body', mesh: m }],
     surface: surface({
-      cullInside: false,
       decals: [roofBand('body', [0, 2.1, -1.05], [4.7, 0.22]), { part: 'body', at: [0, 1.75, 1.05], normal: [0, 0, 1], up: [0, 1, 0], size: [0.3, 0.3], shape: 'winkel', color: 'team' }],
     }),
-  };
+  });
 }
 
 /* ---------- Fabrik ---------- */
@@ -358,14 +370,13 @@ function factory(): ModelSource {
   crate(m, -3.05, 0.2, 3.35, 0.45, 0.3, '#6b5a3a');
   for (let i = 0; i < 4; i++) m.use('metall', RUSTY).box(1.5, 0.09, 0.1, { at: [-2.5, 0.2 + Math.floor(i / 2) * 0.1, 2.15 + (i % 2) * 0.16], rot: [0, 0.05 * i, 0], bevel: 0 });
   flag(m, 3.5, 3.45, 0.2, 3.7);
-  return {
+  return staged({
     name: 'fabrik', parts: [{ name: 'body', mesh: m }],
     surface: surface({
-      cullInside: false,
       decals: [{ part: 'body', at: [0, 2.55, 1.77], normal: [0, 0, 1], up: [0, 1, 0], size: [2.8, 0.16], shape: 'streifen', color: 'team' }, { part: 'body', at: [-2.7, 0.95, 1.77], normal: [0, 0, 1], up: [0, 1, 0], size: [0.5, 0.5], shape: 'raute', color: 'team' }],
       soot: [{ part: 'body', at: [-2.9, 5.6, -2.75], radius: 0.9, strength: 0.85 }, { part: 'body', at: [2.9, 5.6, -2.75], radius: 0.9, strength: 0.85 }],
     }),
-  };
+  });
 }
 
 /* ---------- Wachturm ---------- */
@@ -407,14 +418,14 @@ function guardTower(): ModelSource {
   top.use('glas', GLASS).box(0.26, 0.12, 0.04, { at: [0.28, 1.14, 0.12], bevel: 0 });
   top.use('metall', DARK).box(0.34, 0.2, 0.3, { at: [0.28, 1.08, -0.05], bevel: 0.03 }).rod([0.5, 1.05, -0.8], [0.55, 2.3, -0.9], 0.012, 4);
   const at: P3 = [0, 3.1, 0];
-  return {
+  return staged({
     name: 'turm', parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }],
     surface: surface({
       place: { top: at },
       soot: [{ part: 'top', at: [0.32, 3.78, 2.8], radius: 0.55, strength: 0.9 }, { part: 'top', at: [-0.32, 3.78, 2.8], radius: 0.55, strength: 0.9 }],
       decals: [roofBand('top', [0, 4.18, -0.78], [1.2, 0.15]), { part: 'body', at: [0.92, 2.1, 1.0], normal: [0, 0.2, 1], up: [0, 1, 0], size: [0.3, 0.3], shape: 'winkel', color: 'team' }],
     }),
-  };
+  });
 }
 
 /* ---------- Techzentrum ---------- */
@@ -473,13 +484,13 @@ function laboratory(): ModelSource {
   for (let i = 0; i < 9; i++) top.use('metall', DARK).box(0.04, 0.6, 0.03, { at: [-1.0 + i * 0.25, 0.5, 0.26], rot: [-0.15, 0, 0], bevel: 0 });
   top.use('metall', STEEL).rod([-1.0, 0.75, 0.08], [0, 0.55, -0.35], 0.025, 4).rod([1.0, 0.75, 0.08], [0, 0.55, -0.35], 0.025, 4);
   const at: P3 = [1.6, 3.85, -1.6];
-  return {
+  return staged({
     name: 'labor', parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }],
     surface: surface({
       place: { top: at }, alone: ['top'],
       decals: [roofBand('body', [-0.5, 1.98, 1.72], [2.7, 0.14]), { part: 'body', at: [1.6, 3.35, -0.94], normal: [0, 0, 1], up: [0, 1, 0], size: [0.34, 0.34], shape: 'raute', color: 'team' }],
     }),
-  };
+  });
 }
 
 export const BUILDING_SOURCES: Record<string, () => ModelSource> = {

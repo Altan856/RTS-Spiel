@@ -3,7 +3,8 @@ import { AI } from '../data/ai';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { DIFFICULTIES } from '../data/difficulty';
 import { CELL, HOMES } from '../map/terrain';
-import { canPlace } from '../sim/buildings';
+import { buildersOf } from '../sim/builders';
+import { canPlace } from '../sim/placement';
 import { execute } from '../sim/commands';
 import type { AiState, Building, Team, Unit, World } from '../sim/types';
 import { countUnits, hasBuilding, lowPower } from '../sim/world';
@@ -31,7 +32,9 @@ export function think(w: World, team: Team): void {
 
 /** Nächstes Gebäude laut Bauplan, dazu die Position im Plan. */
 function nextBuilding(w: World, team: Team, own: Building[]): { type: BuildingType | null; index: number } {
-  if (!own.every((b) => b.done)) return { type: null, index: 0 };
+  const sites = own.filter((b) => !b.done).length;
+  if (sites && sites >= buildersOf(w, team).length) return { type: null, index: 0 };
+  if (!hasBuilding(w, team, 'hq', true)) return { type: 'hq', index: 0 };
   const planned = new Map<BuildingType, number>();
   let index = 0;
   for (const type of AI.buildPlan) {
@@ -46,13 +49,20 @@ function nextBuilding(w: World, team: Team, own: Building[]): { type: BuildingTy
 
 function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: Building): void {
   const { type: wanted, index } = nextBuilding(w, team, own);
-  const wantedCost = wanted ? BUILDINGS[wanted].cost! : 0;
+  const wantedCost = wanted ? BUILDINGS[wanted].cost : 0;
   if (wanted && w.money[team] >= wantedCost) {
     const site = findSite(w, team, wanted, base);
-    if (site) execute(w, team, { type: 'build', building: wanted, cellX: site[0], cellZ: site[1] });
+    if (site) execute(w, team, { type: 'build', building: wanted, x: site[0], z: site[1] });
   }
   const save = wanted !== null && (index < AI.alwaysSaveSteps || ai.saving);
   if (w.rng.next() < AI.saveToggleChance) ai.saving = !ai.saving;
+
+  // Ohne Bulldozer steht alles still, deshalb geht er vor.
+  const builders = buildersOf(w, team).length;
+  const wantedBuilders = hasBuilding(w, team, 'fabrik') ? AI.buildersWithFactory : 1;
+  const hq = own.find((b) => b.type === 'hq' && b.done);
+  if (hq && !hq.queue.length && builders < wantedBuilders) execute(w, team, { type: 'train', unit: 'bulldozer' });
+  if (!builders && hq && !hq.queue.length) return;
 
   const harvesters = countUnits(w, team, 'sammler');
   const refineries = own.filter((b) => b.type === 'raffinerie' && b.done).length;
@@ -89,11 +99,11 @@ function pickVehicle(w: World, team: Team): 'haubitze' | 'falke' | 'fuchs' | 'bu
   return r < AI.howitzerShare + AI.hawkShare + AI.foxShare ? 'fuchs' : 'bulle';
 }
 
-function nearest(list: Building[], x: number, z: number, noise: () => number = () => 0): Building {
+function nearest(list: Building[], x: number, z: number, extra: (b: Building) => number = () => 0): Building {
   let best = list[0]!;
   let bestScore = Infinity;
   for (const b of list) {
-    const score = Math.hypot(b.x - x, b.z - z) + noise();
+    const score = Math.hypot(b.x - x, b.z - z) + extra(b);
     if (score < bestScore) {
       bestScore = score;
       best = b;
@@ -115,19 +125,59 @@ function commandArmy(w: World, team: Team, ai: AiState, base: Building, enemy: B
     ai.alarm = null;
   }
   if (!enemy.length) return;
+  const worth = (b: Building): number => -AI.targetValue[b.type];
   if (w.time > ai.nextWave && home.length >= ai.waveSize) {
-    const target = nearest(enemy, base.x, base.z, () => w.rng.next() * 40);
+    const target = nearest(enemy, base.x, base.z, (b) => worth(b) + w.rng.next() * 30);
     for (const u of home) u.inWave = true;
     send(home, target.x, target.z);
     ai.waveSize = Math.min(AI.waveMax, ai.waveSize + AI.waveGrowth);
     ai.nextWave = w.time + DIFFICULTIES[w.difficulty].waveGap;
   }
+  retreat(w, team, ai, base, army);
   // Wer am Ziel angekommen ist, sucht sich das nächste Gebäude.
   for (const u of army) {
     if (!u.inWave || u.order !== 'idle' || u.target) continue;
-    const target = nearest(enemy, u.x, u.z);
+    const target = nearest(enemy, u.x, u.z, (b) => worth(b) * 0.5);
     send([u], target.x, target.z);
   }
+  raid(w, team, ai, home);
+}
+
+const strengthOf = (u: Unit): number => u.def.cost * (u.hp / u.maxHp) * (1 + u.rank * 0.3);
+
+/** Eine zusammengeschmolzene Welle zieht sich zurück und sammelt sich, statt einzeln zu fallen. */
+function retreat(w: World, team: Team, ai: AiState, base: Building, army: Unit[]): void {
+  const wave = army.filter((u) => u.inWave);
+  if (!wave.length) return;
+  const x = wave.reduce((sum, u) => sum + u.x, 0) / wave.length;
+  const z = wave.reduce((sum, u) => sum + u.z, 0) / wave.length;
+  // Nahe der eigenen Basis wird gekämpft, nicht geflohen.
+  if (Math.hypot(x - base.x, z - base.z) < AI.retreatRadius * 1.5) return;
+  const near = (e: { x: number; z: number }): boolean => Math.hypot(e.x - x, e.z - z) < AI.retreatRadius;
+  const own = wave.filter(near).reduce((sum, u) => sum + strengthOf(u), 0);
+  let against = 0;
+  for (const u of w.units) if (u.team !== team && u.def.weapon && near(u)) against += strengthOf(u);
+  for (const b of w.buildings) if (b.team !== team && b.def.weapon && b.done && near(b)) against += b.def.cost * (b.hp / b.maxHp);
+  if (!against || own >= against * AI.retreatBelow) return;
+  execute(w, team, { type: 'move', units: ids(wave), x: base.x + 6, z: base.z + 10 });
+  for (const u of wave) u.inWave = false;
+  ai.nextWave = Math.max(ai.nextWave, w.time + AI.regroupSeconds);
+}
+
+/** Schnelle Spähwagen jagen Sammler und Bulldozer abseits der Türme. */
+function raid(w: World, team: Team, ai: AiState, home: Unit[]): void {
+  if (!DIFFICULTIES[w.difficulty].raids || w.time < ai.nextRaid) return;
+  const scouts = home.filter((u) => u.type === 'fuchs' && !u.target).slice(0, AI.raidSize);
+  if (scouts.length < AI.raidSize) return;
+  const towers = w.buildings.filter((b) => b.team !== team && b.def.weapon && b.done);
+  const victims = w.units.filter(
+    (u) => u.team !== team && !u.def.weapon && towers.every((t) => Math.hypot(t.x - u.x, t.z - u.z) > t.def.weapon!.range + 3),
+  );
+  if (!victims.length) return;
+  const victim = victims[Math.floor(w.rng.next() * victims.length)]!;
+  execute(w, team, { type: 'attack', units: ids(scouts), target: victim.id });
+  for (const u of scouts) u.inWave = true;
+  ai.nextRaid = w.time + AI.raidEvery;
 }
 
 function callAirstrike(w: World, team: Team, ai: AiState, enemy: Building[]): void {
@@ -143,17 +193,15 @@ function callAirstrike(w: World, team: Team, ai: AiState, enemy: Building[]): vo
 function findSite(w: World, team: Team, type: BuildingType, base: Building): [number, number] | null {
   const size = BUILDINGS[type].size;
   const enemyHome = HOMES[team === 0 ? 1 : 0];
-  const hx = base.cellX + 2;
-  const hz = base.cellZ + 2;
+  const hx = Math.round(base.x / CELL);
+  const hz = Math.round(base.z / CELL);
   const towardsX = enemyHome[0] - hx;
   const towardsZ = enemyHome[1] - hz;
   const length = Math.hypot(towardsX, towardsZ);
   const ore = w.ore.filter((o) => o.amount > 0);
-  let best: [number, number] | null = null;
-  let bestScore = Infinity;
+  const sites: { x: number; z: number; score: number }[] = [];
   for (let z = hz - AI.buildSearch; z < hz + AI.buildSearch; z++) {
     for (let x = hx - AI.buildSearch; x < hx + AI.buildSearch; x++) {
-      if (!canPlace(w, team, type, x, z)) continue;
       const mx = x + size / 2;
       const mz = z + size / 2;
       let score = Math.hypot(mx - hx, mz - hz) + w.rng.next() * 2;
@@ -165,11 +213,11 @@ function findSite(w: World, team: Team, type: BuildingType, base: Building): [nu
         const forward = ((mx - hx) * towardsX + (mz - hz) * towardsZ) / length;
         score = Math.abs(forward - AI.towerDistance) + w.rng.next() * 5;
       }
-      if (score < bestScore) {
-        bestScore = score;
-        best = [x, z];
-      }
+      sites.push({ x: mx * CELL, z: mz * CELL, score });
     }
   }
-  return best;
+  // Vom besten Platz abwärts, bis einer erlaubt ist
+  sites.sort((a, b) => a.score - b.score);
+  const best = sites.find((s) => canPlace(w, team, type, s.x, s.z));
+  return best ? [best.x, best.z] : null;
 }

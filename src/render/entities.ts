@@ -1,15 +1,15 @@
 /** Zeichnet alle Einheiten, Gebäude, Wracks und Jets. Gleiche Modelle liegen in gemeinsamen Stapeln. */
 import type * as THREE from 'three';
 import { clamp, lerp, lerpAngle } from '../core/math';
-import { SOLDIER_MOTION, TANK_WRECK, VEHICLE_MOTION } from '../data/animation';
+import { RUIN, SOLDIER_MOTION, TANK_WRECK, VEHICLE_MOTION } from '../data/animation';
 import type { BuildingType } from '../data/buildings';
 import { HARVEST, WRECKS } from '../data/rules';
 import type { UnitType } from '../data/units';
-import { heightAt } from '../map/terrain';
+import { CELL, heightAt } from '../map/terrain';
 import { strikeDirection } from '../sim/powers';
 import type { Building, GameEvent, Team, Unit, World, Wreck } from '../sim/types';
 import { AIR_HEIGHT, isSeen, isVisibleAt, TICK } from '../sim/world';
-import { PlantRenderer } from './animated/plants';
+import { BuildingRenderer } from './animated/buildings';
 import {
   advanceDeath, type ClipName, dieSoldier, fireSoldier, moveSoldier, newSoldierPose, type SoldierPose, SoldierRenderer,
 } from './animated/soldiers';
@@ -25,7 +25,6 @@ type Killed = Extract<GameEvent, { type: 'killed' }>;
 
 const isSoldier = (type: UnitType): type is SoldierName => type === 'schuetze' || type === 'rakete';
 const isVehicle = (type: UnitType): type is VehicleType => type in VEHICLE_MOTION;
-const STRUCTURES = ['hq', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'labor'] as const satisfies readonly BuildingType[];
 
 interface Fallen {
   type: SoldierName;
@@ -45,6 +44,9 @@ interface Ruin {
   height: number;
   progress: number;
   turret: number;
+  size: number;
+  turn: number;
+  lean: number;
   age: number;
 }
 
@@ -57,8 +59,7 @@ export class EntityRenderer {
   private readonly vehicles: Record<VehicleType, VehicleRenderer>;
   private readonly soldiers: Record<SoldierName, SoldierRenderer>;
   private readonly helicopters: SpinningModel;
-  private readonly structures: Record<(typeof STRUCTURES)[number], SpinningModel>;
-  private readonly plants: PlantRenderer;
+  private readonly buildings: BuildingRenderer;
   private readonly jets: [InstanceBatch, InstanceBatch];
   private readonly marks: TrackMarks;
 
@@ -66,6 +67,7 @@ export class EntityRenderer {
   private soldierPoses = new WeakMap<Unit, SoldierPose>();
   private wreckPoses = new WeakMap<Wreck, VehiclePose>();
   private banks = new WeakMap<Unit, { roll: number; pitch: number; heading: number }>();
+  private blades = new WeakMap<Unit, number>();
   private landed = new WeakSet<Wreck>();
   private fallen: Fallen[] = [];
   private ruins: Ruin[] = [];
@@ -83,8 +85,7 @@ export class EntityRenderer {
     this.vehicles = each(Object.keys(VEHICLE_MOTION) as VehicleType[], (name) => new VehicleRenderer(scene, models[name]));
     this.soldiers = each(['schuetze', 'rakete'], (name) => new SoldierRenderer(scene, soldiers[name]));
     this.helicopters = new SpinningModel(scene, models.falke, 'hull', 'rotor');
-    this.structures = each(STRUCTURES, (name) => new SpinningModel(scene, models[name], 'body', 'top'));
-    this.plants = new PlantRenderer(scene, models.kraftwerk);
+    this.buildings = new BuildingRenderer(scene, models);
     const jets = (team: Team): InstanceBatch =>
       new InstanceBatch(scene, models.jet.parts.hull!.geometry, surfaceMaterial(mapsFor(models.jet, team)), { castShadow: true }, 6);
     this.jets = [jets(0), jets(1)];
@@ -113,14 +114,14 @@ export class EntityRenderer {
   update(w: World, dt: number, alpha: number): void {
     this.time += dt;
     const all = [
-      ...Object.values(this.vehicles), ...Object.values(this.soldiers), ...Object.values(this.structures), this.helicopters, this.plants, ...this.jets,
+      ...Object.values(this.vehicles), ...Object.values(this.soldiers), this.helicopters, this.buildings, ...this.jets,
     ];
     for (const r of all) r.begin();
     for (const u of w.units) if (this.inView(u.x, u.z) && isSeen(w, u)) this.drawUnit(u, dt, alpha);
     for (const b of w.buildings) if (this.inView(b.x, b.z) && isSeen(w, b)) this.drawBuilding(b, alpha);
     for (const r of w.wrecks) if (this.inView(r.x, r.z) && isVisibleAt(w, r.x, r.z)) this.drawWreck(r, dt);
     this.drawFallen(w, dt);
-    this.drawRuins(dt);
+    this.drawRuins(w, dt);
     this.drawJets(w, dt, alpha);
     for (const r of all) r.end();
     this.marks.update(dt);
@@ -149,10 +150,20 @@ export class EntityRenderer {
     moveVehicle(p, x, z, heading, turret, dt);
     if (p.sinceMark > p.motion.markSpacing) {
       p.sinceMark = 0;
-      if (type === 'bulle' || type === 'haubitze') this.marks.add(p);
+      if (type === 'bulle' || type === 'haubitze' || type === 'bulldozer') this.marks.add(p);
     }
     this.effects.vehicleDust(p, dt, p.velocity - before);
-    this.vehicles[type].draw(u.team, p, u.cargo / HARVEST.capacity);
+    // Der Bulldozer senkt sein Schild nur an der Baustelle.
+    const load = type === 'bulldozer' ? this.bladeOf(u, dt) : u.cargo / HARVEST.capacity;
+    this.vehicles[type].draw(u.team, p, load);
+  }
+
+  private bladeOf(u: Unit, dt: number): number {
+    const working = u.order === 'build' && u.workSpot !== null && Math.hypot(u.x - u.workSpot[0], u.z - u.workSpot[1]) < 9;
+    const now = this.blades.get(u) ?? 1;
+    const next = now + clamp((working ? 0 : 1) - now, -dt * 1.5, dt * 1.5);
+    this.blades.set(u, next);
+    return next;
   }
 
   private drawHelicopter(u: Unit, x: number, z: number, heading: number, dt: number): void {
@@ -171,22 +182,25 @@ export class EntityRenderer {
   /* ---------- Gebäude ---------- */
 
   private drawBuilding(b: Building, alpha: number): void {
-    if (b.type === 'kraftwerk') this.plants.draw(b.team, b.x, b.y + 0.02, b.z, b.progress);
-    else {
-      const turret = b.type === 'turm' ? lerpAngle(b.prevTurret, b.turret, alpha) : this.time * 0.7 + b.id;
-      // Baustellen wachsen aus dem Boden.
-      this.structures[b.type].draw(b.team, b.x, b.y + 0.02 - (1 - b.progress) * b.def.height, b.z, 0, 0, 0, turret);
-    }
+    const angle = b.type === 'turm' ? lerpAngle(b.prevTurret, b.turret, alpha) : this.time * 0.7 + b.id;
+    this.buildings.draw(b.type, b.team, b.x, b.y + 0.02, b.z, b.progress, angle);
   }
 
-  private drawRuins(dt: number): void {
+  /** Zerstörte Gebäude kippen und sacken in sich zusammen, zurück bleibt für eine Weile ein Trümmerhaufen. */
+  private drawRuins(w: World, dt: number): void {
     for (const r of this.ruins) {
       r.age += dt;
-      const y = r.y - r.age * r.age * r.height * 0.35;
-      if (r.type === 'kraftwerk') this.plants.draw(r.team, r.x, y, r.z, r.progress);
-      else this.structures[r.type].draw(r.team, r.x, y - (1 - r.progress) * r.height, r.z, 0, 0, 0, r.turret);
+      if (!this.inView(r.x, r.z) || !isVisibleAt(w, r.x, r.z)) continue;
+      const t = Math.min(1, r.age / RUIN.collapse);
+      if (t < 1) this.buildings.draw(r.type, r.team, r.x, r.y - t * t * r.height, r.z, r.progress, r.turret, t * t * r.lean || 0.0001);
+      const rise = Math.min(1, Math.max(0, (r.age - RUIN.collapse * 0.45) / (RUIN.collapse * 0.5)));
+      const sink = Math.max(0, r.age - RUIN.lieFor) * RUIN.sinkSpeed;
+      if (rise > 0) this.buildings.drawRubble(r.x, r.y - 0.9 * (1 - rise) - sink, r.z, r.size, r.turn);
+      if (dt > 0) this.effects.burningRuin(r.x, r.y, r.z, r.size, r.age, dt);
     }
-    this.ruins = this.ruins.filter((r) => r.age < 2);
+    this.ruins = this.ruins.filter((r) => r.age < RUIN.lieFor + 1.5 / RUIN.sinkSpeed);
+    // Wird an der Stelle neu gebaut, verschwinden die Trümmer sofort.
+    for (const b of w.buildings) this.ruins = this.ruins.filter((r) => Math.abs(r.x - b.x) > (r.size + b.def.size * 2) / 2 || Math.abs(r.z - b.z) > (r.size + b.def.size * 2) / 2);
   }
 
   /* ---------- Gefallene und Wracks ---------- */
@@ -194,7 +208,7 @@ export class EntityRenderer {
   private killed(e: Killed): void {
     const { entity: t } = e;
     if (t.kind === 'building') {
-      this.ruins.push({ type: t.type, team: t.team, x: t.x, y: t.y, z: t.z, height: t.def.height, progress: Math.min(t.progress, 0.9999), turret: t.turret, age: 0 });
+      this.ruins.push({ type: t.type, team: t.team, x: t.x, y: t.y, z: t.z, height: t.def.height, progress: Math.min(t.progress, 0.9999), turret: t.turret, size: t.def.size * CELL, turn: Math.random() * 6.28, lean: (Math.random() - 0.5) * 0.5, age: 0 });
       return;
     }
     if (!isSoldier(t.type)) return;

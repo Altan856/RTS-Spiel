@@ -1,4 +1,4 @@
-/** Gebäude ohne eigene Bauphasen, mit drehender Antenne oder Geschützturm, und Hubschrauber. */
+/** Modell mit einem Oberteil, das sich dreht: Hubschrauber mit Rotor. */
 import * as THREE from 'three';
 import type { Team } from '../../sim/types';
 import { InstanceBatch, pose } from '../instances';

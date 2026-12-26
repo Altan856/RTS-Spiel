@@ -10,7 +10,7 @@ export type Team = 0 | 1;
 export const TEAMS: readonly Team[] = [0, 1];
 
 /** Aktueller Auftrag einer Einheit. */
-export type Order = 'idle' | 'move' | 'attackMove' | 'attack' | 'harvest';
+export type Order = 'idle' | 'move' | 'attackMove' | 'attack' | 'harvest' | 'build';
 
 interface EntityBase {
   id: number;
@@ -56,6 +56,18 @@ export interface Unit extends EntityBase {
   /** Sekunden, bis der Weg neu geprüft wird. */
   repathIn: number;
   stuckFor: number;
+  /** Ausweichen: gewählte Abweichung vom geraden Weg, Tempo, bevorzugte Seite und Zeit bis zur nächsten Entscheidung. */
+  steerOffset: number;
+  steerPace: number;
+  steerSide: 1 | -1;
+  steerIn: number;
+  /** So lange geht es schon nicht weiter, und so lange wird noch zurückgesetzt. */
+  blockedFor: number;
+  reverseFor: number;
+  /** Kleinste Entfernung zum Ziel bisher, Sekunden ohne Fortschritt und restliche Zeit, in der sich das Fahrzeug vorbeidrängt. */
+  closest: number;
+  noProgressFor: number;
+  squeezeFor: number;
   /** Ziel, auf das im Vorbeifahren geschossen wird. */
   passingTarget: Entity | null;
   lastHit: number;
@@ -65,10 +77,12 @@ export interface Unit extends EntityBase {
   unloading: boolean;
   /** Zuletzt aufgegebenes Vorkommen, weil andere davorstanden. */
   skipOre: number;
-  /** Erst hierhin fahren, damit die Abladestelle frei wird. */
-  departTo: [number, number] | null;
   oreIndex: number;
-  /** Sammler bleibt nach dem Fahren stehen, statt weiter zu sammeln. */
+  /** Baustelle, an der ein Bulldozer arbeitet, seine Stelle dort und die Zeit, bis er weiterrückt. */
+  buildId: number;
+  workSpot: [number, number] | null;
+  workLeft: number;
+  /** Sammler und Bulldozer bleiben nach dem Fahren stehen, statt sich Arbeit zu suchen. */
   stayPut: boolean;
   /** Gehört zu einer Angriffswelle der KI. */
   inWave: boolean;
@@ -82,7 +96,7 @@ export interface Building extends EntityBase {
   kind: 'building';
   type: BuildingType;
   def: BuildingDef;
-  /** Linke obere Zelle. */
+  /** Linke obere Ecke in Zellen, auch mit Nachkommastellen. */
   cellX: number;
   cellZ: number;
   done: boolean;
@@ -178,6 +192,8 @@ export interface AiState {
   nextAirstrike: number;
   saving: boolean;
   alarm: { x: number; z: number; time: number } | null;
+  /** Nächster Störangriff auf Sammler und Bulldozer. */
+  nextRaid: number;
 }
 
 /** Meldungen der Simulation an Darstellung, Ton und Oberfläche. */

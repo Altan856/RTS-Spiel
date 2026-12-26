@@ -12,6 +12,8 @@ export const AI = {
   saveReserve: 500,
   saveToggleChance: 0.12,
   harvestersPerRefinery: 2,
+  /** So viele Bulldozer hält sie, sobald eine Fabrik steht. Vorher einen. */
+  buildersWithFactory: 2,
   /** Infanterie: höchstens Grundzahl plus Faktor je Fahrzeug. Ohne Fabrik gilt eine feste Grenze. */
   infantryBase: 5,
   infantryPerVehicle: 1.3,
@@ -23,6 +25,16 @@ export const AI = {
   foxShare: 0.19,
   repairBelow: 0.6,
   repairMinMoney: 600,
+  /** Lohnende Ziele: So viele Einheiten Umweg nimmt eine Welle dafür in Kauf. Negativ = meiden. */
+  targetValue: { raffinerie: 26, fabrik: 22, kaserne: 14, kraftwerk: 12, labor: 12, hq: 4, turm: -18 } as Record<BuildingType, number>,
+  /** Eine Welle zieht sich zurück, wenn sie im Umkreis so deutlich unterlegen ist. */
+  retreatRadius: 22,
+  retreatBelow: 0.45,
+  /** Zurückgezogene Einheiten bleiben so lange bei der Basis. */
+  regroupSeconds: 25,
+  /** Störtrupp aus Spähwagen gegen Sammler und Bulldozer. */
+  raidSize: 2,
+  raidEvery: 95,
   waveGrowth: 2,
   waveMax: 22,
   /** Der erste Luftschlag kommt um diesen Faktor später. */

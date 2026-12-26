@@ -13,6 +13,7 @@
 | `src/render/` | Darstellung mit Three.js |
 | `src/render/animated/` | Einheiten in Endqualität: Panzer, Soldat, Kraftwerk mit Kran |
 | `src/assets/models/` | Erzeugte Modelle (GLB) und Texturen (WebP) |
+| `src/assets/arena/` | Boden, Felsen, Pflanzen und Explosion der Arena |
 | `src/audio/` | Töne |
 | `src/input/` | Maus, Touch, Tastatur |
 | `src/ui/` | Leiste, Minikarte, Menü, Bildraten-Anzeige |
@@ -27,6 +28,7 @@
 - `npm run build` prüft die Typen und baut nach `dist/`
 - `npm test` startet die automatischen Tests
 - `npm run models` erzeugt Modelle und Texturen neu, einzeln mit `npm run models -- bulle fuchs`
+- `npm run arena` erzeugt Boden, Felsen, Pflanzen und Explosion neu und lädt dafür die Fotoscans herunter
 - `node tools/browser-test.cjs <Ordner>` spielt den Bau im Headless-Browser an und macht Bildschirmfotos
 
 ## Veröffentlichung

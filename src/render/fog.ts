@@ -56,7 +56,7 @@ export function shadowMaterial(deform: Deform): THREE.MeshDepthMaterial {
 /** Weitere Änderung am Shader, mit eindeutigem Namen. */
 export interface ShaderPatch {
   key: string;
-  patch: (shader: { vertexShader: string; fragmentShader: string }) => void;
+  patch: (shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }) => void;
 }
 
 /** Erweitert ein Standardmaterial um Nebel, leuchtende Flächen (Attribut `glow`) und auf Wunsch Bewegung. */

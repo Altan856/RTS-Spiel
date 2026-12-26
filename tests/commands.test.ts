@@ -3,12 +3,11 @@ import { BUILDINGS } from '../src/data/buildings';
 import { POWERS } from '../src/data/powers';
 import { RULES } from '../src/data/rules';
 import { UNITS } from '../src/data/units';
-import { canPlace } from '../src/sim/buildings';
+import { canPlace } from '../src/sim/placement';
 import { damageEntity } from '../src/sim/combat';
 import { execute } from '../src/sim/commands';
 import type { GameEvent, Team, World } from '../src/sim/types';
 import { createMatch, spawnBuilding, spawnUnit } from '../src/sim/world';
-import { GRID } from '../src/map/terrain';
 import { run } from './helpers';
 
 let w: World;
@@ -19,8 +18,18 @@ beforeEach(() => {
 const own = (type: string, team: Team = 0) => w.units.find((u) => u.type === type && u.team === team)!;
 const base = (team: Team = 0) => w.buildings.find((b) => b.team === team && b.type === 'hq')!;
 
-function firstSite(type: 'kraftwerk' | 'raffinerie'): [number, number] {
-  for (let z = 0; z < GRID; z++) for (let x = 0; x < GRID; x++) if (canPlace(w, 0, type, x, z)) return [x, z];
+/** Sekunden, die der Bulldozer höchstens zur Baustelle braucht. */
+const DRIVE = 12;
+
+/** Nächster freier Bauplatz am eigenen Hauptquartier. */
+function firstSite(type: 'kraftwerk' | 'raffinerie'): { x: number; z: number } {
+  for (let ring = 0; ring < 60; ring++) {
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const [x, z] = [base().x + Math.cos(a) * ring * 1.3, base().z + Math.sin(a) * ring * 1.3];
+      if (canPlace(w, 0, type, x, z)) return { x, z };
+    }
+  }
   throw new Error('kein Bauplatz');
 }
 
@@ -66,27 +75,28 @@ describe('Bewegen und Angreifen', () => {
 
 describe('Bauen und Ausbilden', () => {
   it('verlangt Geld, Voraussetzungen und einen gültigen Platz', () => {
-    expect(execute(w, 0, { type: 'build', building: 'fabrik', cellX: 20, cellZ: 58 })).toContain('Raffinerie');
-    expect(execute(w, 0, { type: 'build', building: 'kraftwerk', cellX: 40, cellZ: 10 })).toContain('Hier geht es nicht');
+    expect(execute(w, 0, { type: 'build', building: 'fabrik', x: 43, z: 119 })).toContain('Raffinerie');
+    // Mitten im Gelände des Gegners, noch nicht erkundet
+    expect(execute(w, 0, { type: 'build', building: 'kraftwerk', x: 83, z: 23 })).toContain('nicht erkundet');
     w.money[0] = 10;
-    expect(execute(w, 0, { type: 'build', building: 'kraftwerk', cellX: 20, cellZ: 58 })).toContain('Kupfer');
+    expect(execute(w, 0, { type: 'build', building: 'kraftwerk', x: 43, z: 119 })).toContain('Kupfer');
     expect(w.money[0]).toBe(10);
   });
 
   it('baut ein Kraftwerk fertig, das dann Energie liefert', () => {
-    const [cellX, cellZ] = firstSite('kraftwerk');
+    const site = firstSite('kraftwerk');
     const before = w.power[0].made;
-    expect(execute(w, 0, { type: 'build', building: 'kraftwerk', cellX, cellZ })).toBe('');
+    expect(execute(w, 0, { type: 'build', building: 'kraftwerk', ...site })).toBe('');
     expect(w.power[0].made).toBe(before);
-    run(w, BUILDINGS.kraftwerk.buildTime + 0.2);
+    run(w, BUILDINGS.kraftwerk.buildTime + DRIVE);
     expect(w.power[0].made).toBe(before + 10);
   });
 
   it('bringt mit der Raffinerie einen Sammler, der Kupfer liefert', () => {
     spawnBuilding(w, 'kraftwerk', 0, 18, 50, true);
-    const [cellX, cellZ] = firstSite('raffinerie');
-    execute(w, 0, { type: 'build', building: 'raffinerie', cellX, cellZ });
-    run(w, 11);
+    const site = firstSite('raffinerie');
+    execute(w, 0, { type: 'build', building: 'raffinerie', ...site });
+    run(w, BUILDINGS.raffinerie.buildTime + DRIVE);
     expect(own('sammler')).toBeDefined();
     const money = w.money[0];
     run(w, 60);
@@ -114,6 +124,66 @@ describe('Bauen und Ausbilden', () => {
     expect(plant.dead).toBe(true);
     expect(base().dead).toBe(false);
     expect(w.losses[0]).toBe(0);
+  });
+});
+
+describe('Bulldozer', () => {
+  const build = (type: 'kraftwerk' | 'raffinerie' = 'kraftwerk') => {
+    const site = firstSite(type);
+    expect(execute(w, 0, { type: 'build', building: type, ...site })).toBe('');
+    return w.buildings.at(-1)!;
+  };
+
+  it('ohne ihn lässt sich nichts bauen, das Hauptquartier liefert einen neuen', () => {
+    damageEntity(w, own('bulldozer'), 1e6, 'bomb', base(1));
+    run(w, 0.1);
+    expect(execute(w, 0, { type: 'build', building: 'kraftwerk', x: 43, z: 119 })).toContain('Bulldozer');
+    expect(execute(w, 0, { type: 'train', unit: 'bulldozer' })).toBe('');
+    run(w, UNITS.bulldozer.buildTime + 1);
+    expect(own('bulldozer')).toBeDefined();
+  });
+
+  it('wird er zerstört, ruht die Baustelle, bis ein anderer übernimmt', () => {
+    const site = build();
+    run(w, 6);
+    expect(site.progress).toBeGreaterThan(0);
+    expect(site.done).toBe(false);
+    damageEntity(w, own('bulldozer'), 1e6, 'bomb', base(1));
+    run(w, 0.1);
+    const { progress } = site;
+    run(w, 5);
+    expect(site.progress).toBe(progress);
+    spawnUnit(w, 'bulldozer', 0, site.x + 12, site.z + 8);
+    run(w, BUILDINGS.kraftwerk.buildTime + DRIVE);
+    expect(site.done).toBe(true);
+  });
+
+  it('arbeitet mehrere Baustellen nacheinander ab', () => {
+    w.money[0] = 10_000;
+    const sites = [build(), build(), build()];
+    run(w, 3 * (BUILDINGS.kraftwerk.buildTime + DRIVE));
+    expect(sites.every((b) => b.done)).toBe(true);
+  });
+
+  it('hört auf Stopp und macht auf Befehl weiter', () => {
+    const site = build();
+    const dozer = own('bulldozer');
+    run(w, 6);
+    execute(w, 0, { type: 'stop', units: [dozer.id] });
+    const { progress } = site;
+    run(w, 4);
+    expect(site.progress).toBe(progress);
+    expect(execute(w, 0, { type: 'construct', units: [dozer.id], target: site.id })).toBe('');
+    run(w, 4);
+    expect(site.progress).toBeGreaterThan(progress);
+  });
+
+  it('eine abgebrochene Baustelle gibt das nicht verbaute Kupfer zurück', () => {
+    const money = w.money[0];
+    const site = build();
+    execute(w, 0, { type: 'sell', buildings: [site.id] });
+    expect(w.money[0]).toBe(money);
+    expect(site.dead).toBe(true);
   });
 });
 
