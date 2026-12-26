@@ -99,16 +99,21 @@ const TROOPS: SoldierName[] = ['scharfschuetze', 'moerser', 'sanitaeter', 'pioni
 const LATE = ['raketen', 'bunker', 'handel', 'transporter', 'taifun', 'lastenheli'];
 
 /** Schiffe und Hafen, geladen nur für Karten mit Meer. */
-const NAVAL = ['patrouille', 'zerstoerer', 'kreuzer', 'landungsboot', 'traeger', 'werft'];
+const NAVAL = ['patrouille', 'zerstoerer', 'kreuzer', 'schlachtschiff', 'landungsboot', 'traeger', 'werft'];
 
 const BUILDINGS = ['hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'labor', 'waffe', 'luftabwehr', 'flugfeld'];
 const VEHICLES = ['bulldozer', 'bulle', 'fuchs', 'haubitze', 'sammler', 'falke', 'koloss', 'adler', 'hagel', 'stachel', 'sperber', 'habicht'];
+
+/** Voll ausgestattetes Land mit seiner Spezialeinheit. */
+const full = (special: string): { own: string[]; shared: string[]; soldiers: SoldierName[] } => ({ own: [...BUILDINGS, ...VEHICLES, ...LATE, special], shared: [], soldiers: [...BASE_SOLDIERS, ...TROOPS] });
 
 const LOOK_MODELS: Record<Look, { own: string[]; shared: string[]; soldiers: SoldierName[] }> = {
   '': { own: LATE, shared: [], soldiers: TROOPS },
   usa: { own: [...BUILDINGS, ...VEHICLES, ...LATE, 'modul'], shared: ['drohne'], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
   china: { own: [...BUILDINGS, ...VEHICLES, ...LATE], shared: ['walze'], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
   grf: { own: [...BUILDINGS.filter((b) => b !== 'kraftwerk'), ...VEHICLES, ...LATE, 'technical'], shared: [], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
+  tuerkei: full('langdrohne'), russland: full('glutwerfer'), europa: full('lichtlanze'), arabien: full('wuestenjaeger'), indien: full('donnerkeil'),
+  pakistan: full('bergpanzer'), japan: full('railpanzer'), afrika: full('kampfgespann'), suedamerika: full('jaguar'),
 };
 
 /** Lädt das Aussehen eines Landes nach. `progress`: Anteil von 0 bis 1. */

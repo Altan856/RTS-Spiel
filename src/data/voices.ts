@@ -39,6 +39,15 @@ export const VOICE_STYLE: Record<CountryType, { pitch: number; rate: number }> =
   china: { pitch: 1, rate: 1.18 },
   grf: { pitch: 0.7, rate: 1.05 },
   syndikat: { pitch: 0.55, rate: 1 },
+  tuerkei: { pitch: 0.8, rate: 1.08 },
+  russland: { pitch: 0.6, rate: 0.98 },
+  europa: { pitch: 0.95, rate: 1.1 },
+  arabien: { pitch: 0.78, rate: 1.04 },
+  indien: { pitch: 0.92, rate: 1.16 },
+  pakistan: { pitch: 0.82, rate: 1.1 },
+  japan: { pitch: 1.05, rate: 1.14 },
+  afrika: { pitch: 0.72, rate: 1.06 },
+  suedamerika: { pitch: 0.88, rate: 1.12 },
 };
 
 /** Sekunden Ruhe zwischen zwei Antworten der Truppen. */

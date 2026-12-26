@@ -1,8 +1,9 @@
-import type { Armor, WeaponDef } from './weapons';
+import { type MountDef, MOUNTS } from './ships';
+import { type Armor, damagePerSecond, type WeaponDef } from './weapons';
 
 export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke' | 'koloss' | 'adler' | 'hagel' | 'stachel' | 'sperber' | 'habicht' | 'drohne' | 'walze' | 'technical'
   | 'scharfschuetze' | 'pionier' | 'sanitaeter' | 'moerser' | 'kommando' | 'transporter' | 'lastenheli' | 'taifun'
-  | 'patrouille' | 'zerstoerer' | 'kreuzer' | 'landungsboot' | 'traeger' | 'bordjet';
+  | 'patrouille' | 'zerstoerer' | 'kreuzer' | 'landungsboot' | 'schlachtschiff' | 'traeger' | 'bordjet' | 'langdrohne' | 'glutwerfer' | 'lichtlanze' | 'wuestenjaeger' | 'donnerkeil' | 'bergpanzer' | 'railpanzer' | 'kampfgespann' | 'jaguar';
 
 export interface UnitDef {
   name: string;
@@ -33,6 +34,8 @@ export interface UnitDef {
   /** Träger Turm, der erst Schwung holen und wieder abbremsen muss. Schießt erst, wenn er so genau zielt. */
   heavyTurret?: { acceleration: number; tolerance: number };
   weapon?: WeaponDef;
+  /** Weitere Geschütze, die selbst zielen. */
+  mounts?: readonly MountDef[];
   /** Kampfjet: Schuss je Einsatz und Sekunden zum Nachladen je Schuss. Braucht einen Stellplatz am Flughafen. */
   jet?: { ammo: number; reloadSeconds: number };
   /** Gibt es nur bei einem bestimmten General oder Land, siehe `generals.ts` und `countries.ts`. */
@@ -152,6 +155,51 @@ export const UNITS: Record<UnitType, UnitDef> = {
     armor: 'vehicle', builtAt: 'fabrik', special: true, sight: 12, turnRate: 5, aimRate: 4.5,
     weapon: { kind: 'rocket', damage: 30, cooldown: 1.2, range: 14, muzzle: { forward: 0.9, height: 2.35, side: 0.3 } },
   },
+  langdrohne: {
+    name: 'Langstreckendrohne', text: 'Kreist hoch über dem Feld, sieht sehr weit und trifft aus großer Entfernung.', cost: 850, buildTime: 10, hp: 130, speed: 12, radius: 1.5, body: { width: 6, length: 4 },
+    armor: 'air', builtAt: 'flugfeld', special: true, sight: 20, turnRate: 2.4, aimRate: 4,
+    weapon: { kind: 'missile', damage: 52, cooldown: 2.5, range: 20, muzzle: { forward: 0.4, height: -0.3, side: 1 } },
+  },
+  glutwerfer: {
+    name: 'Glutwerfer', text: 'Panzer mit 24 Brandraketen. Vernichtet auf mittlere Entfernung alles in einem Umkreis.', cost: 1700, buildTime: 17, hp: 560, speed: 5.6, radius: 2, body: { width: 3.6, length: 5.6 },
+    armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', special: true, sight: 10, turnRate: 2.2, acceleration: 2.4, aimRate: 1.5, heavyTurret: { acceleration: 3, tolerance: 0.12 },
+    weapon: { kind: 'salvo', damage: 34, cooldown: 8.5, range: 24, minRange: 6, splash: 3.6, spread: 5, burst: { count: 12, interval: 0.15 }, muzzle: { forward: 0.7, height: 2.7, side: 0.4 } },
+  },
+  lichtlanze: {
+    name: 'Lichtlanze', text: 'Radpanzer mit Hochenergielaser. Holt Flugzeuge und Hubschrauber vom Himmel, blendet auch Fahrzeuge.', cost: 1150, buildTime: 12, hp: 420, speed: 7.8, radius: 1.8, body: { width: 3.2, length: 6 },
+    armor: 'vehicle', builtAt: 'fabrik', special: true, sight: 13, turnRate: 2.8, acceleration: 3.5, aimRate: 5,
+    weapon: { kind: 'laser', damage: 4.6, cooldown: 0.1, range: 20, muzzle: { forward: 1.1, height: 2.75 } },
+  },
+  wuestenjaeger: {
+    name: 'Wüstenjäger', text: 'Sehr schneller Buggy mit schweren Panzerabwehrraketen. Zuschlagen und verschwinden.', cost: 700, buildTime: 8, hp: 180, speed: 13.5, radius: 1.35, body: { width: 2.6, length: 4.3 },
+    armor: 'vehicle', builtAt: 'fabrik', special: true, sight: 13, turnRate: 5, aimRate: 4.5,
+    weapon: { kind: 'missile', damage: 58, cooldown: 2.2, range: 17, muzzle: { forward: 0.7, height: 2.15, side: 0.45 } },
+  },
+  donnerkeil: {
+    name: 'Donnerkeil', text: 'Lastwagen mit Überschallraketen. Jeder Treffer reißt ein Loch in Gebäude, Panzer und Schiffe.', cost: 1650, buildTime: 16, hp: 260, speed: 6, radius: 1.9, body: { width: 3.1, length: 7 },
+    armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', special: true, sight: 11, turnRate: 2.1, aimRate: 1.8, heavyTurret: { acceleration: 3, tolerance: 0.12 },
+    weapon: { kind: 'missile', damage: 230, cooldown: 7.4, range: 33, minRange: 8, splash: 3, muzzle: { forward: 1.4, height: 3.2, side: 0.5 } },
+  },
+  bergpanzer: {
+    name: 'Bergpanzer', text: 'Leichter Kampfpanzer mit Ladeautomatik: flink und mit doppelter Feuerrate.', cost: 900, buildTime: 10, hp: 360, speed: 8.6, radius: 1.75, body: { width: 3.2, length: 4.8 },
+    armor: 'vehicle', builtAt: 'fabrik', special: true, sight: 11, turnRate: 3.2, acceleration: 4.2, aimRate: 4.2, heavyTurret: { acceleration: 14, tolerance: 0.12 },
+    weapon: { kind: 'cannon', damage: 34, cooldown: 0.8, range: 13.5, muzzle: { forward: 3.6, height: 1.7 } },
+  },
+  railpanzer: {
+    name: 'Railgun-Panzer', text: 'Elektromagnetische Kanone. Durchschlägt jede Panzerung und trifft sogar Flugzeuge.', cost: 1800, buildTime: 17, hp: 560, speed: 5.8, radius: 2, body: { width: 3.6, length: 5.6 },
+    armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', special: true, sight: 11, turnRate: 2.2, acceleration: 2.4, aimRate: 2.2, heavyTurret: { acceleration: 6, tolerance: 0.1 },
+    weapon: { kind: 'railgun', damage: 135, cooldown: 4.2, range: 21, muzzle: { forward: 4, height: 1.95 } },
+  },
+  kampfgespann: {
+    name: 'Kampfgespann', text: 'Motorrad mit Beiwagen und schwerem MG. Billig, sehr schnell, am besten im Schwarm.', cost: 320, buildTime: 4.5, hp: 110, speed: 15, radius: 1, body: { width: 1.9, length: 2.7 },
+    armor: 'vehicle', builtAt: 'fabrik', special: true, sight: 13, turnRate: 6, aimRate: 6,
+    weapon: { kind: 'mg', damage: 9, cooldown: 0.16, range: 12, muzzle: { forward: 0.9, height: 1.35 } },
+  },
+  jaguar: {
+    name: 'Jaguar', text: 'Achtrad-Jagdpanzer: schnell auf jeder Straße, lange Kanone, wenig Panzerung.', cost: 980, buildTime: 11, hp: 380, speed: 9.4, radius: 1.85, body: { width: 3.1, length: 6 },
+    armor: 'vehicle', builtAt: 'fabrik', special: true, sight: 12, turnRate: 2.9, acceleration: 4, aimRate: 3.4, heavyTurret: { acceleration: 10, tolerance: 0.12 },
+    weapon: { kind: 'cannon', damage: 62, cooldown: 1.75, range: 15.5, muzzle: { forward: 3.7, height: 2.35 } },
+  },
   scharfschuetze: {
     name: 'Scharfschütze', text: 'Schaltet Soldaten aus großer Entfernung mit einem Schuss aus. Fast wirkungslos gegen Fahrzeuge.', cost: 450, buildTime: 9, hp: 60, speed: 4.4, radius: 0.7, body: { width: 0.85, length: 0.85 },
     armor: 'infantry', builtAt: 'kaserne', sight: 15, aimRate: 8,
@@ -190,29 +238,34 @@ export const UNITS: Record<UnitType, UnitDef> = {
     armor: 'air', builtAt: 'flugfeld', sight: 12, turnRate: 2.6, carries: { room: 8 },
   },
   patrouille: {
-    name: 'Patrouillenboot', text: 'Schnelles Boot mit Gatling. Gut gegen Flugzeuge und Soldaten am Ufer.', cost: 600, buildTime: 8, hp: 340, speed: 10.5, radius: 1.9, body: { width: 2.7, length: 7.6 },
+    name: 'Patrouillenboot', text: 'Schnelles Boot mit Schnellfeuerkanone und Lenkraketen.', cost: 700, buildTime: 9, hp: 380, speed: 10.5, radius: 2.1, body: { width: 2.9, length: 8.6 }, mounts: MOUNTS.patrouille,
     armor: 'ship', builtAt: 'werft', sight: 13, turnRate: 1.9, acceleration: 2, aimRate: 5,
-    weapon: { kind: 'gatling', damage: 9, cooldown: 0.11, range: 17, muzzle: { forward: 1.3, height: 2.4, side: 0.12 } },
+    weapon: { kind: 'gatling', damage: 9, cooldown: 0.11, range: 17, muzzle: { forward: 1.55, height: 1.85, side: 0.1 } },
   },
   zerstoerer: {
-    name: 'Zerstörer', text: 'Kriegsschiff mit schnellem Geschütz. Beherrscht die See und beschießt die Küste.', cost: 1500, buildTime: 16, hp: 1150, speed: 7.6, radius: 3, body: { width: 4.2, length: 13.6 },
+    name: 'Zerstörer', text: 'Zwei Geschütztürme, Flugabwehrraketen aus dem Deck und Nahbereichsabwehr.', cost: 1900, buildTime: 18, hp: 1300, speed: 7.6, radius: 3.4, body: { width: 4.4, length: 16.6 }, mounts: MOUNTS.zerstoerer,
     armor: 'ship', builtAt: 'werft', sight: 14, turnRate: 1.05, acceleration: 1.3, aimRate: 2, heavyTurret: { acceleration: 6, tolerance: 0.1 },
-    weapon: { kind: 'cannon', damage: 84, cooldown: 1.35, range: 23, splash: 1.6, muzzle: { forward: 2.9, height: 3.2 } },
+    weapon: { kind: 'cannon', damage: 84, cooldown: 1.35, range: 23, splash: 1.6, muzzle: { forward: 2.35, height: 2.3, side: 0.17 } },
   },
   kreuzer: {
-    name: 'Raketenkreuzer', text: 'Feuert Raketensalven weit ins Land. Braucht Geleitschutz.', cost: 2400, buildTime: 22, hp: 1300, speed: 6.2, radius: 3.4, body: { width: 4.8, length: 15.6 },
+    name: 'Raketenkreuzer', text: 'Raketensalven weit ins Land und eine Railgun, die auch Flugzeuge vom Himmel holt.', cost: 3000, buildTime: 24, hp: 1650, speed: 6.2, radius: 4, body: { width: 5.2, length: 20 }, mounts: MOUNTS.kreuzer,
     armor: 'ship', builtAt: 'werft', requires: 'labor', sight: 13, turnRate: 0.85, acceleration: 1, aimRate: 1.6, heavyTurret: { acceleration: 4, tolerance: 0.1 },
-    weapon: { kind: 'salvo', damage: 62, cooldown: 7.5, range: 42, minRange: 9, splash: 3.4, spread: 4.5, burst: { count: 10, interval: 0.2 }, muzzle: { forward: 0.6, height: 3.8, side: 0.7 } },
+    weapon: { kind: 'salvo', damage: 62, cooldown: 7.5, range: 42, minRange: 9, splash: 3.4, spread: 4.5, burst: { count: 10, interval: 0.2 }, muzzle: { forward: 0.7, height: 3.5, side: 0.55 } },
+  },
+  schlachtschiff: {
+    name: 'Schlachtschiff', text: 'Neun schwere Rohre, vier Geschütztürme, Railgun, Raketen und Nahbereichsabwehr. Die größte Feuerkraft auf See.', cost: 5200, buildTime: 40, hp: 4200, speed: 4.6, radius: 5, body: { width: 6.6, length: 25 }, mounts: MOUNTS.schlachtschiff,
+    armor: 'ship', builtAt: 'werft', requires: 'labor', limit: 1, sight: 16, turnRate: 0.5, acceleration: 0.6, aimRate: 0.9, heavyTurret: { acceleration: 2.5, tolerance: 0.09 },
+    weapon: { kind: 'artillery', damage: 92, cooldown: 6.4, range: 36, minRange: 7, splash: 3.4, spread: 2.4, burst: { count: 3, interval: 0.16 }, muzzle: { forward: 4, height: 2.7, side: 0.5 } },
   },
   landungsboot: {
-    name: 'Landungsboot', text: 'Setzt zehn Soldaten an jeder Küste ab.', cost: 700, buildTime: 9, hp: 560, speed: 8.4, radius: 2.5, body: { width: 4, length: 8.8 },
+    name: 'Landungsboot', text: 'Setzt zehn Soldaten an jeder Küste ab und deckt sie mit zwei Maschinengewehren.', cost: 750, buildTime: 9, hp: 560, speed: 8.4, radius: 2.6, body: { width: 4.2, length: 9.2 }, mounts: MOUNTS.landungsboot,
     armor: 'ship', builtAt: 'werft', sight: 11, turnRate: 1.5, acceleration: 1.8, carries: { room: 10 },
   },
   traeger: {
-    name: 'Flugzeugträger', text: 'Schwimmender Flughafen mit vier eigenen Jets, die er selbst ersetzt.', cost: 4200, buildTime: 34, hp: 3200, speed: 5, radius: 5.5, body: { width: 8.6, length: 25 },
+    name: 'Flugzeugträger', text: 'Schwimmender Flughafen mit sechs eigenen Jets. Schickt sie über die ganze Karte, ohne selbst hinzufahren.', cost: 4600, buildTime: 36, hp: 3800, speed: 5, radius: 5.8, body: { width: 9.4, length: 29 }, mounts: MOUNTS.traeger,
     armor: 'ship', builtAt: 'werft', requires: 'labor', limit: 2, sight: 16, turnRate: 0.5, acceleration: 0.7, aimRate: 4,
-    weapon: { kind: 'gatling', damage: 10, cooldown: 0.11, range: 17, muzzle: { forward: 1, height: 5.2, side: 0.12 } },
-    squadron: { type: 'bordjet', count: 4, range: 56, every: 16 },
+    weapon: { kind: 'gatling', damage: 10, cooldown: 0.11, range: 17, muzzle: { forward: 1.1, height: 3.9, side: 0.05 } },
+    squadron: { type: 'bordjet', count: 6, range: 56, every: 16 },
   },
   bordjet: {
     name: 'Bordjet', text: 'Startet vom Flugzeugträger, wirft Raketen ab und landet wieder an Deck.', cost: 0, buildTime: 1, hp: 210, speed: 23, radius: 1.5, body: { width: 4, length: 5 },
@@ -226,3 +279,6 @@ export const UNIT_TYPES = Object.keys(UNITS) as UnitType[];
 /** Flugzeuge und Hubschrauber haben eine eigene Karte in der Leiste. */
 export const isAircraft = (type: UnitType): boolean => UNITS[type].armor === 'air';
 export const isShip = (type: UnitType): boolean => UNITS[type].armor === 'ship';
+
+/** Schaden je Sekunde aller Waffen zusammen. */
+export const firepower = ({ weapon, mounts = [] }: { weapon?: WeaponDef; mounts?: readonly MountDef[] }): number => (weapon ? damagePerSecond(weapon) : 0) + mounts.reduce((n, m) => n + damagePerSecond(m.weapon), 0);

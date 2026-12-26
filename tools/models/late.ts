@@ -22,6 +22,8 @@ export interface Style {
   /** Anstrich von Geschützen auf Gebäuden. */
   gun: string;
   livery?: Livery;
+  /** Anstrich und Bauart der Schiffe, sonst nach `look`. */
+  ship?: import('./ships.ts').Paint;
 }
 
 const nameOf = (s: Style, type: string): string => (s.look ? `${s.look}-${type}` : type);

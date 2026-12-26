@@ -42,6 +42,15 @@ const FIRES: Record<string, readonly (readonly [number, number, number, number])
   Werkstatt: [[2.6, 0.85, 3.3, 1]], Bastelwerkstatt: [[-0.2, 0.85, 2.2, 1]], Raketenversteck: [[-1.2, 0.85, 2.9, 1]],
 };
 
+/** Dampf und Rauch der Kraftwerke je Land: x, Höhe, z, Farbe. Fehlt ein Land, sind es zwei Kühltürme. */
+const STEAM: Rgba = [0.95, 0.93, 0.9, 0.26];
+const EXHAUST: Rgba = [0.42, 0.4, 0.38, 0.36];
+const PLUMES: Partial<Record<Look, readonly (readonly [number, number, number, Rgba])[]>> = {
+  usa: [], europa: [], arabien: [], indien: [], japan: [], afrika: [], tuerkei: [[0.95, 3, -1.9, STEAM], [2, 3, -1.55, STEAM]], russland: [[-0.42, 4.7, -2.35, EXHAUST], [0.42, 4.7, -2.35, EXHAUST]],
+  pakistan: [[-0.8, 0.4, 0.1, STEAM], [0.9, 0.4, 0.1, STEAM]], suedamerika: [[2.45, 2.7, 2.1, EXHAUST]],
+};
+const COOLING_TOWERS = [[-1.35, 4.6, -1, STEAM], [1.35, 4.6, -1, STEAM]] as const;
+
 interface Tracer {
   x: number; y: number; z: number;
   tx: number; ty: number; tz: number;
@@ -364,7 +373,7 @@ export class Effects {
   }
 
   private muzzleFlash(e: Extract<GameEvent, { type: 'shot' }>): void {
-    const { x, y, z, target: t, shooter } = e;
+    const { x, y, z, target: t } = e;
     if (e.weapon === 'sniper') {
       // Ein einzelner heller Strich mit dünner Rauchspur
       const ty = aimHeight(t);
@@ -375,6 +384,14 @@ export class Effects {
         const k = i / Math.min(14, way / 1.4);
         this.smoke.add(lerp(x, t.x, k), lerp(y, ty, k), lerp(z, t.z, k), mid() * 0.2, 0.2, mid() * 0.2, 0.7, 0.12, 0.4, [0.86, 0.85, 0.82, 0.3]);
       }
+      return;
+    }
+    if (e.weapon === 'laser') {
+      this.laserBeam(x, y, z, t);
+      return;
+    }
+    if (e.weapon === 'railgun') {
+      this.railShot(x, y, z, e.yaw, t);
       return;
     }
     if (e.weapon === 'mortar') {
@@ -393,8 +410,8 @@ export class Effects {
       else if (t.y < 2 && rnd() < 0.6) this.smoke.add(hx, heightAt(hx, hz) + 0.2, hz, mid(), 2.2 + rnd(), mid(), 0.45, 0.2, 0.95, [0.78, 0.62, 0.44, 0.5]);
       return;
     }
-    const sin = Math.sin(shooter.turret);
-    const cos = Math.cos(shooter.turret);
+    const sin = Math.sin(e.yaw);
+    const cos = Math.cos(e.yaw);
     if (e.weapon === 'flame') {
       this.flameJet(x, y, z, sin, cos, Math.hypot(t.x - x, t.z - z));
       return;
@@ -408,7 +425,7 @@ export class Effects {
       for (let i = 0; i < 40; i++) {
         const a = rnd() * TAU;
         const v = 4 + rnd() * 9;
-        this.smoke.add(x - Math.sin(shooter.turret) * 2.5, 0.7 + rnd(), z - Math.cos(shooter.turret) * 2.5, Math.cos(a) * v, 0.6 + rnd() * 1.6, Math.sin(a) * v, 1.8 + rnd() * 1.4, 1.2, 4.6, [0.86, 0.82, 0.75, 0.5]);
+        this.smoke.add(x - sin * 2.5, 0.7 + rnd(), z - cos * 2.5, Math.cos(a) * v, 0.6 + rnd() * 1.6, Math.sin(a) * v, 1.8 + rnd() * 1.4, 1.2, 4.6, [0.86, 0.82, 0.75, 0.5]);
       }
       this.glow(x, z, 20, 0.6);
       this.shake += 0.12 * Math.max(0, 1 - Math.hypot(x - this.look.x, z - this.look.z) / 45);
@@ -425,6 +442,44 @@ export class Effects {
       this.fire.add(x, y, z, sin * 6 * rnd(), rnd(), cos * 6 * rnd(), 0.12, 1.4, 0.6, [1, 0.7, 0.25, 0.9]);
       this.smoke.add(x, y, z, sin * 3 * rnd(), 1 + rnd(), cos * 3 * rnd(), 0.7, 0.7, 2, [0.8, 0.74, 0.66, 0.35]);
     }
+  }
+
+  /** Hochenergielaser: feiner grüner Strahl, der auf dem Ziel Funken schlägt. Jeder Schuss hält bis zum nächsten. */
+  private laserBeam(x: number, y: number, z: number, t: Entity): void {
+    const ty = aimHeight(t);
+    const n = Math.min(46, Math.hypot(t.x - x, ty - y, t.z - z) * 2.6);
+    for (let i = 0; i < n; i++) {
+      const k = (i + rnd()) / n;
+      this.fire.add(lerp(x, t.x, k), lerp(y, ty, k), lerp(z, t.z, k), 0, 0, 0, 0.11, 0.26, 0.2, [0.35, 1, 0.55, 0.9], { sprite: SPRITE.soft });
+    }
+    this.fire.add(x, y, z, 0, 0, 0, 0.11, 0.9, 0.7, [0.6, 1, 0.7, 1], { sprite: SPRITE.flash });
+    this.fire.add(t.x + mid() * 0.3, ty, t.z + mid() * 0.3, 0, 0, 0, 0.12, 1.3, 0.6, [0.75, 1, 0.8, 1], { sprite: SPRITE.flash });
+    if (rnd() < 0.6) this.sparks(t.x, ty, t.z, 2);
+    if (rnd() < 0.3) this.smoke.add(t.x, ty, t.z, mid(), 1.2 + rnd(), mid(), 0.8, 0.2, 0.9, [0.4, 0.4, 0.4, 0.4]);
+    this.glow(t.x, t.z, 3, 0.1);
+  }
+
+  /** Railgun: greller Strahl, Plasma an der Mündung, Ringe entlang der Bahn und ein Funkenschlag im Ziel. */
+  private railShot(x: number, y: number, z: number, yaw: number, t: Entity): void {
+    const ty = aimHeight(t);
+    const way = Math.hypot(t.x - x, t.z - z);
+    const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+    for (let i = 0; i < Math.min(70, way * 2.2); i++) {
+      const k = i / Math.min(70, way * 2.2);
+      const [px, py, pz] = [lerp(x, t.x, k), lerp(y, ty, k), lerp(z, t.z, k)];
+      this.fire.add(px, py, pz, 0, 0, 0, 0.16 + k * 0.05, 0.62, 0.2, [0.75, 0.93, 1, 1], { sprite: SPRITE.soft });
+      if (i % 3 === 0) this.smoke.add(px, py, pz, mid() * 0.6, 0.4 + rnd() * 0.4, mid() * 0.6, 0.9 + rnd() * 0.5, 0.2, 0.9, [0.72, 0.84, 0.95, 0.34]);
+    }
+    for (let i = 0; i < 16; i++) {
+      const a = rnd() * TAU;
+      this.fire.add(x, y, z, sin * 16 * rnd() + Math.cos(a) * 4, mid() * 4, cos * 16 * rnd() + Math.sin(a) * 4, 0.16 + rnd() * 0.12, 1.1, 0.2, [0.6, 0.85, 1, 1], { sprite: SPRITE.soft });
+    }
+    this.fire.add(x, y, z, 0, 0, 0, 0.1, 4.2, 2, [0.8, 0.95, 1, 1], { sprite: SPRITE.flash });
+    this.fire.add(t.x, ty, t.z, 0, 0, 0, 0.14, 4, 1.5, [0.85, 0.95, 1, 1], { sprite: SPRITE.flash });
+    this.sparks(t.x, ty, t.z, 22);
+    this.explode(t.x, ty, t.z, 0.8, 'feuerball', true);
+    this.glow(x, z, 12, 0.14);
+    this.glow(t.x, t.z, 9, 0.16);
   }
 
   /** Feuerstrahl: aus zwei Düsen, wird nach vorn breiter, senkt sich und endet in Qualm. */
@@ -798,10 +853,12 @@ export class Effects {
       return;
     }
     this.workSmoke(b, dt);
-    if (b.type === 'kraftwerk' && look !== 'usa' && chance(5, dt)) {
-      const side = rnd() < 0.5 ? -1.35 : 1.35;
-      const [x, z] = at(b, side, -1);
-      this.smoke.add(x, b.y + 4.6, z, 0.5, 1.7, 0, 2.6, 1, 3.4, [0.95, 0.93, 0.9, 0.26]);
+    const plumes = b.type === 'kraftwerk' ? (PLUMES[look] ?? COOLING_TOWERS) : [];
+    if (plumes.length && chance(5, dt)) {
+      const [side, y, ahead, color] = plumes[Math.floor(rnd() * plumes.length)]!;
+      const [x, z] = at(b, side, ahead);
+      const wide = plumes === COOLING_TOWERS ? 1 : 0.55;
+      this.smoke.add(x, b.y + y, z, 0.5, 1.7, 0, 2.6, wide, 3.4 * wide, color);
     }
     if (b.type === 'raffinerie' && look !== 'grf' && chance(4, dt)) {
       const [x, z] = at(b, -3, -2.85);

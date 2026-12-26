@@ -107,13 +107,41 @@ export function strikeJet(): ModelSource {
   ], [[0.52, 0.48, -2.1], [-0.52, 0.48, -2.1]]);
 }
 
+/** Kleinteile, die jedes Kampfflugzeug hat: Antennen, Staurohr, Täuschkörperwerfer, Abflussröhrchen an den Hinterkanten, Tankstutzen. */
+function fittings(m: Mesh): void {
+  // Höhe der Haut an einer Stelle: oberster Punkt des Modells in der Nähe
+  const skin = (x: number, z: number, up: boolean): number | null => {
+    let y: number | null = null;
+    for (const v of m.v) if (Math.abs(v.p.x - x) < 0.16 && Math.abs(v.p.z - z) < 0.3 && v.kind === 'lack' && (y === null || (up ? v.p.y > y : v.p.y < y))) y = v.p.y;
+    return y;
+  };
+  const blade = (x: number, z: number, h: number, up = true): void => {
+    const y = skin(x, z, up);
+    if (y !== null) m.use('lack', '#3a3d3f').box(0.025, h, 0.14, { at: [x, up ? y - 0.02 : y - h + 0.02, z], top: up ? [0.8, 0.45] : [1, 1], shift: up ? [0, -0.04] : [0, 0], bevel: 0 });
+  };
+  blade(0, -0.35, 0.13);
+  blade(0, -1.3, 0.1);
+  blade(0, 0.35, 0.12, false);
+  for (const s of SIDES) {
+    const y = skin(s * 0.2, -1.7, true);
+    if (y !== null) for (let i = 0; i < 4; i++) m.use('metall', '#1d2022').box(0.05, 0.02, 0.05, { at: [s * (0.17 + (i % 2) * 0.07), y - 0.012, -1.62 - (i >> 1) * 0.08], bevel: 0 });
+    const w = skin(s * 1.9, -1.25, true);
+    if (w !== null) for (let i = 0; i < 3; i++) m.use('metall', '#2a2d2f').rod([s * (1.55 + i * 0.22), w - 0.04, -1.45], [s * (1.55 + i * 0.22), w - 0.05, -1.72], 0.007, 3);
+  }
+  const top = skin(0.12, 0.35, true);
+  if (top !== null) m.use('metall', '#54595b').box(0.14, 0.012, 0.22, { at: [0.12, top - 0.004, 0.2], bevel: 0 });
+}
+
 export function jetSource(name: string, hull: Mesh, gear: Mesh, decals: Decal[], nozzles: P3[], livery?: Livery): ModelSource {
+  fittings(hull);
+  const across = [2.15, 1.45, 0.75, 0.1, -0.45, -0.9, -1.6, -2.15].map((z) => ({ part: 'hull', normal: [0, 0, 1] as P3, offset: z, min: [-3.2, -0.6, -3.2] as P3, max: [3.2, 1.2, 2.6] as P3 }));
+  const along2 = [0.95, 1.45, 2.0, -0.95, -1.45, -2.0].map((x) => ({ part: 'hull', normal: [1, 0, 0] as P3, offset: x, min: [-3.2, -0.6, -2.9] as P3, max: [3.2, 0.6, 0.6] as P3 }));
   return {
     name, parts: [{ name: 'hull', mesh: hull }, { name: 'gear', mesh: gear }],
     surface: vehicleSurface({
       livery, dustHeight: -9, dustAmount: 0.12, alone: ['gear'],
       soot: nozzles.map((at) => ({ part: 'hull', at, radius: 0.6, strength: 0.75 })), decals,
-      seams: [0.75, -0.9, -1.6].map((z) => ({ part: 'hull', normal: [0, 0, 1] as P3, offset: z, min: [-2.4, -0.5, -3] as P3, max: [2.4, 0.7, 2] as P3 })),
+      seams: [...across, ...along2],
     }),
   };
 }

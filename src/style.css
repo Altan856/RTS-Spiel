@@ -493,8 +493,8 @@ button:focus-visible {
 }
 .lands {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
 }
 .lands button {
   --cut: 12px;
@@ -503,12 +503,12 @@ button:focus-visible {
   justify-items: center;
   align-content: end;
   gap: 4px;
-  min-height: 128px;
-  padding: 10px 10px 9px;
+  min-height: 96px;
+  padding: 8px 6px 7px;
 }
 .lands canvas {
   width: 100%;
-  max-width: 138px;
+  max-width: 96px;
   height: auto;
   filter: drop-shadow(0 5px 7px rgba(0, 0, 0, 0.5)) saturate(0.85) brightness(0.85);
   pointer-events: none;
@@ -517,7 +517,9 @@ button:focus-visible {
   filter: drop-shadow(0 5px 9px rgba(0, 0, 0, 0.6));
 }
 .lands b {
-  font-size: 17px;
+  font-size: 15px;
+  line-height: 1.1;
+  text-align: center;
   pointer-events: none;
 }
 .lands span {
@@ -532,22 +534,15 @@ button:focus-visible {
   box-shadow: inset 0 0 0 1px var(--line);
   pointer-events: none;
 }
-.lands .later {
-  opacity: 0.6;
-}
-.lands .later small {
-  font-size: 13px;
-  color: var(--dim);
-}
 .lands.small {
   margin-bottom: 10px;
 }
 .lands.small button {
-  min-height: 92px;
-  padding: 8px 8px 7px;
+  min-height: 74px;
+  padding: 6px 4px 5px;
 }
 .lands.small canvas {
-  max-width: 92px;
+  max-width: 70px;
 }
 .lands.small span {
   width: 36px;
@@ -555,7 +550,7 @@ button:focus-visible {
   font-size: 20px;
 }
 .lands.small b {
-  font-size: 15px;
+  font-size: 13px;
 }
 .colors {
   display: grid;

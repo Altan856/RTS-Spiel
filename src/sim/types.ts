@@ -10,6 +10,7 @@ import type { UpgradeType } from '../data/upgrades';
 import type { UnitDef, UnitType } from '../data/units';
 import type { WeaponKind } from '../data/weapons';
 import type { Facing } from '../core/facing';
+import type { MountState } from './mounts';
 import type { MissionState } from './mission';
 import type { MapType } from '../data/map';
 import type { Rng } from '../core/rng';
@@ -136,6 +137,8 @@ export interface Unit extends EntityBase {
   healedAt: number;
   /** Flugzeugträger: Sekunden bis zum nächsten Ersatzjet. */
   refit: number;
+  /** Weitere Geschütze, siehe `MOUNTS`. */
+  mounts: MountState[];
   /** Einsatz der Bordjets eines Trägers: Ort oder Ziel. Der Träger bleibt, wo er ist. */
   strike: { x: number; z: number; target: number } | null;
 }
@@ -229,7 +232,7 @@ export interface Wreck {
 }
 
 export interface Projectile {
-  kind: Exclude<WeaponKind, 'mg' | 'gatling' | 'bomb' | 'flame' | 'sniper'>;
+  kind: Exclude<WeaponKind, 'mg' | 'gatling' | 'bomb' | 'flame' | 'sniper' | 'railgun' | 'laser'>;
   x: number;
   y: number;
   z: number;
@@ -376,7 +379,7 @@ export interface AiState {
 
 /** Meldungen der Simulation an Darstellung, Ton und Oberfläche. */
 export type GameEvent =
-  | { type: 'shot'; shooter: Entity; weapon: WeaponKind; x: number; y: number; z: number; target: Entity }
+  | { type: 'shot'; shooter: Entity; weapon: WeaponKind; x: number; y: number; z: number; yaw: number; target: Entity }
   | { type: 'impact'; weapon: WeaponKind; x: number; y: number; z: number }
   | { type: 'bombHit'; kind: BombKind; x: number; z: number }
   /** `weapon`: womit zerstört, null beim Verkauf. `fromX`, `fromZ`: Herkunft des Schadens. */

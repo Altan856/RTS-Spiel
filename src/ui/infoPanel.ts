@@ -4,10 +4,10 @@ import { HUMAN, type Session } from '../app/session';
 import { COUNTRIES } from '../data/countries';
 import { GENERALS } from '../data/generals';
 import { CAREER } from '../data/powers';
-import { damagePerSecond, targetsOf } from '../data/weapons';
+import { targetsOf } from '../data/weapons';
 import { RANKS } from '../data/rules';
 import type { UnitType } from '../data/units';
-import { UNITS } from '../data/units';
+import { firepower, UNITS } from '../data/units';
 import type { Actions } from '../input/actions';
 import type { Pictures } from '../render/thumbnails';
 import { builderAt } from '../sim/builders';
@@ -91,7 +91,7 @@ export class InfoPanel {
     const weapon = e.def.weapon;
     if (weapon) {
       const rank = e.kind === 'unit' ? RANKS.damage[e.rank]! : 1;
-      values.push(['Schaden', String(Math.round(damagePerSecond(weapon) * rank)) + ' /s'], ['Reichweite', String(Math.round(weapon.range))], ['Trifft', targetsOf(weapon.kind)]);
+      values.push(['Schaden', String(Math.round(firepower(e.def) * rank)) + ' /s'], ['Reichweite', String(Math.round(weapon.range))], ['Trifft', targetsOf(weapon.kind)]);
     }
     if (e.kind === 'unit' && weapon) values.push(['Rang', RANK_NAMES[e.rank]!]);
     if (e.kind === 'unit' && e.flight) values.splice(2, 0, ['Munition', `${e.flight.ammo} / ${e.def.jet!.ammo}`]);

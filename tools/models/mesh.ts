@@ -64,6 +64,8 @@ export class Mesh {
   /** Eckpunkt -> gleicher Eckpunkt eines früheren, baugleichen Teils, der dieselbe Textur benutzt. */
   readonly sameAs = new Map<number, number>();
   private readonly shared = new Map<string, number>();
+  /** Sparsam: Ähnliche Stäbe (Ziegelbahnen, Rippen, Sprossen) teilen sich von selbst eine Textur, damit Wände mehr Platz bekommen. */
+  thrifty = false;
 
   /** Baugleiche Teile (Räder, Kettenglieder) teilen sich den Platz in der Textur. */
   share(key: string, draw: () => void): this {
@@ -267,7 +269,8 @@ export class Mesh {
     const d = new THREE.Vector3(...to).sub(a);
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize());
     const e = new THREE.Euler().setFromQuaternion(q);
-    return this.lathe([[r, 0], [r, d.length()]], segments, { at: from, rot: [e.x, e.y, e.z] });
+    const draw = (): this => this.lathe([[r, 0], [r, d.length()]], segments, { at: from, rot: [e.x, e.y, e.z] });
+    return this.thrifty ? this.share(`stab ${this.kind} ${this.paint} ${this.shade} ${r} ${segments} ${Math.round(d.length() * 2)}`, draw) : draw();
   }
 }
 

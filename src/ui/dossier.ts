@@ -2,8 +2,8 @@
 import type { Session } from '../app/session';
 import { COUNTRIES } from '../data/countries';
 import { RANKS } from '../data/rules';
-import { UNIT_TYPES, UNITS } from '../data/units';
-import { damagePerSecond, targetsOf, type WeaponDef } from '../data/weapons';
+import { firepower, UNIT_TYPES, UNITS } from '../data/units';
+import { targetsOf, type WeaponDef } from '../data/weapons';
 import type { Pictures } from '../render/thumbnails';
 import type { Entity } from '../sim/types';
 import { byId } from './dom';
@@ -11,7 +11,7 @@ import { byId } from './dom';
 const most = (value: (t: (typeof UNIT_TYPES)[number]) => number): number => Math.max(...UNIT_TYPES.map(value));
 /** Bestwerte aller Einheiten, daran misst sich die Länge der Balken. */
 const BEST = {
-  damage: most((t) => (UNITS[t].weapon ? damagePerSecond(UNITS[t].weapon) : 0)),
+  damage: most((t) => (firepower(UNITS[t]))),
   hp: most((t) => UNITS[t].hp),
   speed: most((t) => (UNITS[t].jet ? 0 : UNITS[t].speed)),
   range: 34,
@@ -61,7 +61,7 @@ export class Dossier {
     };
     const rows: string[] = [];
     if (weapon) {
-      const damage = damagePerSecond(weapon) * RANKS.damage[rank]!;
+      const damage = firepower(def) * RANKS.damage[rank]!;
       // Wurzel, damit auch kleine Unterschiede sichtbar bleiben
       rows.push(bar('Feuerkraft', Math.sqrt(damage / BEST.damage), `${Math.round(damage)}/s`), bar('Reichweite', weapon.range / BEST.range, String(Math.round(weapon.range))));
     }

@@ -15,19 +15,19 @@ const BLACK = '#232323';
 export type Weapon = 'gewehr' | 'werfer' | 'scharf' | 'rohr' | 'koffer' | 'tasche' | 'schwer';
 
 /** Ausrüstung je Land. */
-const KITS = { usa: modernKit, china: fieldKit, grf: rebelKit };
+const KITS = { usa: modernKit, china: fieldKit, grf: rebelKit } satisfies Record<string, (m: Mesh, weapon: Weapon, cloth?: string) => void>;
 /** Besonderheiten einer Truppengattung, zusätzlich zur Waffe. */
 const ROLES: Partial<Record<Weapon, (m: Mesh, kit?: keyof typeof KITS) => void>> = { scharf: ghillie, koffer: medic, tasche: engineer, schwer: commando, rohr: shellPack };
 const WEAPONS: Record<Weapon, (m: Mesh) => void> = { gewehr: rifle, werfer: launcher, scharf: sniperRifle, rohr: mortarTube, koffer: medicCase, tasche: breacher, schwer: heavyGun };
 
 /** `country`: Ausrüstung und Farben eines Landes. */
-export function soldier(name: string, weapon: Weapon, country?: { kit: keyof typeof KITS; livery: Livery }): ModelSource {
+export function soldier(name: string, weapon: Weapon, country?: { kit: keyof typeof KITS; livery: Livery; cloth?: string; wrapped?: boolean }): ModelSource {
   const m = new Mesh();
   torso(m, weapon);
-  if (country?.kit === 'grf') wrappedHead(m, weapon);
+  if (country?.wrapped ?? country?.kit === 'grf') wrappedHead(m, weapon);
   else head(m, weapon);
   for (const s of SIDES) limbs(m, s);
-  if (country) KITS[country.kit](m, weapon);
+  if (country) KITS[country.kit](m, weapon, country.cloth);
   ROLES[weapon]?.(m, country?.kit);
   WEAPONS[weapon](m);
   return {
@@ -146,9 +146,8 @@ function limbs(m: Mesh, s: 1 | -1): void {
 }
 
 /** Zusätzliche Ausrüstung der US-Soldaten: Nachtsichtgerät, Gehörschutz mit Mikrofon, Schulterplatten, Tablet, Knieschoner, Rückenpack mit Antenne. */
-function modernKit(m: Mesh, weapon: Weapon): void {
+function modernKit(m: Mesh, weapon: Weapon, TAN = '#9a8560'): void {
   const y = 1.84;
-  const TAN = '#9a8560';
   const helmet = weapon !== 'schwer' && weapon !== 'scharf';
   // Hochgeklapptes Nachtsichtgerät mit vier Röhren
   if (helmet) bone(m, 'head', 'metall', '#1c1f21').box(0.07, 0.05, 0.06, { at: [0, y + 0.3, 0.15], bevel: 0.01 });
@@ -172,9 +171,8 @@ function modernKit(m: Mesh, weapon: Weapon): void {
 }
 
 /** Zusätzliche Ausrüstung der chinesischen Soldaten: Schutzbrille auf dem Helm, breite Brusttaschen, Schlafrolle, Feldspaten, Armbinde. */
-function fieldKit(m: Mesh, weapon: Weapon): void {
+function fieldKit(m: Mesh, weapon: Weapon, GREEN = '#59633c'): void {
   const y = 1.84;
-  const GREEN = '#59633c';
   if (weapon !== 'schwer' && weapon !== 'scharf') {
   bone(m, 'head', 'gummi', '#1b1d1a').box(0.2, 0.06, 0.05, { at: [0, y + 0.24, 0.135], rot: [-0.35, 0, 0], bevel: 0.015 });
   bone(m, 'head', 'glas', '#3a2c14').box(0.17, 0.042, 0.02, { at: [0, y + 0.25, 0.165], rot: [-0.35, 0, 0], bevel: 0.006 });

@@ -43,9 +43,11 @@ export function saveLadder(l: Ladder | null): void {
   saveText(KEY, JSON.stringify({ ...read(), ladder: l }));
 }
 
-/** Gegner sind die Generäle der drei anderen Länder, abwechselnd nach Land. */
+/** Neun Generäle aus neun anderen Ländern, jede Herausforderung beginnt bei einem anderen. */
 export function newLadder(country: CountryType, general: GeneralType): Ladder {
-  const others = COUNTRY_TYPES.filter((c) => c !== country);
+  const all = COUNTRY_TYPES.filter((c) => c !== country);
+  const start = Math.floor(Math.random() * all.length);
+  const others = [...all.slice(start), ...all.slice(0, start)];
   const foes = GENERAL_TYPES.flatMap((_, k) => others.map((c, i) => ({ country: c, general: GENERAL_TYPES[(k + i) % GENERAL_TYPES.length]! })));
   return { country, general, step: 0, foes: foes.slice(0, CHALLENGE.steps.length) };
 }

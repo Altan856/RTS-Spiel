@@ -4,6 +4,7 @@ import { bomber, gunship, heavyTank, rocketLauncher } from './generals.ts';
 import { CHINA_LIVERY, CHINA_SOURCES } from './china.ts';
 import { CHINA_VEHICLES } from './chinaVehicles.ts';
 import { GRF_LIVERY, GRF_SOURCES, GRF_STYLE } from './grf.ts';
+import { NATION_SOURCES } from './nations.ts';
 import { HOUSE_SOURCES } from './houses.ts';
 import { lateSources, type Style } from './late.ts';
 import { shipSources } from './ships.ts';
@@ -69,4 +70,5 @@ export const MODELS: Record<string, () => ModelSource> = {
   ...GRF_SOURCES,
   ...Object.assign({}, ...STYLES.map(lateSources), ...[...STYLES, GRF_STYLE].map(shipSources)),
   ...soldiers(),
+  ...NATION_SOURCES,
 };

@@ -44,14 +44,14 @@ export const AI = {
     artillerie: { sperber: 55, habicht: 25, falke: 20 },
   } as Record<GeneralType | 'keiner', Partial<Record<UnitType, number>>>,
   /** Gewicht der Einheiten, die nur ein Land hat. */
-  special: { drohne: 30, walze: 18, technical: 34 },
+  special: { drohne: 30, walze: 18, technical: 34, langdrohne: 30, glutwerfer: 14, lichtlanze: 16, wuestenjaeger: 26, donnerkeil: 14, bergpanzer: 40, railpanzer: 20, kampfgespann: 30, jaguar: 34 } as Partial<Record<UnitType, number>>,
   /** Gewichte in der Kaserne. Sanitäter und Kommando höchstens in dieser Zahl. */
   infantry: { schuetze: 46, rakete: 28, scharfschuetze: 8, moerser: 9, sanitaeter: 6, kommando: 7, pionier: 3 } as Partial<Record<UnitType, number>>,
   infantryMost: { sanitaeter: 2, pionier: 1 } as Partial<Record<UnitType, number>>,
   /** Schwere Raketenwerfer in der Fabrik, zusätzlich zu den übrigen Gewichten. */
   taifun: 7,
   /** Seekrieg: Gewichte im Hafen, größte Flotte, ab so vielen Schiffen läuft sie aus, und so weit weg darf der Hafen stehen. */
-  ships: { patrouille: 34, zerstoerer: 38, kreuzer: 20, traeger: 9 } as Partial<Record<UnitType, number>>,
+  ships: { patrouille: 34, zerstoerer: 38, kreuzer: 22, schlachtschiff: 9, traeger: 10 } as Partial<Record<UnitType, number>>,
   fleetMost: 12,
   fleetFrom: 4,
   fleetEvery: 70,

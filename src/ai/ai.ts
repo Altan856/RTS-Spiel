@@ -1,5 +1,7 @@
 /** Computergegner. Er sieht die ganze Karte, spielt aber nur mit denselben Befehlen wie der Mensch. */
 import { AI } from '../data/ai';
+import { COUNTRIES } from '../data/countries';
+import { isAircraft } from '../data/units';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { hasBuildingType, hasUnit } from '../data/generals';
 import { UPGRADES } from '../data/upgrades';
@@ -148,13 +150,17 @@ function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: B
       if (ships < AI.fleetMost) execute(w, team, { type: 'train', unit: pick(w, team, open) });
       continue;
     }
+    // Einheit, die nur dieses Land hat
+    const { special } = COUNTRIES[w.countries[team]];
+    const unique = special ? { [special]: AI.special[special] ?? 20 } : {};
+    const flying = special !== undefined && isAircraft(special);
     if (b.type === 'fabrik' && !landConnected && vehicles >= AI.islandGarrison) continue;
     if (b.type === 'fabrik') {
       const flak = enemyAircraft(w, team) * AI.flakPerAircraft;
-      execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.vehicles[general], walze: AI.special.walze, technical: AI.special.technical, taifun: AI.taifun, stachel: flak }) });
+      execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.vehicles[general], ...(flying ? {} : unique), taifun: AI.taifun, stachel: flak }) });
     }
     if (b.type === 'flugfeld' && w.units.filter((u) => u.team === team && u.def.armor === 'air' && !u.def.crew).length < AI.aircraftMax[general] * (landConnected ? 1 : 2)) {
-      execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.aircraft[general], drohne: AI.special.drohne }) });
+      execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.aircraft[general], ...(flying ? unique : {}) }) });
     }
   }
 }

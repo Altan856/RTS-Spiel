@@ -40,7 +40,7 @@ export const FLIGHT = {
 
 /** Deck des Flugzeugträgers: Stellplätze seitlich und nach vorn ab der Schiffsmitte, Höhe über dem Wasser. */
 export const DECK = {
-  slots: [[2.6, -8.2], [2.6, -3.8], [2.6, 0.8], [-0.4, -9]] as const,
+  slots: [[3, -9.6], [3, -5.2], [3, -0.8], [-0.2, -12], [0.1, -7.4], [3, 3.6]] as const,
   height: 3.5,
   /** Katapult: Beschleunigung, und ab dieser Höhe fliegt der Jet frei. */
   thrust: 26,

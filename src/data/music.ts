@@ -44,5 +44,14 @@ export const MUSIC: Partial<Record<CountryType, { calm: TrackName; battle: Track
   china: { calm: 'trommeln', battle: 'bergkaiser' },
   grf: { calm: 'wuestenstadt', battle: 'mumie' },
   syndikat: { calm: 'schatten', battle: 'steinwelt' },
+  tuerkei: { calm: 'altestrasse', battle: 'abgrund' },
+  russland: { calm: 'wolga', battle: 'endzaehlung' },
+  europa: { calm: 'gefallene', battle: 'bergkoenig' },
+  arabien: { calm: 'ibn', battle: 'skarabaeus' },
+  indien: { calm: 'jalandhar', battle: 'vadodora' },
+  pakistan: { calm: 'dhaka', battle: 'realitaet' },
+  japan: { calm: 'ishikari', battle: 'mojo' },
+  afrika: { calm: 'expedition', battle: 'exotisch' },
+  suedamerika: { calm: 'io', battle: 'suvaco' },
 };
 export const FALLBACK_MUSIC = { calm: 'schatten', battle: 'attentaeter' } as const;

@@ -1,5 +1,6 @@
 /** Flugzeuge: Hubschrauber mit drehendem Rotor und Kampfjets mit einziehbarem Fahrwerk. */
 import * as THREE from 'three';
+import type { MountDef } from '../../data/ships';
 import type { Team } from '../../sim/types';
 import { InstanceBatch, pose } from '../instances';
 import { mapsFor, type Model } from '../models/assets';
@@ -82,44 +83,37 @@ export class JetRenderer {
   }
 }
 
-/** Schiff: Rumpf und drehbarer Turm, mit eigenem Material für den Untergang. */
+/** Schiff: Rumpf, Hauptturm und beliebig viele weitere Geschütze, mit eigenem Material für den Untergang. */
 export class ShipRenderer {
-  private readonly batches: Record<string, { hull: InstanceBatch; turret: InstanceBatch | null }> = {};
+  private readonly batches: Record<string, Map<string, InstanceBatch>> = {};
   private readonly pivot: THREE.Vector3 | null;
 
   constructor(scene: THREE.Scene, model: Model) {
-    const { hull, turret } = model.parts;
-    this.pivot = turret?.at ?? null;
+    this.pivot = model.parts.turret?.at ?? null;
     for (const team of [0, 1] as const) {
       for (const burnt of [false, true]) {
         const material = surfaceMaterial(mapsFor(model, team), { burnt });
-        this.batches[`${team}/${burnt}`] = {
-          hull: new InstanceBatch(scene, hull!.geometry, material, SHADOWS, 4),
-          turret: turret ? new InstanceBatch(scene, turret.geometry, material, SHADOWS, 4) : null,
-        };
+        this.batches[`${team}/${burnt}`] = new Map(Object.entries(model.parts).map(([name, part]) => [name, new InstanceBatch(scene, part!.geometry, material, SHADOWS, 4)]));
       }
     }
   }
 
   begin(): void {
-    for (const b of Object.values(this.batches)) {
-      b.hull.begin();
-      b.turret?.begin();
-    }
+    for (const parts of Object.values(this.batches)) for (const b of parts.values()) b.begin();
   }
 
   end(): void {
-    for (const b of Object.values(this.batches)) {
-      b.hull.end();
-      b.turret?.end();
-    }
+    for (const parts of Object.values(this.batches)) for (const b of parts.values()) b.end();
   }
 
-  /** `turret`: Drehung gegenüber dem Rumpf. */
-  draw(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, turret: number, burnt = false): void {
-    const b = this.batches[`${team}/${burnt}`]!;
+  /** `turret`: Drehung des Hauptturms gegenüber dem Rumpf, `angles`: dasselbe für jedes Geschütz aus `mounts`. */
+  draw(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, turret: number, mounts: readonly MountDef[] = [], angles: (i: number) => number = () => 0, burnt = false): void {
+    const parts = this.batches[`${team}/${burnt}`]!;
     pose(x, y, z, 1, 1, 1, pitch, heading, roll, base);
-    b.hull.push(base);
-    if (b.turret && this.pivot) b.turret.push(pose(this.pivot.x, this.pivot.y, this.pivot.z, 1, 1, 1, 0, turret, 0, top).premultiply(base));
+    parts.get('hull')!.push(base);
+    if (this.pivot) parts.get('turret')?.push(pose(this.pivot.x, this.pivot.y, this.pivot.z, 1, 1, 1, 0, turret, 0, top).premultiply(base));
+    mounts.forEach(({ part, at }, i) => {
+      if (part) parts.get(part === 'turm' ? 'turret' : part)?.push(pose(at[0], at[2], at[1], 1, 1, 1, 0, angles(i), 0, top).premultiply(base));
+    });
   }
 }

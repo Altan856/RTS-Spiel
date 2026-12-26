@@ -144,7 +144,7 @@ export const SITES: Record<BuildingType, SiteDef> = {
 };
 
 /** Eigenes Aussehen eines Landes. Leer = die Bauweise des Syndikats. */
-export type Look = '' | 'usa' | 'china' | 'grf';
+export type Look = '' | 'usa' | 'china' | 'grf' | 'tuerkei' | 'russland' | 'europa' | 'arabien' | 'indien' | 'pakistan' | 'japan' | 'afrika' | 'suedamerika';
 
 const prefab = (lands: number, x: number, y: number, z: number, fromX: number, fromZ: number): CraneLift => ({ load: 'modul', lands, x, y, z, fromX, fromZ });
 const topOf = (type: BuildingType): CraneLift[] => SITES[type].lifts.filter((l) => l.load === 'top');
@@ -174,7 +174,14 @@ export const CHINA_SCAFFOLDS: Partial<Record<BuildingType, Scaffold[]>> = {
   waffe: [around(-2.35, -2.2, 1.8, 1.8, 4), around(-2.45, 0.7, 1.9, 2.9, 1.9)],
 };
 
+/** Kraftwerke der übrigen Länder haben keine Kühltürme, der Kran setzt Träger statt Turmringe. */
+const PLANT_SITE: SiteDef = {
+  crane: { x: 0, z: -2.62, height: 7.4 }, lifts: [beams(0.36, -1.4, 1.8, -1.3, 2.3, 1.6), beams(0.62, 1.4, 1.8, -1.3, 2.3, 1.6), beams(0.8, -0.2, 1.4, 1.5, 2.3, 1.6)],
+  scaffolds: [around(-0.2, 1.5, 3.8, 1.6, 1.9), around(-0.2, -1.3, 3.6, 2.2, 2.6)],
+};
+
 export function siteOf(type: BuildingType, look: Look): SiteDef {
+  if (type === 'kraftwerk' && !['', 'usa', 'china', 'grf'].includes(look)) return PLANT_SITE;
   if (look === 'usa') return USA_SITES[type] ?? SITES[type];
   if (look === 'china') return { ...SITES[type], scaffolds: CHINA_SCAFFOLDS[type] ?? SITES[type].scaffolds };
   return SITES[type];

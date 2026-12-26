@@ -77,9 +77,9 @@ describe('Seekrieg', () => {
   it('der Flugzeugträger schickt seine Jets los und nimmt sie wieder auf', () => {
     const w = match();
     const ship = spawnUnit(w, 'traeger', 0, ...openSea());
-    run(w, 70);
+    run(w, 105);
     const jets = w.units.filter((u) => u.type === 'bordjet');
-    expect(jets).toHaveLength(4);
+    expect(jets).toHaveLength(ship.def.squadron!.count);
     const target = spawnUnit(w, 'koloss', 1, ship.x + 34, ship.z - 34, { stance: 'ruhe' });
     run(w, 14);
     expect(target.hp).toBeLessThan(target.maxHp);
@@ -119,4 +119,40 @@ it('der Träger schickt seine Jets über die ganze Karte und bleibt dabei liegen
   execute(w, 0, { type: 'strike', units: [ship.id] });
   run(w, 40);
   expect(crewOf(w, ship).every((j) => j.flight!.phase === 'parked')).toBe(true);
+});
+
+describe('Schiffsgeschütze', () => {
+  const arena = (): { w: World; x: number; z: number } => {
+    const w = match();
+    w.units = [];
+    const cell = SEA_CELLS.findIndex((s, i) => s === 1 && i % 108 > 50 && i > 108 * 50);
+    return { w, x: cellX(cell), z: cellZ(cell) };
+  };
+  it('zielen unabhängig voneinander: Flugabwehr auf den Jet, Kanonen auf das Schiff', () => {
+    const { w, x, z } = arena();
+    const ship = spawnUnit(w, 'schlachtschiff', 0, x, z, { heading: 0 });
+    const foe = spawnUnit(w, 'zerstoerer', 1, x + 11, z + 13, { heading: 0 });
+    foe.hp = foe.maxHp = 1e6;
+    const heli = spawnUnit(w, 'falke', 1, x - 8, z + 9);
+    heli.hp = heli.maxHp = 1e6;
+    const seen = new Set<string>();
+    w.emit = (e) => e.type === 'shot' && e.shooter === ship && seen.add(`${e.weapon}/${e.target.type}`);
+    run(w, 12);
+    expect([...seen]).toEqual(expect.arrayContaining(['artillery/zerstoerer', 'cannon/zerstoerer', 'sam/falke']));
+    expect([...seen].some((s) => s === 'gatling/falke' || s === 'railgun/falke')).toBe(true);
+    expect(foe.hp).toBeLessThan(foe.maxHp);
+    expect(heli.hp).toBeLessThan(heli.maxHp);
+  });
+
+  it('der Heckturm schießt nicht durch die eigenen Aufbauten nach vorn', () => {
+    const { w, x, z } = arena();
+    const ship = spawnUnit(w, 'zerstoerer', 0, x, z, { heading: 0 });
+    ship.stance = 'halten';
+    const foe = spawnUnit(w, 'patrouille', 1, x, z + 18);
+    foe.hp = foe.maxHp = 1e6;
+    run(w, 4);
+    const aft = ship.def.mounts!.findIndex((m) => m.part === 'geschuetz');
+    expect(ship.mounts[aft]!.target).toBeNull();
+    expect(ship.target ?? foe).toBe(foe);
+  });
 });

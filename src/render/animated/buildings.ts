@@ -49,6 +49,8 @@ interface TeamBatches {
   radar: InstanceBatch | null;
   /** Rolltor, das nach oben eingezogen wird. */
   gate: InstanceBatch | null;
+  /** Teile, die sich ständig um ihre Längsachse drehen, etwa Windräder. */
+  spins: { batch: InstanceBatch; at: THREE.Vector3 }[];
 }
 
 /** Bewegte Teile eines Gebäudes in diesem Bild. */
@@ -60,6 +62,8 @@ export interface BuildingMotion {
   radar?: number;
   /** Wie weit das Tor offen steht, 0 bis 1. */
   gate?: number;
+  /** Drehwinkel der Windräder. */
+  spin?: number;
   /** Sichtbarer Schaden von 0 bis 1. */
   damage?: number;
   /** Neigung beim Einstürzen. */
@@ -118,6 +122,7 @@ export class BuildingRenderer {
         body: new InstanceBatch(scene, (parts.body ?? parts.building!).geometry, phased, phasing, 4),
         site: new InstanceBatch(scene, parts.site!.geometry, phased, phasing, 4),
         top: moving('top'), gun: moving('gun'), gun2: moving('gun2'), radar: moving('radar'), gate: moving('gate'),
+        spins: Object.keys(parts).filter((n) => n.startsWith('spin')).map((n) => ({ batch: moving(n)!, at: parts[n]!.at })),
       };
     };
     if (parts.gate) this.gates.set(look + type, parts.gate.at);
@@ -138,7 +143,7 @@ export class BuildingRenderer {
   }
 
   private all(): InstanceBatch[] {
-    const own = [...this.buildings.values()].flat().flatMap((b) => [b.body, b.site, b.top, b.gun, b.gun2, b.radar, b.gate]).filter((b) => b !== null);
+    const own = [...this.buildings.values()].flat().flatMap((b) => [b.body, b.site, b.top, b.gun, b.gun2, b.radar, b.gate, ...b.spins.map((s) => s.batch)]).filter((b) => b !== null);
     return [...own, ...Object.values(this.crane), this.rubble];
   }
 
@@ -170,6 +175,7 @@ export class BuildingRenderer {
       // Drehpunkt ist die Oberkante: Beim Öffnen rollt sich das Tor dort auf.
       batch.gate.push(pose(gate.x, gate.y, gate.z, 1, 1 - 0.93 * (motion.gate ?? 0), 1, 0, 0, 0, local).premultiply(base));
     }
+    if (topIsThere) batch.spins.forEach((s, i) => s.batch.push(part.makeRotationZ((motion.spin ?? 0) * (1 - i * 0.13) + i).setPosition(s.at).premultiply(base)));
     if (progress >= 1 || lean) return;
     batch.site.push(base, progress, 0);
     this.drawCrane(key, siteOf(type, look), batch, progress);

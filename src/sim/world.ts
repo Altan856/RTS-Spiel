@@ -1,4 +1,5 @@
 /** Spielwelt anlegen, Einheiten und Gebäude erzeugen, Zustand abfragen. */
+import { newMounts } from './mounts';
 import type { Facing } from '../core/facing';
 import { Rng } from '../core/rng';
 import { AI } from '../data/ai';
@@ -160,7 +161,7 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
     cooldown: 0, scanIn: w.rng.next() * 0.3, side: 1,
     lastHit: -99, calledAt: -99, xp: 0, rank: 0,
     cargo: 0, unloading: false, skipOre: -1, oreIndex: -1, buildId: 0, houseId: 0, workSpot: null, workLeft: 0, stayPut: false,
-    guard: null, stance: 'frei', inWave: false, exit: null, fall: 0, onRope: false, strike: null, occupants: [], dropping: false, dropIn: 0, healedAt: -99, refit: 0,
+    guard: null, stance: 'frei', inWave: false, exit: null, fall: 0, onRope: false, strike: null, mounts: newMounts(def.mounts), occupants: [], dropping: false, dropIn: 0, healedAt: -99, refit: 0,
     flares: def.armor === 'air' ? flaresOf(w, team) : 0, flareIn: 0, evade: 0,
     flight: def.jet
       ? { phase: 'fly', base: 0, slot: -1, ammo: def.jet.ammo, alt: FLIGHT.altitude, prevAlt: FLIGHT.altitude, reload: 0, away: false, loiter: FLIGHT.loiter, wing: null }

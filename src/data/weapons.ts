@@ -1,5 +1,5 @@
-/** Waffenarten: MG, Kanone, Rakete, Artillerie, Turmgeschütz, Fliegerbombe, Raketensalve, Flugabwehrkanone, Flugabwehrrakete, Luft-Boden-Rakete, Flammenwerfer, Scharfschützengewehr, Mörser, ballistische Rakete. */
-export type WeaponKind = 'mg' | 'cannon' | 'rocket' | 'artillery' | 'tower' | 'bomb' | 'salvo' | 'gatling' | 'sam' | 'missile' | 'flame' | 'sniper' | 'mortar' | 'ballistic';
+/** Waffenarten: MG, Kanone, Rakete, Artillerie, Turmgeschütz, Fliegerbombe, Raketensalve, Flugabwehrkanone, Flugabwehrrakete, Luft-Boden-Rakete, Flammenwerfer, Scharfschützengewehr, Mörser, ballistische Rakete, Railgun, Laser. */
+export type WeaponKind = 'mg' | 'cannon' | 'rocket' | 'artillery' | 'tower' | 'bomb' | 'salvo' | 'gatling' | 'sam' | 'missile' | 'flame' | 'sniper' | 'mortar' | 'ballistic' | 'railgun' | 'laser';
 
 /** Panzerungsarten: Infanterie, Fahrzeug, Gebäude, Luft, Schiff. */
 export type Armor = 'infantry' | 'vehicle' | 'building' | 'air' | 'ship';
@@ -22,11 +22,13 @@ export const EFFECT: Record<WeaponKind, Record<Armor, number>> = {
   sniper: { infantry: 1.6, vehicle: 0.08, building: 0.04, air: 0, ship: 0 },
   mortar: { infantry: 1.1, vehicle: 0.6, building: 0.9, air: 0, ship: 0.3 },
   ballistic: { infantry: 1, vehicle: 1, building: 1.8, air: 0, ship: 1 },
+  railgun: { infantry: 0.4, vehicle: 1.5, building: 1, air: 1.3, ship: 1.5 },
+  laser: { infantry: 0.7, vehicle: 0.55, building: 0.35, air: 1.6, ship: 0.5 },
   flame: { infantry: 1.4, vehicle: 0.45, building: 0.75, air: 0, ship: 0.2 },
 };
 
 /** Fluggeschwindigkeit der Geschosse. MG, Flugabwehrkanone und Flammen treffen sofort und haben deshalb keins. */
-export const PROJECTILE_SPEED: Record<Exclude<WeaponKind, 'mg' | 'gatling' | 'bomb' | 'flame' | 'sniper'>, number> = {
+export const PROJECTILE_SPEED: Record<Exclude<WeaponKind, 'mg' | 'gatling' | 'bomb' | 'flame' | 'sniper' | 'railgun' | 'laser'>, number> = {
   mortar: 19,
   ballistic: 24,
   cannon: 62,
@@ -58,7 +60,7 @@ export interface WeaponDef {
 }
 
 /** Treffer ohne Geschoss, nur mit Leuchtspur oder Feuerstrahl. */
-export const isInstant = (kind: WeaponKind): boolean => kind === 'mg' || kind === 'gatling' || kind === 'flame' || kind === 'sniper';
+export const isInstant = (kind: WeaponKind): boolean => kind === 'mg' || kind === 'gatling' || kind === 'flame' || kind === 'sniper' || kind === 'railgun' || kind === 'laser';
 /** Verfolgt ein bewegtes Ziel. */
 export const isHoming = (kind: WeaponKind): boolean => kind === 'rocket' || kind === 'sam' || kind === 'missile';
 

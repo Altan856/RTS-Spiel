@@ -12,6 +12,7 @@ import { isBuilder, stepBuilder } from './builders';
 import { stepCapture, stepEnter } from './houses';
 import { type Facing, turned } from '../core/facing';
 import { stepCarrier } from './carrier';
+import { stepMounts } from './mounts';
 import { stepMend } from './mend';
 import { stepJet } from './jets';
 import { steer } from './steering';
@@ -49,6 +50,7 @@ function stepAnyUnit(w: World, u: Unit, dt: number): void {
   if (u.rank === RANKS.thresholds.length && w.time - u.lastHit > RANKS.selfHealDelay) {
     u.hp = Math.min(u.maxHp, u.hp + u.maxHp * RANKS.selfHealPerSecond * dt);
   }
+  if (u.def.mounts) stepMounts(w, u, dt);
   if (u.flight) stepJet(w, u, dt);
   else if (u.exit) leaveBuilding(u, dt);
   else if (u.type === 'sammler') stepHarvester(w, u, dt);

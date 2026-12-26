@@ -97,17 +97,27 @@ export function reload(e: Entity, seconds: number, dt: number): void {
   e.cooldown = Math.max(e.cooldown, -dt) + seconds;
 }
 
-export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponDef): void {
+/** Lage eines einzelnen Geschützes, wenn nicht der Hauptturm schießt. */
+export interface Barrel {
+  x: number;
+  y: number;
+  z: number;
+  angle: number;
+  side: 1 | -1;
+}
+
+export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponDef, barrel?: Barrel): void {
   const damage = weapon.damage * (shooter.kind === 'unit' ? RANKS.damage[shooter.rank]! : 1);
   const { forward, height, side = 0 } = weapon.muzzle;
-  if (side) shooter.side = shooter.side === 1 ? -1 : 1;
-  const sideways = side * shooter.side;
-  const sin = Math.sin(shooter.turret);
-  const cos = Math.cos(shooter.turret);
-  const x = shooter.x + sin * forward + cos * sideways;
-  const z = shooter.z + cos * forward - sin * sideways;
-  const y = shooter.y + height;
-  w.emit({ type: 'shot', shooter, weapon: weapon.kind, x, y, z, target });
+  if (side && !barrel) shooter.side = shooter.side === 1 ? -1 : 1;
+  const from = barrel ?? { x: shooter.x, y: shooter.y, z: shooter.z, angle: shooter.turret, side: shooter.side };
+  const sideways = side * from.side;
+  const sin = Math.sin(from.angle);
+  const cos = Math.cos(from.angle);
+  const x = from.x + sin * forward + cos * sideways;
+  const z = from.z + cos * forward - sin * sideways;
+  const y = from.y + height;
+  w.emit({ type: 'shot', shooter, weapon: weapon.kind, x, y, z, yaw: from.angle, target });
   if (isInstant(weapon.kind) || weapon.kind === 'bomb') {
     // Flammen erfassen alles rund um das Ziel.
     if (weapon.splash) splash(w, target.x, target.z, weapon.splash, damage, weapon.kind, shooter);
@@ -126,7 +136,7 @@ export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponD
     damage, splash: weapon.splash ?? 0,
     speed: PROJECTILE_SPEED[weapon.kind as Projectile['kind']],
     distance: Math.max(Math.hypot(target.x - x, target.z - z), 1), travelled: 0,
-    pitch: 0, yaw: shooter.turret, tried: false, lost: false,
+    pitch: 0, yaw: from.angle, tried: false, lost: false,
   });
 }
 
