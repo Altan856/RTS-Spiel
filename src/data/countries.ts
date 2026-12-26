@@ -193,4 +193,6 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
   },
 };
 
-export const COUNTRY_TYPES = Object.keys(COUNTRIES) as CountryType[];
+/** Länder, deren Modelle noch entstehen. Sie stehen noch nicht zur Wahl. */
+const UNFINISHED: readonly CountryType[] = ['europa', 'arabien', 'indien', 'pakistan', 'japan', 'afrika', 'suedamerika'];
+export const COUNTRY_TYPES = (Object.keys(COUNTRIES) as CountryType[]).filter((c) => !UNFINISHED.includes(c));
