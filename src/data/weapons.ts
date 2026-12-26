@@ -23,7 +23,7 @@ export const EFFECT: Record<WeaponKind, Record<Armor, number>> = {
   mortar: { infantry: 1.1, vehicle: 0.6, building: 0.9, air: 0, ship: 0.3 },
   ballistic: { infantry: 1, vehicle: 1, building: 1.8, air: 0, ship: 1 },
   railgun: { infantry: 0.4, vehicle: 1.5, building: 1, air: 1.3, ship: 1.5 },
-  laser: { infantry: 0.7, vehicle: 0.55, building: 0.35, air: 1.6, ship: 0.5 },
+  laser: { infantry: 0.8, vehicle: 0.72, building: 0.35, air: 1.6, ship: 0.5 },
   flame: { infantry: 1.4, vehicle: 0.45, building: 0.75, air: 0, ship: 0.2 },
 };
 

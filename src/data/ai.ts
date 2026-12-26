@@ -44,7 +44,7 @@ export const AI = {
     artillerie: { sperber: 55, habicht: 25, falke: 20 },
   } as Record<GeneralType | 'keiner', Partial<Record<UnitType, number>>>,
   /** Gewicht der Einheiten, die nur ein Land hat. */
-  special: { drohne: 30, walze: 18, technical: 34, langdrohne: 30, glutwerfer: 14, lichtlanze: 16, wuestenjaeger: 26, donnerkeil: 14, bergpanzer: 40, railpanzer: 20, kampfgespann: 30, jaguar: 34 } as Partial<Record<UnitType, number>>,
+  special: { drohne: 30, walze: 18, technical: 34, langdrohne: 30, glutwerfer: 14, lichtlanze: 9, wuestenjaeger: 26, donnerkeil: 14, bergpanzer: 40, railpanzer: 20, kampfgespann: 18, jaguar: 34 } as Partial<Record<UnitType, number>>,
   /** Gewichte in der Kaserne. Sanitäter und Kommando höchstens in dieser Zahl. */
   infantry: { schuetze: 46, rakete: 28, scharfschuetze: 8, moerser: 9, sanitaeter: 6, kommando: 7, pionier: 3 } as Partial<Record<UnitType, number>>,
   infantryMost: { sanitaeter: 2, pionier: 1 } as Partial<Record<UnitType, number>>,

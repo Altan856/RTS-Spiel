@@ -111,7 +111,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     name: 'Europa', look: 'europa', perk: 'Laserabwehr gegen Flugzeuge und sauberer Windstrom. Einheiten sind teurer, aber gut geschützt.',
     generals: { panzer: 'General Brandt', luft: 'General Moreau', artillerie: 'General Lindqvist' },
     superweapons: { panzer: 'partikel', luft: 'feuersturm', artillerie: 'einschlag' },
-    special: 'lichtlanze', sight: 1.08, cost: 1.06, hp: 1.1, pace: 1, flares: 1,
+    special: 'lichtlanze', sight: 1.08, cost: 1.03, hp: 1.16, pace: 1, flares: 1,
     buildings: {
       kraftwerk: { name: 'Windpark', text: 'Drei Windräder mit Speicher liefern sauberen Strom.', power: 10, cost: 520 },
       turm: { name: 'Laserturm', text: 'Bündelt Licht auf ein Ziel. Trifft auch Flugzeuge.', cost: 800, power: -4, weapon: { kind: 'laser', damage: 5.4, cooldown: 0.1, range: 17, muzzle: { forward: 1.6, height: 3.9 } } },
@@ -133,7 +133,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     name: 'Indien', look: 'indien', perk: 'Günstige, große Armee und der Donnerkeil mit Überschallraketen.',
     generals: { panzer: 'General Rathore', luft: 'General Iyer', artillerie: 'General Khanna' },
     superweapons: { panzer: 'atom', luft: 'teppich', artillerie: 'einschlag' },
-    special: 'donnerkeil', sight: 1, cost: 0.95, hp: 0.98, pace: 0.97, flares: 0,
+    special: 'donnerkeil', sight: 1, cost: 0.92, hp: 0.98, pace: 0.96, flares: 0,
     buildings: {
       kraftwerk: { name: 'Solarpark', text: 'Große Solarfelder mit Umspannwerk.', power: 9, cost: 460 },
       turm: { name: 'Sandsteinfestung', text: 'Schnelle Zwillingskanone hinter rotem Sandstein.', cost: 640, weapon: { kind: 'tower', damage: 30, cooldown: 0.72, range: 17, muzzle: { forward: 2.85, height: 3.78, side: 0.32 } } },
@@ -144,7 +144,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     name: 'Pakistan', look: 'pakistan', perk: 'Der flinke Bergpanzer schießt doppelt so schnell. Raketentruppen und Abwehr sind günstig.',
     generals: { panzer: 'General Durrani', luft: 'General Rehman', artillerie: 'General Baloch' },
     superweapons: { panzer: 'atom', luft: 'drohnenschwarm', artillerie: 'raketenhagel' },
-    special: 'bergpanzer', sight: 1, cost: 0.96, hp: 0.97, pace: 0.98, flares: 1,
+    special: 'bergpanzer', sight: 1, cost: 0.95, hp: 0.99, pace: 0.97, flares: 1,
     buildings: {
       kraftwerk: { name: 'Wasserkraftwerk', text: 'Ein Staudamm mit zwei Turbinen.', power: 10, cost: 500 },
       turm: { name: 'Raketenturm', text: 'Lenkraketen gegen Boden und Luft.', cost: 640, weapon: { kind: 'rocket', damage: 38, cooldown: 0.98, range: 17, muzzle: { forward: 2.85, height: 3.78, side: 0.32 } } },
@@ -155,7 +155,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     name: 'Japan', look: 'japan', perk: 'Spitzentechnik: Railgun-Panzer, weite Sicht, präzise Abwehr. Kleine, teure Armee.',
     generals: { panzer: 'General Takeda', luft: 'General Mori', artillerie: 'General Sato' },
     superweapons: { panzer: 'partikel', luft: 'drohnenschwarm', artillerie: 'einschlag' },
-    special: 'railpanzer', sight: 1.15, cost: 1.07, hp: 1.06, pace: 0.96, flares: 1,
+    special: 'railpanzer', sight: 1.15, cost: 1.04, hp: 1.09, pace: 0.96, flares: 1,
     buildings: {
       kraftwerk: { name: 'Fusionsreaktor', text: 'Ein Ringreaktor liefert viel Strom auf kleinem Raum.', power: 14, cost: 680 },
       turm: { name: 'Railgun-Turm', text: 'Durchschlägt jede Panzerung und trifft auch Flugzeuge. Feuert langsam.', cost: 900, power: -4, weapon: { kind: 'railgun', damage: 105, cooldown: 3.1, range: 21, muzzle: { forward: 2.9, height: 3.78 } } },
@@ -166,7 +166,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     name: 'Afrikanische Union', look: 'afrika', perk: 'Schwärme schneller Kampfgespanne. Alles ist billig und schnell gebaut, aber leicht.',
     generals: { panzer: 'General Okoye', luft: 'General Diallo', artillerie: 'General Tesfaye' },
     superweapons: { panzer: 'raketenhagel', luft: 'feuersturm', artillerie: 'giftsturm' },
-    special: 'kampfgespann', sight: 1.05, cost: 0.92, hp: 0.9, pace: 0.9, flares: 0,
+    special: 'kampfgespann', sight: 1.05, cost: 0.86, hp: 0.95, pace: 0.86, flares: 0,
     buildings: {
       kraftwerk: { name: 'Sonnenkraftwerk', text: 'Solarfelder über Lehmbauten.', power: 8, cost: 420 },
       turm: { name: 'Lehmfestung', text: 'Zwillingskanone auf einem dicken Lehmturm.', cost: 560, weapon: { kind: 'tower', damage: 31, cooldown: 0.86, range: 16.5, muzzle: { forward: 2.85, height: 3.78, side: 0.32 } } },
