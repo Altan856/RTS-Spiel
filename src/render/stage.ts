@@ -4,6 +4,7 @@ import { clamp } from '../core/math';
 import { CAMERA_PITCH, SUN } from '../data/light';
 import { QUALITY, type QualityLevel } from '../data/graphics';
 import { WORLD } from '../map/terrain';
+import { PostProcess } from './post';
 import { shortGpuName } from './gpuName';
 
 export const CAMERA_FOV = 38;
@@ -28,6 +29,7 @@ export class Stage {
   /** Sichtbarer Ausschnitt des Bodens mit Rand für hohe Dinge und lange Schatten. */
   private readonly bounds = { x0: -Infinity, x1: Infinity, z0: -Infinity, z1: Infinity };
 
+  private readonly post: PostProcess;
   private readonly sun = new THREE.DirectionalLight(SUN.color, SUN.intensity);
   private shadowExtent = 0;
   private level: QualityLevel = 'mittel';
@@ -38,11 +40,12 @@ export class Stage {
   private readonly vector = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    // Die Filmkurve kommt erst in der Nachbearbeitung.
+    this.renderer.toneMapping = THREE.NoToneMapping;
+    this.post = new PostProcess(this.renderer);
     // Die Zähler werden je Bild von Hand zurückgesetzt, damit der Schattendurchgang mitzählt.
     this.renderer.info.autoReset = false;
     this.scene.background = new THREE.Color('#0b2329');
@@ -80,6 +83,8 @@ export class Stage {
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, q.maxPixelRatio, byArea) * this.scale;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(this.width, this.height, false);
+    const { width: w, height: h } = this.renderer.domElement;
+    this.post.resize(w, h, { samples: q.samples, bloom: q.bloom, sharpen: q.sharpen });
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
   }
@@ -143,7 +148,7 @@ export class Stage {
 
   render(): void {
     this.renderer.info.reset();
-    this.renderer.render(this.scene, this.camera);
+    this.post.render(this.scene, this.camera);
   }
 
   /** Bodenpunkt unter einer Bildschirmposition. */

@@ -91,11 +91,15 @@ Nach jedem Punkt: Tests, Bild ansehen, Commit, Push, Haken setzen.
 - [x] 2. Wartende Einheiten greifen Bedrohungen in der Nähe an, wehren sich und helfen Nachbarn
 - [x] 3. Superwaffen mit mehr Reichweite
 - [x] 4. Bedienfeld schöner, auf Laptop und Handy
-- [ ] 5. Grafik: Licht, Leuchten, Boden, Schüsse, Raketen der Hubschrauber, Einschläge
+- [x] 5. Grafik: Licht, Leuchten, Boden, Schüsse, Raketen der Hubschrauber, Einschläge
 - [ ] 6. Drittes Land: Global Resistance Front (GRF), braucht keine Energie
-- [ ] 7. Länder unterscheiden sich mehr: eigene Kraftwerke (Name und Art), eigene Abwehr mit Raketen
+- [ ] 7. Länder unterscheiden sich mehr: eigene Kraftwerke (Name und Art), eigene Abwehr (Wachturm, Flugabwehr und weitere Stellungen), auch mit Raketen
 - [ ] 8. Größerer, realistischerer Flughafen
-- [ ] 9. Mehr Soldaten und Einheiten, gegnerische Gebäude einnehmen, Gebäude drehen, Upgrades
+- [ ] 9. Mehr Einheiten: Scharfschütze, Pionier (nimmt Gebäude ein), Kommandosoldat, Sanitäter, Mörsertrupp, Transporthubschrauber und Truppentransporter (einsteigen, abseilen), Fallschirmjäger, mehr Artillerie. Gebäude drehen, Upgrades
+- [ ] 9b. Superwaffen je Land verschieden (passend zum General), darunter die Atombombe: Pilzwolke, verstrahltes Gebiet schadet Soldaten und vergeht nach einer Minute
+- [ ] 9c. Schneller Geld verdienen, wenn das Kupfer in der Nähe zu Ende geht: Kupfer wächst nach, Versorgungsabwurf oder Nachschubzentrum mit Dauereinkommen
+- [ ] 9d. Lange auf eine Einheit halten zeigt ihre Stärke, Geschwindigkeit und Reichweite
+- [ ] 9e. Animationen überall flüssiger: weiches Anfahren und Drehen, mehr Bewegungen der Soldaten
 - [ ] 10. Mehr Karten
 - [ ] 11. Schiffe, Häfen nur am Wasser, Flugzeugträger, Seekarte, KI baut Schiffe
 - [ ] 12. Generals-Herausforderung

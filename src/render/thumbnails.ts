@@ -42,7 +42,9 @@ export function renderThumbnails(renderer: THREE.WebGLRenderer, models: ModelAss
   scene.add(light, new THREE.HemisphereLight('#cfe8f2', '#7a5a3a', 1.9));
   const camera = new THREE.PerspectiveCamera(28, WIDTH / HEIGHT, 0.1, 200);
   renderer.setPixelRatio(1);
-  renderer.setSize(WIDTH, HEIGHT, false);
+  renderer.setSize(WIDTH * 2, HEIGHT * 2, false);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
   const canvas = document.createElement('canvas');
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
@@ -62,6 +64,7 @@ export function renderThumbnails(renderer: THREE.WebGLRenderer, models: ModelAss
     images.set(type, canvas.toDataURL('image/jpeg', 0.86));
     scene.remove(model);
   }
+  renderer.toneMapping = THREE.NoToneMapping;
   return images;
 }
 

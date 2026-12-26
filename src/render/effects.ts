@@ -8,7 +8,7 @@ import { HARVEST } from '../data/rules';
 import { BOMBERS, FALL_SECONDS } from '../data/superweapons';
 import { heightAt } from '../map/terrain';
 import { aimHeight } from '../sim/combat';
-import type { BombKind, Building, Entity, GameEvent, Unit, World } from '../sim/types';
+import type { BombKind, Building, Entity, GameEvent, Projectile, Unit, World } from '../sim/types';
 import { isVisibleAt, TICK } from '../sim/world';
 import { createInstances, HIDDEN, InstanceBatch, pose } from './instances';
 import { type BlastKind, Blasts } from './blasts';
@@ -79,6 +79,10 @@ export class Effects {
   private readonly fire: Particles;
   private readonly tracerBatch: InstanceBatch;
   private readonly projectileBatch: InstanceBatch;
+  private readonly rocketBatch: InstanceBatch;
+  private readonly shellBatch: InstanceBatch;
+  /** Wo der Schweif eines Geschosses zuletzt gezeichnet wurde. */
+  private readonly trails = new WeakMap<Projectile, { x: number; y: number; z: number }>();
   private readonly debrisBatch: InstanceBatch;
   /** Fallende Bomben und Raketen der Superwaffen. */
   private readonly bombBatch: InstanceBatch;
@@ -100,8 +104,8 @@ export class Effects {
     private readonly onExplosion: ExplosionListener,
   ) {
     this.fireballs = new Blasts(scene, blastTexture);
-    this.smoke = new Particles(scene, 1300, THREE.NormalBlending, true);
-    this.fire = new Particles(scene, 1000, THREE.AdditiveBlending, false);
+    this.smoke = new Particles(scene, 2400, THREE.NormalBlending, true);
+    this.fire = new Particles(scene, 1400, THREE.AdditiveBlending, false);
     this.tracerBatch = new InstanceBatch(
       scene,
       new THREE.BoxGeometry(0.06, 0.06, 1),
@@ -110,11 +114,22 @@ export class Effects {
       }),
       {}, 160, 160,
     );
+    // Glühendes Geschoss: weit heller als Weiß, damit es leuchtet
     this.projectileBatch = new InstanceBatch(
       scene,
-      new THREE.BoxGeometry(0.24, 0.24, 0.9),
-      new THREE.MeshBasicMaterial({ color: '#ffe2a6', toneMapped: false }),
+      new THREE.CylinderGeometry(0.05, 0.13, 1, 6).rotateX(Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 4.6, 1.5), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }),
       {}, 160, 160,
+    );
+    this.rocketBatch = new InstanceBatch(
+      scene, rocketShape(),
+      new THREE.MeshStandardMaterial({ color: '#c9c6ba', roughness: 0.5, metalness: 0.25 }),
+      { castShadow: true }, 32, 160,
+    );
+    this.shellBatch = new InstanceBatch(
+      scene, bombShape().scale(0.62, 0.62, 0.7),
+      new THREE.MeshStandardMaterial({ color: '#4a463a', roughness: 0.6, metalness: 0.4 }),
+      { castShadow: true }, 16, 64,
     );
     this.debrisBatch = new InstanceBatch(
       scene,
@@ -279,7 +294,9 @@ export class Effects {
       if (this.tracers.length < 160) this.tracers.push({ x, y, z, tx: t.x + mid(), ty, tz: t.z + mid(), life: 0.07 });
       this.fire.add(x, y, z, 0, 0, 0, 0.07, 1.5, 0.9, FLASH, { sprite: SPRITE.flash });
       this.glow(x, z, 3, 0.06);
-      if (rnd() < 0.4) this.smoke.add(t.x + mid(), ty * 0.5, t.z + mid(), 0, 1, 0, 0.4, 0.4, 1, [0.75, 0.6, 0.45, 0.4]);
+      const [hx, hz] = [t.x + mid() * 1.4, t.z + mid() * 1.4];
+      if (t.kind === 'unit' && t.def.armor !== 'infantry' && rnd() < 0.7) this.sparks(hx, ty, hz, 2);
+      else if (t.y < 2 && rnd() < 0.6) this.smoke.add(hx, heightAt(hx, hz) + 0.2, hz, mid(), 2.2 + rnd(), mid(), 0.45, 0.2, 0.95, [0.78, 0.62, 0.44, 0.5]);
       return;
     }
     const sin = Math.sin(shooter.turret);
@@ -292,8 +309,16 @@ export class Effects {
       this.cannonBlast(x, y, z, sin, cos);
       return;
     }
-    for (let i = 0; i < 4; i++) {
-      this.fire.add(x, y, z, sin * 6 * rnd(), rnd(), cos * 6 * rnd(), 0.12, 1.8, 0.6, [1, 0.7, 0.25, 0.9]);
+    // Raketenstart: Feuer und Qualm schlagen nach hinten heraus
+    for (let i = 0; i < 7; i++) {
+      const v = 5 + rnd() * 9;
+      this.smoke.add(x - sin * 0.6, y, z - cos * 0.6, -sin * v + mid() * 2, mid() * 1.5, -cos * v + mid() * 2, 0.7 + rnd() * 0.6, 0.45, 2.1, [0.84, 0.81, 0.76, 0.42]);
+      if (i < 4) this.fire.add(x - sin * 0.5, y, z - cos * 0.5, -sin * v, 0, -cos * v, 0.11, 1.1, 0.3, [1, 0.7, 0.32, 0.95]);
+    }
+    this.fire.add(x, y, z, 0, 0, 0, 0.07, 2.1, 1.2, [1, 0.8, 0.45, 1], { sprite: SPRITE.flash });
+    this.glow(x, z, 7, 0.1);
+    for (let i = 0; i < 2; i++) {
+      this.fire.add(x, y, z, sin * 6 * rnd(), rnd(), cos * 6 * rnd(), 0.12, 1.4, 0.6, [1, 0.7, 0.25, 0.9]);
       this.smoke.add(x, y, z, sin * 3 * rnd(), 1 + rnd(), cos * 3 * rnd(), 0.7, 0.7, 2, [0.8, 0.74, 0.66, 0.35]);
     }
   }
@@ -695,19 +720,56 @@ export class Effects {
 
   private drawProjectiles(w: World, dt: number, alpha: number): void {
     this.projectileBatch.begin();
+    this.rocketBatch.begin();
+    this.shellBatch.begin();
     for (const p of w.projectiles) {
       const x = lerp(p.prevX, p.x, alpha);
       const y = lerp(p.prevY, p.y, alpha);
       const z = lerp(p.prevZ, p.z, alpha);
-      if (!isVisibleAt(w, x, z)) continue;
-      const shell = p.kind === 'cannon' || p.kind === 'tower';
-      this.projectileBatch.push(pose(x, y, z, shell ? 0.45 : 1, shell ? 0.45 : 1, shell ? 1.7 : 1, p.pitch, p.yaw));
-      if (!shell && chance(45, dt)) this.smoke.add(x, y, z, 0, 0.3, 0, 0.7, 0.35, 1.1, WHITE_SMOKE);
+      if (!isVisibleAt(w, x, z)) {
+        this.trails.delete(p);
+        continue;
+      }
+      if (p.kind === 'cannon' || p.kind === 'tower') {
+        this.projectileBatch.push(pose(x, y, z, 0.8, 0.8, 2.6, p.pitch, p.yaw));
+        if (chance(30, dt)) this.smoke.add(x, y, z, 0, 0.2, 0, 0.35, 0.2, 0.7, [0.8, 0.76, 0.7, 0.22]);
+      } else if (p.kind === 'artillery') {
+        this.shellBatch.push(pose(x, y, z, 1, 1, 1, p.pitch, p.yaw));
+        this.trail(p, x, y, z, 1.6, [0.72, 0.69, 0.64, 0.2], 0.25, 1.1, 0.8);
+      } else {
+        const big = p.kind === 'sam' ? 1.35 : p.kind === 'salvo' ? 0.95 : 0.8;
+        this.rocketBatch.push(pose(x, y, z, big, big, big, p.pitch, p.yaw));
+        this.trail(p, x, y, z, 0.75, [0.86, 0.84, 0.8, 0.5], 0.32 * big, 1.75 * big, 1.35);
+        if (dt > 0) {
+          const back = 0.75 * big;
+          const [bx, bz] = [x - Math.sin(p.yaw) * back, z - Math.cos(p.yaw) * back];
+          this.fire.add(bx, y, bz, mid(), 0, mid(), 0.07, 0.95 * big, 0.35, [1, 0.66, 0.28, 1], { sprite: SPRITE.soft });
+          if (rnd() < 0.5) this.glow(bx, bz, 3.4 * big, 0.04);
+        }
+      }
     }
     this.projectileBatch.end();
+    this.rocketBatch.end();
+    this.shellBatch.end();
     this.bombBatch.begin();
     this.drawBombs(w, dt, alpha);
     this.bombBatch.end();
+  }
+
+  /** Durchgehender Rauchschweif: Abstand der Ballen nach Weg, nicht nach Zeit, sonst reißt er bei niedriger Bildrate. */
+  private trail(p: Projectile, x: number, y: number, z: number, gap: number, color: Rgba, from: number, to: number, life: number): void {
+    const last = this.trails.get(p);
+    if (!last) {
+      this.trails.set(p, { x, y, z });
+      return;
+    }
+    const way = Math.hypot(x - last.x, y - last.y, z - last.z);
+    const n = Math.min(8, Math.floor(way / gap));
+    for (let i = 1; i <= n; i++) {
+      const t = i / n;
+      this.smoke.add(lerp(last.x, x, t), lerp(last.y, y, t), lerp(last.z, z, t), mid() * 0.5, 0.35 + rnd() * 0.3, mid() * 0.5, life * (0.75 + rnd() * 0.5), from, to, color);
+    }
+    if (n) Object.assign(last, { x, y, z });
   }
 
   /** Fallende Geschosse der Superwaffen. */
@@ -780,6 +842,16 @@ function shard(): THREE.BufferGeometry {
   for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * 1.1, p.getY(i) * 0.35 + p.getX(i) * 0.2, p.getZ(i) * 0.8);
   g.computeVertexNormals();
   return g;
+}
+
+/** Lenkrakete: schlanker Körper, Spitze, vier Flossen. Zeigt nach +z. */
+function rocketShape(): THREE.BufferGeometry {
+  const body = new THREE.LatheGeometry([[0, -0.72], [0.085, -0.72], [0.1, -0.6], [0.1, 0.42], [0.06, 0.66], [0, 0.78]].map(([r, y]) => new THREE.Vector2(r, y)), 9).rotateX(Math.PI / 2);
+  const parts: THREE.BufferGeometry[] = [body.toNonIndexed()];
+  for (let i = 0; i < 4; i++) for (const [z, s] of [[-0.55, 0.34], [0.12, 0.2]] as const) parts.push(new THREE.BoxGeometry(0.025, s, 0.26).translate(0, s / 2 + 0.05, z).rotateZ((i * Math.PI) / 2 + 0.785).toNonIndexed());
+  const merged = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal'] as const) merged.setAttribute(name, new THREE.BufferAttribute(new Float32Array(parts.flatMap((g) => [...g.getAttribute(name).array])), 3));
+  return merged;
 }
 
 /** Bombe mit Spitze und Leitwerk, zeigt nach +z. */

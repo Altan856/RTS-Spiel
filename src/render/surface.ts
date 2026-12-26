@@ -54,7 +54,7 @@ export function surfaceMaterial(maps: SurfaceMaps, o: SurfaceOptions = {}): THRE
           float cavity = baseSample.a;
           // Magenta in der Textur steht für die Teamfarbe (TEAM_KEY in tools/models/surface.ts).
           float key = max(0., min(baseSample.r, baseSample.b) - baseSample.g - .004);
-          baseSample.rgb = max(baseSample.rgb - vec3(key, 0., key), 0.) * (1. - min(key * 1.5, .8)) + teamPaint * key * 1.75;
+          baseSample.rgb = max(baseSample.rgb - vec3(key, 0., key), 0.) * (1. - min(key * 1.5, .8)) + teamPaint * key * 1.45;
           ${o.burnt ? BURNT : 'diffuseColor.rgb *= baseSample.rgb;'}
           ${o.damage ? DAMAGED : ''}`,
         )

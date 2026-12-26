@@ -25,11 +25,51 @@ export function withoutFog(draw: () => void): void {
 /** Fragment-Code: Unbekanntes wird dunkel, nur Erkundetes gedämpft. Erwartet `vWorldXZ`. */
 export const FOG_FRAGMENT = `
 float fogValue = texture2D(fogMap, vWorldXZ / ${WORLD.toFixed(1)}).r;
+float cloud = texture2D(cloudMap, vWorldXZ * .0072 + cloudShift).r * .62 + texture2D(cloudMap, vWorldXZ * .019 - cloudShift * .7).r * .38;
+gl_FragColor.rgb *= mix(vec3(1.), vec3(.66, .7, .78), smoothstep(.52, .74, cloud));
 gl_FragColor.rgb = mix(
-  vec3(.043, .137, .16),
-  gl_FragColor.rgb * mix(vec3(.42, .5, .56), vec3(1.), smoothstep(.45, 1., fogValue)),
+  vec3(.0033, .0168, .0222),
+  gl_FragColor.rgb * mix(vec3(.2, .26, .32), vec3(1.), smoothstep(.45, 1., fogValue)),
   smoothstep(.0, .42, fogValue)
 );`;
+/** Deklarationen zu `FOG_FRAGMENT`. */
+export const FOG_PARS = 'uniform sampler2D fogMap;\nuniform sampler2D cloudMap;\nuniform vec2 cloudShift;\nvarying vec2 vWorldXZ;\n';
+
+/** Wolkenschatten ziehen langsam über die Karte. */
+const cloudMap = { value: cloudTexture() };
+const cloudShift = { value: new THREE.Vector2() };
+export const fogUniforms = { fogMap: fogUniform, cloudMap, cloudShift };
+
+export function driftClouds(dt: number): void {
+  cloudShift.value.x += dt * 0.0042;
+  cloudShift.value.y += dt * 0.0017;
+}
+
+/** Nahtlos wiederholbares Wolkenmuster. */
+function cloudTexture(): THREE.DataTexture {
+  const n = 128;
+  const data = new Uint8Array(n * n * 4);
+  const hash = (x: number, y: number, seed: number): number => {
+    const v = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const value = (x: number, y: number, period: number, seed: number): number => {
+    const [ix, iy] = [Math.floor(x), Math.floor(y)];
+    const [fx, fy] = [x - ix, y - iy].map((f) => f * f * (3 - 2 * f)) as [number, number];
+    const at = (dx: number, dy: number): number => hash((ix + dx) % period, (iy + dy) % period, seed);
+    return (at(0, 0) * (1 - fx) + at(1, 0) * fx) * (1 - fy) + (at(0, 1) * (1 - fx) + at(1, 1) * fx) * fy;
+  };
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    let v = 0;
+    for (const [period, weight] of [[4, 0.52], [8, 0.27], [16, 0.14], [32, 0.07]] as const) v += value((x / n) * period, (y / n) * period, period, period) * weight;
+    data.fill(v * 255, (y * n + x) * 4, (y * n + x) * 4 + 4);
+  }
+  const t = new THREE.DataTexture(data, n, n);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
 
 /** Bewegung im Shader: verformt Position `p` und Normale `n` jedes Eckpunkts. */
 export interface Deform {
@@ -75,7 +115,7 @@ export function withFog<T extends THREE.Material>(material: T, deform?: Deform, 
   material.onBeforeCompile = (shader) => {
     if (deform) applyDeform(shader, deform, true);
     extra?.patch(shader);
-    shader.uniforms.fogMap = fogUniform;
+    Object.assign(shader.uniforms, fogUniforms);
     shader.vertexShader =
       'varying vec2 vWorldXZ;\nattribute float glow;\nvarying float vGlow;\n' +
       shader.vertexShader.replace(
@@ -89,9 +129,9 @@ export function withFog<T extends THREE.Material>(material: T, deform?: Deform, 
         vGlow = glow${deform ? ' * glowScale' : ''};`,
       );
     shader.fragmentShader =
-      'uniform sampler2D fogMap;\nvarying vec2 vWorldXZ;\nvarying float vGlow;\n' +
+      `${FOG_PARS}varying float vGlow;\n` +
       shader.fragmentShader
-        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vGlow * 1.6;')
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vGlow * 3.4;')
         .replace('#include <dithering_fragment>', FOG_FRAGMENT);
   };
   return material;

@@ -4,7 +4,7 @@ import { lerp, smoothstep } from '../core/math';
 import { SUN } from '../data/light';
 import { CELL, computeHeight, fbm, heightAt, lakeField, rockField, WORLD } from '../map/terrain';
 import type { ArenaAssets } from './arenaAssets';
-import { FOG_FRAGMENT, fogUniform, withFog } from './fog';
+import { FOG_FRAGMENT, FOG_PARS, fogUniforms, withFog } from './fog';
 import { addDetailLevels, useDetailLevels } from './models/detail';
 
 /** Feinheit des Geländes und Kacheln je Seite. Nur sichtbare Kacheln werden gezeichnet. */
@@ -242,7 +242,7 @@ function createWater(time: { value: number }): THREE.Mesh {
   depths.needsUpdate = true;
   const material = new THREE.ShaderMaterial({
     uniforms: {
-      fogMap: fogUniform, time, depths: { value: depths },
+      ...fogUniforms, time, depths: { value: depths },
       toSun: { value: new THREE.Vector3(...SUN.from).normalize() },
     },
     transparent: true,
@@ -259,11 +259,10 @@ function createWater(time: { value: number }): THREE.Mesh {
         gl_Position = projectionMatrix * viewMatrix * p;
       }`,
     fragmentShader: `
-      uniform sampler2D fogMap;
+      ${FOG_PARS}
       uniform sampler2D depths;
       uniform float time;
       uniform vec3 toSun;
-      varying vec2 vWorldXZ;
       varying vec2 vUv;
       varying vec3 vPlace;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }

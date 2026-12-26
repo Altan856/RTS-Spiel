@@ -8,7 +8,8 @@ import { whyNotHere } from '../sim/placement';
 import type { GameEvent } from '../sim/types';
 import { Effects, type ExplosionListener } from './effects';
 import { EntityRenderer } from './entities';
-import { resetFog, updateFog } from './fog';
+import { ContactShadows } from './contact';
+import { resetFog, driftClouds, updateFog } from './fog';
 import { InstanceBatch, pose } from './instances';
 import type { ModelAssets } from './models/assets';
 import { setViewDistance } from './models/detail';
@@ -31,6 +32,7 @@ export class GameView {
   private readonly effects: Effects;
   private readonly entities: EntityRenderer;
   private readonly rings: InstanceBatch;
+  private readonly contacts: ContactShadows;
   private readonly ghostMaterial = new THREE.MeshStandardMaterial({
     color: GHOST_OK, transparent: true, opacity: 0.6, depthWrite: false,
   });
@@ -52,6 +54,7 @@ export class GameView {
     this.scenery = new Scenery(scene, models.arena);
     this.effects = new Effects(scene, models.arena.blast, this.stage.look, onExplosion);
     this.entities = new EntityRenderer(scene, this.effects, models, this.stage.inView);
+    this.contacts = new ContactShadows(scene);
     this.rings = new InstanceBatch(
       scene,
       new THREE.RingGeometry(0.86, 1, 36).rotateX(-Math.PI / 2),
@@ -104,6 +107,8 @@ export class GameView {
     this.drawRings(s, alpha);
     this.drawGhost(s);
     updateFog(w, dt);
+    driftClouds(dt);
+    this.contacts.draw(w, alpha, this.stage.inView);
     this.stage.updateCamera();
     setViewDistance(this.stage.distance);
     this.stage.render();
