@@ -631,7 +631,8 @@ button:focus-visible {
   font-size: 17px;
   color: var(--cu);
 }
-#volume {
+#volume,
+#musicVolume {
   display: grid;
   grid-template-columns: auto minmax(0, 320px) 60px;
   gap: 16px;
@@ -639,7 +640,8 @@ button:focus-visible {
   margin-bottom: 18px;
   font-weight: 600;
 }
-#vol {
+#vol,
+#volMusic {
   height: 44px;
   accent-color: var(--cu);
   cursor: var(--zeiger-knopf, pointer);
@@ -2043,4 +2045,14 @@ button:focus-visible {
 #challenge li small {
   display: block;
   color: #9cc7c8;
+}
+
+#menu.sub[data-page='campaign'],
+#menu.sub[data-page='challenge'] {
+  background: linear-gradient(90deg, rgb(5 12 16 / 0.95) 0, rgb(5 12 16 / 0.9) 1100px, rgb(5 12 16 / 0.7) 1700px);
+}
+
+.page[data-page='campaign'],
+.page[data-page='challenge'] {
+  max-width: 1240px;
 }

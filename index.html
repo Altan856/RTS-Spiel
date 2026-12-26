@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#060d11">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="%GAME_NAME%">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="icon" type="image/png" href="/symbol-192.png">
+<link rel="apple-touch-icon" href="/symbol-192.png">
 <title>%GAME_NAME%</title>
 </head>
 <body>
@@ -83,7 +90,9 @@
     </div>
     <div class="page" data-page="sound" data-title="Ton" data-up="options" hidden>
       <label id="volume"><span>Lautstärke</span><input id="vol" type="range" min="0" max="100" step="5"><output></output></label>
-      <div class="row"><button id="snd">Ton: an</button></div>
+      <label id="musicVolume"><span>Musik</span><input id="volMusic" type="range" min="0" max="100" step="5"><output></output></label>
+      <div class="row"><button id="snd">Ton: an</button><button id="voices">Funkstimmen: an</button></div>
+      <p>Die Funkstimmen kommen von deinem Gerät. Hat es keine deutsche Stimme, bleiben sie stumm.</p>
     </div>
     <div class="page" data-page="keys" data-title="Tastenbelegung" data-up="options" hidden>
       <p id="keyHint">Taste anklicken, dann die neue drücken.</p>

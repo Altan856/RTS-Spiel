@@ -48,9 +48,12 @@ export function startFlags(): void {
 
 /** Macht aus allen `<canvas data-flag="land">` in diesem Bereich wehende Flaggen. */
 export function mountFlags(root: HTMLElement): void {
+  // Flaggen von inzwischen ersetzten Seiten vergessen
+  for (let i = cloths.length; i--; ) if (!cloths[i]!.canvas.isConnected) cloths.splice(i, 1);
   for (const canvas of root.querySelectorAll<HTMLCanvasElement>('canvas[data-flag]')) {
     canvas.width = WIDTH;
     canvas.height = HEIGHT;
     cloths.push({ canvas, art: flagCanvas(canvas.dataset.flag as CountryType, WIDTH * 2), phase: cloths.length * 0.7 });
   }
+  startFlags();
 }

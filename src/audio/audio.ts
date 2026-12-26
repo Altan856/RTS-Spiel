@@ -1,5 +1,10 @@
 /** Alle Töne werden im Browser erzeugt, es gibt keine Tondateien. */
 import { loadText, saveText } from '../app/storage';
+import type { CountryType } from '../data/countries';
+import type { Line } from '../data/voices';
+import type { Entity } from '../sim/types';
+import { Music } from './music';
+import { Voice } from './voice';
 
 export type Sound =
   | 'mg' | 'flame' | 'cannon' | 'tower' | 'rocket' | 'artillery' | 'boom' | 'pop' | 'jet' | 'alarm' | 'done'
@@ -18,6 +23,7 @@ const MIN_GAP: Partial<Record<Sound, number>> = {
 const LOUDEST = 0.8;
 const MUTE_KEY = 'rts-mute';
 const VOLUME_KEY = 'rts-volume';
+const MUSIC_KEY = 'rts-musik';
 
 export class GameAudio {
   /** Nur während des Spiels gibt es Töne. */
@@ -25,6 +31,10 @@ export class GameAudio {
   muted = loadText(MUTE_KEY) === '1';
   /** Lautstärke von 0 bis 1. */
   volume = Math.min(1, Math.max(0, Number(loadText(VOLUME_KEY) ?? 0.6) || 0));
+  /** Lautstärke der Musik von 0 bis 1. */
+  musicVolume = Math.min(1, Math.max(0, Number(loadText(MUSIC_KEY) ?? 0.5) || 0));
+  readonly voice = new Voice();
+  private music: Music | null = null;
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private noiseBuffer!: AudioBuffer;
@@ -47,6 +57,7 @@ export class GameAudio {
       const data = this.noiseBuffer.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
       this.ctx = ctx;
+      this.music = new Music(ctx, this.master, this.noiseBuffer);
     } catch {
       this.ctx = null;
     }
@@ -66,6 +77,33 @@ export class GameAudio {
     this.volume = volume;
     if (this.ctx) this.master.gain.value = this.gain;
     saveText(VOLUME_KEY, String(volume));
+  }
+
+  setMusicVolume(volume: number): void {
+    this.musicVolume = volume;
+    this.music?.setVolume(volume);
+    saveText(MUSIC_KEY, String(volume));
+  }
+
+  /** Eine der Einheiten antwortet über Funk. */
+  answer(units: readonly Entity[], line: Line): void {
+    const u = units[Math.floor(Math.random() * units.length)];
+    if (this.enabled && !this.muted && u?.kind === 'unit') this.voice.answer(u.def, line, this.volume);
+  }
+
+  startMusic(country: CountryType): void {
+    this.voice.country = country;
+    this.music?.start(country, this.musicVolume);
+  }
+
+  stopMusic(): void {
+    this.music?.stop();
+  }
+
+  /** In jedem Bild: `heat` sagt, wie heftig gerade gekämpft wird, 0 bis 1. */
+  updateMusic(heat: number, dt: number): void {
+    this.music?.setHeat(heat);
+    this.music?.update(dt);
   }
 
   /** Probeton im Menü, wo sonst Stille ist. */

@@ -75,6 +75,9 @@ export class Game {
 
   private lastTime = 0;
   private accumulator = 0;
+  private heat = 0;
+  /** Spielzeit des letzten Angriffs auf den Spieler. */
+  private lastAlarm = -99;
   private uiIn = 0;
   private cursorIn = 0;
   private saveIn = SAVE_INTERVAL;
@@ -311,6 +314,7 @@ export class Game {
     this.session.mode = 'menu';
     this.session.paused = false;
     this.audio.enabled = false;
+    this.audio.stopMusic();
     this.toast.hide();
     this.hud.setVisible(false);
     this.perf.setPlaying(false);
@@ -322,6 +326,7 @@ export class Game {
   private play(): void {
     this.session.mode = 'play';
     this.session.paused = false;
+    this.audio.startMusic(this.session.world.countries[HUMAN]);
     this.audio.enabled = true;
     this.menu.close();
     this.hud.reset();
@@ -377,6 +382,7 @@ export class Game {
     this.session.world.revealAll = true;
     this.session.selection.clear();
     this.audio.enabled = false;
+    this.audio.stopMusic();
     this.toast.hide();
     this.pointer.reset();
     this.hud.setVisible(false);
@@ -396,6 +402,7 @@ export class Game {
     this.showcase = null;
     this.session.sandboxHint = '';
     this.session.setWorld(w);
+    this.lastAlarm = -99;
     setTeamColors(w.colors);
     w.emit = (e) => this.handle(e);
     this.view.reset();
@@ -457,6 +464,15 @@ export class Game {
     else this.backdropFrame(t, dt);
   }
 
+  /** Wie heftig der Spieler gerade kämpft, 0 bis 1. Danach richtet sich die Musik. */
+  private battleHeat(): number {
+    const w = this.session.world;
+    let n = 0;
+    for (const u of w.units) if (u.team === HUMAN && (w.time - u.lastHit < 6 || u.target)) n++;
+    if (w.time - this.lastAlarm < 8) n += 6;
+    return Math.min(1, n / 14);
+  }
+
   private playFrame(elapsed: number, dt: number): void {
     this.stats.add(elapsed);
     if (!this.fixedLevel && this.auto.frame(elapsed)) this.applyQuality();
@@ -477,8 +493,10 @@ export class Game {
       this.uiIn = UI_INTERVAL;
       this.hud.update();
       this.minimap.draw();
+      this.heat = this.battleHeat();
       if (this.perf.visible) this.updatePerfPanel();
     }
+    this.audio.updateMusic(this.heat, dt);
     // Bewegungen und Effekte laufen im selben Tempo wie die Simulation.
     this.view.draw(this.session, dt * this.session.world.speed, this.accumulator / TICK);
     this.simMs += (simulated - started - this.simMs) * 0.05;
@@ -657,6 +675,7 @@ export class Game {
   private alarm(at: { x: number; z: number }, text: string): void {
     this.session.ping = { x: at.x, z: at.z, time: this.session.world.time };
     this.showToast(text);
+    this.lastAlarm = this.session.world.time;
     this.audio.play('alarm');
   }
 }

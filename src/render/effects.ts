@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { lerp, TAU } from '../core/math';
 import { RUIN, TANK_WRECK } from '../data/animation';
-import { SITES } from '../data/construction';
+import { type Look, SITES } from '../data/construction';
+import { COUNTRIES } from '../data/countries';
 import { AIRSTRIKE, FIELD_REPAIR } from '../data/powers';
 import { HARVEST } from '../data/rules';
 import { BOMBERS, FALL_SECONDS } from '../data/superweapons';
@@ -33,6 +34,12 @@ const FOAM: Rgba = [0.86, 0.93, 0.94, 0.5];
 const WASH: Rgba = [0.74, 0.88, 0.9, 0.26];
 const FLASH: Rgba = [1, 0.75, 0.3, 0.9];
 const WHITE_SMOKE: Rgba = [0.9, 0.86, 0.8, 0.45];
+
+/** Offenes Feuer an Gebäuden der GRF, Schlüssel ist der Name: x, Höhe, z, Größe. */
+const FIRES: Record<string, readonly (readonly [number, number, number, number])[]> = {
+  Lager: [[0.1, 0.85, 2.75, 1], [3.3, 0.85, 0, 1]], Schmelzofen: [[-1.32, 0.8, 0.25, 1.7], [3.2, 0.85, 1, 1], [-3, 5.6, -2.85, 1.2]], Ausbildungslager: [[0, 0.85, 0.6, 1]],
+  Werkstatt: [[2.6, 0.85, 3.3, 1]], Bastelwerkstatt: [[-0.2, 0.85, 2.2, 1]], Raketenversteck: [[-1.2, 0.85, 2.9, 1]],
+};
 
 interface Tracer {
   x: number; y: number; z: number;
@@ -731,7 +738,7 @@ export class Effects {
   update(w: World, dt: number, alpha: number, pointScale: number): void {
     if (dt > 0) {
       for (const u of w.units) if (isVisibleAt(w, u.x, u.z)) this.unitTrail(w, u, dt);
-      for (const b of w.buildings) if (isVisibleAt(w, b.x, b.z)) this.buildingSmoke(b, dt);
+      for (const b of w.buildings) if (isVisibleAt(w, b.x, b.z)) this.buildingSmoke(b, COUNTRIES[w.countries[b.team]].look, dt);
       this.repairSparks(w, dt);
       this.updateBlasts(dt);
       this.drawFlares(dt);
@@ -770,7 +777,7 @@ export class Effects {
     }
   }
 
-  private buildingSmoke(b: Building, dt: number): void {
+  private buildingSmoke(b: Building, look: Look, dt: number): void {
     if (b.stun > 0 && chance(24, dt)) this.electric(b.x + mid() * b.radius * 1.6, b.y + 1 + rnd() * b.def.height * 0.6, b.z + mid() * b.radius * 1.6);
     if (!b.done) {
       if (chance(24, dt)) {
@@ -788,11 +795,12 @@ export class Effects {
       }
       return;
     }
-    if (b.type === 'kraftwerk' && chance(5, dt)) {
+    this.workSmoke(b, dt);
+    if (b.type === 'kraftwerk' && look !== 'usa' && chance(5, dt)) {
       const side = rnd() < 0.5 ? -1.35 : 1.35;
       this.smoke.add(b.x + side, b.y + 4.6, b.z - 1, 0.5, 1.7, 0, 2.6, 1, 3.4, [0.95, 0.93, 0.9, 0.26]);
     }
-    if (b.type === 'raffinerie' && chance(4, dt)) {
+    if (b.type === 'raffinerie' && look !== 'grf' && chance(4, dt)) {
       this.smoke.add(b.x - 3, b.y + 5.9, b.z - 2.85, 0.6, 1.6, 0, 2, 0.5, 2, [0.35, 0.32, 0.3, 0.4]);
     }
     if (b.hp < b.maxHp * 0.55 && chance(12, dt)) {
@@ -801,6 +809,19 @@ export class Effects {
       this.smoke.add(x, 3, z, 0.3, 2.4, 0, 2, 1, 3.4, [0.15, 0.13, 0.12, 0.6]);
       if (b.hp < b.maxHp * 0.3) this.fire.add(x, 2.8, z, 0, 2, 0, 0.5, 1.6, 0.5, [1, 0.5, 0.12, 0.8]);
     }
+  }
+
+  /** Feuerschalen der GRF, glühender Schmelzofen, Funken aus arbeitenden Fabriken. */
+  private workSmoke(b: Building, dt: number): void {
+    for (const [x, y, z, size] of FIRES[b.def.name] ?? []) {
+      if (chance(16, dt)) this.fire.add(b.x + x + mid() * 0.15, b.y + y, b.z + z + mid() * 0.15, 0, 1.3 + rnd() * 0.9, 0, 0.35 + rnd() * 0.25, 0.55 * size, 0.16, [1, 0.55 + rnd() * 0.15, 0.16, 0.85]);
+      if (chance(1.6, dt)) this.smoke.add(b.x + x, b.y + y + 0.7, b.z + z, 0.3, 1.5, 0, 1.6, 0.3 * size, 1.5 * size, [0.22, 0.2, 0.18, 0.28]);
+    }
+    if (!b.queue.length) return;
+    if (b.type === 'fabrik') {
+      if (chance(2.4, dt)) this.sparks(b.x + mid() * 3, b.y + 1 + rnd(), b.z + 0.6 + mid() * 2, 6);
+      if (chance(4, dt)) this.smoke.add(b.x + (rnd() < 0.5 ? -2.9 : 2.9), b.y + 5.9, b.z - 3.1, 0.6, 1.7, 0, 2.2, 0.5, 2.2, [0.3, 0.28, 0.26, 0.42]);
+    } else if (b.type === 'werft' && chance(2.4, dt)) this.sparks(b.x - 2.3 + mid(), b.y + 1.3, b.z + mid() * 3, 6);
   }
 
   wreckSmoke(x: number, z: number, dt: number): void {

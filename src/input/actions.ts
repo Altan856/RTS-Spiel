@@ -73,6 +73,7 @@ export class Actions {
   /* ---------- Auswahl ---------- */
 
   select(list: Entity[], add = false): void {
+    this.audio.answer(list.filter((e) => e.kind === 'unit' && e.team === HUMAN), 'da');
     if (!add) this.session.selection.clear();
     for (const e of list) this.session.selection.add(e);
     this.audio.play('click');
@@ -362,6 +363,7 @@ export class Actions {
     else this.command({ type: 'attackMove', units: ids(units), x: ground.x, z: ground.z });
     this.session.mark(ground.x, ground.z, ATTACK_MARK);
     this.audio.play('attack');
+    this.audio.answer(units, 'angriff');
   }
 
   private giveOrder(units: Unit[], target: Entity | null, ground: { x: number; z: number }): void {
@@ -370,6 +372,7 @@ export class Actions {
       this.command({ type: 'attack', units: ids(able), target: target.id });
       this.session.mark(target.x, target.z, ATTACK_MARK);
       this.audio.play('attack');
+      this.audio.answer(able, 'angriff');
       return;
     }
     const harvesters = units.filter((u) => u.type === 'sammler');
@@ -383,6 +386,7 @@ export class Actions {
     if (movers.length) this.command({ type: 'move', units: ids(movers), x: ground.x, z: ground.z });
     this.session.mark(ground.x, ground.z, MOVE_MARK);
     this.audio.play('order');
+    this.audio.answer(units, 'fahren');
   }
 
   /** Klick auf der Minikarte. */

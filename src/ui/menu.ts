@@ -93,6 +93,23 @@ export class Menu {
       show();
     };
     slider.onchange = () => audio.preview();
+    const showVoices = (): void => setText(byId('voices'), `Funkstimmen: ${audio.voice.on ? 'an' : 'aus'}`);
+    byId('voices').onclick = () => {
+      audio.voice.setOn(!audio.voice.on);
+      showVoices();
+    };
+    showVoices();
+    const music = byId<HTMLInputElement>('volMusic');
+    const showMusic = (): void => {
+      music.value = String(Math.round(audio.musicVolume * 100));
+      setText(byId('musicVolume').querySelector('output')!, `${music.value} %`);
+    };
+    music.oninput = () => {
+      audio.unlock();
+      audio.setMusicVolume(Number(music.value) / 100);
+      showMusic();
+    };
+    showMusic();
     show();
   }
 

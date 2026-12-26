@@ -45,6 +45,8 @@ const JET_SCALE: Partial<Record<UnitType, number>> = { bordjet: 0.62 };
 /** Wellengang: Heben, Nicken und Rollen, große Schiffe liegen ruhiger. */
 const SWELL = { lift: 0.09, pitch: 0.035, roll: 0.06 };
 const SINK_SECONDS = 11;
+/** Nachschub aus der Luft: Abstand, Fallzeit und Höhe. */
+const DROP = { every: 17, falls: 6.5, height: 17 };
 type JetType = (typeof JETS)[number];
 const isJet = (type: UnitType): type is JetType => (JETS as readonly string[]).includes(type);
 type HelicopterType = (typeof HELICOPTERS)[number];
@@ -97,6 +99,7 @@ export class EntityRenderer {
   private readonly bombers: [InstanceBatch, InstanceBatch];
   private readonly chutes: [InstanceBatch, InstanceBatch];
   private readonly rope: InstanceBatch;
+  private readonly crate: InstanceBatch;
   private readonly marks: TrackMarks;
   private readonly flags: FlagRenderer;
 
@@ -130,6 +133,7 @@ export class EntityRenderer {
     const canopy = (team: Team): InstanceBatch => new InstanceBatch(scene, parachute(), new THREE.MeshStandardMaterial({ vertexColors: true, color: TEAM_PAINT[team].value, roughness: 0.85, side: THREE.DoubleSide }), { castShadow: true }, 8);
     this.chutes = [canopy(0), canopy(1)];
     this.rope = new InstanceBatch(scene, new THREE.CylinderGeometry(0.035, 0.035, 1, 5).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#2a2620', roughness: 0.9 }), { castShadow: true }, 8);
+    this.crate = new InstanceBatch(scene, new THREE.BoxGeometry(0.95, 0.75, 0.8).translate(0, 0.38, 0), new THREE.MeshStandardMaterial({ color: '#8a7a4e', roughness: 0.9 }), { castShadow: true, receiveShadow: true }, 4);
     this.marks = new TrackMarks(scene);
     this.flags = new FlagRenderer(scene);
   }
@@ -194,7 +198,7 @@ export class EntityRenderer {
     this.countries = w.countries;
     this.looks = [COUNTRIES[w.countries[0]].look, COUNTRIES[w.countries[1]].look];
     const all = [
-      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, ...this.fighters.values(), ...this.ships.values(), ...this.jets, ...this.bombers, ...this.chutes, this.rope,
+      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, ...this.fighters.values(), ...this.ships.values(), ...this.jets, ...this.bombers, ...this.chutes, this.rope, this.crate,
     ];
     for (const r of all) r.begin();
     this.flags.begin(dt);
@@ -335,8 +339,23 @@ export class EntityRenderer {
         angle: this.time * 0.7 + b.id, radar: this.time * 1.9, damage, gate: b.type === 'fabrik' ? this.gateOf(w, b, dt) : 0,
       });
     }
+    if (b.done && b.type === 'handel' && this.looks[b.team] === 'usa') this.drawSupplyDrop(b);
     const flag = b.done && this.buildings.flagOf(this.looks[b.team], b.type);
     if (flag) this.flags.draw(this.countries[b.team], b.team, b.x + flag[0], b.y + flag[1], b.z + flag[2], b.type === 'hq' ? 1.45 : 1.05);
+  }
+
+  /** Versorgungszentrum: Alle paar Sekunden schwebt eine Kiste am Fallschirm auf den Landekreis. */
+  private drawSupplyDrop(b: Building): void {
+    const t = (this.time + b.id * 3.7) % DROP.every;
+    if (t > DROP.falls + 1.6) return;
+    const [x, z] = [b.x + 0.75, b.z + 0.85];
+    const k = Math.min(1, t / DROP.falls);
+    const sway = Math.sin(t * 1.7) * (1 - k);
+    const y = b.y + 0.25 + (1 - k) * DROP.height;
+    this.crate.push(pose(x + sway, y, z, 1, 1, 1, 0, t * 0.3, sway * 0.1));
+    // Unten fällt der Schirm zusammen
+    const folded = Math.max(0.05, 1 - Math.max(0, t - DROP.falls) / 1.3);
+    this.chutes[b.team].push(pose(x + sway * 1.3, y + 2.6 * folded + 0.5, z, 1.5, 1.5 * folded, 1.5, 0, b.id, sway * 0.12));
   }
 
   /** Das Fabriktor geht auf, kurz bevor ein Fahrzeug fertig ist, und schließt, sobald die Einfahrt frei ist. */
