@@ -353,7 +353,8 @@ const SCENARIOS = {
 
 (async () => {
   mkdirSync(out, { recursive: true });
-  const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore', detached: true });
+  // Die Vorschau liest nur `dist`, deshalb dürfen mehrere Läufe nebeneinander arbeiten.
+  const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { stdio: 'ignore', detached: true });
   const browser = await chromium.launch({ args: ARGS });
   let failed = false;
   const watch = (page, name) => {

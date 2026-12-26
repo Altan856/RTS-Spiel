@@ -60,19 +60,21 @@ Nach dem Spielen dazu gekommen: gut doppelt so große Karte, engeres Bauen, Rech
 **USA sind spielbar:** eigene Gebäude, Fahrzeuge, Flugzeuge und Soldaten, Bau mit Fertigteilen, die Generäle Reed, Hayes und Mason und die Kampfdrohne.
 **China ist spielbar:** eigene Gebäude, Fahrzeuge, Flugzeuge und Soldaten, Bau mit Bambusgerüsten, die Generäle Wei, Lin und Zhao und die Feuerwalze.
 Dazu: wehende Landesflaggen, frei wählbare Farbe, Startgeld und Spieltempo, neue Flughäfen und ein Fabriktor, das sich öffnet.
-**Als Nächstes:** die Global Resistance Front (GRF).
-Drei Länder als reine Datenpakete: USA, China und die GRF. Sie kommen einzeln, das nächste erst nach Freigabe des vorigen.
+**Die GRF ist spielbar:** Zelte, Lehmbauten und Wellblech, Kampfwagen, braucht keinen Strom, dafür leichter gepanzert und teurere Gebäude.
+Drei Länder als reine Datenpakete: USA, China und die GRF.
 Jedes Land hat drei Generäle (Heer, Luftwaffe, Artillerie) mit Namen aus dem Land, eigene Gebäude, eine eigene Bauweise und eine Spezialeinheit. Näheres unter „Fraktionen“. Die ersten drei Generäle gehören zum Syndikat, dem ursprünglichen Aussehen.
 
 ### 5b. Tiefe
-Schon fertig: Ölpumpen und besetzbare Häuser. Noch offen: gegnerische Gebäude einnehmen, Gebäude beim Platzieren drehen, Upgrades, drei Karten (die Auswahl im Menü ist vorbereitet), Generals-Herausforderung gegen alle KI-Generäle nacheinander.
+Fertig: Ölpumpen und besetzbare Häuser, Gebäude einnehmen, Forschung im Techzentrum, fünf Karten und die Generals-Herausforderung mit neun Gegnern.
+Noch offen: Gebäude beim Platzieren drehen. Ausfahrten, Türme, Lichter und Baustellen rechnen fest mit einer Richtung, das ist ein eigener Umbau.
 
 ### 5c. Kampagne und Schiffe
-Kampagne mit zusammenhängenden Missionen und Geschichte. Schiffe auf Karten mit befahrbarem Wasser.
+Fertig: drei Kampagnen (USA, China, GRF) mit je drei Missionen (`src/data/missions.ts`). Fünf Schiffe samt Flugzeugträger mit eigenen Jets und ein Hafen, auf den Karten Smaragdbucht und Inselkrieg.
 
 ### 6. Feinschliff
 Bedienung am Handy neu durchdenken: größere Ziele für den Daumen, schnelle Befehle, weniger Leisten im Bild.
 Mehr Leben in den Gebäuden: Kasernentür, Förderband der Raffinerie, Hangartore, Antennen, Arbeiter.
+Fertig: Musik je Land (im Code erzeugt), Funkstimmen über die Stimmen des Geräts, Minikarte im Spielfeld am Handy, Leben in den Gebäuden, App-Symbol für den Startbildschirm. Mögliche Verbesserung: echte Sprecher statt Gerätestimmen.
 Eigene Sprachausgabe, Musik, Sounds, Menüs, Einstellungen, als App auf dem Handy-Startbildschirm speicherbar.
 
 ### 7. Veröffentlichung
@@ -95,19 +97,20 @@ Nach jedem Punkt: Tests, Bild ansehen, Commit, Push, Haken setzen.
 - [x] 6. Drittes Land: Global Resistance Front (GRF), braucht keine Energie
 - [x] 7. Länder unterscheiden sich mehr: eigene Kraftwerke (Name und Art), eigene Abwehr (Wachturm, Flugabwehr und weitere Stellungen), auch mit Raketen
 - [x] 8. Größerer, realistischerer Flughafen
-- [x] 9. Mehr Einheiten: Scharfschütze, Pionier (nimmt Gebäude ein), Kommandosoldat, Sanitäter, Mörsertrupp, Transporthubschrauber und Truppentransporter (einsteigen, abseilen), Fallschirmjäger, mehr Artillerie. Gebäude drehen, Upgrades
+- [x] 9. Mehr Einheiten: Scharfschütze, Pionier (nimmt Gebäude ein), Kommandosoldat, Sanitäter, Mörsertrupp, Transporthubschrauber und Truppentransporter (einsteigen, abseilen), Fallschirmjäger, mehr Artillerie, Upgrades
 - [x] 9b. Superwaffen je Land verschieden (passend zum General), darunter die Atombombe: Pilzwolke, verstrahltes Gebiet schadet Soldaten und vergeht nach einer Minute
 - [x] 9c. Schneller Geld verdienen, wenn das Kupfer in der Nähe zu Ende geht: Kupfer wächst nach, Versorgungsabwurf oder Nachschubzentrum mit Dauereinkommen
 - [x] 9d. Lange auf eine Einheit halten zeigt ihre Stärke, Geschwindigkeit und Reichweite
-- [ ] 9e. Animationen überall flüssiger: weiches Anfahren und Drehen, mehr Bewegungen der Soldaten
+- [x] 9e. Animationen überall flüssiger: weiches Anfahren und Drehen, mehr Bewegungen der Soldaten
 - [x] 10. Mehr Karten
 - [x] 11. Schiffe, Häfen nur am Wasser, Flugzeugträger, Seekarte, KI baut Schiffe
 - [x] 12. Generals-Herausforderung
 - [x] 13. Kampagne
-- [ ] 14. Feinschliff: Musik, Sounds, Stimmen, Gebäude-Animationen, Handy-Bedienung, Einstellungen, vom Startbildschirm starten
+- [x] 14. Feinschliff: Musik, Sounds, Stimmen, Gebäude-Animationen, Handy-Bedienung, Einstellungen, vom Startbildschirm starten
 - [x] 14b. Formation: Gruppe stellt sich auf, marschiert im gleichen Tempo, wartet auf Nachzügler und greift gemeinsam an
 - [x] 14c. Sammler zwängen sich an engen Stellen durch, aber nie durch Wände
 - [x] 14d. Reparatur in der Basis: Fahrzeuge fahren zur Fabrik, Soldaten zur Kaserne, Flugzeuge zum Flughafen
+- [ ] 16. Gebäude beim Platzieren drehen (nicht gebaut, siehe 5b)
 - [ ] 15. Gesamtprüfung: Balance, Leistung, Downloadgröße, alle Szenarien
 
 ## Fraktionen (Meilenstein 5)

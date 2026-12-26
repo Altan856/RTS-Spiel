@@ -38,7 +38,7 @@ export const SUPERWEAPONS: Record<SuperweaponType, SuperweaponDef> = {
     name: 'Giftsturm', text: 'Neun schwere Raketen, jede hinterlässt eine Giftwolke.', shot: 'gift', warning: 5, duration: 11, radius: 22, shots: 9, damage: 780, splash: 10,
     hazard: { kind: 'gift', radius: 9, seconds: 40, every: 1 },
   },
-  drohnenschwarm: { name: 'Drohnenschwarm', text: 'Sechzig Kampfdrohnen suchen sich ihre Ziele selbst.', shot: 'drohne', warning: 4, duration: 13, radius: 27, shots: 60, damage: 330, splash: 4 },
+  drohnenschwarm: { name: 'Drohnenschwarm', text: 'Sechzig Kampfdrohnen suchen sich ihre Ziele selbst.', shot: 'drohne', warning: 4, duration: 13, radius: 27, shots: 60, damage: 190, splash: 4 },
 };
 
 /** Sekunden bis zum Einsatz und zwischen zwei Einsätzen. Ohne Strom steht der Countdown. */

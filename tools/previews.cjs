@@ -6,7 +6,8 @@ const { mkdirSync } = require('node:fs');
 const { chromium } = require('playwright');
 const sharp = require('sharp');
 
-const LOOKS = ['usa', 'china', 'grf'];
+/** Als zweites Argument `karten` oder ein einzelnes Land, sonst alles. */
+const LOOKS = ['usa', 'china', 'grf'].filter((l) => !['usa', 'china', 'grf'].includes(process.argv[3]) || l === process.argv[3]);
 const UNITS = ['koloss', 'adler', 'hagel'];
 
 (async () => {

@@ -6,7 +6,7 @@
 
 | Ordner | Inhalt |
 |---|---|
-| `src/data/` | Alle Werte: Einheiten, Gebäude, Waffen, Schwierigkeit, Karte, Grafikstufen, Spielname |
+| `src/data/` | Alle Werte: Einheiten, Gebäude, Waffen, Schwierigkeit, Karte, Grafikstufen, Länder, Missionen, Spielname |
 | `src/map/` | Gelände, begehbare Zellen, Kupfer |
 | `src/sim/` | Simulation in festen Schritten (30 pro Sekunde), ohne Grafik. Eingriffe nur über Befehle (`commands.ts`) |
 | `src/ai/` | Computergegner |
@@ -14,7 +14,7 @@
 | `src/render/animated/` | Einheiten in Endqualität: Panzer, Soldat, Kraftwerk mit Kran |
 | `src/assets/models/` | Erzeugte Modelle (GLB) und Texturen (WebP) |
 | `src/assets/arena/` | Boden, Felsen, Pflanzen und Explosion der Arena |
-| `src/audio/` | Töne |
+| `src/audio/` | Töne, Musik und Funkstimmen, alles im Code erzeugt |
 | `src/input/` | Maus, Touch, Tastatur |
 | `src/ui/` | Leiste, Minikarte, Menü, Bildraten-Anzeige |
 | `src/app/` | Ablauf, Speichern, Leistungstest |

@@ -2127,3 +2127,25 @@ button:focus-visible {
     flex-basis: calc((100% - 18px) / 4.15);
   }
 }
+
+/* Lange Lagemeldungen: schmaler Block unter der Zielliste */
+#toast.long {
+  top: 150px;
+  width: max-content;
+  max-width: min(540px, 92%);
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+}
+
+#nextOne:not([hidden]) ~ .first:not(:hover) {
+  color: inherit;
+  background: linear-gradient(90deg, rgb(20 56 64 / 0.92), rgb(10 30 36 / 0.85));
+}
+
+/* Schmale Laptops: Name vor Symbol, sonst werden die Reiter abgeschnitten */
+@media (min-width: 900px) and (max-width: 1439px) {
+  #tabs .ico {
+    display: none;
+  }
+}

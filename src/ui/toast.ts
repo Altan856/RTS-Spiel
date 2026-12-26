@@ -12,9 +12,9 @@ export class Toast {
     if (info && !seconds && performance.now() < this.holdUntil) return;
     this.holdUntil = seconds ? performance.now() + seconds * 1000 : 0;
     this.element.textContent = text;
-    this.element.className = info ? 'on info' : 'on';
+    this.element.className = `on${info ? ' info' : ''}${seconds ? ' long' : ''}`;
     clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => (this.element.className = info ? 'info' : ''), seconds ? seconds * 1000 : info ? 1500 : 2400);
+    this.timer = window.setTimeout(() => this.element.classList.remove('on'), seconds ? seconds * 1000 : info ? 1500 : 2400);
   }
 
   hide(): void {

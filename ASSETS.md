@@ -15,8 +15,11 @@ Nur zum Erzeugen der Modelle, nicht im Spiel enthalten: glTF Transform, three-me
 
 Die Lizenztexte liegen in `public/lizenzen.txt` und werden mit dem Spiel ausgeliefert.
 
-Alle anderen Modelle, Animationen, Texturen, Explosionen, Symbole und Töne entstehen im Code dieses Projekts. Die GLB- und WebP-Dateien in `src/assets/models/` erzeugt `npm run models` aus `tools/models/`.
+Alle anderen Modelle, Animationen, Texturen, Explosionen, Symbole, Töne und die Musik (`src/audio/music.ts`) entstehen im Code dieses Projekts. Die GLB- und WebP-Dateien in `src/assets/models/` erzeugt `npm run models` aus `tools/models/`.
 `docs/fraktionen-vorschau.png` ist eine Stilvorlage und nicht Teil des Spiels.
 
+## Stimmen
+Die Funksprüche sind selbst geschrieben (`src/data/voices.ts`). Gesprochen werden sie von der Sprachausgabe des Geräts, das Spiel enthält keine Aufnahmen.
+
 ## Flaggen
-Die Flaggen der USA und Chinas sind gemeinfreie Hoheitszeichen und werden im Code gezeichnet (`src/render/flagArt.ts`), das Zeichen des Syndikats ist erfunden. Vor dem Verkauf in China ist zu prüfen, ob das dortige Flaggengesetz die Verwendung im Spiel und in der Werbung zulässt.
+Die Flaggen der USA und Chinas sind gemeinfreie Hoheitszeichen und werden im Code gezeichnet (`src/render/flagArt.ts`), die Zeichen der GRF und des Syndikats sind erfunden. Vor dem Verkauf in China ist zu prüfen, ob das dortige Flaggengesetz die Verwendung im Spiel und in der Werbung zulässt.

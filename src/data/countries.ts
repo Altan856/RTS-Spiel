@@ -76,7 +76,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
       labor: { name: 'Bastelwerkstatt', cost: 1700, text: 'Schaltet schwere Einheiten und Verbesserungen frei.' },
       waffe: { name: 'Raketenversteck', text: 'Lädt die Superwaffe deines Kommandanten auf.' },
       werft: { name: 'Fischerhafen', text: 'Rüstet Kutter und Frachter zu Kriegsschiffen um. Muss an tiefem Wasser stehen.' },
-      flugfeld: { name: 'Feldflugplatz', text: 'Sandpiste mit Tarnnetzen. Platz für vier Jets.' },
+      flugfeld: { name: 'Feldflugplatz', cost: 1700, text: 'Sandpiste mit Tarnnetzen. Platz für vier Jets.' },
       turm: {
         name: 'Raketennest', text: 'Schützen mit Raketenwerfern hinter Sandsäcken. Trifft Boden und Luft.', cost: 500,
         weapon: { kind: 'rocket', damage: 34, cooldown: 0.95, range: 16, muzzle: { forward: 1.1, height: 3.2, side: 0.6 } },
