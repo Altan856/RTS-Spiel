@@ -15,7 +15,7 @@ Nur Inhalte, die in einem verkauften Spiel verwendet werden dürfen.
 | Gustav Holst, „Mars“, gespielt von der USAF Heritage of America Band | `src/assets/musik/mars.mp3` | https://archive.org/details/Holst-ThePlanets | gemeinfrei: Werk von 1916, Aufnahme der US-Regierung |
 | Materialaufnahmen für die Modelle (Lack, Rost, Stahl, Beton, Stoff, Holz), Liste in `tools/models/scans.ts` | eingerechnet in `src/assets/models/*.webp` | https://polyhaven.com | CC0 1.0 |
 
-Nur zum Erzeugen der Modelle, nicht im Spiel enthalten: glTF Transform, three-mesh-bvh, watlas (alle MIT), sharp (Apache 2.0).
+Nur zum Erzeugen der Modelle, nicht im Spiel enthalten: glTF Transform, watlas (alle MIT), sharp (Apache 2.0).
 
 Die Lizenztexte liegen in `public/lizenzen.txt` und werden mit dem Spiel ausgeliefert.
 

@@ -111,10 +111,10 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     name: 'Europa', look: 'europa', perk: 'Laserabwehr gegen Flugzeuge und sauberer Windstrom. Einheiten sind gut geschützt.',
     generals: { panzer: 'General Brandt', luft: 'General Moreau', artillerie: 'General Lindqvist' },
     superweapons: { panzer: 'partikel', luft: 'feuersturm', artillerie: 'einschlag' },
-    special: 'lichtlanze', sight: 1.08, cost: 1, hp: 1.16, pace: 1, flares: 1,
+    special: 'lichtlanze', sight: 1.08, cost: 0.98, hp: 1.2, pace: 1, flares: 1,
     buildings: {
-      kraftwerk: { name: 'Windpark', text: 'Drei Windräder mit Speicher liefern sauberen Strom.', power: 10, cost: 520 },
-      turm: { name: 'Laserturm', text: 'Bündelt Licht auf ein Ziel. Trifft auch Flugzeuge.', cost: 800, power: -4, weapon: { kind: 'laser', damage: 5.4, cooldown: 0.1, range: 17, muzzle: { forward: 0.95, height: 3.92 } } },
+      kraftwerk: { name: 'Windpark', text: 'Drei Windräder mit Speicher liefern sauberen Strom.', power: 11, cost: 500 },
+      turm: { name: 'Laserturm', text: 'Bündelt Licht auf ein Ziel. Trifft auch Flugzeuge.', cost: 650, power: -2, weapon: { kind: 'laser', damage: 7.2, cooldown: 0.1, range: 18.5, muzzle: { forward: 0.95, height: 3.92 } } },
       handel: { name: 'Logistikzentrum', text: 'Verdient dauerhaft Geld, auch wenn das Kupfer verbraucht ist.' },
     },
   },
