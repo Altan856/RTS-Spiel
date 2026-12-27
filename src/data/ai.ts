@@ -93,7 +93,7 @@ export const AI = {
   fleetEvery: 70,
   shoreSearch: 84,
   /** Liegt das Meer näher als so viele Zellen, kommt der Hafen gleich nach der Fabrik, sonst erst nach dem Labor. */
-  shoreNear: 50,
+  shoreNear: 72,
   /** Auf Inselkarten zählt die Luftwaffe doppelt, Bodentruppen dienen nur der Verteidigung. */
   islandGarrison: 10,
   /** Forschung in dieser Reihenfolge, sobald so viel Geld übrig ist. */

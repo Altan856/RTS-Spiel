@@ -4,7 +4,7 @@ import { MAPS, type MapType } from '../data/map';
 
 /** Startplätze je Seite: Das Bündnis des Menschen bekommt die geraden Plätze der Karte, die Gegner die gespiegelten. */
 export function homesFor(map: MapType, sides: readonly number[], rng: Rng | null = null): (readonly [number, number])[] {
-  const homes = rng ? shuffled(MAPS[map].homes, rng) : MAPS[map].homes;
+  const homes = rng && !MAPS[map].fixed ? shuffled(MAPS[map].homes, rng) : MAPS[map].homes;
   const free = homes.map((_, i) => i);
   const allies = sides.length > 2 && new Set(sides).size === 2;
   return sides.map((side, t) => {

@@ -14,7 +14,8 @@ export const TOWN = { street: 4, country: 3.4, parks: 0.14, gaps: 0.1 };
 /** Fahrbahnhöhe von Brücken. */
 export const DECK = 0.5;
 
-export type MapType = 'rotfels' | 'duenen' | 'frost' | 'bucht' | 'inseln' | 'kreuzstadt' | 'zweistrom' | 'archipel' | 'metropole' | 'atoll' | 'fjord' | 'meerenge' | 'weltmeer' | 'canyon';
+export type MapType = 'rotfels' | 'duenen' | 'frost' | 'bucht' | 'inseln' | 'kreuzstadt' | 'zweistrom' | 'archipel' | 'metropole' | 'atoll' | 'fjord' | 'meerenge' | 'weltmeer' | 'canyon'
+  | 'grossstadt' | 'hafenstadt' | 'zwillinge' | 'schlucht' | 'winterstadt' | 'wuestenstadt' | 'grenzstrom' | 'offensee' | 'vierecke' | 'ozean';
 /** Aussehen des Geländes und des Lichts. */
 export type Climate = 'wueste' | 'duenen' | 'schnee' | 'tropen' | 'mild';
 
@@ -36,6 +37,8 @@ export interface MapDef {
   islands?: readonly Ellipse[];
   /** Hat ein Meer für Schiffe, obwohl es Landwege gibt. */
   naval?: boolean;
+  /** Die Basen liegen fest: Du startest immer unten oder links, der Gegner gegenüber. */
+  fixed?: boolean;
   /** Startplätze, immer paarweise: erst der eigene, dann der gespiegelte des Gegners. Zwei Plätze reichen für 1 gegen 1, sechs für 3 gegen 3. */
   homes: readonly (readonly [number, number])[];
   /** Vorratslager: Mitte x, Mitte z, Anzahl der Stapel, Menge je Stapel. */
@@ -158,7 +161,7 @@ const BASE: Record<MapType, MapDef> = {
     islands: [[26, 118, 25, 23], [67, 127, 21, 16], [75, 75, 25, 19], [18, 60, 13, 12], [34, 22, 14, 11], [62, 46, 7, 6]],
     towns: [{ x: 75, z: 75, nx: 3, nz: 2, block: 8, tall: 0.35 }],
     homes: [[21, 121], [129, 29], [66, 127], [84, 23]],
-    ore: [[34, 132, 13, 1900], [10, 122, 12, 1900], [36, 108, 13, 1900], [54, 134, 12, 1900], [78, 134, 12, 1900], [18, 58, 14, 2400], [34, 22, 14, 2400], [60, 86, 12, 2400]],
+    ore: [[34, 132, 13, 1900], [10, 122, 12, 1900], [36, 108, 13, 1900], [54, 134, 12, 1900], [78, 134, 12, 1900], [18, 58, 14, 2400], [34, 22, 14, 2400], [67, 91, 12, 2400]],
     houses: [['oelpumpe', 12, 64], ['oelpumpe', 40, 26], ['wohnhaus', 24, 66], ['lagerhalle', 80, 118], ['wohnhaus', 22, 102]],
   },
   metropole: {
@@ -175,7 +178,7 @@ const BASE: Record<MapType, MapDef> = {
       { path: [[53, 81], [40, 80], [22, 78], [8, 82]] },
     ],
     homes: [[21, 153], [155, 23], [66, 160], [110, 16], [17, 104], [159, 72]],
-    ore: [[35, 158, 14, 1600], [8, 142, 12, 1600], [80, 166, 14, 1600], [53, 152, 12, 1600], [8, 116, 13, 1600], [28, 116, 12, 1600], [22, 88, 12, 1750], [82, 122, 14, 1900], [130, 146, 14, 2100], [10, 40, 14, 2250], [146, 160, 14, 2250], [42, 42, 14, 2250]],
+    ore: [[35, 158, 14, 1600], [8, 142, 12, 1600], [80, 166, 14, 1600], [53, 152, 12, 1600], [8, 116, 13, 1600], [28, 116, 12, 1600], [22, 88, 12, 1750], [82, 122, 14, 1900], [130, 146, 14, 2100], [10, 40, 14, 2250], [146, 160, 14, 2250], [37, 44, 14, 2250]],
     houses: [['oelpumpe', 30, 66], ['oelpumpe', 86, 140], ['oelpumpe', 132, 134], ['wohnhaus', 36, 106], ['tankstelle', 74, 142], ['oelpumpe', 24, 46], ['lagerhalle', 122, 158]],
   },
   atoll: {
@@ -225,9 +228,141 @@ const BASE: Record<MapType, MapDef> = {
     ore: [[31, 131, 14, 1600], [7, 106, 12, 1600], [82, 131, 13, 1600], [54, 131, 10, 1600], [21, 91, 12, 1850], [47, 93, 12, 1850], [27, 65, 13, 2100], [68, 88, 10, 2100], [11, 40, 13, 2350], [102, 122, 13, 2250]],
     houses: [['oelpumpe', 22, 70], ['oelpumpe', 48, 70], ['oelpumpe', 80, 108], ['wohnhaus', 40, 84], ['lagerhalle', 20, 52], ['oelpumpe', 124, 126]],
   },
+  grossstadt: {
+    name: 'Großstadt', text: 'Eine Stadt aus vierzig Blöcken trennt die Lager. Deine Basis liegt fest im Süden, der Gegner im Norden, dazwischen Häuserkampf', climate: 'mild', seed: 201, grid: 204, fixed: true,
+    rocks: [[8, 146, 5, 6], [22, 120, 5, 4], [196, 148, 5, 7], [182, 122, 4, 4]],
+    lakes: [[20, 98, 8, 6]],
+    towns: [{ x: 102, z: 102, nx: 8, nz: 5, block: 10, tall: 0.55 }],
+    roads: [
+      { path: [[102, 166], [102, 152], [102, 137]] },
+      { path: [[60, 168], [60, 152], [60, 137]] },
+      { path: [[144, 168], [144, 152], [144, 137]] },
+      { path: [[46, 123], [32, 128], [26, 142], [30, 160]] },
+    ],
+    homes: [[102, 178], [102, 26], [52, 180], [152, 24], [152, 180], [52, 24]],
+    ore: [[118, 190, 14, 2000], [86, 190, 14, 2000], [36, 190, 13, 2000], [68, 192, 11, 2000], [168, 190, 13, 2000], [136, 192, 11, 2000], [16, 166, 12, 2300], [188, 168, 12, 2300], [34, 104, 13, 2600]],
+    houses: [['oelpumpe', 80, 148], ['oelpumpe', 122, 148], ['tankstelle', 40, 146], ['tankstelle', 164, 146], ['oelpumpe', 12, 132]],
+  },
+  hafenstadt: {
+    name: 'Hafenstadt', text: 'Stadt zwischen zwei Meeresbuchten. Panzer durch die Straßen, Schiffe an den Flanken', climate: 'mild', seed: 214, grid: 196, naval: true, fixed: true,
+    rocks: [[140, 186, 5, 4], [22, 186, 5, 4]],
+    lakes: [[8, 98, 25, 34], [12, 76, 20, 18]],
+    towns: [{ x: 98, z: 98, nx: 5, nz: 4, block: 10, tall: 0.45 }],
+    roads: [
+      { path: [[91, 160], [91, 144], [91, 126]] },
+      { path: [[54, 160], [60, 144], [63, 126]] },
+      { path: [[140, 158], [136, 142], [133, 126]] },
+    ],
+    homes: [[98, 172], [98, 24], [50, 172], [146, 24]],
+    ore: [[114, 184, 14, 2000], [80, 184, 13, 2000], [36, 180, 13, 2000], [62, 186, 11, 2000], [164, 176, 14, 2300], [172, 148, 12, 2300], [44, 146, 12, 2300]],
+    houses: [['oelpumpe', 116, 142], ['oelpumpe', 70, 142], ['lagerhalle', 48, 124], ['oelpumpe', 180, 162]],
+  },
+  zwillinge: {
+    name: 'Zwillingsstädte', text: 'Zwei Städte an einem Fluss, drei Brücken. Jeder hält sein Ufer, wer hinüberkommt, gewinnt', climate: 'mild', seed: 223, grid: 200, fixed: true,
+    rocks: [[8, 70, 5, 6], [8, 134, 5, 6], [62, 186, 5, 5], [58, 14, 5, 5]],
+    lakes: [[100, 100, 8, 17], [98, 72, 8, 17], [101, 44, 8, 17], [98, 14, 8, 18]],
+    towns: [{ x: 62, z: 100, nx: 3, nz: 5, block: 10, tall: 0.45 }],
+    roads: [
+      { path: [[83, 93], [92, 97], [100, 100], [108, 103], [117, 107]], through: true },
+      { path: [[69, 65], [82, 53], [100, 48], [118, 53], [131, 65]] },
+      { path: [[29, 96], [41, 93]] },
+      { path: [[34, 154], [44, 146], [55, 135]] },
+    ],
+    homes: [[20, 101], [180, 99], [26, 166], [174, 34], [26, 34], [174, 166]],
+    ore: [[12, 118, 13, 2000], [12, 84, 13, 2000], [12, 180, 13, 2000], [42, 182, 12, 2000], [12, 20, 13, 2000], [42, 18, 12, 2000], [76, 164, 13, 2400], [76, 36, 13, 2400]],
+    houses: [['oelpumpe', 70, 152], ['oelpumpe', 70, 46], ['tankstelle', 42, 54], ['lagerhalle', 34, 122]],
+  },
+  schlucht: {
+    name: 'Häuserschlucht', text: 'Ein langer Streifen Hochhäuser quer über die ganze Karte. Zwölf Straßen führen hindurch', climate: 'wueste', seed: 236, grid: 204, fixed: true,
+    rocks: [[8, 150, 5, 5], [196, 150, 5, 5], [74, 152, 4, 3.4], [130, 152, 4, 3.4]],
+    lakes: [],
+    towns: [{ x: 102, z: 102, nx: 12, nz: 2, block: 10, tall: 0.7 }],
+    roads: [
+      { path: [[102, 164], [102, 142], [102, 116]] },
+      { path: [[46, 166], [46, 142], [46, 116]] },
+      { path: [[158, 166], [158, 142], [158, 116]] },
+      { path: [[46, 142], [74, 138], [102, 142], [130, 138], [158, 142]] },
+    ],
+    homes: [[102, 176], [102, 28], [48, 178], [156, 26], [156, 178], [48, 26]],
+    ore: [[118, 190, 14, 2000], [86, 190, 14, 2000], [32, 190, 13, 2000], [64, 192, 11, 2000], [172, 190, 13, 2000], [140, 192, 11, 2000], [18, 130, 13, 2400], [186, 130, 13, 2400]],
+    houses: [['oelpumpe', 84, 128], ['oelpumpe', 118, 128], ['oelpumpe', 28, 152], ['tankstelle', 172, 150]],
+  },
+  winterstadt: {
+    name: 'Winterstadt', text: 'Verschneite Stadt zwischen Bergen und zugefrorenen Seen. Die Lager liegen im Westen und Osten', climate: 'schnee', seed: 248, grid: 200, fixed: true,
+    rocks: [[52, 60, 9, 7], [54, 146, 8, 7], [96, 182, 12, 6], [8, 66, 6, 7], [8, 134, 6, 7], [100, 152, 6, 4]],
+    lakes: [[76, 160, 9, 7], [44, 100, 6, 9]],
+    towns: [{ x: 100, z: 100, nx: 4, nz: 4, block: 10, tall: 0.35 }],
+    roads: [
+      { path: [[30, 118], [48, 118], [72, 114]] },
+      { path: [[38, 170], [60, 170], [84, 160], [100, 142], [100, 128]] },
+    ],
+    homes: [[21, 100], [179, 100], [30, 172], [170, 28], [30, 28], [170, 172]],
+    ore: [[12, 116, 13, 2000], [12, 84, 13, 2000], [14, 186, 13, 2000], [46, 186, 12, 2000], [14, 14, 13, 2000], [46, 14, 12, 2000], [124, 158, 13, 2500], [76, 44, 13, 2500]],
+    houses: [['wohnhaus', 58, 124], ['wohnhaus', 62, 130], ['oelpumpe', 60, 84], ['oelpumpe', 120, 146], ['lagerhalle', 84, 142]],
+  },
+  wuestenstadt: {
+    name: 'Wüstenmetropole', text: 'Altstadt in der Mitte, zwei Vororte an den Seiten, viel offenes Bauland vor den Toren', climate: 'duenen', seed: 259, grid: 208, fixed: true,
+    rocks: [[74, 150, 4, 3.4], [134, 150, 4, 3.4], [8, 152, 5, 6]],
+    lakes: [[104, 146, 7, 5]],
+    towns: [{ x: 104, z: 104, nx: 4, nz: 3, block: 10, tall: 0.5 }, { x: 34, z: 104, nx: 2, nz: 4, block: 9, tall: 0.15 }],
+    roads: [
+      { path: [[76, 97], [62, 99], [47, 104]] },
+      { path: [[60, 172], [70, 152], [76, 125]] },
+      { path: [[148, 172], [138, 152], [132, 125]] },
+      { path: [[34, 130], [38, 150], [44, 166]] },
+    ],
+    homes: [[104, 180], [104, 28], [48, 182], [160, 26], [160, 182], [48, 26]],
+    ore: [[120, 194, 14, 2000], [88, 194, 14, 2000], [32, 194, 13, 2000], [64, 196, 11, 2000], [176, 194, 13, 2000], [144, 196, 11, 2000], [18, 164, 13, 2400], [188, 164, 13, 2400], [62, 118, 10, 2600]],
+    houses: [['oelpumpe', 90, 154], ['oelpumpe', 116, 154], ['tankstelle', 52, 134], ['oelpumpe', 160, 138]],
+  },
+  grenzstrom: {
+    name: 'Grenzstrom', text: 'Ein schiffbarer Strom als Grenze, an jedem Ufer eine Stadt, drei Brücken. Boote, Panzer und Flugzeuge', climate: 'mild', seed: 267, grid: 208, naval: true, fixed: true,
+    rocks: [[8, 146, 5, 6], [200, 146, 5, 6], [30, 156, 4, 4]],
+    lakes: [[104, 104, 17, 11], [78, 102, 17, 11], [52, 106, 17, 11], [26, 103, 17, 11], [2, 106, 16, 12]],
+    towns: [{ x: 104, z: 146, nx: 4, nz: 2, block: 10, tall: 0.4 }],
+    roads: [
+      { path: [[104, 132], [104, 118], [104, 104], [104, 90], [104, 76]], through: true },
+      { path: [[62, 170], [52, 150], [50, 128], [50, 106], [50, 82], [56, 66], [76, 62]] },
+      { path: [[76, 160], [66, 168], [56, 176]] },
+      { path: [[132, 160], [142, 168], [152, 176]] },
+    ],
+    homes: [[104, 184], [104, 24], [44, 186], [164, 22], [164, 186], [44, 22]],
+    ore: [[122, 196, 14, 2000], [86, 196, 14, 2000], [28, 196, 13, 2000], [62, 198, 11, 2000], [180, 196, 13, 2000], [146, 198, 11, 2000], [18, 170, 13, 2400], [190, 170, 13, 2400], [160, 134, 12, 2600]],
+    houses: [['oelpumpe', 30, 134], ['oelpumpe', 176, 128], ['lagerhalle', 66, 134], ['oelpumpe', 140, 128]],
+  },
+  offensee: {
+    name: 'Offene See', text: 'Nichts als Wasser, in zwei Ecken je eine große Insel. Hier entscheiden Flotte und Flugzeuge', climate: 'tropen', seed: 271, grid: 200, fixed: true,
+    rocks: [[12, 188, 4, 3.4]],
+    lakes: [],
+    islands: [[33, 166, 32, 31]],
+    homes: [[33, 167], [167, 33]],
+    ore: [[50, 180, 14, 3000], [16, 156, 13, 3000], [36, 146, 13, 3000], [22, 180, 12, 3000], [52, 158, 11, 3000]],
+    houses: [['oelpumpe', 28, 188], ['oelpumpe', 44, 142], ['wohnhaus', 12, 166]],
+  },
+  vierecke: {
+    name: 'Vier Ecken', text: 'Vier Inseln in den Ecken, dazwischen offenes Meer und in der Mitte ein Eiland mit Öl', climate: 'tropen', seed: 283, grid: 208, fixed: true,
+    rocks: [[12, 196, 3.6, 3.2], [12, 12, 3.6, 3.2]],
+    lakes: [],
+    islands: [[33, 176, 31, 29], [33, 32, 31, 29], [104, 104, 12, 11]],
+    homes: [[33, 177], [175, 31], [33, 31], [175, 177]],
+    ore: [[50, 190, 14, 2700], [15, 166, 13, 2700], [38, 156, 12, 2700], [50, 18, 14, 2700], [15, 42, 13, 2700], [38, 52, 12, 2700], [99, 109, 8, 3200]],
+    houses: [['oelpumpe', 98, 98], ['oelpumpe', 24, 194], ['oelpumpe', 24, 12]],
+  },
+  ozean: {
+    name: 'Großer Ozean', text: 'Vier Inselgruppen in den Ecken, je eine Hauptinsel mit zwei Nachschubinseln. Die größte Seekarte', climate: 'tropen', seed: 296, grid: 216, fixed: true,
+    rocks: [[12, 204, 3.6, 3.2], [12, 12, 3.6, 3.2]],
+    lakes: [],
+    islands: [[32, 184, 29, 27], [76, 200, 11, 9], [18, 142, 10, 11], [32, 32, 29, 27], [76, 16, 11, 9], [18, 74, 10, 11]],
+    homes: [[32, 185], [184, 31], [32, 31], [184, 185]],
+    ore: [[48, 197, 13, 2500], [15, 174, 13, 2500], [38, 165, 12, 2500], [76, 200, 12, 3400], [18, 142, 12, 3400], [48, 19, 13, 2500], [15, 42, 13, 2500], [38, 51, 12, 2500], [76, 16, 12, 3400], [18, 74, 12, 3400]],
+    houses: [['oelpumpe', 80, 203], ['oelpumpe', 12, 146], ['oelpumpe', 80, 10], ['oelpumpe', 12, 68]],
+  },
 };
 /** Kantenlänge, auf die jede Karte wächst, in Zellen. */
-const SIZE: Record<MapType, number> = { rotfels: 140, duenen: 140, frost: 140, bucht: 144, inseln: 144, kreuzstadt: 160, zweistrom: 176, archipel: 176, metropole: 200, atoll: 164, fjord: 160, meerenge: 184, weltmeer: 200, canyon: 172 };
+const SIZE: Record<MapType, number> = {
+  rotfels: 152, duenen: 160, frost: 152, bucht: 160, inseln: 164, kreuzstadt: 176, zweistrom: 188, archipel: 186, metropole: 204, atoll: 180, fjord: 176, meerenge: 196, weltmeer: 216, canyon: 184,
+  grossstadt: 204, hafenstadt: 196, zwillinge: 200, schlucht: 204, winterstadt: 200, wuestenstadt: 208, grenzstrom: 208, offensee: 200, vierecke: 208, ozean: 216,
+};
 /** Umkreis eines Startplatzes, in dem die Vorräte nah an der Basis bleiben, und wie weit sie trotzdem hinausrücken. */
 const NEAR_HOME = { radius: 20, spread: 1.12 };
 

@@ -123,7 +123,7 @@ export class Lobby {
     byId('victory').innerHTML = '<button data-v="">Zufall</button>' + VICTORY_TYPES.map((v) => `<button data-v="${v}">${VICTORY[v].name}</button>`).join('');
     byId('daytime').innerHTML = DAYTIME_TYPES.map((t) => `<button data-v="${t}">${DAYTIMES[t].name}</button>`).join('');
     byId('speed').innerHTML = SPEEDS.map((s, i) => `<button data-v="${i}">${s.name}</button>`).join('');
-    byId('maps').innerHTML = MAP_TYPES.map((m) => `<button data-v="${m}"><img alt="" src="${mapPicture(m)}"><b>${MAPS[m].name}</b><small>${MAPS[m].islands ? 'Inseln' : MAPS[m].naval ? 'mit Meer' : ''}</small></button>`).join('');
+    byId('maps').innerHTML = MAP_TYPES.map((m) => `<button data-v="${m}"><img alt="" src="${mapPicture(m)}"><b>${MAPS[m].name}</b><small>${MAPS[m].islands ? 'Inseln' : MAPS[m].naval ? 'mit Meer' : MAPS[m].towns ? 'Stadt' : ''}</small></button>`).join('');
     mountFlags(byId('lobby'));
   }
 
@@ -222,7 +222,7 @@ export class Lobby {
     press('money', (b) => Number(b.dataset.v) === money);
     press('maps', (b) => b.dataset.v === map);
     setText(byId('mapName'), MAPS[map].name);
-    setText(byId('mapText'), `${MAPS[map].text}. Wer wo startet, wird ausgelost.`);
+    setText(byId('mapText'), `${MAPS[map].text}. ${MAPS[map].fixed ? 'Die Basen liegen fest.' : 'Wer wo startet, wird ausgelost.'}`);
     press('victory', (b) => b.dataset.v === (this.choice.victory ?? ''));
     press('events', (b) => (b.dataset.v !== '') === this.choice.happenings);
     setText(byId('victoryText'), this.choice.victory ? VICTORY[this.choice.victory].text : 'Mal so, mal so. Was gilt, erfährst du zu Beginn.');
