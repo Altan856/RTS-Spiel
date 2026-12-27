@@ -2,7 +2,7 @@ import type { WeaponDef } from './weapons';
 
 /** Zivilgebäude der Karte. Niemand baut sie, Soldaten können sie besetzen. */
 export type CivilType = 'wohnhaus' | 'hochhaus' | 'lagerhalle' | 'oelpumpe' | 'buero' | 'laden' | 'tankstelle';
-export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'warnturm' | 'luftabwehr' | 'raketen' | 'bunker' | 'handel' | 'werft' | CivilType;
+export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'warnturm' | 'luftabwehr' | 'raketen' | 'bunker' | 'handel' | 'werft' | 'mauer' | CivilType;
 
 export interface BuildingDef {
   name: string;
@@ -81,6 +81,10 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   warnturm: {
     name: 'Warnturm', text: 'Sieht feindliche Flugzeuge von weitem und schlägt Alarm. Heult auch, wenn die Basis angegriffen wird.', cost: 500, size: 2, hp: 900, power: -1, buildTime: 11,
     requires: 'kaserne', sight: 20, height: 10, warns: 85,
+  },
+  mauer: {
+    name: 'Mauer', text: 'Zum Ziehen: je länger, desto teurer. Soldaten gehen dahinter in Deckung.', cost: 35, size: 1, hp: 520, power: 0, buildTime: 1.1,
+    requires: 'kaserne', sight: 3, height: 2.1,
   },
   bunker: {
     name: 'Bunker', text: 'Fünf Soldaten finden hier Deckung und schießen aus den Scharten.', cost: 400, size: 2, hp: 1500, power: 0, buildTime: 7,

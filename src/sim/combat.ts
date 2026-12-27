@@ -1,9 +1,11 @@
 /** Zielwahl, Schüsse, Schaden, Zerstörung. */
+import { covered, isWall } from './walls';
 import { EVENT_RULES } from '../data/variety';
 import { isEvent } from './variety';
 import { soundSirens } from './warning';
 import { clamp, lerp, turnTowards, wrapAngle } from '../core/math';
 import { FLIGHT } from '../data/airfield';
+import { WALLS } from '../data/walls';
 import { ALERT, DAMAGE_STAGES, FACING, FLARES, FOCUS, GARRISON, RANKS, RULES, TRANSPORT, WRECKS } from '../data/rules';
 import { EFFECT, isArcing, isHoming, isInstant, PROJECTILE_SPEED, type Armor, type WeaponDef, type WeaponKind } from '../data/weapons';
 import { CELL, cellAt } from '../map/terrain';
@@ -27,7 +29,7 @@ export function findTarget(
   let best: Entity | null = null;
   let bestScore = Infinity;
   const consider = (t: Entity): void => {
-    if (allied(w, t.team, shooter.team) || t.dead) return;
+    if (allied(w, t.team, shooter.team) || t.dead || (t.kind === 'building' && isWall(t))) return;
     const effect = effectOn(weapon.kind, t);
     if (!effect) return;
     const d = distanceTo(shooter, t);
@@ -257,6 +259,8 @@ function facing(t: Entity, kind: WeaponKind, source: DamageSource): number {
 export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKind, source: DamageSource): void {
   if (t.dead) return;
   const before = t.hp;
+  // Eine Mauer zwischen Schütze und Soldat fängt das meiste ab
+  if (t.kind === 'unit' && t.def.armor === 'infantry' && source.kind !== 'power' && kind !== 'flame' && covered(w, t, source.x, source.z)) amount *= WALLS.cover.share;
   t.hp -= amount * effectOn(kind, t) * (t.kind === 'building' && !t.done ? RULES.constructionDamage : 1) * facing(t, kind, source) * (t.kind === 'unit' && t.led && w.time < t.ledUntil ? t.led.armour : 1);
   if (t.kind === 'unit' && t.flight?.phase === 'fly' && t.hp > 0) {
     const from = 'x' in source ? source : null;
@@ -385,7 +389,8 @@ function leaveWreck(w: World, u: Unit): void {
 
 function freeCells(w: World, b: Building): void {
   for (const c of footprint(b)) w.occupied[c] = 0;
-  buildingsChanged(w);
+  // Fallen viele Mauerstücke auf einmal, wird das Wegenetz nur einmal neu berechnet, siehe `step`
+  if (!isWall(b)) buildingsChanged(w);
 }
 
 function earnXp(w: World, u: Unit, value: number): void {

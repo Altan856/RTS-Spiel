@@ -49,7 +49,7 @@ function place(w: World, team: Team, list: UnitType[], x: number, z: number, att
 
 function reached(w: World, g: Goal): boolean {
   const own = w.buildings.filter((b) => b.team === 0 && b.done);
-  const foe = w.buildings.filter((b) => b.team === 1);
+  const foe = w.buildings.filter((b) => b.team === 1 && b.type !== 'mauer');
   switch (g.type) {
     case 'vernichten': return foe.length === 0;
     case 'zerstoeren': return !foe.some((b) => b.type === g.building);

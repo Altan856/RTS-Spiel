@@ -1,4 +1,5 @@
 /** Was Klicks, Gesten, Tasten und Knöpfe im Spiel auslösen. Übersetzt alles in Befehle. */
+import { isWall, planWall, wholeWall } from '../sim/walls';
 import { crewOf } from '../sim/carrier';
 import { AIRFIELD } from '../data/airfield';
 import { canMarch } from '../sim/march';
@@ -307,6 +308,18 @@ export class Actions {
     }
     // Bulldozer gewählt und eine Baustelle angetippt: dort weiterbauen
     if (target && this.continueSite(units, target, o)) return;
+    // Eigene Mauer: Soldaten gehen dahinter in Deckung, alle anderen fahren einfach dorthin
+    if (target?.kind === 'building' && target.team === HUMAN && isWall(target) && units.length && (o.touch || o.right)) {
+      const soldiers = units.filter(isInfantry);
+      if (soldiers.length && target.done) {
+        if (!this.command({ type: 'man', units: ids(soldiers), wall: target.id })) return;
+        s.mark(target.x, target.z, MOVE_MARK);
+        this.audio.play('order');
+        this.audio.answer(soldiers, 'fahren');
+        this.ui.toast('Gehen hinter der Mauer in Deckung', true);
+      } else this.giveOrder(units, null, ground);
+      return;
+    }
     // Soldaten steigen ein, Pioniere übernehmen feindliche Gebäude.
     if (target && (o.touch || o.right) && (this.board(units, target) || this.capture(units, target) || this.mend(units, target))) return;
     if (target?.team === HUMAN && !o.right) {
@@ -398,6 +411,10 @@ export class Actions {
 
   /** Auswählen, bei Doppeltipp alle gleichen Einheiten im Bild. */
   private tapOwn(target: Entity, add: boolean): void {
+    if (target.kind === 'building' && isWall(target)) {
+      this.select(wholeWall(this.session.world, target), add);
+      return;
+    }
     const now = performance.now();
     const double = target.kind === 'unit' && this.lastTap.type === target.type && now - this.lastTap.time < DOUBLE_CLICK_MS;
     if (!double) {
@@ -664,6 +681,7 @@ export class Actions {
       if (units.every(isInfantry)) return 'enter';
       return foe ? 'attack' : units.some(isInfantry) ? 'enter' : 'move';
     }
+    if (target?.kind === 'building' && isWall(target) && target.team === HUMAN) return units.some(isInfantry) && target.done ? 'enter' : 'move';
     if (target && units.some(isInfantry) && target.team === HUMAN && capacityOf(target) > target.occupants.length && !s.selection.has(target)) return 'enter';
     if (target?.kind === 'building' && this.isFoe(target) && units.some((u) => u.def.captures)) return 'enter';
     if (target?.kind === 'building' && target.team === HUMAN && target.done && units.some((u) => isHurt(u) && mendsAt(u) === target.type)) return 'build';
@@ -712,10 +730,28 @@ export class Actions {
     this.startPlacing(type);
   }
 
+  /** Mauer ziehen: Linie vom ersten zum jetzigen Punkt. */
+  drawWall(x0: number, z0: number, x1: number, z1: number): void {
+    const { ghost, world } = this.session;
+    if (ghost?.type !== 'mauer') return;
+    const same = ghost.wall && cellAt(ghost.wall.x1, ghost.wall.z1) === cellAt(x1, z1) && cellAt(ghost.wall.x0, ghost.wall.z0) === cellAt(x0, z0);
+    if (same) return;
+    ghost.wall = { x0, z0, x1, z1, plan: planWall(world, HUMAN, x0, z0, x1, z1) };
+    this.ui.refresh();
+  }
+
   /** Die Vorschau beginnt an der nächsten gültigen Stelle zur Bildmitte. */
   private startPlacing(type: BuildingType): void {
     const s = this.session;
     const { look } = this.stage;
+    if (type === 'mauer') {
+      s.ghost = { type, x: look.x, z: look.z, facing: 0, builders: ids(s.selectedUnits().filter((u) => u.type === 'bulldozer')) };
+      s.tool = 'none';
+      s.selection.clear();
+      this.ui.toast('Zieh über den Boden, wo die Mauer stehen soll. Zwei Finger verschieben die Karte.', true);
+      this.ui.refresh();
+      return;
+    }
     // Vom Bildmittelpunkt in Kreisen nach außen, bis eine Stelle passt
     let [x, z] = [look.x, look.z];
     search: for (let ring = 0; ring < 40; ring++) {
@@ -756,6 +792,15 @@ export class Actions {
     const { ghost } = this.session;
     if (!ghost) return;
     const { type, x, z, facing, builders } = ghost;
+    if (type === 'mauer') {
+      if (!ghost.wall) return;
+      const { x0, z0, x1, z1 } = ghost.wall;
+      this.command({ type: 'wall', x0, z0, x1, z1, units: builders });
+      // Das Werkzeug bleibt an, so lässt sich gleich das nächste Stück anschließen
+      delete ghost.wall;
+      this.ui.refresh();
+      return;
+    }
     if (!this.command({ type: 'build', building: type, x, z, facing, units: builders })) return;
     this.cancelPlacing();
     const { world } = this.session;

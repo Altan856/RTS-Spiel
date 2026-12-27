@@ -867,7 +867,10 @@ export class Effects {
   }
 
   private death(e: Entity): void {
-    if (e.kind === 'building') this.collapse(e);
+    if (e.type === 'mauer') {
+      for (let i = 0; i < 7; i++) this.smoke.add(e.x + mid() * 1.6, e.y + 0.5 + rnd() * 1.2, e.z + mid() * 1.6, mid() * 2, 1.2, mid() * 2, 1.4, 0.9, 2.4, [0.72, 0.67, 0.58, 0.5]);
+      for (let i = 0; i < 5 && this.debris.length < 120; i++) this.debris.push({ x: e.x, y: e.y + 1, z: e.z, vx: mid() * 8, vy: 3 + rnd() * 4, vz: mid() * 8, life: 1.2 + rnd(), angle: rnd() * 7, size: 0.4 + rnd() * 0.6, burning: false });
+    } else if (e.kind === 'building') this.collapse(e);
     else if (e.def.armor === 'infantry') {
       for (let i = 0; i < 4; i++) {
         this.smoke.add(e.x, 0.8, e.z, mid() * 2, 1, mid() * 2, 0.6, 0.6, 1.4, [0.6, 0.45, 0.35, 0.5]);
@@ -888,6 +891,7 @@ export class Effects {
 
   /** Ein Gebäude verliert eine Schadensstufe: Treffer im Inneren, Trümmer fliegen heraus. */
   private breach(b: Building, stage: 1 | 2): void {
+    if (b.type === 'mauer') return;
     const r = b.radius;
     for (let i = 0; i < 2 + stage * 2; i++) {
       this.blasts.push({ x: b.x + mid() * r * 1.6, y: b.y + 0.8 + rnd() * b.def.height * 0.5, z: b.z + mid() * r * 1.6, size: 0.55 + stage * 0.2 + rnd() * 0.4, delay: i * 0.13, small: i > 0, kind: i % 2 ? 'oelbrand' : 'feuerball' });
@@ -1103,6 +1107,7 @@ export class Effects {
   private buildingSmoke(b: Building, look: Look, dt: number): void {
     if (b.stun > 0 && chance(24, dt)) this.electric(b.x + mid() * b.radius * 1.6, b.y + 1 + rnd() * b.def.height * 0.6, b.z + mid() * b.radius * 1.6);
     if (!b.done) {
+      if (b.type === 'mauer' && !(b.progress > 0 && chance(8, dt))) return;
       if (chance(24, dt)) {
         const a = rnd() * 7;
         const [c, s] = [Math.cos(a), Math.sin(a)];

@@ -71,6 +71,8 @@ const beams = (lands: number, x: number, y: number, z: number, fromX: number, fr
 export const TOP_LANDS = 0.84;
 
 export const SITES: Record<BuildingType, SiteDef> = {
+  // Mauern wachsen ohne Kran aus dem Boden, siehe `drawWall`
+  mauer: { crane: { x: 0, z: 0, height: 4 }, lifts: [], scaffolds: [] },
   kraftwerk: { crane: { x: CRANE.x, z: CRANE.z, height: CRANE.height }, lifts: LIFTS, scaffolds: [] },
   raffinerie: {
     crane: { x: -0.6, z: -3.65, height: 8.4 },

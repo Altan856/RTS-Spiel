@@ -202,13 +202,14 @@ export class GameView {
 
   /** Durchsichtige Vorschau beim Platzieren eines Gebäudes. */
   private drawGhost(s: Session): void {
-    const type = s.ghost?.type ?? '';
+    if (s.ghost?.type === 'mauer') s.ghostProblem = s.ghost.wall ? s.ghost.wall.plan.problem : 'Zieh eine Linie';
+    const type = s.ghost && s.ghost.type !== 'mauer' ? s.ghost.type : '';
     if (type !== this.ghostType) {
       if (this.ghostModel) this.stage.scene.remove(this.ghostModel);
       this.ghostModel = null;
       this.ghostType = type;
     }
-    if (!s.ghost) return;
+    if (!s.ghost || s.ghost.type === 'mauer') return;
     if (!this.ghostModel) {
       const { look } = COUNTRIES[s.world.countries[0]];
       const { parts } = this.models.looks.get(look)?.models.get(s.ghost.type) ?? this.models.models[s.ghost.type as ModelName];

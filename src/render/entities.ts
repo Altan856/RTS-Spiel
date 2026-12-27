@@ -1,7 +1,9 @@
 /** Zeichnet alle Einheiten, Gebäude, Wracks und Jets. Gleiche Modelle liegen in gemeinsamen Stapeln. */
+import { isWall } from '../sim/walls';
 import { DECK } from '../data/airfield';
 import { at, type Facing, facingAngle, turned, unturned } from '../core/facing';
 import * as THREE from 'three';
+import { WALLS } from '../data/walls';
 import { clamp, lerp, lerpAngle, wrapAngle } from '../core/math';
 import { FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SOLDIER_MOTION, TANK_WRECK, TURRETS } from '../data/animation';
 import type { BuildingType } from '../data/buildings';
@@ -10,13 +12,13 @@ import { COUNTRIES, type CountryType } from '../data/countries';
 import { FLARES, HARVEST, TRANSPORT, WRECKS } from '../data/rules';
 import { SEA_LEVEL } from '../data/map';
 import { isShip, UNITS, type UnitType } from '../data/units';
-import { CELL, heightAt } from '../map/terrain';
+import { CELL, GRID, heightAt } from '../map/terrain';
 import { type Building, type GameEvent, type House, MAX_TEAMS, type PerTeam, perTeam, type Team, type Unit, type World, type Wreck } from '../sim/types';
 import { AIR_HEIGHT, allied, fallRate, isSeen, isVisibleAt, TICK } from '../sim/world';
 import { type BuildingMotion, BuildingRenderer } from './animated/buildings';
 import { FlagRenderer } from './animated/flags';
 import {
-  advanceDeath, type ClipName, dieSoldier, fireSoldier, moveSoldier, newSoldierPose, type SoldierPose, SoldierRenderer,
+  advanceDeath, type ClipName, dieSoldier, fireSoldier, jerkSoldier, moveSoldier, newSoldierPose, type SoldierPose, SoldierRenderer,
 } from './animated/soldiers';
 import { JetRenderer, ShipRenderer, SpinningModel } from './animated/structures';
 import { TrackMarks } from './animated/trackMarks';
@@ -43,6 +45,10 @@ const STAND_INS: Partial<Record<string, string>> = {
   bordjet: 'sperber', technical: 'fuchs', transporter: 'fuchs', taifun: 'hagel', lastenheli: 'falke', langdrohne: 'falke', glutwerfer: 'hagel', lichtlanze: 'stachel', wuestenjaeger: 'fuchs', donnerkeil: 'hagel', bergpanzer: 'bulle', railpanzer: 'bulle', kampfgespann: 'fuchs', jaguar: 'bulle', schlachtschiff: 'kreuzer',
   scharfschuetze: 'schuetze', moerser: 'rakete', sanitaeter: 'schuetze', pionier: 'schuetze', kommando: 'schuetze', offizier: 'schuetze',
 };
+/** Nachbarfelder einer Mauer, die ersten vier zeigen nach vorn, die anderen vier genau entgegengesetzt. */
+const WALL_SIDES = [[1, 0], [0, 1], [1, 1], [-1, 1], [-1, 0], [0, -1], [-1, -1], [1, -1]] as const;
+/** Waffen, bei denen nach dem Gefecht ein neues Magazin kommt. */
+const MAGAZINES: ReadonlySet<string | undefined> = new Set(['mg', 'gatling']);
 /** Drehzahl des Rotors. */
 const ROTOR_SPEED: Record<(typeof HELICOPTERS)[number], number> = { falke: 26, adler: 19, drohne: 44, lastenheli: 21, langdrohne: 7 };
 const JETS = ['sperber', 'habicht', 'bordjet'] as const;
@@ -227,7 +233,10 @@ export class EntityRenderer {
       if (high > 0) this.chutes[0].push(pose(c.x, heightAt(c.x, c.z) + high + PARACHUTE.above + 1.2, c.z, PARACHUTE.size * 1.1, PARACHUTE.size * 1.1, PARACHUTE.size * 1.1, 0, c.id, Math.sin(this.time * 2) * PARACHUTE.swing));
     }
     for (const u of w.units) if (this.inView(u.x, u.z) && isSeen(w, u)) this.drawUnit(w, u, dt, alpha);
-    for (const b of w.buildings) if (this.inView(b.x, b.z) && isSeen(w, b)) this.drawBuilding(w, b, dt, alpha);
+    for (const b of w.buildings) if (this.inView(b.x, b.z) && isSeen(w, b)) {
+      if (isWall(b)) this.drawWall(w, b);
+      else this.drawBuilding(w, b, dt, alpha);
+    }
     for (const r of w.wrecks) if (this.inView(r.x, r.z) && isVisibleAt(w, r.x, r.z)) this.drawWreck(r, dt);
     this.drawFallen(w, dt);
     this.drawRuins(w, dt);
@@ -247,13 +256,20 @@ export class EntityRenderer {
     else if (isVehicle(u.type)) this.drawVehicle(u, u.type, x, z, heading, turret, dt);
     else if (isSoldier(u.type)) {
       let p = this.soldierPoses.get(u);
-      if (!p || Math.hypot(x - p.x, z - p.z) > MAX_JUMP) this.soldierPoses.set(u, (p = newSoldierPose(x, z, u.id)));
+      if (!p || Math.hypot(x - p.x, z - p.z) > MAX_JUMP) this.soldierPoses.set(u, (p = newSoldierPose(x, z, u.id, heading)));
       const { model, renderer } = this.soldierOf(u.team, u.type);
-      moveSoldier(model, p, { x, z, heading, turret, speed: u.speed, engaged: u.target !== null, doing: this.activityOf(w, u, p), shooting: stanceOf(u) }, dt);
+      const wall = u.speed > 0.5 || u.fall > 0 ? null : this.wallBeside(w, x, z);
+      const waits = wall && u.order === 'idle' && !u.target && p.sinceShot > SOLDIER_MOTION.aimHold && !p.reloading;
+      if (w.time - u.lastHit < 0.05 && p.lean > -0.05) jerkSoldier(p);
+      moveSoldier(model, p, {
+        x, z, heading: waits ? Math.atan2(wall.x - x, wall.z - z) : heading, turret, speed: u.speed, engaged: u.target !== null,
+        // Über die Mauer schießt er im Stehen, dahinter wartet er geduckt
+        doing: this.activityOf(w, u, p) ?? (waits ? 'deckung' : undefined), shooting: wall ? undefined : stanceOf(u), reloads: MAGAZINES.has(u.def.weapon?.kind),
+      }, dt);
       // Fällt gleichmäßig zwischen zwei Schritten der Simulation
       const y = heightAt(x, z) + Math.max(0, u.fall + (u.fall > 0 ? (1 - alpha) * TICK * fallRate(u) : 0));
       if (u.fall > 0) this.drawDescent(u, x, y, z);
-      renderer.draw(u.team, p, y, heading);
+      renderer.draw(u.team, p, y, p.heading);
     } else if (u.sortie && u.sortie.type !== 'jet') this.drawBigPlane(u, x, z, heading, dt);
     else if (isJet(u.type)) this.drawJet(u, u.type, x, z, heading, dt, alpha);
     else if (isHelicopter(u.type)) this.drawHelicopter(u, u.type, x, z, heading, dt);
@@ -266,9 +282,11 @@ export class EntityRenderer {
     if (u.order === 'capture' && u.workLeft > 0) return 'arbeiten';
     if (u.def.heals && w.units.some((o) => o !== u && o.team === u.team && w.time - o.healedAt < 0.2 && Math.hypot(o.x - u.x, o.z - u.z) < u.def.heals!.radius)) return 'heilen';
     if (w.result && !u.target && allied(w, u.team, 0) === (w.result === 1)) return 'jubeln';
-    if (u.order !== 'idle' || u.target || p.still < SOLDIER_MOTION.guardAfter) return undefined;
+    if (u.order !== 'idle' || u.target || p.still < SOLDIER_MOTION.guardAfter || p.reloading || (p.clip === 'deckung' && p.still > 0)) return undefined;
     if (u.def.leads) return (this.time + u.id * 1.7) % SOLDIER_MOTION.signalEvery < SOLDIER_MOTION.signalSeconds ? 'zeichen' : undefined;
-    return u.def.weapon && u.id % 3 === 1 ? 'sichern' : undefined;
+    if (!u.def.weapon || u.type === 'moerser') return undefined;
+    if (u.id % 3 === 1) return 'sichern';
+    return (this.time + u.id * 3.1) % SOLDIER_MOTION.relaxEvery < SOLDIER_MOTION.relaxSeconds ? 'ruhen' : undefined;
   }
 
   /** Fallschirm mit Leinen oder Seil bis hinauf zum Hubschrauber. */
@@ -389,6 +407,48 @@ export class EntityRenderer {
 
   /* ---------- Gebäude ---------- */
 
+  /** Mauer: Stücke zu den Nachbarn, Pfosten an Enden, Ecken und in regelmäßigem Abstand. */
+  private drawWall(w: World, b: Building): void {
+    const look = this.looks[b.team]!;
+    const next = (dx: number, dz: number): Building | null => {
+      const id = w.occupied[(b.cellZ + dz) * GRID + b.cellX + dx];
+      const o = id ? this.wallsById(w).get(id) : undefined;
+      return o && o.team === b.team && !o.dead ? o : null;
+    };
+    const rise = (o: Building): number => Math.max(0.1, o.progress) * (o.done ? 1 - 0.32 * clamp((0.8 - o.hp / o.maxHp) / 0.8, 0, 1) : 1);
+    const lean = b.done ? (0.8 - Math.min(0.8, b.hp / b.maxHp)) * ((b.id % 5) - 2) * 0.07 : 0;
+    const sides = WALL_SIDES.map(([dx, dz]) => next(dx, dz));
+    // Schräge Stücke nur, wo die Mauer nicht schon über Eck verbunden ist
+    const joined = WALL_SIDES.map(([dx, dz], i) => sides[i] !== null && (!dx || !dz || (!next(dx, 0) && !next(0, dz))));
+    for (let i = 0; i < 4; i++) if (joined[i]) this.buildings.drawWallPiece(look, b.team, b, sides[i]!, Math.min(rise(b), rise(sides[i]!)), lean);
+    const straight = joined.filter(Boolean).length === 2 && [0, 1, 2, 3].some((i) => joined[i] && joined[i + 4]);
+    if (!straight || (b.cellX + b.cellZ) % 5 === 0) this.buildings.drawWallPost(look, b.team, b.x, b.y, b.z, rise(b), lean);
+  }
+
+  /** Mauer direkt neben einem Soldaten. */
+  private wallBeside(w: World, x: number, z: number): Building | null {
+    const walls = this.wallsById(w);
+    if (!walls.size) return null;
+    const [cx, cz] = [Math.floor(x / CELL), Math.floor(z / CELL)];
+    let best: Building | null = null;
+    let nearest: number = WALLS.cover.reach;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const b = walls.get(w.occupied[(cz + dz) * GRID + cx + dx] ?? 0);
+      const d = b?.done ? Math.hypot(b.x - x, b.z - z) : Infinity;
+      if (d < nearest) [nearest, best] = [d, b!];
+    }
+    return best;
+  }
+
+  /** Mauerstücke nach Kennung, je Bild höchstens einmal neu gesammelt. */
+  private wallsById(w: World): Map<number, Building> {
+    if (this.wallsAt !== this.time) {
+      this.wallsAt = this.time;
+      this.walls = new Map(w.buildings.filter(isWall).map((b) => [b.id, b]));
+    }
+    return this.walls;
+  }
+
   private drawBuilding(w: World, b: Building, dt: number, alpha: number): void {
     const damage = b.done ? clamp((0.74 - b.hp / b.maxHp) / 0.62, 0, 1) : 0;
     if (b.type === 'turm' || b.type === 'luftabwehr' || b.type === 'raketen') {
@@ -440,6 +500,9 @@ export class EntityRenderer {
     this.buildings.draw('', h.type, 0, h.x, h.y + 0.02, h.z, 0, 1, { angle: 0, pitch, damage });
     if (taken) this.flags.drawWithPole(this.countries[h.team], h.team, h.x + h.def.size * 0.55, h.y + h.def.height * (h.type === 'oelpumpe' ? 0.36 : 0.86), h.z - h.def.size * 0.4);
   }
+
+  private wallsAt = -1;
+  private walls = new Map<number, Building>();
 
   private turretOf(b: Building): { pitch: number; since: [number, number] } {
     let t = this.turrets.get(b);
@@ -507,11 +570,11 @@ export class EntityRenderer {
       r.age += dt;
       if (!this.inView(r.x, r.z) || !isVisibleAt(w, r.x, r.z)) continue;
       const t = Math.min(1, r.age / RUIN.collapse);
-      if (t < 1) this.buildings.draw(this.looks[r.team], r.type, r.team, r.x, r.y - t * t * r.height, r.z, r.facing, r.progress, { angle: r.turret - facingAngle(r.facing), damage: 1, lean: t * t * r.lean || 0.0001 });
+      if (t < 1 && r.type !== 'mauer') this.buildings.draw(this.looks[r.team], r.type, r.team, r.x, r.y - t * t * r.height, r.z, r.facing, r.progress, { angle: r.turret - facingAngle(r.facing), damage: 1, lean: t * t * r.lean || 0.0001 });
       const rise = Math.min(1, Math.max(0, (r.age - RUIN.collapse * 0.45) / (RUIN.collapse * 0.5)));
       const sink = Math.max(0, r.age - RUIN.lieFor) * RUIN.sinkSpeed;
       if (rise > 0) this.buildings.drawRubble(r.x, r.y - 0.9 * (1 - rise) - sink, r.z, r.size, r.turn);
-      if (dt > 0) this.effects.burningRuin(r.x, r.y, r.z, r.size, r.age, dt);
+      if (dt > 0 && r.type !== 'mauer') this.effects.burningRuin(r.x, r.y, r.z, r.size, r.age, dt);
     }
     this.ruins = this.ruins.filter((r) => r.age < RUIN.lieFor + 1.5 / RUIN.sinkSpeed);
     // Wird an der Stelle neu gebaut, verschwinden die Trümmer sofort.

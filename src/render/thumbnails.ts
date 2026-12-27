@@ -95,6 +95,14 @@ function buildSubject(type: EntityType, assets: ModelAssets, look: Look): Subjec
   const source = own?.models.get(type) ?? assets.models[type as ModelName];
   const material = surfaceMaterial(source.maps);
   const { parts } = source;
+  if (type === 'mauer') {
+    for (const [part, z] of [[parts.stueck!, -1], [parts.stueck!, 1], [parts.pfosten!, -2], [parts.pfosten!, 2]] as const) {
+      const mesh = new THREE.Mesh(part.geometry, material);
+      mesh.position.z = z;
+      model.add(mesh);
+    }
+    return { model, center: new THREE.Vector3(0, 0.9, 0), radius: 2.1 };
+  }
   for (const part of [parts.body ?? parts.building ?? parts.hull!, parts.top ?? parts.rotor ?? parts.turret, parts.gun, parts.gun2, parts.radar, parts.spin0, parts.spin1, parts.spin2]) {
     if (!part) continue;
     const mesh = new THREE.Mesh(part.geometry, material);

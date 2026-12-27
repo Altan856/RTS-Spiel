@@ -71,7 +71,7 @@ export const AI = {
   repairBelow: 0.6,
   repairMinMoney: 600,
   /** Lohnende Ziele: So viele Einheiten Umweg nimmt eine Welle dafür in Kauf. Negativ = meiden. */
-  targetValue: { raffinerie: 26, fabrik: 22, kaserne: 14, kraftwerk: 12, labor: 12, hq: 4, turm: -18, waffe: 45, flugfeld: 24, luftabwehr: -6, raketen: 8, bunker: -4, warnturm: 9, handel: 34, werft: 26 } as Record<BuildingType, number>,
+  targetValue: { raffinerie: 26, fabrik: 22, kaserne: 14, kraftwerk: 12, labor: 12, hq: 4, turm: -18, waffe: 45, flugfeld: 24, luftabwehr: -6, raketen: 8, bunker: -4, warnturm: 9, handel: 34, werft: 26, mauer: -99 } as Record<BuildingType, number>,
   /** Planung ab „Normal“, siehe `src/ai/tactics.ts`. */
   tactics: {
     /** Umkreis, in dem feindliche Truppen als Gefahr zählen, Gewicht der Türme und wie stark Gefahr abschreckt. */

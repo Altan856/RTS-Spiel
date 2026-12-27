@@ -8,9 +8,11 @@ import { InstanceBatch, paintFor, pose as matrixOf } from '../instances';
 import { surfaceMaterial } from '../surface';
 import { CLIP_FPS, type SoldierModel } from '../models/skeletonBake';
 
-export type ClipName = 'stehen' | 'laufen' | 'laufen_zielen' | 'feuern' | 'sterben_hinten' | 'sterben_vorn' | 'sterben_explosion' | 'schirm' | 'seil' | 'heilen' | 'arbeiten' | 'moerser' | 'knien_feuern' | 'liegen_feuern' | 'sichern' | 'zeichen' | 'jubeln';
+export type ClipName = 'stehen' | 'laufen' | 'laufen_zielen' | 'feuern' | 'sterben_hinten' | 'sterben_vorn' | 'sterben_explosion' | 'schirm' | 'seil' | 'heilen' | 'arbeiten' | 'moerser' | 'knien_feuern' | 'liegen_feuern' | 'sichern' | 'zeichen' | 'jubeln' | 'gehen' | 'nachladen' | 'ruhen' | 'deckung';
 /** Bewegungen, die mit jedem Schuss von vorn beginnen. */
 const FIRING: ReadonlySet<ClipName> = new Set(['feuern', 'moerser', 'knien_feuern', 'liegen_feuern']);
+
+const STRIDING: ReadonlySet<ClipName> = new Set(['laufen', 'laufen_zielen', 'gehen']);
 
 export interface SoldierPose {
   x: number;
@@ -26,16 +28,33 @@ export interface SoldierPose {
   blend: number;
   sinceShot: number;
   twist: number;
+  /** Sichtbare Blickrichtung, sie folgt der echten mit etwas Trägheit. */
+  heading: number;
+  /** Tempo und Neigung nach vorn und zur Seite. */
+  velocity: number;
+  lean: number;
+  bank: number;
+  /** Schüsse seit dem letzten Nachladen und wie lange das Nachladen noch dauert. */
+  shots: number;
+  reloading: number;
+  size: number;
 }
 
-export function newSoldierPose(x: number, z: number, seed: number): SoldierPose {
+export function newSoldierPose(x: number, z: number, seed: number, heading = 0): SoldierPose {
   // Verschobener Start, damit nicht alle im Gleichtakt atmen.
   const time = (seed * 1.37) % 6;
-  return { x, z, still: 0, clip: 'stehen', time, from: 'stehen', fromTime: time, blend: 1, sinceShot: 99, twist: 0 };
+  return { x, z, still: 0, clip: 'stehen', time, from: 'stehen', fromTime: time, blend: 1, sinceShot: 99, twist: 0, heading, velocity: 0, lean: 0, bank: 0, shots: 0, reloading: 0, size: 1 + (((seed * 7) % 11) / 5 - 1) * M.sizes };
 }
 
 export const fireSoldier = (p: SoldierPose): void => {
   p.sinceShot = 0;
+  p.shots++;
+  p.reloading = 0;
+};
+
+/** Ein Treffer reißt den Oberkörper kurz nach hinten. */
+export const jerkSoldier = (p: SoldierPose): void => {
+  p.lean = -M.lean.hit;
 };
 
 function change(p: SoldierPose, clip: ClipName, time: number): void {
@@ -59,6 +78,8 @@ export interface SoldierInput {
   doing?: ClipName;
   /** Bewegung beim Schießen im Stehen. */
   shooting?: ClipName;
+  /** Hat eine Waffe mit Magazin. */
+  reloads?: boolean;
 }
 
 export function moveSoldier(model: SoldierModel, p: SoldierPose, u: SoldierInput, dt: number): void {
@@ -69,18 +90,36 @@ export function moveSoldier(model: SoldierModel, p: SoldierPose, u: SoldierInput
   const running = u.speed > M.runFrom;
   p.still = running || u.engaged ? 0 : p.still + dt;
   const aiming = p.sinceShot < M.aimHold || (u.engaged && !running);
-  const special = u.doing ?? (aiming && !running ? u.shooting : undefined);
-  const wanted: ClipName = special && model.clips[special] ? special : running ? (aiming ? 'laufen_zielen' : 'laufen') : aiming ? 'feuern' : 'stehen';
+  // Nach dem Gefecht: neues Magazin
+  if (u.reloads && p.shots >= M.reload.from && !aiming && !running) [p.shots, p.reloading] = [0, M.reload.seconds];
+  p.reloading = aiming || running ? 0 : Math.max(0, p.reloading - dt);
+
+  // Der Körper folgt der Blickrichtung mit Trägheit und neigt sich in Kurven und beim Anlaufen
+  const off = wrapAngle(u.heading - p.heading);
+  const rate = aiming ? M.turn.fight : running ? M.turn.move : M.turn.stand;
+  const turned = running || aiming ? off * (1 - Math.exp(-dt * rate)) : clamp(off, -rate * dt, rate * dt);
+  p.heading = wrapAngle(p.heading + turned);
+  const push = clamp((u.speed - p.velocity) * 3, -4, 4);
+  p.velocity += (u.speed - p.velocity) * (1 - Math.exp(-dt * 6));
+  const settle = 1 - Math.exp(-dt * M.lean.follow);
+  p.lean += (clamp(push * M.lean.speed, -M.lean.most, M.lean.most) - p.lean) * settle;
+  p.bank += (clamp(running && dt > 0 ? (-turned / dt) * M.lean.turn : 0, -M.lean.most, M.lean.most) - p.bank) * settle;
+  const stepping = !running && !aiming && !u.doing && !p.reloading && (Math.abs(off) > M.stepFrom || (p.clip === 'gehen' && Math.abs(off) > 0.02));
+
+  const special = u.doing ?? (aiming && !running ? u.shooting : p.reloading > 0 ? 'nachladen' : undefined);
+  const wanted: ClipName = special && model.clips[special] ? special : running ? (aiming ? 'laufen_zielen' : u.speed > M.walkUpTo ? 'laufen' : 'gehen') : aiming ? 'feuern' : stepping ? 'gehen' : 'stehen';
 
   // Erst eine Überblendung beenden, dann die nächste beginnen.
   if (p.blend >= 1 && wanted !== p.clip) {
-    const bothRun = wanted.startsWith('laufen') && p.clip.startsWith('laufen');
-    change(p, wanted, bothRun ? p.time : 0);
+    // Zwischen Gehen, Laufen und Laufen im Anschlag bleibt derselbe Fuß vorn
+    const phase = STRIDING.has(wanted) && STRIDING.has(p.clip) ? p.time / model.clips[p.clip]!.duration : 0;
+    change(p, wanted, phase * model.clips[wanted]!.duration);
   }
   p.blend = Math.min(1, p.blend + dt / M.blend);
 
   const advance = (clip: ClipName, time: number): number => {
     // Laufen richtet sich nach dem Weg, damit die Füße nicht rutschen.
+    if (clip === 'gehen') return time + ((way + Math.abs(turned) * (running ? 0 : M.stepPerTurn)) / M.walkStride) * model.clips[clip]!.duration;
     if (clip.startsWith('laufen')) return time + (way / model.stride) * model.clips[clip]!.duration;
     if (FIRING.has(clip)) return p.sinceShot < 90 ? p.sinceShot : 1.5;
     return time + dt;
@@ -100,6 +139,8 @@ export function advanceDeath(p: SoldierPose, dt: number): void {
   p.time += dt;
   p.blend = Math.min(1, p.blend + dt / 0.07);
   p.twist *= Math.exp(-dt * 10);
+  p.lean *= Math.exp(-dt * 8);
+  p.bank *= Math.exp(-dt * 8);
 }
 
 function soldierDeform(model: SoldierModel): Deform {
@@ -156,9 +197,11 @@ export class SoldierRenderer {
   }
 
   draw(team: Team, p: SoldierPose, y: number, heading: number): void {
+    // Weicher Übergang: langsam los, langsam aus
+    const blend = p.blend * p.blend * (3 - 2 * p.blend);
     paintFor(team);
     this.batch.push(
-      matrixOf(p.x, y, p.z, 1, 1, 1, 0, heading), this.row(p.clip, p.time), this.row(p.from, p.fromTime), p.blend, p.twist,
+      matrixOf(p.x, y, p.z, p.size, p.size, p.size, p.lean, heading, p.bank), this.row(p.clip, p.time), this.row(p.from, p.fromTime), blend, p.twist,
     );
   }
 

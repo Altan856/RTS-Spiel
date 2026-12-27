@@ -44,7 +44,12 @@ export function stepBuilder(w: World, u: Unit, dt: number): void {
   if (u.order === 'build') {
     const site = w.buildings.find((b) => b.id === u.buildId && !b.dead && !b.done);
     if (site) work(w, u, site, dt);
-    else standHere(u);
+    else {
+      // An einer Mauer geht es ohne Pause beim nächsten Stück weiter
+      const next = waitingSite(w, u);
+      if (next?.type === 'mauer') startBuilding(u, next);
+      else standHere(u);
+    }
     return;
   }
   if (!u.stayPut && u.scanIn <= 0) {

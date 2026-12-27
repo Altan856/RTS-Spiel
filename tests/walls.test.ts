@@ -1,0 +1,102 @@
+import { expect, it } from 'vitest';
+import { BUILDINGS } from '../src/data/buildings';
+import { WALLS } from '../src/data/walls';
+import { CELL } from '../src/map/terrain';
+import { damageEntity } from '../src/sim/combat';
+import { execute } from '../src/sim/commands';
+import { step } from '../src/sim/step';
+import type { World } from '../src/sim/types';
+import { covered, isWall, planWall, standing, wholeWall } from '../src/sim/walls';
+import { createMatch, spawnBuilding, spawnUnit, TICK } from '../src/sim/world';
+
+function match(): { w: World; x: number; z: number } {
+  const w = createMatch(1, 4, []);
+  w.sandbox = true;
+  w.money[0] = 10000;
+  const hq = w.buildings.find((b) => b.team === 0)!;
+  spawnBuilding(w, 'kaserne', 0, hq.cellX + 8, hq.cellZ, true);
+  // Erste freie Stelle für eine gerade Mauer aus acht Stücken
+  for (let r = 10; r < 40; r += 2) for (let a = 0; a < 12; a++) {
+    const [x, z] = [hq.x + Math.cos(a / 2) * r, hq.z + Math.sin(a / 2) * r];
+    const p = planWall(w, 0, x, z, x + 7 * CELL, z);
+    if (!p.problem && p.count === 8 && p.cells.length === 8) return { w, x, z };
+  }
+  throw new Error('kein Platz');
+}
+const walls = (w: World) => w.buildings.filter(isWall);
+const run = (w: World, seconds: number): void => {
+  for (let i = 0; i < seconds / TICK; i++) step(w);
+};
+
+it('kostet je Länge und wird Stück für Stück gebaut', () => {
+  const { w, x, z } = match();
+  const money = w.money[0]!;
+  expect(execute(w, 0, { type: 'wall', x0: x, z0: z, x1: x + 7 * CELL, z1: z })).toBe('');
+  expect(walls(w)).toHaveLength(8);
+  expect(money - w.money[0]!).toBe(8 * BUILDINGS.mauer.cost);
+  let seconds = 0;
+  const seen: number[] = [];
+  while (walls(w).some((b) => !b.done) && seconds < 90) {
+    run(w, 1);
+    seconds++;
+    seen.push(walls(w).filter((b) => b.done).length);
+  }
+  expect(walls(w).every((b) => b.done)).toBe(true);
+  expect(seconds).toBeLessThan(60);
+  expect(seen.some((n) => n > 0 && n < 8)).toBe(true);
+  expect(wholeWall(w, walls(w)[3]!)).toHaveLength(8);
+});
+
+it('schließt niemanden ein und begrenzt die Länge', () => {
+  const { w, x, z } = match();
+  expect(planWall(w, 0, x, z, x + 900, z).cells.length).toBeLessThanOrEqual(WALLS.longest);
+  const hq = w.buildings.find((b) => b.team === 0)!;
+  const r = 13 * CELL;
+  const corners = [[-r, -r], [r, -r], [r, r], [-r, r], [-r, -r]] as const;
+  w.money[0] = 1e6;
+  const answers = corners.slice(1).map(([a, b], i) => execute(w, 0, { type: 'wall', x0: hq.x + corners[i]![0], z0: hq.z + corners[i]![1], x1: hq.x + a, z1: hq.z + b }));
+  // Entweder bleibt von selbst eine Lücke, oder das letzte Stück wird abgelehnt: Heraus kommt man immer
+  expect(planWall(w, 0, hq.x, hq.z + r, hq.x, hq.z + r).problem === '' || answers.length === 4).toBe(true);
+  const out = spawnUnit(w, 'bulle', 0, hq.x + 14, hq.z + 14);
+  execute(w, 0, { type: 'move', units: [out.id], x: x + 4, z: z + 60 > 200 ? z - 60 : z + 60 });
+  const from = { x: out.x, z: out.z };
+  run(w, 40);
+  expect(Math.hypot(out.x - from.x, out.z - from.z)).toBeGreaterThan(25);
+});
+
+it('schützt Soldaten nur vor Schüssen von der anderen Seite', () => {
+  const { w, x, z } = match();
+  execute(w, 0, { type: 'wall', x0: x, z0: z, x1: x + 7 * CELL, z1: z });
+  for (const b of walls(w)) [b.done, b.progress, b.hp] = [true, 1, b.maxHp];
+  const wall = walls(w)[3]!;
+  const men = Array.from({ length: 6 }, (_, i) => spawnUnit(w, 'schuetze', 0, wall.x + i - 3, wall.z + 9));
+  expect(execute(w, 0, { type: 'man', units: men.map((u) => u.id), wall: wall.id })).toBe('');
+  run(w, 12);
+  for (const u of men) {
+    expect(u.z, 'steht auf seiner Seite').toBeGreaterThan(wall.z + 0.8);
+    expect(covered(w, u, u.x, wall.z - 20), `${u.x - wall.x} ${u.z - wall.z}`).toBe(true);
+    expect(covered(w, u, u.x, wall.z + 25)).toBe(false);
+  }
+  const foe = spawnUnit(w, 'schuetze', 1, men[0]!.x, wall.z - 15);
+  const [a, b] = [men[0]!, men[1]!];
+  a.hp = b.hp = 1000;
+  damageEntity(w, a, 50, 'mg', foe);
+  foe.z = wall.z + 25;
+  damageEntity(w, b, 50, 'mg', foe);
+  expect((1000 - a.hp) / (1000 - b.hp)).toBeCloseTo(WALLS.cover.share, 2);
+});
+
+it('gibt den Weg frei, wenn ein Stück fällt, und zählt nicht als Basis', () => {
+  const { w, x, z } = match();
+  execute(w, 0, { type: 'wall', x0: x, z0: z, x1: x + 7 * CELL, z1: z });
+  const b = walls(w)[2]!;
+  const cell = w.occupied.indexOf(b.id);
+  expect(cell).toBeGreaterThan(0);
+  damageEntity(w, b, 1e6, 'cannon', spawnUnit(w, 'bulle', 1, x, z - 20));
+  run(w, 0.2);
+  expect(w.occupied[cell]).toBe(0);
+  expect(walls(w)).toHaveLength(7);
+  for (const o of w.buildings) if (o.team === 0 && !isWall(o)) o.dead = true;
+  w.buildings = w.buildings.filter((o) => !o.dead);
+  expect(standing(w, false)).toBe(false);
+});

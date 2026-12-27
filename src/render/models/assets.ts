@@ -121,7 +121,8 @@ const LOOK_MODELS: Record<Look, { own: string[]; shared: string[]; soldiers: Sol
 /** Lädt das Aussehen eines Landes nach. `progress`: Anteil von 0 bis 1. */
 export async function loadLook(assets: ModelAssets, look: Look, progress: (share: number) => void): Promise<void> {
   if (assets.looks.has(look)) return;
-  const { own, shared, soldiers: troops } = LOOK_MODELS[look];
+  const { own, soldiers: troops } = LOOK_MODELS[look];
+  const shared = [...LOOK_MODELS[look].shared, 'mauer'];
   const total = own.length + shared.length + troops.length;
   let done = 0;
   const load = async (type: string, file: string): Promise<[string, Model]> => {

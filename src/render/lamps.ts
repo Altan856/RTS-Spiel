@@ -85,6 +85,7 @@ export class Lamps {
         this.yards.push(pose(x, heightAt(x, z) + 0.12, z, r, 1, r));
       }
       for (const b of [...w.buildings, ...w.houses]) {
+        if (b.type === 'mauer') continue;
         if (b.dead || !b.done || !known(b.x, b.z)) continue;
         const r = b.radius * LAMPS.yard.spread + LAMPS.yard.edge;
         this.yards.push(pose(b.x, b.y + 0.2, b.z, r, 1, r));

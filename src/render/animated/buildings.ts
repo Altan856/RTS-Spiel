@@ -80,6 +80,7 @@ export class BuildingRenderer {
   private readonly buildings = new Map<string, Batches>();
   private readonly crane: Record<(typeof CRANE_PARTS)[number] | 'ring' | 'traeger', InstanceBatch> & { modul?: InstanceBatch };
   private readonly rubble: InstanceBatch;
+  private readonly walls = new Map<string, { stueck: InstanceBatch; pfosten: InstanceBatch }>();
   private readonly gates = new Map<string, THREE.Vector3>();
   /** Oberes Ende der Fahnenmasten. */
   private readonly flags = new Map<string, [number, number, number]>();
@@ -135,7 +136,11 @@ export class BuildingRenderer {
   /** Gebäude eines nachgeladenen Landes. */
   addLook(look: Look, assets: LookAssets): void {
     for (const [type, model] of assets.models) {
-      if (type in SITES) this.add(look, type as BuildingType, model);
+      if (type === 'mauer') {
+        const material = surfaceMaterial(model.maps);
+        const piece = (name: string): InstanceBatch => new InstanceBatch(this.scene, model.parts[name]!.geometry, material, { castShadow: true, receiveShadow: true }, 32);
+        this.walls.set(look, { stueck: piece('stueck'), pfosten: piece('pfosten') });
+      } else if (type in SITES) this.add(look, type as BuildingType, model);
       if (type === 'modul') {
         this.crane.modul = new InstanceBatch(this.scene, model.parts.modul!.geometry, surfaceMaterial(model.maps), { castShadow: true, receiveShadow: true }, 4);
       }
@@ -144,7 +149,7 @@ export class BuildingRenderer {
 
   private all(): InstanceBatch[] {
     const own = [...this.buildings.values()].flatMap((b) => [b.body, b.site, b.top, b.gun, b.gun2, b.radar, b.gate, ...b.spins.map((s) => s.batch)]).filter((b) => b !== null);
-    return [...own, ...Object.values(this.crane), this.rubble];
+    return [...own, ...[...this.walls.values()].flatMap((b) => [b.stueck, b.pfosten]), ...Object.values(this.crane), this.rubble];
   }
 
   begin(): void {
@@ -180,6 +185,20 @@ export class BuildingRenderer {
     if (progress >= 1 || lean) return;
     batch.site.push(base, progress, 0);
     this.drawCrane(key, siteOf(type, look), batch, progress);
+  }
+
+  /** Pfosten einer Mauer. `rise`: wie weit das Stück schon steht, 0 bis 1. */
+  drawWallPost(look: Look, team: Team, x: number, y: number, z: number, rise: number, lean: number): void {
+    paintFor(team);
+    this.walls.get(look)?.pfosten.push(pose(x, y, z, 1, rise, 1, lean, 0, lean * 0.7));
+  }
+
+  /** Wandstück zwischen zwei Feldern, folgt dem Gefälle. */
+  drawWallPiece(look: Look, team: Team, a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, rise: number, lean: number): void {
+    const [dx, dz] = [b.x - a.x, b.z - a.z];
+    const flat = Math.hypot(dx, dz);
+    paintFor(team);
+    this.walls.get(look)?.stueck.push(pose((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, 1, rise, flat / 2, -Math.atan2(b.y - a.y, flat), Math.atan2(dx, dz), lean));
   }
 
   /** Oberteil samt Rohren und Radar an einer beliebigen Stelle, auch am Kranhaken. */

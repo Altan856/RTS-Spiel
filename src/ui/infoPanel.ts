@@ -1,4 +1,5 @@
 /** Anzeige der Auswahl: Bild, Zustand und Werte, bei mehreren Einheiten eine Übersicht nach Art. */
+import { isWall } from '../sim/walls';
 import { crewOf } from '../sim/carrier';
 import { UPGRADES } from '../data/upgrades';
 import { HUMAN, type Session } from '../app/session';
@@ -83,13 +84,17 @@ export class InfoPanel {
       `${e.kind}${e.id}`,
       `<img alt="" src="${this.thumbnails.get(e.type) ?? ''}"><div class="data"><b></b><div class="life"><i></i></div><p></p><dl></dl></div>`,
     );
-    const share = Math.max(0, e.hp / e.maxHp);
+    // Eine Mauer zählt als Ganzes
+    const all = e.type === 'mauer' ? this.session.selectedBuildings() : [e];
+    const [hp, maxHp] = [all.reduce((s, b) => s + b.hp, 0), all.reduce((s, b) => s + b.maxHp, 0)];
+    const share = Math.max(0, hp / maxHp);
     const life = this.root.querySelector<HTMLElement>('.life i')!;
     life.style.width = `${share * 100}%`;
     life.className = share > 0.6 ? '' : share > 0.3 ? 'warn' : 'bad';
     setText(this.root.querySelector('b')!, 'role' in e.def && e.def.role ? `${e.def.name}, ${e.def.role}` : e.def.name);
     setText(this.root.querySelector('p')!, e.kind === 'unit' ? this.unitState(e) : this.buildingState(e));
-    const values: [string, string][] = [['Leben', `${Math.ceil(e.hp)} / ${e.maxHp}`]];
+    const values: [string, string][] = [['Leben', `${Math.ceil(hp)} / ${maxHp}`]];
+    if (e.type === 'mauer') values.push(['Länge', `${all.length} Stück`]);
     const weapon = e.def.weapon;
     if (weapon) {
       const rank = e.kind === 'unit' ? RANKS.damage[e.rank]! : 1;
@@ -128,6 +133,10 @@ export class InfoPanel {
   private buildingState(b: Building): string {
     if (isHouse(b)) return b.occupants.length ? 'Besetzt' : 'Leer, Soldaten können hinein';
     if (b.stun > 0) return `Lahmgelegt, noch ${Math.ceil(b.stun)} s`;
+    if (isWall(b)) {
+      const left = this.session.selectedBuildings().filter((o) => !o.done).length;
+      return left ? `Im Bau, noch ${left} Stück` : 'Deckung für Soldaten';
+    }
     if (!b.done) return builderAt(this.session.world, b) ? `Im Bau: ${Math.floor(b.progress * 100)} %` : 'Wartet auf einen Bulldozer';
     if (b.research) return `Forscht: ${UPGRADES[b.research.upgrade].name}, ${Math.ceil(b.research.left)} s`;
     if (b.queue.length) return `Bildet aus: ${defOf(this.session.world, b.team, b.queue[0]!).name}${b.queue.length > 1 ? ` und ${b.queue.length - 1} weitere` : ''}`;

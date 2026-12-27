@@ -1,3 +1,4 @@
+import { isWall, standing } from './walls';
 import { stepVariety } from './variety';
 import { stepWarnings } from './warning';
 import { stepIntercept } from './jets';
@@ -18,7 +19,7 @@ import type { Team, World } from './types';
 import { resolveCollisions } from './collision';
 import { incomeFactor, stepUnit, updateHeight } from './units';
 import { stepHazards } from './hazards';
-import { allied, fallRate, hasBuilding, lowPower, TICK, updateVision } from './world';
+import { buildingsChanged, fallRate, hasBuilding, lowPower, TICK, updateVision } from './world';
 
 const VISION_INTERVAL = 0.2;
 /** Schritte zwischen zwei Gedanken eines Computers, also eine Sekunde. */
@@ -68,7 +69,11 @@ export function step(w: World): void {
   if (w.units.some((u) => u.dead)) w.units = w.units.filter((u) => !u.dead);
   if (w.wrecks.some((r) => r.age > WRECKS.life)) w.wrecks = w.wrecks.filter((r) => r.age <= WRECKS.life);
   if (w.houses.some((h) => h.dead)) w.houses = w.houses.filter((h) => !h.dead);
-  if (w.buildings.some((b) => b.dead)) w.buildings = w.buildings.filter((b) => !b.dead);
+  if (w.buildings.some((b) => b.dead)) {
+    const breached = w.buildings.some((b) => b.dead && isWall(b));
+    w.buildings = w.buildings.filter((b) => !b.dead);
+    if (breached) buildingsChanged(w);
+  }
 
   w.visionIn -= dt;
   if (w.visionIn <= 0) {
@@ -84,8 +89,8 @@ export function step(w: World): void {
   if (beat === 12) stepVariety(w);
   if (!w.result && !w.sandbox) {
     // Ein Bündnis steht, solange einer daraus noch ein Gebäude hat. In einer Mission entscheidet die Zielliste über den Sieg.
-    const ours = w.buildings.some((b) => allied(w, b.team, 0));
-    const theirs = w.buildings.some((b) => !allied(w, b.team, 0));
+    const ours = standing(w, false);
+    const theirs = standing(w, true);
     if (!ours) w.result = -1;
     else if (!theirs && !w.mission) w.result = 1;
   }

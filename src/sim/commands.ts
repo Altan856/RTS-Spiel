@@ -3,6 +3,7 @@
  * Befehle enthalten nur einfache Werte, damit man sie später auch über ein Netz schicken kann.
  */
 import { TRANSPORT } from '../data/rules';
+import { isWall, manWall, placeWall, planWall } from './walls';
 import { freeCellNear } from './pathing';
 import type { Shape } from '../data/rules';
 import { SQUAD_PRICE, type SquadDef, SQUADS, type SquadType } from '../data/squads';
@@ -45,6 +46,10 @@ export type Command =
   | { type: 'harvest'; units: number[]; ore?: number }
   /** `x`, `z`: Mitte des Gebäudes. `units`: Bulldozer, die dafür gewählt sind. Sonst übernimmt der nächste freie. */
   | { type: 'build'; building: BuildingType; x: number; z: number; units?: number[]; facing?: Facing }
+  /** Mauer von A nach B ziehen. */
+  | { type: 'wall'; x0: number; z0: number; x1: number; z1: number; units?: number[] }
+  /** Soldaten hinter der Mauer in Deckung schicken. */
+  | { type: 'man'; units: number[]; wall: number }
   /** Flugzeugträger schickt seine Jets los und bleibt selbst liegen. Ohne Ort: zurückrufen. */
   | { type: 'strike'; units: number[]; x?: number; z?: number; target?: number }
   /** Bulldozer an einer begonnenen Baustelle weiterarbeiten lassen. */
@@ -189,6 +194,29 @@ export function execute(w: World, team: Team, c: Command): string {
       return harvest(w, team, c.units, c.ore);
     case 'build':
       return build(w, team, c.building, c.x, c.z, c.units, c.facing);
+    case 'wall': {
+      const missing = missingForBuilding(w, team, 'mauer');
+      if (missing) return missing;
+      const plan = planWall(w, team, c.x0, c.z0, c.x1, c.z1);
+      if (plan.problem) return plan.problem;
+      const sites = placeWall(w, team, plan);
+      const free = buildersOf(w, team).filter((u) => u.order !== 'build');
+      const chosen = free.filter((u) => c.units?.includes(u.id));
+      const away = (u: Unit, b: Building): number => Math.hypot(u.x - b.x, u.z - b.z);
+      const ends = [sites[0]!, sites.at(-1)!];
+      const builder = (chosen.length ? chosen : free).sort((a, b) => Math.min(...ends.map((e) => away(a, e))) - Math.min(...ends.map((e) => away(b, e))))[0];
+      // Er beginnt an dem Ende, das ihm näher ist
+      if (builder) startBuilding(builder, ends.sort((a, b) => away(builder, a) - away(builder, b))[0]!);
+      w.emit({ type: 'placed', building: sites[0]! });
+      return OK;
+    }
+    case 'man': {
+      const wall = ownBuildings(w, team, [c.wall]).find((b) => isWall(b) && b.done);
+      const soldiers = ownUnits(w, team, c.units).filter(isInfantry);
+      if (!wall || !soldiers.length) return 'Nur Soldaten können hinter einer Mauer in Deckung gehen';
+      manWall(w, soldiers, wall);
+      return OK;
+    }
     case 'construct': {
       const site = ownBuildings(w, team, [c.target])[0];
       const builder = ownUnits(w, team, c.units).find(isBuilder);
@@ -235,6 +263,7 @@ export function execute(w: World, team: Team, c: Command): string {
     case 'capture': {
       const target = w.buildings.find((b) => b.id === c.target && !b.dead);
       const engineers = ownUnits(w, team, c.units).filter((u) => u.def.captures);
+      if (target && isWall(target)) return 'Eine Mauer kann man nur zerstören';
       if (!target || allied(w, target.team, team) || !target.done || !engineers.length) return 'Pioniere nehmen nur fertige feindliche Gebäude ein';
       orderEnter(engineers.slice(0, 1), target, 'capture');
       return OK;

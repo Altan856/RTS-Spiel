@@ -10,7 +10,7 @@ import { POWERS, powerRadius, type PowerType } from '../data/powers';
 import { GUARD } from '../data/rules';
 import { TEAM_COLORS } from '../data/teamColors';
 import { SUPERWEAPONS } from '../data/superweapons';
-import { CELL, cellAt } from '../map/terrain';
+import { CELL, cellAt, GRID, heightAt } from '../map/terrain';
 import type { Entity, House } from '../sim/types';
 import { superweaponOf } from '../sim/superweapons';
 import { isSeen } from '../sim/world';
@@ -60,6 +60,8 @@ function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: 
   const damaged = e.hp < e.maxHp * 0.995;
   const deck = e.kind === 'unit' && e.def.squadron !== undefined && e.team === 0;
   if (!selected && !damaged && !unfinished && !rank && !queue && !deck) return;
+  // Eine lange Mauer bekäme sonst dutzende Balken
+  if (e.type === 'mauer' && !(damaged && !unfinished)) return;
   const ex = e.kind === 'unit' ? lerp(e.prevX, e.x, alpha) : e.x;
   const ez = e.kind === 'unit' ? lerp(e.prevZ, e.z, alpha) : e.z;
   const top = e.kind === 'building' ? e.def.height + 0.6 : e.def.armor === 'infantry' ? 2.9 : 3.4;
@@ -220,6 +222,10 @@ function drawBeacon(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): vo
 /** Grundriss, freizuhaltende Ausfahrt und der Grund, falls hier nicht gebaut werden kann. */
 function drawSite(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
   if (!s.ghost) return;
+  if (s.ghost.type === 'mauer') {
+    drawWallPlan(ctx, stage, s);
+    return;
+  }
   const { type, x, z, facing } = s.ghost;
   const def = BUILDINGS[type];
   const half = (def.size * CELL) / 2;
@@ -254,6 +260,45 @@ function drawSite(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void
   ctx.fillRect(tx - width / 2, ty - 20, width, 26);
   ctx.fillStyle = '#ffd9d0';
   ctx.fillText(s.ghostProblem, tx, ty - 2);
+}
+
+/** Gezogene Mauer: jedes Stück als Quader, dazu Länge und Preis. Rot = hier geht es nicht, Lücken bleiben frei. */
+function drawWallPlan(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
+  const wall = s.ghost?.wall;
+  if (!wall) return;
+  const { plan } = wall;
+  const color = plan.problem ? '255,107,87' : '127,214,148';
+  const half = CELL / 2;
+  for (const { cell, free } of plan.cells) {
+    if (!free) continue;
+    const [x, z] = [((cell % GRID) + 0.5) * CELL, (Math.floor(cell / GRID) + 0.5) * CELL];
+    const y = heightAt(x, z);
+    const corners = [[-half, -half], [half, -half], [half, half], [-half, half]].map(([a, b]) => stage.toScreen(x + a!, y, z + b!));
+    const top = [[-half, -half], [half, -half], [half, half], [-half, half]].map(([a, b]) => stage.toScreen(x + a! * 0.5, y + BUILDINGS.mauer.height, z + b! * 0.5));
+    for (const [shape, alpha] of [[corners, 0.3], [top, 0.55]] as const) {
+      ctx.beginPath();
+      for (const p of shape) ctx.lineTo(...p);
+      ctx.closePath();
+      ctx.fillStyle = `rgba(${color},${alpha})`;
+      ctx.fill();
+      ctx.strokeStyle = `rgb(${color})`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  }
+  const last = plan.cells.at(-1)!.cell;
+  const [lx, lz] = [((last % GRID) + 0.5) * CELL, (Math.floor(last / GRID) + 0.5) * CELL];
+  const [tx, ty] = stage.toScreen(lx, heightAt(lx, lz) + 5, lz);
+  const text = plan.problem || `${plan.count} Stück, ${plan.cost} Vorräte`;
+  ctx.font = "600 15px 'Saira Semi Condensed', sans-serif";
+  ctx.textAlign = 'center';
+  const width = ctx.measureText(text).width + 20;
+  // Nie über den Bildrand hinaus
+  const at = clamp(tx, width / 2 + 6, stage.width - width / 2 - 6);
+  ctx.fillStyle = plan.problem ? 'rgba(74,18,12,.92)' : 'rgba(8,30,34,.9)';
+  ctx.fillRect(at - width / 2, ty - 20, width, 26);
+  ctx.fillStyle = plan.problem ? '#ffd9d0' : '#d8f5e0';
+  ctx.fillText(text, at, ty - 2);
 }
 
 function drawDragBox(ctx: CanvasRenderingContext2D, s: Session): void {

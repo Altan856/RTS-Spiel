@@ -1,4 +1,5 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
+import { isWall } from '../sim/walls';
 import { type Announcement } from '../data/voices';
 import { STYLES, VICTORY, VICTORY_TYPES } from '../data/variety';
 import { TRAINING } from '../data/training';
@@ -707,6 +708,8 @@ export class Game {
       case 'built':
         if (e.building.type === 'waffe' && e.building.team !== HUMAN) this.alarm(e.building, 'Der Gegner hat eine Waffenzentrale!');
         if (e.building.team !== HUMAN || this.showcase) break;
+        // Bei einer Mauer erst melden, wenn das letzte Stück steht
+        if (isWall(e.building) && w.buildings.some((b) => b.team === HUMAN && isWall(b) && !b.done)) break;
         this.showToast(`${e.building.def.name} fertig`, true);
         this.audio.play('done');
         this.audio.announce('gebaut');

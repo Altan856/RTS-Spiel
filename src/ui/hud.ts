@@ -219,7 +219,12 @@ export class Hud {
     byId('gPts').hidden = !points;
     setText(byId('gPts'), String(points));
     byId('place').hidden = !this.session.ghost;
-    byId<HTMLButtonElement>('pOk').disabled = this.session.ghostProblem !== '';
+    const { ghost } = this.session;
+    const wall = ghost?.type === 'mauer';
+    byId<HTMLButtonElement>('pOk').disabled = wall ? !ghost.wall || ghost.wall.plan.problem !== '' : this.session.ghostProblem !== '';
+    byId('pTurn').hidden = wall;
+    setText(byId('pOk'), wall ? (ghost.wall?.plan.count ? `Bauen (${ghost.wall.plan.cost})` : 'Linie ziehen') : 'Hier bauen');
+    setText(byId('pNo'), wall ? 'Fertig' : 'Abbrechen');
     this.info.update();
     this.dossier.update();
   }
@@ -313,7 +318,7 @@ export class Hud {
       cDoz: true, cBase: true, cBox: true,
       cAm: armed.length > 0, cGuard: armed.length > 0, cJets: units.some((u) => u.def.squadron), cDeck: units.some((u) => u.def.squadron || u.def.crew), cStance: armed.length > 0, cForm: units.filter(canMarch).length > 1, cStop: units.length > 0,
       cNone: s.selection.size > 0, cEvac: s.selectedShelter() !== null,
-      cRep: units.length ? units.some((u) => isHurt(u) && mendsAt(u) !== null) : building !== undefined && building.done && building.hp < building.maxHp,
+      cRep: units.length ? units.some((u) => isHurt(u) && mendsAt(u) !== null) : s.selectedBuildings().some((b) => b.done && b.hp < b.maxHp),
       cSell: building !== undefined && !(building.done && building.type === 'hq'),
     };
     for (const [id, on] of Object.entries(needed)) byId(id).classList.toggle('idle', !on);
@@ -490,7 +495,8 @@ export class Hud {
   private buildingCard(box: HTMLElement, type: BuildingType): Card {
     const def = buildingDefOf(this.session.world, HUMAN, type);
     const title = (): string => {
-      const values: [string, string][] = [['Leben', String(def.hp)], ['Bauzeit', `${def.buildTime} s`]];
+      const each = type === 'mauer' ? ' je Stück' : '';
+      const values: [string, string][] = [['Leben', def.hp + each], ['Bauzeit', `${def.buildTime} s${each}`]];
       if (def.income) values.push(['Einkommen', `+${def.income} /s`]);
       if (def.shelter) values.push(['Plätze', String(def.shelter)]);
       if (def.power) values.push(['Energie', `${def.power > 0 ? '+' : ''}${def.power}`]);

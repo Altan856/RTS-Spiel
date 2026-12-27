@@ -15,7 +15,7 @@ type Point = [x: number, y: number];
 
 type Gesture =
   /** Noch unentschieden: wird ein Klick oder eine Bewegung. */
-  | { kind: 'tap' | 'pan' | 'box' | 'inspect' | 'none'; start: Point; ground: { x: number; z: number }; touch: boolean; button: number; shift: boolean }
+  | { kind: 'tap' | 'pan' | 'box' | 'wall' | 'inspect' | 'none'; start: Point; ground: { x: number; z: number }; touch: boolean; button: number; shift: boolean }
   | { kind: 'pinch'; distance: number; zoom: number; ground: { x: number; z: number } };
 
 export class PointerInput {
@@ -88,6 +88,8 @@ export class PointerInput {
     if (this.points.size === 2) {
       const { distance, center } = this.twoFingers();
       this.session.dragBox = null;
+      // Der erste Finger wollte die Karte schieben, keine Mauer ziehen
+      if (this.session.ghost?.wall?.plan.cells.length === 1) delete this.session.ghost.wall;
       this.gesture = { kind: 'pinch', distance, zoom: this.stage.distance, ground: this.stage.groundAt(...center) };
       return;
     }
@@ -98,6 +100,10 @@ export class PointerInput {
     };
     this.gesture = gesture;
     if (!touch && e.button === MIDDLE_BUTTON) gesture.kind = 'pan';
+    else if (this.session.ghost?.type === 'mauer' && e.button !== RIGHT_BUTTON) {
+      gesture.kind = 'wall';
+      this.actions.drawWall(gesture.ground.x, gesture.ground.z, gesture.ground.x, gesture.ground.z);
+    }
     else if (touch && this.session.tool === 'box') gesture.kind = 'box';
     else if (!this.session.ghost && e.button !== RIGHT_BUTTON) {
       this.longPress = window.setTimeout(() => {
@@ -142,6 +148,10 @@ export class PointerInput {
       g.kind = g.touch ? 'pan' : g.button === 0 && !this.session.ghost ? 'box' : 'none';
     }
     if (g.kind === 'pan') this.dragGround(g.ground, p);
+    else if (g.kind === 'wall') {
+      const to = this.stage.groundAt(...p);
+      this.actions.drawWall(g.ground.x, g.ground.z, to.x, to.z);
+    }
     else if (g.kind === 'box') this.session.dragBox = { x0: g.start[0], y0: g.start[1], x1: p[0], y1: p[1] };
   }
 
@@ -173,6 +183,8 @@ export class PointerInput {
     }
     if (g.kind === 'inspect') this.actions.endInspect();
     else if (g.kind === 'box') this.actions.finishDragBox();
+    // Mit der Maus baut das Loslassen, mit dem Finger erst der Knopf
+    else if (g.kind === 'wall' && !g.touch) this.actions.confirmPlacing();
     else if (g.kind === 'tap') this.tap(g);
   }
 

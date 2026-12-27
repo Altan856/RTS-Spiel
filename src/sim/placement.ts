@@ -81,7 +81,8 @@ function tooClose(b: Building, x: number, z: number, half: number, apron: number
   const other = (b.def.size * CELL) / 2;
   const gapX = Math.abs(b.x - x) - half - other;
   const gapZ = Math.abs(b.z - z) - half - other;
-  const least = buildGap * CELL - 0.01;
+  // Mauern dürfen direkt an Gebäude anschließen, nur nicht hineinragen
+  const least = b.type === 'mauer' ? -0.01 : buildGap * CELL - 0.01;
   if (gapX < least && gapZ < least) return 'Zu dicht am nächsten Gebäude';
   // Vorplätze bleiben frei, der eigene und der des anderen Gebäudes.
   const blocked = coversApron(x, z, half, apron, facing, b.x, b.z, other) || coversApron(b.x, b.z, other, (b.def.apron ?? 0) * CELL, b.facing, x, z, half);
@@ -89,7 +90,7 @@ function tooClose(b: Building, x: number, z: number, half: number, apron: number
 }
 
 /** Steht ein Quadrat (Mitte `ox`, `oz`, halbe Kante `other`) auf dem Vorplatz eines Gebäudes? */
-function coversApron(x: number, z: number, half: number, apron: number, facing: Facing, ox: number, oz: number, other: number): boolean {
+export function coversApron(x: number, z: number, half: number, apron: number, facing: Facing, ox: number, oz: number, other: number): boolean {
   const [side, ahead] = unturned(facing, ox - x, oz - z);
   return apron > 0 && ahead > 0 && Math.abs(side) < half + other && ahead - half - other < apron;
 }

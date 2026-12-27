@@ -1,4 +1,5 @@
 /** Bewegungen des Soldaten. Jede Funktion liefert die Haltung zu einem Zeitpunkt. */
+import { SOLDIER_MOTION } from '../../src/data/animation.ts';
 import type { P3 } from './mesh.ts';
 import type { Pose } from './skeleton.ts';
 
@@ -12,6 +13,9 @@ export interface Clip {
 /** Weg, den der Soldat in einem Laufzyklus zurücklegt. Muss zum Vortrieb passen, sonst rutschen die Füße. */
 export const RUN_STRIDE = 3.3;
 const RUN_SECONDS = 0.7;
+/** Dasselbe für den ruhigen Schritt in Formation. */
+export const WALK_STRIDE = SOLDIER_MOTION.walkStride;
+const WALK_SECONDS = 0.95;
 
 const { sin, cos, PI } = Math;
 const TAU = PI * 2;
@@ -122,6 +126,39 @@ function run(t: number, aiming: boolean): Pose {
   };
 }
 
+/** Fußbahn beim Gehen: länger am Boden, flach über den Boden nach vorn, Ferse zuerst. */
+const TREAD = 0.6;
+function walkFoot(phase: number): { z: number; y: number; pitch: number } {
+  const front = 0.42;
+  const back = front - WALK_STRIDE * TREAD;
+  if (phase < TREAD) {
+    const k = phase / TREAD;
+    const push = smooth(clamp01((k - 0.68) / 0.32));
+    return { z: mix(front, back, k), y: 0.12 + push * 0.1, pitch: mix(-0.3 * (1 - clamp01(k / 0.18)), 0.62, push) };
+  }
+  const [z, y, pitch] = curve(
+    [[TREAD - 0.02, back + WALK_STRIDE * 0.02, 0.21, 0.6], [TREAD, back, 0.22, 0.62], [0.72, -0.3, 0.32, 0.7], [0.84, 0.12, 0.24, 0.1], [0.94, 0.4, 0.17, -0.28], [1, front, 0.12, -0.3], [1.02, front - WALK_STRIDE * 0.02, 0.12, -0.26]],
+    phase,
+  );
+  return { z: z!, y: y!, pitch: pitch! };
+}
+
+/** Gehen: aufrecht, Gewehr vor der Brust, der Blick wandert. */
+function walk(t: number): Pose {
+  const phase = t / WALK_SECONDS;
+  const [l, r] = [walkFoot(phase % 1), walkFoot((phase + 0.5) % 1)];
+  const swing = cos((phase - 0.02) * TAU);
+  const bob = -cos((phase - TREAD / 2 + 0.05) * 2 * TAU);
+  return {
+    ...base,
+    hips: [sin((phase + 0.06) * TAU) * 0.03, 0.985 - bob * 0.018, 0],
+    hipsRot: [0.05, -swing * 0.12, sin((phase + 0.06) * TAU) * 0.035],
+    spine: [0.07, swing * 0.1, 0], chest: [0.04, swing * 0.13, 0], head: [-0.04, -swing * 0.12, 0],
+    weapon: [-0.11 + swing * 0.02, -0.13 - bob * 0.008, 0.3], weaponRot: [0.5, 0.78 + swing * 0.06, 0.18],
+    footL: [0.11, l.y, l.z], footR: [-0.11, r.y, r.z], footPitchL: l.pitch, footPitchR: r.pitch, footYawL: 0.1, footYawR: -0.1,
+  };
+}
+
 /** Anschlag im Stehen. `kick` ist der Rückstoß eines Feuerstoßes. */
 function aim(kick: number, breath: number): Pose {
   return {
@@ -203,6 +240,45 @@ const dieFront = sequence(struck, [
   [1.1, { hips: [0, 0.22, 0.3], hipsRot: [1.5, 0.05, 0.08], footL: [0.2, 0.26, -0.55] }],
   [1.4, { hips: [0, 0.18, 0.3], hipsRot: [1.55, 0.08, 0.06], head: [-0.1, 0.65, 0], footL: [0.24, 0.12, -0.62], footR: [-0.24, 0.12, -0.64], footYawL: 0.5, footYawR: -0.4 }],
 ]);
+
+/** Magazinwechsel: Gewehr kippen, leeres Magazin weg, neues aus der Tasche, einschlagen, durchladen. */
+const reload = sequence({ ...aim(0, 0), handL: [0.12, 1.42, 0.5], handR: [-0.3, 1.3, 0.2] }, [
+  [0.3, { weapon: [-0.12, 1.38, 0.3], weaponRot: [-0.42, 0.42, -0.35], head: [0.34, 0.05, 0.05], chest: [0.1, 0.05, 0], hips: [0, 0.99, 0] }],
+  [0.5, { holdL: 0, handL: [0.0, 1.22, 0.42] }],
+  [0.85, { handL: [0.28, 0.98, 0.12], chest: [0.16, 0.16, 0.05], head: [0.42, 0.25, 0] }],
+  [1.05, { handL: [0.29, 0.96, 0.1] }],
+  [1.45, { handL: [-0.02, 1.16, 0.42], chest: [0.1, 0.02, 0], head: [0.36, 0, 0] }],
+  [1.55, { handL: [-0.04, 1.27, 0.42], weapon: [-0.12, 1.41, 0.3] }],
+  [1.8, { handL: [-0.1, 1.46, 0.28], weapon: [-0.12, 1.38, 0.3] }],
+  [1.95, { handL: [-0.06, 1.46, 0.08], weapon: [-0.12, 1.38, 0.27] }],
+  [2.3, { holdL: 1, handL: [0.12, 1.42, 0.5], weaponRot: [0.1, 0.12, 0], weapon: [-0.12, 1.5, 0.3], head: [0.1, 0.25, 0.05], chest: [0.04, 0.1, 0] }],
+]);
+
+/** Entspannt: Gewehr hängt, eine Hand am Helm, dann schultert er wieder. */
+const relax = sequence({ ...base, handL: [0.36, 1.05, 0.14] }, [
+  [0.6, { weaponRot: [0.85, 0.7, 0.15], weapon: [-0.13, -0.22, 0.27], holdL: 0, handL: [0.34, 1.1, 0.16], hips: [0.045, 1.045, 0], hipsRot: [0, 0.1, 0.035] }],
+  [1.4, { handL: [0.17, 1.98, 0.14], head: [0.16, 0.1, -0.08], chest: [0.06, -0.08, 0] }],
+  [1.9, { handL: [0.19, 2.0, 0.12], head: [0.1, 0.05, 0.06] }],
+  [2.7, { handL: [0.35, 1.08, 0.1], head: [0, 0.5, 0], chest: [0, 0.1, 0] }],
+  [3.9, { head: [0.02, 0.55, 0] }],
+  [4.8, { head: [0.02, -0.4, 0], chest: [0, -0.06, 0], hips: [-0.04, 1.05, 0], hipsRot: [0, 0.05, -0.03] }],
+  [5.8, { holdL: 1, handL: [0.36, 1.05, 0.14], weapon: base.weapon, weaponRot: base.weaponRot, head: [0, -0.3, 0] }],
+  [7, { head: [0, 0, 0], chest: [0, 0, 0], hips: [0, 1.06, 0], hipsRot: [0, 0, 0] }],
+]);
+
+/** Hinter der Mauer: geduckt mit dem Gewehr vor der Brust, ab und zu ein Blick darüber. */
+function cover(t: number): Pose {
+  const breath = sin((t / 2) * TAU);
+  const up = curve([[0, 0], [2.6, 0], [3.2, 1], [4.6, 1], [5.1, 0], [7.9, 0]], t, 8)[0]!;
+  const look = curve([[0, -0.3], [1.6, 0.35], [3.2, -0.45], [4.4, 0.45], [5.4, 0.1], [7, -0.35]], t, 8)[0]!;
+  return {
+    ...base,
+    hips: [0, mix(0.7, 0.9, up) + breath * 0.004, -0.06], hipsRot: [0.2, 0.15, 0], spine: [mix(0.34, 0.16, up) + breath * 0.012, 0, 0], chest: [mix(0.2, 0.06, up), look * 0.2, 0],
+    head: [mix(-0.32, -0.2, up), look * 0.8, 0],
+    weapon: [-0.1, -0.12, 0.27], weaponRot: [-0.95, 0.35, 0.1],
+    footL: [0.2, 0.12, 0.3], footR: [-0.2, 0.17, -0.3], footPitchL: 0, footPitchR: 0.5, footYawL: 0.3, footYawR: -0.35,
+  };
+}
 
 /** Von einer Explosion nach hinten geschleudert. */
 const dieBlast = sequence(struck, [
@@ -359,6 +435,10 @@ export const CLIPS: Clip[] = [
   { name: 'arbeiten', duration: 1, loop: true, pose: (t) => ({ ...kneel(t, [0.14, 1.0, 0.52], [-0.14, 0.92, 0.55]), hips: [0, 0.66, -0.08] }) },
   { name: 'moerser', duration: 2.8, loop: false, pose: mortar },
   { name: 'stehen', duration: 6, loop: true, pose: idle },
+  { name: 'gehen', duration: WALK_SECONDS, loop: true, pose: walk },
+  { name: 'nachladen', duration: 2.6, loop: false, pose: reload },
+  { name: 'ruhen', duration: 7, loop: false, pose: relax },
+  { name: 'deckung', duration: 8, loop: true, pose: cover },
   { name: 'laufen', duration: RUN_SECONDS, loop: true, pose: (t) => run(t, false) },
   { name: 'laufen_zielen', duration: RUN_SECONDS, loop: true, pose: (t) => run(t, true) },
   { name: 'feuern', duration: 2.4, loop: false, pose: fire },

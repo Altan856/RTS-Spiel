@@ -19,6 +19,8 @@ describe('Länder', () => {
       const { look, special } = COUNTRIES[c];
       if (!look) continue;
       for (const type of [...BUILDING_TYPES, ...UNIT_TYPES]) {
+        // Die Mauer sieht bei allen gleich aus, nur der Streifen hat die Farbe der Seite
+        if (type === 'mauer') continue;
         if (type in UNITS && UNITS[type as keyof typeof UNITS].special && !['koloss', 'adler', 'hagel'].includes(type)) continue;
         if (type in UNITS && UNITS[type as keyof typeof UNITS].crew) continue;
         if (!hasBuildingType(type as BuildingType, c)) continue;

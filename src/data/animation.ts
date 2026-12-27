@@ -84,6 +84,23 @@ export const SOLDIER_MOTION = {
   aimHold: 1.4,
   /** Ab dieser Geschwindigkeit wird gelaufen. */
   runFrom: 0.6,
+  /** Bis zu dieser Geschwindigkeit geht er ruhig, darüber rennt er. Dazu der Weg eines Schrittpaars im Gehen. */
+  walkUpTo: 2.9,
+  walkStride: 1.55,
+  /** Wie schnell der Körper einer neuen Richtung folgt: im Gefecht, im Lauf und im Stand (Bogenmaß je Sekunde). */
+  turn: { fight: 16, move: 8, stand: 4.2 },
+  /** Ab dieser Abweichung setzt er im Stand die Füße um, statt sich zu drehen wie eine Figur. So viel Schritt je Bogenmaß. */
+  stepFrom: 0.12,
+  stepPerTurn: 0.62,
+  /** Neigung in die Beschleunigung und in die Kurve, und der Ruck bei einem Treffer. */
+  lean: { speed: 0.055, turn: 0.035, most: 0.2, follow: 7, hit: 0.17 },
+  /** Nach dem Gefecht lädt nach, wer mindestens so oft geschossen hat. */
+  reload: { from: 4, seconds: 2.5 },
+  /** Wer lange wartet, richtet alle paar Sekunden Helm und Gewehr. */
+  relaxEvery: 17,
+  relaxSeconds: 7,
+  /** Unterschied in der Körpergröße zwischen zwei Soldaten. */
+  sizes: 0.035,
   /** Jeder dritte Schütze feuert auf einem Knie. Um so viel tiefer sitzt dann das Mündungsfeuer. */
   kneelEvery: 3,
   muzzleDrop: { knien_feuern: 0.37, liegen_feuern: 1.2 } as Partial<Record<string, number>>,

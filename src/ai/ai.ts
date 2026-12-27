@@ -1,4 +1,5 @@
 /** Computergegner. Er sieht die ganze Karte, spielt aber nur mit denselben Befehlen wie der Mensch. */
+import { isWall } from '../sim/walls';
 import { EVENT_RULES, STYLES, ZONES } from '../data/variety';
 import type { Entity } from '../sim/types';
 import { AI } from '../data/ai';
@@ -31,8 +32,8 @@ const ids = (list: { id: number }[]): number[] => list.map((e) => e.id);
 export function think(w: World, team: Team): void {
   const ai = w.ai[team];
   if (!ai) return;
-  const own = w.buildings.filter((b) => b.team === team);
-  const enemy = w.buildings.filter((b) => !allied(w, b.team, team));
+  const own = w.buildings.filter((b) => b.team === team && !isWall(b));
+  const enemy = w.buildings.filter((b) => !allied(w, b.team, team) && !isWall(b));
   const base = own.find((b) => b.type === 'hq') ?? own[0];
   if (!base) return;
 
@@ -335,7 +336,7 @@ function commandJets(w: World, team: Team, base: Building): void {
   const danger = (at: { x: number; z: number }): number => guards.filter((g) => Math.hypot(g.x - at.x, g.z - at.z) < 20).length;
   const targets = [
     ...w.units.filter((u) => !allied(w, u.team, team) && u.def.armor === 'vehicle'),
-    ...w.buildings.filter((b) => !allied(w, b.team, team) && b.type !== 'hq'),
+    ...w.buildings.filter((b) => !allied(w, b.team, team) && b.type !== 'hq' && !isWall(b)),
   ];
   const score = (t: Unit | Building): number => t.def.cost * (t.kind === 'unit' && !t.def.weapon ? 1.6 : 1) * (0.6 + w.rng.next() * 0.8) - danger(t) * 450;
   const best = targets.map((t) => ({ t, s: score(t) })).sort((a, b) => b.s - a.s)[0];
