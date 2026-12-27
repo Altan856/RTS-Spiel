@@ -25,8 +25,8 @@ export interface DaytimeDef {
 }
 export const DAYTIMES = {
   tag: { name: 'Tag', sun: '#ffffff', intensity: 1, sky: '#ffffff', ambient: 1, plants: '#ffffff', lamps: 0 },
-  abend: { name: 'Abend', sun: '#ffb683', intensity: 0.82, sky: '#a4aede', ambient: 0.84, plants: '#d3a68a', lamps: 0.13 },
-  nacht: { name: 'Nacht', sun: '#7f9dff', intensity: 0.38, sky: '#6a82c8', ambient: 0.62, plants: '#566a9c', lamps: 1 },
+  abend: { name: 'Abend', sun: '#ffb683', intensity: 1.02, sky: '#b9c0ea', ambient: 1.12, plants: '#d3a68a', lamps: 0.13 },
+  nacht: { name: 'Nacht', sun: '#a9bcff', intensity: 0.5, sky: '#7f94d2', ambient: 0.84, plants: '#7086b8', lamps: 1 },
 } satisfies Record<string, DaytimeDef>;
 export type Daytime = keyof typeof DAYTIMES;
 export const DAYTIME_TYPES = Object.keys(DAYTIMES) as Daytime[];
@@ -34,7 +34,10 @@ export const DAYTIME_TYPES = Object.keys(DAYTIMES) as Daytime[];
 /** Lichtkegel am Boden: Größe, und wievielmal heller der Boden in der Mitte wird. */
 export const LAMPS = {
   street: { radius: 6.6, strength: 24, color: '#ffc478', height: 4.72, reach: 1.15 },
-  yard: { spread: 1, strength: 5, color: '#ffd9a0' },
+  /** Schein der Gebäude: reicht weit über die Bodenplatte hinaus, `edge` ist der Abstand in Einheiten. */
+  yard: { spread: 1.5, edge: 8, strength: 2.1, color: '#ffd39a' },
+  /** Schwacher Schein um Truppen, damit man sie nachts findet. */
+  troop: { radius: 4.2 },
   beam: { length: 9, width: 5.2, strength: 13, color: '#fff0cf' },
 };
 

@@ -213,12 +213,12 @@ export const RANKS = {
 /** Täuschkörper und Ausweichmanöver von Hubschraubern und Jets gegen Lenkraketen. */
 export const FLARES = {
   /** Ladungen je Flugzeug und Sekunden, bis eine nachgeladen ist. */
-  count: 2,
-  reload: 20,
+  count: 3,
+  reload: 16,
   /** Ab dieser Entfernung der Rakete wird reagiert. */
   distance: 11,
   /** Wie oft eine Rakete darauf hereinfällt. */
-  success: 0.5,
+  success: 0.6,
   /** Ohne Täuschkörper: Chance, die Rakete auszumanövrieren. */
   dodge: { jet: 0.12, helicopter: 0.1 },
   /** Dauer des Manövers in Sekunden und seitliches Ausweichen. */

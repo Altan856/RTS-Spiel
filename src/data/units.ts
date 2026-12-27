@@ -138,12 +138,12 @@ export const UNITS: Record<UnitType, UnitDef> = {
     weapon: { kind: 'gatling', damage: 8, cooldown: 0.13, range: 16, muzzle: { forward: 2.3, height: 2.3, side: 0.75 } },
   },
   sperber: {
-    name: 'Sperber', text: 'Schneller Jäger mit Raketen gegen Luft und Boden. Lädt am Flughafen nach.', cost: 960, buildTime: 13, hp: 185, speed: 25, radius: 1.6, body: { width: 4.4, length: 5.8 },
+    name: 'Sperber', text: 'Schneller Jäger mit Raketen gegen Luft und Boden. Lädt am Flughafen nach.', cost: 960, buildTime: 13, hp: 215, speed: 25, radius: 1.6, body: { width: 4.4, length: 5.8 },
     armor: 'air', builtAt: 'flugfeld', sight: 14, turnRate: 1.9, jet: { ammo: 4, reloadSeconds: 2.2 },
     weapon: { kind: 'rocket', damage: 74, cooldown: 0.45, range: 19, muzzle: { forward: 1, height: -0.2, side: 1.2 } },
   },
   habicht: {
-    name: 'Habicht', text: 'Bomber gegen Gebäude und Panzer. Lädt am Flughafen nach.', cost: 1120, buildTime: 15, hp: 235, speed: 21, radius: 1.6, body: { width: 4.8, length: 5.8 },
+    name: 'Habicht', text: 'Bomber gegen Gebäude und Panzer. Lädt am Flughafen nach.', cost: 1120, buildTime: 15, hp: 340, speed: 21, radius: 1.6, body: { width: 4.8, length: 5.8 },
     armor: 'air', builtAt: 'flugfeld', requires: 'labor', sight: 13, turnRate: 1.6, jet: { ammo: 2, reloadSeconds: 6 },
     weapon: { kind: 'bomb', damage: 330, cooldown: 0.16, range: 15, splash: 5.2, spread: 2.4, muzzle: { forward: 0, height: 0 } },
   },

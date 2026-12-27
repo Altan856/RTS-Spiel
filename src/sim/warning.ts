@@ -32,6 +32,9 @@ export function stepWarnings(w: World): void {
 /** Alle Warntürme dieser Seite heulen. false = es gibt keinen. */
 export function soundSirens(w: World, team: Team): boolean {
   const towers = w.buildings.filter((b) => b.team === team && works(w, b));
-  for (const b of towers) b.alertUntil = w.time + ALERT.sirenFor;
+  for (const b of towers) {
+    if (b.alertUntil < w.time) b.alertFrom = w.time;
+    b.alertUntil = w.time + ALERT.sirenFor;
+  }
   return towers.length > 0;
 }

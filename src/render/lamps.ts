@@ -9,6 +9,10 @@ import { InstanceBatch, pose } from './instances';
 const FALLOFF = `
   float r = length(vUv * 2. - 1.);
   float light = pow(max(0., 1. - r), 1.7);`;
+/** Breiter, weicher Schein rund um Gebäude und Truppen. */
+const SOFT = `
+  float r = length(vUv * 2. - 1.);
+  float light = pow(max(0., 1. - r), 1.15);`;
 /** Kegel: schmal am Fahrzeug, breit und schwächer nach vorn. */
 const BEAM = `
   float along = vUv.y;
@@ -36,7 +40,7 @@ export class Lamps {
   constructor(scene: THREE.Scene) {
     const flat = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     const ahead = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0).rotateX(Math.PI / 2);
-    const [street, yard, beam] = [lightMaterial(LAMPS.street.color, FALLOFF), lightMaterial(LAMPS.yard.color, FALLOFF), lightMaterial(LAMPS.beam.color, BEAM)];
+    const [street, yard, beam] = [lightMaterial(LAMPS.street.color, FALLOFF), lightMaterial(LAMPS.yard.color, SOFT), lightMaterial(LAMPS.beam.color, BEAM)];
     beam.side = THREE.DoubleSide;
     this.materials = [[street, LAMPS.street.strength], [yard, LAMPS.yard.strength], [beam, LAMPS.beam.strength]];
     this.pools = new InstanceBatch(scene, flat, street, { renderOrder: 3 }, 32);
@@ -74,9 +78,15 @@ export class Lamps {
         const [x, z] = [u.prevX + (u.x - u.prevX) * alpha, u.prevZ + (u.z - u.prevZ) * alpha];
         beam(x, heightAt(x, z), z, u.heading, u.def.body.length * 0.45, 1);
       }
+      for (const u of w.units) {
+        if (u.dead || u.def.armor === 'air' || u.def.armor === 'ship' || !inView(u.x, u.z) || !isSeen(w, u)) continue;
+        const [x, z] = [u.prevX + (u.x - u.prevX) * alpha, u.prevZ + (u.z - u.prevZ) * alpha];
+        const r = LAMPS.troop.radius * (u.def.armor === 'infantry' ? 0.7 : 1);
+        this.yards.push(pose(x, heightAt(x, z) + 0.12, z, r, 1, r));
+      }
       for (const b of [...w.buildings, ...w.houses]) {
         if (b.dead || !b.done || !known(b.x, b.z)) continue;
-        const r = b.radius * LAMPS.yard.spread * 1.7;
+        const r = b.radius * LAMPS.yard.spread + LAMPS.yard.edge;
         this.yards.push(pose(b.x, b.y + 0.2, b.z, r, 1, r));
       }
     }

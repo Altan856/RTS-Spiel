@@ -1,6 +1,5 @@
 /** Was jede Runde anders macht: Spielstile des Computers, Ereignisse auf der Karte und Siegziele. */
 import type { BuildingType } from './buildings';
-import type { Climate } from './map';
 import type { UnitType } from './units';
 
 /* ---------- Spielstile ---------- */
@@ -63,7 +62,7 @@ export const STYLE_TYPES = Object.keys(STYLES) as StyleType[];
 
 /* ---------- Ereignisse ---------- */
 
-export type EventType = 'abwurf' | 'panzer' | 'satellit' | 'kopfgeld' | 'boom' | 'sturm';
+export type EventType = 'abwurf' | 'panzer' | 'satellit' | 'kopfgeld' | 'boom';
 export interface EventDef {
   name: string;
   text: string;
@@ -80,9 +79,7 @@ export const EVENTS: Record<EventType, EventDef> = {
   satellit: { name: 'Satellitenbild', text: 'Du siehst für kurze Zeit die ganze Karte.', weight: 12, seconds: 25 },
   kopfgeld: { name: 'Kopfgeld', text: 'Jeder Abschuss bringt jetzt Vorräte. Zeit für einen Angriff!', weight: 16, seconds: 70 },
   boom: { name: 'Hochbetrieb', text: 'Sammler liefern die nächste Zeit deutlich mehr ab. Beschütze sie!', weight: 14, seconds: 75 },
-  sturm: { name: 'Sturm', text: 'Schlechte Sicht, und Jets können nicht starten. Gut für einen Überfall!', weight: 16, seconds: 50 },
 };
-export const STORM_NAMES: Record<Climate, string> = { wueste: 'Sandsturm', duenen: 'Sandsturm', schnee: 'Schneesturm', tropen: 'Tropensturm', mild: 'Gewitterfront' };
 export const EVENT_RULES = {
   /** Erstes Ereignis nach so vielen Sekunden, danach Abstände zwischen diesen beiden Werten. */
   first: 120,
@@ -97,7 +94,6 @@ export const EVENT_RULES = {
   spread: 0.24,
   bounty: 0.4,
   harvest: 1.6,
-  stormSight: 0.6,
   /** So viele Truppen schickt der Computer zu einer Kiste. */
   aiSquad: 3,
 };

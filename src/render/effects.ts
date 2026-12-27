@@ -287,6 +287,17 @@ export class Effects {
       this.impact(x, y, z);
       return;
     }
+    if (kind === 'hyper') {
+      // Kaum zu sehen, dann schlägt es ein: weißer Blitz, Glutfächer, Druckwelle
+      this.fire.add(x, y + 1.5, z, 0, 0, 0, 0.22, 26, 12, [1, 0.97, 0.9, 1]);
+      this.explode(x, y, z, 2.7, 'pilz');
+      for (let i = 0; i < 5; i++) this.blasts.push({ x: x + mid() * 9, y, z: z + mid() * 9, size: 1.1 + rnd() * 0.6, delay: 0.05 + i * 0.05, small: true, kind: i % 2 ? 'oelbrand' : 'feuerball' });
+      this.waves.push({ x, z, reach: 17, delay: 0 }, { x, z, reach: 26, delay: 0.14 });
+      this.dirtFountain(x, z, 2.4);
+      this.scorch(x, z, 13);
+      this.shake += 0.5 * Math.max(0.15, 1 - Math.hypot(x - this.look.x, z - this.look.z) / 70);
+      return;
+    }
     if (kind === 'rakete') {
       this.explode(x, y, z, 1.55, rnd() < 0.55 ? 'granate' : 'feuerball');
       this.scorch(x, z, 4.6);
@@ -1232,6 +1243,17 @@ export class Effects {
       // Kommt schräg aus der Richtung der eigenen Basis
       const side = strikeDirection(w, b.team);
       const rocket = b.kind === 'rakete' || b.kind === 'gift' || b.kind === 'taktik';
+      if (b.kind === 'hyper' && dt > 0) {
+        // Glühender Strich mit weißem Kondensstreifen
+        const [hx, hy, hz] = [b.x + side * 95 * t, ground + 130 * t, b.z - side * 95 * t];
+        for (let i = 0; i < 10; i++) {
+          const k = i * 0.012;
+          this.fire.add(hx + side * 95 * k, hy + 130 * k, hz - side * 95 * k, 0, 0, 0, 0.12, 2.6 - i * 0.2, 0.8, [1, 0.8 - i * 0.03, 0.5, 1]);
+          this.smoke.add(hx + side * 95 * k, hy + 130 * k, hz - side * 95 * k, mid(), 0, mid(), 1.3, 0.8, 2.6, [0.9, 0.92, 0.95, 0.4]);
+        }
+        this.glow(b.x, b.z, 12, 0.05);
+        continue;
+      }
       const size = b.kind === 'taktik' ? 3.2 : b.kind === 'gift' ? 2 : 1;
       const [slope, speed] = rocket ? [17, 42] : [26, 120];
       const [x, y, z] = [b.x + side * slope * t, ground + speed * t, b.z - side * slope * t];

@@ -82,6 +82,8 @@ export const LOOPS = {
 export type Loop = keyof typeof LOOPS;
 /** Genaue Länge eines Durchlaufs in Sekunden, wo der Übergang auf die Schwingung passen muss. */
 export const LOOP_LENGTHS: Partial<Record<Loop, number>> = { 'l-sirene': 5.2, 'l-sirene2': 3.2, 'l-sirene3': 2.4, 'l-sirene4': 6, 'l-sirene5': 2.8 };
+/** Die Sirene heult so viele Sekunden laut und sinkt dann auf diesen Anteil. */
+export const SIREN_FADE = { loudFor: 7, over: 3, rest: 0.22 };
 /** Welche Sirene in welchem Land heult. */
 export const SIRENS: Record<CountryType, Loop> = {
   usa: 'l-sirene2', china: 'l-sirene5', grf: 'l-sirene4', syndikat: 'l-sirene4', tuerkei: 'l-sirene', russland: 'l-sirene', europa: 'l-sirene3',

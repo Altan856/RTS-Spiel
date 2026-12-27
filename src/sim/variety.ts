@@ -1,6 +1,5 @@
 /** Abwechslung je Runde: Ereignisse, Kisten auf der Karte und umkämpfte Stellungen. Alles würfelt mit dem Zufall der Partie. */
-import { MAPS } from '../data/map';
-import { EVENT_RULES, EVENTS, type EventType, STORM_NAMES, type VictoryType, ZONES } from '../data/variety';
+import { EVENT_RULES, EVENTS, type EventType, type VictoryType, ZONES } from '../data/variety';
 import { CELL, cellAt, cellX, cellZ, landConnected, WORLD } from '../map/terrain';
 import { freeSpot } from './collision';
 import { freeCellNear } from './pathing';
@@ -63,7 +62,7 @@ export function startEvent(w: World, kind: EventType): void {
   }
   if (kind === 'panzer') mirrored(w, 'panzer');
   const crate = kind === 'abwurf' || kind === 'panzer' ? v.crates.at(-1)! : null;
-  w.emit({ type: 'event', kind, name: kind === 'sturm' ? STORM_NAMES[MAPS[w.map].climate] : def.name, text: def.text, at: crate && { x: crate.x, z: crate.z } });
+  w.emit({ type: 'event', kind, name: def.name, text: def.text, at: crate && { x: crate.x, z: crate.z } });
 }
 
 /** Zwei Kisten auf gespiegelten Plätzen, damit keine Seite im Vorteil ist. */

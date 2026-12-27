@@ -214,6 +214,8 @@ export interface Building extends EntityBase {
   struckAt: number;
   /** Warnturm heult und blinkt bis zu diesem Zeitpunkt, `alerted` ist der letzte gemeldete Luftalarm. */
   alertUntil: number;
+  /** Seit wann er ohne Unterbrechung heult. */
+  alertFrom: number;
   alerted: number;
   /** Gehört der Auftrag an dieser Stelle zu einem Trupp? 0 = nein. */
   queueSquad: number[];
@@ -496,7 +498,7 @@ export type GameEvent =
   | { type: 'underAttack'; target: Entity }
   /** Der Warnturm meldet feindliche Flugzeuge. */
   | { type: 'airAlert'; team: Team; tower: Building; x: number; z: number; count: number }
-  | { type: 'airstrike'; team: Team; x: number; z: number }
+  | { type: 'airstrike'; team: Team; x: number; z: number; power: PowerType; seconds: number }
   | { type: 'emp'; team: Team; x: number; z: number; radius: number }
   | { type: 'generalRank'; team: Team; rank: number }
   | { type: 'superReady'; team: Team }

@@ -21,7 +21,6 @@ function siren(name: string, seconds: number, pitch: (t: number) => number, low:
       // Angerundete Säge: hell genug, um durchzudringen
       v += (Math.sin(p * 2 * Math.PI) + 0.45 * Math.sin(p * 4 * Math.PI) + 0.28 * Math.sin(p * 6 * Math.PI) + 0.15 * Math.sin(p * 10 * Math.PI)) * [0.5, 0.36, 0.2][j]!;
     });
-    v += (Math.random() * 2 - 1) * 0.05 * k;
     soft += (v - soft) * 0.45;
     out.writeFloatLE(Math.tanh(soft * 1.5) * (!lead ? Math.min(1, k * 2.2) * Math.min(1, (seconds - t) * 3) : 1), i * 4);
   }

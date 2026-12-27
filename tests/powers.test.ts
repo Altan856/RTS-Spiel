@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COUNTRY_TYPES } from '../src/data/countries';
 import { GENERAL_TYPES } from '../src/data/generals';
-import { AURAS, POWER_TYPES, powersOf, type PowerType, SUPPLIES } from '../src/data/powers';
+import { AURAS, POWER_TYPES, powersOf, type PowerType, SCAN, SUPPLIES } from '../src/data/powers';
 import { execute } from '../src/sim/commands';
 import { damageEntity } from '../src/sim/combat';
 import type { Building, Unit, World } from '../src/sim/types';
@@ -173,5 +173,42 @@ describe('Sicht', () => {
     expect(w.vision.every((v) => v > 0)).toBe(true);
     expect(isSeen(w, foe)).toBe(false);
     expect(w.buildings.filter((b) => b.team === 1).some((b) => isSeen(w, b))).toBe(false);
+  });
+});
+
+describe('Aufklärung', () => {
+  it('zeigt gegnerische Gebäude nur, solange sie läuft', () => {
+    const w = match();
+    w.revealAll = false;
+    const hq = w.buildings.find((b) => b.team === 1)!;
+    arm(w, 'spaeh');
+    execute(w, 0, { type: 'power', power: 'spaeh', x: hq.x, z: hq.z });
+    run(w, 1);
+    expect(isSeen(w, hq)).toBe(true);
+    run(w, SCAN.levels[0]!.duration + 2);
+    expect(isSeen(w, hq)).toBe(false);
+  });
+});
+
+describe('Jets im Angriff', () => {
+  it('ziehen bis zum Abwurf durch, erst danach weichen sie aus', () => {
+    const w = match();
+    w.money.fill(90000);
+    const hq = w.buildings.find((b) => b.team === 0)!;
+    const foe = w.buildings.find((b) => b.team === 1)!;
+    spawnBuilding(w, 'kraftwerk', 0, hq.cellX, hq.cellZ - 9, true);
+    spawnBuilding(w, 'labor', 0, hq.cellX - 7, hq.cellZ - 9, true);
+    spawnBuilding(w, 'flugfeld', 0, hq.cellX + 8, hq.cellZ - 14, true);
+    spawnBuilding(w, 'kraftwerk', 1, foe.cellX, foe.cellZ + 8, true);
+    spawnBuilding(w, 'luftabwehr', 1, foe.cellX - 5, foe.cellZ + 3, true);
+    for (let i = 0; i < 4; i++) execute(w, 0, { type: 'train', unit: 'habicht' });
+    run(w, 90);
+    const jets = w.units.filter((u) => u.flight);
+    execute(w, 0, { type: 'attack', units: jets.map((u) => u.id), target: foe.id });
+    for (let i = 0; i < 90; i++) {
+      run(w, 0.5);
+      for (const j of jets) if (!j.dead && j.target && j.flight!.ammo > 0) expect(j.flight!.flee ?? null).toBeNull();
+    }
+    expect(foe.maxHp - foe.hp).toBeGreaterThan(1000);
   });
 });

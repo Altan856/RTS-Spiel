@@ -1,5 +1,5 @@
 /** Dauerklänge aus der Lage auf dem Schlachtfeld: Motoren, Rotoren, Brände, ferne Front, Wind und Brandung. */
-import { SIRENS } from '../data/sounds';
+import { SIREN_FADE, SIRENS } from '../data/sounds';
 import type { Loop } from '../data/sounds';
 import { cellAt, hasSea, MAP, SEA_CELLS } from '../map/terrain';
 import { allied, isSeen } from '../sim/world';
@@ -28,7 +28,9 @@ export function ambience(w: World, at: { x: number; z: number; range: number }, 
   for (const b of w.buildings) {
     if (b.alertUntil <= w.time || !b.done || b.dead || !allied(w, b.team, 0)) continue;
     const loop = SIRENS[w.countries[b.team]];
-    sum[loop] = Math.max(sum[loop] ?? 0, 0.35 + 1.6 * Math.max(0, 1 - Math.hypot(b.x - at.x, b.z - at.z) / (at.range * 1.5)));
+    // Erst laut, nach ein paar Sekunden nur noch im Hintergrund
+    const tired = 1 - (1 - SIREN_FADE.rest) * Math.min(1, Math.max(0, w.time - b.alertFrom - SIREN_FADE.loudFor) / SIREN_FADE.over);
+    sum[loop] = Math.max(sum[loop] ?? 0, tired * (0.3 + 1.1 * Math.max(0, 1 - Math.hypot(b.x - at.x, b.z - at.z) / (at.range * 1.5))));
   }
   // Viele Motoren werden nicht beliebig laut
   for (const k of Object.keys(sum) as Loop[]) sum[k] = 1 - Math.exp(-sum[k]! * 1.3);

@@ -1,6 +1,5 @@
 /** Leiste im Spiel: Kupfer, Energie, Ziel, Knöpfe und Karten zum Bauen. */
-import { MAPS } from '../data/map';
-import { EVENTS, STORM_NAMES, ZONES } from '../data/variety';
+import { EVENTS, ZONES } from '../data/variety';
 import { FORMATIONS, type Shape, SHAPES } from '../data/rules';
 import { COMMAND_HELP } from '../data/help';
 import { type SquadDef, SQUADS, SQUAD_TYPES, type SquadType } from '../data/squads';
@@ -80,6 +79,7 @@ export class Hud {
   private tab: Tab = 'b';
   private producer = 0;
   private squadsShown = '';
+  private quickShown = '-';
   private readonly info: InfoPanel;
   private readonly dossier: Dossier;
 
@@ -135,13 +135,13 @@ export class Hud {
   /** Neue Partie: alles auf Anfang. */
   reset(): void {
     this.producer = 0;
-    this.squadsShown = '-';
+    this.squadsShown = this.quickShown = '-';
     document.querySelector<HTMLElement>('#tabs [data-t="s"]')!.hidden = !hasSea;
   }
 
   setVisible(visible: boolean): void {
     byId('shapes').hidden = true;
-    for (const id of ['hud', 'top', 'goal', 'supers', 'squads']) byId(id).hidden = !visible;
+    for (const id of ['hud', 'top', 'goal', 'supers', 'squads', 'quick']) byId(id).hidden = !visible;
     if (!visible) byId('place').hidden = byId('tip').hidden = byId('dossier').hidden = true;
   }
 
@@ -209,6 +209,7 @@ export class Hud {
     this.followSelection();
     for (const card of this.cards) card.update();
     this.updateSquads();
+    this.updateQuick();
     this.updateButtons();
     this.updateGoal();
     this.updateSupers();
@@ -257,6 +258,40 @@ export class Hud {
       setText(b.querySelector('em')!, String(g.units.length));
       b.querySelector<HTMLElement>('i')!.style.width = `${(100 * g.units.reduce((sum, u) => sum + u.hp / u.maxHp, 0)) / g.units.length}%`;
       b.classList.toggle('on', g === saved);
+    }
+  }
+
+  /** Leiste am Bildrand: freigeschaltete Fähigkeiten und die Superwaffe, ein Tipp genügt. Bei freien Punkten führt ein Knopf zum General. */
+  private updateQuick(): void {
+    const w = this.session.world;
+    const { levels, points } = w.careers[HUMAN];
+    const own = powersOf(w.generals[HUMAN], w.countries[HUMAN]).filter((p) => levels[p] > 0);
+    const centre = weaponCentre(w, HUMAN);
+    const kind = centre?.done ? superweaponOf(w, HUMAN) : null;
+    const box = byId('quick');
+    const free = points > 0 && powersOf(w.generals[HUMAN], w.countries[HUMAN]).some((p) => whyNotLearn(w, HUMAN, p) === '');
+    const key = own.join() + (kind ?? '') + free;
+    if (key !== this.quickShown) {
+      this.quickShown = key;
+      box.innerHTML = (kind ? `<button class="super" data-q="super" title="${SUPERWEAPONS[kind].name}">${SUPER_ICONS[kind]}<i></i><b></b></button>` : '') +
+        own.map((p) => `<button data-q="${p}" title="${POWERS[p].name}">${POWER_ICONS[p]}<i></i><b></b></button>`).join('') +
+        (free ? '<button class="points" data-q="punkte" title="Generalspunkt vergeben"><b>★</b><span>Punkt frei</span></button>' : '');
+      for (const b of box.querySelectorAll<HTMLElement>('button')) b.onclick = () => {
+        const q = b.dataset.q!;
+        if (q === 'punkte') this.showTab('g');
+        else if (q === 'super') this.actions.toggleSuperweapon();
+        else this.actions.togglePower(q as PowerType);
+      };
+    }
+    box.hidden = !box.children.length;
+    for (const b of box.querySelectorAll<HTMLElement>('button[data-q]')) {
+      const q = b.dataset.q!;
+      if (q === 'punkte') continue;
+      const [left, all] = q === 'super' ? [SUPERWEAPON_CHARGE - centre!.charge, SUPERWEAPON_CHARGE] : [w.cooldowns[HUMAN][q as PowerType], POWERS[q as PowerType].cooldown];
+      setText(b.querySelector('b')!, left > 0 ? String(Math.ceil(left)) : '');
+      b.querySelector<HTMLElement>('i')!.style.height = `${Math.max(0, Math.min(100, (100 * left) / all))}%`;
+      b.classList.toggle('ready', left <= 0);
+      b.classList.toggle('act', this.session.tool === q);
     }
   }
 
@@ -361,8 +396,6 @@ export class Hud {
     const w = this.session.world;
     const v = w.variety;
     byId('siren').hidden = !w.buildings.some((b) => b.alertUntil > w.time && !b.dead && allied(w, b.team, HUMAN));
-    byId('storm').hidden = v?.now?.kind !== 'sturm';
-    byId('storm').dataset.climate = MAPS[w.map].climate;
     if (!v) return '';
     let text = '';
     if (v.zones.length) {
@@ -371,7 +404,7 @@ export class Hud {
       const zones = v.zones.map((z) => `<i class="${z.side === null ? '' : z.side === mine ? 'ours' : 'theirs'}">${z.name}</i>`).join('');
       text += `<span class="zones">${zones} Du <b>${v.points[mine] ?? 0}</b> : ${best}${w.time < ZONES.opens ? `, zählt in ${Math.ceil(ZONES.opens - w.time)} s` : ` von ${ZONES.points}`}</span>`;
     }
-    if (v.now) text += `<span>${v.now.kind === 'sturm' ? STORM_NAMES[MAPS[w.map].climate] : EVENTS[v.now.kind].name}, noch <b>${Math.max(0, Math.ceil(v.now.until - w.time))} s</b></span>`;
+    if (v.now) text += `<span>${EVENTS[v.now.kind].name}, noch <b>${Math.max(0, Math.ceil(v.now.until - w.time))} s</b></span>`;
     return text;
   }
 

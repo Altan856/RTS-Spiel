@@ -103,16 +103,16 @@ export interface Barrage {
   hazard?: { kind: HazardKind; radius: number; seconds: number };
 }
 export const BARRAGES: Partial<Record<PowerType, Barrage>> = {
-  sperrfeuer: { shot: 'rakete', shots: [14, 24, 38], damage: 115, splash: 4.4, radius: [10, 12, 15], delay: 2, seconds: 5 },
-  gift: { shot: 'gift', shots: [2, 4, 6], damage: 260, splash: 7, radius: [6, 9, 12], delay: 2.4, seconds: 3, hazard: { kind: 'gift', radius: 7, seconds: 22 } },
-  drohnen: { shot: 'drohne', shots: [8, 14, 22], damage: 130, splash: 3, radius: [13, 16, 20], delay: 1.8, seconds: 4, prey: true },
-  orbital: { shot: 'orbital', shots: [6, 10, 16], damage: 260, splash: 3.4, radius: [12, 15, 18], delay: 1.4, seconds: 4.5, prey: true },
+  sperrfeuer: { shot: 'rakete', shots: [16, 26, 40], damage: 190, splash: 5, radius: [10, 12, 15], delay: 2, seconds: 5 },
+  gift: { shot: 'gift', shots: [2, 4, 6], damage: 520, splash: 8, radius: [6, 9, 12], delay: 2.4, seconds: 3, hazard: { kind: 'gift', radius: 7, seconds: 22 } },
+  drohnen: { shot: 'drohne', shots: [10, 16, 24], damage: 260, splash: 3.6, radius: [13, 16, 20], delay: 1.8, seconds: 4, prey: true },
+  orbital: { shot: 'orbital', shots: [6, 10, 16], damage: 480, splash: 4, radius: [12, 15, 18], delay: 1.4, seconds: 4.5, prey: true },
   atomrakete: { shot: 'taktik', shots: [1, 1, 1], damage: 1500, splash: 17, radius: [17, 17, 17], delay: 5, seconds: 0, hazard: { kind: 'strahlung', radius: 14, seconds: 30 } },
 };
 /** Atomrakete je Stufe: Faktor auf Schaden und Radius. */
 export const WARHEAD = [1, 1.2, 1.45] as const;
 /** Napalm aus Jets: Bomben je Stufe, Feuerfläche und Brenndauer. */
-export const NAPALM = { damage: 70, radius: 5, levels: [{ bombs: 9, burn: 9 }, { bombs: 15, burn: 13 }, { bombs: 24, burn: 17 }], fire: 5.5 };
+export const NAPALM = { damage: 160, radius: 5.6, levels: [{ bombs: 9, burn: 9 }, { bombs: 15, burn: 13 }, { bombs: 24, burn: 17 }], fire: 5.5 };
 /** Schutzschirm und Sturmbefehl: Faktor auf den Schaden und auf die Feuerrate, Umkreis und Dauer je Stufe. */
 export const AURAS = {
   schild: { armour: 0.5, haste: 1, levels: [{ radius: 13, seconds: 12 }, { radius: 16, seconds: 16 }, { radius: 20, seconds: 22 }] },
@@ -131,11 +131,11 @@ export const CAREER = {
 };
 
 export const AIRSTRIKE = {
-  levels: [{ bombs: 9, damage: 120 }, { bombs: 15, damage: 130 }, { bombs: 24, damage: 145 }],
-  radius: 4.4,
+  levels: [{ bombs: 12, damage: 230 }, { bombs: 18, damage: 260 }, { bombs: 27, damage: 290 }],
+  radius: 5.4,
   /** Abstand der Bomben in Flugrichtung und Streuung. */
-  spacingAlong: 3.4,
-  scatter: 1.5,
+  spacingAlong: 2.7,
+  scatter: 1.2,
 };
 
 const squad = (rifles: number, rockets: number): UnitType[] =>

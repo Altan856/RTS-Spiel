@@ -1,6 +1,6 @@
 /** Spielwelt anlegen, Einheiten und Gebäude erzeugen, Zustand abfragen. */
 import { addVariety } from './variety';
-import { EVENT_RULES, STYLES, STYLE_TYPES, type StyleType, type VictoryType } from '../data/variety';
+import {  STYLES, STYLE_TYPES, type StyleType, type VictoryType } from '../data/variety';
 import { clamp } from '../core/math';
 import type { Daytime } from '../data/light';
 import { newMounts } from './mounts';
@@ -224,7 +224,7 @@ export function newBuilding(w: World, type: BuildingType, team: Team, cx: number
     hp: done ? def.hp : def.hp * RULES.constructionStartHp, maxHp: def.hp,
     radius: def.size * CELL * 0.46, dead: false,
     done, progress: done ? 1 : 0,
-    struckAt: -99, alertUntil: 0, alerted: -99, queue: [], queueSquad: [], queueProgress: 0, rally: null, repairing: false, turretSpeed: 0, dock: 0,
+    struckAt: -99, alertUntil: 0, alertFrom: 0, alerted: -99, queue: [], queueSquad: [], queueProgress: 0, rally: null, repairing: false, turretSpeed: 0, dock: 0,
     known: allied(w, team, 0),
     turret, prevTurret: turret, target: null, cooldown: 0, scanIn: 0, side: 1, stun: 0, charge: 0, occupants: [], burstLeft: 0, research: null, captured: false,
   };
@@ -289,7 +289,7 @@ export const isVisibleAt = (w: World, x: number, z: number): boolean => w.reveal
 
 /** Sieht der Mensch dieses Objekt? Entdeckte Gebäude bleiben sichtbar. */
 export const isSeen = (w: World, e: Entity): boolean =>
-  allied(w, e.team, 0) || w.revealAll || (e.kind === 'building' ? e.known : w.vision[cellAt(e.x, e.z)] === 2 || e.spotted > w.time);
+  allied(w, e.team, 0) || w.revealAll || (e.kind === 'building' ? e.known || footprint(e).some((c) => w.vision[c] === 2) : w.vision[cellAt(e.x, e.z)] === 2 || e.spotted > w.time);
 
 /** Abstand bis zum Rand des Ziels. */
 export const distanceTo = (from: { x: number; z: number }, to: Entity): number =>
@@ -298,8 +298,6 @@ export const distanceTo = (from: { x: number; z: number }, to: Entity): number =
 /** Sichtfeld des Menschen neu berechnen. */
 export function updateVision(w: World): void {
   const v = w.vision;
-  // Im Sturm sieht niemand weit
-  const clear = w.variety?.now?.kind === 'sturm' ? EVENT_RULES.stormSight : 1;
   for (let i = 0; i < CELLS; i++) if (v[i] === 2) v[i] = 1;
   const reveal = (e: { x: number; z: number }, sight: number): void => {
     const cx = Math.floor(e.x / CELL);
@@ -312,11 +310,12 @@ export function updateVision(w: World): void {
       }
     }
   };
-  for (const u of w.units) if (allied(w, u.team, 0)) reveal(u, u.def.sight * clear);
-  for (const b of w.buildings) if (allied(w, b.team, 0)) reveal(b, (b.done ? b.def.sight : RULES.constructionSight) * clear);
+  for (const u of w.units) if (allied(w, u.team, 0)) reveal(u, u.def.sight);
+  for (const b of w.buildings) if (allied(w, b.team, 0)) reveal(b, b.done ? b.def.sight : RULES.constructionSight);
   for (const h of w.houses) if (allied(w, h.team, 0) && h.occupants.length) reveal(h, h.def.sight);
-  for (const s of w.scans) if (allied(w, s.team, 0)) reveal(s, s.radius / CELL);
   for (const b of w.buildings) if (!b.known && footprint(b).some((c) => v[c] === 2)) b.known = true;
+  // Satellit und Aufklärung zeigen nur für kurze Zeit, gemerkt wird davon nichts
+  for (const s of w.scans) if (allied(w, s.team, 0)) reveal(s, s.radius / CELL);
 }
 
 export const findEntity = (w: World, id: number): Entity | undefined =>

@@ -37,6 +37,12 @@ export function outfit(u: Unit): void {
   u.speed = speed;
 }
 
+/** Flugzeit bis zum Ziel in Sekunden. */
+export function arrivalOf(w: World, team: Team, type: SortieType, x: number, z: number, within = Infinity): number {
+  const [cx, cz] = cornerOf(w, team);
+  return Math.min(within, Math.hypot(x - cx, z - cz) / SORTIES[type].speed);
+}
+
 /** Schickt eine Rotte los, je Eintrag in `loads` ein Flugzeug. `within`: soll nach höchstens so vielen Sekunden da sein. */
 export function launchSortie(w: World, team: Team, type: SortieType, x: number, z: number, loads: Drop[][], within = Infinity): Unit[] {
   const def = SORTIES[type];

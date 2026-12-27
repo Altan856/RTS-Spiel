@@ -71,7 +71,7 @@ function release(w: World, s: SuperStrike): void {
     x += dx;
     z += dz;
   } else if (def.shots > 1) {
-    const prey = s.kind === 'drohnenschwarm' ? pickPrey(w, s, def.radius) : null;
+    const prey = s.kind === 'drohnenschwarm' ? pickPrey(w, s, def.radius) : s.kind === 'hyperschall' ? strongest(w, s, def.radius) : null;
     if (prey) [x, z] = [prey.x + w.rng.centered() * 2, prey.z + w.rng.centered() * 2];
     else {
       // Wenige schwere Raketen decken das Gebiet gleichmäßig ab, die erste trifft die Mitte.
@@ -89,6 +89,12 @@ function release(w: World, s: SuperStrike): void {
     ...(hazard && s.fired % hazard.every === 0 && { hazard: { kind: hazard.kind, radius: hazard.radius, seconds: hazard.seconds } }),
   });
   s.fired++;
+}
+
+/** Reihum die zähesten Gebäude, danach Truppen. */
+function strongest(w: World, s: SuperStrike, radius: number): { x: number; z: number } | null {
+  const list = [...w.buildings, ...w.units.filter((u) => u.y < 3)].filter((e) => !e.dead && !allied(w, e.team, s.team) && Math.hypot(e.x - s.x, e.z - s.z) < radius).sort((a, b) => b.hp - a.hp);
+  return list[Math.min(list.length - 1, s.fired % 4)] ?? null;
 }
 
 /** Drohnen verteilen sich auf alles Feindliche im Gebiet. */

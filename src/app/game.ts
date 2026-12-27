@@ -9,7 +9,7 @@ import type { Look } from '../data/construction';
 import { DEFAULT_COLORS, MODES, SPEEDS } from '../data/match';
 import type { TeamColor } from '../data/teamColors';
 import { GENERAL_TYPES, type GeneralType } from '../data/generals';
-import { CAREER, POWERS } from '../data/powers';
+import { CAREER, powerRadius, POWERS } from '../data/powers';
 import { UPGRADES } from '../data/upgrades';
 import { SUPERWEAPONS } from '../data/superweapons';
 import { BENCHMARK, type BenchmarkPreset, QUALITY, type QualityLevel, type QualitySetting } from '../data/graphics';
@@ -179,7 +179,7 @@ export class Game {
     const colors = colorsOf(choice);
     void this.whenLoaded(countries, colors, map, () => {
       const goal = choice.victory ?? any(VICTORY_TYPES);
-      const setup = { varied: true, events: choice.events, goal, colors, money, speed: SPEEDS[speed]!.factor, map, sides, daytime: choice.daytime };
+      const setup = { varied: true, events: choice.happenings, goal, colors, money, speed: SPEEDS[speed]!.factor, map, sides, daytime: choice.daytime };
       const computers = sides.map((_, i) => i as Team).filter((t) => t !== HUMAN);
       this.enterWorld(createMatch(difficulty, Date.now() | 0, computers, generals, countries, setup));
       this.showStart(countries[1]!, generals[1]!);
@@ -695,6 +695,7 @@ export class Game {
         break;
       case 'killed':
         this.session.selection.delete(e.entity);
+        if (e.entity.kind === 'unit' && e.entity.sortie) this.showToast(e.entity.team === HUMAN ? 'Eines deiner Einsatzflugzeuge wurde abgeschossen' : 'Feindliches Einsatzflugzeug abgeschossen!', e.entity.team !== HUMAN);
         break;
       case 'placed':
         if (e.building.team === HUMAN) this.audio.play('place', e.building);
@@ -723,7 +724,9 @@ export class Game {
         break;
       case 'airstrike':
         this.audio.play('jet', e);
-        if (e.team !== HUMAN) this.alarm(e, 'Feindlicher Luftschlag!');
+        this.session.warnings.push({ x: e.x, z: e.z, radius: powerRadius(e.power, 1), from: w.time, until: w.time + e.seconds });
+        if (e.team === HUMAN) this.showToast(`${POWERS[e.power].name} im Anflug, in ${Math.ceil(e.seconds)} Sekunden am Ziel`, true);
+        else if (!allied(w, e.team, HUMAN)) this.alarm(e, `Feindliche Flugzeuge: ${POWERS[e.power].name}!`);
         break;
       case 'emp':
         this.audio.play('emp', e);
@@ -771,7 +774,7 @@ export class Game {
         if (isVisibleAt(w, e.unit.x, e.unit.z)) this.audio.play('pop', e.unit);
         break;
       case 'bombHit':
-        if (e.kind === 'einschlag') this.audio.play('mega');
+        if (e.kind === 'einschlag' || e.kind === 'hyper') this.audio.play('mega', e);
         if (e.kind === 'atom' || e.kind === 'taktik') this.audio.play('nuke');
         if (e.kind === 'strahl' || e.kind === 'orbital') this.audio.play('beam', e);
         break;

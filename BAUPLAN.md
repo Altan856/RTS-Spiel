@@ -186,6 +186,21 @@ Sechste Runde, vom Nutzer am 27.12. gewünscht. Meilenstein 7 und 8 bleiben zu.
 - [x] 77. Flugzeuge der Generalsfähigkeiten und Bomber-Superwaffen fliegen von der eigenen Kartenecke an und lassen sich abschießen
 - [x] 78. Fünf verschiedene Sirenen je nach Land
 - [x] 79. Fünf weitere freie Kampfstücke
+
+Siebte Runde, Rückmeldung vom Handy am 27.12. Meilenstein 7 und 8 bleiben zu.
+
+- [x] 80. Fähigkeiten wirken spürbar, sind schneller da und werden angekündigt
+- [x] 81. Jets ziehen bis zum Abwurf durch und weichen erst danach aus
+- [x] 82. Alarm ohne Rauschen und ohne rotes Bild, die Sirene wird nach ein paar Sekunden leise
+- [x] 83. Nacht: Gebäude, Laternen und Truppen beleuchten den Boden ringsum
+- [x] 84. Ereignisse sind ausgeschaltet, bis man sie einschaltet. Der Sturm ist gestrichen
+- [x] 85. Eigene Superwaffe für die Türkei (Hyperschallschlag), Feuersturm und Drohnenschwarm stärker
+- [x] 86. Fähigkeiten und Superwaffe als feste Leiste am Bildrand
+- [x] 87. Aufklärung und Satellit merken sich keine gegnerischen Gebäude
+- [ ] 88. Landschaft: Gras in 3D, Hügel, Krater, tiefe Spuren
+- [ ] 89. Kamera näher und flacher, frei neigbar
+- [ ] 90. Echte Sprecher statt der Stimme des Geräts
+- [ ] 91. Bessere Soldatenbewegungen
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

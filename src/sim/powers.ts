@@ -1,6 +1,6 @@
 /** Fähigkeiten des Generals: Luftschlag, Luftlandung, Feldreparatur, Aufklärung, Störimpuls. */
 import { SORTIE_RULES } from '../data/sorties';
-import { carpet, launchSortie } from './sorties';
+import { arrivalOf, carpet, launchSortie } from './sorties';
 import { formMarch } from './march';
 import { orderMove } from './orders';
 import { clamp, TAU } from '../core/math';
@@ -21,8 +21,8 @@ export function usePower(w: World, team: Team, power: PowerType, x: number, z: n
     const each = Math.ceil(bombs / SORTIE_RULES.jets);
     const bomb = power === 'luft' ? { kind: 'jet' as const, damage, radius: AIRSTRIKE.radius }
       : { kind: 'napalm' as const, damage, radius: NAPALM.radius, hazard: { kind: 'feuer' as const, radius: NAPALM.fire, seconds: NAPALM.levels[level]!.burn } };
-    launchSortie(w, team, 'jet', x, z, Array.from({ length: SORTIE_RULES.jets }, () => carpet(w, each, each * AIRSTRIKE.spacingAlong, AIRSTRIKE.scatter * 2, () => bomb)));
-    w.emit({ type: 'airstrike', team, x, z });
+    launchSortie(w, team, 'jet', x, z, Array.from({ length: SORTIE_RULES.jets }, () => carpet(w, each, each * AIRSTRIKE.spacingAlong, AIRSTRIKE.scatter * 2, () => bomb)), SORTIE_RULES.arrival.jet);
+    w.emit({ type: 'airstrike', team, x, z, power, seconds: arrivalOf(w, team, 'jet', x, z, SORTIE_RULES.arrival.jet) });
   } else if (power === 'rep') {
     w.repairFields.push({ team, x, z, t: FIELD_REPAIR.duration, level });
   } else if (power === 'schild' || power === 'sturm') {
@@ -64,7 +64,8 @@ export function usePower(w: World, team: Team, power: PowerType, x: number, z: n
       const inside = squad.filter((_type, i) => i % planes === p);
       return inside.map((soldier, i) => ({ along: (i - (inside.length - 1) / 2) * SORTIE_RULES.jumpEvery, side: ((i % 2) - 0.5) * 2, soldier }));
     });
-    launchSortie(w, team, 'transport', x, z, loads);
+    launchSortie(w, team, 'transport', x, z, loads, SORTIE_RULES.arrival.transport);
+    w.emit({ type: 'airstrike', team, x, z, power, seconds: arrivalOf(w, team, 'transport', x, z, SORTIE_RULES.arrival.transport) });
     w.emit({ type: 'airdrop', team, x, z });
   }
 }

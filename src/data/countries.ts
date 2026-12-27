@@ -88,7 +88,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
   tuerkei: {
     name: 'Türkei', look: 'tuerkei', perk: 'Meister der Drohnen: Langstreckendrohne, weite Sicht. Flugzeuge haben mehr Täuschkörper.',
     generals: { panzer: 'General Aslan', luft: 'General Yıldırım', artillerie: 'General Demir' },
-    superweapons: { panzer: 'raketenhagel', luft: 'drohnenschwarm', artillerie: 'einschlag' },
+    superweapons: { panzer: 'hyperschall', luft: 'drohnenschwarm', artillerie: 'einschlag' },
     special: 'langdrohne', sight: 1.12, cost: 0.97, hp: 1.05, pace: 1, flares: 1,
     buildings: {
       kraftwerk: { name: 'Erdwärmekraftwerk', text: 'Heißer Dampf aus der Tiefe treibt die Turbinen.', power: 10, cost: 500 },

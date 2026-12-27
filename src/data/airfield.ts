@@ -30,13 +30,13 @@ export const FLIGHT = {
   /** So lange kreist ein Jet ohne Auftrag, bevor er heimfliegt. */
   loiter: 9,
   /** Formation: So lange warten die ersten auf die anderen, Abstand der Flügelmänner, und ab hier greift jeder für sich an. */
-  assembleSeconds: 18,
+  assembleSeconds: 8,
   wingBack: 4.5,
   wingSide: 5,
   breakFormation: 46,
   /** Dort schert jeder zu seiner Seite aus und greift aus einer anderen Richtung an: Winkel je Reihe und Dauer. */
-  splitAngle: 0.85,
-  splitSeconds: 1.5,
+  splitAngle: 0.3,
+  splitSeconds: 0.7,
   /** Ohne weiteres Ziel in der Nähe geht es nach so vielen Sekunden heim. */
   afterKill: 3,
   /** Reparatur auf dem Stellplatz, Anteil je Sekunde. */

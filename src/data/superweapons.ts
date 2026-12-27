@@ -1,7 +1,7 @@
 /** Superwaffen. Sie laden in der Waffenzentrale auf, den Countdown sehen beide Seiten. Welche ein General hat, steht in `countries.ts`. */
-export type SuperweaponType = 'einschlag' | 'teppich' | 'raketenhagel' | 'partikel' | 'atom' | 'feuersturm' | 'giftsturm' | 'drohnenschwarm';
+export type SuperweaponType = 'einschlag' | 'teppich' | 'raketenhagel' | 'partikel' | 'atom' | 'feuersturm' | 'giftsturm' | 'drohnenschwarm' | 'hyperschall';
 /** Was bei einem Treffer fällt oder einschlägt. */
-export type ShotKind = 'bombe' | 'rakete' | 'einschlag' | 'strahl' | 'atom' | 'napalm' | 'gift' | 'drohne' | 'orbital' | 'taktik';
+export type ShotKind = 'bombe' | 'rakete' | 'einschlag' | 'strahl' | 'atom' | 'napalm' | 'gift' | 'drohne' | 'orbital' | 'taktik' | 'hyper';
 
 export interface SuperweaponDef {
   name: string;
@@ -31,14 +31,15 @@ export const SUPERWEAPONS: Record<SuperweaponType, SuperweaponDef> = {
     hazard: { kind: 'strahlung', radius: 27, seconds: 60, every: 1 },
   },
   feuersturm: {
-    name: 'Feuersturm', text: 'Bomber werfen Brandbomben, der Boden brennt weiter.', shot: 'napalm', warning: 6, duration: 3, radius: 28, shots: 54, damage: 170, splash: 6.5,
-    hazard: { kind: 'feuer', radius: 7.5, seconds: 13, every: 4 },
+    name: 'Feuersturm', text: 'Bomber werfen Brandbomben, der Boden brennt weiter.', shot: 'napalm', warning: 6, duration: 3, radius: 28, shots: 80, damage: 330, splash: 6.8,
+    hazard: { kind: 'feuer', radius: 8, seconds: 16, every: 3 },
   },
   giftsturm: {
     name: 'Giftsturm', text: 'Neun schwere Raketen, jede hinterlässt eine Giftwolke.', shot: 'gift', warning: 5, duration: 11, radius: 22, shots: 9, damage: 780, splash: 10,
     hazard: { kind: 'gift', radius: 9, seconds: 40, every: 1 },
   },
-  drohnenschwarm: { name: 'Drohnenschwarm', text: 'Sechzig Kampfdrohnen suchen sich ihre Ziele selbst.', shot: 'drohne', warning: 4, duration: 13, radius: 27, shots: 60, damage: 190, splash: 4 },
+  drohnenschwarm: { name: 'Drohnenschwarm', text: 'Neunzig Kampfdrohnen suchen sich ihre Ziele selbst.', shot: 'drohne', warning: 4, duration: 13, radius: 30, shots: 90, damage: 260, splash: 4.4 },
+  hyperschall: { name: 'Hyperschallschlag', text: 'Zwölf Hyperschallraketen zertrümmern nacheinander die stärksten Ziele im Gebiet.', shot: 'hyper', warning: 4, duration: 9, radius: 32, shots: 12, damage: 1900, splash: 9 },
 };
 
 /** Sekunden bis zum Einsatz und zwischen zwei Einsätzen. Ohne Strom steht der Countdown. */
@@ -48,7 +49,7 @@ export const SUPERWEAPON_CHARGE = 210;
 export const BY_BOMBER: ReadonlySet<SuperweaponType> = new Set(['teppich', 'feuersturm']);
 
 /** Fallzeit der einzelnen Geschosse, nur sichtbar vor dem Einschlag. */
-export const FALL_SECONDS: Record<ShotKind, number> = { bombe: 0.9, rakete: 1.1, einschlag: 0.7, strahl: 0.02, atom: 2.6, napalm: 0.9, gift: 1.5, drohne: 1.6, orbital: 0.02, taktik: 1.7 };
+export const FALL_SECONDS: Record<ShotKind, number> = { bombe: 0.9, rakete: 1.1, einschlag: 0.7, strahl: 0.02, atom: 2.6, napalm: 0.9, gift: 1.5, drohne: 1.6, orbital: 0.02, taktik: 1.7, hyper: 0.45 };
 
 /** Weg des Partikelstrahls: Spirale von außen nach innen. `t`: Anteil der Dauer. */
 export function beamOffset(t: number): [x: number, z: number] {

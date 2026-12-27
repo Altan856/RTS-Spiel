@@ -1,6 +1,5 @@
 /** Kampfjets: starten vom Flughafen, fliegen Angriffe im Vorbeiflug und kehren zum Nachladen zurück. */
 import { stepSortie } from './sorties';
-import { isEvent } from './variety';
 import { allied, isSeen } from './world';
 import { EFFECT } from '../data/weapons';
 import { formWing, orderAttack } from './orders';
@@ -56,8 +55,6 @@ const atGround = (o: Unit): boolean => o.flight!.phase === 'roll' && o.flight!.a
 
 /** Freie Bahn zum Starten. Zwei aus derselben Rotte dürfen zugleich hinaus, sonst wartet man, bis der Platz leer ist. null = besetzt. */
 function laneToStart(w: World, u: Unit): number | null {
-  // Im Sturm hebt niemand ab
-  if (isEvent(w, 'sturm')) return null;
   const wing = u.flight!.wing?.id;
   const busy = mates(w, u).filter((o) => ON_RUNWAY.has(o.flight!.phase) || atGround(o));
   if (busy.some((o) => wing === undefined || o.flight!.wing?.id !== wing || o.flight!.phase === 'final' || o.flight!.phase === 'rollout')) return null;
@@ -445,7 +442,7 @@ function attackRun(w: World, u: Unit, dt: number): void {
   const bombs = weapon.kind === 'bomb';
   if (f.away) {
     if (distance > Math.max(24, weapon.range * 1.3)) f.away = false;
-  } else if (distance < (bombs ? 1.5 : 6)) {
+  } else if (distance < (bombs ? 1.5 : 6) && !(bombs && f.ammo > 0 && u.cooldown > 0)) {
     f.away = true;
     // Waffen sind weg: abdrehen und mit Vollgas aus der Gefahr, möglichst in Richtung Heimat
     const home = Math.atan2(w.homes[u.team][0] * CELL - u.x, w.homes[u.team][1] * CELL - u.z);
@@ -455,7 +452,7 @@ function attackRun(w: World, u: Unit, dt: number): void {
   const edge = Math.min(u.x, u.z, WORLD - u.x, WORLD - u.z) < 5;
   fly(u, f.away && !edge ? u.heading : angle, 1, dt);
   const aimed = Math.abs(wrapAngle(angle - u.heading)) < 0.32;
-  if (u.cooldown > 0 || f.flee || (bombs ? distance > 4.5 : f.away || !aimed || distance > weapon.range)) return;
+  if (u.cooldown > 0 || f.flee || (bombs ? distance > 6.5 : f.away || !aimed || distance > weapon.range)) return;
   // Was schon unterwegs ist, reicht: Munition sparen und neues Ziel suchen, außer es wurde ausdrücklich markiert.
   if (isDoomed(w, t)) {
     if (u.order !== 'attack') u.target = null;

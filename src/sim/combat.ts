@@ -187,10 +187,13 @@ export function stepProjectiles(w: World, dt: number): void {
   }
 }
 
+/** Im Angriff mit Waffen an Bord: Er zieht durch bis zum Abwurf, erst danach weicht er aus. */
+const committed = (u: Unit): boolean => u.sortie !== null || (u.flight !== null && u.flight.ammo > 0 && u.target !== null);
+
 /** Jet dreht ab: weg vom Schützen, und wenn es passt, in Richtung der eigenen Basis. */
 function escape(w: World, u: Unit, from: { x: number; z: number }): void {
   const f = u.flight;
-  if (f?.phase !== 'fly' || f.flee || w.time < (f.calmUntil ?? 0)) return;
+  if (f?.phase !== 'fly' || f.flee || committed(u) || w.time < (f.calmUntil ?? 0)) return;
   const away = Math.atan2(u.x - from.x, u.z - from.z);
   const home = Math.atan2(w.homes[u.team][0] * CELL - u.x, w.homes[u.team][1] * CELL - u.z);
   const turn = Math.atan2(Math.sin(home - away), Math.cos(home - away));
@@ -211,7 +214,7 @@ function counter(w: World, p: Projectile, u: Unit): void {
   p.lost = w.rng.next() < (flare ? FLARES.success : u.flight ? FLARES.dodge.jet : FLARES.dodge.helicopter);
   if (!flare && !p.lost) return;
   // Rolle nur einmal, nicht bei jeder Rakete wieder
-  if (u.evade <= 0 && (!u.flight || w.time >= (u.flight.calmUntil ?? 0))) u.evade = FLARES.evadeSeconds;
+  if (u.evade <= 0 && !committed(u) && (!u.flight || w.time >= (u.flight.calmUntil ?? 0))) u.evade = FLARES.evadeSeconds;
   u.steerSide = w.rng.next() < 0.5 ? 1 : -1;
   escape(w, u, p.source);
   if (p.lost) {
@@ -258,7 +261,9 @@ export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKi
   if (t.kind === 'unit' && t.flight?.phase === 'fly' && t.hp > 0) {
     const from = 'x' in source ? source : null;
     // Schwer getroffen: abdrehen. Kurz vor dem Absturz geht es heim zur Reparatur.
-    if (t.hp < t.maxHp * FLARES.homeBelow && t.flight.base) {
+    if (committed(t)) {
+      // Zieht durch
+    } else if (t.hp < t.maxHp * FLARES.homeBelow && t.flight.base) {
       if (from) escape(w, t, from);
       t.order = 'idle';
       t.target = t.guard = null;

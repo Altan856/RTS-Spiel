@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS } from '../src/data/map';
-import { EVENT_RULES, EVENTS, type EventType, STYLES, STYLE_TYPES, ZONES } from '../src/data/variety';
+import { EVENT_RULES, type EventType, STYLES, STYLE_TYPES, ZONES } from '../src/data/variety';
 import { SEA_CELLS, cellAt, WORLD } from '../src/map/terrain';
 import { crewOf } from '../src/sim/carrier';
 import { damageEntity } from '../src/sim/combat';
@@ -78,22 +78,6 @@ describe('Ereignisse', () => {
     const before = w.money[0]!;
     damageEntity(w, foe, 1e6, 'cannon', w.units.find((u) => u.team === 0 && u.type === 'bulle')!);
     expect(w.money[0]! - before).toBeCloseTo(foe.def.cost * EVENT_RULES.bounty, 0);
-  });
-
-  it('im Sturm bleiben Jets am Boden, danach starten sie', () => {
-    const w = match(5, { money: 50000 });
-    const hq = w.buildings.find((b) => b.team === 0)!;
-    spawnBuilding(w, 'kraftwerk', 0, hq.cellX, hq.cellZ - 9, true);
-    const field = spawnBuilding(w, 'flugfeld', 0, hq.cellX + 8, hq.cellZ - 14, true);
-    execute(w, 0, { type: 'train', unit: 'sperber' });
-    run(w, 40);
-    const jet = w.units.find((u) => u.flight)!;
-    startEvent(w, 'sturm');
-    execute(w, 0, { type: 'guard', units: [jet.id], x: field.x + 60, z: field.z });
-    run(w, EVENTS.sturm.seconds - 5);
-    expect(jet.flight!.phase).toBe('parked');
-    run(w, 25);
-    expect(jet.flight!.phase).not.toBe('parked');
   });
 
   it('übersteht Speichern und Laden', () => {
