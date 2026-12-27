@@ -14,6 +14,7 @@ import { CELL, cellAt, GRID, heightAt } from '../map/terrain';
 import type { Entity, House } from '../sim/types';
 import { superweaponOf } from '../sim/superweapons';
 import { isSeen } from '../sim/world';
+import { isCompact } from '../ui/compact';
 import type { Stage } from './stage';
 
 const BAR_BACK = 'rgba(8,22,26,.85)';
@@ -251,7 +252,7 @@ function drawSite(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void
   }
   // Pfeil: Hier ist vorn
   line([[-0.5, half + 0.5], [0.5, half + 0.5], [0.5, half + 1.7], [1.1, half + 1.7], [0, half + 2.9], [-1.1, half + 1.7], [-0.5, half + 1.7]], []);
-  if (!s.ghostProblem) return;
+  if (!s.ghostProblem || isCompact()) return;
   const [tx, ty] = stage.toScreen(x, def.height + 1, z);
   ctx.font = "600 15px 'Saira Semi Condensed', sans-serif";
   ctx.textAlign = 'center';
@@ -286,6 +287,8 @@ function drawWallPlan(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): 
       ctx.stroke();
     }
   }
+  // Auf dem Handy steht das oben am Rand, hier würde es den Bauplatz verdecken
+  if (isCompact()) return;
   const last = plan.cells.at(-1)!.cell;
   const [lx, lz] = [((last % GRID) + 0.5) * CELL, (Math.floor(last / GRID) + 0.5) * CELL];
   const [tx, ty] = stage.toScreen(lx, heightAt(lx, lz) + 5, lz);

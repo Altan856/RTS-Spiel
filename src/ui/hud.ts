@@ -30,6 +30,7 @@ import { superweaponOf, weaponCentre } from '../sim/superweapons';
 import { MAX_TEAMS, type Unit } from '../sim/types';
 import { targetsOf } from '../data/weapons';
 import { allied, buildingDefOf, countUnits, defOf, hasBuilding, isSeen, lowPower } from '../sim/world';
+import { isCompact } from './compact';
 import { byId, press, setText } from './dom';
 import { COMMAND_ICONS, KIND_ICONS, SHAPE_ICONS, POWER_ICONS, STANCE_ICONS, SUPER_ICONS, TAB_ICONS, UPGRADE_ICONS } from './icons';
 import { Dossier } from './dossier';
@@ -56,19 +57,6 @@ const HOLD_MS = 480;
 /** Hinter dieser Karte stehen die fertigen Trupps. */
 const SQUADS_AFTER: UnitType = 'rakete';
 const SQUAD_FACE: Record<SquadType, UnitType> = { sturm: 'offizier', panzerjagd: 'rakete', spezial: 'scharfschuetze' };
-
-/** Hinweise für den Anfang, der Reihe nach. */
-const GOALS: [BuildingType, string][] = [
-  ['kraftwerk', 'Baue für Energie: <b>Kraftwerk</b>.'],
-  ['raffinerie', 'Baue nah an den Vorräten: <b>Depot</b>.'],
-  ['kaserne', 'Baue für Infanterie: <b>Kaserne</b>.'],
-  ['fabrik', 'Baue für Panzer: <b>Fabrik</b>.'],
-  ['flugfeld', 'Baue für Jets und Hubschrauber: <b>Flughafen</b>.'],
-  ['handel', 'Baue für dauerhaftes Einkommen: <b>Handelsposten</b>.'],
-  ['turm', 'Schütze die Basis: <b>Wachturm</b>.'],
-  ['labor', 'Baue für schwere Einheiten und Forschung: <b>Techzentrum</b>.'],
-  ['waffe', 'Baue für deine Superwaffe: <b>Waffenzentrale</b>.'],
-];
 
 export class Hud {
   private cards: Card[] = [];
@@ -98,6 +86,9 @@ export class Hud {
     byId('tabs').onclick = (e) => {
       const tab = (e.target as HTMLElement).closest('button')?.dataset.t as Tab | undefined;
       if (!tab) return;
+      // Hochkant klappt ein zweiter Tipp auf den offenen Reiter die Karten weg, das gibt mehr Sicht
+      const { classList } = byId('hud');
+      classList.toggle('folded', !classList.contains('folded') && tab === this.tab && !this.producer);
       this.showTab(tab);
       this.audio.play('click');
     };
@@ -169,6 +160,7 @@ export class Hud {
   }
 
   showTab(tab: Tab): void {
+    if (tab !== this.tab) byId('hud').classList.remove('folded');
     if (tab !== 'c') this.tab = tab;
     byId('tip').hidden = true;
     const box = byId('cards');
@@ -216,9 +208,7 @@ export class Hud {
     const { points } = w.careers[HUMAN];
     byId('gPts').hidden = !points;
     setText(byId('gPts'), String(points));
-    byId('place').hidden = !this.session.ghost;
-    // Sonst liegen die Schnellknöpfe über „Bauen“
-    byId('quick').style.visibility = this.session.ghost ? 'hidden' : '';
+    this.dockPlacing();
     const { ghost } = this.session;
     const wall = ghost?.wall;
     byId<HTMLButtonElement>('pOk').disabled = wall ? wall.drawing || !wall.plan || wall.plan.problem !== '' : this.session.ghostProblem !== '';
@@ -227,6 +217,16 @@ export class Hud {
     byId<HTMLButtonElement>('pTurn').disabled = wall !== undefined && !wall.lines.length;
     this.info.update();
     this.dossier.update();
+  }
+
+  /** Auf dem Handy liegen „Bauen, Zurück, Abbrechen“ in der Leiste, damit im Spielfeld nichts den Bauplatz verdeckt. */
+  private dockPlacing(): void {
+    const place = byId('place');
+    const building = this.session.ghost !== null;
+    const home = byId(isCompact() ? 'hud' : 'view');
+    if (building && place.parentElement !== home) home.append(place);
+    place.hidden = !building;
+    byId('app').classList.toggle('placing', building);
   }
 
   /** Klick auf Kaserne, Fabrik, Flughafen oder Hauptquartier zeigt deren Einheiten, danach kommt der alte Reiter zurück. */
@@ -384,19 +384,22 @@ export class Hud {
 
   private updateGoal(): void {
     const w = this.session.world;
-    const goals = GOALS.filter(([type]) => hasBuildingType(type, w.countries[HUMAN]));
-    const next = goals.find(([type]) => !hasBuilding(w, HUMAN, type, true) && (type !== 'waffe' || w.generals[HUMAN]));
-    const goal =
-      this.session.sandboxHint || this.missionGoals() ||
-      (!buildersOf(w, HUMAN).length && hasBuilding(w, HUMAN, 'hq')
-        ? `Bilde einen <b>Bulldozer</b> aus (${buildingDefOf(w, HUMAN, 'hq').name}), er errichtet deine Gebäude.`
-        : lowPower(w, HUMAN)
-        ? `Energie knapp. Baue noch einmal: <b>${buildingDefOf(w, HUMAN, 'kraftwerk').name}</b>.`
-        : (next?.[1].replace(/<b>.*<\/b>/, `<b>${next && buildingDefOf(w, HUMAN, next[0]).name}</b>`) ?? 'Zerstöre alle Gebäude des <b>Gegners</b>.'));
-    const shown = this.varietyLines() + goal;
+    const placing = this.session.ghost && isCompact();
+    // Keine Bautipps: Hier steht nur, was zu dieser Partie gehört oder was gerade klemmt
+    const trouble = !buildersOf(w, HUMAN).length && hasBuilding(w, HUMAN, 'hq')
+      ? `Bilde einen <b>Bulldozer</b> aus (${buildingDefOf(w, HUMAN, 'hq').name}), er errichtet deine Gebäude.`
+      : lowPower(w, HUMAN) ? `Energie knapp. Baue noch einmal: <b>${buildingDefOf(w, HUMAN, 'kraftwerk').name}</b>.` : '';
+    const shown = placing ? this.placingProblem() : this.varietyLines() + (this.session.sandboxHint || this.missionGoals() || trouble);
     if (shown === this.goal) return;
     this.goal = shown;
     byId('goal').innerHTML = shown;
+  }
+
+  /** Beim Bauen steht oben nur, warum es hier nicht geht. */
+  private placingProblem(): string {
+    const { ghost, ghostProblem } = this.session;
+    const problem = ghost?.wall ? ghost.wall.plan?.problem : ghostProblem;
+    return problem ? `<em>${problem}</em>` : '';
   }
 
   /** Punkte und Stellungen bei „Vorherrschaft“, dazu das laufende Ereignis mit Restzeit. */

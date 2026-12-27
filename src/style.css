@@ -2592,3 +2592,88 @@ button:focus-visible {
     max-width: 60%;
   }
 }
+
+/* ---------- Bauen auf dem Handy ---------- */
+
+/* Beim Bauen gehört das Spielfeld dem Bauplatz */
+#app.placing :is(#quick, #none, #shapes) {
+  visibility: hidden;
+}
+#goal:empty {
+  display: none;
+}
+#goal em {
+  font-style: normal;
+  font-weight: 600;
+  color: #ff9c86;
+}
+@media (max-width: 899px), (max-height: 500px) {
+  #app.placing :is(#squads, #cmd) {
+    display: none;
+  }
+  #hud #place {
+    position: static;
+    grid-area: cmd;
+    transform: none;
+    width: auto;
+    max-width: none;
+    gap: 6px;
+  }
+  #hud #place button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 50px;
+    padding: 0 6px;
+    font-size: 16px;
+    line-height: 1.1;
+  }
+  #hud #place #pOk {
+    flex-grow: 1.7;
+  }
+  /* Namen dürfen umbrechen, statt mit Punkten zu enden */
+  .card > span {
+    white-space: normal;
+    hyphens: auto;
+    overflow-wrap: anywhere;
+    font-size: 12.5px;
+    line-height: 1.08;
+    letter-spacing: -0.01em;
+  }
+  #toast {
+    padding: 7px 14px;
+    font-size: 14px;
+    line-height: 1.25;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #hud #place {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    height: 116px;
+  }
+  #hud #place[hidden] {
+    display: none;
+  }
+  #hud #place button {
+    min-height: 0;
+    padding: 0 2px;
+    font-size: 12.5px;
+    letter-spacing: -0.01em;
+  }
+  #hud #place #pOk {
+    grid-column: 1 / -1;
+    font-size: 14px;
+  }
+  #toast,
+  #view #toast.long {
+    top: 8px;
+    max-width: 44%;
+    font-size: 13px;
+  }
+}
+/* Hochkant: Ein zweiter Tipp auf den offenen Reiter klappt die Karten weg */
+@media (max-width: 640px) and (orientation: portrait) {
+  #hud.folded #cards {
+    display: none;
+  }
+}
