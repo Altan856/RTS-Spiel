@@ -72,8 +72,9 @@ async function laptop(browser, watch) {
   await page.waitForTimeout(1200);
   await shot(page, 'laptop-1-start');
   await page.click('[data-go="multi"]');
-  await page.click('.page:not([hidden]) [data-soon]');
-  expect((await page.textContent('#soon')).includes('Mehrspieler'), 'Mehrspieler sagt, dass er später kommt');
+  await page.fill('#netCode', 'AB');
+  await page.click('#netJoin');
+  expect((await page.textContent('#netNote')).includes('5 Zeichen'), 'Mehrspieler prüft den Raumcode');
   await page.keyboard.press('Escape');
   await openSkirmish(page);
   await page.click('#lands [data-v="usa"]');
