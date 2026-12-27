@@ -8,7 +8,9 @@ import { CRATERS } from '../data/landscape';
 import { SORTIES } from '../data/sorties';
 import * as THREE from 'three';
 import { lerp, TAU } from '../core/math';
-import { EXPLOSION, RUIN, TANK_WRECK, CLUSTER, FLAMES } from '../data/animation';
+import { EXPLOSION, RUIN, TANK_WRECK, CLUSTER, FLAMES, FOUNTAINS, TRAILS } from '../data/animation';
+import { Fountains } from './earth';
+import { Trails } from './trails';
 import { Flames } from './flames';
 import { type Look, SITES } from '../data/construction';
 import { COUNTRIES } from '../data/countries';
@@ -16,7 +18,7 @@ import { FIELD_REPAIR } from '../data/powers';
 import { HARVEST } from '../data/rules';
 import { FALL_SECONDS } from '../data/superweapons';
 import { SEA_LEVEL } from '../data/map';
-import { cellAt, heightAt, ROAD_CELLS, ROCK_CELLS } from '../map/terrain';
+import { cellAt, heightAt, MAP, ROAD_CELLS, ROCK_CELLS } from '../map/terrain';
 import { aimHeight } from '../sim/combat';
 import type { BombKind, Building, Entity, GameEvent, Unit, World } from '../sim/types';
 import { isVisibleAt, TICK } from '../sim/world';
@@ -150,6 +152,10 @@ export class Effects {
   private readonly fireballs: Blasts;
   private readonly smoke: Particles;
   private readonly flames: Flames;
+  /** Rauchbänder hinter Raketen und Erdfontänen, beides rechnet die Grafikkarte. */
+  private readonly ribbons: Trails;
+  private readonly fountains: Fountains;
+  private soil = new THREE.Color('#7a5a38');
   private time = 0;
   /** Seit wann eine Fläche brennt, damit sie auflodert statt aufzuploppen. */
   private readonly lit = new WeakMap<object, number>();
@@ -196,6 +202,8 @@ export class Effects {
     this.smoke = new Particles(scene, 2400, THREE.NormalBlending, true);
     this.fire = new Particles(scene, 1400, THREE.AdditiveBlending, false);
     this.flames = new Flames(scene);
+    this.ribbons = new Trails(scene);
+    this.fountains = new Fountains(scene);
     this.doomsday = new Doomsday(scene, this.smoke, this.fire, (x, z, size, life) => this.glow(x, z, size, life));
     this.droneBatch = new InstanceBatch(scene, droneShape(), new THREE.MeshStandardMaterial({ color: '#4b4a42', roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide }), { castShadow: true }, 16, 64);
     this.beams = new Beams(scene);
@@ -272,6 +280,9 @@ export class Effects {
     this.doomsday.clear();
     this.fireballs.clear();
     this.flames.clear();
+    this.ribbons.clear();
+    this.fountains.clear();
+    this.soil.set(FOUNTAINS.soil[MAP.climate] ?? FOUNTAINS.soil.mild!);
     this.smoke.clear();
     this.fire.clear();
     this.beams.clear();
@@ -356,7 +367,13 @@ export class Effects {
           for (let i = 0; i < around * this.flak.share && this.smoke.room > 0.25; i++) this.airBurst(e.x + mid() * 2 * reach, Math.max(6, e.y + mid() * 9), e.z + mid() * 2 * reach, 0.85 + rnd() * 0.55, true);
           if (rnd() < 0.5) this.onExplosion(e.x, e.z, 0.3, true);
         } else if (e.weapon === 'sam') this.explode(e.x, e.y, e.z, 0.85, 'feuerball');
-        else if (e.weapon === 'rocket' || e.weapon === 'missile') this.explode(e.x, e.y, e.z, 0.6, 'feuerball', true);
+        else if (e.weapon === 'rocket' || e.weapon === 'missile') {
+          this.explode(e.x, e.y, e.z, 0.6, 'feuerball', true);
+          if (e.y < 5) {
+            this.dirtFountain(e.x, e.z, 0.45 + rnd() * 0.25);
+            this.scorch(e.x, e.z, 2.4);
+          }
+        }
         else {
           this.explode(e.x, e.y, e.z, 0.72 * calibre, 'granate', true);
           if (isWaterAt(e.x, e.z)) this.dirtFountain(e.x, e.z, 0.6 * calibre);
@@ -683,7 +700,7 @@ export class Effects {
       if (s.delay > 0 || !isVisibleAt(w, s.x, s.z)) continue;
       const flat = Math.hypot(s.dx, s.dz);
       this.rocketBatch.push(pose(s.x, s.y, s.z, 1.15, 1.15, 1.15, -Math.atan2(s.dy, flat), Math.atan2(s.dx, s.dz)));
-      this.trail(s, s.x, s.y, s.z, 1, [0.88, 0.86, 0.82, 0.42], 0.34, 1.7, 1.2);
+      this.ribbons.extend(s, s.x, s.y, s.z, 0.7, TRAILS.life.rocket, [0.95, 0.93, 0.89, 0.7]);
       if (dt > 0) this.fire.add(s.x - s.dx * 0.9, s.y - s.dy * 0.9, s.z - s.dz * 0.9, mid(), 0, mid(), 0.07, 1.1, 0.35, [1, 0.66, 0.28, 1], { sprite: SPRITE.soft });
     }
   }
@@ -718,6 +735,8 @@ export class Effects {
 
   setDaylight(color: string): void {
     this.smoke.setDaylight(new THREE.Color(color));
+    this.ribbons.setDaylight(new THREE.Color(color));
+    this.fountains.setDaylight(new THREE.Color(color));
   }
 
   /** Dampf aus der Katapultschiene und Nachbrenner beim Start vom Deck. */
@@ -1252,9 +1271,11 @@ export class Effects {
       return;
     }
     const y = heightAt(x, z) + 0.2;
-    for (let i = 0; i < 16 * s; i++) {
+    this.fountains.add(x, y - 0.3, z, FOUNTAINS.base + FOUNTAINS.height * s, this.soil);
+    // Ein paar Brocken fliegen weiter als die Fontäne
+    for (let i = 0; i < 6 * s; i++) {
       const a = rnd() * TAU;
-      const v = rnd() * 2.6 * s;
+      const v = 1.5 + rnd() * 4 * s;
       this.smoke.add(x, y, z, Math.cos(a) * v, 6 + rnd() * 7 * s, Math.sin(a) * v, 0.9 + rnd() * 0.7, 0.5, 2.1 * s, [0.42, 0.31, 0.21, 0.75], { gravity: 11 });
     }
   }
@@ -1290,6 +1311,8 @@ export class Effects {
     this.drawFields(w, dt);
     this.drawAlight(w, dt);
     this.flames.update(this.time);
+    this.ribbons.update(dt);
+    this.fountains.update(dt);
     this.fireballs.update(dt);
     this.smoke.update(dt, pointScale);
     this.fire.update(dt, pointScale);
@@ -1297,6 +1320,7 @@ export class Effects {
 
   setQuality(level: QualityLevel): void {
     this.flames.most = QUALITY[level].flames;
+    this.ribbons.share = TRAILS.share[level];
   }
 
   /** Flamme an einer Stelle, für dieses Bild. */
@@ -1532,7 +1556,7 @@ export class Effects {
       } else {
         const big = p.kind === 'ballistic' ? 3 : p.damage > HEAVY_MISSILE ? 2.2 : p.kind === 'sam' ? 1.35 : p.kind === 'salvo' ? 0.95 : 0.8;
         this.rocketBatch.push(pose(x, y, z, big, big, big, p.pitch, p.yaw));
-        this.trail(p, x, y, z, 0.75, [0.86, 0.84, 0.8, 0.5], 0.32 * big, 1.75 * big, 1.35);
+        this.ribbons.extend(p, x - Math.sin(p.yaw) * 0.6 * big, y, z - Math.cos(p.yaw) * 0.6 * big, 0.62 * big, big > 1.3 ? TRAILS.life.big : TRAILS.life.rocket, [0.94, 0.92, 0.87, 0.78]);
         if (dt > 0) {
           const back = 0.75 * big;
           const [bx, bz] = [x - Math.sin(p.yaw) * back, z - Math.cos(p.yaw) * back];

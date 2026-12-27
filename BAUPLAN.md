@@ -235,7 +235,7 @@ Siebte Runde, Rückmeldung vom Handy am 27.12. Meilenstein 7 und 8 bleiben zu.
 - [x] 123. Transportflugplatz: bis zu vier Flugzeuge kommen von der nächsten Kartenkante, laden über die Heckrampe (20 Soldaten oder 4 Fahrzeuge je Flugzeug), Luftlandung in Formation, auch für den Computer
 - [x] 124. Abstürze: Triebwerksbrand, Trümmer, Aufschlag mit Schleifspur, Schleudersitz, einige Soldaten springen noch ab
 - [x] 125. Flugabwehr schießt weiter, trifft außen selten und nah am meisten
-- [ ] 126. Rauchspuren hinter Raketen und Erdfontänen bei Einschlägen
+- [x] 126. Rauchspuren hinter Raketen und Erdfontänen bei Einschlägen
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

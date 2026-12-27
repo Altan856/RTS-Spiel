@@ -148,7 +148,7 @@ export class Particles {
 let cachedSprites: THREE.DataTexture | null = null;
 
 /** Vier Bilder nebeneinander, einmal berechnet. */
-function spriteTexture(): THREE.DataTexture {
+export function spriteTexture(): THREE.DataTexture {
   if (cachedSprites) return cachedSprites;
   const size = 128;
   const data = new Uint8Array(size * 4 * size * 4);
