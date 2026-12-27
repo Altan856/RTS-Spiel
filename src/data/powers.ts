@@ -131,19 +131,9 @@ export const CAREER = {
 };
 
 export const AIRSTRIKE = {
-  /** Anflugzeit in Sekunden, bis die Jets über dem Ziel sind. */
-  approach: 1.6,
-  /** Sekunden nach dem Überflug, bis die Jets verschwinden. */
-  departure: 3,
-  jets: 3,
   levels: [{ bombs: 9, damage: 120 }, { bombs: 15, damage: 130 }, { bombs: 24, damage: 145 }],
-  bombInterval: 0.02,
-  releaseTime: -0.12,
-  fallTime: 0.34,
-  fallStagger: 0.03,
   radius: 4.4,
-  /** Abstand der Bombenreihen quer und längs zur Flugrichtung. */
-  spacingAcross: 4.5,
+  /** Abstand der Bomben in Flugrichtung und Streuung. */
   spacingAlong: 3.4,
   scatter: 1.5,
 };
@@ -153,9 +143,6 @@ const squad = (rifles: number, rockets: number): UnitType[] =>
 
 export const AIRDROP = {
   levels: [squad(3, 1), squad(5, 2), squad(7, 4)],
-  spread: 4,
-  height: 9,
-  heightStep: 0.9,
   fallSpeed: 4,
 };
 

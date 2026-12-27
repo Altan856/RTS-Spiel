@@ -106,21 +106,25 @@ export interface Barrel {
   y: number;
   z: number;
   angle: number;
-  side: 1 | -1;
+  side: number;
+  mount: number;
 }
+
+/** Welches Rohr einer Salve ist dran? Ohne Angabe wechseln sich zwei ab. */
+export const tubeOf = ({ tubes, burst }: WeaponDef, burstLeft: number): number | undefined => tubes?.[((burst?.count ?? 1) - 1 - burstLeft) % tubes.length];
 
 export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponDef, barrel?: Barrel): void {
   const damage = weapon.damage * (shooter.kind === 'unit' ? RANKS.damage[shooter.rank]! : 1);
   const { forward, height, side = 0 } = weapon.muzzle;
   if (side && !barrel) shooter.side = shooter.side === 1 ? -1 : 1;
-  const from = barrel ?? { x: shooter.x, y: shooter.y, z: shooter.z, angle: shooter.turret, side: shooter.side };
+  const from = barrel ?? { x: shooter.x, y: shooter.y, z: shooter.z, angle: shooter.turret, side: tubeOf(weapon, shooter.burstLeft) ?? shooter.side };
   const sideways = side * from.side;
   const sin = Math.sin(from.angle);
   const cos = Math.cos(from.angle);
   const x = from.x + sin * forward + cos * sideways;
   const z = from.z + cos * forward - sin * sideways;
   const y = from.y + height;
-  w.emit({ type: 'shot', shooter, weapon: weapon.kind, x, y, z, yaw: from.angle, target });
+  w.emit({ type: 'shot', shooter, weapon: weapon.kind, x, y, z, yaw: from.angle, target, ...(barrel && { mount: barrel.mount }) });
   if (isInstant(weapon.kind) || weapon.kind === 'bomb') {
     // Flammen erfassen alles rund um das Ziel.
     if (weapon.splash) splash(w, target.x, target.z, weapon.splash, damage, weapon.kind, shooter);

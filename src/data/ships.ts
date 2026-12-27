@@ -22,7 +22,7 @@ export interface MountDef {
 const { PI } = Math;
 
 const gun = (at: MountDef['at'], rest: number, arc = 2.35): MountDef => ({
-  part: 'geschuetz', at, rest, arc, rate: 2.2, weapon: { kind: 'cannon', damage: 52, cooldown: 1.7, range: 23, splash: 1.2, muzzle: { forward: 2.25, height: 0.5, side: 0.2 } },
+  part: 'geschuetz', at, rest, arc, rate: 2.2, weapon: { kind: 'cannon', damage: 40, cooldown: 2.1, range: 28, splash: 1.2, burst: { count: 2, interval: 0.28 }, tubes: [-1, 1], muzzle: { forward: 2.25, height: 0.5, side: 0.2 } },
 });
 /** Nahbereichsabwehr: schießt Flugzeuge, Boote und Soldaten am Ufer zusammen. */
 const close = (at: MountDef['at'], rest: number, arc = 2.2): MountDef => ({
@@ -37,11 +37,12 @@ const rail = (at: MountDef['at'], rest: number, arc = 2.5): MountDef => ({
   part: 'rail', at, rest, arc, rate: 1.7, weapon: { kind: 'railgun', damage: 190, cooldown: 4.4, range: 33, muzzle: { forward: 3.3, height: 0.62 } },
 });
 const triple = (at: MountDef['at'], rest: number): MountDef => ({
-  part: 'turm', at, rest, arc: 2.3, rate: 0.9, weapon: { kind: 'artillery', damage: 92, cooldown: 6.4, range: 36, minRange: 7, splash: 3.4, spread: 2.4, burst: { count: 3, interval: 0.16 }, muzzle: { forward: 4, height: 0.75, side: 0.5 } },
+  part: 'turm', at, rest, arc: 2.3, rate: 0.9, weapon: { kind: 'artillery', damage: 125, cooldown: 8.4, range: 36, minRange: 7, splash: 3.4, spread: 2.4, burst: { count: 3, interval: 0.42 }, tubes: [-1, 0, 1], muzzle: { forward: 4, height: 0.75, side: 0.5 } },
 });
 
 export const MOUNTS = {
-  patrouille: [launcher([0, -2.7, 1.05], PI)],
+  // Kleine Boote leben von ihren Raketen: im Schwarm gefährlich für die Großen
+  patrouille: [{ ...launcher([0, -2.7, 1.05], PI), weapon: { ...launcher([0, 0, 0], 0).weapon, damage: 88, cooldown: 3.4, range: 26 } }],
   zerstoerer: [gun([0, -6.1, 1.5], PI), close([0, -3.3, 3.05], PI, 2.5), cells([0, 3.1, 1.75])],
   kreuzer: [rail([0, 7.1, 1.85], 0), gun([0, -8, 1.65], PI), close([1.75, -4.4, 2.95], PI * 0.62, 1.7), close([-1.75, -4.4, 2.95], -PI * 0.62, 1.7), cells([0, 4.9, 1.85])],
   schlachtschiff: [

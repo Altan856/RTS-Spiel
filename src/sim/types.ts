@@ -14,6 +14,7 @@ import type { UnitDef, UnitType } from '../data/units';
 import type { WeaponKind } from '../data/weapons';
 import type { Facing } from '../core/facing';
 import type { MountState } from './mounts';
+import type { Sortie } from './sorties';
 import type { MissionState } from './mission';
 import type { MapType } from '../data/map';
 import type { Rng } from '../core/rng';
@@ -161,6 +162,8 @@ export interface Unit extends EntityBase {
   mounts: MountState[];
   /** Einsatz der Bordjets eines Trägers: Ort oder Ziel. Der Träger bleibt, wo er ist. */
   strike: { x: number; z: number; target: number } | null;
+  /** Flugzeug einer Generalsfähigkeit, hört auf keine Befehle. */
+  sortie: Sortie | null;
 }
 
 /** Zustand eines Kampfjets. */
@@ -296,19 +299,6 @@ export interface Projectile {
   lost: boolean;
   /** Das Ziel hat schon darauf reagiert. */
   tried: boolean;
-}
-
-export interface Strike {
-  team: Team;
-  x: number;
-  z: number;
-  /** Zeit relativ zum Überflug, negativ = Anflug. */
-  t: number;
-  dropped: number;
-  /** Ausbaustufe, ab 0. */
-  level: number;
-  /** Brandbomben statt Sprengbomben. */
-  napalm?: boolean;
 }
 
 /** Angriff einer Superwaffe. `t` ist die Zeit ab dem ersten Einschlag, vorher negativ. */
@@ -477,7 +467,8 @@ export interface Variety {
 
 /** Meldungen der Simulation an Darstellung, Ton und Oberfläche. */
 export type GameEvent =
-  | { type: 'shot'; shooter: Entity; weapon: WeaponKind; x: number; y: number; z: number; yaw: number; target: Entity }
+  /** `mount`: Nummer des Nebengeschützes, ohne Angabe schoss der Hauptturm. */
+  | { type: 'shot'; shooter: Entity; weapon: WeaponKind; x: number; y: number; z: number; yaw: number; target: Entity; mount?: number }
   | { type: 'impact'; weapon: WeaponKind; damage: number; x: number; y: number; z: number }
   | { type: 'bombHit'; kind: BombKind; x: number; z: number; radius: number }
   /** Beschuss durch eine Fähigkeit beginnt in `seconds` Sekunden. */
@@ -551,7 +542,6 @@ export interface World {
   houses: House[];
   wrecks: Wreck[];
   projectiles: Projectile[];
-  strikes: Strike[];
   bombs: Bomb[];
   repairFields: RepairField[];
   superStrikes: SuperStrike[];

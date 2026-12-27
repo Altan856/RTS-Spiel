@@ -1,4 +1,5 @@
 /** Kampfjets: starten vom Flughafen, fliegen Angriffe im Vorbeiflug und kehren zum Nachladen zurück. */
+import { stepSortie } from './sorties';
 import { isEvent } from './variety';
 import { allied, isSeen } from './world';
 import { EFFECT } from '../data/weapons';
@@ -121,6 +122,10 @@ const climbTo = (f: Flight, alt: number, dt: number): void => {
 };
 
 export function stepJet(w: World, u: Unit, dt: number): void {
+  if (u.sortie) {
+    stepSortie(w, u, dt);
+    return;
+  }
   moveJet(w, u, dt);
   u.x = clamp(u.x, 1, WORLD - 1);
   u.z = clamp(u.z, 1, WORLD - 1);

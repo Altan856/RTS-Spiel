@@ -199,7 +199,7 @@ function engage(w: World, u: Unit, t: Entity, dt: number, hold = false): void {
   } else if (hold) {
     u.speed = 0;
     if (d > weapon.range) u.target = null;
-  } else if (d > weapon.range * 0.93) {
+  } else if (d > (u.def.fightAt ?? weapon.range * 0.93)) {
     // In Formation bleibt jeder auf seiner Bahn, statt dass alle auf einen Punkt zulaufen.
     const [sx, sz] = u.march && d > weapon.range ? u.march.side : [0, 0];
     moving = !moveTowards(w, u, t.x + sx, t.z + sz, (wide) => fieldToEntity(w, u, t, wide), dt);

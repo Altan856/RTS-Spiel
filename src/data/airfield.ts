@@ -4,9 +4,9 @@ export const AIRFIELD = {
   runways: [-6.2, -9.3] as const,
   /** Stellplätze rechts der Bahnen, je drei oberhalb und unterhalb des Rollwegs in der Mitte. Nachbarn bilden eine Rotte. */
   slots: [[-2.5, -7.5], [2.2, -7.5], [6.9, -7.5], [-2.5, 7.5], [2.2, 7.5], [6.9, 7.5]] as const,
-  /** Rotte: Jäger fliegen zu zweit, Bomber zu dritt. Wer startklar ist, wartet höchstens so lange auf den Partner. */
+  /** Rotte: Jäger und Bomber fliegen zu zweit. Wer startklar ist, wartet höchstens so lange auf den Partner. */
   pair: 2,
-  bombers: 3,
+  bombers: 2,
   waitForPartner: 7,
   /** Eigene Jäger steigen auf, wenn feindliche Flugzeuge der Basis so nahe kommen. */
   interceptRange: 75,

@@ -1,4 +1,4 @@
-/** Lädt die Musikstücke aus `src/data/music.ts`, gleicht die Lautheit an und legt sie nach `src/assets/musik/`. Aufruf: node tools/sounds/music.ts <Zwischenspeicher> */
+/** Lädt die Musikstücke aus `src/data/music.ts`, gleicht die Lautheit an und legt sie nach `src/assets/musik/`. Aufruf: node tools/sounds/music.ts <Zwischenspeicher>. Stücke von opengameart.org liegen dort schon als `musik-<Name>.mp3`, geladen wird nur, was noch fehlt. */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { type Track, TRACKS } from '../../src/data/music.ts';
@@ -13,7 +13,12 @@ const urlOf = (name: string, t: Track): string =>
 let total = 0;
 for (const [name, t] of Object.entries(TRACKS) as [string, Track][]) {
   const raw = `${cache}/musik-${name}.mp3`;
+  if (existsSync(`${OUT}${name}.mp3`)) continue;
   if (!existsSync(raw)) {
+    if (t.source.includes('opengameart')) {
+      console.log(`${name}: bitte von ${t.source} nach ${raw} laden`);
+      continue;
+    }
     const r = await fetch(urlOf(name, t));
     const data = Buffer.from(await r.arrayBuffer());
     // MP3 beginnt mit „ID3“ oder einem Rahmenkopf

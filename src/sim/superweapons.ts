@@ -1,9 +1,10 @@
 /** Superwaffen: Aufladen in der Waffenzentrale, Auslösen und Einschläge. */
+import { SORTIE_RULES, SORTIES } from '../data/sorties';
+import { carpet, launchSortie } from './sorties';
 import { TAU } from '../core/math';
 import { superweaponFor } from '../data/generals';
-import { beamOffset, BOMBERS, BY_BOMBER, FALL_SECONDS, SUPERWEAPON_CHARGE, type SuperweaponType, SUPERWEAPONS } from '../data/superweapons';
+import { beamOffset, BY_BOMBER, FALL_SECONDS, SUPERWEAPON_CHARGE, type SuperweaponType, SUPERWEAPONS } from '../data/superweapons';
 import { WORLD } from '../map/terrain';
-import { strikeDirection } from './powers';
 import type { Building, SuperStrike, Team, World } from './types';
 import { allied, lowPower } from './world';
 
@@ -39,21 +40,33 @@ const hitTime = (kind: SuperweaponType, i: number): number => (SUPERWEAPONS[kind
 export function stepSuperweapons(w: World, dt: number): void {
   for (const s of w.superStrikes) {
     s.t += dt;
-    const { shots, shot } = SUPERWEAPONS[s.kind];
+    const { shots, shot, warning } = SUPERWEAPONS[s.kind];
+    if (BY_BOMBER.has(s.kind)) {
+      // Die Bomber starten so, dass sie zum Ende des Countdowns über dem Ziel sind
+      if (!s.fired) sendBombers(w, s, warning);
+      continue;
+    }
     while (s.fired < shots && s.t >= hitTime(s.kind, s.fired) - FALL_SECONDS[shot]) release(w, s);
   }
   w.superStrikes = w.superStrikes.filter((s) => s.t < SUPERWEAPONS[s.kind].duration + 4);
 }
 
+function sendBombers(w: World, s: SuperStrike, warning: number): void {
+  const def = SUPERWEAPONS[s.kind];
+  const each = Math.ceil(def.shots / SORTIE_RULES.bombers);
+  const { hazard } = def;
+  const loads = Array.from({ length: SORTIE_RULES.bombers }, (_, p) => carpet(w, each, def.radius * 2, SORTIES.bomber.spacing * 0.6, (i) => ({
+    kind: def.shot, damage: def.damage, radius: def.splash,
+    ...(hazard && (i * SORTIE_RULES.bombers + p) % hazard.every === 0 && { hazard: { kind: hazard.kind, radius: hazard.radius, seconds: hazard.seconds } }),
+  })));
+  launchSortie(w, s.team, 'bomber', s.x, s.z, loads, warning);
+  s.fired = def.shots;
+}
+
 function release(w: World, s: SuperStrike): void {
   const def = SUPERWEAPONS[s.kind];
   let [x, z] = [s.x, s.z];
-  if (BY_BOMBER.has(s.kind)) {
-    // Streifen in Flugrichtung, die Bomben fallen vom Anfang bis zum Ende
-    const along = (s.fired / (def.shots - 1)) * 2 - 1;
-    x += w.rng.centered() * BOMBERS.width;
-    z += strikeDirection(w, s.team) * along * def.radius + w.rng.centered() * 3;
-  } else if (s.kind === 'partikel') {
+  if (s.kind === 'partikel') {
     const [dx, dz] = beamOffset(s.fired / (def.shots - 1));
     x += dx;
     z += dz;

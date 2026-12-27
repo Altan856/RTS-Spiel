@@ -58,7 +58,8 @@ describe('Generalspunkte', () => {
     expect(execute(w, 0, { type: 'learn', power: 'spaeh' })).toContain('Kein Generalspunkt');
     const before = w.units.length;
     expect(execute(w, 0, { type: 'power', power: 'drop', ...at })).toBe('');
-    expect(w.units.length).toBe(before + 4);
+    // Ein Transportflugzeug ist unterwegs
+    expect(w.units.length).toBe(before + 1);
   });
 
   it('kommen durch den Wert der Abschüsse', () => {

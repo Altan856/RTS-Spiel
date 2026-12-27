@@ -128,8 +128,8 @@ describe('Schiffsgeschütze', () => {
   const arena = (): { w: World; x: number; z: number } => {
     const w = match();
     w.units = [];
-    const cell = SEA_CELLS.findIndex((s, i) => s === 1 && i % 108 > 50 && i > 108 * 50);
-    return { w, x: cellX(cell), z: cellZ(cell) };
+    const [x, z] = openSea();
+    return { w, x, z };
   };
   it('zielen unabhängig voneinander: Flugabwehr auf den Jet, Kanonen auf das Schiff', () => {
     const { w, x, z } = arena();

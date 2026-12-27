@@ -1,4 +1,5 @@
 /** Dauerklänge aus der Lage auf dem Schlachtfeld: Motoren, Rotoren, Brände, ferne Front, Wind und Brandung. */
+import { SIRENS } from '../data/sounds';
 import type { Loop } from '../data/sounds';
 import { cellAt, hasSea, MAP, SEA_CELLS } from '../map/terrain';
 import { allied, isSeen } from '../sim/world';
@@ -24,7 +25,11 @@ export function ambience(w: World, at: { x: number; z: number; range: number }, 
   }
   for (const b of w.buildings) if (b.done && !b.dead && b.hp < b.maxHp * 0.5 && isSeen(w, b)) add('l-feuer', b.x, b.z, 0.6);
   // Eigene Sirenen hört man überall, in der Nähe laut
-  for (const b of w.buildings) if (b.alertUntil > w.time && b.done && !b.dead && allied(w, b.team, 0)) sum['l-sirene'] = Math.max(sum['l-sirene'] ?? 0, 0.35 + 1.6 * Math.max(0, 1 - Math.hypot(b.x - at.x, b.z - at.z) / (at.range * 1.5)));
+  for (const b of w.buildings) {
+    if (b.alertUntil <= w.time || !b.done || b.dead || !allied(w, b.team, 0)) continue;
+    const loop = SIRENS[w.countries[b.team]];
+    sum[loop] = Math.max(sum[loop] ?? 0, 0.35 + 1.6 * Math.max(0, 1 - Math.hypot(b.x - at.x, b.z - at.z) / (at.range * 1.5)));
+  }
   // Viele Motoren werden nicht beliebig laut
   for (const k of Object.keys(sum) as Loop[]) sum[k] = 1 - Math.exp(-sum[k]! * 1.3);
   sum['l-front'] = heat * 0.7;

@@ -102,15 +102,17 @@ export class ShipRenderer {
     for (const parts of Object.values(this.batches)) for (const b of parts.values()) b.end();
   }
 
-  /** `turret`: Drehung des Hauptturms gegenüber dem Rumpf, `angles`: dasselbe für jedes Geschütz aus `mounts`. */
-  draw(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, turret: number, mounts: readonly MountDef[] = [], angles: (i: number) => number = () => 0, burnt = false): void {
+  /** `turret`: Drehung des Hauptturms gegenüber dem Rumpf, `angles`: dasselbe für jedes Geschütz aus `mounts`. `recoil`: Rücklauf je Geschütz, −1 = Hauptturm. */
+  draw(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, turret: number, mounts: readonly MountDef[] = [], angles: (i: number) => number = () => 0, burnt = false, recoil: (i: number) => number = () => 0): void {
     const parts = this.batches[`${burnt}`]!;
     paintFor(team);
     pose(x, y, z, 1, 1, 1, pitch, heading, roll, base);
     parts.get('hull')!.push(base);
-    if (this.pivot) parts.get('turret')?.push(pose(this.pivot.x, this.pivot.y, this.pivot.z, 1, 1, 1, 0, turret, 0, top).premultiply(base));
+    if (this.pivot) parts.get('turret')?.push(pose(this.pivot.x - Math.sin(turret) * recoil(-1), this.pivot.y, this.pivot.z - Math.cos(turret) * recoil(-1), 1, 1, 1, 0, turret, 0, top).premultiply(base));
     mounts.forEach(({ part, at }, i) => {
-      if (part) parts.get(part === 'turm' ? 'turret' : part)?.push(pose(at[0], at[2], at[1], 1, 1, 1, 0, angles(i), 0, top).premultiply(base));
+      if (!part) return;
+      const [a, back] = [angles(i), recoil(i)];
+      parts.get(part === 'turm' ? 'turret' : part)?.push(pose(at[0] - Math.sin(a) * back, at[2], at[1] - Math.cos(a) * back, 1, 1, 1, 0, a, 0, top).premultiply(base));
     });
   }
 }

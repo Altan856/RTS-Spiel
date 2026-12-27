@@ -177,6 +177,15 @@ Fünfte Runde, vom Nutzer am 26.12. gewünscht. Meilenstein 7 und 8 bleiben zu.
 - [x] 71. Jede Runde anders: sieben Spielstile des Computers, wechselnde Startplätze, Bericht der Aufklärung
 - [x] 72. Ereignisse: Versorgungsabwurf, verlassene Panzer, Satellitenbild, Kopfgeld, Hochbetrieb, Sturm
 - [x] 73. Zweites Siegziel „Vorherrschaft“ mit drei Stellungen
+
+Sechste Runde, vom Nutzer am 27.12. gewünscht. Meilenstein 7 und 8 bleiben zu.
+
+- [x] 74. Bomber starten und fliegen zu zweit, niemand wartet mehr auf einen dritten
+- [x] 75. Schiffe: Jedes Rohr feuert einzeln nacheinander, mit Rückstoß, Mündungsfeuer und Einschlag nach Kaliber. Sie fahren nah genug heran, damit auch kleine Geschütze treffen
+- [x] 76. Schiffe ausgeglichen, gemessen in Gefechten mit gleichem Geldwert
+- [x] 77. Flugzeuge der Generalsfähigkeiten und Bomber-Superwaffen fliegen von der eigenen Kartenecke an und lassen sich abschießen
+- [x] 78. Fünf verschiedene Sirenen je nach Land
+- [x] 79. Fünf weitere freie Kampfstücke
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

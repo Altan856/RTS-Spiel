@@ -1,7 +1,7 @@
 /** Zusätzliche Geschütze an Schiffen: Jedes sucht im eigenen Schussfeld ein Ziel, dreht sich dorthin und feuert. */
 import { turnTowards, wrapAngle } from '../core/math';
 import type { MountDef } from '../data/ships';
-import { effectOn, findTarget, isDoomed, shoot } from './combat';
+import { effectOn, findTarget, isDoomed, shoot, tubeOf } from './combat';
 import type { Entity, Unit, World } from './types';
 import { distanceTo } from './world';
 
@@ -38,8 +38,10 @@ export function stepMounts(w: World, u: Unit, dt: number): void {
     if (m.target && !fits(m.target)) m.target = null;
     if (m.scanIn <= 0) {
       m.scanIn = 0.35;
-      // Das befohlene Ziel zuerst, sonst das nächste im Schussfeld
-      if (u.target && fits(u.target)) m.target = u.target;
+      // Nahbereichsabwehr holt zuerst Flugzeuge herunter, sonst gilt das befohlene Ziel, dann das nächste im Schussfeld
+      const raider = d.weapon.kind === 'gatling' && u.stance !== 'ruhe' ? findTarget(w, u, d.weapon, d.weapon.range, (t) => t.kind === 'unit' && t.def.armor === 'air' && fits(t)) : null;
+      if (raider) m.target = raider;
+      else if (u.target && fits(u.target)) m.target = u.target;
       else if (!m.target) m.target = u.stance === 'ruhe' ? null : findTarget(w, u, d.weapon, d.weapon.range, fits);
     }
     const t = m.target;
@@ -55,6 +57,6 @@ export function stepMounts(w: World, u: Unit, dt: number): void {
     if (burst) m.burstLeft = (m.burstLeft || burst.count) - 1;
     m.cooldown = burst && m.burstLeft ? burst.interval : cooldown * (0.92 + w.rng.next() * 0.16);
     m.side = m.side === 1 ? -1 : 1;
-    shoot(w, u, t, d.weapon, { x, y: u.y + height, z, angle: wrapAngle(u.heading + m.angle), side: m.side });
+    shoot(w, u, t, d.weapon, { x, y: u.y + height, z, angle: wrapAngle(u.heading + m.angle), side: tubeOf(d.weapon, m.burstLeft) ?? m.side, mount: i });
   });
 }

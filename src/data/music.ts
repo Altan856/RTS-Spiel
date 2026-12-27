@@ -16,6 +16,11 @@ const macleod = (title: string, from?: number, seconds?: number): Track => ({
   ...(from !== undefined && { from }), ...(seconds !== undefined && { seconds }),
 });
 
+/** Frei ohne jede Auflage, von opengameart.org. */
+const free = (title: string, artist: string, page: string, from?: number, seconds?: number): Track => ({
+  title, artist, license: 'CC0 1.0 (gemeinfrei)', source: `https://opengameart.org/content/${page}`, ...(from !== undefined && { from }), ...(seconds !== undefined && { seconds }),
+});
+
 export const TRACKS = {
   mars: { title: 'Mars, the Bringer of War (Gustav Holst)', artist: 'USAF Heritage of America Band', license: 'gemeinfrei (Werk der US-Regierung)', source: 'https://archive.org/details/Holst-ThePlanets', from: 0, seconds: 178 },
   startrampe: macleod('At Launch'), trailer: macleod('Clash Defiant', 0, 190),
@@ -39,6 +44,9 @@ export const TRACKS = {
   schwarz: macleod('Unholy Knight'), verloren: macleod('Desert of Lost Souls'), tabuk: macleod('Tabuk'),
   akkra: macleod('Accralate', 0, 190), kumasi: macleod('Kumasi Groove', 0, 190), isobel: macleod('Samba Isobel', 0, 190),
   bewegung: macleod('Movement Proposition'),
+  heldenmut: free('Battle Theme A', 'cynicmusic', 'battle-theme-a'), verfolgung: free('Determined Pursuit', 'Emma_MA', 'determined-pursuit-epic-orchestra-loop'),
+  wucht: free('Dramatic Boss Encounter', 'cynicmusic', 'dramatic-boss-encounter'), letzteschlacht: free('Epic Endgame Cinematic', 'cynicmusic', 'epic-endgame-cinematic', 0, 190),
+  endgegner: free('Epic Boss Battle', 'Juhani Junkala', 'boss-battle-music', 0, 190),
   // Ruhigere Stücke zur Abwechslung beim Aufbau
   armeen: macleod('Five Armies'), wirbel: macleod('Black Vortex'), herr: macleod('Lord of the Land'),
 } satisfies Record<string, Track>;
@@ -57,17 +65,17 @@ export interface CountryMusic {
 
 /** Das erste Kampfstück ist das des Landes, danach geht es gemischt weiter. */
 export const MUSIC: Record<CountryType, CountryMusic> = {
-  usa: { calm: ['startrampe', 'armeen'], battle: ['feuerbefehl', 'trailer', 'stahl', 'reaktion', 'vorstoss'], opening: 'marsch' },
-  china: { calm: ['trommeln', 'wirbel'], battle: ['bergkaiser', 'rausch', 'jaeger', 'bewegung', 'feuerbefehl'], opening: 'gong' },
-  grf: { calm: ['wuestenstadt', 'schatten'], battle: ['mumie', 'verloren', 'stahl', 'vernichtung', 'jaeger'], opening: 'darbuka' },
-  syndikat: { calm: ['schatten', 'wirbel'], battle: ['attentaeter', 'jaeger', 'stahl', 'vernichtung', 'steinwelt'], opening: 'industrie' },
-  tuerkei: { calm: ['altestrasse', 'herr'], battle: ['tabuk', 'abgrund', 'rausch', 'feuerbefehl', 'vernichtung'], opening: 'davul' },
-  russland: { calm: ['wolga', 'wirbel'], battle: ['titanen', 'endzaehlung', 'stahl', 'reaktion', 'schwarz'], opening: 'pauken' },
-  europa: { calm: ['gefallene', 'armeen'], battle: ['bergkoenig', 'schwarz', 'einsatz', 'rausch', 'feuerbefehl'], opening: 'marsch' },
-  arabien: { calm: ['ibn', 'wuestenstadt'], battle: ['skarabaeus', 'verloren', 'tabuk', 'reaktion', 'vernichtung'], opening: 'darbuka' },
-  indien: { calm: ['jalandhar', 'herr'], battle: ['vadodora', 'rausch', 'jaeger', 'vorstoss', 'bewegung'], opening: 'dhol' },
-  pakistan: { calm: ['dhaka', 'altestrasse'], battle: ['realitaet', 'tabuk', 'stahl', 'feuerbefehl', 'reaktion'], opening: 'dhol' },
-  japan: { calm: ['ishikari', 'wirbel'], battle: ['mojo', 'bewegung', 'jaeger', 'rausch', 'stahl'], opening: 'taiko' },
-  afrika: { calm: ['expedition', 'kumasi'], battle: ['akkra', 'exotisch', 'rausch', 'reaktion', 'feuerbefehl'], opening: 'djembe' },
-  suedamerika: { calm: ['io', 'herr'], battle: ['isobel', 'suvaco', 'vorstoss', 'stahl', 'vernichtung'], opening: 'samba' },
+  usa: { calm: ['startrampe', 'armeen'], battle: ['feuerbefehl', 'trailer', 'stahl', 'reaktion', 'vorstoss', 'verfolgung', 'endgegner'], opening: 'marsch' },
+  china: { calm: ['trommeln', 'wirbel'], battle: ['bergkaiser', 'rausch', 'jaeger', 'bewegung', 'feuerbefehl', 'wucht', 'letzteschlacht'], opening: 'gong' },
+  grf: { calm: ['wuestenstadt', 'schatten'], battle: ['mumie', 'verloren', 'stahl', 'vernichtung', 'jaeger', 'wucht'], opening: 'darbuka' },
+  syndikat: { calm: ['schatten', 'wirbel'], battle: ['attentaeter', 'jaeger', 'stahl', 'vernichtung', 'steinwelt', 'endgegner'], opening: 'industrie' },
+  tuerkei: { calm: ['altestrasse', 'herr'], battle: ['tabuk', 'abgrund', 'rausch', 'feuerbefehl', 'vernichtung', 'heldenmut', 'wucht'], opening: 'davul' },
+  russland: { calm: ['wolga', 'wirbel'], battle: ['titanen', 'endzaehlung', 'stahl', 'reaktion', 'schwarz', 'letzteschlacht', 'verfolgung'], opening: 'pauken' },
+  europa: { calm: ['gefallene', 'armeen'], battle: ['bergkoenig', 'schwarz', 'einsatz', 'rausch', 'feuerbefehl', 'heldenmut', 'verfolgung'], opening: 'marsch' },
+  arabien: { calm: ['ibn', 'wuestenstadt'], battle: ['skarabaeus', 'verloren', 'tabuk', 'reaktion', 'vernichtung', 'endgegner'], opening: 'darbuka' },
+  indien: { calm: ['jalandhar', 'herr'], battle: ['vadodora', 'rausch', 'jaeger', 'vorstoss', 'bewegung', 'heldenmut'], opening: 'dhol' },
+  pakistan: { calm: ['dhaka', 'altestrasse'], battle: ['realitaet', 'tabuk', 'stahl', 'feuerbefehl', 'reaktion', 'wucht'], opening: 'dhol' },
+  japan: { calm: ['ishikari', 'wirbel'], battle: ['mojo', 'bewegung', 'jaeger', 'rausch', 'stahl', 'endgegner', 'letzteschlacht'], opening: 'taiko' },
+  afrika: { calm: ['expedition', 'kumasi'], battle: ['akkra', 'exotisch', 'rausch', 'reaktion', 'feuerbefehl', 'heldenmut'], opening: 'djembe' },
+  suedamerika: { calm: ['io', 'herr'], battle: ['isobel', 'suvaco', 'vorstoss', 'stahl', 'vernichtung', 'verfolgung'], opening: 'samba' },
 };

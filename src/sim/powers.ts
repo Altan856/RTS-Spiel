@@ -1,4 +1,6 @@
 /** Fähigkeiten des Generals: Luftschlag, Luftlandung, Feldreparatur, Aufklärung, Störimpuls. */
+import { SORTIE_RULES } from '../data/sorties';
+import { carpet, launchSortie } from './sorties';
 import { formMarch } from './march';
 import { orderMove } from './orders';
 import { clamp, TAU } from '../core/math';
@@ -13,14 +15,16 @@ import { allied, homeSide, spawnUnit, updateVision } from './world';
 export function usePower(w: World, team: Team, power: PowerType, x: number, z: number): void {
   w.cooldowns[team][power] = POWERS[power].cooldown;
   const level = Math.max(0, w.careers[team].levels[power] - 1);
-  if (power === 'luft') {
-    w.strikes.push({ team, x, z, t: -AIRSTRIKE.approach, dropped: 0, level });
+  if (power === 'luft' || power === 'napalm') {
+    // Bomben gleichmäßig auf die Jets verteilt: Wer abgeschossen wird, wirft nichts
+    const { bombs, damage } = power === 'luft' ? AIRSTRIKE.levels[level]! : { bombs: NAPALM.levels[level]!.bombs, damage: NAPALM.damage };
+    const each = Math.ceil(bombs / SORTIE_RULES.jets);
+    const bomb = power === 'luft' ? { kind: 'jet' as const, damage, radius: AIRSTRIKE.radius }
+      : { kind: 'napalm' as const, damage, radius: NAPALM.radius, hazard: { kind: 'feuer' as const, radius: NAPALM.fire, seconds: NAPALM.levels[level]!.burn } };
+    launchSortie(w, team, 'jet', x, z, Array.from({ length: SORTIE_RULES.jets }, () => carpet(w, each, each * AIRSTRIKE.spacingAlong, AIRSTRIKE.scatter * 2, () => bomb)));
     w.emit({ type: 'airstrike', team, x, z });
   } else if (power === 'rep') {
     w.repairFields.push({ team, x, z, t: FIELD_REPAIR.duration, level });
-  } else if (power === 'napalm') {
-    w.strikes.push({ team, x, z, t: -AIRSTRIKE.approach, dropped: 0, level, napalm: true });
-    w.emit({ type: 'airstrike', team, x, z });
   } else if (power === 'schild' || power === 'sturm') {
     const { armour, haste, levels } = AURAS[power];
     const { radius, seconds } = levels[level]!;
@@ -55,12 +59,12 @@ export function usePower(w: World, team: Team, power: PowerType, x: number, z: n
     w.emit({ type: 'emp', team, x, z, radius });
   } else {
     const squad = AIRDROP.levels[level]!;
-    squad.forEach((type, i) => {
-      const a = (i / squad.length) * TAU;
-      const cell = freeCellNear(w, cellAt(x + Math.cos(a) * AIRDROP.spread, z + Math.sin(a) * AIRDROP.spread));
-      const [px, pz] = freeSpot(w, type, cellX(cell), cellZ(cell));
-      spawnUnit(w, type, team, px, pz, { fall: AIRDROP.height + i * AIRDROP.heightStep });
+    const planes = Math.ceil(squad.length / SORTIE_RULES.seats);
+    const loads = Array.from({ length: planes }, (_, p) => {
+      const inside = squad.filter((_type, i) => i % planes === p);
+      return inside.map((soldier, i) => ({ along: (i - (inside.length - 1) / 2) * SORTIE_RULES.jumpEvery, side: ((i % 2) - 0.5) * 2, soldier }));
     });
+    launchSortie(w, team, 'transport', x, z, loads);
     w.emit({ type: 'airdrop', team, x, z });
   }
 }
@@ -100,33 +104,10 @@ function stun(w: World, team: Team, x: number, z: number, radius: number, second
 export const strikeDirection = (w: World, team: Team): 1 | -1 => (homeSide(w, team) > 0 ? -1 : 1);
 
 export function stepPowers(w: World, dt: number): void {
-  stepStrikes(w, dt);
   stepBombs(w, dt);
   stepRepairFields(w, dt);
   for (const s of w.scans) s.t -= dt;
   if (w.scans.some((s) => s.t <= 0)) w.scans = w.scans.filter((s) => s.t > 0);
-}
-
-function stepStrikes(w: World, dt: number): void {
-  for (const s of w.strikes) {
-    s.t += dt;
-    const dir = strikeDirection(w, s.team);
-    const { bombs, damage } = s.napalm ? { bombs: NAPALM.levels[s.level]!.bombs, damage: NAPALM.damage } : AIRSTRIKE.levels[s.level]!;
-    const middle = (bombs / AIRSTRIKE.jets - 1) / 2;
-    while (s.dropped < bombs && s.t > AIRSTRIKE.releaseTime + s.dropped * AIRSTRIKE.bombInterval) {
-      const column = (s.dropped % AIRSTRIKE.jets) - 1;
-      const row = Math.floor(s.dropped / AIRSTRIKE.jets) - middle;
-      w.bombs.push({
-        team: s.team, kind: s.napalm ? 'napalm' : 'jet', damage, radius: s.napalm ? NAPALM.radius : AIRSTRIKE.radius,
-        ...(s.napalm && { hazard: { kind: 'feuer' as const, radius: NAPALM.fire, seconds: NAPALM.levels[s.level]!.burn } }),
-        x: s.x + column * AIRSTRIKE.spacingAcross + w.rng.next() * AIRSTRIKE.scatter,
-        z: s.z + dir * row * AIRSTRIKE.spacingAlong + w.rng.next() * AIRSTRIKE.scatter,
-        t: AIRSTRIKE.fallTime + s.dropped * AIRSTRIKE.fallStagger,
-      });
-      s.dropped++;
-    }
-  }
-  w.strikes = w.strikes.filter((s) => s.t <= AIRSTRIKE.departure);
 }
 
 function stepBombs(w: World, dt: number): void {

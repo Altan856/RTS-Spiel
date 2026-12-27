@@ -272,7 +272,7 @@ export function execute(w: World, team: Team, c: Command): string {
 
 function ownUnits(w: World, team: Team, ids: number[]): Unit[] {
   const wanted = new Set(ids);
-  return w.units.filter((u) => u.team === team && !u.dead && wanted.has(u.id));
+  return w.units.filter((u) => u.team === team && !u.dead && !u.sortie && wanted.has(u.id));
 }
 
 function ownBuildings(w: World, team: Team, ids: number[]): Building[] {

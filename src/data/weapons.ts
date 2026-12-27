@@ -55,6 +55,8 @@ export interface WeaponDef {
   spread?: number;
   /** Salve: so viele Schüsse in diesem Abstand, erst danach wird nachgeladen. */
   burst?: { count: number; interval: number };
+  /** Rohre in der Reihenfolge, in der sie bei einer Salve feuern: −1 = links, 0 = Mitte, 1 = rechts. */
+  tubes?: readonly number[];
   /** Kann nur im Stehen schießen. */
   stationary?: boolean;
   /** Lage der Mündung. `side`: Es schießen abwechselnd zwei Rohre mit diesem Abstand zur Mitte. */

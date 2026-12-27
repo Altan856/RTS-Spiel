@@ -1,3 +1,5 @@
+import type { CountryType } from './countries';
+
 /** Klänge: welche Aufnahme zu welchem Ereignis gehört und wie laut. Dateien liegen in `src/assets/ton/`, Herkunft in `ASSETS.md`. */
 export interface Layer {
   /** Dateiname ohne Nummer. Aus mehreren Varianten wird zufällig gewählt. */
@@ -75,11 +77,16 @@ export type Sound = keyof typeof SOUNDS | Beep;
 export const LOOPS = {
   'l-panzer': 0.34, 'l-laster': 0.22, 'l-hubschrauber': 0.42, 'l-duese': 0.3, 'l-schiff': 0.3, 'l-feuer': 0.36, 'l-front': 0.5, 'l-wind': 0.1, 'l-schneewind': 0.16, 'l-brandung': 0.16,
   /** Sirene des Warnturms, läuft, solange er heult. */
-  'l-sirene': 0.42,
+  'l-sirene': 0.42, 'l-sirene2': 0.34, 'l-sirene3': 0.4, 'l-sirene4': 0.46, 'l-sirene5': 0.38,
 } as const;
 export type Loop = keyof typeof LOOPS;
 /** Genaue Länge eines Durchlaufs in Sekunden, wo der Übergang auf die Schwingung passen muss. */
-export const LOOP_LENGTHS: Partial<Record<Loop, number>> = { 'l-sirene': 5.2 };
+export const LOOP_LENGTHS: Partial<Record<Loop, number>> = { 'l-sirene': 5.2, 'l-sirene2': 3.2, 'l-sirene3': 2.4, 'l-sirene4': 6, 'l-sirene5': 2.8 };
+/** Welche Sirene in welchem Land heult. */
+export const SIRENS: Record<CountryType, Loop> = {
+  usa: 'l-sirene2', china: 'l-sirene5', grf: 'l-sirene4', syndikat: 'l-sirene4', tuerkei: 'l-sirene', russland: 'l-sirene', europa: 'l-sirene3',
+  arabien: 'l-sirene2', indien: 'l-sirene5', pakistan: 'l-sirene', japan: 'l-sirene3', afrika: 'l-sirene4', suedamerika: 'l-sirene5',
+};
 
 /** So viele Klänge höchstens gleichzeitig, danach fallen die leisesten weg. */
 export const MAX_VOICES = 34;

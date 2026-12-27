@@ -99,6 +99,9 @@ export const SOLDIER_MOTION = {
 };
 
 /** Fallschirm: Höhe über dem Soldaten, Größe, und wie weit er pendelt. */
+/** Schiffsgeschütze: So weit fährt der Turm beim Schuss zurück und so schnell wieder vor. */
+export const NAVAL_RECOIL = { artillery: 0.42, cannon: 0.24, railgun: 0.3, missile: 0.1, back: 5.5 } as const;
+
 export const PARACHUTE = {
   /** Fallgeschwindigkeit der Kisten. */
   crateFall: 5, above: 4.6, size: 2.5, swing: 0.13 };
