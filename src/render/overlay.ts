@@ -322,10 +322,11 @@ function drawWallPlan(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): 
   const wall = s.ghost?.wall;
   if (!wall?.plan) return;
   const { plan } = wall;
-  const color = plan.problem ? '255,107,87' : '127,214,148';
   const half = CELL / 2;
   for (const { cell, free } of plan.cells) {
     if (!free) continue;
+    // Hier kommt ein Tor hin
+    const color = plan.problem ? '255,107,87' : plan.gate.includes(cell) ? '242,193,78' : '127,214,148';
     const [x, z] = [((cell % GRID) + 0.5) * CELL, (Math.floor(cell / GRID) + 0.5) * CELL];
     const y = heightAt(x, z);
     const corners = [[-half, -half], [half, -half], [half, half], [-half, half]].map(([a, b]) => stage.toScreen(x + a!, y, z + b!));

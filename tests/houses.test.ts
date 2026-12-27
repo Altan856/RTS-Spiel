@@ -2,11 +2,11 @@ import { MAP_TYPES } from '../src/data/map';
 import { describe, expect, it } from 'vitest';
 import { CIVIL_TYPES } from '../src/data/buildings';
 import { GARRISON } from '../src/data/rules';
-import { cellAt, MAP, ORE_AT, ROAD_CELLS, ROCK_CELLS, STREETS } from '../src/map/terrain';
+import { cellAt, cellX, cellZ, GRID, MAP, ORE_AT, ROAD_CELLS, ROCK_CELLS, STREETS } from '../src/map/terrain';
 import { damageEntity } from '../src/sim/combat';
 import { execute } from '../src/sim/commands';
 import { capacityOf, ownerOf } from '../src/sim/houses';
-import { footprint } from '../src/sim/pathing';
+import { fieldToCell, footprint, freeCellNear, isBlocked } from '../src/sim/pathing';
 import { loadWorld, saveWorld } from '../src/sim/save';
 import type { House, Team, World } from '../src/sim/types';
 import { countUnits, createMatch, spawnUnit } from '../src/sim/world';
@@ -34,6 +34,32 @@ describe('Zivilgebäude', () => {
       for (const h of createMatch(1, 3, [], ['panzer', 'panzer'], ['usa', 'china'], { map }).houses) seen.add(h.type);
     }
     for (const t of CIVIL_TYPES) expect(seen.has(t), t).toBe(true);
+  });
+
+  it('in der Großstadt ist kein Hof zugebaut, wer dort landet, kommt wieder heraus', () => {
+    const w = createMatch(1, 3, [], ['panzer', 'panzer'], ['usa', 'china'], { map: 'grossstadt' });
+    const [hx, hz] = w.homes[0];
+    const field = fieldToCell(w, freeCellNear(w, hz * GRID + hx));
+    let shut = 0;
+    for (const h of w.houses) for (let dz = -3; dz <= h.def.size + 2; dz++) for (let dx = -3; dx <= h.def.size + 2; dx++) {
+      const c = (h.cellZ + dz) * GRID + h.cellX + dx;
+      if (!isBlocked(w, c) && field[c] === 65535) shut++;
+    }
+    expect(shut).toBe(0);
+  });
+
+  it('zwei Trupps kommen in einer schmalen Gasse aneinander vorbei und in ihre Häuser', () => {
+    const w = createMatch(1, 5, [], ['luft', 'panzer'], ['usa', 'russland'], { map: 'schlucht' });
+    w.sandbox = true;
+    w.units = [];
+    const [a, b] = [[118, 90], [118, 93]].map(([x, z]) => w.houses.find((h) => h.cellX === x && h.cellZ === z)!);
+    for (const h of [a!, b!]) {
+      const c = freeCellNear(w, cellAt(h.x + h.def.size + 9, h.z + h.def.size + 7));
+      const men = [0, 1].map((i) => spawnUnit(w, 'schuetze', 0, cellX(c) + i, cellZ(c)));
+      expect(execute(w, 0, { type: 'garrison', units: men.map((u) => u.id), house: h.id })).toBe('');
+    }
+    run(w, 30);
+    expect([a!.occupants.length, b!.occupants.length]).toEqual([2, 2]);
   });
 
   it('lassen sich mit Soldaten besetzen, bis sie voll sind, und wieder räumen', () => {

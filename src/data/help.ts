@@ -12,6 +12,7 @@ export const COMMAND_HELP: Record<string, { name: string; text: string }> = {
   cBox: { name: 'Auswahlrahmen', text: 'Danach einen Rahmen über die Truppen ziehen.' },
   cRep: { name: 'Reparieren', text: 'Truppen fahren zur Reparatur, Gebäude werden an Ort und Stelle repariert.' },
   cEvac: { name: 'Aussteigen', text: 'Alle verlassen das Gebäude oder Fahrzeug. Ist es leer, steigen freie Truppen aus der Nähe ein.' },
+  cGate: { name: 'Tor', text: 'Baut dort, wo du die Mauer angetippt hast, ein Tor ein. Nur deine Truppen und Verbündete kommen durch, Gegner müssen es aufschießen. Noch einmal gedrückt mauert es wieder zu.' },
   cSell: { name: 'Verkaufen', text: 'Reißt das Gebäude ab, du bekommst einen Teil der Vorräte zurück.' },
   cNone: { name: 'Abwählen', text: 'Hebt die Auswahl auf. Auf dem Handy liegt der Knopf unten rechts über der Leiste.' },
 };

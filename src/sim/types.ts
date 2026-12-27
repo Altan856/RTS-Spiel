@@ -92,6 +92,8 @@ export interface Unit extends EntityBase {
   closest: number;
   noProgressFor: number;
   squeezeFor: number;
+  /** Feindliches Tor, das den Weg versperrt und aufgeschossen wird. */
+  breach?: Building | null;
   /** Letzte Prüfung, ob das Fahrzeug vorankommt: Ort und Sekunden seitdem. */
   probeX: number;
   probeZ: number;
@@ -243,6 +245,8 @@ export interface Building extends EntityBase {
   research: { upgrade: UpgradeType; left: number } | null;
   /** Wurde einmal von einem Pionier eingenommen. */
   captured: boolean;
+  /** Mauerstück, das zu einem Tor gehört: 1 = das Tor liegt längs der x-Achse, 2 = längs der z-Achse. Eigene und Verbündete kommen durch. */
+  gate?: 1 | 2;
   /** Vom Menschen schon entdeckt. */
   known: boolean;
 }
@@ -442,6 +446,10 @@ export interface AiState {
   noSite: Partial<Record<BuildingType, number>>;
   /** Nächster Störangriff auf Sammler und Bulldozer. */
   nextRaid: number;
+  /** Geplante Mauern, je Gegner eine, dazu wo das Tor hinkommt. Fehlende Stücke werden nachgebaut. */
+  walls?: { lines: [number, number, number, number][]; gate: [number, number]; foe: Team }[];
+  nextWall?: number;
+  nextMan?: number;
   /** Nächstes Auslaufen der Flotte. */
   nextFleet: number;
 }
@@ -579,6 +587,10 @@ export interface World {
   ai: PerTeam<AiState | null>;
   /** Gebäudenummer je Zelle, 0 = frei. */
   occupied: Int32Array;
+  /** Wessen Tor in der Zelle steht, als Nummer der Seite plus 1. 0 = keines. Abgeleitet aus den Gebäuden. */
+  gateAt: Uint8Array;
+  /** Anzahl der Zellen mit Toren. */
+  gates: number;
   /** Zellen direkt neben Hindernissen. Wege meiden sie. */
   nearBlocked: Uint8Array;
   /** Engstellen, durch die keine Fahrzeuge passen. */

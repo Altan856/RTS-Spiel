@@ -82,6 +82,8 @@ export function createWorld(difficulty: Difficulty, seed: number, map: MapType =
     losses: each(() => 0),
     ai: each(() => null),
     occupied: new Int32Array(CELLS),
+    gateAt: new Uint8Array(CELLS),
+    gates: 0,
     nearBlocked: new Uint8Array(CELLS),
     narrow: new Uint8Array(CELLS),
     nearShore: new Uint8Array(CELLS),

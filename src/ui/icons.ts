@@ -80,6 +80,7 @@ export const COMMAND_ICONS: Record<string, string> = {
   cRep: line('<path d="M14 6a5 5 0 0 1 7-3l-3 3 1 2 2 1 3-3a5 5 0 0 1-7 6L8 21a2.5 2.5 0 0 1-4-4l9-8a5 5 0 0 1 1-3z" transform="translate(-1.5 0)"/>'),
   cTurn: line('<path d="M20 12a8 8 0 1 1-3-6.2M20 2v5h-5"/>'),
   cEvac: line('<path d="M10 3H4v18h6M9 12h12M16 7l5 5-5 5"/>'),
+  cGate: line('<path d="M3 21V7l3-3h1v17M21 21V7l-3-3h-1v17M7 9h10M7 21h10"/><path d="M12 19v-6M9.500 15l2.500-2.500 2.500 2.500"/>'),
   cSell: line('<circle cx="12" cy="12" r="9"/><path d="M15 8.5c-1-1-5-1.5-5.5.5-.5 2.5 5.5 1.5 5 4-.5 2-4.5 1.5-6 0M12 5v14"/>'),
   cNone: line('<path d="M5 5l14 14M19 5L5 19"/>'),
 };

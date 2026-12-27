@@ -84,9 +84,9 @@ export function sendAirborne(w: World, team: Team, x: number, z: number): string
   if (missing) return missing;
   w.money[team] -= AIRBORNE.cost;
   w.airborneIn[team] = AIRBORNE.cooldown;
-  const { stick, jumpEvery, aside, planes } = AIRBORNE;
+  const { stick, jumpEvery, aside, planes, vehicles, vehicleAfter } = AIRBORNE;
   const load = stick.map((soldier, i) => ({ along: (i - (stick.length - 1) / 2) * jumpEvery, side: (i % 2 ? 1 : -1) * aside, soldier }));
-  launchSortie(w, team, 'staffel', x, z, Array.from({ length: planes }, () => load));
+  launchSortie(w, team, 'staffel', x, z, Array.from({ length: planes }, (_, i) => [...load, { along: ((stick.length - 1) / 2) * jumpEvery + vehicleAfter, side: 0, soldier: vehicles[i % vehicles.length]! }]));
   w.emit({ type: 'airstrike', team, x, z, power: 'drop', seconds: arrivalOf(w, team, 'staffel', x, z) });
   w.emit({ type: 'airdrop', team, x, z });
   return '';

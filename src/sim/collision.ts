@@ -5,10 +5,10 @@
 import { UNITS, type UnitType } from '../data/units';
 import { SQUEEZE, WRECKS } from '../data/rules';
 import { CELL, cellAt, GRID, ROCK_CELLS, WORLD } from '../map/terrain';
-import { isBlocked, onWater } from './pathing';
+import { isBlocked, onWater, walkAs } from './pathing';
 import type { Building, Unit, World } from './types';
 import { flies, type Layer, layerOf, shift, squeezes, swims } from './units';
-import { TICK } from './world';
+import { allied, TICK } from './world';
 
 export interface Capsule {
   x: number;
@@ -198,7 +198,9 @@ const limited = (d: number): number => Math.max(-MAX_PUSH, Math.min(MAX_PUSH, d)
 function move(w: World, b: Body, dx: number, dz: number): void {
   const { u } = b;
   const { x, z } = u;
+  walkAs(u.team);
   shift(w, u, limited(dx), limited(dz));
+  walkAs(-1);
   b.c.x = u.x;
   b.c.z = u.z;
   // Wer nur wartet, soll nach dem Beiseitegehen nicht wieder zurückwollen.
@@ -220,7 +222,8 @@ function yieldShare(a: Body, b: Body): number {
 }
 
 export function resolveCollisions(w: World): void {
-  const units = w.units.filter((u) => !u.dead && !u.flight);
+  // Fahrzeuge am Fallschirm schweben noch über allem
+  const units = w.units.filter((u) => !u.dead && !u.flight && !(u.fall > 1 && u.def.turnRate));
   const before = units.map((u) => [u.x, u.z] as const);
   // Erst grob: Wer kann sich in diesem Schritt überhaupt berühren?
   const margin = 2 * PASSES * MAX_PUSH;
@@ -248,7 +251,8 @@ export function resolveCollisions(w: World): void {
     const nearWrecks = wrecks.filter((r) => Math.abs(r.x - u.x) < reach + 3 && Math.abs(r.z - u.z) < reach + 3);
     const nearBuildings = solid.filter((o) => {
       const far = solidHalf(o) + reach;
-      return !o.dead && o.id !== u.exit?.building && Math.abs(o.x - u.x) < far && Math.abs(o.z - u.z) < far;
+      // Durch eigene Tore fährt man hindurch
+      return !o.dead && o.id !== u.exit?.building && !(o.gate && allied(w, o.team, u.team)) && Math.abs(o.x - u.x) < far && Math.abs(o.z - u.z) < far;
     });
     if (nearWrecks.length || nearBuildings.length) obstacles.push({ b, wrecks: nearWrecks, buildings: nearBuildings });
   }
@@ -256,6 +260,7 @@ export function resolveCollisions(w: World): void {
   for (let pass = 0; pass < PASSES; pass++) {
     let touching = false;
     for (const [a, b] of pairs) {
+      if (a.u.team === b.u.team && !a.u.def.turnRate && !b.u.def.turnRate && (a.u.squeezeFor > 0 || b.u.squeezeFor > 0)) continue;
       if (!touches(a, b.c, a.reach + b.reach)) continue;
       touching = true;
       const { nx, nz } = gap;

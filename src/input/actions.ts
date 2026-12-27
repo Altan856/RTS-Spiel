@@ -661,6 +661,14 @@ export class Actions {
     }
   }
 
+  /** Tor an der Stelle, an der die Mauer angetippt wurde, oder dort wieder zumauern. */
+  toggleGate(): void {
+    const piece = this.session.selectedBuildings()[0];
+    if (!piece || !this.command({ type: 'gate', wall: piece.id })) return;
+    this.audio.play('click');
+    this.ui.refresh();
+  }
+
   sell(): void {
     this.command({ type: 'sell', buildings: ids(this.session.selectedBuildings()) });
   }

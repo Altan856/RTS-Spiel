@@ -4,6 +4,7 @@ import { FORMATIONS, type Shape, SHAPES } from '../data/rules';
 import { COMMAND_HELP } from '../data/help';
 import { type SquadDef, SQUADS, SQUAD_TYPES, type SquadType } from '../data/squads';
 import { type Kind, KIND_TYPES, KINDS } from '../input/kinds';
+import { isWall } from '../sim/walls';
 import { squadCost } from '../sim/commands';
 import { HUMAN, type Session } from '../app/session';
 import type { GameAudio } from '../audio/audio';
@@ -119,6 +120,7 @@ export class Hud {
     byId('cBase').onclick = () => actions.showBase();
     byId('cRep').onclick = () => actions.toggleRepair();
     byId('cEvac').onclick = () => actions.evacuate();
+    byId('cGate').onclick = () => actions.toggleGate();
     byId('cSell').onclick = () => actions.sell();
     byId('pOk').onclick = () => actions.confirmPlacing();
     byId('pTurn').onclick = () => (this.session.ghost?.wall ? actions.undoWall() : actions.turnGhost());
@@ -325,6 +327,7 @@ export class Hud {
       cAm: armed.length > 0, cGuard: armed.length > 0, cJets: units.some((u) => u.def.squadron), cDeck: units.some((u) => u.def.squadron || u.def.crew), cStance: armed.length > 0, cForm: units.filter(canMarch).length > 1, cStop: units.length > 0,
       cNone: s.selection.size > 0, cEvac: s.selectedShelter() !== null || units.some((u) => u.def.carries),
       cRep: units.length ? units.some((u) => isHurt(u) && mendsAt(u) !== null) : s.selectedBuildings().some((b) => b.done && b.hp < b.maxHp),
+      cGate: building !== undefined && building.done && isWall(building) && building.team === HUMAN,
       cSell: building !== undefined && !(building.done && building.type === 'hq'),
     };
     for (const [id, on] of Object.entries(needed)) byId(id).classList.toggle('idle', !on);
@@ -339,6 +342,7 @@ export class Hud {
     byId('cForm').classList.toggle('on', inFormation(units));
     if (units.filter(canMarch).length < 2) byId('shapes').hidden = true;
     press('shapes', (b) => b.dataset.f === this.actions.shapeOfSelection());
+    setText(byId('cGate').querySelector('span')!, building?.gate ? 'Zumauern' : 'Tor');
     setText(byId('cSell').querySelector('span')!, building && !building.done ? 'Abbrechen' : 'Verkaufen');
     byId('cRep').classList.toggle('on', building?.repairing ?? false);
     byId('cAm').classList.toggle('on', s.tool === 'attackMove');
@@ -537,11 +541,12 @@ export class Hud {
   private airborneCard(box: HTMLElement): Card {
     const w = this.session.world;
     const men = AIRBORNE.planes * AIRBORNE.stick.length;
+    const cars = [...new Set(AIRBORNE.vehicles)].map((t): [string, string] => [defOf(w, HUMAN, t).name, `${AIRBORNE.vehicles.filter((u) => u === t).length}×`]);
     const members = [...new Set(AIRBORNE.stick)].map((t): [string, string] => [defOf(w, HUMAN, t).name, `${AIRBORNE.stick.filter((u) => u === t).length * AIRBORNE.planes}×`]);
-    const title = (): string => this.tipText(AIRBORNE.name, AIRBORNE.cost, AIRBORNE.text, [['Flugzeuge', String(AIRBORNE.planes)], ...members], missingForAirborne(this.session.world, HUMAN));
+    const title = (): string => this.tipText(AIRBORNE.name, AIRBORNE.cost, AIRBORNE.text, [['Flugzeuge', String(AIRBORNE.planes)], ...members, ...cars], missingForAirborne(this.session.world, HUMAN));
     const c = this.createCard(box, AIRBORNE.name, String(AIRBORNE.cost), title, POWER_ICONS.drop, () => this.actions.toggleAirborne());
     c.button.dataset.card = 'staffel';
-    c.button.querySelector('span')!.insertAdjacentHTML('afterend', `<dfn>${men} Mann</dfn>`);
+    c.button.querySelector('span')!.insertAdjacentHTML('afterend', `<dfn>${men} Mann, ${AIRBORNE.vehicles.length} Fzg.</dfn>`);
     return {
       button: c.button,
       update: () => {

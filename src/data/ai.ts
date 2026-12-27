@@ -49,6 +49,12 @@ export const AI = {
   styleFor: {
     panzer: { panzerkeil: 4, blitz: 2, luftmacht: 0.25 }, luft: { luftmacht: 4, technik: 2, panzerkeil: 0.25, masse: 0.5 }, artillerie: { festung: 3, technik: 2, luftmacht: 0.25, blitz: 0.5 },
   } as Record<GeneralType, Partial<Record<StyleType, number>>>,
+  /**
+   * Mauern vor der Basis, quer zum Weg des Gegners, mit Tor in der Mitte und zurückgezogenen Flügeln.
+   * `from`: erst wenn so viele Gebäude des Bauplans stehen und nach dem Bezahlen noch `reserve` übrig ist.
+   * `ahead`: Zellen vor dem vordersten Gebäude, `half`: halbe Länge, `wing`: Länge der Flügel nach hinten.
+   */
+  walls: { from: 6, reserve: 450, every: 25, ahead: [4, 11], half: 8, wing: 5, sites: 2, men: 5, manEvery: 15, style: { festung: 1.4, blitz: 0.7 } as Partial<Record<StyleType, number>> },
   /** Flugabwehr: höchstens so viele Stellungen, eine je so viele feindliche Flugzeuge. */
   airDefenceMax: 3,
   airDefencePer: 3,

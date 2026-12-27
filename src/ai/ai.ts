@@ -23,6 +23,7 @@ import { canPlace } from '../sim/placement';
 import { execute, whyNotResearch } from '../sim/commands';
 import { superweaponOf, weaponCentre } from '../sim/superweapons';
 import { isInfantry, ownerOf } from '../sim/houses';
+import { fortify } from './fortify';
 import { defend, direct, launch, mainFoe, strengthOf, timing } from './tactics';
 import type { AiState, Building, House, Team, Unit, World } from '../sim/types';
 import { allied, buildingDefOf, countUnits, defOf, hasBuilding, lowPower } from '../sim/world';
@@ -44,6 +45,7 @@ export function think(w: World, team: Team): void {
       execute(w, team, { type: 'repair', buildings: [b.id], on: true });
     }
   }
+  fortify(w, team, ai, own, base);
   commandArmy(w, team, ai, base, enemy);
   spendPoints(w, team);
   callAirstrike(w, team, ai, enemy);

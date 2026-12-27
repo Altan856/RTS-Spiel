@@ -80,7 +80,7 @@ export class BuildingRenderer {
   private readonly buildings = new Map<string, Batches>();
   private readonly crane: Record<(typeof CRANE_PARTS)[number] | 'ring' | 'traeger', InstanceBatch> & { modul?: InstanceBatch };
   private readonly rubble: InstanceBatch;
-  private readonly walls = new Map<string, { stueck: InstanceBatch; pfosten: InstanceBatch }>();
+  private readonly walls = new Map<string, Record<'stueck' | 'pfosten' | 'tor' | 'pfeiler', InstanceBatch>>();
   private readonly gates = new Map<string, THREE.Vector3>();
   /** Oberes Ende der Fahnenmasten. */
   private readonly flags = new Map<string, [number, number, number]>();
@@ -139,7 +139,7 @@ export class BuildingRenderer {
       if (type === 'mauer') {
         const material = surfaceMaterial(model.maps);
         const piece = (name: string): InstanceBatch => new InstanceBatch(this.scene, model.parts[name]!.geometry, material, { castShadow: true, receiveShadow: true }, 32);
-        this.walls.set(look, { stueck: piece('stueck'), pfosten: piece('pfosten') });
+        this.walls.set(look, { stueck: piece('stueck'), pfosten: piece('pfosten'), tor: piece('tor'), pfeiler: piece('pfeiler') });
       } else if (type in SITES) this.add(look, type as BuildingType, model);
       if (type === 'modul') {
         this.crane.modul = new InstanceBatch(this.scene, model.parts.modul!.geometry, surfaceMaterial(model.maps), { castShadow: true, receiveShadow: true }, 4);
@@ -149,7 +149,7 @@ export class BuildingRenderer {
 
   private all(): InstanceBatch[] {
     const own = [...this.buildings.values()].flatMap((b) => [b.body, b.site, b.top, b.gun, b.gun2, b.radar, b.gate, ...b.spins.map((s) => s.batch)]).filter((b) => b !== null);
-    return [...own, ...[...this.walls.values()].flatMap((b) => [b.stueck, b.pfosten]), ...Object.values(this.crane), this.rubble];
+    return [...own, ...[...this.walls.values()].flatMap((b) => Object.values(b)), ...Object.values(this.crane), this.rubble];
   }
 
   begin(): void {
@@ -192,6 +192,17 @@ export class BuildingRenderer {
   drawWallPost(look: Look, team: Team, x: number, y: number, z: number, rise: number, lean: number): void {
     paintFor(team);
     this.walls.get(look)?.pfosten.push(pose(x, y, z, 1, rise, 1, lean, 0, lean * 0.7));
+  }
+
+  /** Torflügel, versinkt beim Öffnen im Boden. `open` 0 bis 1, `turn`: Richtung der Mauer. */
+  drawGateLeaf(look: Look, team: Team, x: number, y: number, z: number, turn: number, rise: number, open: number): void {
+    paintFor(team);
+    this.walls.get(look)?.tor.push(pose(x, y - open * 2.04, z, 1, rise, 1, 0, turn, 0));
+  }
+
+  drawGatePillar(look: Look, team: Team, x: number, y: number, z: number, turn: number, rise: number): void {
+    paintFor(team);
+    this.walls.get(look)?.pfeiler.push(pose(x, y, z, 1, rise, 1, 0, turn, 0));
   }
 
   /** Wandstück zwischen zwei Feldern, folgt dem Gefälle. */

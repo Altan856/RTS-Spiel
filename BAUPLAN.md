@@ -211,7 +211,7 @@ Siebte Runde, Rückmeldung vom Handy am 27.12. Meilenstein 7 und 8 bleiben zu.
 - [x] 99. Jäger mit eigener Rolle: sechs Raketen auf verschiedene Ziele in einem Überflug
 - [x] 100. Flakbatterie: Sprenggranaten am Himmel, Schaden an allen Flugzeugen in der Nähe. Auch die Geschütztürme der Schiffe schießen damit
 - [x] 101. Fünf neue Karten, vier mit viel Wasser
-- [ ] 102. Tor für Mauern, Computergegner baut Mauern
+- [x] 102. Tor für Mauern, Computergegner baut Mauern
 - [x] 103. Fahrbare Fernabwehr für alle Länder: vier Startrohre, die sich im Stand aufrichten, eigenes Radar, größere Reichweite für alle Flugabwehr
 - [x] 104. Russland mit eigenen Panzern, Jets und Hubschraubern
 - [x] 105. Hubschrauber mit Raketensalven und Bordkanone, Jets halten in der Luft und am Flughafen Abstand
@@ -230,6 +230,8 @@ Siebte Runde, Rückmeldung vom Handy am 27.12. Meilenstein 7 und 8 bleiben zu.
 - [x] 118. Zehn neue Karten, größer, darunter Großstädte mit festen Basen und offenes Meer
 - [x] 119. Napalm und Explosionen realistischer
 - [x] 120. Fehlende Animationen: Propeller der Bomber, Heckrotoren und Schiffsradare drehen sich, wer im Feuer steht, brennt
+- [x] 121. Fahrzeuge springen mit Fallschirmen aus den Luftlandeflugzeugen
+- [x] 122. Einsteigen geprüft: jede Einheit, jedes Haus, jede Karte. Zugebaute Höfe geöffnet, Trupps verkeilen sich nicht mehr in Gassen
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

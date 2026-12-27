@@ -12,10 +12,10 @@ import { earnCareer } from './career';
 import { findTarget, reload, shoot } from './combat';
 import { isLandingCraft, stepRamp } from './landing';
 import { orderMove, orderStop } from './orders';
-import { fieldToBuilding, fieldToCell, freeCellNear, isBlocked } from './pathing';
+import { fieldToBuilding, fieldToCell, footprint, freeCellNear, isBlocked } from './pathing';
 import type { Building, Entity, House, Occupant, Team, Unit, World } from './types';
 import { moveTowards } from './units';
-import { AIR_HEIGHT, allied, defOf, gridSettled, newBuilding, spawnUnit } from './world';
+import { AIR_HEIGHT, allied, buildingsChanged, defOf, gridSettled, newBuilding, spawnUnit } from './world';
 
 export const isHouse = (e: { kind: string; civil?: true }): e is House => e.civil === true;
 /** Wem ein Haus gerade gehört, null = leer. */
@@ -52,6 +52,54 @@ export function placeHouses(w: World): void {
     addHouse(w, type, x, z);
     addHouse(w, type, GRID - x - size, GRID - z - size);
   }
+  // Danach darf kein Hof ringsum zugebaut sein. Ein Haus weg kann den nächsten Hof öffnen, darum mehrere Runden
+  for (let round = 0; round < 4 && openYards(w); round++);
+}
+
+/** Höfe bis zu dieser Größe in Zellen, aus denen kein Weg hinausführt, bekommen eine Lücke. */
+const YARD = 160;
+
+/** Wer in einem zugebauten Hof landet, käme nie wieder heraus. Deshalb fällt dort ein Haus weg, samt Spiegelbild. true = etwas geändert. */
+function openYards(w: World): boolean {
+  if (!w.houses.length) return false;
+  const area = new Int32Array(GRID * GRID);
+  const sizes = [0];
+  for (let start = 0; start < area.length; start++) {
+    if (area[start] || isBlocked(w, start)) continue;
+    const id = sizes.length;
+    const list = [start];
+    area[start] = id;
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i]!;
+      const x = c % GRID;
+      for (const n of [x > 0 ? c - 1 : -1, x < GRID - 1 ? c + 1 : -1, c - GRID, c + GRID]) {
+        if (n < 0 || n >= area.length || area[n] || isBlocked(w, n)) continue;
+        area[n] = id;
+        list.push(n);
+      }
+    }
+    sizes.push(list.length);
+  }
+  const gone = new Set<House>();
+  const opened = new Set<number>();
+  for (const h of [...w.houses].sort((a, b) => a.def.size - b.def.size)) {
+    // Welche Flächen berührt das Haus?
+    const beside = new Set<number>();
+    for (const c of footprint(h)) for (const n of [c - 1, c + 1, c - GRID, c + GRID]) if (area[n]) beside.add(area[n]!);
+    const yards = [...beside].filter((id) => sizes[id]! <= YARD && !opened.has(id));
+    if (!yards.length || ![...beside].some((id) => sizes[id]! > YARD || opened.has(id))) continue;
+    for (const id of yards) opened.add(id);
+    gone.add(h);
+    const twin = w.houses.find((o) => o !== h && Math.abs(o.x + h.x - GRID * CELL) < 0.1 && Math.abs(o.z + h.z - GRID * CELL) < 0.1);
+    if (!twin) continue;
+    gone.add(twin);
+    for (const c of footprint(twin)) for (const n of [c - 1, c + 1, c - GRID, c + GRID]) if (area[n] && sizes[area[n]!]! <= YARD) opened.add(area[n]!);
+  }
+  if (!gone.size) return false;
+  w.houses = w.houses.filter((h) => !gone.has(h));
+  for (const h of gone) for (const c of footprint(h)) w.occupied[c] = 0;
+  buildingsChanged(w);
+  return true;
 }
 
 export const isInfantry = (u: Unit): boolean => u.def.armor === 'infantry';

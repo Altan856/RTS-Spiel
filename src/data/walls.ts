@@ -11,4 +11,8 @@ export const WALLS = {
   /** Abstand der Schützen von der Mitte der Mauer und zur Seite. */
   stand: 1.55,
   side: 0.52,
+  /** Tor: so viele Stücke breit, Aufpreis, wievielfache Festigkeit. Es öffnet sich, sobald eigene Truppen so nah sind (nur Darstellung), in so vielen Sekunden. */
+  gate: { pieces: 3, cost: 120, tough: 1.8, opensAt: 6.5, seconds: 0.7,
+    /** Jedes zugestellte Feld vor oder hinter dem Tor zählt bei der Platzwahl wie so viel Umweg. */
+    avoid: 1.5 },
 } as const;

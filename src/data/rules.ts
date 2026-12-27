@@ -72,6 +72,8 @@ export const STEERING = {
   /** Kommt ein Fahrzeug bei Gegenverkehr so viele Sekunden nicht voran, drängt es sich kurz vorbei. */
   patience: 4,
   squeezeSeconds: 3.5,
+  /** Soldaten in einer Gasse: so lange warten sie voreinander, so lange dürfen sie danach aneinander vorbei. */
+  patienceInfantry: 1.4, squeezeInfantry: 1.6,
   /** So weit rechts von der geraden Linie wird gefahren. Dann treffen sich Hin- und Rückweg gar nicht erst. */
   laneOffset: 2.1,
   /** So weit voraus wird die Spur angepeilt. */

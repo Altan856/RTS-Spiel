@@ -18,11 +18,14 @@ export const SORTIES: Record<SortieType, SortieDef> = {
 };
 /** Luftlandestaffel: gekauft statt erforscht. Vier schnelle Flugzeuge in Formation, aus jedem springt ein Trupp mit Fallschirmen. */
 export const AIRBORNE = {
-  name: 'Luftlandestaffel', text: 'Vier schnelle Transportflugzeuge in Formation. Zwanzig Soldaten springen mit Fallschirmen über dem Ziel ab. Wird ein Flugzeug vorher abgeschossen, sind seine Leute verloren.',
-  cost: 2800, cooldown: 95, requires: ['flugfeld', 'kaserne'] as const, planes: 4,
+  name: 'Luftlandestaffel', text: 'Vier schnelle Transportflugzeuge in Formation. Zwanzig Soldaten, zwei Panzer und zwei Spähwagen kommen an Fallschirmen über dem Ziel herunter. Wird ein Flugzeug vorher abgeschossen, sind seine Leute verloren.',
+  cost: 3900, cooldown: 110, requires: ['flugfeld', 'kaserne'] as const, planes: 4,
   /** Trupp je Flugzeug, Abstand beim Absprung längs und quer. */
   stick: ['schuetze', 'rakete', 'schuetze', 'schuetze', 'rakete'] as readonly UnitType[],
   jumpEvery: 2.6, aside: 1.6,
+  /** Je Flugzeug ein Fahrzeug an drei großen Schirmen, es rollt so weit hinter dem letzten Soldaten aus der Heckklappe. */
+  vehicles: ['fuchs', 'bulle', 'bulle', 'fuchs'] as readonly UnitType[],
+  vehicleAfter: 5.5,
   /** Der Computer ruft sie beim Sturm, wenn er so viel mehr Geld hat, mit dieser Chance. */
   ai: { spare: 900, chance: 0.5 },
 };

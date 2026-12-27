@@ -12,7 +12,7 @@ import { UNITS, type UnitType } from '../data/units';
 import { cellAt, CELLS } from '../map/terrain';
 import type { Building, Flight, Hazard, Occupant, Scan, Team, Unit, World } from './types';
 import { addHouse } from './houses';
-import { createWorld, spawnBuilding, spawnUnit, updateVision } from './world';
+import { buildingsChanged, createWorld, spawnBuilding, spawnUnit, updateVision } from './world';
 
 const VERSION = 27;
 
@@ -30,6 +30,8 @@ interface SavedBuilding {
   type: BuildingType; team: Team; cellX: number; cellZ: number; hp: number; progress: number;
   queue: UnitType[]; queueSquad: number[]; queueProgress: number; known: boolean; rally: [number, number] | null;
   charge: number; stun: number; facing: Building['facing']; captured: boolean; occupants: Occupant[]; research: Building['research'];
+  /** Nur bei Toren. */
+  gate?: Building['gate']; maxHp?: number;
 }
 
 export interface SaveGame {
@@ -105,7 +107,7 @@ export function saveWorld(w: World): SaveGame {
     buildings: w.buildings.map((b) => ({
       type: b.type, team: b.team, cellX: b.cellX, cellZ: b.cellZ, hp: b.hp, progress: b.progress,
       queue: b.queue, queueSquad: b.queueSquad, queueProgress: b.queueProgress, known: b.known, rally: b.rally,
-      charge: b.charge, stun: b.stun, facing: b.facing, captured: b.captured, occupants: b.occupants, research: b.research,
+      charge: b.charge, stun: b.stun, facing: b.facing, captured: b.captured, occupants: b.occupants, research: b.research, ...(b.gate && { gate: b.gate, maxHp: b.maxHp }),
     })),
     houses: w.houses.map((h) => ({ type: h.type, cellX: h.cellX, cellZ: h.cellZ, hp: h.hp, team: h.team, occupants: h.occupants })),
     ore: w.ore.map((o) => Math.floor(o.amount)),
@@ -150,6 +152,8 @@ export function loadWorld(raw: unknown): World | null {
     const building = spawnBuilding(w, type, team, cellX, cellZ, progress >= 1);
     Object.assign(building, rest, { progress });
   }
+  // Tore stehen erst jetzt fest
+  if (w.buildings.some((b) => b.gate)) buildingsChanged(w);
   for (const { type, cellX, cellZ, ...rest } of s.houses) Object.assign(addHouse(w, type, cellX, cellZ), rest);
   for (const u of s.units) {
     const { type, team, x, z, field, ...rest } = u;

@@ -4,7 +4,7 @@ import { type Facing, turned, unturned } from '../core/facing';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { RULES } from '../data/rules';
 import { CELL, cellAt, GRID, groundAt, lakeField, ORE_AT, ROAD_CELLS, ROCK_CELLS, SEA_CELLS, WORLD } from '../map/terrain';
-import { cellsUnder, doorOf, isBlocked } from './pathing';
+import { cellsUnder, doorOf, isWalled } from './pathing';
 import type { Building, World } from './types';
 
 /** Leer, wenn hier gebaut werden darf, sonst der Grund. `x`, `z`: Mitte des Gebäudes in Spieleinheiten. */
@@ -114,7 +114,7 @@ const POCKET = 10;
  */
 export function waysStayOpen(w: World, covered: number[]): boolean {
   const taken = new Set(covered);
-  const closed = (x: number, z: number): boolean => x < 0 || z < 0 || x >= GRID || z >= GRID || taken.has(z * GRID + x) || isBlocked(w, z * GRID + x);
+  const closed = (x: number, z: number): boolean => x < 0 || z < 0 || x >= GRID || z >= GRID || taken.has(z * GRID + x) || isWalled(w, z * GRID + x);
   /** Breit genug für Fahrzeuge: keine Gasse von nur einer Zelle. */
   const wide = (x: number, z: number): boolean =>
     !closed(x, z) && !(closed(x - 1, z) && closed(x + 1, z)) && !(closed(x, z - 1) && closed(x, z + 1));

@@ -3,7 +3,7 @@ import { HILLS } from '../data/landscape';
 import { WALLS } from '../data/walls';
 import { CELL, cellAt, GRID, groundAt, ORE_AT, ROAD_CELLS, ROCK_CELLS } from '../map/terrain';
 import { setGoal } from './orders';
-import { doorOf, isBlocked } from './pathing';
+import { doorOf, isBlocked, isWalled } from './pathing';
 import { coversApron, waysStayOpen } from './placement';
 import type { Building, Team, Unit, World } from './types';
 import { allied, buildingDefOf, buildingsChanged, newBuilding } from './world';
@@ -16,6 +16,8 @@ const centreOf = (cell: number): [number, number] => [middle(cell % GRID), middl
 export interface WallPlan {
   /** Felder der Linie. `free`: Hier entsteht ein Stück, sonst steht dort schon etwas oder eine Straße führt durch. */
   cells: { cell: number; free: boolean }[];
+  /** Felder, die ein Tor werden. */
+  gate: number[];
   count: number;
   cost: number;
   /** Leer, wenn gebaut werden kann. */
@@ -50,8 +52,24 @@ function lineOf(x0: number, z0: number, x1: number, z1: number): number[] {
   return Array.from({ length: steps + 1 }, (_, i) => Math.round(az + ((bz - az) * i) / long) * GRID + Math.round(ax + ((bx - ax) * i) / long));
 }
 
-/** `thorough`: auch prüfen, ob alle Wege offen bleiben. Während des Ziehens reicht die schnelle Prüfung. */
-export function planWalls(w: World, team: Team, lines: readonly WallLine[], thorough = true): WallPlan {
+/** Drei Felder in gerader Linie mit freiem Boden auf beiden Seiten, die der Stelle am nächsten liegen. */
+function gateIn(w: World, cells: number[], x: number, z: number, fits: (cells: number[]) => boolean = () => true): { cells: number[]; axis: 1 | 2 } | null {
+  const set = new Set(cells);
+  const reach = (WALLS.gate.pieces - 1) / 2;
+  const span = Array.from({ length: WALLS.gate.pieces }, (_, i) => i - reach);
+  const options = cells.flatMap((c) => ([[1, GRID], [GRID, 1]] as const).map(([along, across], i) => ({ c, along, across, axis: (i + 1) as 1 | 2 })))
+    .filter(({ c, along, across }) => span.every((k) => set.has(c + k * along) && [-2, -1, 1, 2].every((o) => !set.has(c + k * along + o * across) && !isWalled(w, c + k * along + o * across))))
+    // Lieber etwas weiter weg als mit einem Felsen direkt dahinter
+    .map((o) => ({ ...o, d: Math.hypot(centreOf(o.c)[0] - x, centreOf(o.c)[1] - z) + span.reduce((sum, k) => sum + [-6, -5, -4, -3, 3, 4, 5, 6].filter((far) => isWalled(w, o.c + k * o.along + far * o.across)).length, 0) * WALLS.gate.avoid }))
+    .sort((a, b) => a.d - b.d);
+  // Ein paar Stellen genügen, sonst dauert es bei langen Mauern zu lange
+  const tries = options.filter((_, i) => i % 3 === 0).slice(0, 8);
+  const found = tries.find(({ c, along }) => fits(span.map((k) => c + k * along)));
+  return found ? { cells: span.map((k) => found.c + k * found.along), axis: found.axis } : null;
+}
+
+/** `gateAt`: Wunsch nach einem Tor. `thorough`: auch prüfen, ob alle Wege offen bleiben. Während des Ziehens reicht die schnelle Prüfung. */
+export function planWalls(w: World, team: Team, lines: readonly WallLine[], thorough = true, gateAt?: readonly [number, number]): WallPlan {
   const half = CELL / 2;
   const near = [...w.buildings, ...w.houses].filter((b) => !b.dead && !isWall(b));
   const open = (c: number): boolean => {
@@ -68,12 +86,21 @@ export function planWalls(w: World, team: Team, lines: readonly WallLine[], thor
   }
   const cells = planned.map((cell) => ({ cell, free: open(cell) }));
   const free = cells.filter((c) => c.free).map((c) => c.cell);
-  const cost = free.length * buildingDefOf(w, team, 'mauer').cost;
+  let gate: number[] = [];
+  const [mx, mz] = gateAt ?? (free.length ? centreOf(free[free.length >> 1]!) : [0, 0]);
+  if (gateAt) gate = gateIn(w, free, mx, mz)?.cells ?? [];
+  let closed = thorough && free.length > 0 && !waysStayOpen(w, free.filter((c) => !gate.includes(c)));
+  if (closed) {
+    // Ringsum zu: Dann kommt von selbst ein Tor hinein
+    const way = gateIn(w, free, mx, mz, (cells) => waysStayOpen(w, free.filter((c) => !cells.includes(c))));
+    if (way) [gate, closed] = [way.cells, false];
+  }
+  const cost = free.length * buildingDefOf(w, team, 'mauer').cost + (gate.length ? WALLS.gate.cost : 0);
   let problem = '';
   if (!free.length) problem = 'Hier ist kein Platz für eine Mauer';
   else if (w.money[team] < cost) problem = 'Nicht genug Vorräte';
-  else if (thorough && !waysStayOpen(w, free)) problem = 'So kommt niemand mehr durch, lass eine Lücke';
-  return { cells, count: free.length, cost, problem };
+  else if (closed) problem = 'So kommt niemand mehr durch, lass eine Lücke';
+  return { cells, gate, count: free.length, cost, problem };
 }
 
 export const planWall = (w: World, team: Team, ...line: WallLine): WallPlan => planWalls(w, team, [line]);
@@ -82,12 +109,49 @@ export const planWall = (w: World, team: Team, ...line: WallLine): WallPlan => p
 export function placeWall(w: World, team: Team, plan: WallPlan): Building[] {
   w.money[team] -= plan.cost;
   const sites = plan.cells.filter((c) => c.free).map(({ cell }) => newBuilding(w, 'mauer', team, cell % GRID, Math.floor(cell / GRID), false));
+  const across = plan.gate.length > 1 && plan.gate[1]! - plan.gate[0]! === GRID;
   for (const b of sites) {
+    if (plan.gate.includes(cellAt(b.x, b.z))) makeGate(b, across ? 2 : 1);
     w.buildings.push(b);
     w.occupied[cellAt(b.x, b.z)] = b.id;
   }
   buildingsChanged(w);
   return sites;
+}
+
+function makeGate(b: Building, axis: 1 | 2): void {
+  b.gate = axis;
+  b.maxHp *= WALLS.gate.tough;
+  b.hp *= WALLS.gate.tough;
+}
+
+/** Alle Stücke desselben Tors. */
+export const wholeGate = (w: World, piece: Building): Building[] => w.buildings.filter((b) => isWall(b) && !b.dead && b.team === piece.team && b.gate === piece.gate && (piece.gate === 1 ? b.cellZ === piece.cellZ : b.cellX === piece.cellX) && Math.hypot(b.x - piece.x, b.z - piece.z) < WALLS.gate.pieces * CELL);
+
+/** Baut an dieser Stelle ein Tor ein oder mauert es wieder zu. */
+export function turnIntoGate(w: World, team: Team, piece: Building): string {
+  if (piece.gate) {
+    const doors = wholeGate(w, piece);
+    const cells = doors.map((b) => cellAt(b.x, b.z));
+    if (w.units.some((u) => !u.dead && u.y < 3 && doors.some((b) => Math.abs(u.x - b.x) < 2.4 && Math.abs(u.z - b.z) < 2.4))) return 'Im Tor steht noch jemand';
+    if (!waysStayOpen(w, cells)) return 'So kommt niemand mehr durch';
+    for (const b of doors) {
+      b.gate = undefined;
+      b.maxHp /= WALLS.gate.tough;
+      b.hp /= WALLS.gate.tough;
+    }
+    buildingsChanged(w);
+    return '';
+  }
+  if (w.money[team] < WALLS.gate.cost) return 'Nicht genug Vorräte';
+  const near = wholeWall(w, piece).filter((b) => b.done && !b.gate);
+  const at = new Map(near.map((b) => [cellAt(b.x, b.z), b]));
+  const found = gateIn(w, [...at.keys()], piece.x, piece.z);
+  if (!found) return 'Für ein Tor braucht die Mauer drei gerade Stücke mit freiem Weg davor und dahinter';
+  w.money[team] -= WALLS.gate.cost;
+  for (const c of found.cells) makeGate(at.get(c)!, found.axis);
+  buildingsChanged(w);
+  return '';
 }
 
 /** Alle Stücke, die mit diesem zusammenhängen. */

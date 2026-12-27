@@ -42,13 +42,41 @@ function post(): Mesh {
   return m;
 }
 
+/** Torflügel über ein Feld: Stahlplatte mit Rippen und Warnstreifen, versinkt im Boden. */
+function leaf(): Mesh {
+  const m = new Mesh();
+  m.use('metall', '#4b5154').box(0.3, 2.02, 1.98, { at: [0, 0, 0], bevel: 0.03 });
+  for (const s of SIDES) {
+    for (const z of [-0.82, -0.28, 0.28, 0.82]) m.use('metall', '#5d6467').box(0.09, 1.6, 0.13, { at: [s * 0.18, 0.2, z], bevel: 0.015 });
+    m.use('metall', '#3c4144').box(0.08, 0.13, 1.94, { at: [s * 0.18, 0.06, 0], bevel: 0.015 }).box(0.08, 0.13, 1.94, { at: [s * 0.18, 1.02, 0], bevel: 0.015 });
+    // Schräge Warnstreifen unter der Oberkante
+    for (let i = 0; i < 6; i++) m.use('lack', i % 2 ? '#1c1d1d' : '#d8a92c').box(0.02, 0.22, 0.31, { at: [s * 0.158, 1.76, -0.8 + i * 0.32], rot: [0.0, 0, 0], bevel: 0 });
+  }
+  m.use('metall', '#363b3d').box(0.36, 0.08, 1.98, { at: [0, 2.0, 0], bevel: 0.02 });
+  return m;
+}
+
+/** Torpfeiler: höher als die Mauer, mit Führungsschiene und Lampe. */
+function pillar(): Mesh {
+  const m = new Mesh();
+  m.use('beton', DARK).box(1.2, 0.34, 1.0, { at: [0, -0.14, 0], top: [0.9, 0.9], bevel: 0.04 });
+  m.use('beton', CONCRETE).box(0.92, 2.62, 0.72, { at: [0, 0.16, 0], top: [0.88, 0.88], bevel: 0.05 });
+  m.use('beton', DARK).box(0.98, 0.16, 0.8, { at: [0, 2.76, 0], top: [0.84, 0.84], bevel: 0.03 });
+  for (const s of SIDES) for (const k of SIDES) m.use('metall', '#4a4d4c').box(0.08, 2.1, 0.08, { at: [s * 0.24, 0.2, k * 0.36], bevel: 0.01 });
+  m.use('metall', '#2f3335').cylinder(0.13, 0.13, 0.08, 12, { at: [0, 2.92, 0] });
+  m.use('licht', '#ffb04a', 1, 1.5).cylinder(0.1, 0.07, 0.16, 12, { at: [0, 3.0, 0] }).set({ glow: 0 });
+  return m;
+}
+
 export function wall(): ModelSource {
   return {
     name: 'mauer',
-    parts: [{ name: 'stueck', mesh: panel() }, { name: 'pfosten', mesh: post() }],
+    parts: [{ name: 'stueck', mesh: panel() }, { name: 'pfosten', mesh: post() }, { name: 'tor', mesh: leaf() }, { name: 'pfeiler', mesh: pillar() }],
     surface: {
-      resolution: 512, style: 'gebaeude', dustHeight: 0.7, dustAmount: 0.9, reach: 0.8, alone: ['pfosten'], place: { pfosten: [0, 0, 6] },
+      resolution: 640, style: 'gebaeude', dustHeight: 0.7, dustAmount: 0.9, reach: 0.8, alone: ['pfosten', 'tor', 'pfeiler'], place: { pfosten: [0, 0, 6], tor: [0, 0, 12], pfeiler: [0, 0, 18] },
       decals: [
+        ...SIDES.map((s) => ({ part: 'tor', at: [s * 0.17, 1.42, 0] as [number, number, number], normal: [s, 0, 0] as [number, number, number], up: [0, 1, 0] as [number, number, number], size: [1.9, 0.2] as [number, number], shape: 'streifen' as const, color: 'team' as const })),
+        ...SIDES.map((s) => ({ part: 'pfeiler', at: [s * 0.44, 2.2, 0] as [number, number, number], normal: [s, 0.05, 0] as [number, number, number], up: [0, 1, 0] as [number, number, number], size: [0.5, 0.26] as [number, number], shape: 'streifen' as const, color: 'team' as const })),
         ...SIDES.map((s) => ({ part: 'stueck', at: [s * 0.21, 1.12, 0] as [number, number, number], normal: [s, 0.06, 0] as [number, number, number], up: [0, 1, 0] as [number, number, number], size: [1.9, 0.16] as [number, number], shape: 'streifen' as const, color: 'team' as const })),
         ...([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).map(([x, z]) => ({ part: 'pfosten', at: [x * 0.35, 1.72, z * 0.35] as [number, number, number], normal: [x, 0.05, z] as [number, number, number], up: [0, 1, 0] as [number, number, number], size: [0.5, 0.2] as [number, number], shape: 'streifen' as const, color: 'team' as const })),
       ],

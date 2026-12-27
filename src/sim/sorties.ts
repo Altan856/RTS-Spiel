@@ -10,6 +10,7 @@ import { spawnUnit } from './world';
 
 /** Was über dem Ziel herausfällt. `along`: Weg in Flugrichtung, 0 = Zielpunkt. `side`: quer dazu. */
 export type Drop = { along: number; side: number } & ({ bomb: Pick<Bomb, 'kind' | 'damage' | 'radius' | 'hazard'> } | { soldier: UnitType });
+// `soldier` darf auch ein Fahrzeug sein, es kommt genauso am Schirm herunter
 
 export interface Sortie {
   type: SortieType;

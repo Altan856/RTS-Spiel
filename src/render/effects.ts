@@ -977,6 +977,20 @@ export class Effects {
     }
   }
 
+  /** Ein Fahrzeug am Fallschirm setzt hart auf. */
+  touchdown(x: number, y: number, z: number): void {
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * TAU + rnd() * 0.4;
+      const v = 3 + rnd() * 3;
+      this.smoke.add(x + Math.cos(a) * 1.6, y + 0.3, z + Math.sin(a) * 1.6, Math.cos(a) * v, 0.8 + rnd(), Math.sin(a) * v, 1.3 + rnd() * 0.7, 0.8, 2.8, [0.7, 0.6, 0.46, 0.45]);
+    }
+  }
+
+  /** Staub am Fuß eines Tors, solange es sich bewegt. */
+  gateDust(x: number, y: number, z: number, dx: number, dz: number): void {
+    if (rnd() < 0.35) this.smoke.add(x + dx * mid() * 2 + dz * mid() * 0.8, y + 0.15, z + dz * mid() * 2 + dx * mid() * 0.8, mid() * 0.8, 0.5, mid() * 0.8, 0.9, 0.35, 1.1, [0.66, 0.58, 0.46, 0.34]);
+  }
+
   private death(e: Entity): void {
     if (e.type === 'mauer') {
       for (let i = 0; i < 7; i++) this.smoke.add(e.x + mid() * 1.6, e.y + 0.5 + rnd() * 1.2, e.z + mid() * 1.6, mid() * 2, 1.2, mid() * 2, 1.4, 0.9, 2.4, [0.72, 0.67, 0.58, 0.5]);

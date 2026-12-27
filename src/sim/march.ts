@@ -6,7 +6,7 @@
 import { clamp } from '../core/math';
 import { FORMATIONS, MARCH, type Shape, STEERING } from '../data/rules';
 import { CELL, cellAt, GRID, WORLD } from '../map/terrain';
-import { fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint, onWater } from './pathing';
+import { fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint, onWater, walkAs } from './pathing';
 import type { March, Unit, World } from './types';
 import { flies, layerOf, LAYERS, swims } from './units';
 import { distanceTo } from './world';
@@ -301,6 +301,7 @@ export function stepMarches(w: World, dt: number): void {
     else groups.set(u.march.group, [...(groups.get(u.march.group) ?? []), u]);
   }
   for (const [m, units] of groups) {
+    walkAs(units[0]!.team);
     m.time += MARCH.every;
     if (units.length < 2) {
       for (const u of units) u.march = null;
@@ -315,6 +316,7 @@ export function stepMarches(w: World, dt: number): void {
     }
     onWater(layerOf(units[0]!) === 'sea', () => march(w, m, units));
   }
+  walkAs(-1);
 }
 
 function march(w: World, m: March, units: Unit[]): void {

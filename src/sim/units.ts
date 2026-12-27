@@ -10,7 +10,7 @@ import { cellAt, heightAt, ROAD_CELLS, WORLD } from '../map/terrain';
 import { aimAt, destroy, findTarget, isDoomed, reload, shoot, turnTurret } from './combat';
 import { setGoal, standHere } from './orders';
 import { SEA_LEVEL } from '../data/map';
-import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint, onWater } from './pathing';
+import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, gateOnWay, isBlocked, lineIsFree, nextWaypoint, onWater, walkAs } from './pathing';
 import { isBuilder, stepBuilder } from './builders';
 import { stepAboard, stepCapture, stepEnter } from './houses';
 import { type Facing, turned } from '../core/facing';
@@ -37,7 +37,9 @@ export type Layer = 'land' | 'sea' | 'air';
 export const LAYERS: Layer[] = ['land', 'sea', 'air'];
 
 export function stepUnit(w: World, u: Unit, dt: number): void {
+  walkAs(u.team);
   onWater(swims(u), () => stepAnyUnit(w, u, dt));
+  walkAs(-1);
 }
 
 function stepAnyUnit(w: World, u: Unit, dt: number): void {
@@ -184,6 +186,7 @@ function stepFighter(w: World, u: Unit, dt: number): void {
     stepGuard(w, u, dt);
     return;
   }
+  if (u.breach && breakThrough(w, u, u.breach, dt)) return;
   // Erst aufstellen, dann gemeinsam los
   if (u.march?.group.gathering && (!u.target || u.order === 'attack')) {
     gather(w, u, dt);
@@ -206,6 +209,22 @@ function stepFighter(w: World, u: Unit, dt: number): void {
     u.speed = 0;
     relaxTurret(u, dt);
   }
+}
+
+/** Ein feindliches Tor versperrt den Weg: davor halten und es aufschießen. Bewaffnete Gegner in Schussweite gehen vor. */
+function breakThrough(w: World, u: Unit, gate: Building, dt: number): boolean {
+  const { range, minRange = 0 } = u.def.weapon!;
+  const near = (t: Entity): boolean => distanceTo(u, t) <= range * 0.95;
+  if (gate.dead || !gate.gate || allied(w, gate.team, u.team) || u.order === 'idle') {
+    u.breach = null;
+    u.repathIn = 0;
+    return false;
+  }
+  if (!near(gate) || distanceTo(u, gate) < minRange || (u.target && !u.target.dead && near(u.target))) return false;
+  u.speed = 0;
+  u.stuckFor = 0;
+  fight(w, u, gate, dt, false);
+  return true;
 }
 
 /** Auf den eigenen Platz in der Formation und dort warten, bis alle stehen. Wer dabei beschossen werden kann, schießt. */
@@ -355,6 +374,7 @@ export function moveTowards(
         point = nextWaypoint(w, u.x, u.z, field(roomy), width);
         // Steht das Fahrzeug selbst in einer Engstelle, gibt es keinen breiten Weg. Dann den schmalen nehmen.
         if (!point && roomy) point = nextWaypoint(w, u.x, u.z, field(false));
+        if (gateOnWay >= 0 && u.def.weapon) u.breach = w.buildings.find((b) => b.id === w.occupied[gateOnWay]) ?? null;
       }
       u.waypoint = point;
     }

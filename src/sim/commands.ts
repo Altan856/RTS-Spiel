@@ -3,9 +3,9 @@
  * Befehle enthalten nur einfache Werte, damit man sie später auch über ein Netz schicken kann.
  */
 import { TRANSPORT } from '../data/rules';
-import { isWall, manWall, placeWall, planWalls } from './walls';
+import { isWall, manWall, placeWall, planWalls, turnIntoGate } from './walls';
 import { fetchTroops, isLandingCraft, landAt, startUnloading } from './landing';
-import { freeCellNear } from './pathing';
+import { freeCellNear, walkAs } from './pathing';
 import type { Shape } from '../data/rules';
 import { SQUAD_PRICE, type SquadDef, SQUADS, type SquadType } from '../data/squads';
 import { land, orderStrike, recallJets } from './carrier';
@@ -50,7 +50,9 @@ export type Command =
   /** Ruft freie Truppen aus der Nähe an Bord. */
   | { type: 'load'; carrier: number }
   /** Eine oder mehrere Mauern ziehen, je Linie x und z von Anfang und Ende. */
-  | { type: 'wall'; lines: [number, number, number, number][]; units?: number[] }
+  | { type: 'wall'; lines: [number, number, number, number][]; units?: number[]; /** Hier soll ein Tor hinein. Ohne Angabe nur, wenn die Mauer sonst jemanden einschließt. */ gate?: [x: number, z: number] }
+  /** Macht aus drei Mauerstücken um dieses herum ein Tor oder mauert es wieder zu. */
+  | { type: 'gate'; wall: number }
   /** Soldaten hinter der Mauer in Deckung schicken. */
   | { type: 'man'; units: number[]; wall: number }
   /** Flugzeugträger schickt seine Jets los und bleibt selbst liegen. Ohne Ort: zurückrufen. */
@@ -86,6 +88,16 @@ export const PRODUCERS: ReadonlySet<BuildingType> = new Set(Object.values(UNITS)
 
 /** Führt einen Befehl aus. Rückgabe: leer bei Erfolg, sonst der Grund als Text. */
 export function execute(w: World, team: Team, c: Command): string {
+  // Wege und Plätze gelten für diese Seite: Ihre eigenen Tore sind offen
+  walkAs(team);
+  try {
+    return carryOut(w, team, c);
+  } finally {
+    walkAs(-1);
+  }
+}
+
+function carryOut(w: World, team: Team, c: Command): string {
   switch (c.type) {
     case 'move':
     case 'attackMove': {
@@ -205,7 +217,7 @@ export function execute(w: World, team: Team, c: Command): string {
     case 'wall': {
       const missing = missingForBuilding(w, team, 'mauer');
       if (missing) return missing;
-      const plan = planWalls(w, team, c.lines);
+      const plan = planWalls(w, team, c.lines, true, c.gate);
       if (plan.problem) return plan.problem;
       const sites = placeWall(w, team, plan);
       const free = buildersOf(w, team).filter((u) => u.order !== 'build');
@@ -217,6 +229,10 @@ export function execute(w: World, team: Team, c: Command): string {
       if (builder) startBuilding(builder, ends.sort((a, b) => away(builder, a) - away(builder, b))[0]!);
       w.emit({ type: 'placed', building: sites[0]! });
       return OK;
+    }
+    case 'gate': {
+      const piece = ownBuildings(w, team, [c.wall]).find((b) => isWall(b) && b.done);
+      return piece ? turnIntoGate(w, team, piece) : 'Dafür brauchst du eine fertige Mauer';
     }
     case 'man': {
       const wall = ownBuildings(w, team, [c.wall]).find((b) => isWall(b) && b.done);

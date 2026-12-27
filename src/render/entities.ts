@@ -252,7 +252,7 @@ export class EntityRenderer {
     }
     for (const u of w.units) if (this.inView(u.x, u.z) && isSeen(w, u)) this.drawUnit(w, u, dt, alpha);
     for (const b of w.buildings) if (this.inView(b.x, b.z) && isSeen(w, b)) {
-      if (isWall(b)) this.drawWall(w, b);
+      if (isWall(b)) this.drawWall(w, b, dt);
       else this.drawBuilding(w, b, dt, alpha);
     }
     for (const r of w.wrecks) if (this.inView(r.x, r.z) && isVisibleAt(w, r.x, r.z)) this.drawWreck(r, dt);
@@ -316,17 +316,42 @@ export class EntityRenderer {
     this.openChute(u.team, pose(x + swing * 3, y + PARACHUTE.above, z, PARACHUTE.size, PARACHUTE.size, PARACHUTE.size, 0, u.id, swing));
   }
 
+  /** Fahrzeuge, die gerade am Schirm hängen. */
+  private readonly falling = new Set<Unit>();
+
+  private drawHeavyChutes(u: Unit, x: number, y: number, z: number): void {
+    const { size, above, apart } = PARACHUTE.heavy;
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + u.id;
+      const breath = Math.sin(this.time * 1.9 + i * 2 + u.id) * 0.06;
+      const tilt = 0.2 + breath;
+      this.openChute(u.team, pose(x + Math.sin(a) * apart, y + above + (i - 1) * 0.35, z + Math.cos(a) * apart, size, size, size, Math.cos(a) * tilt, 0, -Math.sin(a) * tilt));
+    }
+  }
+
   private drawVehicle(u: Unit, type: VehicleType, x: number, z: number, heading: number, turret: number, dt: number): void {
     let p = this.vehiclePoses.get(u);
     if (!p || Math.hypot(x - p.x, z - p.z) > MAX_JUMP) this.vehiclePoses.set(u, (p = newVehiclePose(type, x, z, heading, turret)));
     const before = p.velocity;
     moveVehicle(p, x, z, heading, turret, dt);
     p.ground = Math.max(p.ground, onRamp(u));
+    if (u.fall > 0) {
+      p.ground = heightAt(x, z) + u.fall;
+      p.groundPitch = Math.sin(this.time * 1.7 + u.id) * 0.05;
+      p.groundRoll = Math.cos(this.time * 1.3 + u.id) * 0.06;
+      p.sinceMark = 0;
+      this.drawHeavyChutes(u, x, p.ground, z);
+      this.falling.add(u);
+    } else if (this.falling.delete(u)) {
+      // Aufprall: Federn tief eintauchen, Staub ringsum
+      p.pitchSpeed += 1.4;
+      this.effects.touchdown(x, heightAt(x, z), z);
+    }
     if (p.sinceMark > p.motion.markSpacing) {
       p.sinceMark = 0;
       if (TRACKED.has(type)) this.marks.add(p);
     }
-    this.effects.vehicleDust(p, dt, p.velocity - before);
+    if (u.fall <= 0) this.effects.vehicleDust(p, dt, p.velocity - before);
     // Der Bulldozer senkt sein Schild nur an der Baustelle.
     const load = type === 'bulldozer' ? this.bladeOf(u, dt) : u.cargo / HARVEST.capacity;
     this.pick(this.vehicles, u.team, type)?.draw(u.team, p, load);
@@ -467,7 +492,7 @@ export class EntityRenderer {
   /* ---------- Gebäude ---------- */
 
   /** Mauer: Stücke zu den Nachbarn, Pfosten an Enden, Ecken und in regelmäßigem Abstand. */
-  private drawWall(w: World, b: Building): void {
+  private drawWall(w: World, b: Building, dt: number): void {
     const look = this.looks[b.team]!;
     const next = (dx: number, dz: number): Building | null => {
       const id = w.occupied[(b.cellZ + dz) * GRID + b.cellX + dx];
@@ -475,13 +500,47 @@ export class EntityRenderer {
       return o && o.team === b.team && !o.dead ? o : null;
     };
     const rise = (o: Building): number => Math.max(0.1, o.progress) * (o.done ? 1 - 0.32 * clamp((0.8 - o.hp / o.maxHp) / 0.8, 0, 1) : 1);
+    if (b.gate) {
+      this.drawGate(w, b, look, rise(b), dt, next);
+      return;
+    }
     const lean = b.done ? (0.8 - Math.min(0.8, b.hp / b.maxHp)) * ((b.id % 5) - 2) * 0.07 : 0;
-    const sides = WALL_SIDES.map(([dx, dz]) => next(dx, dz));
+    // Zum Tor hin reicht die Mauer nur bis an den Pfeiler
+    const doors = WALL_SIDES.map(([dx, dz]) => next(dx, dz)?.gate === (dz ? 2 : 1) && !(dx && dz));
+    WALL_SIDES.forEach(([dx, dz], i) => {
+      if (doors[i]) this.buildings.drawWallPiece(look, b.team, b, { x: b.x + dx * CELL * 0.5, y: heightAt(b.x + dx * CELL * 0.5, b.z + dz * CELL * 0.5), z: b.z + dz * CELL * 0.5 }, rise(b), lean);
+    });
+    const sides = WALL_SIDES.map(([dx, dz]) => {
+      const o = next(dx, dz);
+      return o?.gate ? null : o;
+    });
     // Schräge Stücke nur, wo die Mauer nicht schon über Eck verbunden ist
     const joined = WALL_SIDES.map(([dx, dz], i) => sides[i] !== null && (!dx || !dz || (!next(dx, 0) && !next(0, dz))));
     for (let i = 0; i < 4; i++) if (joined[i]) this.buildings.drawWallPiece(look, b.team, b, sides[i]!, Math.min(rise(b), rise(sides[i]!)), lean);
-    const straight = joined.filter(Boolean).length === 2 && [0, 1, 2, 3].some((i) => joined[i] && joined[i + 4]);
+    const linked = joined.map((j, i) => j || doors[i]);
+    const straight = linked.filter(Boolean).length === 2 && [0, 1, 2, 3].some((i) => linked[i] && linked[i + 4]);
     if (!straight || (b.cellX + b.cellZ) % 5 === 0) this.buildings.drawWallPost(look, b.team, b.x, b.y, b.z, rise(b), lean);
+  }
+
+  /** Wie weit ein Torflügel offen ist, 0 bis 1. */
+  private readonly doors = new WeakMap<Building, number>();
+
+  /** Tor: versinkt, sobald eigene Truppen kommen, an den Enden stehen Pfeiler. */
+  private drawGate(w: World, b: Building, look: Look, rise: number, dt: number, next: (dx: number, dz: number) => Building | null): void {
+    const { opensAt, seconds } = WALLS.gate;
+    const [dx, dz] = b.gate === 1 ? [1, 0] : [0, 1];
+    const turn = b.gate === 1 ? Math.PI / 2 : 0;
+    const wanted = b.done && w.units.some((u) => !u.dead && u.y < 3 && Math.abs(u.x - b.x) < opensAt && Math.abs(u.z - b.z) < opensAt && (Math.abs(u.speed) > 0.4 || Math.hypot(u.x - b.x, u.z - b.z) < 2.6) && allied(w, u.team, b.team));
+    const open = clamp((this.doors.get(b) ?? 0) + ((wanted ? 1 : -1) * dt) / seconds, 0, 1);
+    this.doors.set(b, open);
+    const eased = open * open * (3 - 2 * open);
+    this.buildings.drawGateLeaf(look, b.team, b.x, b.y, b.z, turn, rise, eased);
+    if (dt > 0 && open > 0 && open < 1) this.effects.gateDust(b.x, b.y, b.z, dx, dz);
+    for (const s of [-1, 1]) {
+      if (next(dx * s, dz * s)?.gate) continue;
+      const [x, z] = [b.x + dx * s * CELL * 0.5, b.z + dz * s * CELL * 0.5];
+      this.buildings.drawGatePillar(look, b.team, x, heightAt(x, z), z, turn, rise);
+    }
   }
 
   /** Mauer direkt neben einem Soldaten. */

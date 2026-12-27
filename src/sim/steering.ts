@@ -87,6 +87,15 @@ export function steer(w: World, u: Unit, angle: number, room: number, dt: number
       u.noProgressFor = other.noProgressFor = 0;
     }
   }
+  // Soldaten Nase an Nase in einer schmalen Gasse schieben sich aneinander vorbei
+  if (!u.def.turnRate && !flies(u) && u.noProgressFor > STEERING.patienceInfantry && u.squeezeFor <= 0 && u.steerPace < 0.1 && !u.target) {
+    const other = faceToFace(u, angle);
+    if (other && !other.def.turnRate) {
+      u.squeezeFor = other.squeezeFor = STEERING.squeezeInfantry;
+      u.noProgressFor = other.noProgressFor = 0;
+      u.steerIn = other.steerIn = 0;
+    }
+  }
   if (u.steerPace > 0.08) u.blockedFor = Math.max(0, u.blockedFor - dt * 2);
   else {
     u.blockedFor += dt;

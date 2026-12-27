@@ -1,5 +1,5 @@
 /** Zielwahl, Schüsse, Schaden, Zerstörung. */
-import { covered, isWall } from './walls';
+import { covered, isWall, wholeGate } from './walls';
 import { EVENT_RULES } from '../data/variety';
 import { isEvent } from './variety';
 import { soundSirens } from './warning';
@@ -384,6 +384,8 @@ export function destroy(w: World, t: Entity, source: DamageSource | null, weapon
   if (t.kind === 'building') {
     // Mit dem Flughafen gehen auch die Jets auf dem Platz verloren.
     if (t.type === 'flugfeld') for (const u of w.units) if (!u.dead && u.flight?.base === t.id && isGrounded(u)) destroy(w, u, source, weapon);
+    // Fällt ein Flügel, bricht das ganze Tor zusammen
+    if (t.gate) for (const b of wholeGate(w, t)) if (b !== t && !b.dead) destroy(w, b, null, weapon);
     freeCells(w, t);
   }
   else {

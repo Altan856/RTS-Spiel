@@ -1,7 +1,7 @@
 /** Wegfindung: ein Flussfeld je Ziel, das sich alle Einheiten mit diesem Ziel teilen. */
 import { at } from '../core/facing';
 import { CELL, CELLS, cellAt, cellX, cellZ, GRID, hasSea, ROCK_CELLS, SEA_CELLS } from '../map/terrain';
-import type { Building, World } from './types';
+import type { Building, Team, World } from './types';
 
 const UNREACHED = 65535;
 const MAX_FIELDS = 64;
@@ -28,13 +28,33 @@ export function onWater<T>(sea: boolean, run: () => T): T {
   }
 }
 
-export const isBlocked = (w: World, c: number): boolean => (atSea ? !SEA_CELLS[c] : ROCK_CELLS[c] !== 0) || w.occupied[c] !== 0;
+export const isBlocked = (w: World, c: number): boolean => (atSea ? !SEA_CELLS[c] : ROCK_CELLS[c] !== 0) || (w.occupied[c] !== 0 && (!w.gateAt[c] || shut(w, c)));
+
+/**
+ * Wer gerade läuft. Für ihn sind eigene und verbündete Tore offen, feindliche zu.
+ * -1 = niemand Bestimmtes: Dann zählt jedes Tor als offen, so wird geplant und vermessen.
+ */
+let walker = -1;
+export function walkAs(team: Team | -1): void {
+  walker = team;
+}
+
+const shut = (w: World, c: number): boolean => walker >= 0 && w.sides[w.gateAt[c]! - 1] !== w.sides[walker];
+/** Fest zu für alle, Tore zählen als offen. */
+export const isWalled = (w: World, c: number): boolean => (atSea ? !SEA_CELLS[c] : ROCK_CELLS[c] !== 0) || (w.occupied[c] !== 0 && !w.gateAt[c]);
 
 const inside = (x: number, z: number): boolean => x >= 0 && z >= 0 && x < GRID && z < GRID;
 
 /** Nach jeder Änderung an Gebäuden aufrufen. */
 export function gridChanged(w: World): void {
   w.fields.clear();
+  if (w.gates) w.gateAt.fill(0);
+  w.gates = 0;
+  for (const b of w.buildings) {
+    if (!b.gate || b.dead) continue;
+    w.gateAt[cellAt(b.x, b.z)] = b.team + 1;
+    w.gates++;
+  }
   survey(w, w.nearBlocked, w.narrow, 1);
   // Schiffe halten mehr Abstand zum Ufer.
   if (hasSea) onWater(true, () => survey(w, w.nearShore, w.straits, 2));
@@ -46,7 +66,7 @@ function survey(w: World, nearBlocked: Uint8Array, narrow: Uint8Array, reach: nu
   // Mit einem Rand aus gesperrten Zellen, so braucht es keine Prüfung auf den Kartenrand
   const row = GRID + reach * 2;
   const closed = new Uint8Array(row * row).fill(1);
-  for (let z = 0; z < GRID; z++) for (let x = 0; x < GRID; x++) if (!isBlocked(w, z * GRID + x)) closed[(z + reach) * row + x + reach] = 0;
+  for (let z = 0; z < GRID; z++) for (let x = 0; x < GRID; x++) if (!isWalled(w, z * GRID + x)) closed[(z + reach) * row + x + reach] = 0;
   const wide = new Uint8Array(row * row);
   for (let z = 0; z < row; z++) {
     for (let x = reach; x < GRID + reach; x++) {
@@ -65,19 +85,22 @@ function survey(w: World, nearBlocked: Uint8Array, narrow: Uint8Array, reach: nu
   }
 }
 
-/** Schräge Schritte nur, wenn beide angrenzenden Zellen frei sind. */
+/** Schräge Schritte nur, wenn beide angrenzenden Zellen frei sind. Tore zählen als offen: Durch fremde schießt man sich den Weg frei. */
 function canStep(w: World, x: number, z: number, dx: number, dz: number): boolean {
   const nx = x + dx;
   const nz = z + dz;
-  if (!inside(nx, nz) || isBlocked(w, nz * GRID + nx)) return false;
-  return !(dx && dz) || (!isBlocked(w, z * GRID + nx) && !isBlocked(w, nz * GRID + x));
+  if (!inside(nx, nz) || isWalled(w, nz * GRID + nx)) return false;
+  return !(dx && dz) || (!isWalled(w, z * GRID + nx) && !isWalled(w, nz * GRID + x));
 }
 
-const buckets: number[][] = Array.from({ length: 32 }, () => []);
+const buckets: number[][] = Array.from({ length: 512 }, () => []);
+const RING = buckets.length - 1;
+/** Ein feindliches Tor aufzuschießen lohnt sich nur, wenn der Weg außen herum viel weiter ist. */
+const GATE_COST = 420;
 
 /** `wide`: für Fahrzeuge, Engstellen gelten dann als gesperrt. */
 function field(w: World, name: string, seeds: number[], wide: boolean): Uint16Array {
-  const key = `${name}${wide ? 'w' : ''}${atSea ? 's' : ''}`;
+  const key = `${name}${wide ? 'w' : ''}${atSea ? 's' : ''}${w.gates && walker >= 0 ? `#${w.sides[walker]}` : ''}`;
   const [nearBlocked, narrow] = atSea ? [w.nearShore, w.straits] : [w.nearBlocked, w.narrow];
   const cached = w.fields.get(key);
   if (cached) {
@@ -94,7 +117,7 @@ function field(w: World, name: string, seeds: number[], wide: boolean): Uint16Ar
     open++;
   }
   for (let d = 0; open > 0; d++) {
-    const bucket = buckets[d & 31]!;
+    const bucket = buckets[d & RING]!;
     while (bucket.length) {
       const c = bucket.pop()!;
       open--;
@@ -104,10 +127,10 @@ function field(w: World, name: string, seeds: number[], wide: boolean): Uint16Ar
       for (const [dx, dz, cost] of NEIGHBOURS) {
         // Erst die billige Prüfung: Schon besser erreichte Nachbarn sind der häufigste Fall.
         const n = (z + dz) * GRID + x + dx;
-        const v = d + cost + (nearBlocked[n] ? NEAR_BLOCKED_COST : 0);
+        const v = d + cost + (nearBlocked[n] ? NEAR_BLOCKED_COST : 0) + (w.gateAt[n] && shut(w, n) ? GATE_COST : 0);
         if (v < dist[n]! && !(wide && narrow[n]) && canStep(w, x, z, dx, dz)) {
           dist[n] = v;
-          buckets[v & 31]!.push(n);
+          buckets[v & RING]!.push(n);
           open++;
         }
       }
@@ -174,8 +197,12 @@ export function lineIsFree(w: World, x0: number, z0: number, x1: number, z1: num
   return true;
 }
 
+/** Feindliches Tor, auf das der zuletzt gesuchte Weg stößt, als Zelle. -1 = keines. */
+export let gateOnWay = -1;
+
 /** Folgt dem Feld einige Zellen weit und kürzt so weit wie möglich ab. null = Ziel nicht erreichbar. */
 export function nextWaypoint(w: World, x: number, z: number, dist: Uint16Array, width = 0.8): [number, number] | null {
+  gateOnWay = -1;
   let c = cellAt(x, z);
   if (isBlocked(w, c)) {
     c = freeCellNear(w, c);
@@ -198,6 +225,11 @@ export function nextWaypoint(w: World, x: number, z: number, dist: Uint16Array, 
     }
     if (next < 0) break;
     c = next;
+    if (w.gateAt[c] && shut(w, c)) {
+      gateOnWay = c;
+      best ??= [cellX(c), cellZ(c)];
+      break;
+    }
     const point: [number, number] = [cellX(c), cellZ(c)];
     if (!best || lineIsFree(w, x, z, point[0], point[1], width)) best = point;
     else if (i > 3) break;
