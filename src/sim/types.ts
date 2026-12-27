@@ -587,6 +587,9 @@ export interface World {
   ai: PerTeam<AiState | null>;
   /** Gebäudenummer je Zelle, 0 = frei. */
   occupied: Int32Array;
+  /** 1 = fest zu, an Land und auf dem Wasser, Tore zählen als offen. Fertig ausgerechnet für die Wegsuche. */
+  solid: Uint8Array;
+  solidSea: Uint8Array;
   /** Wessen Tor in der Zelle steht, als Nummer der Seite plus 1. 0 = keines. Abgeleitet aus den Gebäuden. */
   gateAt: Uint8Array;
   /** Anzahl der Zellen mit Toren. */

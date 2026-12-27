@@ -10,6 +10,10 @@ const NEIGHBOURS = [
   [1, 0, 10], [-1, 0, 10], [0, 1, 10], [0, -1, 10],
   [1, 1, 14], [1, -1, 14], [-1, 1, 14], [-1, -1, 14],
 ] as const;
+/** Dasselbe als flache Listen für die innerste Schleife, die Schrägen zuletzt. */
+const STEP_X = Int8Array.from(NEIGHBOURS, ([dx]) => dx);
+const STEP_Z = Int8Array.from(NEIGHBOURS, ([, dz]) => dz);
+const STEP_COST = Uint8Array.from(NEIGHBOURS, ([, , cost]) => cost);
 const NEAR_BLOCKED_COST = 7;
 
 /**
@@ -55,18 +59,19 @@ export function gridChanged(w: World): void {
     w.gateAt[cellAt(b.x, b.z)] = b.team + 1;
     w.gates++;
   }
-  survey(w, w.nearBlocked, w.narrow, 1);
+  survey(w, w.nearBlocked, w.narrow, w.solid, 1);
   // Schiffe halten mehr Abstand zum Ufer.
-  if (hasSea) onWater(true, () => survey(w, w.nearShore, w.straits, 2));
+  if (hasSea) onWater(true, () => survey(w, w.nearShore, w.straits, w.solidSea, 2));
   w.emit({ type: 'gridChanged' });
 }
 
 /** Merkt sich Zellen neben Hindernissen und Engstellen. Läuft bei jedem gesetzten Gebäude, darum erst Zeilen, dann Spalten statt jeder Umgebung einzeln. */
-function survey(w: World, nearBlocked: Uint8Array, narrow: Uint8Array, reach: number): void {
+function survey(w: World, nearBlocked: Uint8Array, narrow: Uint8Array, solid: Uint8Array, reach: number): void {
   // Mit einem Rand aus gesperrten Zellen, so braucht es keine Prüfung auf den Kartenrand
   const row = GRID + reach * 2;
   const closed = new Uint8Array(row * row).fill(1);
-  for (let z = 0; z < GRID; z++) for (let x = 0; x < GRID; x++) if (!isWalled(w, z * GRID + x)) closed[(z + reach) * row + x + reach] = 0;
+  for (let c = 0; c < CELLS; c++) solid[c] = isWalled(w, c) ? 1 : 0;
+  for (let z = 0; z < GRID; z++) for (let x = 0; x < GRID; x++) closed[(z + reach) * row + x + reach] = solid[z * GRID + x]!;
   const wide = new Uint8Array(row * row);
   for (let z = 0; z < row; z++) {
     for (let x = reach; x < GRID + reach; x++) {
@@ -86,22 +91,25 @@ function survey(w: World, nearBlocked: Uint8Array, narrow: Uint8Array, reach: nu
 }
 
 /** Schräge Schritte nur, wenn beide angrenzenden Zellen frei sind. Tore zählen als offen: Durch fremde schießt man sich den Weg frei. */
-function canStep(w: World, x: number, z: number, dx: number, dz: number): boolean {
+function canStep(solid: Uint8Array, x: number, z: number, dx: number, dz: number): boolean {
   const nx = x + dx;
   const nz = z + dz;
-  if (!inside(nx, nz) || isWalled(w, nz * GRID + nx)) return false;
-  return !(dx && dz) || (!isWalled(w, z * GRID + nx) && !isWalled(w, nz * GRID + x));
+  if (!inside(nx, nz) || solid[nz * GRID + nx]) return false;
+  return !(dx && dz) || (!solid[z * GRID + nx] && !solid[nz * GRID + x]);
 }
 
-const buckets: number[][] = Array.from({ length: 512 }, () => []);
-const RING = buckets.length - 1;
+const RING = 31;
+const buckets: number[][] = Array.from({ length: RING + 1 }, () => []);
 /** Ein feindliches Tor aufzuschießen lohnt sich nur, wenn der Weg außen herum viel weiter ist. */
 const GATE_COST = 420;
+/** Zellen hinter feindlichen Toren, die erst bei dieser Entfernung an der Reihe sind. */
+const later: { at: number; cell: number }[] = [];
 
 /** `wide`: für Fahrzeuge, Engstellen gelten dann als gesperrt. */
 function field(w: World, name: string, seeds: number[], wide: boolean): Uint16Array {
   const key = `${name}${wide ? 'w' : ''}${atSea ? 's' : ''}${w.gates && walker >= 0 ? `#${w.sides[walker]}` : ''}`;
-  const [nearBlocked, narrow] = atSea ? [w.nearShore, w.straits] : [w.nearBlocked, w.narrow];
+  const [nearBlocked, narrow, solid] = atSea ? [w.nearShore, w.straits, w.solidSea] : [w.nearBlocked, w.narrow, w.solid];
+  const { gateAt } = w;
   const cached = w.fields.get(key);
   if (cached) {
     // Zuletzt benutzte Felder ans Ende, damit die ältesten zuerst gelöscht werden.
@@ -116,23 +124,45 @@ function field(w: World, name: string, seeds: number[], wide: boolean): Uint16Ar
     buckets[0]!.push(s);
     open++;
   }
-  for (let d = 0; open > 0; d++) {
+  const gates = w.gates > 0;
+  for (let d = 0; open > 0 || later.length; d++) {
     const bucket = buckets[d & RING]!;
+    if (later.length) {
+      for (let i = later.length - 1; i >= 0; i--) {
+        const { at, cell } = later[i]!;
+        if (at !== d) continue;
+        bucket.push(cell);
+        open++;
+        later.splice(i, 1);
+      }
+    }
     while (bucket.length) {
       const c = bucket.pop()!;
       open--;
       if (dist[c] !== d) continue;
       const x = c % GRID;
       const z = (c - x) / GRID;
-      for (const [dx, dz, cost] of NEIGHBOURS) {
+      for (let i = 0; i < 8; i++) {
+        const dx = STEP_X[i]!;
+        const dz = STEP_Z[i]!;
+        const nx = x + dx;
+        const nz = z + dz;
         // Erst die billige Prüfung: Schon besser erreichte Nachbarn sind der häufigste Fall.
-        const n = (z + dz) * GRID + x + dx;
-        const v = d + cost + (nearBlocked[n] ? NEAR_BLOCKED_COST : 0) + (w.gateAt[n] && shut(w, n) ? GATE_COST : 0);
-        if (v < dist[n]! && !(wide && narrow[n]) && canStep(w, x, z, dx, dz)) {
+        const n = nz * GRID + nx;
+        let v = d + STEP_COST[i]! + nearBlocked[n]! * NEAR_BLOCKED_COST;
+        if (v >= dist[n]! || nx < 0 || nz < 0 || nx >= GRID || nz >= GRID || solid[n] || (wide && narrow[n])) continue;
+        // Schräg nur, wenn beide angrenzenden Zellen frei sind
+        if (i > 3 && (solid[z * GRID + nx] || solid[nz * GRID + x])) continue;
+        if (gates && gateAt[n] && shut(w, n)) {
+          v += GATE_COST;
+          if (v >= dist[n]!) continue;
           dist[n] = v;
-          buckets[v & RING]!.push(n);
-          open++;
+          later.push({ at: v, cell: n });
+          continue;
         }
+        dist[n] = v;
+        buckets[v & RING]!.push(n);
+        open++;
       }
     }
   }
@@ -210,6 +240,7 @@ export function nextWaypoint(w: World, x: number, z: number, dist: Uint16Array, 
   }
   if (dist[c] === UNREACHED) return null;
   let best: [number, number] | null = null;
+  const solid = atSea ? w.solidSea : w.solid;
   for (let i = 0; i < 13; i++) {
     const cx = c % GRID;
     const cz = (c - cx) / GRID;
@@ -218,7 +249,7 @@ export function nextWaypoint(w: World, x: number, z: number, dist: Uint16Array, 
     for (const [dx, dz] of NEIGHBOURS) {
       if (!inside(cx + dx, cz + dz)) continue;
       const n = (cz + dz) * GRID + cx + dx;
-      if (dist[n]! < nextDist && (dist[n] === 0 || canStep(w, cx, cz, dx, dz))) {
+      if (dist[n]! < nextDist && (dist[n] === 0 || canStep(solid, cx, cz, dx, dz))) {
         nextDist = dist[n]!;
         next = n;
       }

@@ -42,7 +42,7 @@ export function createWorld(difficulty: Difficulty, seed: number, map: MapType =
   const n = sides.length;
   const homes = homesFor(map, sides);
   const each = <T>(make: () => T): PerTeam<T> => perTeam(n, make);
-  return {
+  const w: World = {
     teams: perTeam(n, (t) => t),
     sides: perTeam(n, (t) => sides[t]!),
     homes: perTeam(n, (t) => homes[t]!),
@@ -82,6 +82,8 @@ export function createWorld(difficulty: Difficulty, seed: number, map: MapType =
     losses: each(() => 0),
     ai: each(() => null),
     occupied: new Int32Array(CELLS),
+    solid: new Uint8Array(CELLS),
+    solidSea: new Uint8Array(CELLS),
     gateAt: new Uint8Array(CELLS),
     gates: 0,
     nearBlocked: new Uint8Array(CELLS),
@@ -100,6 +102,9 @@ export function createWorld(difficulty: Difficulty, seed: number, map: MapType =
     lastAlarm: -99,
     emit: () => {},
   };
+  // Fels und Wasser stehen schon ohne ein einziges Gebäude im Weg
+  gridChanged(w);
+  return w;
 }
 
 /** Gehören beide zusammen? Man selbst zählt dazu. */
