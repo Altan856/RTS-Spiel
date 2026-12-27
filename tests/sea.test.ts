@@ -218,3 +218,14 @@ it('das Landungsboot nimmt zwei Fahrzeuge mit, aber kein drittes', () => {
   run(w, 40);
   expect(w.units.filter((u) => u.type === 'fuchs')).toHaveLength(3);
 });
+
+it('der Computer findet auch eine weiter entfernte Küste für seinen Hafen', () => {
+  for (const map of ['fjord', 'meerenge'] as const) {
+    const w = createMatch(1, 3, [1], [null, 'panzer'], ['usa', 'russland'], { map, money: 60000 });
+    const hq = w.buildings.find((b) => b.team === 1)!;
+    for (const [type, x, z] of [['kraftwerk', -9, 0], ['kraftwerk', -9, 6], ['raffinerie', -9, 13], ['raffinerie', 0, 14], ['kaserne', 9, 8], ['fabrik', 9, -8], ['labor', 0, -12]] as const) spawnBuilding(w, type, 1, hq.cellX + x, hq.cellZ + z, true);
+    let i = 0;
+    while (i++ < 120 && !w.buildings.some((b) => b.team === 1 && b.type === 'werft')) run(w, 1);
+    expect(w.buildings.some((b) => b.team === 1 && b.type === 'werft'), map).toBe(true);
+  }
+});

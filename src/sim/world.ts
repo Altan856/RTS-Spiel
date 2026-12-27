@@ -102,6 +102,15 @@ export function createWorld(difficulty: Difficulty, seed: number, map: MapType =
 /** Gehören beide zusammen? Man selbst zählt dazu. */
 export const allied = (w: World, a: Team, b: Team): boolean => w.sides[a] === w.sides[b];
 
+/** Spielstil ziehen. Was zum Fachgebiet des Generals passt, kommt öfter. */
+function drawStyle(w: World, team: Team): StyleType {
+  const general = w.generals[team];
+  const taste = (general && AI.styleFor[general]) || {};
+  const weight = (s: StyleType): number => taste[s] ?? 1;
+  let r = w.rng.next() * STYLE_TYPES.reduce((sum, s) => sum + weight(s), 0);
+  return STYLE_TYPES.find((s) => (r -= weight(s)) < 0) ?? 'ausgewogen';
+}
+
 export function createAi(difficulty: Difficulty, style: StyleType = 'ausgewogen'): AiState {
   const d = DIFFICULTIES[difficulty];
   const s = STYLES[style];
@@ -158,7 +167,7 @@ export function createMatch(
     }
     spawnUnit(w, 'fuchs', team, (x + s * 4) * CELL, (z - s * 4) * CELL);
     spawnUnit(w, 'bulldozer', team, (x - s * 0.5) * CELL, (z - s * 4.2) * CELL);
-    if (aiTeams.includes(team)) w.ai[team] = createAi(difficulty, varied ? STYLE_TYPES[Math.floor(w.rng.next() * STYLE_TYPES.length)] : undefined);
+    if (aiTeams.includes(team)) w.ai[team] = createAi(difficulty, varied ? drawStyle(w, team) : undefined);
   }
   placeHouses(w);
   if (events || goal !== 'vernichten') addVariety(w, events, goal);

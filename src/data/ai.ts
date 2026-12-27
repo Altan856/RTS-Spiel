@@ -2,6 +2,18 @@ import type { BuildingType } from './buildings';
 import type { GeneralType } from './generals';
 import type { UnitType } from './units';
 import type { UpgradeType } from './upgrades';
+import type { StyleType } from './variety';
+
+export interface Focus {
+  early: BuildingType[];
+  more: BuildingType[];
+  producer: BuildingType;
+  units: UnitType[];
+  boost: number;
+  most: number;
+  escort: number;
+  reserve: number;
+}
 
 /** Verhalten des Computergegners. */
 export const AI = {
@@ -10,8 +22,31 @@ export const AI = {
     'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'kraftwerk', 'raffinerie',
     'flugfeld', 'handel', 'labor', 'kraftwerk', 'waffe', 'turm', 'handel', 'kraftwerk', 'warnturm', 'raketen', 'fabrik', 'turm', 'handel', 'kraftwerk', 'raketen', 'flak', 'handel',
   ] as BuildingType[],
-  /** Der Luftwaffengeneral baut den Flughafen gleich nach der Fabrik. */
-  airfieldFirst: ['luft'] as GeneralType[],
+  /**
+   * Fachgebiet: Darauf setzt jeder General zuerst.
+   * `early` steht im Bauplan gleich nach der Fabrik, `more` kommt später zusätzlich dazu.
+   * `units` bekommen `boost`-faches Gewicht. Solange `producer` weniger als `most` davon hat, wird mit `reserve` für sie gespart:
+   * Andere Gebäude bilden dann nur aus, was für die Verteidigung nötig ist (`escort` Kampfeinheiten) oder was übrig ist.
+   */
+  focus: {
+    panzer: { early: ['labor'], more: ['fabrik'], producer: 'fabrik', units: ['bulle', 'koloss', 'bergpanzer', 'railpanzer', 'walze', 'jaguar', 'glutwerfer'], boost: 2, most: 26, escort: 4, reserve: 700 },
+    luft: { early: ['flugfeld'], more: ['flugfeld'], producer: 'flugfeld', units: ['falke', 'adler', 'sperber', 'habicht', 'drohne', 'langdrohne'], boost: 2, most: 18, escort: 6, reserve: 1300 },
+    artillerie: { early: ['labor'], more: ['raketen', 'fabrik'], producer: 'fabrik', units: ['haubitze', 'hagel', 'taifun', 'donnerkeil', 'glutwerfer'], boost: 2, most: 14, escort: 8, reserve: 700 },
+  } as Record<GeneralType, Focus>,
+  /** Das Fachgebiet verliert an Gewicht, wenn der Gegner genau dagegen gerüstet ist: je Abwehreinheit so viel, höchstens bis `least`. */
+  counter: {
+    each: 0.06,
+    least: 0.45,
+    against: {
+      luft: ['luftabwehr', 'flak', 'stachel', 'kuppel', 'rakete'],
+      panzer: ['habicht', 'adler', 'falke', 'rakete', 'raketen'],
+      artillerie: ['fuchs', 'falke', 'adler', 'habicht'],
+    } as Record<GeneralType, (UnitType | BuildingType)[]>,
+  },
+  /** Spielstile, die zu einem General passen, werden so viel öfter gezogen. Die übrigen bleiben möglich. */
+  styleFor: {
+    panzer: { panzerkeil: 4, blitz: 2, luftmacht: 0.25 }, luft: { luftmacht: 4, technik: 2, panzerkeil: 0.25, masse: 0.5 }, artillerie: { festung: 3, technik: 2, luftmacht: 0.25, blitz: 0.5 },
+  } as Record<GeneralType, Partial<Record<StyleType, number>>>,
   /** Flugabwehr: höchstens so viele Stellungen, eine je so viele feindliche Flugzeuge. */
   airDefenceMax: 3,
   airDefencePer: 3,
@@ -32,8 +67,8 @@ export const AI = {
   vehicles: {
     keiner: { bulle: 50, fuchs: 20, haubitze: 18 },
     panzer: { bulle: 48, koloss: 24, fuchs: 14, haubitze: 14 },
-    luft: { bulle: 60, fuchs: 25, haubitze: 15 },
-    artillerie: { bulle: 34, haubitze: 24, hagel: 20, fuchs: 14 },
+    luft: { bulle: 60, fuchs: 12, haubitze: 12 },
+    artillerie: { bulle: 34, haubitze: 24, hagel: 20, fuchs: 8 },
   } as Record<GeneralType | 'keiner', Partial<Record<UnitType, number>>>,
   /** Dasselbe für den Flughafen, dazu die größte Zahl an Flugzeugen. */
   aircraft: {
@@ -54,7 +89,9 @@ export const AI = {
   fleetMost: 12,
   fleetFrom: 4,
   fleetEvery: 70,
-  shoreSearch: 36,
+  shoreSearch: 84,
+  /** Liegt das Meer näher als so viele Zellen, kommt der Hafen gleich nach der Fabrik, sonst erst nach dem Labor. */
+  shoreNear: 50,
   /** Auf Inselkarten zählt die Luftwaffe doppelt, Bodentruppen dienen nur der Verteidigung. */
   islandGarrison: 10,
   /** Forschung in dieser Reihenfolge, sobald so viel Geld übrig ist. */
@@ -71,7 +108,9 @@ export const AI = {
   /** Davon der Anteil für die fahrbare Fernabwehr. */
   farDefenceShare: 0.35,
   /** Jets greifen ab dieser Zahl gemeinsam an. */
-  jetsPerRaid: 2,
+  jetsPerRaid: { keiner: 2, panzer: 2, luft: 4, artillerie: 2 } as Record<GeneralType | 'keiner', number>,
+  /** Der Luftwaffengeneral teilt große Verbände: So viele Jets fliegen höchstens auf ein Ziel. */
+  jetsPerTarget: 4,
   /** Feldreparatur ab so vielen angeschlagenen Einheiten, Störimpuls ab so vielen Gegnern im Kreis. */
   repairFrom: 4,
   empFrom: 3,

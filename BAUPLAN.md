@@ -218,7 +218,8 @@ Siebte Runde, Rückmeldung vom Handy am 27.12. Meilenstein 7 und 8 bleiben zu.
 - [x] 106. Aufklärungsdrohne für jedes Land
 - [x] 107. Eigene Panzer, Jets und Hubschrauber für die übrigen acht Länder
 - [x] 108. Eigene Haubitzen, Raketenwerfer, Flugabwehrpanzer und Spähwagen für Russland und die acht Länder
-- [ ] 109. Computergegner setzt vor allem auf das Fachgebiet seines Generals
+- [x] 109. Computergegner setzt vor allem auf das Fachgebiet seines Generals
+- [x] 110. Computergegner baut auch an entfernten Küsten Häfen (Nordfjord, Meerenge)
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)
