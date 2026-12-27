@@ -86,7 +86,7 @@ export async function loadArena(): Promise<ArenaAssets> {
   gltf.scene.traverse((o) => {
     if (o instanceof THREE.Mesh) shapes.set(o.name, o.geometry as THREE.BufferGeometry);
   });
-  await Promise.all([...shapes.values()].map(addDetailLevels));
+  await Promise.all([...shapes.values()].map((g) => addDetailLevels(g)));
   return {
     groundColor, groundRelief,
     rocks: [0, 1, 2, 3].map((i) => shapes.get(`fels${i}`)!),
@@ -95,4 +95,28 @@ export async function loadArena(): Promise<ArenaAssets> {
     plantColor, plantShadow, blast,
     plants: plants as ArenaAssets['plants'],
   };
+}
+
+/** Asphalt und Gehweg. Beim ersten Aufruf beginnt das Laden, bis dahin steht ein grauer Bildpunkt da. */
+let road: Record<'asphalt' | 'asphaltRelief' | 'paving' | 'pavingRelief', { value: THREE.Texture }> | null = null;
+export function roadTextures(): NonNullable<typeof road> {
+  if (road) return road;
+  const flat = (r: number, g: number, b: number): { value: THREE.Texture } => {
+    const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1);
+    t.needsUpdate = true;
+    return { value: t };
+  };
+  const made = { asphalt: flat(32, 32, 32), asphaltRelief: flat(128, 128, 220), paving: flat(88, 84, 78), pavingRelief: flat(128, 128, 220) };
+  road = made;
+  const load = async (slot: { value: THREE.Texture }, file: string, space: THREE.ColorSpace): Promise<void> => {
+    const t = await loadTexture(urlOf(file), space);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    slot.value = t;
+  };
+  void Promise.all([
+    load(made.asphalt, 'boden-asphalt.webp', THREE.SRGBColorSpace), load(made.asphaltRelief, 'boden-asphalt-relief.webp', THREE.NoColorSpace),
+    load(made.paving, 'boden-gehweg.webp', THREE.SRGBColorSpace), load(made.pavingRelief, 'boden-gehweg-relief.webp', THREE.NoColorSpace),
+  ]);
+  return made;
 }

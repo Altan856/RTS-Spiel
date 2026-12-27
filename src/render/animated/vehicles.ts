@@ -5,8 +5,8 @@ import { BLADE_LIFT, VEHICLE_MOTION, type VehicleMotion } from '../../data/anima
 import { heightAt } from '../../map/terrain';
 import type { Team } from '../../sim/types';
 import type { Deform } from '../fog';
-import { InstanceBatch } from '../instances';
-import { mapsFor, type Model } from '../models/assets';
+import { InstanceBatch, paintFor } from '../instances';
+import { type Model } from '../models/assets';
 import { surfaceMaterial } from '../surface';
 
 /** Beweglicher Zustand eines Fahrzeugs, der nur für die Darstellung gebraucht wird. */
@@ -30,6 +30,8 @@ export interface VehiclePose {
   ground: number;
   /** Sekunden seit dem letzten Schuss. */
   sinceShot: number;
+  /** Dasselbe für das zweite Rohr, falls vorhanden. */
+  sinceShot2: number;
   sinceMark: number;
 }
 
@@ -41,6 +43,7 @@ const local = new THREE.Matrix4();
 const gearMatrix = new THREE.Matrix4();
 const hullMatrix = new THREE.Matrix4();
 const turretMatrix = new THREE.Matrix4();
+const barrelMatrix = new THREE.Matrix4();
 
 function place(out: THREE.Matrix4, x: number, y: number, z: number, rx: number, ry: number, rz: number): THREE.Matrix4 {
   return out.makeRotationFromEuler(euler.set(rx, ry, rz, 'YXZ')).setPosition(x, y, z);
@@ -49,7 +52,7 @@ function place(out: THREE.Matrix4, x: number, y: number, z: number, rx: number, 
 export function newVehiclePose(type: VehicleType, x: number, z: number, heading: number, turret: number): VehiclePose {
   const pose: VehiclePose = {
     motion: VEHICLE_MOTION[type], x, z, heading, turret, left: 0, right: 0, velocity: 0, turnSpeed: 0,
-    pitch: 0, pitchSpeed: 0, roll: 0, rollSpeed: 0, groundPitch: 0, groundRoll: 0, ground: 0, sinceShot: 9, sinceMark: 0,
+    pitch: 0, pitchSpeed: 0, roll: 0, rollSpeed: 0, groundPitch: 0, groundRoll: 0, ground: 0, sinceShot: 9, sinceShot2: 9, sinceMark: 0,
   };
   followGround(pose, 1);
   return pose;
@@ -84,6 +87,7 @@ export function moveVehicle(p: VehiclePose, x: number, z: number, heading: numbe
   p.right += forward + turned * M.trackHalfWidth;
   p.sinceMark += Math.abs(forward) + Math.abs(turned) * M.trackHalfWidth * 0.5;
   p.sinceShot += dt;
+  p.sinceShot2 += dt;
 
   const smooth = 1 - Math.exp(-dt * 14);
   const oldVelocity = p.velocity;
@@ -108,17 +112,17 @@ function spring(p: VehiclePose, pitchTarget: number, rollTarget: number, dt: num
 }
 
 /** Rückstoß: Das Rohr läuft zurück, die Wanne wippt entgegen der Schussrichtung. */
-export function fireVehicle(p: VehiclePose): void {
+export function fireVehicle(p: VehiclePose, barrel: 1 | -1 = 1): void {
   const M = p.motion;
   const side = p.turret - p.heading;
-  p.sinceShot = 0;
+  if (barrel === 1) p.sinceShot = 0;
+  else p.sinceShot2 = 0;
   p.pitchSpeed -= Math.cos(side) * M.shotKick;
   p.rollSpeed += Math.sin(side) * M.shotKick;
 }
 
-export function recoilOf(p: VehiclePose): number {
+export function recoilOf(p: VehiclePose, t = p.sinceShot): number {
   const M = p.motion;
-  const t = p.sinceShot;
   if (t < M.recoilBack) return (t / M.recoilBack) * M.recoil;
   const k = clamp((t - M.recoilBack) / M.recoilReturn, 0, 1);
   return M.recoil * (1 - k * k * (3 - 2 * k));
@@ -135,6 +139,7 @@ export interface TurretOffset {
 }
 
 export type VehicleType = keyof typeof VEHICLE_MOTION;
+export const isVehicle = (type: string): type is VehicleType => type in VEHICLE_MOTION;
 
 /** Laufende Ketten und Räder, komplett auf der Grafikkarte berechnet. Reine Räderfahrzeuge haben keine Kette. */
 function gearDeform(extras: Record<string, unknown>): Deform {
@@ -175,29 +180,37 @@ function gearDeform(extras: Record<string, unknown>): Deform {
   };
 }
 
-type PartName = 'gear' | 'hull' | 'turret' | 'barrel' | 'cargo' | 'blade';
+type PartName = 'gear' | 'hull' | 'turret' | 'barrel' | 'barrel2' | 'cargo' | 'blade';
 type Batches = Partial<Record<PartName, InstanceBatch>>;
 
 export class VehicleRenderer {
   private readonly batches: Record<string, Batches> = {};
 
-  constructor(scene: THREE.Scene, private readonly model: Model) {
+  /** Passt die Kisten auf die Ladefläche dieses Fahrzeugs an. */
+  private readonly fit = new THREE.Vector3(1, 1, 1);
+
+  /** `load`: Modell der Ladung, die statt der eingebauten gezeichnet wird. */
+  constructor(scene: THREE.Scene, private readonly model: Model, load?: Model) {
     const deform = gearDeform(model.parts.gear!.extras);
     const shadows = { castShadow: true, receiveShadow: true };
-    for (const team of [0, 1] as const) {
-      for (const burnt of [false, true]) {
-        const body = surfaceMaterial(mapsFor(model, team), { burnt });
-        const gear = surfaceMaterial(mapsFor(model, team), { burnt, deform });
-        const batches: Batches = {};
-        for (const name of ['gear', 'hull', 'turret', 'barrel', 'cargo', 'blade'] as const) {
-          const part = model.parts[name];
-          if (!part) continue;
-          // Das Laufwerk hat zu viele Dreiecke für einen eigenen Schatten, den wirft ein einfacher Klotz in der Wanne.
-          const options = name === 'gear' ? { receiveShadow: true, attributes: GEAR_ATTRIBUTES } : shadows;
-          batches[name] = new InstanceBatch(scene, part.geometry, name === 'gear' ? gear : body, options);
+    for (const burnt of [false, true]) {
+      const body = surfaceMaterial(model.maps, { burnt });
+      const gear = surfaceMaterial(model.maps, { burnt, deform });
+      const batches: Batches = {};
+      for (const name of ['gear', 'hull', 'turret', 'barrel', 'barrel2', 'cargo', 'blade'] as const) {
+        const part = model.parts[name];
+        if (!part) continue;
+        // Das Laufwerk hat zu viele Dreiecke für einen eigenen Schatten, den wirft ein einfacher Klotz in der Wanne.
+        const options = name === 'gear' ? { receiveShadow: true, attributes: GEAR_ATTRIBUTES } : shadows;
+        if (name === 'cargo' && load) {
+          part.geometry.computeBoundingBox();
+          part.geometry.boundingBox!.getSize(this.fit);
+          batches[name] = new InstanceBatch(scene, load.parts.ladung!.geometry, surfaceMaterial(load.maps, { burnt }), options);
+          continue;
         }
-        this.batches[`${team}/${burnt}`] = batches;
+        batches[name] = new InstanceBatch(scene, part.geometry, name === 'gear' ? gear : body, options);
       }
+      this.batches[`${burnt}`] = batches;
     }
   }
 
@@ -211,7 +224,8 @@ export class VehicleRenderer {
 
   /** `cargo`: Füllstand der Ladefläche oder Höhe des Bulldozer-Schilds, von 0 bis 1. */
   draw(team: Team, p: VehiclePose, cargo = 0, wreck: { sink: number; turret: TurretOffset } | null = null): void {
-    const batch = this.batches[`${team}/${wreck !== null}`]!;
+    paintFor(team);
+    const batch = this.batches[`${wreck !== null}`]!;
     place(gearMatrix, p.x, p.ground - (wreck?.sink ?? 0), p.z, p.groundPitch, p.heading, p.groundRoll);
     batch.gear?.push(gearMatrix, p.left, p.right);
 
@@ -222,7 +236,7 @@ export class VehicleRenderer {
 
     if (batch.cargo && cargo > 0.05) {
       const { at } = this.model.parts.cargo!;
-      turretMatrix.copy(hullMatrix).multiply(translation(at.x, at.y, at.z)).multiply(local.makeScale(1, 0.25 + 0.75 * cargo, 1));
+      turretMatrix.copy(hullMatrix).multiply(translation(at.x, at.y, at.z)).multiply(this.fit.x === 1 ? local.makeScale(1, 0.25 + 0.75 * cargo, 1) : local.makeScale(this.fit.x * 0.95, Math.min(1.5, this.fit.x * 0.8) * (0.35 + 0.65 * cargo), this.fit.z * 0.92));
       batch.cargo.push(turretMatrix);
     }
     if (batch.blade) {
@@ -239,9 +253,10 @@ export class VehicleRenderer {
     batch.turret.push(turretMatrix);
     if (!batch.barrel) return;
     // Rücklauf entlang des Rohrs, das bei der Haubitze schräg nach oben zeigt
-    const back = recoilOf(p);
     const tilt = p.motion.barrelTilt;
-    batch.barrel.push(turretMatrix.multiply(wreck ? droop : translation(0, -back * Math.sin(tilt), -back * Math.cos(tilt))));
+    const slide = (back: number): THREE.Matrix4 => (wreck ? droop : translation(0, -back * Math.sin(tilt), -back * Math.cos(tilt)));
+    batch.barrel2?.push(barrelMatrix.multiplyMatrices(turretMatrix, slide(recoilOf(p, p.sinceShot2))));
+    batch.barrel.push(barrelMatrix.multiplyMatrices(turretMatrix, slide(recoilOf(p))));
   }
 }
 

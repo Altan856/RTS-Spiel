@@ -1,15 +1,19 @@
 /** Three.js-Grundlage: Renderer, Szene, Licht und Kamera. */
 import * as THREE from 'three';
 import { clamp } from '../core/math';
-import { CAMERA_PITCH, SUN } from '../data/light';
+import type { ClimateDef } from '../data/climate';
+import { CAMERA_NEAR, CAMERA_PITCH, type DaytimeDef, SUN } from '../data/light';
 import { QUALITY, type QualityLevel } from '../data/graphics';
 import { WORLD } from '../map/terrain';
+import { PostProcess } from './post';
 import { shortGpuName } from './gpuName';
 
 export const CAMERA_FOV = 38;
 const VIEW_MARGIN = 12;
-export const MIN_ZOOM = 26;
+export const MIN_ZOOM = 17;
 export const MAX_ZOOM = 105;
+
+const tone = new THREE.Color();
 
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
@@ -28,7 +32,9 @@ export class Stage {
   /** Sichtbarer Ausschnitt des Bodens mit Rand für hohe Dinge und lange Schatten. */
   private readonly bounds = { x0: -Infinity, x1: Infinity, z0: -Infinity, z1: Infinity };
 
+  private readonly post: PostProcess;
   private readonly sun = new THREE.DirectionalLight(SUN.color, SUN.intensity);
+  private readonly fill = new THREE.HemisphereLight(SUN.sky, SUN.ground, SUN.ambient);
   private shadowExtent = 0;
   private level: QualityLevel = 'mittel';
   private scale = 1;
@@ -38,18 +44,19 @@ export class Stage {
   private readonly vector = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    // Die Filmkurve kommt erst in der Nachbearbeitung.
+    this.renderer.toneMapping = THREE.NoToneMapping;
+    this.post = new PostProcess(this.renderer);
     // Die Zähler werden je Bild von Hand zurückgesetzt, damit der Schattendurchgang mitzählt.
     this.renderer.info.autoReset = false;
     this.scene.background = new THREE.Color('#0b2329');
     this.sun.castShadow = true;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.06;
-    this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight(SUN.sky, SUN.ground, SUN.ambient));
+    this.scene.add(this.sun, this.sun.target, this.fill);
     this.setQuality('mittel', 1);
   }
 
@@ -58,6 +65,21 @@ export class Stage {
     const gl = this.renderer.getContext();
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     return shortGpuName(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
+  }
+
+  /** Licht passend zur Karte. */
+  setClimate(c: ClimateDef, day: DaytimeDef): void {
+    this.sun.color.set(c.sun).multiply(tone.set(day.sun));
+    this.sun.intensity = c.intensity * day.intensity;
+    this.fill.color.set(c.sky).multiply(tone.set(day.sky));
+    this.fill.groundColor.set(c.ground).multiply(tone);
+    this.fill.intensity = c.ambient * day.ambient;
+    // Spiegelungen des Himmels werden mit dunkler
+    this.scene.environmentIntensity = day.ambient;
+  }
+
+  get quality(): QualityLevel {
+    return this.level;
   }
 
   setQuality(level: QualityLevel, scale: number): void {
@@ -80,6 +102,8 @@ export class Stage {
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, q.maxPixelRatio, byArea) * this.scale;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(this.width, this.height, false);
+    const { width: w, height: h } = this.renderer.domElement;
+    this.post.resize(w, h, { samples: q.samples, bloom: q.bloom, sharpen: q.sharpen });
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
   }
@@ -101,8 +125,11 @@ export class Stage {
   updateCamera(): void {
     this.look.x = clamp(this.look.x, 8, WORLD - 8);
     this.look.z = clamp(this.look.z, 10, WORLD - 2);
-    const up = Math.sin(CAMERA_PITCH) * this.distance;
-    const back = Math.cos(CAMERA_PITCH) * this.distance;
+    // Nah herangezoomt schaut die Kamera flacher über das Feld
+    const near = clamp((CAMERA_NEAR.from - this.distance) / (CAMERA_NEAR.from - MIN_ZOOM), 0, 1);
+    const pitch = CAMERA_PITCH - (CAMERA_PITCH - CAMERA_NEAR.pitch) * near * near * (3 - 2 * near);
+    const up = Math.sin(pitch) * this.distance;
+    const back = Math.cos(pitch) * this.distance;
     const wobble = this.shake * this.shake * 1.2;
     this.camera.position.set(
       this.look.x + (Math.random() - 0.5) * wobble,
@@ -143,7 +170,7 @@ export class Stage {
 
   render(): void {
     this.renderer.info.reset();
-    this.renderer.render(this.scene, this.camera);
+    this.post.render(this.scene, this.camera);
   }
 
   /** Bodenpunkt unter einer Bildschirmposition. */

@@ -1,9 +1,16 @@
-/** Alle Töne werden im Browser erzeugt, es gibt keine Tondateien. */
+/** Töne: echte Aufnahmen, räumlich verteilt, mit Entfernung, Nachhall und mitlaufenden Motoren. Herkunft und Lizenzen in ASSETS.md. */
 import { loadText, saveText } from '../app/storage';
+import { clamp } from '../core/math';
+import type { CountryType } from '../data/countries';
+import { type Beep, type Loop, LOOP_LENGTHS, LOOPS, MAX_VOICES, type Sound, type SoundDef, SOUNDS } from '../data/sounds';
+import type { Announcement, Line } from '../data/voices';
+import type { Entity } from '../sim/types';
+import { Music } from './music';
+import { Voice } from './voice';
 
-export type Sound =
-  | 'mg' | 'cannon' | 'tower' | 'rocket' | 'artillery' | 'boom' | 'pop' | 'jet' | 'alarm' | 'done'
-  | 'ready' | 'rank' | 'click' | 'order' | 'attack' | 'error' | 'place';
+export type { Sound } from '../data/sounds';
+
+const FILES = import.meta.glob<string>('../assets/ton/*.mp3', { query: '?url', import: 'default', eager: true });
 
 interface Listener {
   x: number;
@@ -11,21 +18,37 @@ interface Listener {
   range: number;
 }
 
-/** Mindestabstand zwischen zwei gleichen Tönen in Sekunden. */
-const MIN_GAP: Partial<Record<Sound, number>> = {
-  mg: 0.05, cannon: 0.06, rocket: 0.08, artillery: 0.1, boom: 0.06, pop: 0.06, jet: 1,
-};
-const VOLUME = 0.5;
+const LOUDEST = 0.95;
 const MUTE_KEY = 'rts-mute';
+const VOLUME_KEY = 'rts-volume';
+const MUSIC_KEY = 'rts-musik';
+/** Vorlauf der Schleifen-Dateien, siehe `tools/sounds/build.ts`. */
+const LOOP_PAD = 0.12;
+const LOOP_EXTRA = 0.4;
+
+const stored = (key: string, fallback: number): number => {
+  const v = Number(loadText(key) ?? fallback);
+  return Number.isFinite(v) ? clamp(v, 0, 1) : fallback;
+};
 
 export class GameAudio {
   /** Nur während des Spiels gibt es Töne. */
   enabled = false;
   muted = loadText(MUTE_KEY) === '1';
+  /** Lautstärke von 0 bis 1. */
+  volume = stored(VOLUME_KEY, 0.7);
+  musicVolume = stored(MUSIC_KEY, 0.5);
+  readonly voice = new Voice();
+  readonly music = new Music();
   private ctx: AudioContext | null = null;
   private master!: GainNode;
-  private noiseBuffer!: AudioBuffer;
+  private echo!: GainNode;
+  /** Aufnahmen nach Namen, jede mit mehreren Varianten. */
+  private readonly clips = new Map<string, AudioBuffer[]>();
   private readonly lastPlayed = new Map<Sound, number>();
+  private readonly lastTake = new Map<string, number>();
+  private readonly loops = new Map<Loop, GainNode>();
+  private voices: { until: number; level: number }[] = [];
 
   constructor(private readonly listener: () => Listener) {}
 
@@ -37,94 +60,229 @@ export class GameAudio {
     }
     try {
       const ctx = new AudioContext();
+      const squeeze = ctx.createDynamicsCompressor();
+      squeeze.threshold.value = -14;
+      squeeze.knee.value = 10;
+      squeeze.ratio.value = 6;
+      squeeze.attack.value = 0.004;
+      squeeze.release.value = 0.18;
       this.master = ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : VOLUME;
-      this.master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
-      this.noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-      const data = this.noiseBuffer.getChannelData(0);
-      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      this.master.gain.value = this.gain;
+      this.master.connect(squeeze).connect(ctx.destination);
+      // Nachhall einer offenen Landschaft
+      const room = ctx.createConvolver();
+      room.buffer = landscape(ctx);
+      this.echo = ctx.createGain();
+      this.echo.connect(room).connect(this.master);
       this.ctx = ctx;
+      this.voice.attach(ctx, this.master);
+      this.music.attach(ctx, ctx.destination, () => (this.muted ? 0 : this.musicVolume));
+      void this.load(ctx);
     } catch {
       this.ctx = null;
     }
   }
 
+  private async load(ctx: AudioContext): Promise<void> {
+    await Promise.all(
+      Object.entries(FILES).map(async ([path, url]) => {
+        const name = /([\w-]+)-\d+\.mp3$/.exec(path)![1]!;
+        try {
+          const buffer = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+          const list = this.clips.get(name);
+          if (list) list.push(buffer);
+          else this.clips.set(name, [buffer]);
+        } catch {
+          // Fehlt eine Aufnahme, bleibt nur dieser Klang stumm.
+        }
+      }),
+    );
+  }
+
   setMuted(muted: boolean): void {
     this.muted = muted;
-    if (this.ctx) this.master.gain.value = muted ? 0 : VOLUME;
+    this.applyVolume();
     saveText(MUTE_KEY, muted ? '1' : '0');
   }
 
-  /** Mit Ort wird der Ton leiser, je weiter er von der Bildmitte entfernt ist. */
-  play(sound: Sound, at?: { x: number; z: number }, size = 1): void {
-    const ctx = this.ctx;
-    if (!ctx || this.muted || !this.enabled) return;
-    const now = ctx.currentTime;
-    if (now - (this.lastPlayed.get(sound) ?? -9) < (MIN_GAP[sound] ?? 0.03)) return;
-    let volume = 1;
-    if (at) {
-      const l = this.listener();
-      volume = Math.max(0, 1 - Math.hypot(at.x - l.x, at.z - l.z) / l.range);
-      if (volume < 0.04) return;
-    }
-    this.lastPlayed.set(sound, now);
-    this.synthesize(ctx, sound, volume, size);
+  private get gain(): number {
+    return this.muted ? 0 : this.volume * LOUDEST;
   }
 
-  private synthesize(ctx: AudioContext, sound: Sound, volume: number, size: number): void {
-    const t = ctx.currentTime;
-    const noise = (
-      from: number, to: number, length: number, gain: number, q = 0.8, type: BiquadFilterType = 'lowpass',
-    ): void => {
-      const source = ctx.createBufferSource();
-      const filter = ctx.createBiquadFilter();
-      const amp = ctx.createGain();
-      source.buffer = this.noiseBuffer;
-      filter.type = type;
-      filter.Q.value = q;
-      filter.frequency.setValueAtTime(from, t);
-      filter.frequency.exponentialRampToValueAtTime(to, t + length);
-      amp.gain.setValueAtTime(gain * volume, t);
-      amp.gain.exponentialRampToValueAtTime(0.001, t + length);
-      source.connect(filter).connect(amp).connect(this.master);
-      source.loop = true;
-      source.start(t, Math.random() * 0.5);
-      source.stop(t + length);
-    };
-    const tone = (
-      from: number, to: number, length: number, gain: number, type: OscillatorType = 'sine', delay = 0,
-    ): void => {
-      const source = ctx.createOscillator();
-      const amp = ctx.createGain();
-      const start = t + delay;
-      source.type = type;
-      source.frequency.setValueAtTime(from, start);
-      source.frequency.exponentialRampToValueAtTime(to, start + length);
-      amp.gain.setValueAtTime(0.0001, start);
-      amp.gain.linearRampToValueAtTime(gain * volume, start + 0.008);
-      amp.gain.exponentialRampToValueAtTime(0.001, start + length);
-      source.connect(amp).connect(this.master);
-      source.start(start);
-      source.stop(start + length);
-    };
-    switch (sound) {
-      case 'mg': noise(3800, 900, 0.07, 0.22); break;
-      case 'cannon': noise(1500, 120, 0.28, 0.7); tone(140, 40, 0.22, 0.6); break;
-      case 'tower': noise(1500, 120, 0.2, 0.5); break;
-      case 'rocket': noise(900, 2600, 0.45, 0.28, 2, 'bandpass'); break;
-      case 'artillery': noise(900, 70, 0.5, 0.9); tone(95, 30, 0.4, 0.8); break;
-      case 'boom': noise(1100, 50, 0.6 + 0.4 * size, Math.min(1.1, 0.6 * size)); tone(80, 26, 0.5, 0.7); break;
-      case 'pop': noise(1800, 150, 0.22, 0.4); break;
-      case 'jet': noise(500, 2400, 1.5, 0.5, 1.2, 'bandpass'); break;
-      case 'alarm': tone(620, 610, 0.16, 0.25, 'square'); tone(470, 460, 0.2, 0.25, 'square', 0.2); break;
-      case 'done': tone(520, 520, 0.1, 0.2, 'triangle'); tone(780, 780, 0.18, 0.2, 'triangle', 0.1); break;
-      case 'ready': tone(660, 660, 0.09, 0.18, 'triangle'); break;
-      case 'rank': [520, 660, 880].forEach((f, i) => tone(f, f, 0.12, 0.18, 'triangle', i * 0.09)); break;
-      case 'click': tone(900, 700, 0.04, 0.12, 'triangle'); break;
-      case 'order': tone(360, 430, 0.06, 0.16, 'triangle'); break;
-      case 'attack': tone(300, 210, 0.1, 0.2, 'sawtooth'); break;
-      case 'error': tone(180, 150, 0.14, 0.2, 'square'); break;
-      case 'place': noise(500, 80, 0.3, 0.6); tone(110, 60, 0.2, 0.5); break;
+  private applyVolume(): void {
+    if (!this.ctx) return;
+    this.master.gain.value = this.gain;
+    this.music.applyVolume();
+  }
+
+  setVolume(volume: number): void {
+    this.volume = volume;
+    this.applyVolume();
+    saveText(VOLUME_KEY, String(volume));
+  }
+
+  setMusicVolume(volume: number): void {
+    this.musicVolume = volume;
+    this.applyVolume();
+    saveText(MUSIC_KEY, String(volume));
+  }
+
+  /** Eine der Einheiten antwortet über Funk. */
+  answer(units: readonly Entity[], line: Line): void {
+    const u = units[Math.floor(Math.random() * units.length)];
+    if (this.enabled && !this.muted && u?.kind === 'unit') this.voice.answer(u.def, line, 1);
+  }
+
+  /** Ansage der Zentrale. */
+  announce(what: Announcement): void {
+    if (this.enabled && !this.muted) this.voice.announce(what, 1);
+  }
+
+  startMusic(country: CountryType): void {
+    this.voice.country = country;
+    void this.voice.load();
+    this.music.play(country);
+  }
+
+  menuMusic(): void {
+    this.music.playMenu();
+  }
+
+  stopMusic(): void {
+    this.music.stop();
+    this.setLoops({});
+  }
+
+  /** `heat` sagt, wie heftig gerade gekämpft wird, 0 bis 1. */
+  updateMusic(heat: number, dt: number): void {
+    this.music.update(heat, dt);
+  }
+
+  /** Probeton im Menü, wo sonst Stille ist. */
+  preview(): void {
+    const before = this.enabled;
+    this.enabled = true;
+    this.play('cannon');
+    this.enabled = before;
+  }
+
+  /** Motoren und Umgebung: gewünschter Pegel je Schleife, fehlende verstummen. */
+  setLoops(levels: Partial<Record<Loop, number>>): void {
+    const { ctx } = this;
+    if (!ctx) return;
+    for (const name of Object.keys(LOOPS) as Loop[]) {
+      const wanted = this.muted ? 0 : clamp(levels[name] ?? 0, 0, 1) * LOOPS[name];
+      let gain = this.loops.get(name);
+      if (!gain) {
+        const buffer = this.clips.get(name)?.[0];
+        if (!wanted || !buffer) continue;
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.loop = true;
+        source.loopStart = LOOP_PAD;
+        source.loopEnd = LOOP_PAD + (LOOP_LENGTHS[name] ?? buffer.duration - LOOP_EXTRA - 0.05);
+        gain = ctx.createGain();
+        gain.gain.value = 0;
+        source.connect(gain).connect(this.master);
+        source.start(0, LOOP_PAD + Math.random() * 3);
+        this.loops.set(name, gain);
+      }
+      gain.gain.setTargetAtTime(wanted, ctx.currentTime, 0.35);
     }
   }
+
+  /** Mit Ort wird der Ton mit der Entfernung zur Bildmitte leiser und dumpfer und kommt aus der richtigen Richtung. */
+  play(sound: Sound, at?: { x: number; z: number }, size = 1): void {
+    const { ctx } = this;
+    if (!ctx || this.muted || !this.enabled) return;
+    if (!(sound in SOUNDS)) {
+      this.beep(ctx, sound as Beep);
+      return;
+    }
+    const def: SoundDef = SOUNDS[sound as keyof typeof SOUNDS];
+    const now = ctx.currentTime;
+    if (now - (this.lastPlayed.get(sound) ?? -9) < (def.gap ?? 0.03)) return;
+    let [near, pan] = [1, 0];
+    if (at) {
+      const l = this.listener();
+      const [dx, dz] = [at.x - l.x, at.z - l.z];
+      near = 1 - Math.hypot(dx, dz) / (l.range * (def.carry ?? 1));
+      if (near < 0.03) return;
+      pan = clamp(dx / l.range, -1, 1) * 0.75;
+    }
+    const level = near ** 1.5 * size ** 0.5;
+    this.voices = this.voices.filter((v) => v.until > now);
+    if (this.voices.length >= MAX_VOICES && level < 0.35) return;
+    this.lastPlayed.set(sound, now);
+    for (const layer of def.layers) {
+      const takes = this.clips.get(layer.clip);
+      if (!takes) continue;
+      // Nie zweimal dieselbe Variante hintereinander
+      let k = Math.floor(Math.random() * takes.length);
+      if (takes.length > 1 && k === this.lastTake.get(layer.clip)) k = (k + 1) % takes.length;
+      this.lastTake.set(layer.clip, k);
+      const source = ctx.createBufferSource();
+      source.buffer = takes[k]!;
+      // Große Sprengungen klingen tiefer
+      source.playbackRate.value = (layer.rate ?? 1) * (0.94 + Math.random() * 0.12) * clamp(1.12 - size * 0.12, 0.72, 1.15);
+      const air = ctx.createBiquadFilter();
+      air.type = 'lowpass';
+      air.frequency.value = 900 + 17000 * near ** 1.8;
+      const gain = ctx.createGain();
+      gain.gain.value = layer.gain * level;
+      const side = ctx.createStereoPanner();
+      side.pan.value = pan;
+      source.connect(air).connect(gain).connect(side).connect(this.master);
+      if (at) {
+        const send = ctx.createGain();
+        send.gain.value = 0.1 + 0.3 * (1 - near);
+        side.connect(send).connect(this.echo);
+      }
+      const start = now + (layer.delay ?? 0) + (at ? (1 - near) * 0.09 : 0);
+      source.start(start);
+      this.voices.push({ until: start + source.buffer.duration, level });
+    }
+  }
+
+  /** Leise Bediengeräusche. */
+  private beep(ctx: AudioContext, sound: Beep): void {
+    const t = ctx.currentTime;
+    const tone = (hz: number, at: number, length: number, level: number): void => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.value = hz;
+      g.gain.setValueAtTime(0.0001, t + at);
+      g.gain.linearRampToValueAtTime(level, t + at + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + at + length);
+      o.connect(g).connect(this.master);
+      o.start(t + at);
+      o.stop(t + at + length);
+    };
+    if (sound === 'click') tone(1900, 0, 0.03, 0.05);
+    else if (sound === 'error') [0, 0.09].forEach((d) => tone(210, d, 0.08, 0.16));
+    else [392, 523, 659, 784].forEach((f, i) => tone(f, i * 0.1, 0.5, 0.09));
+  }
+}
+
+/** Kurzer, dumpf ausklingender Hall mit einzelnen Echos wie zwischen Felsen. */
+function landscape(ctx: AudioContext): AudioBuffer {
+  const seconds = 2.2;
+  const n = Math.round(ctx.sampleRate * seconds);
+  const out = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = out.getChannelData(c);
+    let soft = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / ctx.sampleRate;
+      const dull = 0.06 + 0.5 * Math.exp(-t * 5);
+      soft += (Math.random() * 2 - 1 - soft) * dull;
+      d[i] = soft * Math.exp(-t * 3.1) * Math.min(1, t / 0.02);
+    }
+    for (const [at, level] of [[0.17 + c * 0.03, 0.6], [0.39 - c * 0.05, 0.4], [0.71 + c * 0.04, 0.22]] as const) {
+      const k = Math.round(at * ctx.sampleRate);
+      for (let i = 0; i < 900 && k + i < n; i++) d[k + i]! += (Math.random() * 2 - 1) * level * Math.exp(-i / 260) * 0.5;
+    }
+  }
+  return out;
 }

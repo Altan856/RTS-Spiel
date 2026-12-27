@@ -144,3 +144,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+----------------------------------------------------------------------
+Musik: Kevin MacLeod (incompetech.com)
+Licensed under Creative Commons: By Attribution 4.0
+https://creativecommons.org/licenses/by/4.0/
+Titel: At Launch, Clash Defiant, Mountain Emperor, Asian Drums, Desert City, Return of the Mummy, Oppressive Gloom, Stoneworld Battle, Old Road, Crossing the Chasm, Song of the Volga Boatmen, Final Count, For the Fallen, Hall of the Mountain King, Ibn Al-Noor, Curse of the Scarab, Jalandhar, Vadodora Chill Mix, Dhaka, Hiding Your Reality, Ishikari Lore, Big Mojo, Expeditionary, Exotic Battle, River of Io, Latin Industries, Hitman.
+Gekuerzt und in der Lautstaerke angepasst.
+
+Klaenge: USC Optical Sound Effects Library und Sunset Editorial, Internet Archive, CC0 1.0.
+Materialaufnahmen: Poly Haven, CC0 1.0.

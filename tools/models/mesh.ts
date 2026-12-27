@@ -55,6 +55,8 @@ export class Mesh {
   bone = 0;
   /** Für Kleinkram, der beim Bauen zuletzt aufgestellt wird: Kisten, Sandsäcke, Fahnen. */
   late = false;
+  /** Hier weht im Spiel die Flagge des Landes: oberes Ende des Masts. Der Stoff gehört nicht zum Modell. */
+  flag: P3 | null = null;
   private piece = 0;
   /** Weiche Übergänge an Gelenken: liefert Knochen und Gewicht für einen Punkt. */
   skin: ((p: THREE.Vector3) => { joints: P2; weight: number }) | null = null;
@@ -62,6 +64,8 @@ export class Mesh {
   /** Eckpunkt -> gleicher Eckpunkt eines früheren, baugleichen Teils, der dieselbe Textur benutzt. */
   readonly sameAs = new Map<number, number>();
   private readonly shared = new Map<string, number>();
+  /** Sparsam: Ähnliche Stäbe (Ziegelbahnen, Rippen, Sprossen) teilen sich von selbst eine Textur, damit Wände mehr Platz bekommen. */
+  thrifty = false;
 
   /** Baugleiche Teile (Räder, Kettenglieder) teilen sich den Platz in der Textur. */
   share(key: string, draw: () => void): this {
@@ -265,7 +269,8 @@ export class Mesh {
     const d = new THREE.Vector3(...to).sub(a);
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize());
     const e = new THREE.Euler().setFromQuaternion(q);
-    return this.lathe([[r, 0], [r, d.length()]], segments, { at: from, rot: [e.x, e.y, e.z] });
+    const draw = (): this => this.lathe([[r, 0], [r, d.length()]], segments, { at: from, rot: [e.x, e.y, e.z] });
+    return this.thrifty ? this.share(`stab ${this.kind} ${this.paint} ${this.shade} ${r} ${segments} ${Math.round(d.length() * 2)}`, draw) : draw();
   }
 }
 

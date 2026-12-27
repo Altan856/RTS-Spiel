@@ -2,37 +2,76 @@
  * Alle Eingriffe ins Spiel laufen über Befehle. Mensch und KI benutzen dieselben.
  * Befehle enthalten nur einfache Werte, damit man sie später auch über ein Netz schicken kann.
  */
-import { BUILDINGS, type BuildingType } from '../data/buildings';
+import { TRANSPORT } from '../data/rules';
+import { freeCellNear } from './pathing';
+import type { Shape } from '../data/rules';
+import { SQUAD_PRICE, type SquadDef, SQUADS, type SquadType } from '../data/squads';
+import { land, orderStrike, recallJets } from './carrier';
+import { type Facing, isFacing } from '../core/facing';
+import type { BuildingType } from '../data/buildings';
+import { COUNTRIES } from '../data/countries';
+import { hasBuildingType, hasUnit } from '../data/generals';
+import { UPGRADES, type UpgradeType } from '../data/upgrades';
 import { POWERS, type PowerType } from '../data/powers';
-import { RULES } from '../data/rules';
+import { RULES, type Stance } from '../data/rules';
 import { UNITS, type UnitType } from '../data/units';
 import { builderAt, buildersOf, isBuilder, startBuilding } from './builders';
-import { CELL } from '../map/terrain';
+import { learn } from './career';
+import { launchSuperweapon } from './superweapons';
+import { CELL, cellAt, cellX, cellZ } from '../map/terrain';
+import { atShore, capacityOf, evacuate, findShelter, freeRoom, isHouse, isInfantry, orderEnter, ownerOf } from './houses';
+import { openSlots } from './jets';
 import { whyNotHere } from './placement';
 import { destroy, effectOn } from './combat';
-import { orderAttack, orderMove, orderStop } from './orders';
+import { canMarch, formMarch } from './march';
+import { isHurt, mendsAt, nearestWorkshop, orderMend } from './mend';
+import { formWing, orderAttack, orderGuard, orderMove, orderStop } from './orders';
 import { usePower } from './powers';
-import type { Building, Entity, Team, Unit, World } from './types';
-import { countQueued, countUnits, hasBuilding, spawnBuilding } from './world';
+import type { Building, Team, Unit, World } from './types';
+import { allied, buildingDefOf, countQueued, countUnits, defOf, findEntity, hasBuilding, spawnBuilding, unitCap } from './world';
 
 export type Command =
   | { type: 'move' | 'attackMove'; units: number[]; x: number; z: number }
   | { type: 'attack'; units: number[]; target: number }
+  /** Bereich sichern: Gegner darin bekämpfen und immer wieder dorthin zurückkehren. */
+  | { type: 'guard'; units: number[]; x: number; z: number }
   | { type: 'stop'; units: number[] }
+  /** Zur Reparatur in die Basis, ohne `target` ins nächste passende Gebäude. */
+  | { type: 'mend'; units: number[]; target?: number }
+  /** Formation ein- oder ausschalten. */
+  | { type: 'formation'; units: number[]; on: boolean; shape?: Shape }
+  | { type: 'stance'; units: number[]; stance: Stance }
   /** Mit `ore`: dort sammeln. Ohne: zur Raffinerie fahren und abladen. */
   | { type: 'harvest'; units: number[]; ore?: number }
   /** `x`, `z`: Mitte des Gebäudes. `units`: Bulldozer, die dafür gewählt sind. Sonst übernimmt der nächste freie. */
-  | { type: 'build'; building: BuildingType; x: number; z: number; units?: number[] }
+  | { type: 'build'; building: BuildingType; x: number; z: number; units?: number[]; facing?: Facing }
+  /** Flugzeugträger schickt seine Jets los und bleibt selbst liegen. Ohne Ort: zurückrufen. */
+  | { type: 'strike'; units: number[]; x?: number; z?: number; target?: number }
   /** Bulldozer an einer begonnenen Baustelle weiterarbeiten lassen. */
   | { type: 'construct'; units: number[]; target: number }
-  | { type: 'train'; unit: UnitType }
+  /** Soldaten besetzen ein Zivilgebäude, oder alle verlassen es wieder. */
+  | { type: 'garrison'; units: number[]; house: number }
+  | { type: 'evacuate'; house: number }
+  /** Pionier nimmt ein feindliches Gebäude ein. */
+  | { type: 'capture'; units: number[]; target: number }
+  /** Verbesserung im Techzentrum erforschen. */
+  | { type: 'research'; upgrade: UpgradeType }
+  /** `at`: in diesem Gebäude, sonst in dem mit der kürzesten Warteschlange. */
+  | { type: 'train'; unit: UnitType; at?: number }
+  /** Ganzer Trupp, Preis wie die einzelnen Soldaten zusammen. */
+  | { type: 'trainSquad'; squad: SquadType; at?: number }
   | { type: 'cancelTraining'; unit: UnitType }
   | { type: 'rally'; buildings: number[]; x: number; z: number }
   | { type: 'repair'; buildings: number[]; on: boolean }
   | { type: 'sell'; buildings: number[] }
-  | { type: 'power'; power: PowerType; x: number; z: number };
+  | { type: 'power'; power: PowerType; x: number; z: number }
+  /** Nächste Stufe einer Fähigkeit mit einem Generalspunkt freischalten. */
+  | { type: 'learn'; power: PowerType }
+  | { type: 'superweapon'; x: number; z: number };
 
 const OK = '';
+/** Bordjets hören ab jetzt auf ihren eigenen Befehl statt auf den Träger. */
+const setFree = (units: Unit[]): void => units.forEach((u) => u.def.crew && u.flight && (u.flight.free = true));
 /** Gebäude, aus denen Einheiten kommen. */
 export const PRODUCERS: ReadonlySet<BuildingType> = new Set(Object.values(UNITS).map((u) => u.builtAt));
 
@@ -42,37 +81,114 @@ export function execute(w: World, team: Team, c: Command): string {
     case 'move':
     case 'attackMove': {
       const units = ownUnits(w, team, c.units);
-      const workers = units.filter((u) => !u.def.weapon);
-      const fighters = units.filter((u) => u.def.weapon);
+      // Nur Träger gewählt: Beim Angriffsmarsch fliegen die Jets, das Schiff bleibt liegen
+      if (c.type === 'attackMove' && units.length && units.every((u) => u.def.squadron)) {
+        for (const ship of units) orderStrike(w, ship, c.x, c.z, null);
+        return OK;
+      }
+      setFree(units);
+      const workers = units.filter((u) => !u.def.weapon && !u.def.heals);
+      const fighters = units.filter((u) => u.def.weapon || u.def.heals);
+      formWing(w, units);
       if (c.type === 'move') orderMove(w, units, 'move', c.x, c.z);
       else {
         orderMove(w, fighters, 'attackMove', c.x, c.z);
         orderMove(w, workers, 'move', c.x, c.z);
       }
       for (const u of workers) u.stayPut = true;
+      formMarch(w, fighters, c.type, c.x, c.z);
       return OK;
     }
     case 'attack': {
       const target = findEntity(w, c.target);
-      if (!target || target.team === team) return 'Kein gültiges Ziel';
-      const units = ownUnits(w, team, c.units).filter((u) => u.def.weapon);
-      const able = units.filter((u) => effectOn(u.def.weapon!.kind, target));
+      if (!target || allied(w, target.team, team)) return 'Kein gültiges Ziel';
+      const armed = ownUnits(w, team, c.units).filter((u) => u.def.weapon || u.def.heals);
+      // Träger fahren nicht selbst hin, sie schicken ihre Jets.
+      for (const ship of armed) if (ship.def.squadron) orderStrike(w, ship, target.x, target.z, target);
+      const units = armed.filter((u) => !u.def.squadron);
+      const able = units.filter((u) => u.def.weapon && effectOn(u.def.weapon.kind, target));
+      setFree(able);
       orderAttack(able, target);
+      formWing(w, able);
       // Wer das Ziel nicht treffen kann, begleitet die anderen.
       const others = units.filter((u) => !able.includes(u));
       if (others.length) orderMove(w, others, 'attackMove', target.x, target.z);
+      formMarch(w, able, 'attack', target.x, target.z);
+      return OK;
+    }
+    case 'strike': {
+      const ships = ownUnits(w, team, c.units).filter((u) => u.def.squadron);
+      if (!ships.length) return 'Dafür brauchst du einen Flugzeugträger';
+      const target = c.target ? findEntity(w, c.target) : null;
+      if (target && allied(w, target.team, team)) return 'Kein gültiges Ziel';
+      for (const ship of ships) {
+        if (target) orderStrike(w, ship, target.x, target.z, target);
+        else if (c.x !== undefined && c.z !== undefined) orderStrike(w, ship, c.x, c.z, null);
+        else recallJets(w, ship);
+      }
+      return OK;
+    }
+    case 'guard': {
+      const armed = ownUnits(w, team, c.units).filter((u) => u.def.weapon);
+      if (!armed.length) return 'Dafür brauchst du bewaffnete Truppen';
+      // Der Träger selbst bleibt, seine Jets sichern den Bereich
+      for (const ship of armed) if (ship.def.squadron) orderStrike(w, ship, c.x, c.z, null);
+      const units = armed.filter((u) => !u.def.squadron);
+      setFree(units);
+      orderGuard(w, units, c.x, c.z);
+      formWing(w, units);
       return OK;
     }
     case 'stop': {
       const units = ownUnits(w, team, c.units);
-      orderStop(units);
+      // Jets können nicht in der Luft stehen bleiben, sie fliegen heim
+      orderStop(units.filter((u) => !u.flight));
+      land(units.filter((u) => u.flight));
+      for (const ship of units) if (ship.def.squadron && ship.strike) recallJets(w, ship);
       for (const u of units) if (isBuilder(u)) u.stayPut = true;
       return OK;
     }
+    case 'mend': {
+      let sent = 0;
+      let missing = '';
+      for (const u of ownUnits(w, team, c.units)) {
+        const type = mendsAt(u);
+        if (!type || !isHurt(u)) continue;
+        const b = w.buildings.find((o) => o.id === c.target && o.team === team && o.type === type && o.done) ?? nearestWorkshop(w, u);
+        if (b) {
+          orderMend(u, b);
+          sent++;
+        } else missing = buildingDefOf(w, team, type).name;
+      }
+      if (sent) return OK;
+      return missing ? `Zur Reparatur fehlt: ${missing}` : 'Hier ist alles heil';
+    }
+    case 'formation': {
+      const units = ownUnits(w, team, c.units).filter(canMarch);
+      if (c.on && units.length < 2) return 'Für eine Formation brauchst du mindestens zwei bewaffnete Truppen';
+      for (const u of units) {
+        u.formation = c.on ? (c.shape ?? 'linie') : '';
+        if (!c.on) u.march = null;
+      }
+      // Wer gerade nichts tut, stellt sich sofort auf.
+      if (c.on && units.every((u) => u.order === 'idle' && !u.target)) {
+        const x = units.reduce((sum, u) => sum + u.x, 0) / units.length;
+        const z = units.reduce((sum, u) => sum + u.z, 0) / units.length;
+        orderMove(w, units, 'attackMove', x, z);
+        formMarch(w, units, 'attackMove', x, z);
+      }
+      return OK;
+    }
+    case 'stance':
+      for (const u of ownUnits(w, team, c.units)) {
+        u.stance = c.stance;
+        if (c.stance === 'ruhe' && u.order !== 'attack') u.target = u.passingTarget = null;
+      }
+      return OK;
     case 'harvest':
       return harvest(w, team, c.units, c.ore);
     case 'build':
-      return build(w, team, c.building, c.x, c.z, c.units);
+      return build(w, team, c.building, c.x, c.z, c.units, c.facing);
     case 'construct': {
       const site = ownBuildings(w, team, [c.target])[0];
       const builder = ownUnits(w, team, c.units).find(isBuilder);
@@ -82,8 +198,53 @@ export function execute(w: World, team: Team, c: Command): string {
       startBuilding(builder, site);
       return OK;
     }
+    case 'garrison': {
+      const shelter = findShelter(w, c.house);
+      const soldiers = ownUnits(w, team, c.units).filter(isInfantry);
+      if (!shelter || !capacityOf(shelter) || !soldiers.length) return 'Nur Soldaten können hier einsteigen';
+      const civil = shelter.kind === 'building' && isHouse(shelter);
+      if (!civil && shelter.team !== team) return 'Das gehört dem Gegner';
+      if (shelter.kind === 'building' && !shelter.done) return 'Der Bau ist noch nicht fertig';
+      const owner = civil ? ownerOf(shelter) : null;
+      if (owner !== null && owner !== team && allied(w, owner, team)) return 'Das Haus hält schon dein Verbündeter';
+      const storming = civil && owner !== team;
+      const room = storming ? capacityOf(shelter) : freeRoom(shelter);
+      if (room <= 0) return 'Hier ist kein Platz mehr';
+      orderEnter(soldiers.slice(0, room), shelter);
+      // Der Hubschrauber kommt herunter. Über Dächern und Fels sucht er sich erst eine freie Stelle
+      if (shelter.kind === 'unit' && shelter.def.armor === 'air') {
+        const cell = freeCellNear(w, cellAt(shelter.x, shelter.z));
+        if (cell === cellAt(shelter.x, shelter.z)) orderStop([shelter]);
+        else orderMove(w, [shelter], 'move', cellX(cell), cellZ(cell));
+      }
+      return OK;
+    }
+    case 'evacuate': {
+      const shelter = findShelter(w, c.house);
+      if (shelter?.occupants.length && shelter.team !== team) return 'Das gehört dir nicht';
+      if (!shelter?.occupants.length) return 'Hier ist niemand, der aussteigen kann';
+      if (shelter.kind === 'unit' && shelter.def.armor === 'ship' && !atShore(w, shelter)) return 'Fahr näher an die Küste';
+      if (shelter.kind === 'unit' && shelter.def.armor === 'air') {
+        if (!shelter.dropping) shelter.dropIn = TRANSPORT.ropesFirst;
+        shelter.dropping = true;
+        orderStop([shelter]);
+      }
+      else evacuate(w, shelter);
+      return OK;
+    }
+    case 'capture': {
+      const target = w.buildings.find((b) => b.id === c.target && !b.dead);
+      const engineers = ownUnits(w, team, c.units).filter((u) => u.def.captures);
+      if (!target || allied(w, target.team, team) || !target.done || !engineers.length) return 'Pioniere nehmen nur fertige feindliche Gebäude ein';
+      orderEnter(engineers.slice(0, 1), target, 'capture');
+      return OK;
+    }
+    case 'research':
+      return research(w, team, c.upgrade);
     case 'train':
-      return train(w, team, c.unit);
+      return train(w, team, c.unit, c.at);
+    case 'trainSquad':
+      return trainSquad(w, team, c.squad, c.at);
     case 'cancelTraining':
       return cancelTraining(w, team, c.unit);
     case 'rally':
@@ -97,7 +258,12 @@ export function execute(w: World, team: Team, c: Command): string {
     case 'sell':
       for (const b of ownBuildings(w, team, c.buildings)) sell(w, b);
       return OK;
+    case 'learn':
+      return learn(w, team, c.power);
+    case 'superweapon':
+      return launchSuperweapon(w, team, c.x, c.z);
     case 'power':
+      if (!w.careers[team].levels[c.power]) return `${POWERS[c.power].name} ist noch nicht freigeschaltet`;
       if (w.cooldowns[team][c.power] > 0) return `${POWERS[c.power].name} ist noch nicht bereit`;
       usePower(w, team, c.power, c.x, c.z);
       return OK;
@@ -106,15 +272,12 @@ export function execute(w: World, team: Team, c: Command): string {
 
 function ownUnits(w: World, team: Team, ids: number[]): Unit[] {
   const wanted = new Set(ids);
-  return w.units.filter((u) => u.team === team && !u.dead && wanted.has(u.id));
+  return w.units.filter((u) => u.team === team && !u.dead && !u.sortie && wanted.has(u.id));
 }
 
 function ownBuildings(w: World, team: Team, ids: number[]): Building[] {
   return w.buildings.filter((b) => b.team === team && !b.dead && ids.includes(b.id));
 }
-
-const findEntity = (w: World, id: number): Entity | undefined =>
-  w.units.find((u) => u.id === id && !u.dead) ?? w.buildings.find((b) => b.id === id && !b.dead);
 
 function harvest(w: World, team: Team, ids: number[], ore?: number): string {
   if (ore !== undefined && !w.ore[ore]) return 'Kein gültiges Ziel';
@@ -133,21 +296,26 @@ function harvest(w: World, team: Team, ids: number[], ore?: number): string {
 
 /** Fehlende Voraussetzung als Text, sonst leer. */
 export function missingForBuilding(w: World, team: Team, type: BuildingType): string {
-  const def = BUILDINGS[type];
+  const def = buildingDefOf(w, team, type);
+  if (!hasBuildingType(type, w.countries[team])) return `${COUNTRIES[w.countries[team]].name} braucht keinen Strom`;
+  if (type === 'waffe' && !w.generals[team]) return 'Dafür brauchst du einen General';
+  if (def.limit && w.buildings.filter((b) => b.team === team && b.type === type && !b.dead).length >= def.limit) {
+    return `Nur eine ${def.name} erlaubt`;
+  }
   if (!buildersOf(w, team).length) return 'Dafür brauchst du einen Bulldozer aus dem Hauptquartier';
-  if (def.requires && !hasBuilding(w, team, def.requires)) return `Dafür brauchst du: ${BUILDINGS[def.requires].name}`;
-  if (w.money[team] < def.cost) return 'Nicht genug Kupfer';
+  if (def.requires && !hasBuilding(w, team, def.requires)) return `Dafür brauchst du: ${buildingDefOf(w, team, def.requires).name}`;
+  if (w.money[team] < def.cost) return 'Nicht genug Vorräte';
   return OK;
 }
 
-function build(w: World, team: Team, type: BuildingType, x: number, z: number, wanted: number[] = []): string {
+function build(w: World, team: Team, type: BuildingType, x: number, z: number, wanted: number[] = [], facing: Facing = 0): string {
   const missing = missingForBuilding(w, team, type);
   if (missing) return missing;
-  const problem = whyNotHere(w, team, type, x, z);
+  const problem = isFacing(facing) ? whyNotHere(w, type, x, z, undefined, facing) : 'Unbekannte Ausrichtung';
   if (problem) return problem;
-  w.money[team] -= BUILDINGS[type].cost;
-  const { size } = BUILDINGS[type];
-  const site = spawnBuilding(w, type, team, x / CELL - size / 2, z / CELL - size / 2, false);
+  const { cost, size } = buildingDefOf(w, team, type);
+  w.money[team] -= cost;
+  const site = spawnBuilding(w, type, team, x / CELL - size / 2, z / CELL - size / 2, false, facing);
   // Sind alle beschäftigt, wartet die Baustelle, bis ein Bulldozer frei wird.
   const free = buildersOf(w, team).filter((u) => u.order !== 'build');
   const chosen = free.filter((u) => wanted.includes(u.id));
@@ -158,18 +326,38 @@ function build(w: World, team: Team, type: BuildingType, x: number, z: number, w
   return OK;
 }
 
-function train(w: World, team: Team, type: UnitType): string {
-  const def = UNITS[type];
+function train(w: World, team: Team, type: UnitType, at?: number): string {
+  if (!hasUnit(w.generals[team], type, w.countries[team])) return 'Diese Einheit hat dein General nicht';
+  const def = defOf(w, team, type);
   for (const needed of [def.builtAt, def.requires]) {
-    if (needed && !hasBuilding(w, team, needed)) return `Dafür brauchst du: ${BUILDINGS[needed].name}`;
+    if (needed && !hasBuilding(w, team, needed)) return `Dafür brauchst du: ${buildingDefOf(w, team, needed).name}`;
   }
-  if (w.money[team] < def.cost) return 'Nicht genug Kupfer';
-  if (countUnits(w, team) + countQueued(w, team) >= RULES.unitCap) return `Truppenlimit erreicht (${RULES.unitCap})`;
-  const producer = w.buildings
-    .filter((b) => b.team === team && b.done && !b.dead && b.type === def.builtAt)
-    .reduce((a, b) => (b.queue.length < a.queue.length ? b : a));
+  if (def.limit && countUnits(w, team, type) + w.buildings.reduce((n, b) => n + (b.team === team ? b.queue.filter((q) => q === type).length : 0), 0) >= def.limit) return def.limit === 1 ? `Nur ein ${def.name} erlaubt` : `Höchstens ${def.limit} Einheiten dieser Art`;
+  if (w.money[team] < def.cost) return 'Nicht genug Vorräte';
+  if (countUnits(w, team) + countQueued(w, team) >= unitCap(w, team)) return `Truppenlimit erreicht (${unitCap(w, team)})`;
+  if (def.jet && openSlots(w, team, (t) => defOf(w, team, t).jet !== undefined) <= 0) return 'Kein freier Stellplatz am Flughafen';
+  const able = w.buildings.filter((b) => b.team === team && b.done && !b.dead && b.type === def.builtAt);
+  const producer = able.find((b) => b.id === at) ?? able.reduce((a, b) => (b.queue.length < a.queue.length ? b : a));
   w.money[team] -= def.cost;
   producer.queue.push(type);
+  producer.queueSquad.push(0);
+  return OK;
+}
+
+export const squadCost = (w: World, team: Team, squad: SquadType): number => Math.round((SQUADS[squad].units.reduce((sum, t) => sum + defOf(w, team, t).cost, 0) * SQUAD_PRICE) / 10) * 10;
+
+function trainSquad(w: World, team: Team, squad: SquadType, at?: number): string {
+  const { units, requires }: SquadDef = SQUADS[squad];
+  for (const needed of ['kaserne', requires] as const) if (needed && !hasBuilding(w, team, needed)) return `Dafür brauchst du: ${buildingDefOf(w, team, needed).name}`;
+  const cost = squadCost(w, team, squad);
+  if (w.money[team] < cost) return 'Nicht genug Vorräte';
+  if (countUnits(w, team) + countQueued(w, team) + units.length > unitCap(w, team)) return `Kein Platz für den ganzen Trupp, Truppenlimit ${unitCap(w, team)}`;
+  const able = w.buildings.filter((b) => b.team === team && b.done && !b.dead && b.type === 'kaserne');
+  const producer = able.find((b) => b.id === at) ?? able.reduce((a, b) => (b.queue.length < a.queue.length ? b : a));
+  w.money[team] -= cost;
+  const id = w.nextId++;
+  producer.queue.push(...units);
+  producer.queueSquad.push(...units.map(() => id));
   return OK;
 }
 
@@ -179,11 +367,30 @@ function cancelTraining(w: World, team: Team, type: UnitType): string {
     const i = b.queue.lastIndexOf(type);
     if (i < 0) continue;
     b.queue.splice(i, 1);
+    b.queueSquad.splice(i, 1);
     if (i === 0) b.queueProgress = 0;
-    w.money[team] += UNITS[type].cost;
+    w.money[team] += defOf(w, team, type).cost;
     return OK;
   }
   return 'Kein Auftrag vorhanden';
+}
+
+/** Warum diese Forschung gerade nicht geht, sonst leer. */
+export function whyNotResearch(w: World, team: Team, upgrade: UpgradeType): string {
+  if (w.upgrades[team].includes(upgrade)) return 'Schon erforscht';
+  const labs = w.buildings.filter((b) => b.team === team && b.type === 'labor' && b.done && !b.dead);
+  if (!labs.length) return `Dafür brauchst du: ${buildingDefOf(w, team, 'labor').name}`;
+  if (labs.some((b) => b.research?.upgrade === upgrade)) return 'Wird schon erforscht';
+  if (labs.every((b) => b.research)) return 'Es läuft schon eine Forschung';
+  return w.money[team] < UPGRADES[upgrade].cost ? 'Nicht genug Vorräte' : OK;
+}
+
+function research(w: World, team: Team, upgrade: UpgradeType): string {
+  const problem = whyNotResearch(w, team, upgrade);
+  if (problem) return problem;
+  w.money[team] -= UPGRADES[upgrade].cost;
+  w.buildings.find((b) => b.team === team && b.type === 'labor' && b.done && !b.dead && !b.research)!.research = { upgrade, left: UPGRADES[upgrade].seconds };
+  return OK;
 }
 
 function sell(w: World, b: Building): void {
@@ -191,6 +398,6 @@ function sell(w: World, b: Building): void {
   // Eine Baustelle abbrechen kostet nur, was schon verbaut ist.
   const share = b.done ? RULES.sellRefund * (b.hp / b.maxHp) : RULES.cancelRefund * (1 - b.progress);
   w.money[b.team] += b.def.cost * share;
-  for (const type of b.queue) w.money[b.team] += UNITS[type].cost;
+  for (const type of b.queue) w.money[b.team] += defOf(w, b.team, type).cost;
   destroy(w, b, null);
 }

@@ -53,14 +53,36 @@ describe('Automatische Grafikstufe', () => {
     expect(q.current).toEqual({ level: 'mittel', scale: 1 });
   });
 
+  it('ein einzelner Ruckler ändert nichts', () => {
+    const q = new AutoQuality(1);
+    // Zwei Sekunden mit 20 Bildern, zum Beispiel beim Nachladen eines Landes
+    for (let i = 0; i < 40; i++) q.frame(1 / 20);
+    feed(q, 60, 3);
+    expect(q.current).toEqual({ level: 'mittel', scale: 1 });
+  });
+
   it('schaltet herunter, solange es etwas bringt', () => {
     const q = new AutoQuality(1);
-    feed(q, 25);
-    feed(q, 35);
-    feed(q, 58);
+    feed(q, 25, AUTO_QUALITY.badWindows);
+    expect(q.step).toBe(2);
+    feed(q, 35, AUTO_QUALITY.badWindows);
     expect(q.current).toEqual({ level: 'niedrig', scale: 1 });
-    feed(q, 60, 5);
-    expect(q.current).toEqual({ level: 'niedrig', scale: 1 });
+  });
+
+  it('wird wieder schöner, sobald es flüssig läuft, und wartet nach einem Fehlversuch länger', () => {
+    const q = new AutoQuality(1);
+    feed(q, 25, AUTO_QUALITY.badWindows);
+    feed(q, 60, AUTO_QUALITY.goodWindows + 1);
+    expect(q.step).toBe(1);
+    feed(q, 30);
+    expect(q.step).toBe(2);
+    feed(q, 60, AUTO_QUALITY.goodWindows + 1);
+    expect(q.step).toBe(2);
+    feed(q, 60, AUTO_QUALITY.goodWindows * AUTO_QUALITY.longerAfterFail);
+    expect(q.step).toBe(1);
+    // Besser als die Startstufe wird es nie
+    feed(q, 60, 60);
+    expect(q.step).toBe(1);
   });
 
   it('macht die Grafik nicht schlechter, wenn der Browser selbst auf 30 Bilder begrenzt', () => {

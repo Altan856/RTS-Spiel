@@ -1,4 +1,5 @@
 /** Speichern auf dem Gerät. Im privaten Modus kann das fehlschlagen, das Spiel läuft trotzdem weiter. */
+import { mapType, useMap } from '../map/terrain';
 import { loadWorld, saveWorld } from '../sim/save';
 import type { World } from '../sim/types';
 
@@ -28,10 +29,14 @@ export function storeGame(w: World): void {
 export function restoreGame(): World | null {
   const text = loadText(SAVE_KEY);
   if (!text) return null;
+  // Das Laden wechselt die Karte. Bis die Partie wirklich beginnt, gilt weiter die alte.
+  const before = mapType;
   try {
     return loadWorld(JSON.parse(text));
   } catch {
     return null;
+  } finally {
+    useMap(before);
   }
 }
 

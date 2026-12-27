@@ -81,7 +81,7 @@ export async function writeGlb(path: string, parts: Part[], uv: Map<Mesh, Float3
       prim.setAttribute('JOINTS_0', accessor('VEC4', new Uint8Array(vertices.flatMap((v) => [...v.joints, 0, 0]))));
       prim.setAttribute('WEIGHTS_0', accessor('VEC4', f32((v) => [v.weight, 1 - v.weight, 0, 0])));
     }
-    const mesh = doc.createMesh(part.name).addPrimitive(prim).setExtras(part.extras ?? {});
+    const mesh = doc.createMesh(part.name).addPrimitive(prim).setExtras({ ...part.extras, ...(part.mesh.flag && { flag: part.mesh.flag }) });
     const node = doc.createNode(part.name).setMesh(mesh).setTranslation([...(part.at ?? ([0, 0, 0] as const))]);
     if (skin) node.setSkin(skin);
     scene.addChild(node);

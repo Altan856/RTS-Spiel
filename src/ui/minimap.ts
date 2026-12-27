@@ -1,43 +1,82 @@
+import { sideColor } from '../render/overlay';
+import { ZONES } from '../data/variety';
+import { UNSEEN } from '../data/light';
 import type { Session } from '../app/session';
-import { CELLS, GRID, lakeField, ROCK_CELLS, WORLD } from '../map/terrain';
+import { TEAM_COLORS } from '../data/teamColors';
+import { SUPERWEAPONS } from '../data/superweapons';
+import { CLIMATES } from '../data/climate';
+import { CELL, cellAt, CELLS, computeHeight, GRID, lakeField, MAP, rockField, STREETS, WORLD } from '../map/terrain';
 import type { Stage } from '../render/stage';
 import { isSeen } from '../sim/world';
 import { byId } from './dom';
 
-const SIZE = 216;
-const PER_CELL = SIZE / GRID;
-const PER_UNIT = SIZE / WORLD;
-const TEAM_COLORS = ['#4fc1ff', '#ff6b57'] as const;
+const SIZE = 324;
 const PING_SECONDS = 5;
 
-function cellCanvas(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+function cellCanvas(size = GRID): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = GRID;
+  canvas.width = canvas.height = size;
   return { canvas, ctx: canvas.getContext('2d')! };
 }
+
+/** Gelände mit vier Bildpunkten je Zelle, von links oben beleuchtet. */
+export function paintGround(ctx: CanvasRenderingContext2D): void {
+  const size = ctx.canvas.width;
+  const [land, rock, water] = CLIMATES[MAP.climate].map.map(rgb) as [number[], number[], number[]];
+  const image = ctx.createImageData(size, size);
+  for (let i = 0; i < size * size; i++) {
+    const [cx, cz] = [((i % size) + 0.5) * (GRID / size), (Math.floor(i / size) + 0.5) * (GRID / size)];
+    const lake = lakeField(cx, cz);
+    const cliff = rockField(cx, cz);
+    const [x, z] = [cx * CELL, cz * CELL];
+    // Gefälle zur Sonne hin
+    const light = lake > 0 ? 1 - Math.min(0.45, lake * 0.5) : 1 + Math.max(-0.45, Math.min(0.4, (computeHeight(x, z) - computeHeight(x - 1.4, z - 1.4)) * 0.22));
+    const base = lake > 0 ? water : cliff > -0.02 ? rock : land;
+    image.data.set([base[0]! * light, base[1]! * light, base[2]! * light, 255], i * 4);
+  }
+  ctx.putImageData(image, 0, 0);
+  // Straßen und Brücken
+  const k = size / GRID;
+  for (const city of [false, true]) for (const r of STREETS.roads) {
+    if (r.city !== city) continue;
+    ctx.strokeStyle = city ? '#5d5f62' : '#77716a';
+    ctx.lineWidth = r.half * 2 * k * 0.8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (const [x, z] of r.points) ctx.lineTo(x * k, z * k);
+    ctx.stroke();
+  }
+}
+
+const rgb = (hex: string): number[] => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
 
 export class Minimap {
   private readonly canvas = byId<HTMLCanvasElement>('map');
   private readonly ctx = this.canvas.getContext('2d')!;
-  private readonly ground = cellCanvas();
+  private readonly ground = cellCanvas(SIZE);
   private readonly fog = cellCanvas();
-  private readonly fogPixels: ImageData;
+  private fogPixels!: ImageData;
+  /** Bildpunkte je Zelle und je Spieleinheit. */
+  private perCell = 1;
+  private perUnit = 1;
 
   constructor(
     private readonly session: Session,
     private readonly stage: Stage,
     onOrder: (x: number, z: number) => void,
   ) {
-    for (let i = 0; i < CELLS; i++) {
-      const x = i % GRID;
-      const z = Math.floor(i / GRID);
-      this.ground.ctx.fillStyle =
-        lakeField(x + 0.5, z + 0.5) > -0.02 ? '#2c8d8c' : ROCK_CELLS[i] ? '#8a4a30' : '#d3a067';
-      this.ground.ctx.fillRect(x, z, 1, 1);
-    }
+    this.repaint();
+    this.listen(onOrder);
+  }
+
+  /** Nach dem Wechsel der Karte. */
+  repaint(): void {
+    this.perCell = SIZE / GRID;
+    this.perUnit = SIZE / WORLD;
+    this.fog.canvas.width = this.fog.canvas.height = GRID;
     this.fogPixels = this.fog.ctx.createImageData(GRID, GRID);
     for (let i = 0; i < CELLS; i++) this.fogPixels.data.set([8, 27, 32], i * 4);
-    this.listen(onOrder);
+    paintGround(this.ground.ctx);
   }
 
   private listen(onOrder: (x: number, z: number) => void): void {
@@ -68,25 +107,54 @@ export class Minimap {
   draw(): void {
     const { ctx } = this;
     const w = this.session.world;
+    const colors = w.colors.map((c) => TEAM_COLORS[c].ui);
     ctx.drawImage(this.ground.canvas, 0, 0, SIZE, SIZE);
     ctx.fillStyle = '#1fd0b4';
     for (const o of w.ore) {
-      if (o.amount > 0 && (w.revealAll || w.vision[o.cell])) ctx.fillRect(o.x * PER_UNIT - 2, o.z * PER_UNIT - 2, 4, 4);
+      if (o.amount > 0 && (w.revealAll || w.vision[o.cell])) ctx.fillRect(o.x * this.perUnit - 2, o.z * this.perUnit - 2, 4, 4);
     }
     if (!w.revealAll) {
-      for (let i = 0; i < CELLS; i++) this.fogPixels.data[i * 4 + 3] = w.vision[i] === 2 ? 0 : w.vision[i] ? 115 : 245;
+      for (let i = 0; i < CELLS; i++) this.fogPixels.data[i * 4 + 3] = w.vision[i] === 2 ? 0 : w.vision[i] ? UNSEEN.minimap : 245;
       this.fog.ctx.putImageData(this.fogPixels, 0, 0);
       ctx.drawImage(this.fog.canvas, 0, 0, SIZE, SIZE);
     }
+    for (const h of w.houses) {
+      if (!w.revealAll && !w.vision[cellAt(h.x, h.z)]) continue;
+      ctx.fillStyle = h.occupants.length ? colors[h.team]! : h.def.civil!.income ? '#2a2420' : '#efe3c8';
+      ctx.fillRect(h.cellX * this.perCell, h.cellZ * this.perCell, h.def.size * this.perCell, h.def.size * this.perCell);
+    }
     for (const b of w.buildings) {
       if (!isSeen(w, b)) continue;
-      ctx.fillStyle = TEAM_COLORS[b.team];
-      ctx.fillRect(b.cellX * PER_CELL, b.cellZ * PER_CELL, b.def.size * PER_CELL, b.def.size * PER_CELL);
+      ctx.fillStyle = colors[b.team]!;
+      ctx.fillRect(b.cellX * this.perCell, b.cellZ * this.perCell, b.def.size * this.perCell, b.def.size * this.perCell);
     }
     for (const u of w.units) {
       if (!isSeen(w, u)) continue;
-      ctx.fillStyle = u.team ? '#ff3b26' : this.session.selection.has(u) ? '#fff' : '#39b6ff';
-      ctx.fillRect(u.x * PER_UNIT - 2, u.z * PER_UNIT - 2, 4.5, 4.5);
+      ctx.fillStyle = this.session.selection.has(u) ? '#fff' : colors[u.team]!;
+      ctx.fillRect(u.x * this.perUnit - 2, u.z * this.perUnit - 2, 4.5, 4.5);
+    }
+    for (const s of w.superStrikes) {
+      ctx.strokeStyle = Math.sin(w.time * 9) > 0 ? '#fff' : '#ff4a35';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(s.x * this.perUnit, s.z * this.perUnit, SUPERWEAPONS[s.kind].radius * this.perUnit, 0, 7);
+      ctx.stroke();
+    }
+    for (const z of w.variety?.zones ?? []) {
+      ctx.strokeStyle = ctx.fillStyle = sideColor(w, z.side) ?? '#fff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(z.x * this.perUnit, z.z * this.perUnit, ZONES.radius * this.perUnit, 0, 7);
+      ctx.stroke();
+      ctx.font = '700 18px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(z.name, z.x * this.perUnit, z.z * this.perUnit);
+    }
+    for (const c of w.variety?.crates ?? []) {
+      const r = 6 + Math.sin(w.time * 6) * 2;
+      ctx.fillStyle = c.content === 'panzer' ? '#7fd0ff' : '#ffd060';
+      ctx.fillRect(c.x * this.perUnit - r, c.z * this.perUnit - r, r * 2, r * 2);
     }
     this.drawCameraFrame();
     this.drawPing();
@@ -99,7 +167,7 @@ export class Minimap {
     ctx.beginPath();
     for (const [x, y] of [[0, 0], [stage.width, 0], [stage.width, stage.height], [0, stage.height]] as const) {
       const g = stage.groundAt(x, y);
-      ctx.lineTo(g.x * PER_UNIT, g.z * PER_UNIT);
+      ctx.lineTo(g.x * this.perUnit, g.z * this.perUnit);
     }
     ctx.closePath();
     ctx.stroke();
@@ -112,7 +180,7 @@ export class Minimap {
     ctx.strokeStyle = '#ff6b57';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(ping.x * PER_UNIT, ping.z * PER_UNIT, 6 + (((world.time - ping.time) * 18) % 22), 0, 7);
+    ctx.arc(ping.x * this.perUnit, ping.z * this.perUnit, 6 + (((world.time - ping.time) * 18) % 22), 0, 7);
     ctx.stroke();
   }
 }

@@ -1,28 +1,46 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
+import { type Announcement } from '../data/voices';
+import { STYLES, VICTORY, VICTORY_TYPES } from '../data/variety';
+import { TRAINING } from '../data/training';
+import { createTraining, Training } from './training';
+import { ambience } from '../audio/ambience';
 import { GameAudio } from '../audio/audio';
-import type { Difficulty } from '../data/difficulty';
+import { COUNTRIES, COUNTRY_TYPES, type CountryType } from '../data/countries';
+import type { Look } from '../data/construction';
+import { DEFAULT_COLORS, MODES, SPEEDS } from '../data/match';
+import type { TeamColor } from '../data/teamColors';
+import { GENERAL_TYPES, type GeneralType } from '../data/generals';
+import { CAREER, powerRadius, POWERS } from '../data/powers';
+import { UPGRADES } from '../data/upgrades';
+import { SUPERWEAPONS } from '../data/superweapons';
 import { BENCHMARK, type BenchmarkPreset, QUALITY, type QualityLevel, type QualitySetting } from '../data/graphics';
-import { CELL, HOMES } from '../map/terrain';
+import { CELL, cellAt, hasSea, SEA_CELLS, useMap } from '../map/terrain';
 import { Actions } from '../input/actions';
 import { KeyBindings } from '../input/keyBindings';
 import { KeyboardInput } from '../input/keyboard';
 import { PointerInput } from '../input/pointer';
 import { AutoQuality } from '../render/autoQuality';
-import type { ModelAssets } from '../render/models/assets';
-import { renderThumbnails } from '../render/thumbnails';
+import { MAPS, type MapType } from '../data/map';
+import { CAMPAIGNS, CHALLENGE } from '../data/missions';
+import { createMission, missionOf } from '../sim/mission';
+import { ladder, type Ladder, missionWon, saveLadder } from './progress';
+import { freeUnused, loadFleet, loadLook, loadTown, type ModelAssets } from '../render/models/assets';
+import { Pictures, renderThumbnails } from '../render/thumbnails';
+import { setTeamColors } from '../render/surface';
 import { GameView } from '../render/view';
 import { step } from '../sim/step';
-import type { GameEvent, World } from '../sim/types';
-import { createMatch, isVisibleAt, TICK } from '../sim/world';
+import { type GameEvent, type Team, type World } from '../sim/types';
+import { allied, createMatch, isVisibleAt, TICK } from '../sim/world';
 import { byId } from '../ui/dom';
 import { edgeCursor, initCursors, setCursor } from '../ui/cursors';
 import { Hud } from '../ui/hud';
 import { KeyEditor } from '../ui/keyEditor';
+import { colorsOf, type MatchChoice } from '../ui/lobby';
 import { Menu } from '../ui/menu';
 import { Minimap } from '../ui/minimap';
 import { PerfPanel } from '../ui/perfPanel';
 import { Toast } from '../ui/toast';
-import { createBackdrop } from './backdrop';
+import { createBackdrop, directBackdrop } from './backdrop';
 import { Benchmark, describeResult } from './benchmark';
 import { FrameStats } from './frameStats';
 import { Showcase } from './showcase';
@@ -38,6 +56,9 @@ const SAVE_INTERVAL = 12;
 /** Sekunden zwischen Sieg oder Niederlage und dem Ergebnisbildschirm. */
 const END_DELAY = 2.6;
 const QUALITY_KEY = 'rts-quality';
+
+/** Nach so vielen Sekunden kommt der Bericht der Aufklärung. */
+const SCOUT_AFTER = 22;
 
 export class Game {
   readonly session = new Session(createBackdrop());
@@ -57,11 +78,15 @@ export class Game {
 
   private quality: QualitySetting = readQuality();
   private auto: AutoQuality;
+  private training: Training | null = null;
   private benchmark: Benchmark | null = null;
   private showcase: Showcase | null = null;
 
   private lastTime = 0;
   private accumulator = 0;
+  private heat = 0;
+  /** Spielzeit des letzten Angriffs auf den Spieler. */
+  private lastAlarm = -99;
   private uiIn = 0;
   private cursorIn = 0;
   private saveIn = SAVE_INTERVAL;
@@ -69,10 +94,12 @@ export class Game {
   private simMs = 0;
   private drawMs = 0;
 
-  constructor(models: ModelAssets) {
-    this.view = new GameView(byId<HTMLCanvasElement>('gl'), byId<HTMLCanvasElement>('ov'), models, (x, z, size, small) =>
-      this.audio.play(small ? 'pop' : 'boom', { x, z }, size),
-    );
+  /** Vorschaubilder für Karten und Anzeigen. */
+  private readonly pictures = new Pictures();
+  private pictureColor: TeamColor = DEFAULT_COLORS[HUMAN]!;
+
+  constructor(private readonly models: ModelAssets) {
+    this.view = new GameView(byId<HTMLCanvasElement>('gl'), byId<HTMLCanvasElement>('ov'), models, (x, z, size, small) => this.hearBlast(x, z, size, small));
     const { stage } = this.view;
     this.audio = new GameAudio(() => ({ ...stage.look, range: stage.distance * 1.1 + 20 }));
     this.gpu = stage.gpuName;
@@ -81,7 +108,8 @@ export class Game {
       toast: (text, info) => this.showToast(text, info),
       refresh: () => this.hud.update(),
     });
-    this.hud = new Hud(this.session, this.actions, this.audio, renderThumbnails(stage.renderer, models), this.keys);
+    this.pictures.add('', renderThumbnails(stage.renderer, models));
+    this.hud = new Hud(this.session, this.actions, this.audio, this.pictures, this.keys);
     this.minimap = new Minimap(this.session, stage, (x, z) => this.actions.moveSelectionTo(x, z));
     this.pointer = new PointerInput(byId<HTMLCanvasElement>('gl'), this.session, stage, this.actions, () => this.hud.update());
     this.keyboard = new KeyboardInput(this.session, this.actions, this.keys, {
@@ -90,13 +118,26 @@ export class Game {
       togglePause: () => (this.session.paused ? this.resume() : this.pause()),
       togglePerfPanel: () => this.perf.toggle(),
     });
+    // Erst nach einer Berührung darf es klingen, dann spielt im Menü Musik.
+    window.addEventListener('pointerdown', () => {
+      this.audio.unlock();
+      if (this.session.mode === 'menu') this.audio.menuMusic();
+    }, { once: true });
     this.menu = new Menu(this.audio, {
-      start: (difficulty) => this.start(difficulty),
+      start: (choice) => this.start(choice),
       resume: () => this.resume(),
       startBenchmark: (preset) => this.startBenchmark(preset),
       startShowcase: () => this.startShowcase(),
+      startTraining: () => this.startTraining(),
+      home: () => this.home(),
       setQuality: (setting) => this.setQuality(setting),
-    });
+      mission: (campaign, index) => this.startMission(campaign, index),
+      challenge: (l) => this.startChallenge(l),
+      setSpeed: (factor) => {
+        this.session.world.speed = factor;
+        if (!this.training) storeGame(this.session.world);
+      },
+    }, this.pictures);
     new KeyEditor(this.keys);
     initCursors();
     byId('bPause').onclick = () => this.pause();
@@ -127,13 +168,136 @@ export class Game {
 
   /* ---------- Ablauf ---------- */
 
-  start(difficulty: Difficulty): void {
+  start(choice: MatchChoice): void {
     this.audio.unlock();
-    this.enterWorld(createMatch(difficulty, Date.now() | 0));
+    const { difficulty, country, general, foeCountry, foe, money, speed, map, mode, slots } = choice;
+    const any = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
+    const { sides } = MODES[mode];
+    const generals = [general, foe, ...slots.map((s) => s.general)].map((g) => g ?? any(GENERAL_TYPES));
+    // Zufällige Länder möglichst verschieden, damit jeder anders aussieht
+    const countries: CountryType[] = [country];
+    for (const c of [foeCountry, ...slots.map((s) => s.country)]) countries.push(c ?? any(COUNTRY_TYPES.filter((t) => !countries.includes(t))));
+    const colors = colorsOf(choice);
+    void this.whenLoaded(countries, colors, map, () => {
+      const goal = choice.victory ?? any(VICTORY_TYPES);
+      const setup = { varied: true, events: choice.happenings, goal, colors, money, speed: SPEEDS[speed]!.factor, map, sides, daytime: choice.daytime };
+      const computers = sides.map((_, i) => i as Team).filter((t) => t !== HUMAN);
+      this.enterWorld(createMatch(difficulty, Date.now() | 0, computers, generals, countries, setup));
+      this.showStart(countries[1]!, generals[1]!);
+      if (sides.length > 2) this.showToast(this.lineUp(), true, 7);
+      const chosen = this.session.world.variety?.goal ?? 'vernichten';
+      if (chosen !== 'vernichten') this.showToast(`Siegziel ${VICTORY[chosen].name}: ${VICTORY[chosen].text}`, true, 9);
+      this.scoutAt = SCOUT_AFTER;
+    });
+  }
+
+  /** Kurz nach dem Start meldet die Aufklärung, wie der Gegner spielt. */
+  private scoutReport(): void {
+    const w = this.session.world;
+    if (this.scoutAt === null || w.time < this.scoutAt) return;
+    this.scoutAt = null;
+    const foe = w.teams.find((t) => !allied(w, t, HUMAN));
+    const ai = foe === undefined ? null : w.ai[foe];
+    if (ai) this.showToast(`Aufklärung: ${STYLES[ai.style].hint}`, true, 7);
+  }
+
+  /** Wer mit wem? Für die Meldung zu Beginn. */
+  private lineUp(): string {
+    const w = this.session.world;
+    const names = (friends: boolean): string =>
+      w.teams.filter((t) => t !== HUMAN && allied(w, t, HUMAN) === friends).map((t) => `${COUNTRIES[w.countries[t]].generals[w.generals[t]!]} (${COUNTRIES[w.countries[t]].name})`).join(', ');
+    const friends = names(true);
+    return `${friends ? `An deiner Seite: ${friends}. ` : ''}Gegen dich: ${names(false)}.`;
+  }
+
+  private startMission(campaign: number, index: number): void {
+    this.audio.unlock();
+    const { country, missions } = CAMPAIGNS[campaign]!;
+    const { foe, map, briefing } = missions[index]!;
+    void this.whenLoaded([country, foe.country], DEFAULT_COLORS, map, () => {
+      this.enterWorld(createMission(campaign, index, DEFAULT_COLORS, 1));
+      this.showStart(foe.country, foe.general);
+      this.showToast(briefing, true, 9);
+    });
+  }
+
+  private startChallenge(l: Ladder): void {
+    this.audio.unlock();
+    saveLadder(l);
+    const foe = l.foes[l.step]!;
+    const { difficulty, foeMoney, map } = CHALLENGE.steps[l.step]!;
+    void this.whenLoaded([l.country, foe.country], DEFAULT_COLORS, map, () => {
+      const w = createMatch(difficulty, Date.now() | 0, [1], [l.general, foe.general], [l.country, foe.country], { money: CHALLENGE.money, map });
+      w.money[1] = foeMoney;
+      w.challenge = l.step;
+      this.enterWorld(w);
+      this.showStart(foe.country, foe.general);
+      const lines = CHALLENGE.taunts[foe.general];
+      this.showToast(`${COUNTRIES[foe.country].generals[foe.general]}: „${lines[l.step % lines.length]}“`, true, 6);
+    });
+  }
+
+  /** Holt fehlende Modelle der beteiligten Länder und macht dann weiter. */
+  private async whenLoaded(countries: CountryType[], colors: readonly TeamColor[], map: MapType, then: () => void): Promise<void> {
+    // Neue eigene Farbe: Vorschaubilder neu zeichnen, damit sie zu den Truppen passen.
+    const repaint = colors[HUMAN] !== this.pictureColor;
+    setTeamColors(colors);
+    this.pictureColor = colors[HUMAN]!;
+    const { look } = COUNTRIES[countries[HUMAN]!];
+    if (repaint && this.models.looks.has(look)) this.drawPictures(look);
+    if (repaint) this.drawPictures('');
+    const missing = [...new Set(countries.map((c) => COUNTRIES[c].look))].filter((look) => !this.models.looks.has(look));
+    try {
+      for (const [i, look] of missing.entries()) {
+        this.menu.showLoading(i / missing.length);
+        await loadLook(this.models, look, (share) => this.menu.showLoading((i + share) / missing.length));
+        this.view.addLook(look);
+        this.drawPictures(look);
+      }
+      if (MAPS[map].towns || MAPS[map].houses.some(([t]) => t === 'tankstelle')) {
+        const town = await loadTown(this.models, (share) => this.menu.showLoading(share));
+        if (town) {
+          this.view.addFleet('', town);
+          this.drawPictures('');
+          this.menu.showLoading(null);
+        }
+      }
+      if (MAPS[map].islands || MAPS[map].naval) {
+        for (const look of new Set(countries.map((c) => COUNTRIES[c].look))) {
+          const fleet = await loadFleet(this.models, look, (share) => this.menu.showLoading(share));
+          if (!fleet) continue;
+          this.view.addFleet(look, fleet);
+          this.drawPictures(look);
+          this.menu.showLoading(null);
+        }
+      }
+    } catch (error) {
+      this.menu.showLoading(null);
+      this.menu.open('result', restoreGame() !== null, 'Laden fehlgeschlagen', 'Prüfe deine Internetverbindung und versuche es noch einmal.');
+      throw error;
+    }
+    if (missing.length) this.menu.showLoading(null);
+    this.pictures.look = look;
+    freeUnused(this.models, countries.map((c) => COUNTRIES[c].look));
+    then();
+  }
+
+  private drawPictures(look: Look): void {
+    this.pictures.add(look, renderThumbnails(this.view.stage.renderer, this.models, look));
+    this.resize();
+  }
+
+  /** Spielzeit, zu der die Aufklärung meldet, null = nichts zu melden. */
+  private scoutAt: number | null = null;
+
+  private showStart(rivalCountry: CountryType, rival: GeneralType): void {
     const { look } = this.view.stage;
-    look.x = HOMES[HUMAN][0] * CELL;
-    look.z = HOMES[HUMAN][1] * CELL + 2;
+    look.x = this.session.world.homes[HUMAN][0] * CELL;
+    look.z = this.session.world.homes[HUMAN][1] * CELL + 2;
     this.play();
+    this.showToast(`Dein Gegner: ${COUNTRIES[rivalCountry].generals[rival]}, ${COUNTRIES[rivalCountry].name}`, true);
+    // Kurz warten, bis die Aufnahmen da sind
+    setTimeout(() => this.audio.announce('start'), 2500);
   }
 
   resume(): void {
@@ -145,14 +309,14 @@ export class Game {
     }
     const w = restoreGame();
     if (!w) {
-      this.menu.open({
-        title: 'Spielstand defekt', text: 'Der gespeicherte Stand lässt sich nicht laden.', startLabel: 'Neues Spiel', canResume: false,
-      });
+      this.menu.open('result', false, 'Spielstand defekt', 'Der gespeicherte Stand lässt sich nicht laden.');
       return;
     }
-    this.enterWorld(w);
-    this.actions.showBase();
-    this.play();
+    void this.whenLoaded(w.countries, w.colors, w.map, () => {
+      this.enterWorld(w);
+      this.actions.showBase();
+      this.play();
+    });
   }
 
   startBenchmark(preset: BenchmarkPreset): void {
@@ -169,6 +333,21 @@ export class Game {
     this.play();
     stage.distance = BENCHMARK.camera.distance;
     this.perf.setVisible(true);
+  }
+
+  /** Einführung: kleine Übung mit Anleitung. */
+  startTraining(): void {
+    this.audio.unlock();
+    void this.whenLoaded([TRAINING.country, 'syndikat'], DEFAULT_COLORS, TRAINING.map, () => {
+      this.enterWorld(createTraining());
+      this.actions.showBase();
+      this.play();
+      this.training = new Training(this.session, () => this.audio.play('done'));
+      byId('coachEnd').onclick = () => {
+        this.training?.end();
+        this.home();
+      };
+    });
   }
 
   startShowcase(): void {
@@ -196,17 +375,34 @@ export class Game {
     }
     this.session.paused = true;
     this.pointer.reset();
-    storeGame(this.session.world);
-    this.menu.open({
-      title: 'Pause', text: 'Dein Spielstand ist auf diesem Gerät gespeichert.', startLabel: 'Neu starten', canResume: true,
-    });
+    if (!this.training) storeGame(this.session.world);
+    this.menu.showSpeed(this.session.world.speed);
+    this.audio.setLoops({});
+    this.menu.open('pause', true, 'Pause', this.training ? 'Die Einführung geht danach weiter.' : 'Dein Spielstand ist auf diesem Gerät gespeichert.');
+  }
+
+  /** Hauptmenü mit laufendem Gefecht im Hintergrund. */
+  private home(): void {
+    this.session.mode = 'menu';
+    this.session.paused = false;
+    this.audio.enabled = false;
+    this.audio.stopMusic();
+    this.audio.menuMusic();
+    this.toast.hide();
+    this.hud.setVisible(false);
+    this.perf.setPlaying(false);
+    this.enterWorld(createBackdrop());
+    this.menu.open('main', restoreGame() !== null);
+    this.resize();
   }
 
   private play(): void {
     this.session.mode = 'play';
     this.session.paused = false;
+    this.audio.startMusic(this.session.world.countries[HUMAN]);
     this.audio.enabled = true;
     this.menu.close();
+    this.hud.reset();
     this.hud.setVisible(true);
     this.perf.setPlaying(true);
     this.resize();
@@ -216,39 +412,83 @@ export class Game {
   }
 
   private finish(): void {
+    if (this.training) {
+      this.training.end();
+      this.training = null;
+      this.menu.offerNext(null);
+      this.menu.learned();
+      this.showResult(TRAINING.name, TRAINING.praise);
+      return;
+    }
     deleteSavedGame();
     const w = this.session.world;
     const minutes = Math.floor(w.time / 60);
     const seconds = String(Math.floor(w.time % 60)).padStart(2, '0');
-    const outcome = w.result > 0 ? 'Das Syndikat ist vom Pass vertrieben.' : 'Deine Basis ist gefallen.';
+    const outcome = w.result > 0 ? w.teams.length > 2 ? 'Alle Gegner sind besiegt.' : 'Der Gegner ist besiegt.' : w.teams.length > 2 && w.teams.some((t) => t !== HUMAN && allied(w, t, HUMAN)) ? 'Euer Bündnis ist gefallen.' : 'Deine Basis ist gefallen.';
+    this.offerNext(w);
+    const story = w.mission && w.result > 0 ? missionOf(w.mission).outcome : outcome;
     this.showResult(
       w.result > 0 ? 'Sieg' : 'Niederlage',
-      `${outcome} Spielzeit ${minutes}:${seconds}, ${w.kills[HUMAN]} Abschüsse, ${w.losses[HUMAN]} Verluste.`,
+      `${story} Spielzeit ${minutes}:${seconds}, ${w.kills[HUMAN]} Abschüsse, ${w.losses[HUMAN]} Verluste.`,
     );
+  }
+
+  /** Fortschritt merken und den passenden nächsten Schritt anbieten. */
+  private offerNext(w: World): void {
+    const won = w.result > 0;
+    if (w.mission) {
+      const { campaign, index } = w.mission;
+      if (won) missionWon(campaign, index);
+      const next = won ? index + 1 : index;
+      if (next < CAMPAIGNS[campaign]!.missions.length) this.menu.offerNext(won ? 'Nächste Mission' : 'Mission wiederholen', () => this.startMission(campaign, next));
+      else this.menu.offerNext(null);
+      return;
+    }
+    const l = ladder();
+    if (w.challenge === null || !l) {
+      this.menu.offerNext(null);
+      return;
+    }
+    if (won) l.step = w.challenge + 1;
+    const finished = l.step >= l.foes.length;
+    saveLadder(finished ? null : l);
+    if (finished) {
+      this.showToast('Alle Generäle besiegt!', true);
+      this.menu.offerNext(null);
+    } else this.menu.offerNext(won ? 'Nächster Gegner' : 'Noch einmal versuchen', () => this.startChallenge(l));
   }
 
   private showResult(title: string, text: string): void {
     this.session.mode = 'end';
+    if (this.session.world.result) this.audio.announce(this.session.world.result > 0 ? 'sieg' : 'niederlage');
     this.session.world.revealAll = true;
     this.session.selection.clear();
     this.audio.enabled = false;
+    this.audio.stopMusic();
     this.toast.hide();
     this.pointer.reset();
     this.hud.setVisible(false);
     this.perf.setPlaying(false);
-    this.menu.open({ title, text, startLabel: 'Neues Spiel', canResume: restoreGame() !== null });
+    this.menu.open('result', restoreGame() !== null, title, text);
     this.benchmark = null;
     this.showcase = null;
+    this.training?.end();
+    this.training = null;
     this.session.sandboxHint = '';
     this.applyQuality();
     this.resize();
   }
 
   private enterWorld(w: World): void {
+    useMap(w.map);
+    if (this.view.setMap()) this.minimap.repaint();
+    this.view.setDaytime(w.daytime);
     this.benchmark = null;
     this.showcase = null;
     this.session.sandboxHint = '';
     this.session.setWorld(w);
+    this.lastAlarm = -99;
+    setTeamColors(w.colors);
     w.emit = (e) => this.handle(e);
     this.view.reset();
     this.actions.reset();
@@ -298,6 +538,13 @@ export class Game {
     this.view.resize(e.clientWidth, e.clientHeight);
   }
 
+  /** Explosion: klein, normal oder gewaltig, über Wasser mit Fontäne. */
+  private hearBlast(x: number, z: number, size: number, small: boolean): void {
+    const at = { x, z };
+    this.audio.play(small ? 'pop' : size > 1.9 ? 'bigboom' : 'boom', at, small ? size : Math.max(0.6, size));
+    if (hasSea && SEA_CELLS[cellAt(x, z)]) this.audio.play('splash', at, size);
+  }
+
   /* ---------- Ein Bild ---------- */
 
   private frame(t: number): void {
@@ -309,13 +556,29 @@ export class Game {
     else this.backdropFrame(t, dt);
   }
 
+  /** Wie heftig der Spieler gerade kämpft, 0 bis 1. Danach richtet sich die Musik. */
+  private battleHeat(): number {
+    const w = this.session.world;
+    let n = 0;
+    for (const u of w.units) if (u.team === HUMAN && (w.time - u.lastHit < 6 || u.target)) n++;
+    if (w.time - this.lastAlarm < 8) n += 6;
+    return Math.min(1, n / 14);
+  }
+
+  /** Nieten und Hämmern auf Baustellen in der Nähe. */
+  private hearBuilders(): void {
+    const w = this.session.world;
+    const site = w.buildings.find((b) => !b.done && !b.dead && b.progress > 0 && isVisibleAt(w, b.x, b.z) && Math.random() < 0.12);
+    if (site) this.audio.play('build', site);
+  }
+
   private playFrame(elapsed: number, dt: number): void {
     this.stats.add(elapsed);
     if (!this.fixedLevel && this.auto.frame(elapsed)) this.applyQuality();
     this.scroll(dt);
 
     const started = performance.now();
-    this.accumulator += dt;
+    this.accumulator += dt * this.session.world.speed;
     while (this.accumulator >= TICK) {
       this.accumulator -= TICK;
       this.benchmark?.beforeStep();
@@ -323,15 +586,23 @@ export class Game {
       step(this.session.world);
     }
     const simulated = performance.now();
+    this.scoutReport();
+    this.training?.update(this.view.stage.look, this.view.stage.distance, dt);
 
     this.uiIn -= dt;
     if (this.uiIn <= 0) {
       this.uiIn = UI_INTERVAL;
       this.hud.update();
       this.minimap.draw();
+      this.heat = this.battleHeat();
+      const { look, distance } = this.view.stage;
+      this.audio.setLoops(ambience(this.session.world, { ...look, range: distance * 1.1 + 20 }, this.heat));
+      this.hearBuilders();
       if (this.perf.visible) this.updatePerfPanel();
     }
-    this.view.draw(this.session, dt, this.accumulator / TICK);
+    this.audio.updateMusic(this.heat, dt);
+    // Bewegungen und Effekte laufen im selben Tempo wie die Simulation.
+    this.view.draw(this.session, dt * this.session.world.speed, this.accumulator / TICK);
     this.simMs += (simulated - started - this.simMs) * 0.05;
     this.drawMs += (performance.now() - simulated - this.drawMs) * 0.05;
 
@@ -351,18 +622,26 @@ export class Game {
     this.saveIn -= dt;
     if (this.saveIn <= 0) {
       this.saveIn = SAVE_INTERVAL;
-      if (!this.session.sandboxHint) storeGame(this.session.world);
+      if (!this.session.sandboxHint && !this.training) storeGame(this.session.world);
     }
   }
 
-  /** Langsame Kamerafahrt hinter Startbildschirm und Ergebnis. */
+  /** Langsame Kamerafahrt über das Gefecht hinter Hauptmenü und Ergebnis. */
   private backdropFrame(t: number, dt: number): void {
     const { stage } = this.view;
-    const [x, z] = HOMES[HUMAN];
+    if (this.session.mode === 'menu') {
+      this.accumulator += dt;
+      while (this.accumulator >= TICK) {
+        this.accumulator -= TICK;
+        directBackdrop(this.session.world);
+        step(this.session.world);
+      }
+    }
+    const [x, z] = this.session.world.homes[HUMAN];
     stage.look.x = (x + 9 + Math.sin(t * 0.00006) * 7) * CELL;
     stage.look.z = (z - 2 + Math.cos(t * 0.00005) * 4) * CELL;
     stage.distance = stage.width < stage.height ? 64 : 52;
-    this.view.draw(this.session, dt, 1);
+    this.view.draw(this.session, dt, this.session.mode === 'menu' ? this.accumulator / TICK : 1);
   }
 
   private scroll(dt: number): void {
@@ -381,6 +660,7 @@ export class Game {
     if (this.cursorIn > 0) return;
     this.cursorIn = CURSOR_INTERVAL;
     const { pointer } = this.session;
+    if (!pointer) this.session.hovered = null;
     setCursor(edgeCursor(edgeX, edgeZ) ?? (pointer && this.session.playing ? this.actions.hover(pointer.x, pointer.y) : 'normal'));
   }
 
@@ -401,8 +681,8 @@ export class Game {
     });
   }
 
-  private showToast(text: string, info = false): void {
-    if (this.session.mode === 'play') this.toast.show(text, info);
+  private showToast(text: string, info = false, seconds = 0): void {
+    if (this.session.mode === 'play') this.toast.show(text, info, seconds);
   }
 
   /* ---------- Meldungen der Simulation ---------- */
@@ -412,32 +692,146 @@ export class Game {
     const w = this.session.world;
     switch (e.type) {
       case 'shot':
-        if (e.weapon !== 'bomb' && isVisibleAt(w, e.shooter.x, e.shooter.z)) this.audio.play(e.weapon, e);
+        if (e.weapon === 'bomb' || !isVisibleAt(w, e.shooter.x, e.shooter.z)) break;
+        // Schiffsgeschütze sind eine Nummer größer.
+        this.audio.play(e.shooter.kind === 'unit' && e.shooter.def.armor === 'ship' && (e.weapon === 'cannon' || e.weapon === 'artillery') ? 'naval' : e.weapon, e);
+        if ((e.weapon === 'mg' || e.weapon === 'gatling') && Math.random() < 0.1) this.audio.play('ricochet', e.target);
         break;
       case 'killed':
         this.session.selection.delete(e.entity);
+        if (e.entity.kind === 'unit' && e.entity.sortie) this.showToast(e.entity.team === HUMAN ? 'Eines deiner Einsatzflugzeuge wurde abgeschossen' : 'Feindliches Einsatzflugzeug abgeschossen!', e.entity.team !== HUMAN);
         break;
       case 'placed':
         if (e.building.team === HUMAN) this.audio.play('place', e.building);
         break;
       case 'built':
+        if (e.building.type === 'waffe' && e.building.team !== HUMAN) this.alarm(e.building, 'Der Gegner hat eine Waffenzentrale!');
         if (e.building.team !== HUMAN || this.showcase) break;
         this.showToast(`${e.building.def.name} fertig`, true);
         this.audio.play('done');
+        this.audio.announce('gebaut');
         break;
       case 'trained':
-        if (e.unit.team === HUMAN) this.audio.play('ready');
+        if (e.unit.team === HUMAN) {
+          this.audio.play('ready');
+          this.audio.announce('einheit');
+        }
+        break;
+      case 'squadReady':
+        if (e.team === HUMAN) this.actions.groupSquad(e.squad);
         break;
       case 'promoted':
         if (e.unit.team === HUMAN) this.audio.play('rank', e.unit);
         break;
       case 'underAttack':
         if (this.session.sandboxHint) break;
-        this.alarm(e.target, e.target.kind === 'building' ? 'Basis wird angegriffen!' : `${e.target.def.name} wird angegriffen!`);
+        this.alarm(
+          e.target, e.target.kind === 'building' ? 'Basis wird angegriffen!' : `${e.target.def.name} wird angegriffen!`,
+          e.target.kind === 'building' && w.buildings.some((b) => b.team === HUMAN && b.def.warns && b.done) ? 'basisalarm' : 'alarm',
+          e.target.kind === 'building' ? 'angriff' : 'truppen',
+        );
         break;
       case 'airstrike':
         this.audio.play('jet', e);
-        if (e.team !== HUMAN) this.alarm(e, 'Feindlicher Luftschlag!');
+        this.session.warnings.push({ x: e.x, z: e.z, radius: powerRadius(e.power, 1), from: w.time, until: w.time + e.seconds });
+        if (e.team === HUMAN) this.showToast(`${POWERS[e.power].name} im Anflug, in ${Math.ceil(e.seconds)} Sekunden am Ziel`, true);
+        else if (!allied(w, e.team, HUMAN)) this.alarm(e, `Feindliche Flugzeuge: ${POWERS[e.power].name}!`);
+        break;
+      case 'emp':
+        this.audio.play('emp', e);
+        if (e.team !== HUMAN) this.alarm(e, 'Feindlicher Störimpuls!');
+        break;
+      case 'generalRank':
+        if (e.team !== HUMAN) break;
+        this.showToast(`Generalsrang ${e.rank}! ${CAREER.points[e.rank - 1]} neue Punkte im Reiter „General“`, true);
+        this.audio.announce('rang');
+        this.audio.play('rank');
+        break;
+      case 'superReady':
+        if (e.team === HUMAN) {
+          this.showToast('Superwaffe bereit!', true);
+          this.audio.announce('super');
+        }
+        else this.showToast('Die feindliche Superwaffe ist bereit!');
+        this.audio.play(e.team === HUMAN ? 'done' : 'alarm');
+        break;
+      case 'superLaunch':
+        this.audio.play('launch');
+        if (e.team === HUMAN) this.showToast(`${SUPERWEAPONS[e.kind].name} ausgelöst`, true);
+        else {
+          this.alarm(e, `${SUPERWEAPONS[e.kind].name}! Bring deine Truppen weg!`);
+          this.audio.announce('superfeind');
+        }
+        break;
+      case 'goal':
+        this.showToast(e.left ? `Ziel erreicht: ${e.text}` : 'Alle Ziele erreicht!', true);
+        this.audio.play('rank');
+        break;
+      case 'story':
+        this.showToast(e.text, true, 6);
+        this.audio.play('ready');
+        break;
+      case 'captured':
+        if (e.team === HUMAN) {
+          this.showToast(`${e.building.def.name} eingenommen!`, true);
+          this.audio.play('rank');
+        } else this.alarm(e.building, `${e.building.def.name} wurde eingenommen!`);
+        this.session.selection.delete(e.building);
+        break;
+      case 'researched':
+        if (e.team !== HUMAN) break;
+        this.showToast(`${UPGRADES[e.upgrade].name} erforscht: ${UPGRADES[e.upgrade].text}`, true);
+        this.audio.announce('forschung');
+        this.audio.play('done');
+        break;
+      case 'garrison':
+        if (e.team === HUMAN) this.audio.play(e.inside ? 'ready' : 'order');
+        break;
+      case 'flare':
+        if (isVisibleAt(w, e.unit.x, e.unit.z)) this.audio.play('pop', e.unit);
+        break;
+      case 'bombHit':
+        if (e.kind === 'einschlag' || e.kind === 'hyper') this.audio.play('mega', e);
+        if (e.kind === 'atom' || e.kind === 'taktik') this.audio.play('nuke');
+        if (e.kind === 'strahl' || e.kind === 'orbital') this.audio.play('beam', e);
+        break;
+      case 'barrage':
+        // Beide Seiten sehen, wo es gleich einschlägt
+        if (e.team === HUMAN || isVisibleAt(w, e.x, e.z)) this.session.warnings.push({ x: e.x, z: e.z, radius: e.radius, from: w.time, until: w.time + e.seconds });
+        if (!allied(w, e.team, HUMAN)) this.alarm(e, `${POWERS[e.power].name}! Bring deine Truppen weg!`);
+        else if (e.power === 'atomrakete') this.audio.play('alarm');
+        break;
+      case 'airAlert':
+        if (allied(w, e.team, HUMAN)) this.alarm(e, e.count > 1 ? `Luftalarm! ${e.count} feindliche Flugzeuge im Anflug` : 'Luftalarm! Feindliches Flugzeug im Anflug', null, 'luft');
+        break;
+      case 'event':
+        this.showToast(`${e.name}! ${e.text}`, true, 7);
+        if (e.at) this.session.ping = { ...e.at, time: w.time };
+        this.audio.play(e.kind === 'kopfgeld' || e.kind === 'boom' ? 'rank' : 'done');
+        break;
+      case 'crateTaken':
+        if (e.team === HUMAN) {
+          this.showToast(e.content === 'vorrat' ? `Kiste gesichert: +${e.amount} Vorräte` : `${e.amount} Panzer übernommen!`, true);
+          this.audio.play('rank');
+        } else if (!allied(w, e.team, HUMAN)) this.showToast('Der Gegner hat eine Kiste erreicht', true);
+        break;
+      case 'zoneTaken': {
+        const ours = e.side === w.sides[HUMAN];
+        if (ours) {
+          this.showToast(`Stellung ${e.name} eingenommen!`, true);
+          this.audio.announce('stellung');
+          this.audio.play('rank');
+        } else this.alarm(e, `Stellung ${e.name} ist verloren!`);
+        break;
+      }
+      case 'supplies':
+        if (e.team === HUMAN) {
+          this.showToast(`Nachschub eingetroffen: +${e.amount.toLocaleString('de-DE')} Vorräte`, true);
+          this.audio.play('done');
+        }
+        break;
+      case 'boost':
+        if (isVisibleAt(w, e.x, e.z)) this.audio.play('order', e);
         break;
       case 'airdrop':
         this.audio.play('jet', e);
@@ -445,10 +839,13 @@ export class Game {
     }
   }
 
-  private alarm(at: { x: number; z: number }, text: string): void {
+  private alarm(at: { x: number; z: number }, text: string, sound: 'alarm' | 'basisalarm' | null = 'alarm', say?: Announcement): void {
     this.session.ping = { x: at.x, z: at.z, time: this.session.world.time };
     this.showToast(text);
-    this.audio.play('alarm');
+    this.lastAlarm = this.session.world.time;
+    // Beim Luftalarm heult schon die Sirene
+    if (sound) this.audio.play(sound);
+    if (say) this.audio.announce(say);
   }
 }
 

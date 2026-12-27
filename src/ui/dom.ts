@@ -9,3 +9,8 @@ export function byId<T extends HTMLElement = HTMLElement>(id: string): T {
 export function setText(e: HTMLElement, text: string): void {
   if (e.textContent !== text) e.textContent = text;
 }
+
+/** Markiert in einer Knopfreihe die gewählten Knöpfe. */
+export function press(rowId: string, active: (b: HTMLElement) => boolean): void {
+  for (const b of byId(rowId).querySelectorAll('button')) b.setAttribute('aria-pressed', String(active(b)));
+}

@@ -37,7 +37,7 @@ Ein Panzer und ein Soldat in Endqualität, bevor weitere Einheiten entstehen.
 Bulldozer statt Bauen aus dem Nichts, Bau in sichtbaren Schritten für alle Gebäude, größere und abwechslungsreichere Explosionen, bessere KI, Balance.
 Dazu gekommen: möglichst fotorealistisches Aussehen, auch für die Arena (Boden, Klippen, Pflanzen und Wasser aus Fotoscans), Fahrzeuge weichen aus statt zu schieben, freies Platzieren mit offenen Wegen, Mauszeiger je Aktion, änderbare Tastenbelegung und eine neue Bedienleiste (vorgezogen aus Meilenstein 6).
 **Fertig, wenn** eine ganze Runde Spaß macht und auf „Leicht“ etwa 15 Minuten dauert.
-**Freigegeben.** Offen ist noch die Messung auf dem Testgerät nach der letzten Beschleunigung. Davor waren es auf „Hoch“ 48,9 Bilder pro Sekunde im Schnitt, 27,7 im Tief.
+**Freigegeben.** Gemessen auf dem Testgerät mit 150 Einheiten auf Hoch: im Schnitt 60,0 Bilder pro Sekunde, langsamste 1 % bei 56,0.
 
 ### 4. Generäle
 | General | Stärke | Schwäche | Eigene Einheit | Superwaffe |
@@ -46,12 +46,35 @@ Dazu gekommen: möglichst fotorealistisches Aussehen, auch für die Arena (Boden
 | Luftwaffe | Flugzeuge billiger, früher verfügbar | schwache Panzer | Adler, schwerer Kampfhubschrauber | Bombenteppich |
 | Artillerie | mehr Reichweite, bessere Türme | langsam, schwach im Nahkampf | Hagel, Raketenwerfer | Raketenhagel über 12 Sekunden |
 
-Dazu Generalspunkte und fünf Fähigkeiten in bis zu drei Stufen.
+Dazu Generalspunkte und fünf Fähigkeiten in bis zu drei Stufen: Luftschlag, Luftlandung, Feldreparatur, Aufklärung, Störimpuls.
+Die Superwaffe lädt in einer eigenen Waffenzentrale. Der Computergegner spielt ebenfalls einen General.
+Dazu gekommen: Hauptmenü mit Einzelspieler, Mehrspieler und Optionen (vorgezogen aus Meilenstein 6). Kampagne, Herausforderung und Mehrspieler stehen dort schon als „kommt später“.
 
-### 5. Tiefe
-Ölpumpen, besetzbare Häuser, Upgrades, drei Karten, Generals-Herausforderung gegen alle KI-Generäle nacheinander.
+### 4b. Luftwaffe und Schäden
+Flughafen mit Startbahn und vier Stellplätzen, Kampfjets Sperber (Jäger) und Habicht (Bomber), Hubschrauber kommen ebenfalls von dort. Luft und Boden sind getrennt: Nur Raketentrupps, Stachel, Flugabwehr und Sperber treffen Flugzeuge.
+Dazu Panzerung je nach Seite, sichtbare Schadensstufen an Gebäuden und ein lebendig animierter Wachturm.
+Nach dem Spielen dazu gekommen: gut doppelt so große Karte, engeres Bauen, Rechtsverkehr, Täuschkörper mit Ausweichmanövern, Bereich sichern, Jets in Formation, Truppen sparen unnötige Schüsse.
+**Fertig, wenn** Luftangriffe und ihre Abwehr Spaß machen.
+
+### 5. Länder
+**USA sind spielbar:** eigene Gebäude, Fahrzeuge, Flugzeuge und Soldaten, Bau mit Fertigteilen, die Generäle Reed, Hayes und Mason und die Kampfdrohne.
+**China ist spielbar:** eigene Gebäude, Fahrzeuge, Flugzeuge und Soldaten, Bau mit Bambusgerüsten, die Generäle Wei, Lin und Zhao und die Feuerwalze.
+Dazu: wehende Landesflaggen, frei wählbare Farbe, Startgeld und Spieltempo, neue Flughäfen und ein Fabriktor, das sich öffnet.
+**Die GRF ist spielbar:** Zelte, Lehmbauten und Wellblech, Kampfwagen, braucht keinen Strom, dafür leichter gepanzert und teurere Gebäude.
+Zwölf Länder als reine Datenpakete: zuerst USA, China und die GRF, in der zweiten Runde neun weitere.
+Jedes Land hat drei Generäle (Heer, Luftwaffe, Artillerie) mit Namen aus dem Land, eigene Gebäude, eine eigene Bauweise und eine Spezialeinheit. Näheres unter „Fraktionen“. Die ersten drei Generäle gehören zum Syndikat, dem ursprünglichen Aussehen.
+
+### 5b. Tiefe
+Fertig: Ölpumpen und besetzbare Häuser, Gebäude einnehmen, Forschung im Techzentrum, fünf Karten und die Generals-Herausforderung mit neun Gegnern.
+Gebäude lassen sich beim Platzieren drehen. Ausfahrt, Flughafen, Kran, Flagge und Effekte drehen sich mit.
+
+### 5c. Kampagne und Schiffe
+Fertig: drei Kampagnen (USA, China, GRF) mit je drei Missionen (`src/data/missions.ts`). Fünf Schiffe samt Flugzeugträger mit eigenen Jets und ein Hafen, auf den Karten Smaragdbucht und Inselkrieg.
 
 ### 6. Feinschliff
+Bedienung am Handy neu durchdenken: größere Ziele für den Daumen, schnelle Befehle, weniger Leisten im Bild.
+Mehr Leben in den Gebäuden: Kasernentür, Förderband der Raffinerie, Arbeiter, drehende Windräder (die Hangars bleiben offen, damit Jets ein- und ausrollen) (offen, Punkt 22 der Arbeitsliste).
+Fertig: Musik je Land (im Code erzeugt), Funkstimmen über die Stimmen des Geräts, Minikarte im Spielfeld am Handy, Leben in den Gebäuden, App-Symbol für den Startbildschirm. Mögliche Verbesserung: echte Sprecher statt Gerätestimmen.
 Eigene Sprachausgabe, Musik, Sounds, Menüs, Einstellungen, als App auf dem Handy-Startbildschirm speicherbar.
 
 ### 7. Veröffentlichung
@@ -62,13 +85,125 @@ Kommen ganz zuletzt und nur ohne Pay-to-win: Käufe geben nie einen Vorteil im S
 
 Multiplayer kommt frühestens nach Meilenstein 6 und nur, wenn das Einzelspiel steht.
 
-## Wünsche für später (noch keinem Meilenstein zugeordnet)
-- Gebäude beim Platzieren drehen
-- Mehr Flugzeuge mit Start und Landung am Flugfeld
-- Schiffe, dafür braucht es Karten mit befahrbarem Wasser
-- Gegnerische Gebäude einnehmen, zusätzlich zu den neutralen aus Meilenstein 5
+## Arbeitsliste
+Vom Nutzer freigegeben: alles bis einschließlich Meilenstein 6 am Stück bauen, danach auf seine Rückmeldung warten. Meilenstein 7 und 8 noch nicht anfangen.
+Nach jedem Punkt: Tests, Bild ansehen, Commit, Push, Haken setzen.
 
-## Fraktionen (später, noch nicht bauen)
+- [x] 1. Bedienung: Klick auf ein Gebäude zeigt, was es baut. Truppen leichter treffen, Gruppen mit Knöpfen, Haltung (angreifen, Stellung halten, Feuer einstellen)
+- [x] 2. Wartende Einheiten greifen Bedrohungen in der Nähe an, wehren sich und helfen Nachbarn
+- [x] 3. Superwaffen mit mehr Reichweite
+- [x] 4. Bedienfeld schöner, auf Laptop und Handy
+- [x] 5. Grafik: Licht, Leuchten, Boden, Schüsse, Raketen der Hubschrauber, Einschläge
+- [x] 6. Drittes Land: Global Resistance Front (GRF), braucht keine Energie
+- [x] 7. Länder unterscheiden sich mehr: eigene Kraftwerke (Name und Art), eigene Abwehr (Wachturm, Flugabwehr und weitere Stellungen), auch mit Raketen
+- [x] 8. Größerer, realistischerer Flughafen
+- [x] 9. Mehr Einheiten: Scharfschütze, Pionier (nimmt Gebäude ein), Kommandosoldat, Sanitäter, Mörsertrupp, Transporthubschrauber und Truppentransporter (einsteigen, abseilen), Fallschirmjäger, mehr Artillerie, Upgrades
+- [x] 9b. Superwaffen je Land verschieden (passend zum General), darunter die Atombombe: Pilzwolke, verstrahltes Gebiet schadet Soldaten und vergeht nach einer Minute
+- [x] 9c. Schneller Geld verdienen, wenn das Kupfer in der Nähe zu Ende geht: Kupfer wächst nach, Versorgungsabwurf oder Nachschubzentrum mit Dauereinkommen
+- [x] 9d. Lange auf eine Einheit halten zeigt ihre Stärke, Geschwindigkeit und Reichweite
+- [x] 9e. Animationen überall flüssiger: weiches Anfahren und Drehen, mehr Bewegungen der Soldaten
+- [x] 10. Mehr Karten
+- [x] 11. Schiffe, Häfen nur am Wasser, Flugzeugträger, Seekarte, KI baut Schiffe
+- [x] 12. Generals-Herausforderung
+- [x] 13. Kampagne
+- [x] 14. Feinschliff: Musik, Sounds, Stimmen, Gebäude-Animationen, Handy-Bedienung, Einstellungen, vom Startbildschirm starten
+- [x] 14b. Formation: Gruppe stellt sich auf, marschiert im gleichen Tempo, wartet auf Nachzügler und greift gemeinsam an
+- [x] 14c. Sammler zwängen sich an engen Stellen durch, aber nie durch Wände
+- [x] 14d. Reparatur in der Basis: Fahrzeuge fahren zur Fabrik, Soldaten zur Kaserne, Flugzeuge zum Flughafen
+- [x] 15. Gesamtprüfung: Balance, Leistung, Downloadgröße, alle Szenarien
+- [x] 16. Gebäude beim Platzieren drehen, in Vierteldrehungen (`src/core/facing.ts`)
+
+Zweite Runde, vom Nutzer am 26.12. freigegeben: alles am Stück durchbauen, ohne zwischendurch auf Freigaben zu warten. Meilenstein 7 und 8 bleiben zu.
+
+- [x] 17. Echte Klänge und Kriegsmusik aus freien Quellen (nur CC0 oder gleichwertig, Eintrag in `ASSETS.md`)
+- [x] 18. Flugzeugträger schickt seine Jets los, ohne selbst hinzufahren
+- [x] 19. Schiffe neu: mehrere Geschütztürme, Startzellen, Nahbereichsabwehr, Flugabwehr, Railgun
+- [x] 20. Oberflächen aus echten Fotoaufnahmen: Lack, Stahl, Beton, Gummi, Stoff, für Schiffe, Flugzeuge, Fahrzeuge und Gebäude
+- [x] 21. Flugzeuge mit mehr Einzelheiten
+- [x] 22. Mehr Leben in den Gebäuden: Kasernentür, Förderband der Raffinerie, Arbeiter, drehende Windräder (die Hangars bleiben offen, damit Jets ein- und ausrollen)
+- [x] 23. Türkei
+- [x] 24. Russland
+- [x] 25. Europa
+- [x] 26. Arabische Union
+- [x] 27. Indien
+- [x] 28. Pakistan
+- [x] 29. Japan
+- [x] 30. Afrikanische Union
+- [x] 31. Südamerika
+- [x] 32. Gesamtprüfung: Balance aller Länder, Leistung, Downloadgröße, alle Szenarien
+
+Dritte Runde, Feinschliff, vom Nutzer am 26.12. gewünscht. Ebenfalls am Stück, Meilenstein 7 und 8 bleiben zu.
+
+- [x] 33. Jedes Land hat eigene Namen für seine Einheiten, in der Landessprache und frei erfunden (keine echten Modellnamen, siehe „Rechte“)
+- [x] 34. Mehr als zwei Seiten: 2 gegen 2 und 3 gegen 3, Verbündete vom Computer gespielt, gemeinsame Sicht, Truppenlimit je nach Anzahl
+- [x] 35. Größere Karten, Kartengröße je Karte verschieden
+- [x] 36. Karten mit Städten und Straßen: Häuserblöcke, Kreuzungen, Brücken, Laternen, Autos
+- [x] 37. KI greift klüger an: sammelt sich, greift schwache Stellen und von mehreren Seiten an, zieht sich zurück, hilft Verbündeten
+- [x] 38. Flugzeugträger einfacher: Ziel antippen genügt, Jets kreisen als Schutz, Anzeige am Schiff
+- [x] 39. Bewegungen überall feiner: Soldaten, Fahrzeuge, Flugzeuge, Gebäude, Wind
+- [x] 40. Bild realistischer: Licht, Boden, Fernsicht, Fahrspuren, Trümmer
+- [x] 41. Bedienung: jeder weiß, was zu tun ist. Einführung, klare Hinweise, Steuerung auf Laptop und Handy geprüft
+- [x] 43. Formation: Panzer vorn als Schutz, Soldaten gleichmäßig dahinter, Artillerie hinten, in Engstellen eine Kolonne
+- [x] 44. Schnellwahl: Alle, Panzer, Soldaten, Luft und Schiffe mit einem Tipp, mit Anzahl
+- [x] 45. Fertige Trupps mit Commander, Schützen, Raketentrupps und Sanitäter
+- [x] 46. Formation flotter und stabiler, drei Aufstellungen zur Wahl: Linie, Kolonne, Karree
+- [x] 47. Jets trennen sich vor dem Ziel und fliehen aus der Gefahr
+- [x] 48. Härtere Kriegsmusik je Land, wechselnde Stücke
+- [x] 49. Trupps kommen gemeinsam heraus, sind größer und günstiger
+- [x] 50. Vorräte statt Kupfer: größere Lager mit Kisten und Containern, günstigere Einheiten
+- [x] 51. Hubschrauber landen zum Einsteigen, Abseilen und Absprung schöner
+- [x] 52. Fehler: Alle Karten zeigen in der Auswahl dasselbe Vorschaubild
+- [x] 53. Wird einer aus der Gruppe angegriffen, kämpft die ganze Gruppe mit
+- [x] 54. Flughafen größer und schöner, mit zwei Startbahnen
+- [x] 55. Jets starten und fliegen zu zweit (auch vom Träger), Bomber zu dritt
+- [x] 56. Ausweichen mit Rolle und Täuschkörpern, dann Flucht, nicht dauernd. Nach dem Abwurf sofort weg
+- [x] 57. Jets lassen sich abfangen und leichter abschießen
+- [x] 58. Größere Explosionen
+- [x] 59. Karten größer, damit große Gebäude Platz haben
+- [x] 60. Fähigkeiten je Land und General verschieden, dazu Atomrakete als Fähigkeit
+- [x] 61. Warnturm je Land: Alarm bei anfliegenden Flugzeugen, Alarm bei Angriff auf die Basis
+- [x] 62. Minikarte und „Abwählen“ besser platziert, vor allem auf dem Handy
+- [x] 63. Prüfen, ob schlechtes Internet das Bild verschlechtert (nein, aber die Automatik blieb nach einem Ruckler dauerhaft auf niedriger Auflösung. Behoben)
+- [x] 64. Nebel offener: Gelände von Anfang an sichtbar, Gegner nur im Sichtfeld
+
+Fünfte Runde, vom Nutzer am 26.12. gewünscht. Meilenstein 7 und 8 bleiben zu.
+
+- [x] 65. Warnturm größer und auffälliger, Dauersirene solange Gefahr besteht, Suchscheinwerfer und roter Bildrand
+- [x] 66. Flugabwehr mit mehr Reichweite
+- [x] 67. Trägerjets selbst steuern: bewegen, angreifen, Bereich sichern, statt nur über den Träger
+- [x] 68. Flugzeugträger nach echtem Vorbild: Schrägdeck, vier Katapulte, Aufzüge, Insel hinten rechts, Decksmannschaft
+- [x] 69. Stopp holt Jets und Bomber nach Hause
+- [x] 70. Kein Truppenlimit mehr für Spieler, nur der Computer hat eins
+- [x] 71. Jede Runde anders: sieben Spielstile des Computers, wechselnde Startplätze, Bericht der Aufklärung
+- [x] 72. Ereignisse: Versorgungsabwurf, verlassene Panzer, Satellitenbild, Kopfgeld, Hochbetrieb, Sturm
+- [x] 73. Zweites Siegziel „Vorherrschaft“ mit drei Stellungen
+
+Sechste Runde, vom Nutzer am 27.12. gewünscht. Meilenstein 7 und 8 bleiben zu.
+
+- [x] 74. Bomber starten und fliegen zu zweit, niemand wartet mehr auf einen dritten
+- [x] 75. Schiffe: Jedes Rohr feuert einzeln nacheinander, mit Rückstoß, Mündungsfeuer und Einschlag nach Kaliber. Sie fahren nah genug heran, damit auch kleine Geschütze treffen
+- [x] 76. Schiffe ausgeglichen, gemessen in Gefechten mit gleichem Geldwert
+- [x] 77. Flugzeuge der Generalsfähigkeiten und Bomber-Superwaffen fliegen von der eigenen Kartenecke an und lassen sich abschießen
+- [x] 78. Fünf verschiedene Sirenen je nach Land
+- [x] 79. Fünf weitere freie Kampfstücke
+
+Siebte Runde, Rückmeldung vom Handy am 27.12. Meilenstein 7 und 8 bleiben zu.
+
+- [x] 80. Fähigkeiten wirken spürbar, sind schneller da und werden angekündigt
+- [x] 81. Jets ziehen bis zum Abwurf durch und weichen erst danach aus
+- [x] 82. Alarm ohne Rauschen und ohne rotes Bild, die Sirene wird nach ein paar Sekunden leise
+- [x] 83. Nacht: Gebäude, Laternen und Truppen beleuchten den Boden ringsum
+- [x] 84. Ereignisse sind ausgeschaltet, bis man sie einschaltet. Der Sturm ist gestrichen
+- [x] 85. Eigene Superwaffe für die Türkei (Hyperschallschlag), Feuersturm und Drohnenschwarm stärker
+- [x] 86. Fähigkeiten und Superwaffe als feste Leiste am Bildrand
+- [x] 87. Aufklärung und Satellit merken sich keine gegnerischen Gebäude
+- [x] 88. Landschaft: Gras in 3D, Hügel, Krater, tiefe Spuren
+- [x] 89. Kamera näher, wird beim Heranzoomen flacher
+- [x] 90. Aufgenommene Funksprüche und Ansagen statt der Stimme des Geräts
+- [ ] 91. Bessere Soldatenbewegungen
+- [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
+
+## Fraktionen (Meilenstein 5)
 Eine Fraktion ist ein reines Datenpaket: Farben, Baustil, Einheiten, Boni und Generäle. Neue Fraktionen kommen dazu, ohne den Code zu ändern.
 Jede Fraktion hat ihren eigenen Baustil und baut auch anders, so wie es in den Ländern wirklich üblich ist: zum Beispiel Fertigteile mit Autokran, Beton mit Turmkran und Gerüst oder von Hand mit Holz und Blech. Der Ablauf steckt schon in einer Datentabelle (`src/data/construction.ts`), jede Fraktion bekommt eine eigene.
 Alle Fraktionen sind spielbar und können in jeder Kombination gegeneinander antreten.
@@ -78,12 +213,24 @@ Stilrichtung: [`docs/fraktionen-vorschau.png`](docs/fraktionen-vorschau.png)
 | Zum Start | Stil | Spezialeinheit |
 |---|---|---|
 | USA | kantig, sandfarben mit Blau, viel Technik | Kampfdrohne |
-| China | massiv, olivgrün mit Rot | Raketenwerfer |
-| Schattenfront (eigene, erfundene Miliz) | rostig und selbst gebaut, mit Violett | bewaffneter Pickup |
+| China | massiv, grüne Dächer mit Rot und Gold | Feuerwalze (Flammenpanzer) |
+| Global Resistance Front, kurz GRF (eigene, erfundene Miliz, früher „Schattenfront“) | rostig und selbst gebaut, mit Violett | bewaffneter Pickup |
 
-Später einzeln, eine nach der anderen: Türkei, Russland, Europa, Arabische Union, Indien, Pakistan, Japan, Afrikanische Union, Südamerika.
+| Zweite Runde | Stil | Kraftwerk | Spezialeinheit |
+|---|---|---|---|
+| Türkei | heller Kalkstein, Bleikuppeln, Bögen | Erdwärme | Langstreckendrohne |
+| Russland | Klinker, grüne Blechdächer, Uhrturm mit goldenen Hauben | Gas | Glutwerfer (24 Raketen) |
+| Europa | Ziegeldächer, Glas und Stahl | Windräder, drehen sich | Lichtlanze (Laser), dazu Laserturm |
+| Arabische Union | Lehmputz, Zinnen, Windtürme, goldene Kuppel | Solarturm mit Spiegeln | Wüstenjäger (Buggy) |
+| Indien | roter Sandstein, Pavillons, weiße Kuppeln | Solarpark | Donnerkeil (Überschallraketen) |
+| Pakistan | weiße Kuppeln mit Grün | Staudamm | Bergpanzer |
+| Japan | dunkle, geschwungene Ziegeldächer | Fusionsring | Railgun-Panzer, dazu Railgun-Turm |
+| Afrikanische Union | Lehmbau mit Balkenköpfen | Solar und Speicher | Kampfgespann (Beiwagen) |
+| Südamerika | Kolonialbau, rote Ziegel, Glockengiebel | Biogas | Jaguar (Radpanzer) |
 
-Keine echten Logos, Abzeichen, Hersteller- oder Modellnamen.
+Die Gebäude entstehen aus einem gemeinsamen Baukasten (`tools/models/kit.ts`), Farben und Fahrzeugmischung stehen in `tools/models/nations.ts`.
+
+Keine echten Logos, Abzeichen, Hersteller- oder Modellnamen. Nationalflaggen der spielbaren Länder sind erlaubt und werden im Code gezeichnet (`src/render/flagArt.ts`).
 
 ## Woher Modelle und Animationen kommen
 - Seit Meilenstein 2: eigene Modelle und Bewegungen, per Skript erzeugt (`tools/models/`, Befehl `npm run models`). Sie sind frei von fremden Rechten und passen zum Stil der Fraktionen.

@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { BUILDINGS } from '../src/data/buildings';
-import { POWERS } from '../src/data/powers';
+import { AIRDROP, POWERS } from '../src/data/powers';
 import { RULES } from '../src/data/rules';
 import { UNITS } from '../src/data/units';
 import { canPlace } from '../src/sim/placement';
 import { damageEntity } from '../src/sim/combat';
 import { execute } from '../src/sim/commands';
 import type { GameEvent, Team, World } from '../src/sim/types';
-import { createMatch, spawnBuilding, spawnUnit } from '../src/sim/world';
+import { createAi, createMatch, spawnBuilding, spawnUnit } from '../src/sim/world';
 import { run } from './helpers';
 
 let w: World;
@@ -27,7 +27,7 @@ function firstSite(type: 'kraftwerk' | 'raffinerie'): { x: number; z: number } {
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * Math.PI * 2;
       const [x, z] = [base().x + Math.cos(a) * ring * 1.3, base().z + Math.sin(a) * ring * 1.3];
-      if (canPlace(w, 0, type, x, z)) return { x, z };
+      if (canPlace(w, type, x, z)) return { x, z };
     }
   }
   throw new Error('kein Bauplatz');
@@ -75,11 +75,9 @@ describe('Bewegen und Angreifen', () => {
 
 describe('Bauen und Ausbilden', () => {
   it('verlangt Geld, Voraussetzungen und einen gültigen Platz', () => {
-    expect(execute(w, 0, { type: 'build', building: 'fabrik', x: 43, z: 119 })).toContain('Raffinerie');
-    // Mitten im Gelände des Gegners, noch nicht erkundet
-    expect(execute(w, 0, { type: 'build', building: 'kraftwerk', x: 83, z: 23 })).toContain('nicht erkundet');
+    expect(execute(w, 0, { type: 'build', building: 'fabrik', x: 43, z: 119 })).toContain('Depot');
     w.money[0] = 10;
-    expect(execute(w, 0, { type: 'build', building: 'kraftwerk', x: 43, z: 119 })).toContain('Kupfer');
+    expect(execute(w, 0, { type: 'build', building: 'kraftwerk', x: 43, z: 119 })).toContain('Vorräte');
     expect(w.money[0]).toBe(10);
   });
 
@@ -103,14 +101,15 @@ describe('Bauen und Ausbilden', () => {
     expect(w.money[0] - money).toBeGreaterThan(60 * RULES.hqIncome + 250);
   });
 
-  it('bildet Truppen aus, hält das Limit ein und erstattet Abbrüche', () => {
+  it('bildet Truppen aus, der Computer hält sein Limit ein, und Abbrüche werden erstattet', () => {
+    w.ai[0] = createAi(0);
     spawnBuilding(w, 'kraftwerk', 0, 18, 50, true);
     spawnBuilding(w, 'kaserne', 0, 18, 56, true);
     w.money[0] = 100_000;
-    for (let i = 0; i < 80; i++) execute(w, 0, { type: 'train', unit: 'schuetze' });
+    for (let i = 0; i < RULES.unitCap[2]!; i++) execute(w, 0, { type: 'train', unit: 'schuetze' });
     expect(execute(w, 0, { type: 'train', unit: 'schuetze' })).toContain('Truppenlimit');
     const queued = w.buildings.reduce((n, b) => n + b.queue.length, 0);
-    expect(queued + w.units.filter((u) => u.team === 0).length).toBe(RULES.unitCap);
+    expect(queued + w.units.filter((u) => u.team === 0).length).toBe(RULES.unitCap[2]!);
     const money = w.money[0];
     execute(w, 0, { type: 'cancelTraining', unit: 'schuetze' });
     expect(w.money[0]).toBe(money + UNITS.schuetze.cost);
@@ -188,6 +187,11 @@ describe('Bulldozer', () => {
 });
 
 describe('Fähigkeiten', () => {
+  // Seit den Generalspunkten müssen sie erst freigeschaltet werden, siehe `generals.test.ts`.
+  beforeEach(() => {
+    w.careers[0].levels.luft = w.careers[0].levels.drop = 2;
+  });
+
   it('sind erst nach der Wartezeit bereit', () => {
     expect(execute(w, 0, { type: 'power', power: 'luft', x: 100, z: 40 })).toContain('nicht bereit');
     run(w, POWERS.luft.firstReady + 1);
@@ -196,22 +200,23 @@ describe('Fähigkeiten', () => {
   });
 
   it('Luftschlag beschädigt nur den Gegner am Boden', () => {
-    const enemy = spawnUnit(w, 'bulle', 1, 60, 104);
+    const enemy = spawnUnit(w, 'bulle', 1, 60, 104, { stance: 'ruhe' });
     const friend = spawnUnit(w, 'bulle', 0, 62, 104);
     w.cooldowns[0].luft = 0;
     execute(w, 0, { type: 'stop', units: [friend.id] });
     execute(w, 0, { type: 'power', power: 'luft', x: 60, z: 104 });
-    run(w, 3);
+    // Die Jets kommen von der Kartenecke
+    run(w, 9);
     expect(enemy.dead || enemy.hp < enemy.maxHp * 0.7).toBe(true);
     expect(friend.hp).toBeGreaterThan(friend.maxHp * 0.5);
   });
 
-  it('Luftlandung bringt sechs Soldaten', () => {
+  it('Luftlandung bringt je Stufe mehr Soldaten', () => {
     const before = w.units.length;
     w.cooldowns[0].drop = 0;
     execute(w, 0, { type: 'power', power: 'drop', x: 40, z: 100 });
-    run(w, 5);
-    expect(w.units.length).toBe(before + 6);
+    run(w, 26);
+    expect(w.units.length).toBe(before + AIRDROP.levels[1]!.length);
     expect(w.units.every((u) => u.fall <= 0)).toBe(true);
   });
 });

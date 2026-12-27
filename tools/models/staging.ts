@@ -1,5 +1,5 @@
 /** Bauphasen für Gebäude: teilt ein fertiges Modell in Abschnitte und stellt Gerüst und Material dazu. */
-import { type Scaffold, SITES, type SiteDef } from '../../src/data/construction.ts';
+import { type Look, type Scaffold, type SiteDef, siteOf } from '../../src/data/construction.ts';
 import type { BuildingType } from '../../src/data/buildings.ts';
 import { Mesh, type P3, type Vertex } from './mesh.ts';
 import type { ModelSource } from './model.ts';
@@ -47,7 +47,9 @@ function addPhases(m: Mesh): void {
   }
 }
 
-function scaffold(m: Mesh, s: Scaffold): void {
+/** Stangengerüst mit Brettern. `bamboo`: Bambusrohre und grüne Netze, wie in China üblich. */
+function scaffold(m: Mesh, s: Scaffold, bamboo: boolean): void {
+  const [pole, brace, material] = bamboo ? (['#c2a25a', '#a98a48', 'holz'] as const) : (['#8b9296', '#a7adb0', 'metall'] as const);
   const gap = 0.32;
   const levels = Math.max(1, Math.round((s.to - s.from) / 1.45));
   const step = (s.to - s.from) / levels;
@@ -68,13 +70,13 @@ function scaffold(m: Mesh, s: Scaffold): void {
     posts.forEach(([x, z], i) => {
       const [nx, nz] = posts[(i + 1) % posts.length]!;
       const at = (px: number, dy: number, pz: number): P3 => [px, y + dy, pz];
-      m.use('metall', '#8b9296').rod(at(x, 0, z), at(x, step, z), 0.028, 4);
+      m.use(material, pole).rod(at(x, 0, z), at(x, step, z), bamboo ? 0.04 : 0.028, 4);
       m.rod(at(x, step, z), at(nx, step, nz), 0.02, 4).rod(at(x, step * 0.55, z), at(nx, step * 0.55, nz), 0.016, 4);
-      if (i % 3 === level % 3) m.use('metall', '#a7adb0').rod(at(x, 0, z), at(nx, step, nz), 0.016, 4);
+      if (bamboo || i % 3 === level % 3) m.use(material, brace).rod(at(x, 0, z), at(nx, step, nz), 0.016, 4);
       const length = Math.hypot(nx - x, nz - z);
       m.use('holz', '#a87c4a', 0.88 + ((i * 7) % 5) * 0.05)
         .box(length, 0.035, 0.26, { at: at((x + nx) / 2, step - 0.04, (z + nz) / 2), rot: [0, -Math.atan2(nz - z, nx - x), 0], bevel: 0 });
-      if ((i * 5 + level) % 7 === 0) {
+      if ((i * 5 + level) % (bamboo ? 3 : 7) === 0) {
         m.use('stoff', '#4d6a4a', 0.9).box(length * 0.9, step * 0.8, 0.02, { at: at((x + nx) / 2, 0.12, (z + nz) / 2), rot: [0, -Math.atan2(nz - z, nx - x), 0], bevel: 0 });
       }
     });
@@ -93,12 +95,12 @@ function supplies(m: Mesh, half: number): void {
 }
 
 /** Ergänzt ein Gebäude um Bauphasen und Baustelle. */
-export function staged(source: ModelSource): ModelSource {
-  const site: SiteDef = SITES[source.name as BuildingType];
+export function staged(source: ModelSource, type = source.name, look: Look = ''): ModelSource {
+  const site: SiteDef = siteOf(type as BuildingType, look);
   const body = source.parts.find((p) => p.name === 'body')!.mesh;
   addPhases(body);
   const extra = new Mesh();
-  for (const s of site.scaffolds) scaffold(extra, s);
+  for (const s of site.scaffolds) scaffold(extra, s, look === 'china' || look === 'grf');
   supplies(extra, Math.max(...body.v.filter((v) => v.p.y < 0.2).map((v) => v.p.x)));
   return {
     ...source,
@@ -153,6 +155,23 @@ export function rubbleAndBeams(): ModelSource {
       resolution: 1024, style: 'gebaeude', dustHeight: 0.6, dustAmount: 0.6, reach: 0.7, alone: ['traeger'], density: { traeger: 0.4 }, noBottom: ['schutt'],
       soot: [{ part: 'schutt', at: [0.4, 0.5, 0.3], radius: 1.8, strength: 0.75 }, { part: 'schutt', at: [-1.4, 0.4, -1], radius: 1.1, strength: 0.6 }],
     },
+  };
+}
+
+/** Bewegliche Kleinteile: Türflügel, dunkler Eingang, ein Meter Förderband, Erzbrocken. */
+export function livingParts(): ModelSource {
+  const [leaf, dark, belt, lump] = [new Mesh(), new Mesh(), new Mesh(), new Mesh()];
+  leaf.use('lack', '#5a5f58').box(0.98, 0.98, 0.05, { at: [0.49, 0, 0], bevel: 0.02 });
+  for (const y of [0.08, 0.52]) leaf.use('lack', '#474c46').box(0.78, 0.36, 0.02, { at: [0.49, y, 0.026], bevel: 0.01 }).box(0.78, 0.36, 0.02, { at: [0.49, y, -0.026], bevel: 0.01 });
+  leaf.use('metall', '#a5a08c').box(0.05, 0.14, 0.05, { at: [0.88, 0.44, 0.035], bevel: 0.01 });
+  dark.use('gummi', '#0a0a0a').box(0.98, 0.98, 0.02, { bevel: 0 });
+  belt.use('metall', '#4b5154').box(0.09, 0.14, 1, { at: [0.26, -0.1, 0.5], bevel: 0.01 }).box(0.09, 0.14, 1, { at: [-0.26, -0.1, 0.5], bevel: 0.01 });
+  belt.use('gummi', '#1c1b1a').box(0.44, 0.04, 1, { at: [0, 0, 0.5], bevel: 0 });
+  for (let i = 0; i < 6; i++) belt.use('metall', '#6f7678').cylinder(0.045, 0.045, 0.5, 8, { at: [0.25, -0.05, 0.08 + i * 0.17], rot: [0, 0, Math.PI / 2] });
+  lump.use('erde', '#7a4a32').lathe([[0, -0.5], [0.42, -0.34], [0.55, 0.02], [0.36, 0.38], [0, 0.5]], 6, { rot: [0.3, 0.2, 0.4] });
+  return {
+    name: 'leben', parts: [{ name: 'fluegel', mesh: leaf }, { name: 'dunkel', mesh: dark }, { name: 'band', mesh: belt }, { name: 'brocken', mesh: lump }],
+    surface: { resolution: 256, style: 'gebaeude', dustHeight: 0.3, dustAmount: 0.4, reach: 0.3, alone: ['fluegel', 'dunkel', 'band', 'brocken'] },
   };
 }
 

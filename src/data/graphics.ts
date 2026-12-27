@@ -10,12 +10,16 @@ export interface QualityDef {
   /** Obergrenze für die gezeichneten Bildpunkte. Mittel erreicht genau Full HD. */
   maxPixels: number;
   shadowMapSize: number;
+  /** Kantenglättung, Leuchten um Feuer und Lampen, Nachschärfen. */
+  samples: number;
+  bloom: boolean;
+  sharpen: number;
 }
 
 export const QUALITY: Record<QualityLevel, QualityDef> = {
-  niedrig: { name: 'Niedrig', maxPixelRatio: 1, maxPixels: 1280 * 720, shadowMapSize: 1024 },
-  mittel: { name: 'Mittel', maxPixelRatio: 1.75, maxPixels: 1920 * 1080, shadowMapSize: 2048 },
-  hoch: { name: 'Hoch', maxPixelRatio: 2, maxPixels: 2560 * 1440, shadowMapSize: 3072 },
+  niedrig: { name: 'Niedrig', maxPixelRatio: 1, maxPixels: 1280 * 720, shadowMapSize: 1024, samples: 0, bloom: false, sharpen: 0 },
+  mittel: { name: 'Mittel', maxPixelRatio: 1.75, maxPixels: 1920 * 1080, shadowMapSize: 2048, samples: 4, bloom: true, sharpen: 0.3 },
+  hoch: { name: 'Hoch', maxPixelRatio: 2, maxPixels: 2560 * 1440, shadowMapSize: 4096, samples: 4, bloom: true, sharpen: 0.3 },
 };
 
 /** Stufen der automatischen Wahl, von schön nach schnell. `scale` verkleinert zusätzlich die Auflösung. */
@@ -33,6 +37,12 @@ export const AUTO_QUALITY = {
   windowSeconds: 4,
   /** Darunter wird eine Stufe heruntergeschaltet. */
   minFps: 50,
+  /** Erst nach so vielen schlechten Auswertungen hintereinander, damit ein kurzes Ruckeln beim Nachladen nichts verschlechtert. */
+  badWindows: 2,
+  /** Läuft es so viele Auswertungen lang mit dieser Bildrate, geht es wieder eine Stufe hinauf. Klappt das nicht, wird länger gewartet. */
+  goodFps: 57,
+  goodWindows: 6,
+  longerAfterFail: 4,
   /** Bringt das Herunterschalten weniger als diesen Faktor, bremst nicht die Grafik: wieder zurück. */
   minGain: 1.1,
   /** So viele Auswertungen Pause nach einem erfolglosen Versuch. */
@@ -65,8 +75,8 @@ export const BENCHMARK = {
   } satisfies Record<string, BenchmarkPreset>,
   /** Mittelpunkte der beiden Armeen in Zellen. */
   armies: [
-    [10, 17],
-    [31, 17],
+    [9, 87],
+    [30, 87],
   ] as const,
-  camera: { x: 19.5, z: 18, distance: 78 },
+  camera: { x: 19.5, z: 88, distance: 78 },
 };

@@ -1,15 +1,22 @@
 /** Karte: Geländeform, begehbare Zellen und Kupfervorkommen. Kennt keine Grafik. */
 import { clamp, lerp, smoothstep } from '../core/math';
 import { MapRng } from '../core/rng';
-import { MAP } from '../data/map';
+import { DECK, type Ellipse, MAP_CELL, MAP_GRID, type MapDef, MAPS, type MapType } from '../data/map';
+import { HILLS } from '../data/landscape';
+import { planStreets, roadRaster, type Streets } from './roads';
 
-export const GRID = MAP.grid;
-export const CELL = MAP.cell;
-export const WORLD = GRID * CELL;
-export const CELLS = GRID * GRID;
+export const CELL = MAP_CELL;
+/** Größe der geladenen Karte: Zellen je Seite, Spieleinheiten je Seite, alle Zellen. Ändert sich mit `useMap`. */
+export let GRID = MAP_GRID;
+export let WORLD = GRID * CELL;
+export let CELLS = GRID * GRID;
 
-const rng = new MapRng(MAP.seed);
-const PERM = Float64Array.from({ length: 4096 }, () => rng.next());
+/** Geladene Karte. Alles in dieser Datei gilt für sie, gewechselt wird mit `useMap`. */
+export let mapType: MapType = 'rotfels';
+export let MAP: MapDef = MAPS.rotfels;
+export let HOMES = MAP.homes;
+
+const PERM = new Float64Array(4096);
 
 const hash = (a: number, b: number): number => PERM[(a * 73 + b * 179) & 4095]!;
 
@@ -29,22 +36,81 @@ export const fbm = (x: number, y: number): number =>
 const symmetric = (f: (x: number, z: number) => number, x: number, z: number): number =>
   (f(x, z) + f(GRID - x, GRID - z)) / 2;
 
-const ROCKS = [...MAP.rocks, ...MAP.rocks.map(([x, z, rx, rz]) => [GRID - x, GRID - z, rx, rz] as const)];
+const mirrored = (list: readonly Ellipse[]): Ellipse[] => [...list, ...list.map(([x, z, rx, rz]): Ellipse => [GRID - x, GRID - z, rx, rz])];
+let rocks: Ellipse[] = [];
+let lakes: Ellipse[] = [];
+let islands: Ellipse[] = [];
+/** Straßen, Kreuzungen und Häuser der Städte. */
+export let STREETS: Streets = { roads: [], junctions: [], plots: [], parks: [], towns: [] };
+
+/** Abstand zum Straßenrand in Zellen, vorab in halben Zellen gerastert. Weiter weg als `ROAD_FAR` zählt nicht. */
+const ROAD_FAR = 5;
+const ROAD_FINE = 2;
+let roadGrid = new Float32Array(0);
+export function roadDistance(cx: number, cz: number): number {
+  if (!roadGrid.length) return ROAD_FAR;
+  const row = GRID * ROAD_FINE + 1;
+  const [x, z] = [clamp(cx * ROAD_FINE, 0, row - 1.001), clamp(cz * ROAD_FINE, 0, row - 1.001)];
+  const [i, j] = [Math.floor(x), Math.floor(z)];
+  const k = j * row + i;
+  return lerp(lerp(roadGrid[k]!, roadGrid[k + 1]!, x - i), lerp(roadGrid[k + row]!, roadGrid[k + row + 1]!, x - i), z - j);
+}
+
+/** 1 in der Stadt, am Rand auslaufend. Dort ist der Boden eben und frei von Felsen. */
+function inTown(cx: number, cz: number): number {
+  let v = 0;
+  for (const t of STREETS.towns) v = Math.max(v, 1 - smoothstep(0, 4, Math.max(Math.abs(cx - t.x) - t.w / 2, Math.abs(cz - t.z) - t.d / 2)));
+  return v;
+}
+
+/** Größter Wert aller Ellipsen: 1 in der Mitte, 0 am Rand. */
+function inEllipses(list: Ellipse[], cx: number, cz: number): number {
+  let v = -9;
+  for (const [x, z, rx, rz] of list) v = Math.max(v, 1 - (((cx - x) / rx) ** 2 + ((cz - z) / rz) ** 2));
+  return v;
+}
 
 /** Felsfeld in Zellkoordinaten: über 0 liegt Fels. */
 export function rockField(cx: number, cz: number): number {
-  let v = -9;
-  for (const [x, z, rx, rz] of ROCKS) v = Math.max(v, 1 - (((cx - x) / rx) ** 2 + ((cz - z) / rz) ** 2));
-  const edge = Math.min(cx, cz, GRID - cx, GRID - cz);
-  v = Math.max(v, (2.6 - edge) * 0.45);
-  return v + symmetric((x, z) => fbm(x * 0.22, z * 0.22), cx, cz) * 0.55;
+  let v = inEllipses(rocks, cx, cz);
+  // Rundherum Berge, nur Inselkarten enden im offenen Meer
+  if (!islands.length) v = Math.max(v, (2.6 - Math.min(cx, cz, GRID - cx, GRID - cz)) * 0.45);
+  v += symmetric((x, z) => fbm(x * 0.22, z * 0.22), cx, cz) * 0.55;
+  // Straßen und Städte schlagen eine Schneise
+  const clear = Math.max(smoothstep(3, 0.3, roadDistance(cx, cz)), STREETS.towns.length ? inTown(cx, cz) : 0);
+  return clear > 0 ? Math.min(v, lerp(v, -0.6, clear)) : v;
 }
 
 /** Seefeld in Zellkoordinaten: über 0 liegt Wasser. */
-export const lakeField = (cx: number, cz: number): number =>
-  1 -
-  (((cx - MAP.lake.x) / MAP.lake.rx) ** 2 + ((cz - MAP.lake.z) / MAP.lake.rz) ** 2) +
-  symmetric((x, z) => fbm(x * 0.25 + 40, z * 0.25), cx, cz) * 0.4;
+export function lakeField(cx: number, cz: number): number {
+  const noise = symmetric((x, z) => fbm(x * 0.25 + 40, z * 0.25), cx, cz) * 0.4;
+  if (islands.length) return -inEllipses(islands, cx, cz) * 1.6 + noise;
+  return inEllipses(lakes, cx, cz) + noise;
+}
+
+/** Stellen, die eben bleiben: Mitte x, Mitte z und Abstand, ab dem es hügelig werden darf. */
+let level: Ellipse[] = [];
+function levelSpots({ homes, ore, houses }: MapDef): Ellipse[] {
+  return [
+    ...homes.map(([x, z]): Ellipse => [x, z, HILLS.keepFromHome, 0]),
+    ...mirrored(ore.map(([x, z]): Ellipse => [x, z, HILLS.keepFromOre, 0])),
+    ...mirrored(houses.map(([, x, z]): Ellipse => [x + 1.5, z + 1.5, HILLS.keepFromHouse, 0])),
+  ];
+}
+
+/** Sanfte Hügel im offenen Gelände, 0 wo gebaut, gesammelt und gefahren wird. */
+export function hills(cx: number, cz: number, lake: number): number {
+  let room = smoothstep(-0.55, -1.6, lake) * smoothstep(HILLS.keepFromRoad * 0.2, HILLS.keepFromRoad, roadDistance(cx, cz));
+  if (room <= 0) return 0;
+  if (STREETS.towns.length) room *= 1 - inTown(cx, cz);
+  for (const [x, z, keep] of level) {
+    const d = Math.hypot(cx - x, cz - z);
+    if (d < keep + HILLS.fade) room *= smoothstep(keep, keep + HILLS.fade, d);
+    if (room <= 0) return 0;
+  }
+  const wave = symmetric((x, z) => fbm(x * HILLS.scale + 77, z * HILLS.scale + 19), cx, cz);
+  return room * smoothstep(-0.2, 0.26, wave) * HILLS.height;
+}
 
 /** Genaue Höhe ohne Raster, nur für die Darstellung der Felsen. */
 export function computeHeight(x: number, z: number): number {
@@ -52,26 +118,32 @@ export function computeHeight(x: number, z: number): number {
   const cz = z / CELL;
   const rock = rockField(cx, cz);
   let h = fbm(x * 0.05, z * 0.05) * 0.45;
+  if (STREETS.towns.length) h = lerp(h, 0.08, inTown(cx, cz));
   if (rock > 0) {
     h += smoothstep(0, 0.42, rock) * (5.2 + 2.6 * fbm(cx * 0.3, cz * 0.3)) + smoothstep(0.55, 0.75, rock) * 1.8;
   }
   const lake = lakeField(cx, cz);
+  h += hills(cx, cz, lake);
   if (lake > -0.1) h -= smoothstep(-0.1, 0.5, lake) * 2.4;
+  if (lake > -0.8 && lake < 0.05 && roadGrid.length) {
+    // Rampe hinauf zur Brücke
+    const ramp = smoothstep(1.4, -0.2, roadDistance(cx, cz)) * smoothstep(-0.8, -0.16, lake) * smoothstep(0.05, -0.08, lake);
+    h = lerp(h, DECK, ramp);
+  }
   return h;
 }
 
 /** Höhenraster, zugleich die Eckpunkte des Geländemodells. */
-export const HEIGHT_SEGMENTS = 200;
-const HEIGHT_ROW = HEIGHT_SEGMENTS + 1;
-const HEIGHTS = new Float32Array(HEIGHT_ROW * HEIGHT_ROW);
-for (let j = 0; j < HEIGHT_ROW; j++) {
-  for (let i = 0; i < HEIGHT_ROW; i++) {
-    HEIGHTS[j * HEIGHT_ROW + i] = computeHeight((i / HEIGHT_SEGMENTS) * WORLD, (j / HEIGHT_SEGMENTS) * WORLD);
-  }
-}
+const HEIGHTS_PER_CELL = 300 / MAP_GRID;
+export let HEIGHT_SEGMENTS = 0;
+let HEIGHT_ROW = 0;
+let HEIGHTS = new Float32Array(0);
+
+/** Höhe, auf der jemand steht: das Gelände oder die Fahrbahn einer Brücke. */
+export const heightAt = (x: number, z: number): number => (hasBridge && BRIDGE_CELLS[cellAt(x, z)] ? DECK : groundAt(x, z));
 
 /** Geländehöhe an einer Stelle, zwischen den Rasterpunkten gemittelt. */
-export function heightAt(x: number, z: number): number {
+export function groundAt(x: number, z: number): number {
   const fx = clamp((x / WORLD) * HEIGHT_SEGMENTS, 0, HEIGHT_SEGMENTS - 1e-6);
   const fz = clamp((z / WORLD) * HEIGHT_SEGMENTS, 0, HEIGHT_SEGMENTS - 1e-6);
   const i = Math.floor(fx);
@@ -90,33 +162,74 @@ export const cellAt = (x: number, z: number): number =>
 export const cellX = (c: number): number => ((c % GRID) + 0.5) * CELL;
 export const cellZ = (c: number): number => (Math.floor(c / GRID) + 0.5) * CELL;
 
-export const HOMES = MAP.homes;
+/** 1 = für Bodentruppen dauerhaft unpassierbar (Fels, Wasser oder von den Startplätzen aus nicht erreichbar). */
+export let ROCK_CELLS = new Uint8Array(CELLS);
+/** 1 = Straße. Dort fährt man schneller, gebaut wird nicht. */
+export let ROAD_CELLS = new Uint8Array(CELLS);
+/** 1 = Brücke über Wasser. */
+export let BRIDGE_CELLS = new Uint8Array(CELLS);
+export let hasBridge = false;
+/** 1 = tiefes Wasser, auf dem Schiffe fahren. Kleine Teiche zählen nicht. */
+export let SEA_CELLS = new Uint8Array(CELLS);
+/** So viele zusammenhängende Wasserzellen braucht ein Schiff mindestens. */
+const SMALLEST_SEA = 260;
+/** Gibt es auf dieser Karte Platz für Schiffe? */
+export let hasSea = false;
+/** Kommen Bodentruppen von einem Startplatz zum anderen? */
+export let landConnected = true;
 
-/** 1 = dauerhaft unpassierbar (Fels, Wasser oder von den Startplätzen aus nicht erreichbar). */
-export const ROCK_CELLS = new Uint8Array(CELLS);
-for (let z = 0; z < GRID; z++) {
-  for (let x = 0; x < GRID; x++) {
-    if (rockField(x + 0.5, z + 0.5) > -0.04 || lakeField(x + 0.5, z + 0.5) > -0.02) ROCK_CELLS[z * GRID + x] = 1;
-  }
-}
-closeUnreachableCells();
-
-function closeUnreachableCells(): void {
+/** Alle Zellen, die von hier aus über freie Nachbarn erreichbar sind. */
+function flood(start: number, open: (c: number) => boolean): Uint8Array {
   const reached = new Uint8Array(CELLS);
-  const start = HOMES[0][1] * GRID + HOMES[0][0];
   const stack = [start];
   reached[start] = 1;
   while (stack.length) {
     const c = stack.pop()!;
+    const x = c % GRID;
     for (const d of [1, -1, GRID, -GRID]) {
       const n = c + d;
-      if (n >= 0 && n < CELLS && !reached[n] && !ROCK_CELLS[n]) {
-        reached[n] = 1;
-        stack.push(n);
-      }
+      if (n < 0 || n >= CELLS || reached[n] || !open(n) || (d === 1 && x === GRID - 1) || (d === -1 && x === 0)) continue;
+      reached[n] = 1;
+      stack.push(n);
     }
   }
-  for (let i = 0; i < CELLS; i++) if (!reached[i]) ROCK_CELLS[i] = 1;
+  return reached;
+}
+
+function markCells(): void {
+  hasBridge = false;
+  for (let z = 0; z < GRID; z++) {
+    for (let x = 0; x < GRID; x++) {
+      const c = z * GRID + x;
+      const lake = lakeField(x + 0.5, z + 0.5);
+      const rock = rockField(x + 0.5, z + 0.5);
+      const road = roadDistance(x + 0.5, z + 0.5);
+      ROAD_CELLS[c] = road < 0.1 ? 1 : 0;
+      const bridge = road < 0.1 && lake > -0.1;
+      if (bridge) hasBridge = true;
+      BRIDGE_CELLS[c] = bridge ? 1 : 0;
+      ROCK_CELLS[c] = !bridge && (rock > -0.04 || lake > -0.02) ? 1 : 0;
+      SEA_CELLS[c] = !bridge && lake > 0.1 && rock < -0.04 && Math.min(x, z, GRID - 1 - x, GRID - 1 - z) > 0 ? 1 : 0;
+    }
+  }
+  // Teiche sind kein Meer
+  hasSea = false;
+  const seen = new Uint8Array(CELLS);
+  for (let c = 0; c < CELLS; c++) {
+    if (!SEA_CELLS[c] || seen[c]) continue;
+    const part = flood(c, (n) => SEA_CELLS[n] === 1);
+    const size = part.reduce((sum, v) => sum + v, 0);
+    for (let i = 0; i < CELLS; i++) {
+      if (!part[i]) continue;
+      seen[i] = 1;
+      if (size < SMALLEST_SEA) SEA_CELLS[i] = 0;
+    }
+    if (size >= SMALLEST_SEA) hasSea = true;
+  }
+  const homes = HOMES.map(([x, z]) => flood(z * GRID + x, (n) => !ROCK_CELLS[n]));
+  landConnected = HOMES.every(([x, z]) => homes[0]![z * GRID + x] === 1);
+  // Auf Inselkarten bleiben auch die übrigen Inseln offen, dorthin fliegen Hubschrauber.
+  if (!islands.length) for (let i = 0; i < CELLS; i++) if (!homes[0]![i]) ROCK_CELLS[i] = 1;
 }
 
 export interface OreSpot {
@@ -124,20 +237,20 @@ export interface OreSpot {
   amount: number;
 }
 
-export const ORE_SPOTS: readonly OreSpot[] = placeOre();
+export let ORE_SPOTS: readonly OreSpot[] = [];
 
-function placeOre(): OreSpot[] {
+function placeOre(rng: MapRng): OreSpot[] {
   const spots: OreSpot[] = [];
   for (const [cx, cz, count, amount] of MAP.ore) {
     let placed = 0;
     let tries = 0;
     while (placed < count && tries++ < 400) {
       const angle = rng.next() * 7;
-      const dist = Math.sqrt(rng.next()) * 3.4;
+      const dist = Math.sqrt(rng.next()) * 3.6;
       const x = Math.floor(cx + Math.cos(angle) * dist);
       const z = Math.floor(cz + Math.sin(angle) * dist);
       const cell = z * GRID + x;
-      if (ROCK_CELLS[cell] || spots.some((o) => o.cell === cell)) continue;
+      if (ROCK_CELLS[cell] || ROAD_CELLS[cell] || spots.some((o) => o.cell === cell)) continue;
       placed++;
       spots.push({ cell, amount }, { cell: CELLS - 1 - cell, amount });
     }
@@ -146,8 +259,53 @@ function placeOre(): OreSpot[] {
 }
 
 /** Zellindex -> Nummer des Vorkommens, sonst -1. */
-export const ORE_AT = new Int16Array(CELLS).fill(-1);
-ORE_SPOTS.forEach((o, i) => (ORE_AT[o.cell] = i));
+export let ORE_AT = new Int16Array(CELLS);
 
-/** Stand der Zufallsfolge nach dem Kartenbau. Die Deko macht hier weiter, wie im Prototyp. */
-export const DECORATION_SEED = rng.state;
+/** Stand der Zufallsfolge nach dem Kartenbau. Die Deko macht hier weiter. */
+export let DECORATION_SEED = 0;
+
+/** Legt alle Felder in der Größe der Karte neu an. */
+function resize(grid: number): void {
+  if (grid === GRID && HEIGHTS.length) return;
+  GRID = grid;
+  WORLD = GRID * CELL;
+  CELLS = GRID * GRID;
+  HEIGHT_SEGMENTS = Math.round(GRID * HEIGHTS_PER_CELL);
+  HEIGHT_ROW = HEIGHT_SEGMENTS + 1;
+  HEIGHTS = new Float32Array(HEIGHT_ROW * HEIGHT_ROW);
+  ROCK_CELLS = new Uint8Array(CELLS);
+  ROAD_CELLS = new Uint8Array(CELLS);
+  BRIDGE_CELLS = new Uint8Array(CELLS);
+  SEA_CELLS = new Uint8Array(CELLS);
+  ORE_AT = new Int16Array(CELLS);
+}
+
+/** Lädt eine Karte: Gelände, begehbare Zellen und Kupfer. Danach muss auch die Darstellung neu entstehen. */
+export function useMap(type: MapType): void {
+  if (type === mapType && DECORATION_SEED) return;
+  mapType = type;
+  MAP = MAPS[type];
+  HOMES = MAP.homes;
+  resize(MAP.grid ?? MAP_GRID);
+  const rng = new MapRng(MAP.seed);
+  for (let i = 0; i < PERM.length; i++) PERM[i] = rng.next();
+  rocks = mirrored(MAP.rocks);
+  lakes = mirrored(MAP.lakes);
+  islands = mirrored(MAP.islands ?? []);
+  level = levelSpots(MAP);
+  STREETS = planStreets(MAP, GRID);
+  roadGrid = new Float32Array(0);
+  if (STREETS.roads.length) roadGrid = roadRaster(STREETS.roads, GRID, ROAD_FINE, ROAD_FAR);
+  for (let j = 0; j < HEIGHT_ROW; j++) {
+    for (let i = 0; i < HEIGHT_ROW; i++) {
+      HEIGHTS[j * HEIGHT_ROW + i] = computeHeight((i / HEIGHT_SEGMENTS) * WORLD, (j / HEIGHT_SEGMENTS) * WORLD);
+    }
+  }
+  markCells();
+  ORE_SPOTS = placeOre(rng);
+  ORE_AT.fill(-1);
+  ORE_SPOTS.forEach((o, i) => (ORE_AT[o.cell] = i));
+  DECORATION_SEED = rng.state;
+}
+
+useMap('rotfels');

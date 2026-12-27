@@ -1,15 +1,22 @@
 /** Zweite Zeichenfläche über dem 3D-Bild: Lebensbalken, Rangabzeichen, Auswahlrahmen, Zielmarken. */
+import { type World } from '../sim/types';
+import { EVENT_RULES, ZONES } from '../data/variety';
+import { crewOf } from '../sim/carrier';
+import { at } from '../core/facing';
 import type { Session } from '../app/session';
 import { clamp, lerp } from '../core/math';
 import { BUILDINGS } from '../data/buildings';
-import { POWERS } from '../data/powers';
-import { CELL } from '../map/terrain';
-import type { Entity } from '../sim/types';
+import { POWERS, powerRadius, type PowerType } from '../data/powers';
+import { GUARD } from '../data/rules';
+import { TEAM_COLORS } from '../data/teamColors';
+import { SUPERWEAPONS } from '../data/superweapons';
+import { CELL, cellAt } from '../map/terrain';
+import type { Entity, House } from '../sim/types';
+import { superweaponOf } from '../sim/superweapons';
 import { isSeen } from '../sim/world';
 import type { Stage } from './stage';
 
 const BAR_BACK = 'rgba(8,22,26,.85)';
-const POWER_RADIUS = 9;
 
 export class Overlay {
   readonly ctx: CanvasRenderingContext2D;
@@ -33,11 +40,16 @@ export function drawOverlay(overlay: Overlay, stage: Stage, s: Session, dt: numb
   const w = s.world;
   for (const u of w.units) if (isSeen(w, u)) drawStatus(ctx, stage, s, u, alpha);
   for (const b of w.buildings) if (isSeen(w, b)) drawStatus(ctx, stage, s, b, alpha);
+  for (const h of w.houses) drawHouse(ctx, stage, s, h);
+  drawVariety(ctx, stage, s);
   drawRallyPoints(ctx, stage, s);
   drawMarkers(ctx, stage, s, dt);
   drawSite(ctx, stage, s);
+  drawBeacon(ctx, stage, s);
   drawDragBox(ctx, s);
   drawPowerTarget(ctx, stage, s);
+  drawGuards(ctx, stage, s);
+  drawWarnings(ctx, stage, s);
 }
 
 function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: Entity, alpha: number): void {
@@ -46,7 +58,8 @@ function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: 
   const rank = e.kind === 'unit' ? e.rank : 0;
   const queue = e.kind === 'building' && e.team === 0 && e.queue.length > 0;
   const damaged = e.hp < e.maxHp * 0.995;
-  if (!selected && !damaged && !unfinished && !rank && !queue) return;
+  const deck = e.kind === 'unit' && e.def.squadron !== undefined && e.team === 0;
+  if (!selected && !damaged && !unfinished && !rank && !queue && !deck) return;
   const ex = e.kind === 'unit' ? lerp(e.prevX, e.x, alpha) : e.x;
   const ez = e.kind === 'unit' ? lerp(e.prevZ, e.z, alpha) : e.z;
   const top = e.kind === 'building' ? e.def.height + 0.6 : e.def.armor === 'infantry' ? 2.9 : 3.4;
@@ -68,6 +81,43 @@ function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: 
     ctx.fillStyle = '#ffc093';
     ctx.fillRect(x - width / 2, y + 7, width * e.queueProgress, 3);
   }
+  // Restliche Schüsse eines eigenen Jets
+  if (selected && e.kind === 'unit' && e.flight && e.team === 0) {
+    const all = e.def.jet!.ammo;
+    for (let i = 0; i < all; i++) {
+      ctx.fillStyle = i < e.flight.ammo ? '#ffb347' : 'rgba(8,22,26,.8)';
+      ctx.fillRect(x - (all * 7) / 2 + i * 7, y + 8, 5, 5);
+    }
+  }
+  // Bordjets: grün startklar, orange in der Luft, dunkel wird beladen oder ersetzt
+  if (e.kind === 'unit' && e.def.squadron && e.team === 0) {
+    const jets = crewOf(s.world, e);
+    for (let i = 0; i < e.def.squadron.count; i++) {
+      const j = jets.find((o) => o.flight!.slot === i);
+      const px = x - (e.def.squadron.count * 13) / 2 + i * 13 + 6.5;
+      ctx.fillStyle = !j ? 'rgba(8,22,26,.8)' : j.flight!.phase !== 'parked' ? '#ffb347' : j.flight!.ammo >= j.def.jet!.ammo ? '#7fe0a0' : '#4d6a72';
+      ctx.beginPath();
+      ctx.moveTo(px, y + 8);
+      ctx.lineTo(px + 5, y + 18);
+      ctx.lineTo(px, y + 15.5);
+      ctx.lineTo(px - 5, y + 18);
+      ctx.fill();
+    }
+    if (selected && e.strike) {
+      const [tx, ty] = stage.toScreen(e.strike.x, 0.3, e.strike.z);
+      ctx.strokeStyle = 'rgba(255,179,71,.75)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([9, 7]);
+      ctx.beginPath();
+      ctx.moveTo(x, y + 22);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(tx, ty, 11, 0, 7);
+      ctx.stroke();
+    }
+  }
   for (let i = 0; i < rank; i++) {
     ctx.strokeStyle = '#ffd76a';
     ctx.lineWidth = 2;
@@ -76,6 +126,30 @@ function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: 
     ctx.lineTo(x, y - 8 - i * 4);
     ctx.lineTo(x + 5, y - 4 - i * 4);
     ctx.stroke();
+  }
+}
+
+/** Zivilgebäude: Lebensbalken bei Schaden, darüber je Soldat ein Kästchen in der Farbe der Besatzung. */
+function drawHouse(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, h: House): void {
+  const selected = s.selection.has(h);
+  if (!selected && !h.occupants.length && h.hp > h.maxHp * 0.995) return;
+  if (!s.world.revealAll && !s.world.vision[cellAt(h.x, h.z)]) return;
+  const [x, y] = stage.toScreen(h.x, h.y + h.def.height + 1, h.z);
+  if (x < -40 || x > stage.width + 40 || y < -20 || y > stage.height + 20) return;
+  const width = Math.max(44, h.radius * 1.4 * stage.pixelsPerUnit);
+  const health = clamp(h.hp / h.maxHp, 0, 1);
+  ctx.fillStyle = BAR_BACK;
+  ctx.fillRect(x - width / 2 - 1, y - 1, width + 2, 6);
+  ctx.fillStyle = health > 0.6 ? '#7fd694' : health > 0.3 ? '#f2c14e' : '#ff5a45';
+  ctx.fillRect(x - width / 2, y, width * health, 4);
+  const places = h.def.civil!.capacity;
+  for (let i = 0; i < places; i++) {
+    const px = x - (places * 8) / 2 + i * 8;
+    ctx.fillStyle = BAR_BACK;
+    ctx.fillRect(px, y - 12, 7, 8);
+    if (i >= h.occupants.length) continue;
+    ctx.fillStyle = TEAM_COLORS[s.world.colors[h.team]].ui;
+    ctx.fillRect(px + 1, y - 11, 5, 6);
   }
 }
 
@@ -114,25 +188,63 @@ function drawMarkers(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, dt
   }
 }
 
+/** Hüpfender Pfeil über dem Ziel, am Bildrand zeigt er in dessen Richtung. */
+function drawBeacon(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
+  if (!s.beacon) return;
+  const [x, y] = stage.toScreen(s.beacon.x, 1, s.beacon.z);
+  const t = performance.now() / 1000;
+  const [px, py] = [clamp(x, 46, stage.width - 46), clamp(y, 150, stage.height - 90)];
+  const outside = px !== x || py !== y;
+  if (!outside) groundCircle(ctx, x, y, (3 + Math.sin(t * 4) * 0.4) * stage.pixelsPerUnit, '#ffb347', 3);
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(outside ? Math.atan2(y - py, x - px) - Math.PI / 2 : 0);
+  ctx.translate(0, outside ? Math.abs(Math.sin(t * 4)) * 10 : -34 - Math.abs(Math.sin(t * 4)) * 14);
+  ctx.fillStyle = '#ffb347';
+  ctx.strokeStyle = 'rgba(4,14,18,.9)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, 22);
+  ctx.lineTo(19, 0);
+  ctx.lineTo(8, 0);
+  ctx.lineTo(8, -20);
+  ctx.lineTo(-8, -20);
+  ctx.lineTo(-8, 0);
+  ctx.lineTo(-19, 0);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.fill();
+  ctx.restore();
+}
+
 /** Grundriss, freizuhaltende Ausfahrt und der Grund, falls hier nicht gebaut werden kann. */
 function drawSite(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
   if (!s.ghost) return;
-  const { type, x, z } = s.ghost;
+  const { type, x, z, facing } = s.ghost;
   const def = BUILDINGS[type];
   const half = (def.size * CELL) / 2;
   const color = s.ghostProblem ? '#ff6b57' : '#7fd694';
-  const outline = (x0: number, z0: number, x1: number, z1: number, dash: number[]): void => {
+  /** Punkte ab der Gebäudemitte, drehen sich mit. */
+  const line = (points: readonly (readonly [number, number])[], dash: number[]): void => {
     ctx.strokeStyle = color;
     ctx.lineWidth = 2;
     ctx.setLineDash(dash);
     ctx.beginPath();
-    for (const [px, pz] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as const) ctx.lineTo(...stage.toScreen(px, 0.1, pz));
+    for (const [side, ahead] of points) {
+      const [px, pz] = at({ x, z, facing }, side, ahead);
+      ctx.lineTo(...stage.toScreen(px, 0.1, pz));
+    }
     ctx.closePath();
     ctx.stroke();
     ctx.setLineDash([]);
   };
-  outline(x - half, z - half, x + half, z + half, []);
-  if (def.apron) outline(x - half, z + half, x + half, z + half + def.apron * CELL, [7, 6]);
+  line([[-half, -half], [half, -half], [half, half], [-half, half]], []);
+  if (def.apron) {
+    const out = half + def.apron * CELL;
+    line([[-half, half], [half, half], [half, out], [-half, out]], [7, 6]);
+  }
+  // Pfeil: Hier ist vorn
+  line([[-0.5, half + 0.5], [0.5, half + 0.5], [0.5, half + 1.7], [1.1, half + 1.7], [0, half + 2.9], [-1.1, half + 1.7], [-0.5, half + 1.7]], []);
   if (!s.ghostProblem) return;
   const [tx, ty] = stage.toScreen(x, def.height + 1, z);
   ctx.font = "600 15px 'Saira Semi Condensed', sans-serif";
@@ -156,8 +268,123 @@ function drawDragBox(ctx: CanvasRenderingContext2D, s: Session): void {
 }
 
 function drawPowerTarget(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
-  if (!(s.tool in POWERS) || !s.pointer) return;
-  groundCircle(ctx, s.pointer.x, s.pointer.y, POWER_RADIUS * stage.pixelsPerUnit, '#ffe2a6', 2);
+  if (!s.pointer) return;
+  const superweapon = s.tool === 'super' ? superweaponOf(s.world, 0) : null;
+  if (!superweapon && !(s.tool in POWERS)) return;
+  const radius = superweapon ? SUPERWEAPONS[superweapon].radius : powerRadius(s.tool as PowerType, s.world.careers[0].levels[s.tool as PowerType]);
+  worldCircle(ctx, stage, stage.groundAt(s.pointer.x, s.pointer.y), radius, superweapon ? '#ff6b57' : '#ffe2a6', 2);
+}
+
+/** Gesicherte Bereiche der Auswahl, beim Zielen auch der neue. */
+function drawGuards(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
+  const areas = new Map<string, { x: number; z: number; r: number }>();
+  for (const u of s.selectedUnits()) if (u.guard) areas.set(`${u.guard.x}/${u.guard.z}/${u.guard.r}`, u.guard);
+  for (const u of s.selectedUnits()) if (u.strike) areas.set(`jets${u.id}`, { x: u.strike.x, z: u.strike.z, r: u.strike.target ? 5 : GUARD.jetRadius });
+  if (s.tool === 'strike' && s.pointer) areas.set('neu', { ...stage.groundAt(s.pointer.x, s.pointer.y), r: 6 });
+  if (s.tool === 'guard' && s.pointer) {
+    const { x, z } = stage.groundAt(s.pointer.x, s.pointer.y);
+    const jets = s.selectedUnits().every((u) => u.flight);
+    areas.set('neu', { x, z, r: jets ? GUARD.jetRadius : GUARD.radius });
+  }
+  for (const a of areas.values()) {
+    worldCircle(ctx, stage, a, a.r, 'rgba(109,255,158,.8)', 2, [10, 7]);
+    const [x, y] = stage.toScreen(a.x, 0.2, a.z);
+    ctx.strokeStyle = '#6dff9e';
+    ctx.fillStyle = 'rgba(8,40,26,.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 13);
+    ctx.lineTo(x + 10, y - 9);
+    ctx.lineTo(x + 10, y);
+    ctx.quadraticCurveTo(x + 9, y + 9, x, y + 14);
+    ctx.quadraticCurveTo(x - 9, y + 9, x - 10, y);
+    ctx.lineTo(x - 10, y - 9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
+/** Zielgebiet einer ausgelösten Superwaffe, für beide Seiten sichtbar, und aufgeklärte Gebiete. */
+function drawWarnings(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
+  const w = s.world;
+  for (const scan of w.scans) if (scan.team === 0) worldCircle(ctx, stage, scan, scan.radius, `rgba(99,226,232,${Math.min(0.7, scan.t * 0.3)})`, 1.5, [4, 8]);
+  for (let i = s.warnings.length; i--; ) {
+    const h = s.warnings[i]!;
+    if (w.time > h.until) {
+      s.warnings.splice(i, 1);
+      continue;
+    }
+    ctx.globalAlpha = 0.6 + 0.4 * Math.sin(w.time * 11);
+    worldCircle(ctx, stage, h, h.radius, '#ff7a45', 3);
+    ctx.globalAlpha = 1;
+    worldCircle(ctx, stage, h, (h.radius * (h.until - w.time)) / Math.max(0.1, h.until - h.from), '#ffd0b0', 2);
+  }
+  for (const strike of w.superStrikes) {
+    const { radius, duration } = SUPERWEAPONS[strike.kind];
+    if (strike.t > duration) continue;
+    const beat = 0.55 + 0.45 * Math.sin(w.time * 9);
+    ctx.globalAlpha = beat;
+    worldCircle(ctx, stage, strike, radius, '#ff4a35', 4);
+    ctx.globalAlpha = 1;
+    // Ring, der sich bis zum Einschlag zusammenzieht
+    if (strike.t < 0) worldCircle(ctx, stage, strike, radius * (-strike.t / SUPERWEAPONS[strike.kind].warning), '#ffb09f', 2);
+  }
+}
+
+/** Umkämpfte Stellungen und Kisten: Kreis am Boden, Schild mit Buchstabe oder Restzeit. */
+function drawVariety(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
+  const w = s.world;
+  if (!w.variety) return;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const z of w.variety.zones) {
+    const color = sideColor(w, z.side) ?? '#e9e2cf';
+    worldCircle(ctx, stage, z, ZONES.radius, color, 3, z.side === null ? [12, 9] : []);
+    if (z.progress > 0 && z.claim !== null) worldCircle(ctx, stage, z, (ZONES.radius * z.progress) / ZONES.captureSeconds, sideColor(w, z.claim)!, 3);
+    const [x, y] = stage.toScreen(z.x, 5, z.z);
+    ctx.fillStyle = 'rgba(8,22,26,.85)';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, 17, 0, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.font = '700 19px "Saira Semi Condensed", sans-serif';
+    ctx.fillText(z.name, x, y + 1);
+  }
+  for (const c of w.variety.crates) {
+    const beat = 0.6 + 0.4 * Math.sin(w.time * 5);
+    ctx.globalAlpha = beat;
+    worldCircle(ctx, stage, c, EVENT_RULES.reach, c.content === 'panzer' ? '#7fd0ff' : '#ffd060', 3);
+    ctx.globalAlpha = 1;
+    const [x, y] = stage.toScreen(c.x, 4.4, c.z);
+    ctx.font = '700 14px "Saira Semi Condensed", sans-serif';
+    ctx.fillStyle = 'rgba(8,22,26,.8)';
+    ctx.fillRect(x - 33, y - 11, 66, 22);
+    ctx.fillStyle = c.content === 'panzer' ? '#7fd0ff' : '#ffd060';
+    ctx.fillText(c.content === 'panzer' ? 'Panzer' : 'Vorräte', x, y + 1);
+  }
+}
+
+/** Farbe der ersten Seite eines Bündnisses. */
+export const sideColor = (w: World, side: number | null): string | null => (side === null ? null : TEAM_COLORS[w.colors[w.teams.find((t) => w.sides[t] === side) ?? 0]].ui);
+
+/** Kreis am Boden in Spieleinheiten, mit richtiger Perspektive. */
+function worldCircle(
+  ctx: CanvasRenderingContext2D, stage: Stage, at: { x: number; z: number }, radius: number, color: string, line: number, dash: number[] = [],
+): void {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = line;
+  ctx.setLineDash(dash);
+  ctx.beginPath();
+  for (let i = 0; i <= 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    ctx.lineTo(...stage.toScreen(at.x + Math.cos(a) * radius, 0.2, at.z + Math.sin(a) * radius));
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
 }
 
 /** Kreis am Boden, durch den Blickwinkel leicht gestaucht. */

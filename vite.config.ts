@@ -2,6 +2,13 @@ import { defineConfig } from 'vitest/config';
 import { GAME_NAME } from './src/data/game.ts';
 import { BENCHMARK } from './src/data/graphics.ts';
 
+/** Beschreibung für „Zum Startbildschirm hinzufügen“. Der Name kommt aus `game.ts`. */
+const MANIFEST = JSON.stringify({
+  name: GAME_NAME, short_name: GAME_NAME, lang: 'de', start_url: '.', scope: '.', display: 'fullscreen', orientation: 'any',
+  background_color: '#060d11', theme_color: '#060d11', categories: ['games'],
+  icons: [192, 512].flatMap((s) => ['any', 'maskable'].map((purpose) => ({ src: `symbol-${s}.png`, sizes: `${s}x${s}`, type: 'image/png', purpose }))),
+});
+
 const PLACEHOLDERS: Record<string, string> = {
   '%GAME_NAME%': GAME_NAME,
   '%UNITS%': String(BENCHMARK.presets.gemischt.units),
@@ -13,6 +20,15 @@ export default defineConfig({
     {
       // Werte aus src/data in index.html einsetzen, damit sie nur an einer Stelle stehen.
       name: 'platzhalter',
+      configureServer(server) {
+        server.middlewares.use('/app.webmanifest', (_, res) => {
+          res.setHeader('Content-Type', 'application/manifest+json');
+          res.end(MANIFEST);
+        });
+      },
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'app.webmanifest', source: MANIFEST });
+      },
       transformIndexHtml: {
         order: 'pre',
         handler: (html) => Object.entries(PLACEHOLDERS).reduce((h, [key, value]) => h.replaceAll(key, value), html),

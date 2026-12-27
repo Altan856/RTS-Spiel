@@ -12,14 +12,14 @@ const LAMP = '#ffe9b8';
 const GLASS = '#101c21';
 const FORWARD = [Math.PI / 2, 0, 0] as const;
 
-const vehicleSurface = (o: Partial<SurfaceSpec>): SurfaceSpec => ({ resolution: 1024, style: 'fahrzeug', dustHeight: 1.1, reach: 0.55, cullInside: true, ...o });
+export const vehicleSurface = (o: Partial<SurfaceSpec>): SurfaceSpec => ({ resolution: 1024, style: 'fahrzeug', dustHeight: 1.1, reach: 0.55, cullInside: true, ...o });
 
-const number = (part: string, side: 1 | -1, at: P3, text: string): Decal => ({
+export const number = (part: string, side: 1 | -1, at: P3, text: string): Decal => ({
   part, at, normal: [side, 0, 0], up: [0, 1, 0], size: [0.34, 0.2], shape: 'zahl', text, color: '#d8d3c2',
 });
 
 /** Geländereifen mit Stollen und Felge, drehbar über den Zusatzwert a. */
-function wheel(m: Mesh, s: 1 | -1, x: number, y: number, z: number, r: number, width: number): void {
+export function wheel(m: Mesh, s: 1 | -1, x: number, y: number, z: number, r: number, width: number): void {
   const side = { rot: [0, 0, (-s * Math.PI) / 2] as const };
   const at = (d: number): P3 => [s * (x + d), y, z];
   m.set({ a: [1, z, y, s], b: [r, 0] });
@@ -39,7 +39,7 @@ function wheel(m: Mesh, s: 1 | -1, x: number, y: number, z: number, r: number, w
   m.set({ a: [0, 0, 0, s], b: [0, 0] });
 }
 
-function lamp(m: Mesh, x: number, y: number, z: number, red = false): void {
+export function lamp(m: Mesh, x: number, y: number, z: number, red = false): void {
   m.use('metall', DARK).box(0.22, 0.17, 0.1, { at: [x, y, z - (red ? -0.02 : 0.03)], bevel: 0.03 });
   m.use('licht', red ? '#ff5038' : LAMP, 1, red ? 0.6 : 0.75).box(0.14, 0.09, 0.03, { at: [x, y + 0.04, z + (red ? -0.04 : 0.035)], bevel: 0 });
   m.set({ glow: 0 });
@@ -340,39 +340,6 @@ export function helicopter(): ModelSource {
         number('hull', 1, [0.55, 0.42, -0.95], '08'), number('hull', -1, [-0.55, 0.42, -0.95], '08'),
       ],
       seams: [-0.55, 0.3, -1.9].map((z) => ({ part: 'hull', normal: [0, 0, 1] as P3, offset: z, min: [-0.7, -0.3, -3] as P3, max: [0.7, 1.0, 1] as P3 })),
-    }),
-  };
-}
-
-/* ---------- Kampfjet für den Luftschlag ---------- */
-
-export function jet(): ModelSource {
-  const m = new Mesh();
-  const along = { rot: [Math.PI / 2, 0, 0] as const };
-  const body = (rings: [number, number, number, number, number][], boxy: number): Mesh =>
-    m.tube(rings.map(([x, z, y, rx, ry]) => [x, z, -y, rx, ry]), 12, { ...along, boxy });
-  m.use('lack', 'H');
-  body([[0, -3.1, 0.1, 0.5, 0.3], [0, -1.5, 0.12, 0.62, 0.36], [0, 0.4, 0.12, 0.55, 0.38], [0, 1.6, 0.12, 0.36, 0.34], [0, 2.7, 0.05, 0.2, 0.2], [0, 3.6, -0.02, 0.05, 0.05]], 3);
-  m.use('glas', GLASS);
-  body([[0, 0.7, 0.36, 0.1, 0.08], [0, 1.1, 0.44, 0.22, 0.18], [0, 1.6, 0.4, 0.21, 0.17], [0, 2.15, 0.26, 0.08, 0.06]], 2);
-  for (const s of SIDES) {
-    // Lufteinläufe, Tragflächen, Leitwerke, Triebwerke, Bomben
-    m.use('lack', 'D').box(0.36, 0.5, 1.9, { at: [s * 0.62, -0.22, 0.1], top: [0.9, 0.92], bevel: 0.05 });
-    m.use('metall', '#0d0e0f').box(0.28, 0.36, 0.03, { at: [s * 0.62, -0.15, 1.05], bevel: 0 });
-    m.use('lack', 'H').loft([[s * 0.5, -1.9], [s * 0.5, 0.9], [s * 3.3, -1.1], [s * 3.3, -1.75]], 0.02, [[s * 0.5, -1.85], [s * 0.5, 0.8], [s * 3.25, -1.15], [s * 3.25, -1.72]], 0.12, { bevel: 0.02 });
-    m.loft([[s * 0.45, -3.4], [s * 0.45, -2.3], [s * 1.75, -3.1], [s * 1.75, -3.55]], 0.04, [[s * 0.45, -3.38], [s * 0.45, -2.35], [s * 1.72, -3.12], [s * 1.72, -3.52]], 0.1, { bevel: 0.01 });
-    m.box(0.07, 1.25, 1.0, { at: [s * 0.55, 0.32, -2.6], rot: [0, 0, -s * 0.22], top: [0.8, 0.5], shift: [0, -0.45], bevel: 0.02 });
-    m.use('metall', '#3a3532').cylinder(0.27, 0.22, 0.6, 14, { at: [s * 0.27, 0.1, -2.95], rot: [-Math.PI / 2, 0, 0] });
-    m.use('licht', '#ff9a4a', 1, 1.6).cylinder(0.18, 0.18, 0.02, 12, { at: [s * 0.27, 0.1, -3.55], rot: [-Math.PI / 2, 0, 0], bevel: 0 }).set({ glow: 0 });
-    for (const x of [1.4, 2.2]) m.use('lack', '#55573f').cylinder(0.1, 0.1, 0.9, 9, { at: [s * x, -0.1, -1.2], ...along }).cylinder(0.1, 0.02, 0.25, 9, { at: [s * x, -0.1, -0.3], ...along, bevel: 0 });
-    m.use('lack', '#6a6c5a').cylinder(0.05, 0.05, 1.2, 7, { at: [s * 3.32, 0.07, -1.9], ...along });
-  }
-  return {
-    name: 'jet', parts: [{ name: 'hull', mesh: m }],
-    surface: vehicleSurface({
-      resolution: 512, dustHeight: -9, dustAmount: 0.1,
-      soot: [{ part: 'hull', at: [0.27, 0.1, -3.5], radius: 0.7, strength: 0.7 }, { part: 'hull', at: [-0.27, 0.1, -3.5], radius: 0.7, strength: 0.7 }],
-      decals: ([1, -1] as const).map((s): Decal => ({ part: 'hull', at: [s * 2.3, 0.12, -1.0], normal: [0, 1, 0], up: [0, 0, 1], size: [0.22, 2.2], shape: 'streifen', color: 'team' })),
     }),
   };
 }

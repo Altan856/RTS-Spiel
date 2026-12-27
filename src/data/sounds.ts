@@ -1,0 +1,94 @@
+import type { CountryType } from './countries';
+
+/** Klänge: welche Aufnahme zu welchem Ereignis gehört und wie laut. Dateien liegen in `src/assets/ton/`, Herkunft in `ASSETS.md`. */
+export interface Layer {
+  /** Dateiname ohne Nummer. Aus mehreren Varianten wird zufällig gewählt. */
+  clip: string;
+  gain: number;
+  /** Streuung der Tonhöhe um diesen Wert. */
+  rate?: number;
+  /** Verzögerung in Sekunden. */
+  delay?: number;
+}
+
+export interface SoundDef {
+  layers: readonly Layer[];
+  /** Mindestabstand zum gleichen Klang in Sekunden. */
+  gap?: number;
+  /** Wie weit er trägt, 1 = normal. Große Explosionen hört man über die halbe Karte. */
+  carry?: number;
+}
+
+const one = (clip: string, gain: number, rest: Partial<SoundDef> & { rate?: number } = {}): SoundDef => {
+  const { rate, ...def } = rest;
+  return { layers: [{ clip, gain, ...(rate !== undefined && { rate }) }], ...def };
+};
+
+export const SOUNDS = {
+  // Waffen
+  mg: one('mg', 0.34, { gap: 0.05 }),
+  gatling: one('gatling', 0.42, { gap: 0.055 }),
+  sniper: one('sniper', 0.7, { carry: 1.4 }),
+  flame: one('flamme', 0.5, { gap: 0.22 }),
+  cannon: one('kanone', 0.8, { gap: 0.05, carry: 1.3 }),
+  tower: one('turm', 0.6, { gap: 0.06, carry: 1.1 }),
+  artillery: one('artillerie', 0.95, { gap: 0.1, carry: 1.8 }),
+  mortar: one('moerser', 0.6, { gap: 0.08 }),
+  rocket: one('rakete', 0.6, { gap: 0.07, carry: 1.2 }),
+  missile: one('lenkrakete', 0.55, { gap: 0.08, carry: 1.2 }),
+  sam: one('lenkrakete', 0.75, { gap: 0.1, carry: 1.5, rate: 0.92 }),
+  salvo: one('lenkrakete', 0.5, { gap: 0.07, carry: 1.4, rate: 1.12 }),
+  ballistic: { layers: [{ clip: 'lenkrakete', gain: 0.8, rate: 0.7 }, { clip: 'start', gain: 0.5, rate: 1.1 }], gap: 0.6, carry: 2 },
+  naval: one('schiffsgeschuetz', 1, { gap: 0.12, carry: 2.2 }),
+  railgun: { layers: [{ clip: 'strom', gain: 0.8, rate: 1.25 }, { clip: 'schiffsgeschuetz', gain: 0.75, rate: 1.35, delay: 0.03 }], gap: 0.2, carry: 2 },
+  laser: one('strahl', 0.4, { gap: 0.3, rate: 1.8 }),
+  // Treffer
+  boom: one('explosion', 0.85, { gap: 0.05, carry: 1.5 }),
+  bigboom: one('grossexplosion', 1, { gap: 0.15, carry: 2.4 }),
+  pop: one('granate', 0.5, { gap: 0.045 }),
+  ricochet: one('querschlaeger', 0.22, { gap: 0.16 }),
+  splash: one('wasser', 0.6, { gap: 0.1 }),
+  collapse: one('einsturz', 0.8, { gap: 0.4, carry: 1.6 }),
+  napalm: one('napalm', 0.8, { gap: 0.2, carry: 1.6 }),
+  // Großereignisse
+  jet: one('jet', 0.6, { gap: 1.2, carry: 2 }),
+  launch: { layers: [{ clip: 'sirene', gain: 0.5 }, { clip: 'start', gain: 0.8, delay: 0.3 }], gap: 2 },
+  mega: { layers: [{ clip: 'grossexplosion', gain: 1, rate: 0.75 }, { clip: 'einsturz', gain: 0.6, delay: 0.35 }], gap: 0.4 },
+  nuke: one('atom', 1.25, { gap: 2 }),
+  emp: { layers: [{ clip: 'strom', gain: 0.9, rate: 0.8 }], carry: 2 },
+  beam: { layers: [{ clip: 'strahl', gain: 0.8 }, { clip: 'strom', gain: 0.5 }], gap: 0.5, carry: 3 },
+  whistle: one('pfeifen', 0.35, { gap: 0.4, carry: 1.6 }),
+  // Meldungen
+  alarm: one('alarm', 0.4, { gap: 2.5 }),
+  basisalarm: one('basisalarm', 0.5, { gap: 6 }),
+  done: { layers: [{ clip: 'metall', gain: 0.3 }], gap: 0.3 },
+  ready: one('durchladen', 0.45, { gap: 0.2 }),
+  order: one('durchladen', 0.2, { gap: 0.12, rate: 1.15 }),
+  attack: one('durchladen', 0.32, { gap: 0.12, rate: 0.9 }),
+  place: { layers: [{ clip: 'metall', gain: 0.5, rate: 0.8 }], gap: 0.2 },
+  build: one('nieten', 0.28, { gap: 1.1 }),
+} satisfies Record<string, SoundDef>;
+
+/** Kurze Bediengeräusche, die im Code entstehen. */
+export type Beep = 'click' | 'error' | 'rank';
+export type Sound = keyof typeof SOUNDS | Beep;
+
+/** Dauerklänge und ihre Lautstärke bei vollem Pegel. */
+export const LOOPS = {
+  'l-panzer': 0.34, 'l-laster': 0.22, 'l-hubschrauber': 0.42, 'l-duese': 0.3, 'l-schiff': 0.3, 'l-feuer': 0.36, 'l-front': 0.5, 'l-wind': 0.1, 'l-schneewind': 0.16, 'l-brandung': 0.16,
+  /** Sirene des Warnturms, läuft, solange er heult. */
+  'l-sirene': 0.42, 'l-sirene2': 0.34, 'l-sirene3': 0.4, 'l-sirene4': 0.46, 'l-sirene5': 0.38,
+} as const;
+export type Loop = keyof typeof LOOPS;
+/** Genaue Länge eines Durchlaufs in Sekunden, wo der Übergang auf die Schwingung passen muss. */
+export const LOOP_LENGTHS: Partial<Record<Loop, number>> = { 'l-sirene': 5.2, 'l-sirene2': 3.2, 'l-sirene3': 2.4, 'l-sirene4': 6, 'l-sirene5': 2.8 };
+/** Die Sirene heult so viele Sekunden laut und sinkt dann auf diesen Anteil. */
+export const SIREN_FADE = { loudFor: 7, over: 3, rest: 0.22 };
+/** Welche Sirene in welchem Land heult. */
+export const SIRENS: Record<CountryType, Loop> = {
+  usa: 'l-sirene2', china: 'l-sirene5', grf: 'l-sirene4', syndikat: 'l-sirene4', tuerkei: 'l-sirene', russland: 'l-sirene', europa: 'l-sirene3',
+  arabien: 'l-sirene2', indien: 'l-sirene5', pakistan: 'l-sirene', japan: 'l-sirene3', afrika: 'l-sirene4', suedamerika: 'l-sirene5',
+};
+
+/** So viele Klänge höchstens gleichzeitig, danach fallen die leisesten weg. */
+export const MAX_VOICES = 34;

@@ -1,19 +1,51 @@
 /** Gebäude: Baufortschritt, Produktion, Reparatur, Türme. */
+import { formMarch } from './march';
+import { SQUAD_BUILD_TIME } from '../data/squads';
 import { RULES } from '../data/rules';
-import { UNITS } from '../data/units';
-import { aimAt, findTarget, reload, shoot } from './combat';
+import { clamp, wrapAngle } from '../core/math';
+import { findTarget, isDoomed, reload, shoot } from './combat';
+import { CELL, cellX, cellZ } from '../map/terrain';
+import { freeSpot } from './collision';
+import { launchCell } from './placement';
 import { orderMove } from './orders';
-import { doorOf, frontOf } from './pathing';
+import { freeSlot, parkedFlight, parkHeading, slotPosition } from './jets';
+import { at, facingAngle } from '../core/facing';
+import { doorOf, inFront } from './pathing';
+import { chargeSuperweapon } from './superweapons';
 import type { Building, World } from './types';
-import { distanceTo, isSeen, lowPower, spawnUnit, updatePower } from './world';
+import { defOf, distanceTo, isSeen, lowPower, spawnUnit, startHeading, updatePower } from './world';
 
 export function stepBuilding(w: World, b: Building, dt: number): void {
   b.cooldown -= dt;
   b.scanIn -= dt;
   if (!b.done) return;
+  if (b.stun > 0) {
+    b.stun -= dt;
+    return;
+  }
   if (b.repairing) repair(w, b, dt);
   if (b.def.weapon && !lowPower(w, b.team)) defend(w, b, dt);
   if (b.queue.length) produce(w, b, dt);
+  if (b.type === 'waffe') chargeSuperweapon(w, b, dt);
+  if (b.research) study(w, b, dt);
+}
+
+function study(w: World, b: Building, dt: number): void {
+  const r = b.research!;
+  r.left -= dt * (lowPower(w, b.team) ? RULES.lowPowerFactor : 1);
+  if (r.left > 0) return;
+  b.research = null;
+  if (w.upgrades[b.team].includes(r.upgrade)) return;
+  w.upgrades[b.team] = [...w.upgrades[b.team], r.upgrade];
+  // Vorhandene Einheiten werden sofort besser, ihr Schaden bleibt anteilig gleich.
+  for (const u of w.units) {
+    if (u.team !== b.team) continue;
+    const share = u.hp / u.maxHp;
+    u.def = defOf(w, u.team, u.type);
+    u.maxHp = u.def.hp;
+    u.hp = u.maxHp * share;
+  }
+  w.emit({ type: 'researched', team: b.team, upgrade: r.upgrade });
 }
 
 /** Baut `dt` Sekunden lang weiter. Ruft ein Bulldozer auf, solange er vor Ort ist. */
@@ -25,10 +57,12 @@ export function construct(w: World, b: Building, dt: number): void {
   b.done = true;
   b.progress = 1;
   updatePower(w);
+  // Eine Superwaffe bleibt keiner Seite verborgen.
+  if (b.type === 'waffe') b.known = true;
   // Jede Raffinerie bringt einen Sammler mit.
   if (b.type === 'raffinerie') {
     const [x, z] = doorOf(b);
-    spawnUnit(w, 'sammler', b.team, x, z, { heading: 0 });
+    spawnUnit(w, 'sammler', b.team, x, z, { heading: facingAngle(b.facing) });
   }
   w.emit({ type: 'built', building: b });
 }
@@ -45,30 +79,98 @@ function defend(w: World, b: Building, dt: number): void {
   if (b.target && (b.target.dead || distanceTo(b, b.target) > weapon.range || (b.team === 0 && !isSeen(w, b.target)))) {
     b.target = null;
   }
+  if (b.target && isDoomed(w, b.target)) b.target = null;
   if (!b.target && b.scanIn <= 0) {
     b.scanIn = 0.25;
     b.target = findTarget(w, b, weapon, weapon.range);
   }
-  if (b.target && aimAt(b, b.target, dt, RULES.towerTurnRate) && b.cooldown <= 0) {
-    reload(b, weapon.cooldown, dt);
+  if (!b.target) {
+    // Ohne Ziel sucht das Geschütz langsam die Gegend ab.
+    const { angle, speed, turnRate } = RULES.towerSweep;
+    const home = startHeading(w, b.team);
+    turnBarrels(b, home + Math.sin(w.time * speed + b.id) * angle, turnRate, dt);
+  } else if (turnBarrels(b, Math.atan2(b.target.x - b.x, b.target.z - b.z), RULES.towerTurnRate, dt) && b.cooldown <= 0) {
+    if (weapon.burst) b.burstLeft = (b.burstLeft || weapon.burst.count) - 1;
+    reload(b, weapon.burst && b.burstLeft ? weapon.burst.interval : weapon.cooldown, dt);
     shoot(w, b, b.target, weapon);
   }
 }
 
-function produce(w: World, b: Building, dt: number): void {
-  const type = b.queue[0]!;
-  b.queueProgress += (dt / UNITS[type].buildTime) * (lowPower(w, b.team) ? RULES.lowPowerFactor : 1);
+/** Dreht das Geschütz mit Schwung und bremst rechtzeitig ab. true = zeigt aufs Ziel. */
+function turnBarrels(b: Building, angle: number, rate: number, dt: number): boolean {
+  const off = wrapAngle(angle - b.turret);
+  const wanted = Math.sign(off) * Math.min(rate, Math.sqrt(2 * RULES.towerAcceleration * Math.abs(off)));
+  b.turretSpeed += clamp(wanted - b.turretSpeed, -RULES.towerAcceleration * dt, RULES.towerAcceleration * dt);
+  const move = b.turretSpeed * dt;
+  b.turret = wrapAngle(b.turret + (Math.abs(move) > Math.abs(off) && Math.sign(move) === Math.sign(off) ? off : move));
+  return Math.abs(off) < 0.12;
+}
+
+/** Ein Trupp ist ein einziger Auftrag: Alle werden zugleich fertig, marschieren zu zweit aus dem Tor und stellen sich davor auf. */
+function produceSquad(w: World, b: Building, squad: number, dt: number): void {
+  const members = b.queue.filter((_, i) => b.queueSquad[i] === squad);
+  const time = members.reduce((sum, t) => sum + defOf(w, b.team, t).buildTime, 0) * SQUAD_BUILD_TIME;
+  b.queueProgress += (dt / time) * (lowPower(w, b.team) ? RULES.lowPowerFactor : 1);
   if (b.queueProgress < 1) return;
   b.queueProgress = 0;
+  b.queue = b.queue.filter((_, i) => b.queueSquad[i] !== squad);
+  b.queueSquad = b.queueSquad.filter((id) => id !== squad);
+  const half = (b.def.size * CELL) / 2;
+  const units = members.map((type, i) => {
+    const row = Math.floor(i / 2);
+    const deep = Math.min(row, 3) * 1.15;
+    const exit = { building: b.id, facing: b.facing, left: deep + half + 1.4, wait: Math.max(0, row - 3) * 0.3 };
+    const unit = spawnUnit(w, type, b.team, ...at(b, i % 2 ? 0.55 : -0.55, -deep), { heading: facingAngle(b.facing), exit });
+    unit.squad = squad;
+    unit.formation = 'linie';
+    return unit;
+  });
+  const [gx, gz] = b.rally ?? inFront(b, 11);
+  orderMove(w, units, 'attackMove', gx, gz);
+  formMarch(w, units, 'attackMove', gx, gz);
+  for (const unit of units) w.emit({ type: 'trained', unit });
+  w.emit({ type: 'squadReady', squad, team: b.team });
+}
+
+function produce(w: World, b: Building, dt: number): void {
+  if (b.queueSquad[0]) return produceSquad(w, b, b.queueSquad[0], dt);
+  const type = b.queue[0]!;
+  const { buildTime, body, armor, jet } = defOf(w, b.team, type);
+  b.queueProgress += (dt / buildTime) * (lowPower(w, b.team) ? RULES.lowPowerFactor : 1);
+  if (b.queueProgress < 1) return;
+  const parking = jet ? freeSlot(w, b.team, b) : null;
+  // Kein Stellplatz frei: Der fertige Jet wartet im Hangar.
+  if (jet && !parking) {
+    b.queueProgress = 1;
+    return;
+  }
+  b.queueProgress = 0;
   b.queue.shift();
+  b.queueSquad.shift();
+  if (jet && parking) {
+    const [x, z] = slotPosition(parking.base, parking.slot);
+    const unit = spawnUnit(w, type, b.team, x, z, { heading: parkHeading(parking.base, parking.slot), flight: parkedFlight(parking.base, parking.slot, jet.ammo) });
+    w.emit({ type: 'trained', unit });
+    return;
+  }
+  if (armor === 'ship') {
+    // Stapellauf: Das Schiff liegt gleich im tiefen Wasser neben dem Hafen.
+    const cell = launchCell(w, b.x, b.z, (b.def.size * CELL) / 2);
+    const [sx, sz] = freeSpot(w, type, cellX(cell), cellZ(cell));
+    const unit = spawnUnit(w, type, b.team, sx, sz, { heading: Math.atan2(sx - b.x, sz - b.z) });
+    if (b.rally) orderMove(w, [unit], unit.def.weapon ? 'attackMove' : 'move', ...b.rally);
+    w.emit({ type: 'trained', unit });
+    return;
+  }
   // Bodeneinheiten entstehen im Gebäude und kommen durch das Tor heraus.
-  const { length } = UNITS[type].body;
-  const air = UNITS[type].armor === 'air';
-  const front = frontOf(b);
-  const exit = air ? null : { building: b.id, z: front + length / 2 + 0.4 };
-  const unit = spawnUnit(w, type, b.team, b.x, b.z - (air ? 0 : 0.6), { heading: 0, exit });
+  const { length } = body;
+  const air = armor === 'air';
+  const inset = air ? 0 : 0.6;
+  const exit = air ? null : { building: b.id, facing: b.facing, left: inset + (b.def.size * CELL) / 2 + length / 2 + 0.4 };
+  const unit = spawnUnit(w, type, b.team, ...at(b, 0, -inset), { heading: facingAngle(b.facing), exit });
   if (type !== 'sammler') {
-    const [gx, gz] = b.rally ?? [b.x + w.rng.centered() * 12, front + 6 + w.rng.next() * 6];
+    const side = w.rng.centered() * 12;
+    const [gx, gz] = b.rally ?? inFront(b, 6 + w.rng.next() * 6, side);
     orderMove(w, [unit], unit.def.weapon ? 'attackMove' : 'move', gx, gz);
   }
   w.emit({ type: 'trained', unit });

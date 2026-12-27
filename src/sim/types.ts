@@ -1,16 +1,34 @@
+import type { EventType, StyleType, VictoryType } from '../data/variety';
+import type { Shape } from '../data/rules';
+import type { Daytime } from '../data/light';
 import type { BuildingDef, BuildingType } from '../data/buildings';
 import type { Difficulty } from '../data/difficulty';
+import type { CountryType } from '../data/countries';
+import type { Stance } from '../data/rules';
+import type { TeamColor } from '../data/teamColors';
+import type { GeneralType } from '../data/generals';
 import type { PowerType } from '../data/powers';
+import type { HazardKind, ShotKind, SuperweaponType } from '../data/superweapons';
+import type { UpgradeType } from '../data/upgrades';
 import type { UnitDef, UnitType } from '../data/units';
 import type { WeaponKind } from '../data/weapons';
+import type { Facing } from '../core/facing';
+import type { MountState } from './mounts';
+import type { Sortie } from './sorties';
+import type { MissionState } from './mission';
+import type { MapType } from '../data/map';
 import type { Rng } from '../core/rng';
 
 /** 0 = Mensch (blau, Südwesten), 1 = Computer (rot, Nordosten). */
-export type Team = 0 | 1;
-export const TEAMS: readonly Team[] = [0, 1];
+/** Eine Seite. 0 ist immer der Mensch. */
+export type Team = 0 | 1 | 2 | 3 | 4 | 5;
+export const MAX_TEAMS = 6;
+/** Ein Wert je Seite. Gefüllt sind nur die Plätze der mitspielenden Seiten (`World.teams`). */
+export type PerTeam<T> = [T, T, T, T, T, T];
+export const perTeam = <T>(count: number, make: (team: Team) => T): PerTeam<T> => Array.from({ length: count }, (_, i) => make(i as Team)) as unknown as PerTeam<T>;
 
 /** Aktueller Auftrag einer Einheit. */
-export type Order = 'idle' | 'move' | 'attackMove' | 'attack' | 'harvest' | 'build';
+export type Order = 'idle' | 'move' | 'attackMove' | 'attack' | 'harvest' | 'build' | 'enter' | 'capture' | 'mend' | 'guard';
 
 interface EntityBase {
   id: number;
@@ -31,6 +49,10 @@ interface EntityBase {
   scanIn: number;
   /** Seite des nächsten Schusses bei Doppelrohren. */
   side: 1 | -1;
+  /** So viele Sekunden noch durch einen Störimpuls lahmgelegt. */
+  stun: number;
+  /** Soldaten in Bunker, Haus oder Fahrzeug. */
+  occupants: Occupant[];
 }
 
 export interface Unit extends EntityBase {
@@ -53,6 +75,8 @@ export interface Unit extends EntityBase {
   goalZ: number;
   goalCell: number;
   waypoint: [number, number] | null;
+  /** Aktuelle Teilstrecke eines Fahrzeugs: von x, z nach x, z. Rechts daneben liegt seine Spur. */
+  leg: [number, number, number, number] | null;
   /** Sekunden, bis der Weg neu geprüft wird. */
   repathIn: number;
   stuckFor: number;
@@ -68,28 +92,109 @@ export interface Unit extends EntityBase {
   closest: number;
   noProgressFor: number;
   squeezeFor: number;
+  /** Letzte Prüfung, ob das Fahrzeug vorankommt: Ort und Sekunden seitdem. */
+  probeX: number;
+  probeZ: number;
+  probeFor: number;
+  /** Soll in Formation marschieren, sobald die Gruppe einen Auftrag bekommt. */
+  formation: Shape | '';
+  /** Laufender Marsch: Gruppe, Platz bei der Aufstellung, Abstand nach hinten und zur Seite und erlaubtes Tempo. */
+  march: { group: March; x: number; z: number; back: number; side: [x: number, z: number]; speed: number; /** Spur neben der Linie und Punkt, bei dem die Einheit gerade ist. */ lane: number; at: number } | null;
   /** Ziel, auf das im Vorbeifahren geschossen wird. */
   passingTarget: Entity | null;
+  /** Noch ausstehende Schüsse der laufenden Salve. */
+  burstLeft: number;
   lastHit: number;
+  /** Wann zuletzt Nachbarn zu Hilfe gerufen wurden. */
+  calledAt: number;
   xp: number;
   rank: number;
   cargo: number;
   unloading: boolean;
+  /** Bereich, den die Einheit sichert. Ihr Platz darin ist homeX, homeZ. */
+  guard: { x: number; z: number; r: number } | null;
+  stance: Stance;
   /** Zuletzt aufgegebenes Vorkommen, weil andere davorstanden. */
   skipOre: number;
   oreIndex: number;
   /** Baustelle, an der ein Bulldozer arbeitet, seine Stelle dort und die Zeit, bis er weiterrückt. */
   buildId: number;
+  /** Haus, das ein Soldat gerade ansteuert. */
+  houseId: number;
   workSpot: [number, number] | null;
   workLeft: number;
   /** Sammler und Bulldozer bleiben nach dem Fahren stehen, statt sich Arbeit zu suchen. */
   stayPut: boolean;
   /** Gehört zu einer Angriffswelle der KI. */
   inWave: boolean;
-  /** Fährt gerade aus einem Gebäude: dessen Nummer und die z-Lage, ab der es draußen ist. */
-  exit: { building: number; z: number } | null;
-  /** Restliche Fallhöhe bei einer Luftlandung. */
+  /** Fährt gerade aus einem Gebäude: dessen Nummer, die Richtung und der Weg, der noch fehlt. */
+  /** Verlässt gerade ein Gebäude: restlicher Weg und, bei einem Trupp, Sekunden bis er an der Reihe ist. */
+  exit: { building: number; facing: Facing; left: number; wait?: number } | null;
+  /** Nur bei Kampfjets. */
+  flight: Flight | null;
+  /** Flugzeuge: übrige Täuschkörper, Zeit bis zum nächsten, und laufendes Ausweichmanöver (Sekunden, Seite im Vorzeichen). */
+  flares: number;
+  flareIn: number;
+  evade: number;
+  /** Restliche Fallhöhe bei einer Luftlandung, am Fallschirm oder am Seil eines Hubschraubers. */
   fall: number;
+  onRope: boolean;
+  /** Hubschrauber setzt gerade Soldaten ab, Sekunden bis zum nächsten. */
+  dropping: boolean;
+  /** Hubschrauber: 1 = in der Luft, 0 = gelandet. */
+  hover: number;
+  dropIn: number;
+  /** Wann zuletzt ein Sanitäter geholfen hat. */
+  healedAt: number;
+  /** Commander in der Nähe bis zu diesem Zeitpunkt, und wie stark er wirkt. */
+  ledUntil: number;
+  led: { armour: number; haste: number } | null;
+  /** Unter welcher Fähigkeit er gerade steht, für die Darstellung. */
+  boost: 'schild' | 'sturm' | '';
+  /** Hilft Kameraden bis zu diesem Zeitpunkt, und bis wann ihn der Mensch auch im Nebel sieht. */
+  helpUntil: number;
+  spotted: number;
+  /** Nummer des Trupps, 0 = keiner. */
+  squad: number;
+  /** Flugzeugträger: Sekunden bis zum nächsten Ersatzjet. */
+  refit: number;
+  /** Weitere Geschütze, siehe `MOUNTS`. */
+  mounts: MountState[];
+  /** Einsatz der Bordjets eines Trägers: Ort oder Ziel. Der Träger bleibt, wo er ist. */
+  strike: { x: number; z: number; target: number } | null;
+  /** Flugzeug einer Generalsfähigkeit, hört auf keine Befehle. */
+  sortie: Sortie | null;
+}
+
+/** Zustand eines Kampfjets. */
+export interface Flight {
+  /** Geparkt, zur Bahn, Start, freier Flug, Rückflug, Landeanflug, Ausrollen, zum Stellplatz. */
+  phase: 'parked' | 'out' | 'roll' | 'fly' | 'home' | 'final' | 'rollout' | 'in';
+  /** Nummer des Flughafens und Stellplatz dort. 0 und -1 = heimatlos. */
+  base: number;
+  slot: number;
+  ammo: number;
+  /** Höhe über dem Boden, jetzt und vor dem letzten Schritt. */
+  alt: number;
+  prevAlt: number;
+  reload: number;
+  /** Fliegt nach einem Angriff erst weiter, bevor er wendet. */
+  away: boolean;
+  loiter: number;
+  /** Gemeinsam losgeschickte Jets fliegen in Formation: Nummer der Gruppe, eigener Platz und bisherige Wartezeit. */
+  wing: { id: number; index: number; waited: number } | null;
+  /** Schert vor dem Ziel aus: Richtung und restliche Sekunden. */
+  split?: { angle: number; left: number } | null;
+  /** Flieht: Richtung und restliche Sekunden. */
+  flee?: { angle: number; left: number } | null;
+  calmUntil?: number;
+  /** Startbahn (0 oder 1), und ob er am Start steht und auf den Partner wartet, seit so vielen Sekunden. */
+  lane?: number;
+  /** Rollt auf dem Träger: Lage ab der Schiffsmitte, seitlich und nach vorn. */
+  deck?: [number, number];
+  waited?: number;
+  /** Bordjet mit eigenem Befehl des Spielers. Er gehört erst wieder zur Decksbereitschaft, wenn der Auftrag endet. */
+  free?: boolean;
 }
 
 export interface Building extends EntityBase {
@@ -99,17 +204,54 @@ export interface Building extends EntityBase {
   /** Linke obere Ecke in Zellen, auch mit Nachkommastellen. */
   cellX: number;
   cellZ: number;
+  /** Wohin das Tor zeigt. */
+  facing: Facing;
   done: boolean;
   /** Baufortschritt von 0 bis 1. */
   progress: number;
   queue: UnitType[];
+  /** Zuletzt getroffen. */
+  struckAt: number;
+  /** Warnturm heult und blinkt bis zu diesem Zeitpunkt, `alerted` ist der letzte gemeldete Luftalarm. */
+  alertUntil: number;
+  /** Seit wann er ohne Unterbrechung heult. */
+  alertFrom: number;
+  alerted: number;
+  /** Gehört der Auftrag an dieser Stelle zu einem Trupp? 0 = nein. */
+  queueSquad: number[];
   queueProgress: number;
   rally: [number, number] | null;
   repairing: boolean;
+  /** Drehgeschwindigkeit des Geschützes. */
+  turretSpeed: number;
   /** Sammler, der gerade ablädt oder den Platz angesteuert hat, sonst 0. */
   dock: number;
+  /** Zivilgebäude, siehe `House`. */
+  civil?: true;
+  /** Ladung der Superwaffe in Sekunden. */
+  charge: number;
+  /** Noch ausstehende Schüsse einer Raketensalve. */
+  burstLeft: number;
+  /** Laufende Forschung im Techzentrum und Sekunden bis zum Ende. */
+  research: { upgrade: UpgradeType; left: number } | null;
+  /** Wurde einmal von einem Pionier eingenommen. */
+  captured: boolean;
   /** Vom Menschen schon entdeckt. */
   known: boolean;
+}
+
+/** Soldat in einem besetzten Haus. */
+export interface Occupant {
+  type: UnitType;
+  hp: number;
+  xp: number;
+  rank: number;
+  cooldown: number;
+}
+
+/** Zivilgebäude. `team` gilt nur, solange jemand drin ist, sonst ist es neutral. */
+export interface House extends Building {
+  civil: true;
 }
 
 export type Entity = Unit | Building;
@@ -129,10 +271,12 @@ export interface Wreck {
   age: number;
   /** Hier landet der abgesprengte Turm, null = bleibt auf der Wanne. */
   turret: { x: number; z: number; upsideDown: boolean } | null;
+  /** Abgeschossenes Flugzeug: Hier wurde es getroffen, von dort stürzt es zur Wrackstelle. */
+  crash?: { x: number; y: number; z: number };
 }
 
 export interface Projectile {
-  kind: Exclude<WeaponKind, 'mg' | 'bomb'>;
+  kind: Exclude<WeaponKind, 'mg' | 'gatling' | 'bomb' | 'flame' | 'sniper' | 'railgun' | 'laser'>;
   x: number;
   y: number;
   z: number;
@@ -153,22 +297,69 @@ export interface Projectile {
   travelled: number;
   pitch: number;
   yaw: number;
+  /** Von einem Täuschkörper abgelenkt oder ausmanövriert: fliegt ins Leere. */
+  lost: boolean;
+  /** Das Ziel hat schon darauf reagiert. */
+  tried: boolean;
 }
 
-export interface Strike {
+/** Angriff einer Superwaffe. `t` ist die Zeit ab dem ersten Einschlag, vorher negativ. */
+export interface SuperStrike {
+  team: Team;
+  kind: SuperweaponType;
+  x: number;
+  z: number;
+  t: number;
+  fired: number;
+}
+
+export interface Scan {
   team: Team;
   x: number;
   z: number;
-  /** Zeit relativ zum Überflug, negativ = Anflug. */
+  /** Restliche Sekunden. */
   t: number;
-  dropped: number;
+  radius: number;
 }
+
+/** Laufbahn eines Generals. */
+export interface Career {
+  xp: number;
+  /** Rang ab 1. */
+  rank: number;
+  /** Nicht ausgegebene Generalspunkte. */
+  points: number;
+  /** Stufe je Fähigkeit, 0 = nicht freigeschaltet. */
+  levels: Record<PowerType, number>;
+}
+
+export type BombKind = 'jet' | ShotKind;
 
 export interface Bomb {
   team: Team;
+  kind: BombKind;
   x: number;
   z: number;
+  /** Sekunden bis zum Einschlag. */
   t: number;
+  damage: number;
+  radius: number;
+  /** Nummer des Ziels, damit andere sich ihren Schuss sparen können. */
+  target?: number;
+  /** Abwurfhöhe, nur für die Darstellung. */
+  from?: number;
+  /** Hinterlässt ein verseuchtes Gebiet. */
+  hazard?: { kind: HazardKind; radius: number; seconds: number };
+}
+
+export interface Hazard {
+  kind: HazardKind;
+  team: Team;
+  x: number;
+  z: number;
+  radius: number;
+  /** Restliche Sekunden. */
+  left: number;
 }
 
 export interface RepairField {
@@ -176,6 +367,7 @@ export interface RepairField {
   x: number;
   z: number;
   t: number;
+  level: number;
 }
 
 export interface Ore {
@@ -184,72 +376,212 @@ export interface Ore {
   z: number;
   amount: number;
   max: number;
+  /** Erschöpft: So viel ist im Boden schon nachgewachsen. */
+  growing: number;
+}
+
+/** Gruppe, die gemeinsam in Formation unterwegs ist. */
+export interface March {
+  order: 'move' | 'attackMove' | 'attack';
+  x: number;
+  z: number;
+  cell: number;
+  /** Tempo des Langsamsten. */
+  pace: number;
+  /** Stellt sich noch auf, seit `time` Sekunden und höchstens `limit`. */
+  gathering: boolean;
+  time: number;
+  limit: number;
+  /** Gewählte Aufstellung. */
+  shape: Shape;
+  /** Gemeinsame Linie zum Ziel, x und z abwechselnd, alle `MARCH.stride` ein Punkt. Leer: kein gemeinsamer Weg. */
+  path: number[];
+  /** Freier Platz links und rechts jedes Punktes, abwechselnd. */
+  free: number[];
+  /** Breite im freien Gelände, jetzige Breite und wann sie zuletzt geändert wurde. */
+  natural: number;
+  width: number;
+  changed: number;
+}
+
+/** Angriffsgruppe des Computers: marschiert in die Bereitstellung, dann zum Ziel. */
+export interface AttackGroup {
+  units: number[];
+  stage: 'anmarsch' | 'angriff';
+  x: number;
+  z: number;
+  /** Nummer des Gebäudes. */
+  target: number;
+  since: number;
 }
 
 export interface AiState {
+  /** Spielweise in dieser Runde. */
+  style: StyleType;
+  /** Plant Angriffe, statt nur in Wellen anzulaufen. */
+  tactics: boolean;
+  groups: AttackGroup[];
   nextWave: number;
   waveSize: number;
   nextAirstrike: number;
   saving: boolean;
   alarm: { x: number; z: number; time: number } | null;
+  /** Für diese Gebäude gab es zuletzt keinen Bauplatz: Zeitpunkt des nächsten Versuchs. */
+  noSite: Partial<Record<BuildingType, number>>;
   /** Nächster Störangriff auf Sammler und Bulldozer. */
   nextRaid: number;
+  /** Nächstes Auslaufen der Flotte. */
+  nextFleet: number;
+}
+
+/** Kiste auf der Karte: Vorräte oder zwei Panzer. */
+export interface Crate {
+  id: number;
+  content: 'vorrat' | 'panzer';
+  x: number;
+  z: number;
+  /** Zeitpunkt der Landung am Schirm und des Verschwindens. */
+  lands: number;
+  until: number;
+}
+
+/** Umkämpfte Stellung. `side`: Bündnis, das sie hält, `claim` nimmt sie gerade ein. */
+export interface Zone {
+  x: number;
+  z: number;
+  name: string;
+  side: number | null;
+  claim: number | null;
+  progress: number;
+}
+
+/** Ereignisse und Siegziel einer Runde. `next`: Zeitpunkt des nächsten Ereignisses, null = aus. */
+export interface Variety {
+  goal: VictoryType;
+  next: number | null;
+  now: { kind: EventType; until: number } | null;
+  last: EventType | null;
+  crates: Crate[];
+  zones: Zone[];
+  /** Punkte je Bündnis. */
+  points: number[];
 }
 
 /** Meldungen der Simulation an Darstellung, Ton und Oberfläche. */
 export type GameEvent =
-  | { type: 'shot'; shooter: Entity; weapon: WeaponKind; x: number; y: number; z: number; target: Entity }
-  | { type: 'impact'; weapon: WeaponKind; x: number; y: number; z: number }
-  | { type: 'bombHit'; x: number; z: number }
+  /** `mount`: Nummer des Nebengeschützes, ohne Angabe schoss der Hauptturm. */
+  | { type: 'shot'; shooter: Entity; weapon: WeaponKind; x: number; y: number; z: number; yaw: number; target: Entity; mount?: number }
+  | { type: 'impact'; weapon: WeaponKind; damage: number; x: number; y: number; z: number }
+  | { type: 'bombHit'; kind: BombKind; x: number; z: number; radius: number }
+  /** Beschuss durch eine Fähigkeit beginnt in `seconds` Sekunden. */
+  | { type: 'barrage'; team: Team; x: number; z: number; radius: number; seconds: number; power: PowerType }
+  | { type: 'boost'; team: Team; x: number; z: number; radius: number; power: 'schild' | 'sturm' }
+  | { type: 'supplies'; team: Team; amount: number }
+  | { type: 'event'; kind: EventType; name: string; text: string; at: { x: number; z: number } | null }
+  | { type: 'crateTaken'; team: Team; content: Crate['content']; amount: number; x: number; z: number }
+  | { type: 'zoneTaken'; side: number; name: string; x: number; z: number }
   /** `weapon`: womit zerstört, null beim Verkauf. `fromX`, `fromZ`: Herkunft des Schadens. */
   | { type: 'killed'; entity: Entity; weapon: WeaponKind | null; fromX: number; fromZ: number }
+  /** `dodge`: Manöver ohne Täuschkörper. */
+  | { type: 'flare'; unit: Unit; dodge: boolean }
+  | { type: 'garrison'; shelter: Entity; team: Team; inside: boolean }
+  | { type: 'captured'; building: Building; team: Team }
+  | { type: 'researched'; team: Team; upgrade: UpgradeType }
+  /** Ein Gebäude ist auf Stufe 1 (beschädigt) oder 2 (schwer beschädigt) gefallen. */
+  | { type: 'damaged'; building: Building; stage: 1 | 2 }
   | { type: 'placed'; building: Building }
   | { type: 'built'; building: Building }
   | { type: 'trained'; unit: Unit }
+  /** Der letzte Soldat eines Trupps ist fertig. */
+  | { type: 'squadReady'; squad: number; team: Team }
   | { type: 'promoted'; unit: Unit }
   | { type: 'underAttack'; target: Entity }
-  | { type: 'airstrike'; team: Team; x: number; z: number }
+  /** Der Warnturm meldet feindliche Flugzeuge. */
+  | { type: 'airAlert'; team: Team; tower: Building; x: number; z: number; count: number }
+  | { type: 'airstrike'; team: Team; x: number; z: number; power: PowerType; seconds: number }
+  | { type: 'emp'; team: Team; x: number; z: number; radius: number }
+  | { type: 'generalRank'; team: Team; rank: number }
+  | { type: 'superReady'; team: Team }
+  | { type: 'superLaunch'; team: Team; kind: SuperweaponType; x: number; z: number }
   | { type: 'airdrop'; team: Team; x: number; z: number }
+  /** Missionsziel erreicht, `left`: so viele sind noch offen. */
+  | { type: 'goal'; text: string; left: number }
+  | { type: 'story'; text: string }
   | { type: 'oreChanged' }
   | { type: 'gridChanged' };
 
 export interface World {
+  map: MapType;
   difficulty: Difficulty;
+  /** Gewählte Generäle. null = Grundwerte ohne eigene Einheit und Superwaffe. */
+  /** Mitspielende Seiten, 0 ist der Mensch. */
+  teams: readonly Team[];
+  /** Bündnis je Seite. Gleiche Nummer heißt verbündet. */
+  sides: PerTeam<number>;
+  /** Startplatz je Seite in Zellen. */
+  homes: PerTeam<readonly [number, number]>;
+  generals: PerTeam<GeneralType | null>;
+  countries: PerTeam<CountryType>;
+  /** Tageszeit, nur fürs Auge. */
+  daytime: Daytime;
+  /** Gewählte Farben und Spieltempo. Die Simulation selbst benutzt beides nicht, es gehört aber zum Spielstand. */
+  colors: PerTeam<TeamColor>;
+  speed: number;
+  careers: PerTeam<Career>;
   rng: Rng;
   time: number;
-  /** 0 = läuft, 1 = Mensch gewinnt, -1 = Computer gewinnt. */
+  /** 0 = läuft, 1 = das Bündnis des Menschen gewinnt, -1 = es verliert. */
   result: 0 | 1 | -1;
   /** Ohne Siegbedingung, für Startbildschirm und Leistungstest. */
   sandbox: boolean;
+  /** Laufende Mission, sonst ein freies Gefecht. */
+  mission: MissionState | null;
+  /** Nummer der Runde in der Generals-Herausforderung, sonst null. */
+  challenge: number | null;
   units: Unit[];
   buildings: Building[];
+  /** Leer stehende Zivilgebäude, die Soldaten besetzen können. */
+  houses: House[];
   wrecks: Wreck[];
   projectiles: Projectile[];
-  strikes: Strike[];
   bombs: Bomb[];
   repairFields: RepairField[];
+  superStrikes: SuperStrike[];
+  scans: Scan[];
+  /** Ereignisse und Siegziel, null in Kampagne und Einführung. */
+  variety: Variety | null;
+  hazards: Hazard[];
+  hazardIn: number;
+  /** Erforschte Verbesserungen je Seite. */
+  upgrades: PerTeam<UpgradeType[]>;
   ore: Ore[];
-  money: [number, number];
-  power: [PowerBalance, PowerBalance];
-  cooldowns: [Record<PowerType, number>, Record<PowerType, number>];
-  kills: [number, number];
-  losses: [number, number];
+  money: PerTeam<number>;
+  power: PerTeam<PowerBalance>;
+  cooldowns: PerTeam<Record<PowerType, number>>;
+  kills: PerTeam<number>;
+  losses: PerTeam<number>;
   /** Computergesteuerte Seiten, sonst null. */
-  ai: [AiState | null, AiState | null];
+  ai: PerTeam<AiState | null>;
   /** Gebäudenummer je Zelle, 0 = frei. */
   occupied: Int32Array;
   /** Zellen direkt neben Hindernissen. Wege meiden sie. */
   nearBlocked: Uint8Array;
   /** Engstellen, durch die keine Fahrzeuge passen. */
   narrow: Uint8Array;
+  /** Dasselbe für Schiffe: Zellen nah am Ufer und Engstellen im Wasser. */
+  nearShore: Uint8Array;
+  straits: Uint8Array;
   /** Flussfelder nach Ziel. */
   fields: Map<string, Uint16Array>;
-  /** Sicht des Menschen: 0 unbekannt, 1 erkundet, 2 sichtbar. */
+  /** Sicht des Menschen und seiner Verbündeten: 0 unbekannt, 1 erkundet, 2 sichtbar. */
   vision: Uint8Array;
+  /** Schaden, der je Ziel schon unterwegs ist, und Schaden je Salve aller, die es gerade beschießen. Jeden Schritt neu. */
+  incoming: Map<number, number>;
+  focus: Map<number, number>;
   revealAll: boolean;
   nextId: number;
+  marchIn: number;
   visionIn: number;
-  aiIn: number;
   lastAlarm: number;
   emit: (event: GameEvent) => void;
 }

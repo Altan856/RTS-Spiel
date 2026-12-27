@@ -1,18 +1,32 @@
 /** Was Klicks, Gesten, Tasten und Knöpfe im Spiel auslösen. Übersetzt alles in Befehle. */
+import { crewOf } from '../sim/carrier';
+import { AIRFIELD } from '../data/airfield';
+import { canMarch } from '../sim/march';
+import { FORMATIONS, type Shape, SHAPES } from '../data/rules';
+import type { SquadType } from '../data/squads';
+import { type Kind, KINDS } from './kinds';
 import { HUMAN, type Session, type Tool } from '../app/session';
 import type { GameAudio } from '../audio/audio';
 import type { BuildingType } from '../data/buildings';
+import { STANCE_TYPES, STANCES } from '../data/rules';
 import { POWERS, type PowerType } from '../data/powers';
+import { SUPERWEAPON_CHARGE } from '../data/superweapons';
 import type { UnitType } from '../data/units';
-import { cellAt, ROCK_CELLS } from '../map/terrain';
+import type { UpgradeType } from '../data/upgrades';
+import { cellAt, ROCK_CELLS, SEA_CELLS } from '../map/terrain';
 import type { Stage } from '../render/stage';
 import type { CursorKind } from '../ui/cursors';
 import { builderAt, buildersOf } from '../sim/builders';
 import { canPlace } from '../sim/placement';
 import { effectOn } from '../sim/combat';
 import { type Command, execute, missingForBuilding, PRODUCERS } from '../sim/commands';
-import type { Building, Entity, Unit } from '../sim/types';
-import { isSeen } from '../sim/world';
+import { capacityOf, isHouse, isInfantry, ownerOf } from '../sim/houses';
+import { nextFacing } from '../core/facing';
+import { } from '../sim/march';
+import { isHurt, mendsAt } from '../sim/mend';
+import type { Building, Entity, House, Unit } from '../sim/types';
+import { weaponCentre } from '../sim/superweapons';
+import { allied, isSeen } from '../sim/world';
 
 const MOVE_MARK = '#9ff0b0';
 const ATTACK_MARK = '#ff7a5c';
@@ -35,8 +49,14 @@ interface Feedback {
 const ids = (list: { id: number }[]): number[] => list.map((e) => e.id);
 export const isPower = (tool: Tool): tool is PowerType => tool in POWERS;
 
+/** Bordjets an Deck gehören zum Träger, in der Luft lassen sie sich einzeln antippen. */
+const onDeck = (u: Unit): boolean => u.sortie !== null || u.def.crew === true && u.flight !== null && u.flight.phase !== 'fly' && u.flight.phase !== 'home';
+
 export class Actions {
-  private readonly groups = new Map<number, Entity[]>();
+  /** Gespeicherte Gruppen, Nummer 1 bis 9. */
+  readonly groups = new Map<number, Unit[]>();
+  private lastRecall = { n: 0, time: 0 };
+  private lastKind: { kind: Kind | null; time: number } = { kind: null, time: 0 };
   private lastTap = { type: '', time: 0 };
 
   constructor(
@@ -50,12 +70,18 @@ export class Actions {
     this.groups.clear();
   }
 
+  /** Gegner sind alle außerhalb des eigenen Bündnisses. */
+  private isFoe(e: Entity): boolean {
+    return !allied(this.session.world, e.team, HUMAN);
+  }
+
   /** Befehl des Menschen. Meldet Fehler und gibt zurück, ob es geklappt hat. */
   command(c: Command): boolean {
     const problem = execute(this.session.world, HUMAN, c);
     if (problem) {
       this.ui.toast(problem);
       this.audio.play('error');
+      if (problem === 'Nicht genug Vorräte') this.audio.announce('geld');
     }
     this.ui.refresh();
     return !problem;
@@ -64,6 +90,7 @@ export class Actions {
   /* ---------- Auswahl ---------- */
 
   select(list: Entity[], add = false): void {
+    this.audio.answer(list.filter((e) => e.kind === 'unit' && e.team === HUMAN), 'da');
     if (!add) this.session.selection.clear();
     for (const e of list) this.session.selection.add(e);
     this.audio.play('click');
@@ -76,18 +103,103 @@ export class Actions {
     this.ui.refresh();
   }
 
-  selectArmy(): void {
+  /** Schnellwahl nach Art, beim zweiten Mal kurz danach auch hinspringen. */
+  selectKind(kind: Kind): void {
     this.cancelPlacing();
-    this.select(this.session.world.units.filter((u) => u.team === HUMAN && u.def.weapon));
+    const units = this.session.world.units.filter((u) => u.team === HUMAN && !u.dead && KINDS[kind].has(u));
+    this.select(units);
+    const now = performance.now();
+    if (units.length && this.lastKind.kind === kind && now - this.lastKind.time < DOUBLE_CLICK_MS * 2) this.lookAt(units);
+    this.lastKind = { kind, time: now };
   }
 
-  saveGroup(n: number): void {
-    this.groups.set(n, this.session.selectedUnits());
+  private lookAt(units: Unit[]): void {
+    this.stage.look.x = units.reduce((sum, u) => sum + u.x, 0) / units.length;
+    this.stage.look.z = units.reduce((sum, u) => sum + u.z, 0) / units.length;
   }
 
+  /** Fertiger Trupp bekommt von selbst einen Gruppenknopf, solange einer frei ist. */
+  groupSquad(squad: number): void {
+    const units = this.squadOf(squad);
+    const free = [1, 2, 3, 4, 5, 6, 7, 8, 9].find((k) => !this.groupOf(k).length);
+    if (free && units.length > 1) this.groups.set(free, units);
+    this.ui.toast(free ? `Trupp bereit, Gruppe ${free}` : 'Trupp bereit', true);
+  }
+
+  /** Rotte eines Jets: Jäger zu zweit, Bomber zu dritt, von benachbarten Stellplätzen. */
+  private wingOf(jet: Unit): Unit[] {
+    const same = this.session.world.units.filter((u) => u.team === HUMAN && !u.dead && u.type === jet.type && u.flight?.base === jet.flight!.base).sort((a, b) => a.flight!.slot - b.flight!.slot);
+    const size = jet.def.weapon?.kind === 'bomb' ? AIRFIELD.bombers : AIRFIELD.pair;
+    const from = Math.floor(same.indexOf(jet) / size) * size;
+    return same.slice(from, from + size);
+  }
+
+  private squadOf(squad: number): Unit[] {
+    return this.session.world.units.filter((u) => u.team === HUMAN && !u.dead && u.squad === squad);
+  }
+
+  /** Auswahl als Gruppe merken, ohne Nummer in der nächsten freien. Eine Einheit gehört immer nur zu einer Gruppe. */
+  saveGroup(n?: number): void {
+    const units = this.session.selectedUnits();
+    if (!units.length) return;
+    for (const [k, list] of this.groups) {
+      const rest = list.filter((u) => !u.dead && !units.includes(u));
+      if (rest.length) this.groups.set(k, rest);
+      else this.groups.delete(k);
+    }
+    const free = n ?? [1, 2, 3, 4, 5, 6, 7, 8, 9].find((k) => !this.groups.has(k)) ?? 9;
+    this.groups.set(free, units);
+    this.audio.play('click');
+    this.ui.toast(`Gruppe ${free} gespeichert`, true);
+    this.ui.refresh();
+  }
+
+  /** Gruppe wählen, beim zweiten Mal kurz danach auch hinspringen. */
   recallGroup(n: number): void {
-    const group = (this.groups.get(n) ?? []).filter((e) => !e.dead);
-    if (group.length) this.select(group);
+    const group = this.groupOf(n);
+    if (!group.length) return;
+    this.cancelPlacing();
+    this.select(group);
+    const now = performance.now();
+    if (this.lastRecall.n === n && now - this.lastRecall.time < DOUBLE_CLICK_MS * 2) {
+      this.lookAt(group);
+    }
+    this.lastRecall = { n, time: now };
+  }
+
+  groupOf(n: number): Unit[] {
+    return (this.groups.get(n) ?? []).filter((u) => !u.dead);
+  }
+
+  /** Nächste Haltung für die ganze Auswahl. */
+  cycleStance(): void {
+    const units = this.session.selectedUnits().filter((u) => u.def.weapon);
+    if (!units.length) return;
+    const stance = STANCE_TYPES[(STANCE_TYPES.indexOf(units[0]!.stance) + 1) % STANCE_TYPES.length]!;
+    if (!this.command({ type: 'stance', units: ids(units), stance })) return;
+    this.ui.toast(`${STANCES[stance].name}: Die Truppen ${STANCES[stance].text}`, true);
+    this.audio.play('click');
+  }
+
+  /** Aufstellung der gewählten Truppen, leer = keine. */
+  setFormation(shape: Shape | ''): void {
+    const units = this.session.selectedUnits().filter(canMarch);
+    if (!this.command({ type: 'formation', units: ids(units), on: shape !== '', ...(shape && { shape }) })) return;
+    this.ui.toast(shape ? `${FORMATIONS[shape].name}: ${FORMATIONS[shape].text}` : 'Formation aufgelöst', true);
+    this.audio.play('order');
+    this.ui.refresh();
+  }
+
+  /** Aufstellung, in der die Auswahl gemeinsam steht. */
+  shapeOfSelection(): Shape | '' {
+    const units = this.session.selectedUnits().filter(canMarch);
+    const shape = units[0]?.formation ?? '';
+    return units.length > 1 && units.every((u) => u.formation === shape) ? shape : '';
+  }
+
+  /** Taste: der Reihe nach Linie, Kolonne, Karree, aus. */
+  cycleFormation(): void {
+    this.setFormation(SHAPES[SHAPES.indexOf(this.shapeOfSelection() as Shape) + 1] ?? '');
   }
 
   finishDragBox(): void {
@@ -98,7 +210,7 @@ export class Actions {
     const [x0, x1] = [Math.min(box.x0, box.x1), Math.max(box.x0, box.x1)];
     const [y0, y1] = [Math.min(box.y0, box.y1), Math.max(box.y0, box.y1)];
     const inside = this.session.world.units.filter((u) => {
-      if (u.team !== HUMAN) return false;
+      if (u.team !== HUMAN || onDeck(u)) return false;
       const [x, y] = this.stage.toScreen(u.x, u.y + 0.8, u.z);
       return x >= x0 && x <= x1 && y >= y0 && y <= y1;
     });
@@ -107,27 +219,50 @@ export class Actions {
     this.select(fighters.length ? fighters : inside);
   }
 
-  /** Objekt unter dem Zeiger. Touch hat einen größeren Fangbereich. */
+  /**
+   * Objekt unter dem Zeiger. Soldaten sind klein, deshalb zählt ihr ganzer Umriss vom Fuß bis zum Kopf und ein Rand darum.
+   * Sind eigene Truppen gewählt, gewinnt bei Gedränge der Gegner, sonst die eigene Einheit.
+   */
   private entityAt(px: number, py: number, touch: boolean): Entity | null {
     const { world } = this.session;
+    const commanding = this.session.selectedUnits().length > 0;
+    const margin = touch ? 24 : 13;
     let nearest: Unit | null = null;
-    let nearestDist = touch ? 34 : 20;
+    let nearestScore = Infinity;
     for (const u of world.units) {
-      if (!isSeen(world, u)) continue;
-      const [x, y] = this.stage.toScreen(u.x, u.y + 0.9, u.z);
-      const d = Math.hypot(x - px, y - py) - ((u.radius * this.stage.height) / this.stage.distance) * 0.6;
-      if (d < nearestDist) {
-        nearestDist = d;
-        nearest = u;
-      }
+      if (!isSeen(world, u) || (u.team === HUMAN && onDeck(u))) continue;
+      const tall = u.def.armor === 'infantry' ? 2.1 : 1.5;
+      const [x0, y0] = this.stage.toScreen(u.x, u.y, u.z);
+      const [x1, y1] = this.stage.toScreen(u.x, u.y + tall, u.z);
+      const t = Math.min(1, Math.max(0, ((px - x0) * (x1 - x0) + (py - y0) * (y1 - y0)) / Math.max(1, (x1 - x0) ** 2 + (y1 - y0) ** 2)));
+      const d = Math.hypot(px - x0 - (x1 - x0) * t, py - y0 - (y1 - y0) * t) - u.radius * this.stage.pixelsPerUnit * 0.75;
+      if (d > margin) continue;
+      const wanted = commanding === this.isFoe(u);
+      const score = Math.max(0, d) + (wanted ? 0 : 7);
+      if (score < nearestScore) [nearestScore, nearest] = [score, u];
     }
-    if (nearest && nearestDist < (touch ? 16 : 8)) return nearest;
+    if (nearest && nearestScore < margin * 0.6) return nearest;
     const g = this.stage.groundAt(px, py);
-    for (const b of world.buildings) {
+    for (const b of [...world.buildings, ...world.houses]) {
       const r = b.radius;
       if (isSeen(world, b) && Math.abs(g.x - b.x) < r + 0.6 && g.z > b.z - r - 2.5 && g.z < b.z + r + 0.6) return b;
     }
     return nearest;
+  }
+
+  /** Langes Drücken: Steckbrief der Einheit oder des Gebäudes unter dem Zeiger. false = dort ist nichts. */
+  inspect(px: number, py: number, touch: boolean): boolean {
+    if (this.session.ghost || this.session.tool !== 'none') return false;
+    const entity = this.entityAt(px, py, touch);
+    if (!entity) return false;
+    this.session.inspected = { entity, x: px, y: py };
+    this.ui.refresh();
+    return true;
+  }
+
+  endInspect(): void {
+    this.session.inspected = null;
+    this.ui.refresh();
   }
 
   /* ---------- Tippen und Klicken ---------- */
@@ -140,19 +275,40 @@ export class Actions {
       else this.confirmPlacing();
       return;
     }
+    if (s.tool === 'super') {
+      s.tool = 'none';
+      if (this.command({ type: 'superweapon', x: ground.x, z: ground.z })) s.mark(ground.x, ground.z, ATTACK_MARK);
+      return;
+    }
     if (isPower(s.tool)) {
       this.usePower(s.tool, ground.x, ground.z);
       return;
     }
+    if (s.tool === 'guard') {
+      s.tool = 'none';
+      this.guard(ground);
+      return;
+    }
     const target = this.entityAt(px, py, o.touch ?? false);
     const units = s.selectedUnits();
+    if (s.tool === 'strike') {
+      s.tool = 'none';
+      this.strike(units, target, ground);
+      return;
+    }
     if (s.tool === 'attackMove') {
       s.tool = 'none';
       this.sendAttack(units, target, ground);
       return;
     }
+    if (target?.kind === 'building' && isHouse(target)) {
+      this.tapHouse(target, units, o);
+      return;
+    }
     // Bulldozer gewählt und eine Baustelle angetippt: dort weiterbauen
     if (target && this.continueSite(units, target, o)) return;
+    // Soldaten steigen ein, Pioniere übernehmen feindliche Gebäude.
+    if (target && (o.touch || o.right) && (this.board(units, target) || this.capture(units, target) || this.mend(units, target))) return;
     if (target?.team === HUMAN && !o.right) {
       this.tapOwn(target, o.shift ?? false);
       return;
@@ -170,6 +326,67 @@ export class Actions {
     }
   }
 
+  /** Zivilgebäude: Soldaten hineinschicken, sonst auswählen. Vom Gegner besetzte Häuser werden beschossen oder gestürmt. */
+  private tapHouse(h: House, units: Unit[], o: TapOptions): void {
+    const soldiers = units.filter(isInfantry);
+    const foe = ownerOf(h) !== null && this.isFoe(h);
+    if (!(o.touch || o.right) || !units.length) {
+      if (!foe) this.select([h]);
+      return;
+    }
+    if (foe && soldiers.length < units.length) {
+      this.giveOrder(units, h, h);
+      return;
+    }
+    if (!soldiers.length) {
+      this.ui.toast('Nur Soldaten können Häuser besetzen', true);
+      return;
+    }
+    if (!this.command({ type: 'garrison', units: ids(soldiers), house: h.id })) return;
+    this.session.mark(h.x, h.z, foe ? ATTACK_MARK : MOVE_MARK);
+    this.audio.play(foe ? 'attack' : 'order');
+  }
+
+  /** Alle Soldaten verlassen das gewählte Haus. */
+  evacuate(): void {
+    const h = this.session.selectedShelter();
+    if (h) this.command({ type: 'evacuate', house: h.id });
+  }
+
+  research(upgrade: UpgradeType): void {
+    if (this.command({ type: 'research', upgrade })) this.audio.play('click');
+  }
+
+  /** Eigener Bunker, Transporter oder Transporthubschrauber: gewählte Soldaten steigen ein. */
+  private board(units: Unit[], target: Entity): boolean {
+    const soldiers = units.filter(isInfantry);
+    if (!soldiers.length || target.team !== HUMAN || !capacityOf(target) || (target.kind === 'building' && isHouse(target))) return false;
+    if (!this.command({ type: 'garrison', units: ids(soldiers), house: target.id })) return true;
+    this.session.mark(target.x, target.z, MOVE_MARK);
+    this.audio.play('order');
+    return true;
+  }
+
+  /** Beschädigte Einheiten auf die passende eigene Werkstatt geschickt. */
+  private mend(units: Unit[], target: Entity): boolean {
+    if (target.kind !== 'building' || target.team !== HUMAN || !target.done) return false;
+    const hurt = units.filter((u) => isHurt(u) && mendsAt(u) === target.type);
+    if (!hurt.length || !this.command({ type: 'mend', units: ids(hurt), target: target.id })) return false;
+    this.session.mark(target.x, target.z, MOVE_MARK);
+    this.audio.play('order');
+    return true;
+  }
+
+  /** Pioniere nehmen feindliche Gebäude ein. true = Für die übrigen Einheiten bleibt nichts zu tun. */
+  private capture(units: Unit[], target: Entity): boolean {
+    const engineers = units.filter((u) => u.def.captures);
+    if (!engineers.length || target.kind !== 'building' || !this.isFoe(target) || target.civil) return false;
+    if (!this.command({ type: 'capture', units: ids(engineers), target: target.id })) return true;
+    this.session.mark(target.x, target.z, ATTACK_MARK);
+    this.audio.play('attack');
+    return units.length === engineers.length;
+  }
+
   private continueSite(units: Unit[], target: Entity, o: TapOptions): boolean {
     const builders = units.filter((u) => u.type === 'bulldozer');
     if (!builders.length || target.kind !== 'building' || target.team !== HUMAN || target.done || !(o.touch || o.right)) return false;
@@ -184,7 +401,9 @@ export class Actions {
     const now = performance.now();
     const double = target.kind === 'unit' && this.lastTap.type === target.type && now - this.lastTap.time < DOUBLE_CLICK_MS;
     if (!double) {
-      this.select([target], add);
+      // Ein Tipp wählt den ganzen Trupp, ein zweiter danach nur noch diesen einen Soldaten
+      const squad = target.kind === 'unit' ? (target.flight ? this.wingOf(target) : target.squad ? this.squadOf(target.squad) : []) : [];
+      this.select(squad.length > 1 && !squad.every((u) => this.session.selection.has(u)) ? squad : [target], add);
       this.lastTap = { type: target.type, time: now };
       return;
     }
@@ -199,18 +418,25 @@ export class Actions {
   }
 
   private sendAttack(units: Unit[], target: Entity | null, ground: { x: number; z: number }): void {
-    if (target && target.team !== HUMAN) this.command({ type: 'attack', units: ids(units), target: target.id });
+    if (target && this.isFoe(target)) this.command({ type: 'attack', units: ids(units), target: target.id });
     else this.command({ type: 'attackMove', units: ids(units), x: ground.x, z: ground.z });
     this.session.mark(ground.x, ground.z, ATTACK_MARK);
     this.audio.play('attack');
+    this.audio.answer(units, 'angriff');
   }
 
   private giveOrder(units: Unit[], target: Entity | null, ground: { x: number; z: number }): void {
-    if (target && target.team !== HUMAN && units.some((u) => u.def.weapon)) {
+    if (target && this.isFoe(target) && units.some((u) => u.def.weapon)) {
       const able = units.filter((u) => u.def.weapon && effectOn(u.def.weapon.kind, target));
       this.command({ type: 'attack', units: ids(able), target: target.id });
       this.session.mark(target.x, target.z, ATTACK_MARK);
       this.audio.play('attack');
+      this.audio.answer(able, 'angriff');
+      return;
+    }
+    // An Land kann der Träger nicht fahren, dort sind seine Jets gemeint
+    if (units.length && units.every((u) => u.def.squadron) && !SEA_CELLS[cellAt(ground.x, ground.z)]) {
+      this.strike(units, target, ground);
       return;
     }
     const harvesters = units.filter((u) => u.type === 'sammler');
@@ -224,6 +450,7 @@ export class Actions {
     if (movers.length) this.command({ type: 'move', units: ids(movers), x: ground.x, z: ground.z });
     this.session.mark(ground.x, ground.z, MOVE_MARK);
     this.audio.play('order');
+    this.audio.answer(units, 'fahren');
   }
 
   /** Klick auf der Minikarte. */
@@ -247,19 +474,98 @@ export class Actions {
     this.command({ type: 'stop', units: ids(this.session.selectedUnits()) });
   }
 
-  toggleTool(tool: 'box' | 'attackMove'): void {
-    if (tool === 'attackMove' && !this.session.selectedUnits().length) return;
+  /** Die Auswahl sichert ab jetzt diesen Bereich. */
+  private guard(ground: { x: number; z: number }): void {
+    const units = this.session.selectedUnits().filter((u) => u.def.weapon);
+    if (!this.command({ type: 'guard', units: ids(units), x: ground.x, z: ground.z })) return;
+    this.session.mark(ground.x, ground.z, MOVE_MARK);
+    this.audio.play('order');
+  }
+
+  /** Bordjets losschicken, der Träger bleibt liegen. */
+  private strike(units: Unit[], target: Entity | null, ground: { x: number; z: number }): void {
+    const foe = target && this.isFoe(target) ? target : null;
+    const spot = foe ?? ground;
+    if (!this.command({ type: 'strike', units: ids(units), x: spot.x, z: spot.z, ...(foe && { target: foe.id }) })) return;
+    this.session.mark(spot.x, spot.z, ATTACK_MARK);
+    this.ui.toast(foe ? 'Jets greifen an' : 'Jets sichern den Bereich', true);
+    this.audio.play('attack');
+  }
+
+  /** Wechselt zwischen dem Träger und seinen Jets. Gewählte Jets hören auf alle Befehle wie andere Flugzeuge. */
+  toggleDeck(): void {
+    const units = this.session.selectedUnits();
+    const { world } = this.session;
+    const ships = units.filter((u) => u.def.squadron);
+    if (ships.length) {
+      const jets = ships.flatMap((ship) => crewOf(world, ship));
+      if (!jets.length) return this.ui.toast('Die Jets werden noch fertig gemacht');
+      this.select(jets);
+      this.ui.toast(`${jets.length} Jets gewählt. Jetzt Ziel antippen oder „Bereich sichern“ drücken.`, true);
+      return;
+    }
+    const homes = new Set(units.filter((u) => u.def.crew).map((u) => u.flight?.base));
+    const carriers = world.units.filter((u) => homes.has(u.id) && !u.dead);
+    if (carriers.length) this.select(carriers);
+  }
+
+  /** Knopf am Träger: Ziel wählen, oder laufenden Einsatz beenden. */
+  toggleStrike(): void {
+    const ships = this.session.selectedUnits().filter((u) => u.def.squadron);
+    if (!ships.length) return;
+    if (ships.some((u) => u.strike)) {
+      this.command({ type: 'strike', units: ids(ships) });
+      this.ui.toast('Jets kehren zurück', true);
+      this.ui.refresh();
+      return;
+    }
+    this.toggleTool('strike');
+  }
+
+  toggleTool(tool: 'box' | 'attackMove' | 'guard' | 'strike'): void {
+    if (tool !== 'box' && !this.session.selectedUnits().length) return;
     this.cancelPlacing();
     this.session.tool = this.session.tool === tool ? 'none' : tool;
     if (this.session.tool === 'box') this.ui.toast('Über die Einheiten ziehen', true);
+    if (this.session.tool === 'guard') this.ui.toast(this.session.selectedUnits().every((u) => u.def.squadron) ? 'Bereich antippen, den die Jets sichern sollen' : 'Bereich antippen, den die Truppen sichern sollen', true);
+    if (this.session.tool === 'strike') this.ui.toast('Ziel oder Ort antippen. Der Träger bleibt liegen, die Jets fliegen hin.', true);
     if (this.session.tool === 'attackMove') this.ui.toast('Ziel antippen: kämpft sich dorthin durch', true);
     this.ui.refresh();
   }
 
+  /** Nächste Stufe einer Fähigkeit freischalten. */
+  learn(power: PowerType): void {
+    if (!this.command({ type: 'learn', power })) return;
+    const level = this.session.world.careers[HUMAN].levels[power];
+    this.ui.toast(`${POWERS[power].name} Stufe ${level}: ${POWERS[power].levels[level - 1]}`, true);
+    this.audio.play('rank');
+  }
+
+  toggleSuperweapon(): void {
+    const centre = weaponCentre(this.session.world, HUMAN);
+    if (!centre || centre.charge < SUPERWEAPON_CHARGE) {
+      this.ui.toast(centre ? 'Der Countdown läuft noch' : 'Dafür brauchst du eine Waffenzentrale');
+      this.audio.play('error');
+      return;
+    }
+    this.cancelPlacing();
+    this.session.tool = this.session.tool === 'super' ? 'none' : 'super';
+    if (this.session.tool === 'super') this.ui.toast('Ziel der Superwaffe antippen', true);
+    this.ui.refresh();
+  }
+
   togglePower(power: PowerType): void {
+    if (!this.session.world.careers[HUMAN].levels[power]) {
+      this.learn(power);
+      return;
+    }
     if (this.session.world.cooldowns[HUMAN][power] > 0) {
       this.ui.toast('Noch nicht bereit');
       this.audio.play('error');
+      return;
+    }
+    if (power === 'nachschub') {
+      this.usePower(power, 0, 0);
       return;
     }
     this.cancelPlacing();
@@ -270,11 +576,16 @@ export class Actions {
 
   private usePower(power: PowerType, x: number, z: number): void {
     this.session.tool = 'none';
-    if (this.command({ type: 'power', power, x, z })) this.session.mark(x, z, TARGET_MARK);
+    if (this.command({ type: 'power', power, x, z }) && power !== 'nachschub') this.session.mark(x, z, TARGET_MARK);
   }
 
-  train(unit: UnitType): void {
-    if (this.command({ type: 'train', unit })) this.audio.play('click');
+  trainSquad(squad: SquadType, at?: number): void {
+    if (this.command({ type: 'trainSquad', squad, at })) this.audio.play('click');
+  }
+
+  /** `at`: in genau diesem Gebäude. */
+  train(unit: UnitType, at?: number): void {
+    if (this.command({ type: 'train', unit, at })) this.audio.play('click');
   }
 
   cancelTraining(unit: UnitType, name: string): void {
@@ -284,6 +595,13 @@ export class Actions {
   }
 
   toggleRepair(): void {
+    const units = this.session.selectedUnits();
+    if (units.length) {
+      if (!this.command({ type: 'mend', units: ids(units) })) return;
+      this.ui.toast('Zur Reparatur in die Basis', true);
+      this.audio.play('order');
+      return;
+    }
     for (const b of this.session.selectedBuildings()) {
       this.command({ type: 'repair', buildings: [b.id], on: !b.repairing });
     }
@@ -326,18 +644,30 @@ export class Actions {
   /** Was ein Klick hier bewirken würde, für den Mauszeiger. */
   hover(px: number, py: number): CursorKind {
     const s = this.session;
+    s.hovered = null;
     if (s.ghost) return s.ghostProblem ? 'no' : 'build';
-    if (isPower(s.tool)) return 'power';
+    if (isPower(s.tool) || s.tool === 'super') return 'power';
     if (s.tool === 'box') return 'box';
     if (s.tool === 'attackMove') return 'attackMove';
+    if (s.tool === 'guard') return 'guard';
+    if (s.tool === 'strike') return 'attackMove';
     const target = this.entityAt(px, py, false);
+    s.hovered = target;
     const units = s.selectedUnits();
     if (!units.length) {
       if (target?.team === HUMAN) return 'select';
       const producer = s.selectedBuildings().some((b) => b.done && PRODUCERS.has(b.type));
       return producer && !target ? 'rally' : 'normal';
     }
-    if (target && target.team !== HUMAN) {
+    if (target?.kind === 'building' && isHouse(target)) {
+      const foe = ownerOf(target) !== null && this.isFoe(target);
+      if (units.every(isInfantry)) return 'enter';
+      return foe ? 'attack' : units.some(isInfantry) ? 'enter' : 'move';
+    }
+    if (target && units.some(isInfantry) && target.team === HUMAN && capacityOf(target) > target.occupants.length && !s.selection.has(target)) return 'enter';
+    if (target?.kind === 'building' && this.isFoe(target) && units.some((u) => u.def.captures)) return 'enter';
+    if (target?.kind === 'building' && target.team === HUMAN && target.done && units.some((u) => isHurt(u) && mendsAt(u) === target.type)) return 'build';
+    if (target && this.isFoe(target)) {
       const armed = units.filter((u) => u.def.weapon);
       if (!armed.length) return 'move';
       return armed.some((u) => effectOn(u.def.weapon!.kind, target)) ? 'attack' : 'no';
@@ -349,8 +679,9 @@ export class Actions {
     }
     const g = this.stage.groundAt(px, py);
     if (units.some((u) => u.type === 'sammler') && s.world.ore.some((o) => o.amount > 0 && Math.hypot(o.x - g.x, o.z - g.z) < 2.6)) return 'harvest';
-    const flying = units.every((u) => u.def.armor === 'air');
-    return !flying && s.world.vision[cellAt(g.x, g.z)] && ROCK_CELLS[cellAt(g.x, g.z)] ? 'no' : 'move';
+    const cell = cellAt(g.x, g.z);
+    const possible = units.some((u) => u.def.armor === 'air' || (u.def.armor === 'ship' ? SEA_CELLS[cell] : !ROCK_CELLS[cell]));
+    return s.world.vision[cell] && !possible ? 'no' : 'move';
   }
 
   /** Escape: Schritt für Schritt abbrechen. false = es gab nichts abzubrechen. */
@@ -392,14 +723,14 @@ export class Actions {
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2;
         const [px, pz] = [look.x + Math.cos(a) * ring * 1.5, look.z + Math.sin(a) * ring * 1.5];
-        if (!canPlace(s.world, HUMAN, type, px, pz)) continue;
+        if (!canPlace(s.world, type, px, pz, undefined, s.facing)) continue;
         [x, z] = [px, pz];
         break search;
       }
     }
     if (Math.hypot(x - look.x, z - look.z) > 18) [look.x, look.z] = [x, z];
     const builders = ids(s.selectedUnits().filter((u) => u.type === 'bulldozer'));
-    s.ghost = { type, x, z, builders };
+    s.ghost = { type, x, z, facing: s.facing, builders };
     s.tool = 'none';
     s.selection.clear();
     this.ui.refresh();
@@ -412,11 +743,20 @@ export class Actions {
     ghost.z = z;
   }
 
+  /** Gebäude beim Platzieren um eine Vierteldrehung weiterdrehen. */
+  turnGhost(): void {
+    const { ghost } = this.session;
+    if (!ghost) return;
+    ghost.facing = this.session.facing = nextFacing(ghost.facing);
+    this.audio.play('click');
+    this.ui.refresh();
+  }
+
   confirmPlacing(): void {
     const { ghost } = this.session;
     if (!ghost) return;
-    const { type, x, z, builders } = ghost;
-    if (!this.command({ type: 'build', building: type, x, z, units: builders })) return;
+    const { type, x, z, facing, builders } = ghost;
+    if (!this.command({ type: 'build', building: type, x, z, facing, units: builders })) return;
     this.cancelPlacing();
     const { world } = this.session;
     if (!builderAt(world, world.buildings.at(-1)!)) this.ui.toast('Der Bulldozer baut das danach', true);

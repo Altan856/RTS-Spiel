@@ -12,7 +12,7 @@ describe('KI gegen KI', () => {
     expect(problems.slice(0, 5)).toEqual([]);
     expect(mostUnits).toBeGreaterThan(15);
     // Die Sammler, die eine Raffinerie mitbringt, dürfen das Truppenlimit überschreiten.
-    expect(mostUnits).toBeLessThanOrEqual(2 * RULES.unitCap + 6);
+    expect(mostUnits).toBeLessThanOrEqual(2 * RULES.unitCap[2]! + 6);
     expect(world.kills[0] + world.kills[1]).toBeGreaterThan(10);
   });
 

@@ -4,18 +4,21 @@ import { clamp, wrapAngle } from '../../core/math';
 import { SOLDIER_MOTION as M } from '../../data/animation';
 import type { Team } from '../../sim/types';
 import { type Deform, shadowMaterial } from '../fog';
-import { InstanceBatch, pose as matrixOf } from '../instances';
-import { mapsFor } from '../models/assets';
+import { InstanceBatch, paintFor, pose as matrixOf } from '../instances';
 import { surfaceMaterial } from '../surface';
 import { CLIP_FPS, type SoldierModel } from '../models/skeletonBake';
 
-export type ClipName = 'stehen' | 'laufen' | 'laufen_zielen' | 'feuern' | 'sterben_hinten' | 'sterben_vorn' | 'sterben_explosion';
+export type ClipName = 'stehen' | 'laufen' | 'laufen_zielen' | 'feuern' | 'sterben_hinten' | 'sterben_vorn' | 'sterben_explosion' | 'schirm' | 'seil' | 'heilen' | 'arbeiten' | 'moerser' | 'knien_feuern' | 'liegen_feuern' | 'sichern' | 'zeichen' | 'jubeln';
+/** Bewegungen, die mit jedem Schuss von vorn beginnen. */
+const FIRING: ReadonlySet<ClipName> = new Set(['feuern', 'moerser', 'knien_feuern', 'liegen_feuern']);
 
 export interface SoldierPose {
   x: number;
   z: number;
   clip: ClipName;
   time: number;
+  /** So lange steht er schon still. */
+  still: number;
   /** Vorherige Bewegung, aus der gerade übergeblendet wird. */
   from: ClipName;
   fromTime: number;
@@ -28,7 +31,7 @@ export interface SoldierPose {
 export function newSoldierPose(x: number, z: number, seed: number): SoldierPose {
   // Verschobener Start, damit nicht alle im Gleichtakt atmen.
   const time = (seed * 1.37) % 6;
-  return { x, z, clip: 'stehen', time, from: 'stehen', fromTime: time, blend: 1, sinceShot: 99, twist: 0 };
+  return { x, z, still: 0, clip: 'stehen', time, from: 'stehen', fromTime: time, blend: 1, sinceShot: 99, twist: 0 };
 }
 
 export const fireSoldier = (p: SoldierPose): void => {
@@ -52,6 +55,10 @@ export interface SoldierInput {
   speed: number;
   /** Hat ein Ziel und ist kampfbereit. */
   engaged: boolean;
+  /** Besondere Tätigkeit statt Stehen, Laufen und Schießen. */
+  doing?: ClipName;
+  /** Bewegung beim Schießen im Stehen. */
+  shooting?: ClipName;
 }
 
 export function moveSoldier(model: SoldierModel, p: SoldierPose, u: SoldierInput, dt: number): void {
@@ -60,8 +67,10 @@ export function moveSoldier(model: SoldierModel, p: SoldierPose, u: SoldierInput
   p.z = u.z;
   p.sinceShot += dt;
   const running = u.speed > M.runFrom;
+  p.still = running || u.engaged ? 0 : p.still + dt;
   const aiming = p.sinceShot < M.aimHold || (u.engaged && !running);
-  const wanted: ClipName = running ? (aiming ? 'laufen_zielen' : 'laufen') : aiming ? 'feuern' : 'stehen';
+  const special = u.doing ?? (aiming && !running ? u.shooting : undefined);
+  const wanted: ClipName = special && model.clips[special] ? special : running ? (aiming ? 'laufen_zielen' : 'laufen') : aiming ? 'feuern' : 'stehen';
 
   // Erst eine Überblendung beenden, dann die nächste beginnen.
   if (p.blend >= 1 && wanted !== p.clip) {
@@ -73,7 +82,7 @@ export function moveSoldier(model: SoldierModel, p: SoldierPose, u: SoldierInput
   const advance = (clip: ClipName, time: number): number => {
     // Laufen richtet sich nach dem Weg, damit die Füße nicht rutschen.
     if (clip.startsWith('laufen')) return time + (way / model.stride) * model.clips[clip]!.duration;
-    if (clip === 'feuern') return p.sinceShot < 90 ? p.sinceShot : 1.5;
+    if (FIRING.has(clip)) return p.sinceShot < 90 ? p.sinceShot : 1.5;
     return time + dt;
   };
   p.time = advance(p.clip, p.time);
@@ -128,28 +137,27 @@ function soldierDeform(model: SoldierModel): Deform {
 }
 
 export class SoldierRenderer {
-  private readonly batches: [InstanceBatch, InstanceBatch];
+  private readonly batch: InstanceBatch;
 
   constructor(scene: THREE.Scene, private readonly model: SoldierModel) {
     const deform = soldierDeform(model);
     const depthMaterial = shadowMaterial(deform);
-    const batch = (team: Team): InstanceBatch =>
-      new InstanceBatch(scene, model.geometry, surfaceMaterial(mapsFor(model.model, team), { deform }), {
-        castShadow: true, receiveShadow: true, depthMaterial, attributes: { iAnim: 4 },
-      });
-    this.batches = [batch(0), batch(1)];
+    this.batch = new InstanceBatch(scene, model.geometry, surfaceMaterial(model.model.maps, { deform }), {
+      castShadow: true, receiveShadow: true, depthMaterial, attributes: { iAnim: 4 },
+    });
   }
 
   begin(): void {
-    for (const b of this.batches) b.begin();
+    this.batch.begin();
   }
 
   end(): void {
-    for (const b of this.batches) b.end();
+    this.batch.end();
   }
 
   draw(team: Team, p: SoldierPose, y: number, heading: number): void {
-    this.batches[team].push(
+    paintFor(team);
+    this.batch.push(
       matrixOf(p.x, y, p.z, 1, 1, 1, 0, heading), this.row(p.clip, p.time), this.row(p.from, p.fromTime), p.blend, p.twist,
     );
   }
