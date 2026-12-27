@@ -2,8 +2,8 @@
  * Angriffsplanung des Computers ab „Normal“: schwache Stellen suchen, sich sammeln, umgehen, mit zwei Gruppen zugleich angreifen,
  * Geschütze auf Türme ansetzen, Angeschlagene herausziehen und Verbündeten helfen. Nur Befehle, wie beim Menschen.
  */
+import { hubLoad, hubOf } from '../sim/airlift';
 import { AI, type TacticType } from '../data/ai';
-import { AIRBORNE } from '../data/sorties';
 import { CELL, cellAt, ROCK_CELLS, WORLD } from '../map/terrain';
 import { execute } from '../sim/commands';
 import { mendsAt } from '../sim/mend';
@@ -186,8 +186,9 @@ export function direct(w: World, team: Team, ai: AiState, base: Building, enemy:
 function callSupport(w: World, team: Team, ai: AiState, g: AttackGroup, enemy: Building[], at: Spot): void {
   const target = enemy.find((b) => b.id === g.target);
   if (!target || g.role === 'koeder') return;
-  // Wer genug Geld hat, lässt zum Sturm Fallschirmjäger abspringen
-  if (w.money[team] > AIRBORNE.cost + AIRBORNE.ai.spare && w.rng.next() < AIRBORNE.ai.chance) execute(w, team, { type: 'airborne', x: target.x + (at.x - target.x) * 0.35, z: target.z + (at.z - target.z) * 0.35 });
+  // Sitzen schon Truppen in den Transportflugzeugen, springen sie zum Sturm ab
+  const hub = hubOf(w, team);
+  if (hub && hubLoad(w, hub).load >= AI.airlift.least) execute(w, team, { type: 'airborne', x: target.x + (at.x - target.x) * 0.35, z: target.z + (at.z - target.z) * 0.35 });
   ai.support = { x: target.x, z: target.z, until: w.time + T.support.seconds };
 }
 

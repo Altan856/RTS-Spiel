@@ -1,5 +1,5 @@
 /** Fähigkeiten des Generals: Luftschlag, Luftlandung, Feldreparatur, Aufklärung, Störimpuls. */
-import { AIRBORNE, SORTIE_RULES } from '../data/sorties';
+import { SORTIE_RULES } from '../data/sorties';
 import { arrivalOf, carpet, launchSortie } from './sorties';
 import { formMarch } from './march';
 import { orderMove } from './orders';
@@ -10,7 +10,7 @@ import { freeSpot } from './collision';
 import { powerSource, splash } from './combat';
 import { freeCellNear } from './pathing';
 import type { Entity, Team, World } from './types';
-import { allied, buildingDefOf, hasBuilding, homeSide, spawnUnit, updateVision } from './world';
+import { allied, homeSide, spawnUnit, updateVision } from './world';
 
 export function usePower(w: World, team: Team, power: PowerType, x: number, z: number): void {
   w.cooldowns[team][power] = POWERS[power].cooldown;
@@ -68,28 +68,6 @@ export function usePower(w: World, team: Team, power: PowerType, x: number, z: n
     w.emit({ type: 'airstrike', team, x, z, power, seconds: arrivalOf(w, team, 'transport', x, z, SORTIE_RULES.arrival.transport) });
     w.emit({ type: 'airdrop', team, x, z });
   }
-}
-
-/** Was der Luftlandestaffel noch fehlt, sonst leer. */
-export function missingForAirborne(w: World, team: Team): string {
-  const need = AIRBORNE.requires.find((b) => !hasBuilding(w, team, b));
-  if (need) return `Dafür brauchst du: ${buildingDefOf(w, team, need).name}`;
-  if (w.airborneIn[team] > 0) return `Die Staffel ist noch nicht zurück, bereit in ${Math.ceil(w.airborneIn[team])} s`;
-  return w.money[team] < AIRBORNE.cost ? 'Nicht genug Vorräte' : '';
-}
-
-/** Vier Flugzeuge in Formation, aus jedem springt ein Trupp mit Fallschirmen. */
-export function sendAirborne(w: World, team: Team, x: number, z: number): string {
-  const missing = missingForAirborne(w, team);
-  if (missing) return missing;
-  w.money[team] -= AIRBORNE.cost;
-  w.airborneIn[team] = AIRBORNE.cooldown;
-  const { stick, jumpEvery, aside, planes, vehicles, vehicleAfter } = AIRBORNE;
-  const load = stick.map((soldier, i) => ({ along: (i - (stick.length - 1) / 2) * jumpEvery, side: (i % 2 ? 1 : -1) * aside, soldier }));
-  launchSortie(w, team, 'staffel', x, z, Array.from({ length: planes }, (_, i) => [...load, { along: ((stick.length - 1) / 2) * jumpEvery + vehicleAfter, side: 0, soldier: vehicles[i % vehicles.length]! }]));
-  w.emit({ type: 'airstrike', team, x, z, power: 'drop', seconds: arrivalOf(w, team, 'staffel', x, z) });
-  w.emit({ type: 'airdrop', team, x, z });
-  return '';
 }
 
 /** Reihe von Einschlägen, jeder mit eigener Zeit bis zum Treffer. Suchende Waffen verteilen sich auf die Gegner im Gebiet. */

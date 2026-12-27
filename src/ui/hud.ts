@@ -28,11 +28,10 @@ import { missingForBuilding, PRODUCERS, whyNotResearch } from '../sim/commands';
 import { canMarch, inFormation } from '../sim/march';
 import { whyNotLearn } from '../sim/career';
 import { superweaponOf, weaponCentre } from '../sim/superweapons';
-import { MAX_TEAMS, type Unit } from '../sim/types';
+import { type Building, MAX_TEAMS, type Unit } from '../sim/types';
 import { targetsOf } from '../data/weapons';
 import { allied, buildingDefOf, countUnits, defOf, hasBuilding, isSeen, lowPower } from '../sim/world';
-import { AIRBORNE } from '../data/sorties';
-import { missingForAirborne } from '../sim/powers';
+import { HUB_SEATS, hubLoad, hubOf, missingForAirborne, planesOf } from '../sim/airlift';
 import { capacityOf, loadOf } from '../sim/houses';
 import { isCompact } from './compact';
 import { byId, press, setText } from './dom';
@@ -325,7 +324,7 @@ export class Hud {
     const needed: Record<string, boolean> = {
       cDoz: true, cBase: true, cBox: true,
       cAm: armed.length > 0, cGuard: armed.length > 0, cJets: units.some((u) => u.def.squadron), cDeck: units.some((u) => u.def.squadron || u.def.crew), cStance: armed.length > 0, cForm: units.filter(canMarch).length > 1, cStop: units.length > 0,
-      cNone: s.selection.size > 0, cEvac: s.selectedShelter() !== null || units.some((u) => u.def.carries),
+      cNone: s.selection.size > 0, cEvac: s.selectedShelter() !== null || units.some((u) => u.def.carries && !u.def.hauler),
       cRep: units.length ? units.some((u) => isHurt(u) && mendsAt(u) !== null) : s.selectedBuildings().some((b) => b.done && b.hp < b.maxHp),
       cGate: building !== undefined && building.done && isWall(building) && building.team === HUMAN,
       cSell: building !== undefined && !(building.done && building.type === 'hq'),
@@ -537,34 +536,36 @@ export class Hud {
   }
 
   /** Fertige Trupps mit Commander, gleich hinter den einfachen Soldaten. */
-  /** Luftlandestaffel: wird gekauft und sofort auf ein Ziel geschickt. */
+  /** Luftlandung mit den eigenen Transportflugzeugen: zeigt, wie voll sie sind, und fragt nach dem Absprungort. */
   private airborneCard(box: HTMLElement): Card {
     const w = this.session.world;
-    const men = AIRBORNE.planes * AIRBORNE.stick.length;
-    const cars = [...new Set(AIRBORNE.vehicles)].map((t): [string, string] => [defOf(w, HUMAN, t).name, `${AIRBORNE.vehicles.filter((u) => u === t).length}×`]);
-    const members = [...new Set(AIRBORNE.stick)].map((t): [string, string] => [defOf(w, HUMAN, t).name, `${AIRBORNE.stick.filter((u) => u === t).length * AIRBORNE.planes}×`]);
-    const title = (): string => this.tipText(AIRBORNE.name, AIRBORNE.cost, AIRBORNE.text, [['Flugzeuge', String(AIRBORNE.planes)], ...members, ...cars], missingForAirborne(this.session.world, HUMAN));
-    const c = this.createCard(box, AIRBORNE.name, String(AIRBORNE.cost), title, POWER_ICONS.drop, () => this.actions.toggleAirborne());
+    const load = (): string => {
+      const hub = hubOf(w, HUMAN);
+      return hub ? `${hubLoad(w, hub).load} / ${HUB_SEATS}` : '–';
+    };
+    const title = (): string => this.tipText('Luftlandung', 0, 'Beladene Transportflugzeuge starten, fliegen in Formation zum Ziel und setzen alle an Fallschirmen ab. Beladen wird am Transportflugplatz.', [['An Bord', load()]], missingForAirborne(w, HUMAN));
+    const c = this.createCard(box, 'Luftlandung', '', title, POWER_ICONS.drop, () => this.actions.toggleAirborne());
     c.button.dataset.card = 'staffel';
-    c.button.querySelector('span')!.insertAdjacentHTML('afterend', `<dfn>${men} Mann, ${AIRBORNE.vehicles.length} Fzg.</dfn>`);
     return {
       button: c.button,
       update: () => {
-        const { money, airborneIn } = this.session.world;
-        const left = airborneIn[HUMAN];
-        c.button.classList.toggle('off', left > 0 || AIRBORNE.requires.some((b) => !hasBuilding(this.session.world, HUMAN, b)));
-        c.button.classList.toggle('poor', money[HUMAN] < AIRBORNE.cost);
+        c.button.classList.toggle('off', missingForAirborne(this.session.world, HUMAN) !== '');
         c.button.classList.toggle('act', this.session.tool === 'airborne');
-        setText(c.price, left > 0 ? `${Math.ceil(left)} s` : String(AIRBORNE.cost));
-        c.bar.style.width = left > 0 ? `${100 - (100 * left) / AIRBORNE.cooldown}%` : '0';
+        const hub = hubOf(this.session.world, HUMAN);
+        setText(c.price, load());
+        c.bar.style.width = hub ? `${(100 * hubLoad(this.session.world, hub).load) / HUB_SEATS}%` : '0';
       },
     };
   }
 
-  /** Wer im gewählten Fahrzeug, Hubschrauber, Boot, Bunker oder Haus sitzt. Ein Tipp auf ein Bild lässt einen davon heraus. */
   private updateRiders(): void {
-    const h = this.session.selectedShelter();
     const box = byId('riders');
+    const found = this.session.selectedHub();
+    if (found && !(found.planes.length === 1 && found.planes[0]!.occupants.length)) {
+      this.showHub(box, found.hub);
+      return;
+    }
+    const h = this.session.selectedShelter();
     box.hidden = !h;
     if (!h) {
       this.ridersShown = '';
@@ -575,11 +576,34 @@ export class Hud {
     const key = `${h.id} ${[...counts.keys()].join()}`;
     if (key !== this.ridersShown) {
       this.ridersShown = key;
-      box.innerHTML = `<b></b>${[...counts.keys()].map((t) => `<button data-who="${t}" aria-label="${defOf(this.session.world, HUMAN, t).name} aussteigen lassen">${this.thumbnail(t)}<em></em></button>`).join('')}<button class="all">Alle raus</button>`;
-      for (const b of box.querySelectorAll<HTMLElement>('button')) b.onclick = () => (b.dataset.who ? this.actions.letOut(b.dataset.who as UnitType) : this.actions.evacuate());
+      box.innerHTML = `<b></b>${[...counts.keys()].map((t) => `<button data-who="${t}" aria-label="${defOf(this.session.world, HUMAN, t).name} aussteigen lassen">${this.thumbnail(t)}<em></em></button>`).join('')}<button class="all">Alle raus</button>${found ? '<button class="all jump">Abspringen</button>' : ''}`;
+      for (const b of box.querySelectorAll<HTMLElement>('button')) b.onclick = () => (b.dataset.who ? this.actions.letOut(b.dataset.who as UnitType) : b.classList.contains('jump') ? this.actions.toggleAirborne() : this.actions.evacuate());
     }
     setText(box.querySelector('b')!, `${loadOf(h)} / ${capacityOf(h)}`);
     for (const [t, n] of counts) setText(box.querySelector<HTMLElement>(`[data-who="${t}"] em`)!, String(n));
+  }
+
+  /** Transportflugplatz gewählt: je Flugzeug, wie voll es ist, dazu Einsteigen und Abspringen. */
+  private showHub(box: HTMLElement, hub: Building): void {
+    const planes = planesOf(this.session.world, hub).sort((a, b) => a.flight!.slot - b.flight!.slot);
+    const key = `platz ${hub.id} ${planes.map((p) => p.id).join()}`;
+    box.hidden = false;
+    if (key !== this.ridersShown) {
+      this.ridersShown = key;
+      box.innerHTML = `<b></b>${planes.map((p) => `<button data-plane="${p.id}" aria-label="Flugzeug ${p.flight!.slot + 1} wählen">${this.thumbnail('frachter')}<i></i><em></em></button>`).join('')}<button class="all load">Einsteigen</button><button class="all jump">Abspringen</button>`;
+      for (const b of box.querySelectorAll<HTMLElement>('button')) b.onclick = () => (b.dataset.plane ? this.actions.pickPlane(Number(b.dataset.plane)) : b.classList.contains('jump') ? this.actions.toggleAirborne() : this.actions.fillPlanes());
+    }
+    const { load } = hubLoad(this.session.world, hub);
+    setText(box.querySelector('b')!, `${load} / ${HUB_SEATS}`);
+    for (const p of planes) {
+      const b = box.querySelector<HTMLElement>(`[data-plane="${p.id}"]`)!;
+      setText(b.querySelector('em')!, String(loadOf(p)));
+      b.querySelector<HTMLElement>('i')!.style.height = `${(100 * loadOf(p)) / capacityOf(p)}%`;
+      b.classList.toggle('away', p.flight!.phase !== 'parked');
+      b.classList.toggle('on', this.session.selection.has(p));
+    }
+    box.querySelector('.jump')!.classList.toggle('act', this.session.tool === 'airborne');
+    box.querySelector<HTMLButtonElement>('.jump')!.disabled = missingForAirborne(this.session.world, HUMAN) !== '';
   }
 
   private squadCards(box: HTMLElement, at?: number): Card[] {

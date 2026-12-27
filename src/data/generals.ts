@@ -70,7 +70,7 @@ function tune<T extends UnitDef | BuildingDef>(def: T, t: Tuning): T {
   if (t.early) delete out.requires;
   if ('speed' in out) out.speed *= t.speed ?? 1;
   if (out.weapon) {
-    out.weapon = { ...out.weapon, damage: out.weapon.damage * (t.damage ?? 1), range: round(out.weapon.range * (t.range ?? 1), 0.5) };
+    out.weapon = { ...out.weapon, damage: out.weapon.damage * (t.damage ?? 1), range: round(out.weapon.range * (t.range ?? 1), 0.5), ...(out.weapon.sure !== undefined && { sure: out.weapon.sure * (t.range ?? 1) }) };
   }
   return out;
 }

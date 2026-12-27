@@ -23,6 +23,7 @@ import { homesFor } from '../map/homes';
 import { newCareer } from './career';
 import { placeHouses } from './houses';
 import { footprint, gridChanged } from './pathing';
+import { reserveSites } from './reserve';
 import type { AiState, Building, Entity, PerTeam, Team, Unit, World } from './types';
 import { perTeam } from './types';
 
@@ -77,7 +78,6 @@ export function createWorld(difficulty: Difficulty, seed: number, map: MapType =
     money: each(() => RULES.startMoney),
     power: each(() => ({ made: 0, used: 0 })),
     cooldowns: each(startCooldowns),
-    airborneIn: each(() => 0),
     kills: each(() => 0),
     losses: each(() => 0),
     ai: each(() => null),
@@ -179,6 +179,7 @@ export function createMatch(
     if (aiTeams.includes(team)) w.ai[team] = createAi(difficulty, varied ? drawStyle(w, team) : undefined);
   }
   placeHouses(w);
+  reserveSites(w);
   if (events || goal !== 'vernichten') addVariety(w, events, goal);
   updateVision(w);
   return w;
@@ -228,6 +229,13 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
   return unit;
 }
 
+/** Höchster Punkt des Geländes unter einem Quadrat. */
+function topUnder(x: number, z: number, half: number): number {
+  let top = -Infinity;
+  for (let i = -4; i <= 4; i++) for (let k = -4; k <= 4; k++) top = Math.max(top, heightAt(x + (i / 4) * half, z + (k / 4) * half));
+  return top;
+}
+
 /** Gebäude, das noch nicht auf der Karte steht. */
 export function newBuilding(w: World, type: BuildingType, team: Team, cx: number, cz: number, done: boolean, facing: Facing = 0): Building {
   const def = buildingDefOf(w, team, type);
@@ -238,7 +246,7 @@ export function newBuilding(w: World, type: BuildingType, team: Team, cx: number
     kind: 'building',
     id: w.nextId++,
     type, team, def,
-    cellX: cx, cellZ: cz, facing, x, z, y: def.shore ? Math.max(0, heightAt(x, z)) : heightAt(x, z),
+    cellX: cx, cellZ: cz, facing, x, z, y: def.shore ? Math.max(0, heightAt(x, z)) : def.hub ? topUnder(x, z, (def.size * CELL) / 2) : heightAt(x, z),
     hp: done ? def.hp : def.hp * RULES.constructionStartHp, maxHp: def.hp,
     radius: def.size * CELL * 0.46, dead: false,
     done, progress: done ? 1 : 0,
@@ -291,7 +299,7 @@ export const hasBuilding = (w: World, team: Team, type: BuildingType, includeUnf
 
 export function countUnits(w: World, team: Team, type?: UnitType): number {
   let n = 0;
-  for (const u of w.units) if (u.team === team && !u.dead && (type ? u.type === type : !u.def.crew)) n++;
+  for (const u of w.units) if (u.team === team && !u.dead && (type ? u.type === type : !u.def.crew && !u.def.hauler)) n++;
   // Wer in einem Haus, Bunker oder Fahrzeug sitzt, zählt weiter mit.
   for (const h of [...w.houses, ...w.buildings, ...w.units]) {
     if (h.team === team && !h.dead && h.occupants.length) n += type ? h.occupants.filter((o) => o.type === type).length : h.occupants.length;

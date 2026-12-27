@@ -8,7 +8,7 @@ export const KINDS = {
   alle: { label: 'Alle', key: 'army', has: (u: Unit) => fights(u) && u.def.armor !== 'air' && u.def.armor !== 'ship' },
   panzer: { label: 'Panzer', key: 'tanks', has: (u: Unit) => fights(u) && u.def.armor === 'vehicle' },
   soldaten: { label: 'Soldaten', key: 'soldiers', has: (u: Unit) => fights(u) && u.def.armor === 'infantry' },
-  luft: { label: 'Luft', key: 'airforce', has: (u: Unit) => u.def.armor === 'air' && !u.def.crew },
+  luft: { label: 'Luft', key: 'airforce', has: (u: Unit) => u.def.armor === 'air' && !u.def.crew && !u.def.hauler },
   schiffe: { label: 'Schiffe', key: 'navy', has: (u: Unit) => u.def.armor === 'ship' },
 } satisfies Record<string, { label: string; key: KeyAction; has: (u: Unit) => boolean }>;
 

@@ -3,6 +3,7 @@
  * Befehle enthalten nur einfache Werte, damit man sie später auch über ein Netz schicken kann.
  */
 import { TRANSPORT } from '../data/rules';
+import { boardPlanes, hubOf, idleNear, isHauler, isHub, launchAirlift, recallAirlift, unloadPlane } from './airlift';
 import { isWall, manWall, placeWall, planWalls, turnIntoGate } from './walls';
 import { fetchTroops, isLandingCraft, landAt, startUnloading } from './landing';
 import { freeCellNear, walkAs } from './pathing';
@@ -28,7 +29,7 @@ import { destroy, effectOn } from './combat';
 import { canMarch, formMarch } from './march';
 import { isHurt, mendsAt, nearestWorkshop, orderMend } from './mend';
 import { formWing, orderAttack, orderGuard, orderMove, orderStop } from './orders';
-import { sendAirborne, usePower } from './powers';
+import { usePower } from './powers';
 import type { Building, Team, Unit, World } from './types';
 import { allied, buildingDefOf, countQueued, countUnits, defOf, findEntity, hasBuilding, spawnBuilding, unitCap } from './world';
 
@@ -62,7 +63,8 @@ export type Command =
   /** Soldaten besetzen ein Zivilgebäude, oder alle verlassen es wieder. */
   | { type: 'garrison'; units: number[]; house: number }
   | { type: 'evacuate'; house: number; who?: UnitType }
-  | { type: 'airborne'; x: number; z: number }
+  /** Beladene Transportflugzeuge starten zum Absprung. Ohne `units` alle. */
+  | { type: 'airborne'; x: number; z: number; units?: number[] }
   /** Pionier nimmt ein feindliches Gebäude ein. */
   | { type: 'capture'; units: number[]; target: number }
   /** Verbesserung im Techzentrum erforschen. */
@@ -102,6 +104,11 @@ function carryOut(w: World, team: Team, c: Command): string {
     case 'move':
     case 'attackMove': {
       const units = ownUnits(w, team, c.units);
+      const planes = ownPlanes(w, team, c.units);
+      if (planes.length) {
+        const problem = launchAirlift(w, team, c.x, c.z, planes);
+        if (!units.length) return problem;
+      }
       // Nur Träger gewählt: Beim Angriffsmarsch fliegen die Jets, das Schiff bleibt liegen
       if (c.type === 'attackMove' && units.length && units.every((u) => u.def.squadron)) {
         for (const ship of units) orderStrike(w, ship, c.x, c.z, null);
@@ -169,6 +176,7 @@ function carryOut(w: World, team: Team, c: Command): string {
       // Jets können nicht in der Luft stehen bleiben, sie fliegen heim
       orderStop(units.filter((u) => !u.flight));
       land(units.filter((u) => u.flight));
+      recallAirlift(ownPlanes(w, team, c.units));
       for (const ship of units) if (ship.def.squadron && ship.strike) recallJets(w, ship);
       for (const u of units) if (isBuilder(u)) u.stayPut = true;
       return OK;
@@ -252,6 +260,13 @@ function carryOut(w: World, team: Team, c: Command): string {
     }
     case 'garrison': {
       const shelter = findShelter(w, c.house);
+      // Am Transportflugplatz verteilen sie sich auf alle Flugzeuge
+      const hub = shelter && (isHub(shelter) ? (shelter as Building) : shelter.kind === 'unit' && isHauler(shelter) ? hubOf(w, shelter.team) : undefined);
+      if (shelter && hub) {
+        if (shelter.team !== team) return 'Das gehört dem Gegner';
+        if (!hub.done) return 'Der Bau ist noch nicht fertig';
+        return boardPlanes(w, hub, ownUnits(w, team, c.units), shelter.kind === 'unit' ? shelter : undefined);
+      }
       const soldiers = shelter ? ownUnits(w, team, c.units).filter((u) => canBoard(u, shelter)) : [];
       if (!shelter || !capacityOf(shelter) || !soldiers.length) return 'Nur Soldaten können hier einsteigen';
       const civil = shelter.kind === 'building' && isHouse(shelter);
@@ -276,6 +291,11 @@ function carryOut(w: World, team: Team, c: Command): string {
       return OK;
     }
     case 'load': {
+      const hub = hubOf(w, team);
+      if (hub && (hub.id === c.carrier || ownPlanes(w, team, [c.carrier]).length)) {
+        const near = idleNear(w, hub);
+        return near.length ? boardPlanes(w, hub, near, w.units.find((u) => u.id === c.carrier)) : 'Keine freien Truppen in der Nähe';
+      }
       const carrier = ownUnits(w, team, [c.carrier])[0];
       if (!carrier?.def.carries) return 'Das hat keine Plätze';
       const near = w.units
@@ -294,6 +314,7 @@ function carryOut(w: World, team: Team, c: Command): string {
       if (c.who) return letOut(w, shelter, c.who);
       // Zu weit draußen: Es fährt von selbst an den nächsten Strand und setzt dort ab
       if (shelter.kind === 'unit' && isLandingCraft(shelter) && !atShore(w, shelter)) return landAt(w, shelter, shelter.x, shelter.z, false) ? OK : 'Hier gibt es keinen Strand';
+      if (shelter.kind === 'unit' && isHauler(shelter)) return unloadPlane(shelter);
       if (shelter.kind === 'unit' && shelter.def.armor === 'air') {
         startDrop(shelter);
       } else if (shelter.kind === 'unit' && isLandingCraft(shelter)) {
@@ -334,7 +355,7 @@ function carryOut(w: World, team: Team, c: Command): string {
     case 'superweapon':
       return launchSuperweapon(w, team, c.x, c.z);
     case 'airborne':
-      return sendAirborne(w, team, c.x, c.z);
+      return launchAirlift(w, team, c.x, c.z, c.units && ownPlanes(w, team, c.units));
     case 'power':
       if (!w.careers[team].levels[c.power]) return `${POWERS[c.power].name} ist noch nicht freigeschaltet`;
       if (w.cooldowns[team][c.power] > 0) return `${POWERS[c.power].name} ist noch nicht bereit`;
@@ -345,8 +366,10 @@ function carryOut(w: World, team: Team, c: Command): string {
 
 function ownUnits(w: World, team: Team, ids: number[]): Unit[] {
   const wanted = new Set(ids);
-  return w.units.filter((u) => u.team === team && !u.dead && !u.sortie && wanted.has(u.id));
+  return w.units.filter((u) => u.team === team && !u.dead && !u.sortie && !u.def.hauler && wanted.has(u.id));
 }
+/** Transportflugzeuge hören nur auf Start, Rückruf, Ein- und Aussteigen. */
+const ownPlanes = (w: World, team: Team, ids: number[]): Unit[] => w.units.filter((u) => u.team === team && !u.dead && u.def.hauler && ids.includes(u.id));
 
 function ownBuildings(w: World, team: Team, ids: number[]): Building[] {
   return w.buildings.filter((b) => b.team === team && !b.dead && ids.includes(b.id));

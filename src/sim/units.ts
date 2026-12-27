@@ -19,6 +19,7 @@ import { stepMounts } from './mounts';
 import { holdAtBeach, isLandingCraft, openRamp } from './landing';
 import { LANDING } from '../data/ships';
 import { stepMend } from './mend';
+import { stepHauler, stepInto } from './airlift';
 import { stepJet } from './jets';
 import { steer } from './steering';
 import type { Building, Entity, Team, Unit, World } from './types';
@@ -58,7 +59,8 @@ function stepAnyUnit(w: World, u: Unit, dt: number): void {
     u.hp = Math.min(u.maxHp, u.hp + u.maxHp * RANKS.selfHealPerSecond * dt);
   }
   if (u.def.mounts) stepMounts(w, u, dt);
-  if (u.flight) stepJet(w, u, dt);
+  if (u.def.hauler) stepHauler(w, u, dt);
+  else if (u.flight) stepJet(w, u, dt);
   else if (u.exit) leaveBuilding(w, u, dt);
   else if (u.order === 'enter') stepEnter(w, u, dt);
   else if (u.type === 'sammler') stepHarvester(w, u, dt);
@@ -98,7 +100,7 @@ function leaveBuilding(w: World, u: Unit, dt: number): void {
   exit.wait = 0;
   // Über die Bugklappe wird gerannt
   const ramp = exit.angle !== undefined;
-  u.speed += (u.def.speed * (ramp ? LANDING.storm.pace : 0.7) - u.speed) * Math.min(1, dt * (ramp ? 9 : 4));
+  u.speed += (u.def.speed * (exit.pace ?? (ramp ? LANDING.storm.pace : 0.7)) - u.speed) * Math.min(1, dt * (ramp ? 9 : 4));
   const way = u.speed * dt;
   if (ramp) u.heading = turnTowards(u.heading, exit.angle!, dt * 9);
   const [dx, dz] = ramp ? [Math.sin(exit.angle!) * way, Math.cos(exit.angle!) * way] : turned(exit.facing, 0, way);
@@ -109,11 +111,13 @@ function leaveBuilding(w: World, u: Unit, dt: number): void {
   exit.left -= way;
   if (exit.left > 0) return;
   u.exit = null;
-  if (exit.boards) stepAboard(w, u, exit.building);
+  if (exit.boards && exit.into) stepInto(w, u, exit.into);
+  else if (exit.boards) stepAboard(w, u, exit.building);
 }
 
 /** Höhe nach der Bewegung nachführen. */
 export function updateHeight(u: Unit): void {
+  if (u.def.hauler) return;
   if (u.flight) {
     // Am Boden folgt der Jet dem Gelände, in der Luft nicht mehr.
     u.y = heightAt(u.x, u.z) * Math.max(0, 1 - u.flight.alt / 6) + u.flight.alt;

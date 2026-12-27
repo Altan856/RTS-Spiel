@@ -55,6 +55,11 @@ export const AI = {
    * `ahead`: Zellen vor dem vordersten Gebäude, `half`: halbe Länge, `wing`: Länge der Flügel nach hinten.
    */
   walls: { from: 6, reserve: 450, every: 25, ahead: [4, 11], half: 8, wing: 5, sites: 2, men: 5, manEvery: 15, style: { festung: 1.4, blitz: 0.7 } as Partial<Record<StyleType, number>> },
+  /**
+   * Transportflugzeuge: alle `boardEvery` Sekunden steigen bis zu `atOnce` Wartende ein, `stayHome` bleiben zur Verteidigung.
+   * Los geht es ab `least` belegten Plätzen, wenn sie zu `full` gefüllt sind oder `patience` Sekunden gewartet haben. `after`: ab so vielen Gebäuden im Bauplan.
+   */
+  airlift: { boardEvery: 7, atOnce: 20, stayHome: 3, least: 10, full: 0.7, patience: 35, danger: 26, beside: 14, after: 7, /** Auf Inseln kommt der Platz schon nach so vielen Gebäuden. */ afterIsland: 4, /** Zusätzliche Soldaten für die Flugzeuge, Suchweite für den Bauplatz, und nach so vielen Sekunden fliegen auch wenige. */ extra: 18, search: 46, longest: 100, few: 5 },
   /** Flugabwehr: höchstens so viele Stellungen, eine je so viele feindliche Flugzeuge. */
   airDefenceMax: 3,
   airDefencePer: 3,
@@ -125,7 +130,7 @@ export const AI = {
   repairBelow: 0.6,
   repairMinMoney: 600,
   /** Lohnende Ziele: So viele Einheiten Umweg nimmt eine Welle dafür in Kauf. Negativ = meiden. */
-  targetValue: { raffinerie: 26, fabrik: 22, kaserne: 14, kraftwerk: 12, labor: 12, hq: 4, turm: -18, waffe: 45, flugfeld: 24, luftabwehr: -6, flak: -6, raketen: 8, bunker: -4, warnturm: 9, handel: 34, werft: 26, mauer: -99 } as Record<BuildingType, number>,
+  targetValue: { raffinerie: 26, fabrik: 22, kaserne: 14, kraftwerk: 12, labor: 12, hq: 4, turm: -18, waffe: 45, flugfeld: 24, frachthof: 25, luftabwehr: -6, flak: -6, raketen: 8, bunker: -4, warnturm: 9, handel: 34, werft: 26, mauer: -99 } as Record<BuildingType, number>,
   /** Planung ab „Normal“, siehe `src/ai/tactics.ts`. */
   tactics: {
     /** Umkreis, in dem feindliche Truppen als Gefahr zählen, Gewicht der Türme und wie stark Gefahr abschreckt. */

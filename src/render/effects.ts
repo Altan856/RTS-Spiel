@@ -977,6 +977,18 @@ export class Effects {
     }
   }
 
+  /** Staub und Hitzeflimmern hinter den Triebwerken beim Start. */
+  runwayDust(x: number, y: number, z: number, sin: number, cos: number, power: number): void {
+    if (rnd() > 0.5) return;
+    const side = mid() * 9;
+    this.smoke.add(x + cos * side, y + 0.4, z - sin * side, -sin * (5 + rnd() * 4) + mid() * 2, 0.8 + rnd(), -cos * (5 + rnd() * 4) + mid() * 2, 1.1 + rnd() * 0.8, 0.7, 3.2, [0.72, 0.64, 0.52, 0.22 + 0.18 * power]);
+  }
+
+  /** Reifen quietschen beim Aufsetzen. */
+  tyreSmoke(x: number, y: number, z: number, sin: number, cos: number): void {
+    for (let i = 0; i < 9; i++) this.smoke.add(x + mid() * 0.5, y + 0.2, z + mid() * 0.5, sin * (3 + rnd() * 5) + mid() * 2, 0.8 + rnd() * 1.2, cos * (3 + rnd() * 5) + mid() * 2, 1 + rnd() * 0.8, 0.4, 2.1, [0.86, 0.85, 0.82, 0.5]);
+  }
+
   /** Ein Fahrzeug am Fallschirm setzt hart auf. */
   touchdown(x: number, y: number, z: number): void {
     for (let i = 0; i < 16; i++) {
@@ -1000,6 +1012,8 @@ export class Effects {
       for (let i = 0; i < 4; i++) {
         this.smoke.add(e.x, 0.8, e.z, mid() * 2, 1, mid() * 2, 0.6, 0.6, 1.4, [0.6, 0.45, 0.35, 0.5]);
       }
+    } else if (e.flight && e.y > 5) {
+      // Der Absturz selbst wird beim Wrack gezeichnet, unter ihm brennt noch nichts
     } else {
       const size = 1 + e.def.body.length * 0.12;
       // Leichte Fahrzeuge zerreißt es, schwere brennen mit dickem Qualm aus.
@@ -1071,6 +1085,70 @@ export class Effects {
       this.fire.add(f.x, f.y, f.z, 0, 0, 0, 0.09, 0.8, 0.3, [1, 0.6, 0.25, 0.9]);
       if (chance(34, dt)) this.smoke.add(f.x, f.y, f.z, mid() * 0.4, 0.3, mid() * 0.4, 1.3 + rnd() * 0.5, 0.28, 1.1, [0.94, 0.92, 0.88, 0.42]);
     }
+  }
+
+  /** Treffer in der Luft: Feuerball, Funken, wegfliegende Fetzen. */
+  airHit(x: number, y: number, z: number, size: number): void {
+    this.explode(x, y, z, size, 'feuerball', size < 1.3);
+    this.blasts.push({ x: x + mid(), y: y + mid(), z: z + mid(), size: size * 0.7, delay: 0.09, small: true, kind: 'oelbrand' });
+    this.shedParts(x, y, z, 0, 0, Math.round(5 * size));
+    this.sparks(x, y, z, 10);
+  }
+
+  /** Brennende Teile lösen sich und ziehen Rauch hinter sich her. */
+  shedParts(x: number, y: number, z: number, vx: number, vz: number, count: number): void {
+    for (let i = 0; i < count && this.debris.length < 130; i++) this.debris.push({ x, y, z, vx: vx + mid() * 11, vy: 2 + rnd() * 7, vz: vz + mid() * 11, life: 1.8 + rnd() * 1.6, angle: rnd() * 7, size: 0.5 + rnd() * 1.1, burning: i % 3 !== 2 });
+  }
+
+  /** Feuerschweif und dicke schwarze Rauchfahne eines abstürzenden Flugzeugs. */
+  fallingFire(x: number, y: number, z: number, sin: number, cos: number, size: number, dt: number): void {
+    for (let i = 0; i < 2; i++) if (chance(40, dt)) this.fire.add(x + mid() * 0.5 * size, y + mid() * 0.4, z + mid() * 0.5 * size, -sin * (3 + rnd() * 4), 0.6 + rnd(), -cos * (3 + rnd() * 4), 0.35 + rnd() * 0.3, 1.5 * size, 0.35, [1, 0.5 + rnd() * 0.2, 0.15, 0.95]);
+    for (let i = 0; i < 2; i++) if (chance(38, dt)) this.smoke.add(x - sin * size * (1 + i) + mid() * 0.6, y, z - cos * size + mid() * 0.6, mid() * 0.6, 0.7 + rnd() * 0.6, mid() * 0.6, 3 + rnd() * 1.6, 0.8 * size, 3.4 * size, [0.055, 0.05, 0.046, 0.72]);
+    if (chance(9, dt)) this.sparks(x, y, z, 2);
+    this.burnAt(x - sin * 0.6, y - 0.4, z - cos * 0.6, 1.2 * size, 1, x * 0.1 + size);
+  }
+
+  /** Rakete unter dem Schleudersitz. */
+  seatRocket(x: number, y: number, z: number): void {
+    this.fire.add(x, y - 0.6, z, mid(), -7, mid(), 0.22, 0.8, 0.2, [1, 0.8, 0.5, 1]);
+    this.smoke.add(x, y - 0.8, z, mid(), -2, mid(), 0.9, 0.35, 1.2, [0.85, 0.85, 0.85, 0.5]);
+  }
+
+  /** Aufschlag eines großen Flugzeugs: Kette von Explosionen entlang der Schleifspur, Feuersäule, Dreck und Trümmer. */
+  giantCrash(x: number, z: number, sin: number, cos: number, slide: number): void {
+    const y = heightAt(x, z) + 0.6;
+    this.explode(x, y, z, 2.6, 'oelbrand');
+    for (let i = 0; i < 7; i++) {
+      const k = i / 6;
+      this.blasts.push({ x: x + sin * slide * k * 1.1 + mid() * 6, y: y + rnd() * 1.4, z: z + cos * slide * k * 1.1 + mid() * 6, size: 0.9 + rnd() * 0.9, delay: 0.08 + k * 0.9 + rnd() * 0.12, small: i % 2 === 0, kind: (['feuerball', 'oelbrand', 'pilz'] as const)[i % 3]! });
+    }
+    this.blasts.push({ x: x + sin * slide, y, z: z + cos * slide, size: 1.9, delay: 1.25, small: false, kind: 'feuerball' });
+    this.waves.push({ x, z, reach: 18, delay: 0 }, { x: x + sin * slide, z: z + cos * slide, reach: 13, delay: 1.25 });
+    this.dirtFountain(x, z, 2);
+    for (let i = 0; i <= 4; i++) this.scorch(x + sin * slide * (i / 4) + mid(), z + cos * slide * (i / 4) + mid(), 6.5);
+    this.shedParts(x, y + 1, z, sin * 11, cos * 11, 24);
+    this.shake += 0.55 * Math.max(0.1, 1 - Math.hypot(x - this.look.x, z - this.look.z) / 75);
+  }
+
+  /** Der Rumpf pflügt durch den Boden. */
+  slideDust(x: number, z: number, sin: number, cos: number, power: number): void {
+    const y = heightAt(x, z);
+    for (const s of [-1, 1]) {
+      if (rnd() < 0.7) this.smoke.add(x + cos * s * 1.7 + sin * 3, y + 0.4, z - sin * s * 1.7 + cos * 3, cos * s * (4 + rnd() * 5) + sin * 4, 1.6 + rnd() * 2.6, -sin * s * (4 + rnd() * 5) + cos * 4, 1.3 + rnd(), 0.9, 3.6, [0.6, 0.5, 0.37, 0.55 * power + 0.1]);
+    }
+    if (rnd() < 0.8) this.sparks(x + mid() * 3, y + 0.4, z + mid() * 3, 3);
+  }
+
+  /** Ausbrennender Rumpf: Flammen über die ganze Länge, Rauchsäule, kleine Nachexplosionen. */
+  burningHulk(x: number, y: number, z: number, sin: number, cos: number, age: number, dt: number): void {
+    const heat = Math.max(0, 1 - age / 10.5);
+    for (let i = 0; i < 6; i++) {
+      const [ahead, side] = [(i - 2.6) * 1.9, ((i * 7) % 5) * 0.6 - 1.2];
+      const k = 0.75 + ((i * 3) % 4) * 0.2;
+      this.flames.add(x + sin * ahead + cos * side, y + 1.4 + (i % 2) * 0.7, z + cos * ahead - sin * side, 3.4 * k * (0.5 + heat * 0.5), 4.2 * k * (0.35 + heat * 0.65), i * 0.17 + 0.05, Math.min(1, heat * 2));
+    }
+    if (chance(20 * Math.sqrt(heat), dt)) this.smoke.add(x + mid() * 5, y + 3.4, z + mid() * 5, 0.7 + mid() * 0.5, 3.2 + rnd() * 1.4, mid() * 0.5, 3 + rnd() * 1.4, 1.6, 6, [0.06, 0.055, 0.05, 0.5]);
+    if (chance(0.7 * heat, dt)) this.blasts.push({ x: x + sin * mid() * 9, y: y + 1, z: z + cos * mid() * 9, size: 0.6 + rnd() * 0.6, delay: 0, small: true, kind: rnd() < 0.5 ? 'feuerball' : 'granate' });
   }
 
   /** Aufschlag eines Flugzeugs. */

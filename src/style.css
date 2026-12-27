@@ -2767,6 +2767,27 @@ button:focus-visible {
   font-size: 14px;
   text-shadow: 0 1px 3px #000, 0 0 3px #000;
 }
+#riders i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 5px;
+  background: var(--glow);
+}
+#riders .away img {
+  opacity: 0.45;
+}
+#riders .on {
+  outline: 2px solid var(--glow);
+  outline-offset: -2px;
+}
+#riders .jump {
+  background: linear-gradient(180deg, #d98a3a, #a9591c);
+  color: #1d0f04;
+}
+#riders .jump:disabled {
+  filter: grayscale(1) brightness(0.6);
+}
 #riders .all {
   width: auto;
   padding: 0 12px;

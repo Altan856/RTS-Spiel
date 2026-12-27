@@ -3,7 +3,7 @@
  * Jedes Fahrzeug ist eine Kapsel in Fahrtrichtung: eine Strecke mit runden Enden.
  */
 import { UNITS, type UnitType } from '../data/units';
-import { SQUEEZE, WRECKS } from '../data/rules';
+import { CRASH, SQUEEZE, WRECKS } from '../data/rules';
 import { CELL, cellAt, GRID, ROCK_CELLS, WORLD } from '../map/terrain';
 import { isBlocked, onWater, walkAs } from './pathing';
 import type { Building, Unit, World } from './types';
@@ -33,6 +33,8 @@ export function wreckCapsules(w: World): Capsule[] {
   for (const r of w.wrecks) {
     // Schiffe sinken, da bleibt nichts im Weg.
     if (UNITS[r.type].armor === 'ship') continue;
+    // Noch in der Luft
+    if (r.crash && r.age < (r.big ? CRASH.giant : CRASH.jet)) continue;
     // Ein Hubschrauberwrack ist so breit wie sein Rumpf, nicht wie der Rotor.
     if (UNITS[r.type].armor === 'air') list.push({ x: r.x, z: r.z, hx: Math.sin(r.heading) * 2.2, hz: Math.cos(r.heading) * 2.2, r: 1 });
     else list.push(capsuleAt(r.type, r.x, r.z, r.heading));

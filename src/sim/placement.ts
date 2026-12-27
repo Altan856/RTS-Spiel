@@ -1,14 +1,14 @@
 /** Bauplatz prüfen: frei auf der Karte, aber mit Abstand, freien Ausfahrten und offenen Wegen. */
 import { HILLS } from '../data/landscape';
 import { type Facing, turned, unturned } from '../core/facing';
-import { BUILDINGS, type BuildingType } from '../data/buildings';
+import { type BuildingDef, BUILDINGS, type BuildingType } from '../data/buildings';
 import { RULES } from '../data/rules';
 import { CELL, cellAt, GRID, groundAt, lakeField, ORE_AT, ROAD_CELLS, ROCK_CELLS, SEA_CELLS, WORLD } from '../map/terrain';
 import { cellsUnder, doorOf, isWalled } from './pathing';
 import type { Building, World } from './types';
 
 /** Leer, wenn hier gebaut werden darf, sonst der Grund. `x`, `z`: Mitte des Gebäudes in Spieleinheiten. */
-export function whyNotHere(w: World, type: BuildingType, x: number, z: number, buildGap: number = RULES.buildGap, facing: Facing = 0): string {
+export function whyNotHere(w: World, type: BuildingType, x: number, z: number, buildGap: number = RULES.buildGap, facing: Facing = 0, overOre = false): string {
   const def = BUILDINGS[type];
   const half = (def.size * CELL) / 2;
   const apron = (def.apron ?? 0) * CELL;
@@ -25,13 +25,13 @@ export function whyNotHere(w: World, type: BuildingType, x: number, z: number, b
     if (!ROCK_CELLS[c]) dry++;
     if (ROAD_CELLS[c]) return 'Hier verläuft eine Straße';
     if (ROCK_CELLS[c]) return 'Fels oder Wasser ist im Weg';
-    if (ORE_AT[c]! >= 0 && w.ore[ORE_AT[c]!]!.amount > 0) return 'Hier lagern Vorräte';
+    if (!overOre && ORE_AT[c]! >= 0 && w.ore[ORE_AT[c]!]!.amount > 0) return 'Hier lagern Vorräte';
   }
   if (def.shore) {
     if (wet < cells * 0.35 || dry < cells * 0.15) return 'Der Hafen muss halb an Land und halb im Wasser stehen';
     if (launchCell(w, x, z, half) < 0) return 'Hier ist das Wasser zu flach für Schiffe';
   }
-  if (!def.shore && slopeUnder(x, z, half) > HILLS.buildable) return 'Das Gelände ist hier zu steil';
+  if (!def.shore && slopeUnder(x, z, half) > (def.hub ? HILLS.platform : HILLS.buildable)) return 'Das Gelände ist hier zu steil';
   // Fahrzeuge brauchen vor dem Tor Platz zum Rangieren.
   const lane = Math.max(apron, CELL);
   if (!def.shore) {
@@ -41,8 +41,16 @@ export function whyNotHere(w: World, type: BuildingType, x: number, z: number, b
       if (ROCK_CELLS[c]) return 'Die Ausfahrt ist versperrt';
     }
   }
+  // Vor den Rampen der Transportflugzeuge muss freies Gelände liegen
+  for (const f of def.flanks ? sides(facing) : []) {
+    const [ax, az] = turned(f, -half + slack, half);
+    const [bx, bz] = turned(f, half - slack, half + def.flanks! * CELL - slack);
+    for (const c of cellsInside(x + Math.min(ax, bx), z + Math.min(az, bz), x + Math.max(ax, bx), z + Math.max(az, bz))) {
+      if (ROCK_CELLS[c]) return 'Vor den Rampen muss Platz bleiben';
+    }
+  }
   for (const b of [...w.buildings, ...w.houses]) {
-    const problem = b.dead ? '' : tooClose(b, x, z, half, apron, buildGap, facing);
+    const problem = b.dead ? '' : tooClose(b, x, z, half, def, buildGap, facing);
     if (problem) return problem;
   }
   return waysStayOpen(w, cellsUnder(x, z, half)) ? '' : 'Das würde den Weg versperren';
@@ -77,7 +85,7 @@ export function launchCell(w: World, x: number, z: number, half: number): number
 export const canPlace = (w: World, type: BuildingType, x: number, z: number, buildGap?: number, facing?: Facing): boolean =>
   whyNotHere(w, type, x, z, buildGap, facing) === '';
 
-function tooClose(b: Building, x: number, z: number, half: number, apron: number, buildGap: number, facing: Facing): string {
+function tooClose(b: Building, x: number, z: number, half: number, def: BuildingDef, buildGap: number, facing: Facing): string {
   const other = (b.def.size * CELL) / 2;
   const gapX = Math.abs(b.x - x) - half - other;
   const gapZ = Math.abs(b.z - z) - half - other;
@@ -85,8 +93,17 @@ function tooClose(b: Building, x: number, z: number, half: number, apron: number
   const least = b.type === 'mauer' ? -0.01 : buildGap * CELL - 0.01;
   if (gapX < least && gapZ < least) return 'Zu dicht am nächsten Gebäude';
   // Vorplätze bleiben frei, der eigene und der des anderen Gebäudes.
-  const blocked = coversApron(x, z, half, apron, facing, b.x, b.z, other) || coversApron(b.x, b.z, other, (b.def.apron ?? 0) * CELL, b.facing, x, z, half);
+  const blocked = keepsFree(def, x, z, facing, b.x, b.z, other) || keepsFree(b.def, b.x, b.z, b.facing, x, z, half);
   return blocked ? 'Eine Ausfahrt muss frei bleiben' : '';
+}
+
+const sides = (f: Facing): Facing[] => [((f + 1) % 4) as Facing, ((f + 3) % 4) as Facing];
+
+/** Muss dieses Quadrat für das Gebäude frei bleiben, vor dem Tor oder vor den Rampen? */
+export function keepsFree(def: BuildingDef, x: number, z: number, facing: Facing, ox: number, oz: number, other: number): boolean {
+  const half = (def.size * CELL) / 2;
+  if (coversApron(x, z, half, (def.apron ?? 0) * CELL, facing, ox, oz, other)) return true;
+  return def.flanks !== undefined && sides(facing).some((f) => coversApron(x, z, half, def.flanks! * CELL, f, ox, oz, other));
 }
 
 /** Steht ein Quadrat (Mitte `ox`, `oz`, halbe Kante `other`) auf dem Vorplatz eines Gebäudes? */

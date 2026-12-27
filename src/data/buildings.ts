@@ -2,7 +2,7 @@ import type { WeaponDef } from './weapons';
 
 /** Zivilgebäude der Karte. Niemand baut sie, Soldaten können sie besetzen. */
 export type CivilType = 'wohnhaus' | 'hochhaus' | 'lagerhalle' | 'oelpumpe' | 'buero' | 'laden' | 'tankstelle';
-export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'warnturm' | 'luftabwehr' | 'raketen' | 'flak' | 'bunker' | 'handel' | 'werft' | 'mauer' | CivilType;
+export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'frachthof' | 'warnturm' | 'luftabwehr' | 'raketen' | 'flak' | 'bunker' | 'handel' | 'werft' | 'mauer' | CivilType;
 
 export interface BuildingDef {
   name: string;
@@ -20,6 +20,10 @@ export interface BuildingDef {
   requires?: BuildingType;
   sight: number;
   /** Freizuhaltende Zellen vor dem Tor, damit Fahrzeuge herauskommen. */
+/** Heimat der Transportflugzeuge, siehe `airlift.ts`. */
+  hub?: true;
+  /** Freizuhaltender Streifen links und rechts, in Zellen: Dort stehen Truppen vor den Rampen an. */
+  flanks?: number;
   apron?: number;
   /** Höhe, nur für die Anzeige. */
   height: number;
@@ -68,14 +72,14 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     name: 'Flugabwehr', text: 'Lenkraketen gegen Flugzeuge und Hubschrauber: jeder Schuss sitzt auf einem einzelnen Ziel.', cost: 700, size: 2, hp: 850, power: -2, buildTime: 8,
     requires: 'kaserne', sight: 20, height: 4.5,
     weapon: {
-      kind: 'sam', damage: 82, cooldown: 1.5, range: 42,
+      kind: 'sam', damage: 82, cooldown: 1.5, range: 60, sure: 42,
       muzzle: { forward: 1.3, height: 3.6, side: 0.62 },
     },
   },
   flak: {
     name: 'Flakbatterie', text: 'Vier Rohre im Dauerfeuer. Die Granaten platzen am Himmel und treffen alles, was in der Nähe fliegt. Weite Reichweite, stark gegen Schwärme.', cost: 850, size: 2, hp: 900, power: -2, buildTime: 9,
     requires: 'kaserne', sight: 19, height: 4,
-    weapon: { kind: 'flak', damage: 12, cooldown: 0.17, range: 50, splash: 7.5, spread: 7, muzzle: { forward: 2.1, height: 3.1, side: 0.42 } },
+    weapon: { kind: 'flak', damage: 12, cooldown: 0.17, range: 74, sure: 50, splash: 7.5, spread: 7, muzzle: { forward: 2.1, height: 3.1, side: 0.42 } },
   },
   raketen: {
     name: 'Raketenstellung', text: 'Schießt Raketensalven weit ins Vorfeld. Braucht Abstand zum Ziel.', cost: 1300, size: 2, hp: 900, power: -3, buildTime: 12,
@@ -108,6 +112,10 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   flugfeld: {
     name: 'Flughafen', text: 'Baut Jets, Hubschrauber und Drohnen. Zwei Startbahnen und Platz für sechs Jets. Jäger steigen von selbst auf, wenn feindliche Flugzeuge kommen.', cost: 1200, size: 11, hp: 2200, power: -4, buildTime: 17,
     requires: 'raffinerie', sight: 11, height: 5,
+  },
+  frachthof: {
+    name: 'Transportflugplatz', text: 'Bis zu vier große Transportflugzeuge kommen von selbst eingeflogen. Schick deine Truppen hierher, sie steigen über die Heckrampe ein: 20 Soldaten oder 4 Fahrzeuge je Flugzeug. Dann tippst du auf den Absprungort.', cost: 2400, size: 16, hp: 2600, power: -4, buildTime: 20,
+    requires: 'raffinerie', sight: 11, height: 5, limit: 1, hub: true, flanks: 2,
   },
   waffe: {
     name: 'Waffenzentrale', text: 'Lädt die Superwaffe deines Generals auf.', cost: 3000, size: 5, scale: 1.22, hp: 2000, power: -8, buildTime: 30, limit: 1,

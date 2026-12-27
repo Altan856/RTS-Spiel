@@ -2,6 +2,9 @@
  * Neuere Gebäude und Fahrzeuge für alle Länder: Raketenstellung, Bunker, Handelsposten, Truppentransporter, Taifun, Transporthubschrauber.
  * Jedes Land hat eigene Formen, die Lage von Drehkränzen und Mündungen ist überall gleich.
  */
+import type { AirbaseStyle } from './airbase.ts';
+import { cargobase } from './cargobase.ts';
+import { freighter } from './freighter.ts';
 import type { Look } from '../../src/data/construction.ts';
 import { DARK, FORWARD, GLASS, hatch, shell, sight, smoke, station, STEEL } from './armour.ts';
 import { scoutDrone } from './drones.ts';
@@ -746,10 +749,17 @@ function warnTower(s: Style): ModelSource {
   }, 'warnturm', s.look);
 }
 
+/** Farben des Transportflugplatzes aus der Bauweise des Landes. */
+const transportStyle = (s: Style): AirbaseStyle => ({
+  pad: s.look === 'grf' || s.look === 'afrika' ? '#a08a62' : s.look === 'arabien' || s.look === 'usa' ? '#b5a888' : s.look === 'russland' || s.look === 'japan' ? '#9c9f9c' : '#a7a396',
+  asphalt: s.look === 'grf' ? '#6f5f45' : '#4b4c4b', wall: s.wall, roof: s.roof, trim: s.trim, light: s.look === 'russland' || s.look === 'china' ? '#ffd27a' : '#8fd8ff', line: '#e8c23a', arch: [],
+  tower: s.look === 'europa' || s.look === 'japan' || s.look === 'suedamerika' ? 'schlank' : s.look === 'china' || s.look === 'indien' || s.look === 'arabien' ? 'rund' : 'eckig', livery: s.livery,
+});
+
 export function lateSources(s: Style): Record<string, () => ModelSource> {
   return {
     [nameOf(s, 'raketen')]: () => rocketSite(s), [nameOf(s, 'flak')]: () => flakSite(s), [nameOf(s, 'bunker')]: () => bunker(s), [nameOf(s, 'handel')]: () => tradePost(s), [nameOf(s, 'warnturm')]: () => warnTower(s),
-    [nameOf(s, 'transporter')]: () => carrier(s), [nameOf(s, 'taifun')]: () => longRange(s), [nameOf(s, 'kuppel')]: () => skyShield(s), [nameOf(s, 'lastenheli')]: () => liftHelicopter(s), [nameOf(s, 'spaeher')]: () => scoutDrone(s),
+    [nameOf(s, 'frachter')]: () => freighter(s.look), [nameOf(s, 'frachthof')]: () => cargobase(s.look, transportStyle(s)), [nameOf(s, 'transporter')]: () => carrier(s), [nameOf(s, 'taifun')]: () => longRange(s), [nameOf(s, 'kuppel')]: () => skyShield(s), [nameOf(s, 'lastenheli')]: () => liftHelicopter(s), [nameOf(s, 'spaeher')]: () => scoutDrone(s),
   };
 }
 

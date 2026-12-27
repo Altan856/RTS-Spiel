@@ -92,6 +92,9 @@ export interface Unit extends EntityBase {
   closest: number;
   noProgressFor: number;
   squeezeFor: number;
+  /** Stellplatz am Transportflugplatz, vor dem die Einheit ansteht, und seit wann (laufende Nummer). */
+  bay?: number;
+  lined?: number;
   /** Feindliches Tor, das den Weg versperrt und aufgeschossen wird. */
   breach?: Building | null;
   /** Letzte Prüfung, ob das Fahrzeug vorankommt: Ort und Sekunden seitdem. */
@@ -132,7 +135,7 @@ export interface Unit extends EntityBase {
   /** Fährt gerade aus einem Gebäude: dessen Nummer, die Richtung und der Weg, der noch fehlt. */
   /** Verlässt gerade ein Gebäude: restlicher Weg und, bei einem Trupp, Sekunden bis er an der Reihe ist. */
   /** Beim Landungsboot führt `angle` über die Bugklappe, mit `boards` hinein statt hinaus. */
-  exit: { building: number; facing: Facing; left: number; wait?: number; angle?: number; boards?: boolean } | null;
+  exit: { building: number; facing: Facing; left: number; wait?: number; angle?: number; boards?: boolean; /** Über die Rampe dieses Transportflugzeugs, mit diesem Anteil des Tempos. */ into?: number; pace?: number } | null;
   /** Nur bei Kampfjets. */
   flight: Flight | null;
   /** Flugzeuge: übrige Täuschkörper, Zeit bis zum nächsten, und laufendes Ausweichmanöver (Sekunden, Seite im Vorzeichen). */
@@ -199,6 +202,11 @@ export interface Flight {
   calmUntil?: number;
   /** Startbahn (0 oder 1), und ob er am Start steht und auf den Partner wartet, seit so vielen Sekunden. */
   lane?: number;
+  /** Heckklappe eines Transportflugzeugs, 0 = zu, 1 = offen, und Sekunden, bis die Nächsten hineindürfen. */
+  door?: number;
+  admit?: number;
+  /** Auftrag eines Transportflugzeugs: Absprungort, Anflugrichtung, Platz in der Formation. */
+  lift?: { id: number; x: number; z: number; angle: number; index: number; count: number; stage: 'gather' | 'entry' | 'run'; waited: number; next: number } | null;
   /** Rollt auf dem Träger: Lage ab der Schiffsmitte, seitlich und nach vorn. */
   deck?: [number, number];
   waited?: number;
@@ -284,6 +292,8 @@ export interface Wreck {
   turret: { x: number; z: number; upsideDown: boolean } | null;
   /** Abgeschossenes Flugzeug: Hier wurde es getroffen, von dort stürzt es zur Wrackstelle. */
   crash?: { x: number; y: number; z: number };
+  /** Große Flugzeuge der Einsätze sehen anders aus als ihr Typ. */
+  big?: 'frachter' | 'bomber';
 }
 
 export interface Projectile {
@@ -310,6 +320,8 @@ export interface Projectile {
   yaw: number;
   /** Von einem Täuschkörper abgelenkt oder ausmanövriert: fliegt ins Leere. */
   lost: boolean;
+  /** Von weit außen abgefeuert: zieht am Ziel vorbei und macht keinen Schaden. */
+  wide?: boolean;
   /** Das Ziel hat schon darauf reagiert. */
   tried: boolean;
   seeker?: number;
@@ -450,6 +462,9 @@ export interface AiState {
   walls?: { lines: [number, number, number, number][]; gate: [number, number]; foe: Team }[];
   nextWall?: number;
   nextMan?: number;
+  /** Transportflugzeuge: nächstes Einsteigen, und seit wann genug Leute an Bord sind. */
+  nextBoard?: number;
+  loadedAt?: number;
   /** Nächstes Auslaufen der Flotte. */
   nextFleet: number;
 }
@@ -579,14 +594,14 @@ export interface World {
   money: PerTeam<number>;
   power: PerTeam<PowerBalance>;
   cooldowns: PerTeam<Record<PowerType, number>>;
-  /** Sekunden, bis die Luftlandestaffel wieder bereit ist. */
-  airborneIn: PerTeam<number>;
   kills: PerTeam<number>;
   losses: PerTeam<number>;
   /** Computergesteuerte Seiten, sonst null. */
   ai: PerTeam<AiState | null>;
   /** Gebäudenummer je Zelle, 0 = frei. */
   occupied: Int32Array;
+  /** Freigehaltener Bauplatz je Seite für den Transportflugplatz: Mitte und Ausrichtung. */
+  sites?: Partial<Record<Team, [x: number, z: number, facing: Facing]>>;
   /** 1 = fest zu, an Land und auf dem Wasser, Tore zählen als offen. Fertig ausgerechnet für die Wegsuche. */
   solid: Uint8Array;
   solidSea: Uint8Array;

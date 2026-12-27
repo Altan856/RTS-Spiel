@@ -2,6 +2,8 @@ import { expect, it } from 'vitest';
 import { Rng } from '../src/core/rng';
 import { FLAK } from '../src/data/flak';
 import { Flak, type Stray } from '../src/render/flak';
+import { step } from '../src/sim/step';
+import { createMatch, spawnBuilding, spawnUnit } from '../src/sim/world';
 
 it('jeder Fehlschuss zerplatzt neben dem Flugzeug, nie daran und nie erst irgendwo', () => {
   const rng = new Rng(5);
@@ -34,4 +36,31 @@ it('bleibt auch bei großem Luftangriff begrenzt', () => {
   const flak = new Flak();
   for (let i = 0; i < 60; i++) flak.launch({ x: 0, y: 3, z: 0 }, 0, { x: 30, y: 13, z: 0 }, 3);
   expect(flak.flying.length).toBeLessThanOrEqual(FLAK.most);
+});
+
+it('Flugabwehr schießt weiter als früher, trifft außen aber selten und nah am meisten', () => {
+  const dealt = (type: 'flak' | 'luftabwehr', away: number): number => {
+    const w = createMatch(1, 5, [], ['luft', 'panzer'], ['usa', 'russland'], { map: 'duenen' });
+    w.sandbox = w.revealAll = true;
+    w.units = [];
+    const hq = w.buildings.find((b) => b.team === 0)!;
+    const tower = spawnBuilding(w, type, 0, hq.cellX - 6, hq.cellZ, true);
+    const { range, sure } = tower.def.weapon!;
+    expect(range).toBeGreaterThan(sure! * 1.3);
+    const a = Math.atan2(200 - tower.x, 200 - tower.z);
+    const heli = spawnUnit(w, 'lastenheli', 1, tower.x + Math.sin(a) * away, tower.z + Math.cos(a) * away, { stance: 'ruhe' });
+    heli.flares = 0;
+    heli.maxHp = heli.hp = 1e6;
+    for (let i = 0; i < 30 * 40; i++) {
+      [heli.x, heli.z, heli.flares, heli.flareIn] = [tower.x + Math.sin(a) * away, tower.z + Math.cos(a) * away, 0, 99];
+      step(w);
+    }
+    return 1e6 - heli.hp;
+  };
+  for (const [type, near, edge, far] of [['flak', 18, 46, 70], ['luftabwehr', 15, 38, 57]] as const) {
+    const [n, e, f] = [dealt(type, near), dealt(type, edge), dealt(type, far)];
+    expect(n, `${type} nah`).toBeGreaterThan(e);
+    expect(e, `${type} am Rand des sicheren Bereichs`).toBeGreaterThan(f * 2.5);
+    expect(f, `${type} ganz außen`).toBeGreaterThan(0);
+  }
 });

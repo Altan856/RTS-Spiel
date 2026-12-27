@@ -57,6 +57,8 @@ export interface WeaponDef {
   /** Sekunden zwischen zwei Schüssen. */
   cooldown: number;
   range: number;
+  /** Flugabwehr: bis hierher trifft sie wie gewohnt. Bis `range` schießt sie auch, trifft aber immer seltener. */
+  sure?: number;
   minRange?: number;
   /** Eigene Geschossgeschwindigkeit, sonst gilt `PROJECTILE_SPEED`. */
   speed?: number;
@@ -77,6 +79,9 @@ export interface WeaponDef {
   /** Lage der Mündung. `side`: Es schießen abwechselnd zwei Rohre mit diesem Abstand zur Mitte. */
   muzzle: { forward: number; height: number; side?: number };
 }
+
+/** Flugabwehr: Trefferchance ganz außen, mehr Schaden aus nächster Nähe (Anteil) und um wie viel die Granaten außen weiter streuen. */
+export const AIR_DEFENCE = { edge: 0.08, close: 0.3, scatter: 1.7 };
 
 /** Treffer ohne Geschoss, nur mit Leuchtspur oder Feuerstrahl. */
 export const isInstant = (kind: WeaponKind): boolean => kind === 'mg' || kind === 'gatling' || kind === 'flame' || kind === 'sniper' || kind === 'railgun' || kind === 'laser';

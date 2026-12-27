@@ -1,4 +1,5 @@
 /** Zustand der laufenden Sitzung, der nicht zur Simulation gehört: Auswahl, Werkzeug, Markierungen. */
+import { hubOf } from '../sim/airlift';
 import type { Facing } from '../core/facing';
 import type { BuildingType } from '../data/buildings';
 import type { PowerType } from '../data/powers';
@@ -105,6 +106,13 @@ export class Session {
   selectedShelter(): Entity | null {
     for (const e of this.selection) if (!e.dead && e.team === HUMAN && e.occupants.length) return e;
     return null;
+  }
+
+  /** Gewählter Transportflugplatz oder gewählte Transportflugzeuge. */
+  selectedHub(): { hub: Building; planes: Unit[] } | null {
+    const planes = this.selectedUnits().filter((u) => u.def.hauler);
+    const hub = this.selectedBuildings().find((b) => b.def.hub && b.done) ?? (planes.length ? hubOf(this.world, HUMAN) : undefined);
+    return hub ? { hub, planes } : null;
   }
 
   mark(x: number, z: number, color: string): void {

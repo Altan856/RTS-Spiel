@@ -41,6 +41,8 @@ export const HILLS = {
   fade: 7,
   /** Auf steilerem Gelände lässt sich nicht bauen: größter Höhenunterschied unter einem Gebäude. */
   buildable: 0.75,
+  /** Der Transportflugplatz steht auf einem hohen Fundament und verträgt mehr Gefälle. */
+  platform: 1.35,
 };
 
 /** Krater: Wall aus aufgeworfener Erde. So viele bleiben liegen, der älteste verschwindet zuerst. */

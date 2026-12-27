@@ -1,4 +1,5 @@
 /** Flugzeuge: Hubschrauber mit drehendem Rotor und Kampfjets mit einziehbarem Fahrwerk. */
+import { AIRLIFT } from '../../data/airlift';
 import * as THREE from 'three';
 import { LANDING, type MountDef } from '../../data/ships';
 import type { Team } from '../../sim/types';
@@ -58,6 +59,52 @@ export class SpinningModel {
     });
     // Der Heckrotor läuft viel schneller als der Hauptrotor
     if (b.tail && this.tailAt) b.tail.push(pose(this.tailAt.x, this.tailAt.y, this.tailAt.z, 1, 1, 1, angle * 3.7, 0, 0, top).premultiply(base));
+  }
+}
+
+/** Transportflugzeug: Propeller oder Schaufelräder, Heckrampe und einziehbares Fahrwerk. */
+export class FreighterRenderer {
+  private readonly parts: Map<string, InstanceBatch>;
+  /** Derselbe Rumpf verkohlt, für Abstürze. */
+  private readonly burnt: InstanceBatch;
+  private readonly rotors: [string, THREE.Vector3][];
+  private readonly hinge: THREE.Vector3;
+
+  constructor(scene: THREE.Scene, model: Model) {
+    const material = surfaceMaterial(model.maps);
+    this.parts = new Map(Object.entries(model.parts).map(([name, part]) => [name, new InstanceBatch(scene, part!.geometry, material, SHADOWS, 4)]));
+    this.burnt = new InstanceBatch(scene, model.parts.hull!.geometry, surfaceMaterial(model.maps, { burnt: true }), SHADOWS, 2);
+    this.rotors = Object.entries(model.parts).filter(([name]) => name.startsWith('rotor')).map(([name, part]) => [name, part!.at]);
+    this.hinge = model.parts.klappe!.at;
+  }
+
+  begin(): void {
+    this.burnt.begin();
+    for (const b of this.parts.values()) b.begin();
+  }
+
+  end(): void {
+    this.burnt.end();
+    for (const b of this.parts.values()) b.end();
+  }
+
+  /** Abgeschossen: ohne Klappe und Fahrwerk, `spin` = Drehung der Triebwerke, die noch laufen (die ersten `running`). */
+  drawWreck(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, charred: boolean, spin: number, running: number): void {
+    paintFor(team);
+    pose(x, y, z, 1, 1, 1, pitch, heading, roll, base);
+    (charred ? this.burnt : this.parts.get('hull')!).push(base);
+    this.rotors.slice(0, running).forEach(([name, at], i) => this.parts.get(name)!.push(pose(at.x, at.y, at.z, 1, 1, 1, 0, 0, i % 2 ? -spin : spin, top).premultiply(base)));
+  }
+
+  /** `door`: Rampe 0 = zu, 1 = offen. `wheels`: Fahrwerk 0 = eingefahren. */
+  draw(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, spin: number, door: number, wheels: number): void {
+    paintFor(team);
+    pose(x, y, z, 1, 1, 1, pitch, heading, roll, base);
+    this.parts.get('hull')!.push(base);
+    const { closed, open } = AIRLIFT.door;
+    this.parts.get('klappe')!.push(pose(this.hinge.x, this.hinge.y, this.hinge.z, 1, 1, 1, closed + (open - closed) * door, 0, 0, top).premultiply(base));
+    if (wheels > 0.02) this.parts.get('gear')!.push(pose(0, (1 - wheels) * 0.85, 0, 1, 1, 1, 0, 0, 0, top).premultiply(base));
+    this.rotors.forEach(([name, at], i) => this.parts.get(name)!.push(pose(at.x, at.y, at.z, 1, 1, 1, 0, 0, i % 2 ? -spin : spin, top).premultiply(base)));
   }
 }
 

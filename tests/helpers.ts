@@ -19,8 +19,9 @@ export function findProblems(w: World): string[] {
   for (const u of w.units) {
     const name = `${u.type} ${u.id} bei t=${w.time.toFixed(1)}`;
     if (![u.x, u.y, u.z, u.heading, u.turret, u.hp, u.speed].every(Number.isFinite)) problems.push(`${name}: keine Zahl`);
-    // Flugzeuge der Generalsfähigkeiten kommen von draußen
-    if (!u.sortie && (u.x < 0 || u.z < 0 || u.x > WORLD || u.z > WORLD)) problems.push(`${name}: außerhalb der Karte`);
+    // Flugzeuge der Generalsfähigkeiten und Transportflugzeuge kommen von draußen, letztere dürfen sich aber nicht entfernen
+    const out = u.def.hauler ? 110 : 0;
+    if (!u.sortie && (u.x < -out || u.z < -out || u.x > WORLD + out || u.z > WORLD + out)) problems.push(`${name}: außerhalb der Karte`);
     if (u.hp > u.maxHp + 0.001) problems.push(`${name}: zu viele Lebenspunkte`);
     if (u.cargo < 0 || u.cargo > harvestRoom(w, u) + 0.001) problems.push(`${name}: Ladung ${u.cargo}`);
   }

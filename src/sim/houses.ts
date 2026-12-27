@@ -2,6 +2,7 @@
  * Alles, worin Soldaten sitzen können: Zivilgebäude, eigene Bunker, Truppentransporter und Transporthubschrauber.
  * Aus Häusern, Bunkern und manchen Fahrzeugen schießen sie weiter. Feindlich besetzte Häuser kann man stürmen.
  */
+import { AIRLIFT } from '../data/airlift';
 import { UNITS, type UnitType } from '../data/units';
 import { TAU } from '../core/math';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
@@ -15,19 +16,20 @@ import { orderMove, orderStop } from './orders';
 import { fieldToBuilding, fieldToCell, footprint, freeCellNear, isBlocked } from './pathing';
 import type { Building, Entity, House, Occupant, Team, Unit, World } from './types';
 import { moveTowards } from './units';
+import { HUB_SEATS, isHauler, isHub, stepBoarding, unloadPlane } from './airlift';
 import { AIR_HEIGHT, allied, buildingsChanged, defOf, gridSettled, newBuilding, spawnUnit } from './world';
 
 export const isHouse = (e: { kind: string; civil?: true }): e is House => e.civil === true;
 /** Wem ein Haus gerade gehört, null = leer. */
 export const ownerOf = (h: House): Team | null => (h.occupants.length ? h.team : null);
 /** Plätze für Soldaten, 0 = hier kann niemand hinein. */
-export const capacityOf = (e: Entity): number => (e.kind === 'unit' ? (e.def.carries?.room ?? 0) : (e.def.civil?.capacity ?? e.def.shelter ?? 0));
+export const capacityOf = (e: Entity): number => (e.kind === 'building' && e.def.hub ? HUB_SEATS : e.kind === 'unit' ? (e.def.carries?.room ?? 0) : (e.def.civil?.capacity ?? e.def.shelter ?? 0));
 /** Plätze, die jemand an Bord braucht. */
-const placesOf = (e: Entity, type: UnitType): number => (UNITS[type].armor === 'infantry' ? 1 : e.kind === 'unit' ? (e.def.carries?.vehicles ?? Infinity) : Infinity);
+export const placesOf = (e: Entity, type: UnitType): number => (UNITS[type].armor === 'infantry' ? 1 : e.kind === 'unit' ? (e.def.carries?.vehicles ?? Infinity) : e.def.hub ? AIRLIFT.vehicles : Infinity);
 export const loadOf = (e: Entity): number => e.occupants.reduce((sum, o) => sum + placesOf(e, o.type), 0);
 export const freeRoom = (e: Entity): number => capacityOf(e) - loadOf(e);
 /** Darf diese Einheit hier überhaupt hinein? */
-export const canBoard = (u: Unit, e: Entity): boolean => !u.def.crew && u !== e && (u.def.armor === 'infantry' || u.def.armor === 'vehicle') && placesOf(e, u.type) <= capacityOf(e);
+export const canBoard = (u: Unit, e: Entity): boolean => !u.def.crew && !u.def.hauler && u !== e && (u.def.armor === 'infantry' || u.def.armor === 'vehicle') && placesOf(e, u.type) <= capacityOf(e);
 /** So viele der Reihe nach, wie Platz ist. */
 export function whoFits(units: Unit[], e: Entity, room: number): Unit[] {
   return units.filter((u) => {
@@ -120,7 +122,7 @@ export function orderEnter(units: Unit[], shelter: Entity, order: 'enter' | 'cap
   }
 }
 
-const stopHere = (u: Unit): void => {
+export const stopHere = (u: Unit): void => {
   u.order = 'idle';
   [u.homeX, u.homeZ] = [u.x, u.z];
 };
@@ -140,6 +142,10 @@ function approach(w: World, u: Unit, h: Entity, dt: number): boolean {
 /** Auf dem Weg in ein Haus, einen Bunker oder ein Fahrzeug. */
 export function stepEnter(w: World, u: Unit, dt: number): void {
   const h = findShelter(w, u.houseId);
+  if (h && isHub(h)) {
+    stepBoarding(w, u, h as Building, dt);
+    return;
+  }
   const civil = h?.kind === 'building' && isHouse(h);
   const own = h !== undefined && h.team === u.team && (!civil || h.occupants.length > 0);
   const taken = civil && !own && h.occupants.length > 0 && allied(w, h.team, u.team);
@@ -228,7 +234,7 @@ export function evacuate(w: World, h: Entity, share = 1): Unit[] {
   return out;
 }
 
-function leave(w: World, h: Entity, o: Occupant, atX: number, atZ: number, share: number, init: Partial<Unit> = {}): Unit {
+export function leave(w: World, h: Entity, o: Occupant, atX: number, atZ: number, share: number, init: Partial<Unit> = {}): Unit {
   const [x, z] = freeSpot(w, o.type, atX, atZ);
   const heading = Math.atan2(x - h.x, z - h.z);
   const unit = spawnUnit(w, o.type, h.team, x, z, { heading, xp: o.xp, rank: o.rank, ...init });
@@ -241,6 +247,11 @@ function leave(w: World, h: Entity, o: Occupant, atX: number, atZ: number, share
 export function letOut(w: World, h: Entity, type: UnitType): string {
   const i = h.occupants.findIndex((o) => o.type === type);
   if (i < 0) return 'So jemand ist nicht an Bord';
+  if (h.kind === 'unit' && isHauler(h)) {
+    const problem = unloadPlane(h, 1);
+    if (!problem) h.occupants.unshift(...h.occupants.splice(i, 1));
+    return problem;
+  }
   if (h.kind === 'unit' && h.def.armor === 'air') {
     // Der Hubschrauber setzt ihn am Seil oder am Schirm ab, dafür kommt er nach vorn
     h.occupants.unshift(...h.occupants.splice(i, 1));
@@ -313,7 +324,7 @@ export function stepHouses(w: World, dt: number): void {
   for (const u of w.units) {
     if (u.dead) continue;
     if (u.def.carries?.fire && u.occupants.length && u.stun <= 0 && u.stance !== 'ruhe') fireOut(w, u, dt);
-    if (u.dropping) {
+    if (u.dropping && !isHauler(u)) {
       if (isLandingCraft(u)) stepRamp(w, u, dt);
       else stepUnload(w, u, dt);
     }

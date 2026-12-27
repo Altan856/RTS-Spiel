@@ -1,4 +1,5 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
+import { capacityOf, loadOf } from '../sim/houses';
 import { isWall } from '../sim/walls';
 import { type Announcement } from '../data/voices';
 import { STYLES, VICTORY, VICTORY_TYPES } from '../data/variety';
@@ -798,7 +799,8 @@ export class Game {
         this.audio.play('done');
         break;
       case 'garrison':
-        if (e.team === HUMAN) this.audio.play(e.inside ? 'ready' : 'order');
+        // Am Flugzeug nicht bei jedem Einzelnen, erst wenn es voll ist
+        if (e.team === HUMAN && !(e.shelter.kind === 'unit' && e.shelter.def.hauler && e.inside && loadOf(e.shelter) < capacityOf(e.shelter))) this.audio.play(e.inside ? 'ready' : 'order');
         break;
       case 'flare':
         if (isVisibleAt(w, e.unit.x, e.unit.z)) this.audio.play('pop', e.unit);

@@ -16,9 +16,9 @@ const SIDES = [-1, 1] as const;
 const HALF = 10.85;
 /** Um so viel ist der Platz auf jeder Seite größer als das Grundmaß der Einzelteile. */
 const OUT = 3;
-const TOWER_X = 9.6;
+export const TOWER_X = 9.6;
 /** Höhe der Kanzel über dem Boden, hebt Schaft und Kanzel gemeinsam an. */
-const LIFT = 2.1;
+export const LIFT = 2.1;
 
 export interface AirbaseStyle {
   pad: string;
@@ -125,7 +125,7 @@ function helipad(m: Mesh, s: AirbaseStyle, x: number, z: number): void {
 }
 
 /** Radarkuppel auf einem Technikhaus. */
-function radome(m: Mesh, s: AirbaseStyle, x: number, z: number): void {
+export function radome(m: Mesh, s: AirbaseStyle, x: number, z: number): void {
   m.use('beton', s.wall).box(2.1, 1.5, 2.3, { at: [x, 0.15, z], bevel: 0.07 });
   m.use('blech', s.roof).box(2.24, 0.14, 2.44, { at: [x, 1.63, z], bevel: 0.04 });
   m.use('lack', '#e9e7de').lathe(Array.from({ length: 13 }, (_, i): P2 => [Math.sin((i / 12) * 2.5 + 0.62) * 1.02, 0.86 - Math.cos((i / 12) * 2.5 + 0.62) * 1.02]), 22, { at: [x, 1.72, z] });
@@ -142,7 +142,7 @@ function radome(m: Mesh, s: AirbaseStyle, x: number, z: number): void {
 }
 
 /** Einsatzgebäude mit Glasfront und Dachantennen. */
-function terminal(m: Mesh, s: AirbaseStyle, x: number, z: number): void {
+export function terminal(m: Mesh, s: AirbaseStyle, x: number, z: number): void {
   m.use('beton', s.wall).box(2.1, 1.9, 3.4, { at: [x, 0.15, z], bevel: 0.07 });
   m.use('blech', s.roof).box(2.4, 0.16, 3.7, { at: [x - 0.08, 2.03, z], bevel: 0.05 });
   for (let i = 0; i < 5; i++) m.use(i % 3 === 1 ? 'licht' : 'glas', i % 3 === 1 ? '#cfeaff' : '#1c3a46', 1, i % 3 === 1 ? 0.6 : 0).box(0.05, 1.05, 0.56, { at: [x - 1.06, 0.65, z - 1.3 + i * 0.65], bevel: 0 }).set({ glow: 0 });
@@ -259,7 +259,7 @@ function serviceYard(m: Mesh, s: AirbaseStyle): void {
 }
 
 /** Hoher Kontrollturm mit Rundumverglasung, Umlauf und Dienstgebäude. */
-function controlTower(m: Mesh, s: AirbaseStyle): void {
+export function controlTower(m: Mesh, s: AirbaseStyle): void {
   const x = TOWER_X;
   // Dienstgebäude am Fuß
   m.use('beton', s.wall).box(1.65, 1.25, 1.9, { at: [x, 0.15, 0], bevel: 0.07 });

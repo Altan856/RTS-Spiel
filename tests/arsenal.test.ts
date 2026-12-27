@@ -254,7 +254,8 @@ it('Kampfhubschrauber feuern Salven, die Bordkanone nimmt sich zugleich Soldaten
 });
 
 it('jede Einheit eines Landes hat eine Karte im Baumenü', () => {
-  for (const type of UNIT_TYPES) if (!UNITS[type].crew) expect(UNIT_CARDS, type).toContain(type);
+  // Bordjets und Transportflugzeuge kommen von selbst, die baut niemand einzeln
+  for (const type of UNIT_TYPES) if (!UNITS[type].crew && !UNITS[type].hauler) expect(UNIT_CARDS, type).toContain(type);
   expect(new Set(UNIT_CARDS).size).toBe(UNIT_CARDS.length);
 });
 

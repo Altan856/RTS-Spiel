@@ -12,6 +12,7 @@ import { UNITS, type UnitType } from '../data/units';
 import { cellAt, CELLS } from '../map/terrain';
 import type { Building, Flight, Hazard, Occupant, Scan, Team, Unit, World } from './types';
 import { addHouse } from './houses';
+import { clearSite } from './reserve';
 import { buildingsChanged, createWorld, spawnBuilding, spawnUnit, updateVision } from './world';
 
 const VERSION = 27;
@@ -57,7 +58,7 @@ export interface SaveGame {
   rng: number;
   money: World['money'];
   cooldowns: World['cooldowns'];
-  airborneIn: World['airborneIn'];
+  sites?: World['sites'];
   kills: World['kills'];
   losses: World['losses'];
   ai: World['ai'];
@@ -93,7 +94,7 @@ export function saveWorld(w: World): SaveGame {
     rng: w.rng.state,
     money: w.money,
     cooldowns: w.cooldowns,
-    airborneIn: w.airborneIn,
+    sites: w.sites,
     kills: w.kills,
     losses: w.losses,
     ai: w.ai,
@@ -139,10 +140,12 @@ export function loadWorld(raw: unknown): World | null {
   w.time = s.time;
   w.money = s.money;
   w.cooldowns = s.cooldowns;
-  w.airborneIn = s.airborneIn;
   w.kills = s.kills;
   w.losses = s.losses;
   w.ai = s.ai;
+  // Geräumte Bauplätze bleiben geräumt
+  w.sites = s.sites;
+  for (const site of Object.values(w.sites ?? {})) if (site) clearSite(w, site[0], site[1]);
   s.ore.forEach((amount, i) => {
     if (w.ore[i]) Object.assign(w.ore[i], { amount, growing: s.growing[i] ?? 0 });
   });

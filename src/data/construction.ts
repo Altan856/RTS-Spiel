@@ -131,6 +131,11 @@ export const SITES: Record<BuildingType, SiteDef> = {
     lifts: [beams(0.36, 9.6, 2, 0, 3.4, -1.2), beams(0.62, 9.6, 3.8, 0, 3.4, -1.2)],
     scaffolds: [around(9.6, 0, 1.6, 1.6, 5.6)],
   },
+  frachthof: {
+    crane: { x: 7.2, z: -12.6, height: 12.6 },
+    lifts: [beams(0.36, 10.6, 2.2, -14.2, 4.4, -14), beams(0.62, 10.6, 4.4, -14.2, 4.4, -14)],
+    scaffolds: [around(10.6, -14.2, 2.4, 2.4, 6.2)],
+  },
   // Zivilgebäude werden nie gebaut, brauchen aber dieselben Angaben.
   wohnhaus: { crane: { x: 0, z: -2.6, height: 7 }, lifts: [], scaffolds: [] },
   hochhaus: { crane: { x: 0, z: -2.6, height: 11 }, lifts: [], scaffolds: [] },

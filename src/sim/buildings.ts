@@ -1,4 +1,6 @@
 /** Gebäude: Baufortschritt, Produktion, Reparatur, Türme. */
+import { AIRLIFT } from '../data/airlift';
+import { stepHub } from './airlift';
 import { formMarch } from './march';
 import { SQUAD_BUILD_TIME } from '../data/squads';
 import { RULES } from '../data/rules';
@@ -25,6 +27,7 @@ export function stepBuilding(w: World, b: Building, dt: number): void {
   }
   if (b.repairing) repair(w, b, dt);
   if (b.def.weapon && !lowPower(w, b.team)) defend(w, b, dt);
+  if (b.def.hub) stepHub(w, b, dt);
   if (b.queue.length) produce(w, b, dt);
   if (b.type === 'waffe') chargeSuperweapon(w, b, dt);
   if (b.research) study(w, b, dt);
@@ -59,6 +62,7 @@ export function construct(w: World, b: Building, dt: number): void {
   updatePower(w);
   // Eine Superwaffe bleibt keiner Seite verborgen.
   if (b.type === 'waffe') b.known = true;
+  if (b.def.hub) b.charge = AIRLIFT.every - AIRLIFT.first;
   // Jede Raffinerie bringt einen Sammler mit.
   if (b.type === 'raffinerie') {
     const [x, z] = doorOf(b);

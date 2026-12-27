@@ -8,7 +8,7 @@ import { clamp, lerp } from '../core/math';
 import { BUILDINGS } from '../data/buildings';
 import { POWERS, powerRadius, type PowerType } from '../data/powers';
 import { GUARD } from '../data/rules';
-import { AIRBORNE } from '../data/sorties';
+import { AIRLIFT } from '../data/airlift';
 import { TEAM_COLORS } from '../data/teamColors';
 import { SUPERWEAPONS } from '../data/superweapons';
 import { CELL, cellAt, GRID, heightAt } from '../map/terrain';
@@ -69,7 +69,7 @@ function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: 
   if (e.type === 'mauer' && !(damaged && !unfinished)) return;
   const ex = e.kind === 'unit' ? lerp(e.prevX, e.x, alpha) : e.x;
   const ez = e.kind === 'unit' ? lerp(e.prevZ, e.z, alpha) : e.z;
-  const top = e.kind === 'building' ? e.def.height + 0.6 : e.def.armor === 'infantry' ? 2.9 : 3.4;
+  const top = e.kind === 'building' ? e.def.height + 0.6 : e.def.armor === 'infantry' ? 2.9 : e.def.hauler ? 6.4 : 3.4;
   const [x, y] = stage.toScreen(ex, e.y + top, ez);
   if (x < -40 || x > stage.width + 40 || y < -20 || y > stage.height + 20) return;
 
@@ -89,8 +89,8 @@ function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: 
     ctx.fillRect(x - width / 2, y + 7, width * e.queueProgress, 3);
   }
   // Restliche Schüsse eines eigenen Jets
-  if (selected && e.kind === 'unit' && e.flight && e.team === 0) {
-    const all = e.def.jet!.ammo;
+  if (selected && e.kind === 'unit' && e.flight && e.def.jet && e.team === 0) {
+    const all = e.def.jet.ammo;
     for (let i = 0; i < all; i++) {
       ctx.fillStyle = i < e.flight.ammo ? '#ffb347' : 'rgba(8,22,26,.8)';
       ctx.fillRect(x - (all * 7) / 2 + i * 7, y + 8, 5, 5);
@@ -185,7 +185,7 @@ function drawLoads(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, alph
   for (const e of [...w.units, ...w.buildings]) {
     if (e.dead || !e.occupants.length || !allied(w, e.team, 0)) continue;
     const [ex, ez] = e.kind === 'unit' ? [lerp(e.prevX, e.x, alpha), lerp(e.prevZ, e.z, alpha)] : [e.x, e.z];
-    const [x, y] = stage.toScreen(ex, e.y + (e.kind === 'building' ? e.def.height + 0.6 : 3.4), ez);
+    const [x, y] = stage.toScreen(ex, e.y + (e.kind === 'building' ? e.def.height + 0.6 : e.def.hauler ? 6.4 : 3.4), ez);
     if (x < -40 || x > stage.width + 40 || y < -20 || y > stage.height + 20) continue;
     const text = `${loadOf(e)}/${capacityOf(e)}`;
     ctx.font = "700 13px 'Saira Semi Condensed', sans-serif";
@@ -373,7 +373,7 @@ function drawDragBox(ctx: CanvasRenderingContext2D, s: Session): void {
 function drawPowerTarget(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
   if (!s.pointer) return;
   if (s.tool === 'airborne') {
-    worldCircle(ctx, stage, stage.groundAt(s.pointer.x, s.pointer.y), AIRBORNE.planes * 5.5, '#ffe2a6', 2);
+    worldCircle(ctx, stage, stage.groundAt(s.pointer.x, s.pointer.y), AIRLIFT.formation.side * 2, '#ffe2a6', 2);
     return;
   }
   const superweapon = s.tool === 'super' ? superweaponOf(s.world, 0) : null;

@@ -21,7 +21,7 @@ import { builderAt, buildersOf } from '../sim/builders';
 import { canPlace } from '../sim/placement';
 import { effectOn } from '../sim/combat';
 import { type Command, execute, missingForBuilding, PRODUCERS } from '../sim/commands';
-import { missingForAirborne } from '../sim/powers';
+import { hubLoad, isHub, missingForAirborne } from '../sim/airlift';
 import { atShore, canBoard, capacityOf, freeRoom, isHouse, isInfantry, ownerOf } from '../sim/houses';
 import { isLandingCraft } from '../sim/landing';
 import { WALLS } from '../data/walls';
@@ -214,7 +214,7 @@ export class Actions {
     const [x0, x1] = [Math.min(box.x0, box.x1), Math.max(box.x0, box.x1)];
     const [y0, y1] = [Math.min(box.y0, box.y1), Math.max(box.y0, box.y1)];
     const inside = this.session.world.units.filter((u) => {
-      if (u.team !== HUMAN || onDeck(u)) return false;
+      if (u.team !== HUMAN || onDeck(u) || u.def.hauler) return false;
       const [x, y] = this.stage.toScreen(u.x, u.y + 0.8, u.z);
       return x >= x0 && x <= x1 && y >= y0 && y <= y1;
     });
@@ -286,7 +286,7 @@ export class Actions {
     }
     if (s.tool === 'airborne') {
       s.tool = 'none';
-      if (this.command({ type: 'airborne', x: ground.x, z: ground.z })) s.mark(ground.x, ground.z, TARGET_MARK);
+      this.startDrop(ground);
       return;
     }
     if (isPower(s.tool)) {
@@ -389,7 +389,7 @@ export class Actions {
   /** Eigener Bunker, Transporter oder Transporthubschrauber: gewählte Soldaten steigen ein. */
   private board(units: Unit[], target: Entity): boolean {
     const soldiers = units.filter((u) => canBoard(u, target));
-    if (!soldiers.length || target.team !== HUMAN || !capacityOf(target) || (target.kind === 'building' && isHouse(target))) return false;
+    if (!soldiers.length || target.team !== HUMAN || (isHub(target) && !(target as Building).done) || !capacityOf(target) || (target.kind === 'building' && isHouse(target))) return false;
     if (!this.command({ type: 'garrison', units: ids(soldiers), house: target.id })) return true;
     this.session.mark(target.x, target.z, MOVE_MARK);
     this.audio.play('order');
@@ -435,7 +435,7 @@ export class Actions {
     const double = target.kind === 'unit' && this.lastTap.type === target.type && now - this.lastTap.time < DOUBLE_CLICK_MS;
     if (!double) {
       // Ein Tipp wählt den ganzen Trupp, ein zweiter danach nur noch diesen einen Soldaten
-      const squad = target.kind === 'unit' ? (target.flight ? this.wingOf(target) : target.squad ? this.squadOf(target.squad) : []) : [];
+      const squad = target.kind === 'unit' ? (target.def.hauler ? [] : target.flight ? this.wingOf(target) : target.squad ? this.squadOf(target.squad) : []) : [];
       this.select(squad.length > 1 && !squad.every((u) => this.session.selection.has(u)) ? squad : [target], add);
       this.lastTap = { type: target.type, time: now };
       return;
@@ -480,6 +480,12 @@ export class Actions {
       this.command({ type: 'harvest', units: ids(harvesters), ...(ore >= 0 && { ore }) });
       movers = units.filter((u) => u.type !== 'sammler');
     }
+    // Transportflugzeuge fliegen zum Absprung, alle anderen fahren hin
+    if (movers.length && movers.every((u) => u.def.hauler)) {
+      this.startDrop(ground);
+      return;
+    }
+    movers = movers.filter((u) => !u.def.hauler);
     if (movers.length) this.command({ type: 'move', units: ids(movers), x: ground.x, z: ground.z });
     this.session.mark(ground.x, ground.z, MOVE_MARK);
     this.audio.play('order');
@@ -587,7 +593,35 @@ export class Actions {
     this.ui.refresh();
   }
 
-  /** Luftlandestaffel rufen: erst prüfen, dann das Ziel antippen lassen. */
+  /** Absprungort steht fest: Gewählte Flugzeuge starten, ohne Auswahl alle beladenen. */
+  private startDrop(ground: { x: number; z: number }): void {
+    const s = this.session;
+    const planes = s.selectedUnits().filter((u) => u.def.hauler);
+    if (!this.command({ type: 'airborne', x: ground.x, z: ground.z, ...(planes.length && { units: ids(planes) }) })) return;
+    s.mark(ground.x, ground.z, TARGET_MARK);
+    this.audio.play('order');
+    this.ui.toast('Klappen zu, die Staffel startet', true);
+  }
+
+  /** Freie Truppen rund um den Platz steigen ein, bis alles voll ist. */
+  fillPlanes(): void {
+    const found = this.session.selectedHub();
+    if (!found || !this.command({ type: 'load', carrier: found.planes[0]?.id ?? found.hub.id })) return;
+    const { coming } = hubLoad(this.session.world, found.hub);
+    this.ui.toast(`${coming} ${coming === 1 ? 'Einheit steigt' : 'Einheiten steigen'} ein`, true);
+    this.audio.play('order');
+  }
+
+  /** Ein Flugzeug aus der Leiste des Platzes wählen und hinschauen. */
+  pickPlane(id: number): void {
+    const plane = this.session.world.units.find((u) => u.id === id && !u.dead);
+    if (!plane) return;
+    this.select([plane]);
+    this.stage.look.x = plane.x;
+    this.stage.look.z = plane.z;
+  }
+
+  /** Luftlandung: erst prüfen, dann den Absprungort antippen lassen. */
   toggleAirborne(): void {
     const s = this.session;
     const problem = s.tool === 'airborne' ? '' : missingForAirborne(s.world, HUMAN);
@@ -727,7 +761,7 @@ export class Actions {
       return foe ? 'attack' : units.some(isInfantry) ? 'enter' : 'move';
     }
     if (target?.kind === 'building' && isWall(target) && target.team === HUMAN) return units.some(isInfantry) && target.done ? 'enter' : 'move';
-    if (target && units.some((u) => canBoard(u, target)) && target.team === HUMAN && freeRoom(target) > 0 && !s.selection.has(target)) return 'enter';
+    if (target && units.some((u) => canBoard(u, target)) && target.team === HUMAN && (isHub(target) || freeRoom(target) > 0) && !s.selection.has(target)) return 'enter';
     if (target?.kind === 'building' && this.isFoe(target) && units.some((u) => u.def.captures)) return 'enter';
     if (target?.kind === 'building' && target.team === HUMAN && target.done && units.some((u) => isHurt(u) && mendsAt(u) === target.type)) return 'build';
     if (target && this.isFoe(target)) {

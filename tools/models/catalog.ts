@@ -1,6 +1,5 @@
 import { combatDrone, flakTank, interceptor, strikeJet } from './aircraft.ts';
 import { BUILDING_SOURCES } from './buildings.ts';
-import { freighter } from './freighter.ts';
 import { bomber, gunship, heavyTank, rocketLauncher } from './generals.ts';
 import { CHINA_LIVERY, CHINA_SOURCES } from './china.ts';
 import { CHINA_VEHICLES } from './chinaVehicles.ts';
@@ -63,7 +62,6 @@ export const MODELS: Record<string, () => ModelSource> = {
   adler: gunship,
   hagel: rocketLauncher,
   bomber,
-  frachter: freighter,
   kraftwerk: plant,
   ...BUILDING_SOURCES,
   ...HOUSE_SOURCES, ...CITY_SOURCES, ...SUPPLY_SOURCES,

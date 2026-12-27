@@ -4,7 +4,7 @@ import { WALLS } from '../data/walls';
 import { CELL, cellAt, GRID, groundAt, ORE_AT, ROAD_CELLS, ROCK_CELLS } from '../map/terrain';
 import { setGoal } from './orders';
 import { doorOf, isBlocked, isWalled } from './pathing';
-import { coversApron, waysStayOpen } from './placement';
+import { keepsFree, waysStayOpen } from './placement';
 import type { Building, Team, Unit, World } from './types';
 import { allied, buildingDefOf, buildingsChanged, newBuilding } from './world';
 
@@ -77,7 +77,7 @@ export function planWalls(w: World, team: Team, lines: readonly WallLine[], thor
     const [x, z] = centreOf(c);
     const heights = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => groundAt(x + a! * half, z + b! * half));
     if (Math.max(...heights) - Math.min(...heights) > HILLS.buildable * 1.6) return false;
-    return !near.some((b) => cellAt(...doorOf(b)) === c || coversApron(b.x, b.z, (b.def.size * CELL) / 2, (b.def.apron ?? 0) * CELL, b.facing, x, z, half));
+    return !near.some((b) => cellAt(...doorOf(b)) === c || keepsFree(b.def, b.x, b.z, b.facing, x, z, half));
   };
   const planned: number[] = [];
   for (const [x0, z0, x1, z1] of lines) {

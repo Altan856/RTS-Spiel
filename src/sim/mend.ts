@@ -9,7 +9,7 @@ import { moveTowards, swims } from './units';
 
 /** Wo diese Einheit wieder heil wird. Jets erledigen das von selbst auf ihrem Stellplatz. */
 export function mendsAt(u: Unit): BuildingType | null {
-  if (u.flight || u.def.crew) return null;
+  if (u.flight || u.def.crew || u.def.hauler) return null;
   const { armor } = u.def;
   return armor === 'infantry' ? 'kaserne' : armor === 'air' ? 'flugfeld' : armor === 'ship' ? 'werft' : 'fabrik';
 }

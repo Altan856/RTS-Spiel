@@ -54,6 +54,9 @@ export const WRECKS = {
   turretFlight: 1,
 };
 
+/** Abstürze: Sekunden bis zum Aufschlag für Jets und große Flugzeuge, Anteil des Tempos, mit dem sie noch weitergleiten. Jeder wievielte Soldat springt noch ab. */
+export const CRASH = { helicopter: 1.5, jet: 2.3, giant: 4.8, glide: 0.46, escapes: 3 };
+
 /** Ausweichen und Abstand halten beim Fahren. */
 export const STEERING = {
   /** Sekunden zwischen zwei Entscheidungen. */

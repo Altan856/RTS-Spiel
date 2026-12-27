@@ -19,10 +19,12 @@ import { freeCellNear, onWater } from '../sim/pathing';
 import { openSlots } from '../sim/jets';
 import { flies, swims } from '../sim/units';
 import { buildersOf } from '../sim/builders';
+import { onReserve } from '../sim/reserve';
 import { canPlace } from '../sim/placement';
 import { execute, whyNotResearch } from '../sim/commands';
 import { superweaponOf, weaponCentre } from '../sim/superweapons';
 import { isInfantry, ownerOf } from '../sim/houses';
+import { flyTroops } from './airlift';
 import { fortify } from './fortify';
 import { defend, direct, launch, mainFoe, strengthOf, timing } from './tactics';
 import type { AiState, Building, House, Team, Unit, World } from '../sim/types';
@@ -48,6 +50,7 @@ export function think(w: World, team: Team): void {
   fortify(w, team, ai, own, base);
   commandArmy(w, team, ai, base, enemy);
   spendPoints(w, team);
+  flyTroops(w, team, ai, enemy);
   callAirstrike(w, team, ai, enemy);
   usePowers(w, team);
   fireSuperweapon(w, team, enemy);
@@ -91,6 +94,8 @@ function nextBuilding(w: World, team: Team, ai: AiState, own: Building[]): { typ
   // Am Meer kommt früh ein Hafen dazu, auf Inseln auch ein zweiter Flughafen.
   if (hasSea) plan.splice(plan.indexOf(seaIsNear(w, team) ? 'fabrik' : 'labor') + 1, 0, 'werft');
   if (!landConnected) plan.splice(plan.indexOf('labor') + 1, 0, 'flugfeld');
+  // Transportflugzeuge: auf Inseln der wichtigste Weg zum Gegner, sonst ein zweites Standbein
+  if (DIFFICULTIES[w.difficulty].raids || !landConnected) plan.splice(Math.min(plan.length, landConnected ? AI.airlift.after : AI.airlift.afterIsland), 0, 'frachthof');
   if (general) {
     // Was das Fachgebiet braucht, kommt gleich nach der Fabrik, Verstärkung dafür nach dem Labor
     const { early, more } = AI.focus[general];
@@ -150,7 +155,7 @@ function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: B
   const wantedCost = wanted ? buildingDefOf(w, team, wanted).cost : 0;
   if (wanted && w.money[team] >= wantedCost) {
     const site = findSite(w, team, wanted, base);
-    if (site) execute(w, team, { type: 'build', building: wanted, x: site[0], z: site[1] });
+    if (site) execute(w, team, { type: 'build', building: wanted, x: site[0], z: site[1], ...(BUILDINGS[wanted].hub && { facing: w.sites?.[team]?.[2] ?? 0 }) });
     else ai.noSite[wanted] = w.time + AI.siteRetry;
   }
   // Für die Waffenzentrale wird gespart, sobald genug Truppen da sind.
@@ -189,7 +194,8 @@ function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: B
       const limit = !landConnected ? AI.islandGarrison : hasBuilding(w, team, 'fabrik')
         ? (AI.infantryBase + vehicles * AI.infantryPerVehicle) * style.infantry
         : AI.infantryWithoutFactory;
-      if (infantry < limit) {
+      // Wer Transportflugzeuge hat, braucht Leute zum Einsteigen
+      if (infantry < limit + (hasBuilding(w, team, 'frachthof') ? AI.airlift.extra : 0)) {
         const allowed = Object.entries(AI.infantry).filter(([t]) => countUnits(w, team, t as UnitType) < (AI.infantryMost[t as UnitType] ?? Infinity));
         execute(w, team, { type: 'train', unit: pick(w, team, Object.fromEntries(allowed)) });
       }
@@ -209,8 +215,8 @@ function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: B
       const flak = enemyAircraft(w, team) * AI.flakPerAircraft;
       execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.vehicles[general], ...(flying ? {} : unique), taifun: AI.taifun, stachel: flak, ...(countUnits(w, team, 'kuppel') < 2 && { kuppel: flak * AI.farDefenceShare }) }) });
     }
-    if (b.type === 'flugfeld' && w.units.filter((u) => u.team === team && u.def.armor === 'air' && !u.def.crew).length < AI.aircraftMax[general] * (landConnected ? 1 : 2) * style.aircraft) {
-      const planes = w.units.filter((u) => u.team === team && u.def.armor === 'air' && !u.def.crew).length;
+    if (b.type === 'flugfeld' && w.units.filter((u) => u.team === team && u.def.armor === 'air' && !u.def.crew && !u.def.hauler).length < AI.aircraftMax[general] * (landConnected ? 1 : 2) * style.aircraft) {
+      const planes = w.units.filter((u) => u.team === team && u.def.armor === 'air' && !u.def.crew && !u.def.hauler).length;
       // Nach den ersten Flugzeugen kommt eine Aufklärungsdrohne dazu
       const scout = planes >= AI.scoutAfter && !countUnits(w, team, 'spaeher');
       execute(w, team, { type: 'train', unit: scout ? 'spaeher' : pick(w, team, Object.fromEntries(Object.entries({ ...AI.aircraft[general], ...(flying ? unique : {}) }).filter(([t]) => !UNITS[t as UnitType].jet || openSlots(w, team, (j) => UNITS[j].jet !== undefined) > 0))) });
@@ -272,7 +278,7 @@ function commandArmy(w: World, team: Team, ai: AiState, base: Building, enemy: B
   const army = w.units.filter((u) => u.team === team && u.def.weapon && !u.flight && !swims(u));
   // Ohne Landweg greifen nur Hubschrauber und Drohnen an.
   // Wer eine Stellung bewacht, bleibt dort
-  const home = army.filter((u) => !u.inWave && u.order !== 'guard' && (landConnected || flies(u)));
+  const home = army.filter((u) => !u.inWave && u.order !== 'guard' && u.order !== 'enter' && (landConnected || flies(u)));
   if (w.variety && landConnected) useChances(w, team, base, home);
   const send = (units: Unit[], x: number, z: number): void => {
     execute(w, team, { type: 'attackMove', units: ids(units), x, z });
@@ -385,7 +391,7 @@ function shoreDistance(w: World, b: Building): number {
 
 /** Jets wehren Flugzeuge über der Basis ab, sonst fliegen sie zu mehreren gegen lohnende Ziele. */
 function commandJets(w: World, team: Team, base: Building): void {
-  const ready = w.units.filter((u) => u.team === team && !u.def.crew && u.flight?.phase === 'parked' && u.order === 'idle' && u.flight.ammo >= u.def.jet!.ammo);
+  const ready = w.units.filter((u) => u.team === team && !u.def.crew && !u.def.hauler && u.flight?.phase === 'parked' && u.order === 'idle' && u.flight.ammo >= u.def.jet!.ammo);
   if (!ready.length) return;
   const intruder = w.units.find((u) => !allied(w, u.team, team) && u.def.armor === 'air' && u.y > 3 && Math.hypot(u.x - base.x, u.z - base.z) < 45);
   const fighters = ready.filter((u) => u.def.weapon!.kind === 'rocket');
@@ -393,7 +399,7 @@ function commandJets(w: World, team: Team, base: Building): void {
     execute(w, team, { type: 'attack', units: ids(fighters.slice(0, 2)), target: intruder.id });
     return;
   }
-  if (ready.length < AI.jetsPerRaid[w.generals[team] ?? 'keiner'] && ready.length < w.units.filter((u) => u.team === team && u.flight && !u.def.crew).length) return;
+  if (ready.length < AI.jetsPerRaid[w.generals[team] ?? 'keiner'] && ready.length < w.units.filter((u) => u.team === team && u.flight && !u.def.crew && !u.def.hauler).length) return;
   if (!ready.length) return;
   const guards = [
     ...w.buildings.filter((b) => !allied(w, b.team, team) && (b.type === 'luftabwehr' || b.type === 'flak') && b.done),
@@ -546,6 +552,8 @@ function atShore(x: number, z: number, size: number): boolean {
 }
 
 function findSite(w: World, team: Team, type: BuildingType, base: Building): [number, number] | null {
+  const kept = BUILDINGS[type].hub && w.sites?.[team];
+  if (kept && canPlace(w, type, kept[0], kept[1], RULES.buildGap, kept[2])) return [kept[0], kept[1]];
   const size = BUILDINGS[type].size;
   const foes = w.teams.filter((t) => !allied(w, t, team));
   const enemyHome = w.homes[foes.sort((a, b) => Math.hypot(w.homes[a][0] * CELL - base.x, w.homes[a][1] * CELL - base.z) - Math.hypot(w.homes[b][0] * CELL - base.x, w.homes[b][1] * CELL - base.z))[0] ?? team];
@@ -556,7 +564,7 @@ function findSite(w: World, team: Team, type: BuildingType, base: Building): [nu
   const length = Math.hypot(towardsX, towardsZ);
   const ore = w.ore.filter((o) => o.amount > 0);
   const sites: { x: number; z: number; score: number }[] = [];
-  const reach = type === 'flugfeld' ? AI.airfieldSearch : BUILDINGS[type].shore ? AI.shoreSearch : AI.buildSearch;
+  const reach = type === 'frachthof' ? AI.airlift.search : type === 'flugfeld' ? AI.airfieldSearch : BUILDINGS[type].shore ? AI.shoreSearch : AI.buildSearch;
   for (let z = hz - reach; z < hz + reach; z++) {
     for (let x = hx - reach; x < hx + reach; x++) {
       // Ein Hafen kommt nur an der Küste infrage: Am Rand muss es Wasser geben
@@ -577,6 +585,6 @@ function findSite(w: World, team: Team, type: BuildingType, base: Building): [nu
   }
   // Vom besten Platz abwärts, bis einer erlaubt ist
   sites.sort((a, b) => a.score - b.score);
-  const best = sites.find((s) => canPlace(w, type, s.x, s.z, RULES.aiBuildGap));
+  const best = sites.find((s) => !onReserve(w, team, s.x, s.z, size * CELL * 0.5) && canPlace(w, type, s.x, s.z, BUILDINGS[type].hub ? RULES.buildGap : RULES.aiBuildGap));
   return best ? [best.x, best.z] : null;
 }

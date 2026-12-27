@@ -1,9 +1,10 @@
+import { AIRLIFT } from './airlift';
 import { type MountDef, MOUNTS } from './ships';
 import { type Armor, damagePerSecond, type WeaponDef } from './weapons';
 
 export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke' | 'koloss' | 'adler' | 'hagel' | 'stachel' | 'sperber' | 'habicht' | 'drohne' | 'walze' | 'technical'
   | 'scharfschuetze' | 'pionier' | 'sanitaeter' | 'moerser' | 'kommando' | 'offizier' | 'transporter' | 'lastenheli' | 'taifun' | 'kuppel' | 'spaeher' | 'sprengwagen' | 'sturzdrohne'
-  | 'patrouille' | 'zerstoerer' | 'kreuzer' | 'landungsboot' | 'schlachtschiff' | 'traeger' | 'bordjet' | 'langdrohne' | 'glutwerfer' | 'lichtlanze' | 'wuestenjaeger' | 'donnerkeil' | 'bergpanzer' | 'railpanzer' | 'kampfgespann' | 'jaguar';
+  | 'patrouille' | 'zerstoerer' | 'kreuzer' | 'landungsboot' | 'schlachtschiff' | 'traeger' | 'bordjet' | 'langdrohne' | 'frachter' | 'glutwerfer' | 'lichtlanze' | 'wuestenjaeger' | 'donnerkeil' | 'bergpanzer' | 'railpanzer' | 'kampfgespann' | 'jaguar';
 
 export interface UnitDef {
   name: string;
@@ -65,6 +66,8 @@ export interface UnitDef {
   captures?: number;
   /** Flugzeugträger: Bordjets, die er selbst startet und ersetzt. Reichweite, in der er sie einsetzt, und Sekunden je Ersatz. */
   squadron?: { type: UnitType; count: number; range: number; every: number; /** So viele kreisen ohne Auftrag als Schutz über dem Schiff. */ patrol: number };
+  /** Transportflugzeug: kommt von selbst zum Transportflugplatz und setzt Truppen am Fallschirm ab. */
+  hauler?: true;
   /** Gehört fest zu einem Schiff, lässt sich nicht einzeln bauen oder wählen. */
   crew?: boolean;
 }
@@ -266,7 +269,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
   kuppel: {
     name: 'Kuppel', text: 'Fahrbare Fernabwehr: holt Flugzeuge vom Himmel, lange bevor sie da sind, und sieht sie mit eigenem Radar kommen. Schießt nur im Stehen, wehrlos gegen Bodentruppen.', cost: 1700, buildTime: 20, hp: 340, speed: 5, radius: 1.9, body: { width: 3.2, length: 6.8 },
     armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', limit: 4, sight: 10, turnRate: 2, aimRate: 1.6, heavyTurret: { acceleration: 3, tolerance: 0.2 }, radar: 66,
-    weapon: { kind: 'sam', damage: 300, cooldown: 7.5, range: 66, speed: 66, burst: { count: 4, interval: 0.4 }, fan: true, seeker: 0.35, stationary: true, muzzle: { forward: -2.4, height: 6.4, side: 0.5 } },
+    weapon: { kind: 'sam', damage: 300, cooldown: 7.5, range: 86, sure: 66, speed: 66, burst: { count: 4, interval: 0.4 }, fan: true, seeker: 0.35, stationary: true, muzzle: { forward: -2.4, height: 6.4, side: 0.5 } },
   },
   spaeher: {
     name: 'Aufklärungsdrohne', text: 'Unbewaffnet, aber sieht weiter als alles andere. Kreist hoch über dem Feld und zeigt deiner Artillerie die Ziele. Schwer zu orten: Flugabwehr trifft sie erst aus der Nähe.', cost: 420, buildTime: 7, hp: 95, speed: 14, radius: 1.5, body: { width: 6, length: 4 },
@@ -275,6 +278,10 @@ export const UNITS: Record<UnitType, UnitDef> = {
   lastenheli: {
     name: 'Transporthubschrauber', text: 'Fliegt acht Soldaten über jedes Hindernis. Sie seilen sich am Ziel ab.', cost: 800, buildTime: 13, hp: 380, speed: 11, radius: 2.1, body: { width: 8, length: 9 },
     armor: 'air', builtAt: 'flugfeld', sight: 12, turnRate: 2.6, carries: { room: 13 },
+  },
+  frachter: {
+    name: 'Transportflugzeug', text: 'Vier Triebwerke, Heckrampe, Platz für 20 Soldaten oder 4 Fahrzeuge. Setzt sie im Überflug an Fallschirmen ab und kommt zum Transportflugplatz zurück.', cost: 1200, buildTime: 14, hp: 1150, speed: 23, radius: 4.2, body: { width: 5, length: 11.8 },
+    armor: 'air', builtAt: 'flugfeld', sight: 12, turnRate: 0.85, hauler: true, carries: { room: AIRLIFT.room, vehicles: AIRLIFT.vehicles },
   },
   patrouille: {
     name: 'Patrouillenboot', text: 'Schnelles Boot mit Schnellfeuerkanone und Lenkraketen.', cost: 560, buildTime: 9, hp: 520, speed: 10.5, radius: 2.1, body: { width: 2.9, length: 10.3 }, mounts: MOUNTS.patrouille,
@@ -328,4 +335,4 @@ export const isShip = (type: UnitType): boolean => UNITS[type].armor === 'ship';
 export const firepower = ({ weapon, mounts = [] }: { weapon?: WeaponDef; mounts?: readonly MountDef[] }): number => (weapon ? damagePerSecond(weapon) : 0) + mounts.reduce((n, m) => n + damagePerSecond(m.weapon), 0);
 
 /** Reihenfolge der Baukarten. Einheiten, die nur manche Länder haben, stehen neben ihren Verwandten. */
-export const UNIT_CARDS: UnitType[] = UNIT_TYPES.filter((t) => !UNITS[t].special && !UNITS[t].crew).flatMap((t) => (t === 'bulle' ? [t, ...UNIT_TYPES.filter((u) => UNITS[u].special && !isAircraft(u))] : t === 'falke' ? [t, 'adler' as const, ...UNIT_TYPES.filter((u) => UNITS[u].special && isAircraft(u) && u !== 'adler')] : [t]));
+export const UNIT_CARDS: UnitType[] = UNIT_TYPES.filter((t) => !UNITS[t].special && !UNITS[t].crew && !UNITS[t].hauler).flatMap((t) => (t === 'bulle' ? [t, ...UNIT_TYPES.filter((u) => UNITS[u].special && !isAircraft(u))] : t === 'falke' ? [t, 'adler' as const, ...UNIT_TYPES.filter((u) => UNITS[u].special && isAircraft(u) && u !== 'adler')] : [t]));

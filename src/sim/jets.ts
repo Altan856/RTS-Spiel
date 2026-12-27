@@ -19,7 +19,7 @@ export const runwayDirection = (b: { x: number; z: number; facing: Facing }): 1 
 const airfields = (w: World, team: Team): Building[] =>
   w.buildings.filter((b) => b.team === team && b.type === 'flugfeld' && b.done && !b.dead);
 
-const jetsOf = (w: World, team: Team): Unit[] => w.units.filter((u) => u.team === team && u.flight && !u.def.crew && !u.dead);
+const jetsOf = (w: World, team: Team): Unit[] => w.units.filter((u) => u.team === team && u.flight && !u.def.crew && !u.def.hauler && !u.dead);
 
 /** Freier Stellplatz auf irgendeinem Flughafen, bevorzugt auf `first`. */
 export function freeSlot(w: World, team: Team, first?: Building): { base: Building; slot: number } | null {

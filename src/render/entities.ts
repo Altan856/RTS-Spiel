@@ -1,4 +1,5 @@
 /** Zeichnet alle Einheiten, Gebäude, Wracks und Jets. Gleiche Modelle liegen in gemeinsamen Stapeln. */
+import { footing } from '../sim/airlift';
 import { rampInUse } from '../sim/landing';
 import { LANDING } from '../data/ships';
 import { Wakes } from './wakes';
@@ -13,7 +14,7 @@ import { FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SOLDIER_MOTION, TANK_
 import type { BuildingType } from '../data/buildings';
 import type { Look } from '../data/construction';
 import { COUNTRIES, type CountryType } from '../data/countries';
-import { FLARES, HARVEST, TRANSPORT, WRECKS } from '../data/rules';
+import { CRASH, FLARES, HARVEST, TRANSPORT, WRECKS } from '../data/rules';
 import { SEA_LEVEL } from '../data/map';
 import { isShip, UNITS, type UnitType } from '../data/units';
 import { CELL, GRID, heightAt } from '../map/terrain';
@@ -24,7 +25,7 @@ import { FlagRenderer } from './animated/flags';
 import {
   advanceDeath, type ClipName, dieSoldier, fireSoldier, jerkSoldier, moveSoldier, newSoldierPose, type SoldierPose, SoldierRenderer,
 } from './animated/soldiers';
-import { JetRenderer, ShipRenderer, SpinningModel } from './animated/structures';
+import { FreighterRenderer, JetRenderer, ShipRenderer, SpinningModel } from './animated/structures';
 import { TrackMarks } from './animated/trackMarks';
 import { BuildingLife } from './life';
 import { fireVehicle, isVehicle, moveVehicle, newVehiclePose, type TurretOffset, type VehiclePose, VehicleRenderer, type VehicleType } from './animated/vehicles';
@@ -54,7 +55,7 @@ const WALL_SIDES = [[1, 0], [0, 1], [1, 1], [-1, 1], [-1, 0], [0, -1], [-1, -1],
 /** Waffen, bei denen nach dem Gefecht ein neues Magazin kommt. */
 const MAGAZINES: ReadonlySet<string | undefined> = new Set(['mg', 'gatling']);
 /** Höhe des Laderaums, solange jemand über die Bugklappe läuft. */
-const onRamp = (u: Unit): number => (u.exit?.angle !== undefined ? SEA_LEVEL + LANDING.deck : -99);
+const onRamp = (u: Unit): number => (u.exit?.angle !== undefined && !u.exit.into ? SEA_LEVEL + LANDING.deck : -99);
 /** Drehzahl des Rotors. */
 const ROTOR_SPEED: Record<(typeof HELICOPTERS)[number], number> = { falke: 26, adler: 19, drohne: 44, lastenheli: 21, langdrohne: 34, spaeher: 34 };
 /** Drohnen mit Flügeln: Propeller drehen sich um die Längsachse. */
@@ -102,7 +103,9 @@ interface Ruin {
 /** Größter Sprung zwischen zwei Bildern. Mehr heißt: Die Einheit war außer Sicht. */
 const MAX_JUMP = 3;
 /** Fallzeit eines abgeschossenen Hubschraubers. */
-const CRASH_SECONDS = 1.1;
+const CRASH_SECONDS = CRASH.helicopter;
+/** So weit rutscht ein großes Flugzeug nach dem Aufschlag. */
+const CRASH_SLIDE = 11;
 
 export class EntityRenderer {
   /** Schlüssel überall: Aussehen des Landes und Art, ohne Aussehen gilt das Modell des Syndikats. */
@@ -118,7 +121,7 @@ export class EntityRenderer {
   private readonly gates = new WeakMap<Building, number>();
   private turrets = new WeakMap<Building, { pitch: number; since: [number, number] }>();
   private readonly bombers: InstanceBatch;
-  private readonly freighters: SpinningModel;
+  private readonly freighters = new Map<string, FreighterRenderer>();
   private readonly chutes: PerTeam<InstanceBatch>;
   private readonly canopies: InstanceBatch;
   private readonly rope: InstanceBatch;
@@ -155,7 +158,7 @@ export class EntityRenderer {
     const planes = (name: 'habicht' | 'bomber'): InstanceBatch =>
       new InstanceBatch(scene, models[name].parts.hull!.geometry, surfaceMaterial(models[name].maps), { castShadow: true }, 6);
     this.bombers = planes('bomber');
-    this.freighters = new SpinningModel(scene, models.frachter, 'hull', 'rotor', true);
+    this.freighters.set('frachter', new FreighterRenderer(scene, models.frachter));
     const canopy = (team: Team): InstanceBatch => new InstanceBatch(scene, parachute(true), new THREE.MeshStandardMaterial({ vertexColors: true, color: TEAM_PAINT[team]!.value, roughness: 0.85, side: THREE.DoubleSide }), { castShadow: true }, 8);
     this.chutes = perTeam(MAX_TEAMS, canopy);
     this.canopies = new InstanceBatch(scene, parachute(false), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }), { castShadow: true }, 8);
@@ -169,6 +172,7 @@ export class EntityRenderer {
   /** Nimmt ein Fahrzeug oder Flugzeug auf. Anderes wird übergangen. */
   private addModel(look: Look, type: string, model: Model): void {
     if (isVehicle(type)) this.vehicles.set(look + type, new VehicleRenderer(this.scene, model, type === 'sammler' ? this.assets.models.vorrat : undefined));
+    else if (type === 'frachter') this.freighters.set(look + type, new FreighterRenderer(this.scene, model));
     else if (isHelicopter(type as UnitType)) this.helicopters.set(look + type, new SpinningModel(this.scene, model, 'hull', 'rotor', WINGED.has(type as UnitType)));
     else if (type in UNITS && isShip(type as UnitType)) this.ships.set(look + type, new ShipRenderer(this.scene, model));
     else if (isJet(type as UnitType)) this.fighters.set(look + type, new JetRenderer(this.scene, model));
@@ -239,10 +243,11 @@ export class EntityRenderer {
     this.climbers = w.units.filter((u) => u.onRope && u.fall > 0 && !u.dead);
     this.looks = perTeam(w.teams.length, (t) => COUNTRIES[w.countries[t]].look);
     const all = [
-      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), this.bombers, this.freighters, ...this.chutes, this.canopies, this.rope, this.crate,
+      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), this.bombers, ...this.freighters.values(), ...this.chutes, this.canopies, this.rope, this.crate,
     ];
     for (const r of all) r.begin();
     for (const s of this.ships.values()) s.time = this.time;
+    this.shownWorld = w;
     this.wakes.begin(dt);
     this.flags.begin(dt);
     for (const h of w.houses) if (this.inView(h.x, h.z)) this.drawHouse(h);
@@ -255,7 +260,12 @@ export class EntityRenderer {
       if (isWall(b)) this.drawWall(w, b, dt);
       else this.drawBuilding(w, b, dt, alpha);
     }
-    for (const r of w.wrecks) if (this.inView(r.x, r.z) && isVisibleAt(w, r.x, r.z)) this.drawWreck(r, dt);
+    for (const r of w.wrecks) {
+      // Wer noch fällt, ist dort zu sehen, wo er gerade ist
+      const k = r.crash ? Math.min(1, r.age / (r.big ? CRASH.giant : CRASH.jet)) : 1;
+      const [x, z] = k < 1 ? [lerp(r.crash!.x, r.x, k), lerp(r.crash!.z, r.z, k)] : [r.x, r.z];
+      if ((this.inView(x, z) || (k < 1 && this.inView(x, z - 12)) || (r.big && this.inView(x, z - 8))) && isVisibleAt(w, x, z)) this.drawWreck(r, dt);
+    }
     this.drawFallen(w, dt);
     this.drawRuins(w, dt);
     for (const r of all) r.end();
@@ -286,10 +296,11 @@ export class EntityRenderer {
         doing: this.activityOf(w, u, p) ?? (waits ? 'deckung' : undefined), shooting: wall ? undefined : stanceOf(u), reloads: MAGAZINES.has(u.def.weapon?.kind),
       }, dt);
       // Fällt gleichmäßig zwischen zwei Schritten der Simulation
-      const y = Math.max(heightAt(x, z), onRamp(u)) + Math.max(0, u.fall + (u.fall > 0 ? (1 - alpha) * TICK * fallRate(u) : 0));
+      const y = Math.max(heightAt(x, z), onRamp(u), footing(w, u)?.y ?? -99) + Math.max(0, u.fall + (u.fall > 0 ? (1 - alpha) * TICK * fallRate(u) : 0));
       if (u.fall > 0) this.drawDescent(u, x, y, z);
       renderer.draw(u.team, p, y, p.heading);
     } else if (u.sortie && u.sortie.type !== 'jet') this.drawBigPlane(u, x, z, heading, dt);
+    else if (u.def.hauler) this.drawFreighter(u, x, z, heading, dt, alpha);
     else if (isJet(u.type)) this.drawJet(u, u.type, x, z, heading, dt, alpha);
     else if (isHelicopter(u.type)) this.drawHelicopter(u, u.type, x, z, heading, dt);
   }
@@ -316,6 +327,7 @@ export class EntityRenderer {
     this.openChute(u.team, pose(x + swing * 3, y + PARACHUTE.above, z, PARACHUTE.size, PARACHUTE.size, PARACHUTE.size, 0, u.id, swing));
   }
 
+  private shownWorld: World | null = null;
   /** Fahrzeuge, die gerade am Schirm hängen. */
   private readonly falling = new Set<Unit>();
 
@@ -335,6 +347,13 @@ export class EntityRenderer {
     const before = p.velocity;
     moveVehicle(p, x, z, heading, turret, dt);
     p.ground = Math.max(p.ground, onRamp(u));
+    const step = this.shownWorld && u.exit?.into ? footing(this.shownWorld, u) : null;
+    if (step) {
+      p.ground = step.y;
+      p.groundPitch = lerp(p.groundPitch, step.pitch, 1 - Math.exp(-dt * 9));
+      p.groundRoll = 0;
+      p.sinceMark = 0;
+    }
     if (u.fall > 0) {
       p.ground = heightAt(x, z) + u.fall;
       p.groundPitch = Math.sin(this.time * 1.7 + u.id) * 0.05;
@@ -745,6 +764,10 @@ export class EntityRenderer {
 
   private drawWreck(r: Wreck, dt: number): void {
     const sink = Math.max(0, r.age - (WRECKS.life - 2.5)) * TANK_WRECK.sinkSpeed;
+    if (r.big) {
+      this.drawGiantCrash(r, r.big, sink, dt);
+      return;
+    }
     if (isHelicopter(r.type)) {
       this.drawCrash(r, r.type, sink, dt);
       return;
@@ -765,19 +788,119 @@ export class EntityRenderer {
     if (dt > 0) this.effects.burningWreck(r.x, p.ground, r.z, r.age, dt);
   }
 
-  /** Abgeschossener Jet: trudelt mit Rauchfahne zu Boden. */
+  /** Abgeschossener Jet: Treffer, Schleudersitz, dann schraubt er sich brennend zu Boden. */
   private drawFallingJet(r: Wreck, type: JetType, sink: number, dt: number): void {
     const from = r.crash ?? { x: r.x, y: heightAt(r.x, r.z) + 0.6, z: r.z };
-    const t = Math.min(1, r.age / CRASH_SECONDS);
+    const t = Math.min(1, r.age / CRASH.jet);
     const ground = heightAt(r.x, r.z) + 0.35;
-    const [x, y, z] = [lerp(from.x, r.x, t), lerp(from.y, ground, t * t) - sink, lerp(from.z, r.z, t)];
-    this.pick(this.fighters, r.team, type)?.draw(r.team, x, y, z, r.crash ? 0.5 * t * (1.2 - t) + 0.08 * t : 0, r.heading, r.crash ? t * 5.6 : 0.1, false, true);
+    const [sin, cos] = [Math.sin(r.heading), Math.cos(r.heading)];
+    // Weite Schraube um die eigentliche Bahn, am Boden wieder auf dem Punkt
+    const wide = Math.sin(t * Math.PI) * 1.7;
+    const turn = r.age * 5.2 + r.id;
+    const x = lerp(from.x, r.x, t) + cos * Math.cos(turn) * wide;
+    const y = lerp(from.y, ground, t ** 2.1) + Math.sin(turn) * wide * 0.5 - sink;
+    const z = lerp(from.z, r.z, t) - sin * Math.cos(turn) * wide;
+    const rolls = r.crash ? t * 9.4 + t * t * 5 : 0.1;
+    this.pick(this.fighters, r.team, type)?.draw(r.team, x, y, z, r.crash ? 0.08 + 0.62 * t * (1.25 - t) : 0, r.heading + (r.crash ? Math.sin(turn) * 0.12 : 0), t < 1 ? rolls : 0.16, false, t > 0.25);
+    if (r.crash && !this.struck.has(r)) {
+      this.struck.add(r);
+      this.effects.airHit(x, y, z, 1);
+    }
+    if (r.crash) this.drawEjected(r, from, dt);
     if (t >= 1 && !this.landed.has(r)) {
       this.landed.add(r);
       if (r.crash) this.effects.crash(r.x, r.z);
     }
-    if (dt > 0) this.effects.burningWreck(x, y - 0.6, z, r.age * 0.7, dt);
+    if (dt <= 0) return;
+    if (t < 1) this.effects.fallingFire(x, y, z, sin, cos, 1, dt);
+    else this.effects.burningWreck(x, y - 0.6, z, (r.age - CRASH.jet) * 0.7, dt);
   }
+
+  /** Der Pilot kommt mit dem Schleudersitz heraus und schwebt davon. Reine Kulisse. */
+  private drawEjected(r: Wreck, from: { x: number; y: number; z: number }, dt: number): void {
+    // Bordjets und unbemannte Maschinen haben keinen
+    if (UNITS[r.type].crew || r.age < 0.25 || r.age > 9 || r.id % 4 === 0) return;
+    const t = r.age - 0.25;
+    const [sin, cos] = [Math.sin(r.heading), Math.cos(r.heading)];
+    const up = t < 0.7 ? 11 * t - 6 * t * t : 4.76 - (t - 0.7) * 2.2;
+    const y = from.y + 1 + up;
+    const drift = Math.min(t, 0.9) * 6 + t * 0.7;
+    const [x, z] = [from.x + sin * drift + cos * t * 0.9, from.z + cos * drift - sin * t * 0.9];
+    if (y < heightAt(x, z) + 0.2) return;
+    if (t < 0.45 && dt > 0) this.effects.seatRocket(x, y, z);
+    const open = clamp((t - 0.6) / 0.5, 0, 1);
+    if (open > 0) {
+      const swing = Math.sin(this.time * 2 + r.id) * PARACHUTE.swing * 1.6;
+      const size = PARACHUTE.size * 0.92 * (0.3 + 0.7 * open);
+      this.openChute(r.team, pose(x, y + PARACHUTE.above, z, size, size * open, size, 0, r.id, swing));
+    }
+    const { renderer } = this.soldierOf(r.team, 'schuetze');
+    let p = this.pilots.get(r);
+    if (!p) this.pilots.set(r, (p = newSoldierPose(x, z, r.id, r.heading)));
+    Object.assign(p, { x, z, clip: 'schirm', time: this.time + r.id, blend: 1 });
+    renderer.draw(r.team, p, y, r.heading);
+  }
+  private readonly pilots = new WeakMap<Wreck, SoldierPose>();
+  private readonly struck = new WeakSet<Wreck>();
+
+  /**
+   * Ein großes Flugzeug stürzt ab: Ein Triebwerk geht hoch, der Flügel brennt, es kippt weg, Teile reißen ab,
+   * dann der Aufschlag mit langer Feuerspur. Der Rumpf rutscht noch ein Stück und brennt aus.
+   */
+  private drawGiantCrash(r: Wreck, kind: 'frachter' | 'bomber', sink: number, dt: number): void {
+    const from = r.crash!;
+    const T = CRASH.giant;
+    const t = Math.min(1, r.age / T);
+    const side = r.id % 2 ? 1 : -1;
+    const [sin, cos] = [Math.sin(r.heading), Math.cos(r.heading)];
+    const ground = heightAt(r.x, r.z);
+    // Rutscht nach dem Aufschlag aus. Der Aufschlag liegt so weit davor, dass der Rumpf auf der Wrackstelle liegen bleibt
+    const after = Math.max(0, r.age - T);
+    const slide = CRASH_SLIDE * (1 - Math.min(1, after / 1.6)) ** 2;
+    const [hitX, hitZ] = [r.x - sin * CRASH_SLIDE, r.z - cos * CRASH_SLIDE];
+    const bend = Math.sin(t * Math.PI) * 5 * side;
+    const x = t < 1 ? lerp(from.x, hitX, t) + cos * bend : r.x - sin * slide;
+    const z = t < 1 ? lerp(from.z, hitZ, t) - sin * bend : r.z - cos * slide;
+    // Erst fängt es sich noch, dann sackt es durch
+    const fall = t < 0.28 ? 0.05 * (t / 0.28) : 0.05 + 0.95 * ((t - 0.28) / 0.72) ** 1.9;
+    const y = t < 1 ? lerp(from.y, ground, fall) : ground - 0.35 - sink * 1.4;
+    const shake = t < 1 ? Math.sin(r.age * 23) * 0.025 * (1 + t * 2) : 0;
+    const roll = t < 1 ? side * (0.16 * Math.min(1, t * 5) + 1.15 * t ** 2.3) + shake : side * lerp(1.0, 0.2, Math.min(1, after / 0.7));
+    const pitch = t < 1 ? -0.06 * Math.sin(t * Math.PI * 1.6) + 0.5 * t ** 2.2 : lerp(0.35, -0.03, Math.min(1, after / 0.6));
+    const heading = r.heading + side * (0.28 * t * t + Math.min(1, after / 1.6) * 0.45);
+    const charred = t >= 1;
+    if (kind === 'bomber') {
+      paintFor(r.team);
+      this.bombers.push(pose(x, y + (charred ? 0.7 : 0), z, 1, 1, 1, pitch, heading, roll));
+    } else this.pick(this.freighters, r.team, 'frachter')?.drawWreck(r.team, x, y, z, pitch, heading, roll, charred, r.age * (30 - 16 * t), charred ? 0 : t > 0.45 ? 2 : 3);
+    if (dt <= 0) return;
+    const [hs, hc] = [Math.sin(heading), Math.cos(heading)];
+    // Brennendes Triebwerk am Flügel, der nach unten kippt
+    const [wing, high] = [side * -3.3, 2.9 - Math.sin(Math.abs(roll)) * 2.6];
+    const [ex, ey, ez] = [x + hc * wing, y + high, z - hs * wing];
+    if (!this.struck.has(r)) {
+      this.struck.add(r);
+      this.effects.airHit(ex, ey, ez, 1.7);
+    }
+    if (t < 1) {
+      this.effects.fallingFire(ex, ey, ez, hs, hc, 1.8, dt);
+      if (t > 0.3) this.effects.fallingFire(x - hs * 2.5, y + 2.6, z - hc * 2.5, hs, hc, 1.2, dt);
+      // Zweite Explosion reißt Teile ab
+      if (t > 0.42 && !this.broken.has(r)) {
+        this.broken.add(r);
+        this.effects.airHit(x + hc * wing * 1.4, ey, z - hs * wing * 1.4, 2.1);
+        this.effects.shedParts(x + hc * wing, ey, z - hs * wing, hs * 14, hc * 14, 16);
+      }
+      return;
+    }
+    if (!this.landed.has(r)) {
+      this.landed.add(r);
+      this.effects.giantCrash(hitX, hitZ, sin, cos, CRASH_SLIDE);
+    }
+    if (after < 1.5) this.effects.slideDust(x, z, hs, hc, 1 - after / 1.5);
+    this.effects.burningHulk(x, ground, z, hs, hc, after, dt);
+  }
+  private readonly broken = new WeakSet<Wreck>();
 
   /** Der abgesprengte Turm fliegt im Bogen zu der Stelle, die die Simulation festgelegt hat. */
   private turretOffset(r: Wreck, p: VehiclePose): TurretOffset {
@@ -820,12 +943,48 @@ export class EntityRenderer {
     this.canopies.push(at);
   }
 
+  /** Motoren der Transportflugzeuge laufen langsam an und aus. */
+  private readonly engines = new WeakMap<Unit, { speed: number; angle: number }>();
+
+  /** Transportflugzeug vom Platz bis zum Absprung und zurück. */
+  private drawFreighter(u: Unit, x: number, z: number, heading: number, dt: number, alpha: number): void {
+    const f = u.flight!;
+    let b = this.banks.get(u);
+    if (!b) this.banks.set(u, (b = { roll: 0, pitch: 0, heading }));
+    const flying = clamp(f.alt / 5, 0, 1);
+    const turn = dt > 0 ? clamp(Math.atan2(Math.sin(heading - b.heading), Math.cos(heading - b.heading)) / dt, -1.5, 1.5) : 0;
+    const share = 1 - Math.exp(-dt * 2.4);
+    b.roll += (-turn * 0.46 * flying - b.roll) * share;
+    // Beim Abheben zieht die Nase hoch, vor dem Aufsetzen auch
+    const climb = (f.prevAlt - f.alt) * 1.35 - (f.phase === 'final' && f.alt < 4 ? 0.09 : 0);
+    b.pitch += (clamp(climb, -0.24, 0.12) * clamp(f.alt * 2, 0, 1) - b.pitch) * share;
+    b.heading = heading;
+    const alt = lerp(f.prevAlt, f.alt, alpha);
+    const y = u.y - f.alt + alt + 0.14 * (1 - flying) + Math.sin(this.time * 1.1 + u.id) * 0.12 * flying;
+    const e = this.engines.get(u) ?? { speed: 1, angle: u.id };
+    this.engines.set(u, e);
+    const wanted = f.phase === 'parked' ? (f.lift ? 0.75 : 0) : 1;
+    e.speed += clamp(wanted - e.speed, -dt * 0.35, dt * 0.55);
+    e.angle += dt * 34 * e.speed;
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    this.pick(this.freighters, u.team, 'frachter')?.draw(u.team, x, y, z, b.pitch, heading, b.roll, e.angle, f.door ?? 0, clamp((9 - alt) / 3, 0, 1));
+    if (dt <= 0) return;
+    if (f.phase === 'roll' || (f.phase === 'rollout' && u.speed > 7)) this.effects.runwayDust(x - sin * 4, y, z - cos * 4, sin, cos, u.speed / u.def.speed);
+    if (u.hp < u.maxHp * 0.55) this.effects.burningTrail(x + cos * 2.4, y + 3, z - sin * 2.4, dt);
+    // Aufsetzen: Gummi qualmt
+    if (f.phase === 'rollout' && !this.landedPlanes.has(u)) {
+      this.landedPlanes.add(u);
+      for (const s of [-1.5, 1.5]) this.effects.tyreSmoke(x + cos * s, y, z - sin * s, sin, cos);
+    } else if (f.phase === 'fly' || f.phase === 'home') this.landedPlanes.delete(u);
+  }
+  private readonly landedPlanes = new WeakSet<Unit>();
+
   private drawBigPlane(u: Unit, x: number, z: number, heading: number, dt: number): void {
     const y = u.flight!.alt + Math.sin(this.time * 1.3 + u.id) * 0.15;
     const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
     if (u.sortie!.type !== 'bomber') {
       const sway = Math.sin(this.time * 0.8 + u.id) * 0.03;
-      this.freighters.draw(u.team, x, y, z, 0, heading, sway, this.time * 38 + u.id);
+      this.pick(this.freighters, u.team, 'frachter')?.draw(u.team, x, y - 1.6, z, 0, heading, sway, this.time * 38 + u.id, 1, 0);
       if (dt > 0 && u.hp < u.maxHp * 0.6) this.effects.burningTrail(x - sin * 3, y, z - cos * 3, dt);
       return;
     }

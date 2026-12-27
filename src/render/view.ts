@@ -199,6 +199,8 @@ export class GameView {
     const marked = s.hovered && !s.hovered.dead && !s.selection.has(s.hovered) ? [...s.selection, s.hovered] : s.selection;
     for (const e of marked) {
       const building = e.kind === 'building';
+      // Der Transportflugplatz ist so groß, dass ein Ring alles verdecken würde
+      if (building && e.def.hub) continue;
       const x = building ? e.x : e.prevX + (e.x - e.prevX) * alpha;
       const z = building ? e.z : e.prevZ + (e.z - e.prevZ) * alpha;
       const r = building ? e.radius * 1.35 : e.radius * 1.15 + 0.3;

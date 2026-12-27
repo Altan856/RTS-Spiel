@@ -1,4 +1,5 @@
 /** Anzeige der Auswahl: Bild, Zustand und Werte, bei mehreren Einheiten eine Übersicht nach Art. */
+import { hubLoad } from '../sim/airlift';
 import { isWall } from '../sim/walls';
 import { crewOf } from '../sim/carrier';
 import { UPGRADES } from '../data/upgrades';
@@ -101,7 +102,7 @@ export class InfoPanel {
       values.push(['Schaden', String(Math.round(firepower(e.def) * rank)) + ' /s'], ['Reichweite', String(Math.round(weapon.range))], ['Trifft', targetsOf(weapon.kind)]);
     }
     if (e.kind === 'unit' && weapon) values.push(['Rang', RANK_NAMES[e.rank]!]);
-    if (e.kind === 'unit' && e.flight) values.splice(2, 0, ['Munition', `${e.flight.ammo} / ${e.def.jet!.ammo}`]);
+    if (e.kind === 'unit' && e.flight && e.def.jet) values.splice(2, 0, ['Munition', `${e.flight.ammo} / ${e.def.jet.ammo}`]);
     if (e.type === 'sammler') values.push(['Ladung', String(Math.floor((e as Unit).cargo))]);
     if (e.kind === 'building' && isHouse(e)) {
       values.push(['Besatzung', `${loadOf(e)} / ${capacityOf(e)}`]);
@@ -114,7 +115,7 @@ export class InfoPanel {
     }
     if (e.kind === 'unit') values.push(['Tempo', String(Math.round(e.def.speed * 10) / 10)]);
     if (e.kind === 'building' && e.def.income) values.push(['Einkommen', `+${e.def.income} /s`]);
-    if (capacityOf(e) && !(e.kind === 'building' && isHouse(e))) values.push(['Besatzung', `${loadOf(e)} / ${capacityOf(e)}`]);
+    if (capacityOf(e) && !(e.kind === 'building' && isHouse(e))) values.push(['Besatzung', `${e.kind === 'building' && e.def.hub ? hubLoad(this.session.world, e).load : loadOf(e)} / ${capacityOf(e)}`]);
     const list = this.root.querySelector('dl')!;
     if (list.children.length !== values.length * 2) {
       list.textContent = '';
@@ -125,6 +126,7 @@ export class InfoPanel {
 
   private unitState(u: Unit): string {
     if (u.stun > 0) return `Lahmgelegt, noch ${Math.ceil(u.stun)} s`;
+    if (u.def.hauler) return u.flight!.phase === 'parked' ? (u.flight!.lift ? 'Schließt die Klappe' : 'Klappe offen, wartet auf Truppen') : u.flight!.phase === 'fly' ? (u.flight!.lift?.stage === 'gather' ? 'Sammelt sich in der Luft' : 'Im Anflug auf das Ziel') : FLIGHT_STATES[u.flight!.phase] ?? 'Auf dem Heimflug';
     if (u.flight && FLIGHT_STATES[u.flight.phase]) return FLIGHT_STATES[u.flight.phase]!;
     if (u.target && u.order !== 'harvest') return 'Im Gefecht';
     return ORDERS[u.order];
