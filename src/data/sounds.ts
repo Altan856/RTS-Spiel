@@ -42,6 +42,7 @@ export const SOUNDS = {
   flak: one('kanone', 0.42, { gap: 0.11, carry: 1.6, rate: 1.5 }),
   naval: one('schiffsgeschuetz', 1, { gap: 0.12, carry: 2.2 }),
   railgun: { layers: [{ clip: 'strom', gain: 0.8, rate: 1.25 }, { clip: 'schiffsgeschuetz', gain: 0.75, rate: 1.35, delay: 0.03 }], gap: 0.2, carry: 2 },
+  torpedo: { layers: [{ clip: 'wasser', gain: 0.7, rate: 0.8, delay: 0.25 }, { clip: 'lenkrakete', gain: 0.3, rate: 0.7 }], gap: 0.12, carry: 1.3 },
   laser: one('strahl', 0.4, { gap: 0.3, rate: 1.8 }),
   // Treffer
   boom: one('explosion', 0.85, { gap: 0.05, carry: 1.5 }),

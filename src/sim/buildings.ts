@@ -15,7 +15,7 @@ import { at, facingAngle } from '../core/facing';
 import { doorOf, inFront } from './pathing';
 import { chargeSuperweapon } from './superweapons';
 import type { Building, World } from './types';
-import { defOf, distanceTo, isSeen, lowPower, spawnUnit, startHeading, updatePower } from './world';
+import { defOf, distanceTo, isHuman, isSeen, KNOWN_TO_ALL, lowPower, spawnUnit, startHeading, updatePower } from './world';
 
 export function stepBuilding(w: World, b: Building, dt: number): void {
   b.cooldown -= dt;
@@ -44,7 +44,7 @@ function study(w: World, b: Building, dt: number): void {
   for (const u of w.units) {
     if (u.team !== b.team) continue;
     const share = u.hp / u.maxHp;
-    u.def = defOf(w, u.team, u.type);
+    u.def = defOf(w, u.team, u.type, u.load);
     u.maxHp = u.def.hp;
     u.hp = u.maxHp * share;
   }
@@ -61,7 +61,7 @@ export function construct(w: World, b: Building, dt: number): void {
   b.progress = 1;
   updatePower(w);
   // Eine Superwaffe bleibt keiner Seite verborgen.
-  if (b.type === 'waffe') b.known = true;
+  if (b.type === 'waffe') b.known = KNOWN_TO_ALL;
   if (b.def.hub) b.charge = AIRLIFT.every - AIRLIFT.first;
   // Jede Raffinerie bringt einen Sammler mit.
   if (b.type === 'raffinerie') {
@@ -80,7 +80,7 @@ function repair(w: World, b: Building, dt: number): void {
 
 function defend(w: World, b: Building, dt: number): void {
   const weapon = b.def.weapon!;
-  if (b.target && (b.target.dead || distanceTo(b, b.target) > weapon.range || (b.team === 0 && !isSeen(w, b.target)))) {
+  if (b.target && (b.target.dead || distanceTo(b, b.target) > weapon.range || (isHuman(w, b.team) && !isSeen(w, b.target, b.team)))) {
     b.target = null;
   }
   if (b.target && isDoomed(w, b.target)) b.target = null;

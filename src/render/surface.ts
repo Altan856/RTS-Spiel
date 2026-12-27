@@ -25,6 +25,8 @@ export interface SurfaceOptions {
   damage?: boolean;
   /** Ausgebranntes Wrack. */
   burnt?: boolean;
+  /** Helle Wände nehmen die Farbe `vWall` an (rgb und Deckkraft), die die Bewegung im Shader liefert. */
+  walls?: boolean;
 }
 
 /** Wird beim Start einmal gesetzt, vor dem ersten Material. */
@@ -48,13 +50,14 @@ export function surfaceMaterial(maps: SurfaceMaps, o: SurfaceOptions = {}): THRE
   });
   material.userData.teamPaint = true;
   return withFog(material, o.deform, {
-    key: o.burnt ? 'oberflaeche-verbrannt' : o.damage ? 'oberflaeche-schaden' : 'oberflaeche',
+    key: o.burnt ? 'oberflaeche-verbrannt' : o.walls ? 'oberflaeche-haus' : o.damage ? 'oberflaeche-schaden' : 'oberflaeche',
     patch: (shader) => {
       shader.uniforms.teamPaints = teamPaints;
       // Ohne Stapel (Vorschaubilder) fehlt iTeam, dann gilt die erste Seite
       shader.vertexShader = `uniform vec3 teamPaints[${MAX_TEAMS}];\nattribute float iTeam;\nflat varying vec3 teamPaint;\n${shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nteamPaint = teamPaints[int(iTeam + .5)];').replace('vec3 transformed = deformed;', 'vec3 transformed = deformed;\nteamPaint = teamPaints[int(iTeam + .5)];')}`;
       shader.fragmentShader = `flat varying vec3 teamPaint;\n${shader.fragmentShader}`;
       if (o.damage) shader.fragmentShader = DAMAGE_NOISE + shader.fragmentShader;
+      if (o.walls) shader.fragmentShader = `flat varying vec4 vWall;\n${shader.fragmentShader}`;
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <map_fragment>',
@@ -64,6 +67,7 @@ export function surfaceMaterial(maps: SurfaceMaps, o: SurfaceOptions = {}): THRE
           // Magenta in der Textur steht für die Teamfarbe (TEAM_KEY in tools/models/surface.ts).
           float key = max(0., min(baseSample.r, baseSample.b) - baseSample.g - .004);
           baseSample.rgb = max(baseSample.rgb - vec3(key, 0., key), 0.) * (1. - min(key * 1.5, .8)) + teamPaint * key * 1.45;
+          ${o.walls ? WALLS : ''}
           ${o.burnt ? BURNT : 'diffuseColor.rgb *= baseSample.rgb;'}
           ${o.damage ? DAMAGED : ''}`,
         )
@@ -85,6 +89,13 @@ export function surfaceMaterial(maps: SurfaceMaps, o: SurfaceOptions = {}): THRE
     },
   });
 }
+
+/** Nur helle, wenig gesättigte Flächen sind Wand: Glas, Ziegel, Markisen und Holz behalten ihre Farbe. */
+const WALLS = `
+  float wallLight = dot(baseSample.rgb, vec3(.3, .55, .15));
+  float wallGrey = (max(baseSample.r, max(baseSample.g, baseSample.b)) - min(baseSample.r, min(baseSample.g, baseSample.b))) / max(.02, max(baseSample.r, max(baseSample.g, baseSample.b)));
+  float isWall = smoothstep(.14, .32, wallLight) * (1. - smoothstep(.42, .62, wallGrey)) * vWall.a;
+  baseSample.rgb = mix(baseSample.rgb, vWall.rgb * wallLight * 1.75, isWall);`;
 
 /** Verrußt, mit hellerer Asche auf manchen Flächen. */
 const BURNT = `

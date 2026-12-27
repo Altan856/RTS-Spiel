@@ -86,7 +86,7 @@ export function stepSortie(w: World, u: Unit, dt: number): void {
     else {
       const cell = freeCellNear(w, cellAt(x, z));
       const [px, pz] = freeSpot(w, d.soldier, cellX(cell), cellZ(cell));
-      spawnUnit(w, d.soldier, u.team, px, pz, { fall: SORTIE_RULES.jumpHeight, heading: s.angle });
+      spawnUnit(w, d.soldier, u.team, px, pz, { fall: SORTIE_RULES.jumpHeight, heading: s.angle, raid: true });
     }
   }
   // Hinter dem Kartenrand ist er weg, das ist kein Abschuss

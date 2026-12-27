@@ -2,7 +2,7 @@
  * Bewaffnung der Schiffe außer dem Hauptturm: weitere Geschütze, Nahbereichsabwehr, Flugabwehrraketen und Railgun.
  * Jedes sucht sich sein Ziel selbst. Modell-Skript und Spiel benutzen dieselben Lagen.
  */
-import type { WeaponDef } from './weapons';
+import type { WeaponDef, WeaponKind } from './weapons';
 
 /** Drehbare Teile im Schiffsmodell. */
 export type MountPart = 'geschuetz' | 'nah' | 'werfer' | 'rail' | 'turm' | 'mg';
@@ -39,9 +39,27 @@ const launcher = (at: MountDef['at'], rest: number, arc = 2.4): MountDef => ({
 const rail = (at: MountDef['at'], rest: number, arc = 2.5): MountDef => ({
   part: 'rail', at, rest, arc, rate: 1.7, weapon: { kind: 'railgun', damage: 190, cooldown: 4.4, range: 33, muzzle: { forward: 3.3, height: 0.62 } },
 });
+/** Torpedorohre an der Bordwand, je ein Fächer aus drei. */
+const tubes = (at: MountDef['at'], rest: number, count = 3): MountDef => ({
+  at, rest, arc: 1.25, rate: 99, weapon: { kind: 'torpedo', damage: 95, cooldown: 13, range: 30, burst: { count, interval: 0.5 }, muzzle: { forward: 0.9, height: -0.4, side: 0.3 } },
+});
 const triple = (at: MountDef['at'], rest: number): MountDef => ({
   part: 'turm', at, rest, arc: 2.3, rate: 0.9, weapon: { kind: 'artillery', damage: 125, cooldown: 8.4, range: 36, minRange: 7, splash: 3.4, spread: 2.4, burst: { count: 3, interval: 0.42 }, tubes: [-1, 0, 1], muzzle: { forward: 4, height: 0.75, side: 0.5 } },
 });
+
+/** Treffer an Schiffen: Lecks, Munitionskammer, brennendes Deck und die Gegenwehr. */
+export const DAMAGE_CONTROL = {
+  /** Ein Torpedo reißt ein Leck. Anteil am Leben je Sekunde und Leck, so lange, so viele höchstens, und Tempo je Leck. */
+  leak: { perSecond: 0.007, seconds: 18, most: 3, pace: 0.78 },
+  /** Schwer angeschlagen (Anteil am Leben): Ein schwerer Treffer kann die Munitionskammer zünden. */
+  magazine: { below: 0.45, chance: 0.16, from: 90, kinds: ['torpedo', 'railgun', 'missile', 'ballistic', 'artillery', 'bomb'] as readonly WeaponKind[] },
+  /** Unter diesem Anteil brennt das Flugdeck eines Trägers, dann startet nichts mehr. */
+  deckBurns: 0.35,
+  /** Nahbereichsabwehr gegen anfliegende Raketen: Umkreis und Chance je Geschütz, einmal je Rakete. */
+  intercept: { distance: 11, perGun: 0.24, most: 0.6 },
+  /** Schleppköder gegen Torpedos, nur größere Schiffe. */
+  decoy: { chance: 0.28, distance: 9, from: 700 },
+};
 
 /** So viel länger als im Bauplan gezeichnet liegen die Rümpfe im Wasser. Echte Kriegsschiffe sind schlank, gut fünfmal so lang wie breit. */
 export const SHIP_LONG = { patrouille: 1.2, zerstoerer: 1.34, kreuzer: 1.3, schlachtschiff: 1.27 } as const;
@@ -64,8 +82,8 @@ const spread = (long: number, list: readonly MountDef[]): readonly MountDef[] =>
 
 export const MOUNTS = {
   // Kleine Boote leben von ihren Raketen: im Schwarm gefährlich für die Großen
-  patrouille: spread(SHIP_LONG.patrouille, [{ ...launcher([0, -2.7, 1.05], PI), weapon: { ...launcher([0, 0, 0], 0).weapon, damage: 88, cooldown: 3.4, range: 26 } }]),
-  zerstoerer: spread(SHIP_LONG.zerstoerer, [gun([0, -6.1, 1.5], PI), close([0, -3.3, 3.05], PI, 2.5), cells([0, 3.1, 1.75])]),
+  patrouille: spread(SHIP_LONG.patrouille, [{ ...launcher([0, -2.7, 1.05], PI), weapon: { ...launcher([0, 0, 0], 0).weapon, damage: 88, cooldown: 3.4, range: 26 } }, tubes([1.1, 0.6, 0.9], PI / 2, 1), tubes([-1.1, 0.6, 0.9], -PI / 2, 1)]),
+  zerstoerer: spread(SHIP_LONG.zerstoerer, [gun([0, -6.1, 1.5], PI), close([0, -3.3, 3.05], PI, 2.5), cells([0, 3.1, 1.75]), tubes([1.5, -1, 1.2], PI / 2), tubes([-1.5, -1, 1.2], -PI / 2)]),
   kreuzer: spread(SHIP_LONG.kreuzer, [rail([0, 7.1, 1.85], 0), gun([0, -8, 1.65], PI), close([1.75, -4.4, 2.95], PI * 0.62, 1.7), close([-1.75, -4.4, 2.95], -PI * 0.62, 1.7), cells([0, 4.9, 1.85])]),
   schlachtschiff: spread(SHIP_LONG.schlachtschiff, [
     triple([0, 5.2, 2.85], 0), triple([0, -7.3, 1.95], PI),

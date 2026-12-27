@@ -6,6 +6,7 @@ import { destroy } from '../src/sim/combat';
 import { execute } from '../src/sim/commands';
 import { canPlace } from '../src/sim/placement';
 import { loadWorld, saveWorld } from '../src/sim/save';
+import { step } from '../src/sim/step';
 import type { Building, Team, Unit, World } from '../src/sim/types';
 import { createMatch, spawnBuilding, spawnUnit } from '../src/sim/world';
 import { run } from './helpers';
@@ -129,4 +130,23 @@ it('der Computer belädt seine Flugzeuge und lässt Truppen beim Gegner abspring
     return jumped > 6;
   });
   expect(jumped, `nach ${took} s`).toBeGreaterThan(6);
+});
+
+it('Gelandete Fallschirmjäger greifen von selbst an, ein eigener Befehl geht vor', () => {
+  const w = createMatch(1, 5, [], ['luft', 'panzer'], ['usa', 'russland'], { map: 'duenen' });
+  w.sandbox = w.revealAll = true;
+  w.units = [];
+  const foe = w.buildings.find((b) => b.team === 1)!;
+  const jump = (dx: number): ReturnType<typeof spawnUnit> => spawnUnit(w, 'schuetze', 0, foe.x + dx, foe.z + 26, { fall: 6, raid: true });
+  const [a, b] = [jump(0), jump(6)];
+  while (a.fall > 0 || b.fall > 0) step(w);
+  for (let i = 0; i < 60; i++) step(w);
+  expect(a.order).toBe('attackMove');
+  execute(w, 0, { type: 'stop', units: [b.id] });
+  const before = foe.hp;
+  const [x, z] = [b.x, b.z];
+  for (let i = 0; i < 30 * 15; i++) step(w);
+  expect(foe.hp).toBeLessThan(before);
+  expect(b.raid).toBe(false);
+  expect(Math.hypot(b.x - x, b.z - z)).toBeLessThan(8);
 });

@@ -45,3 +45,15 @@ export const LAMPS = {
 
 /** Gelände, das gerade niemand einsieht: Helligkeit je Farbkanal, und Deckkraft des Schleiers auf der Minikarte von 0 bis 255. */
 export const UNSEEN = { tint: [0.56, 0.6, 0.66], minimap: 80 } as const;
+
+/**
+ * Detailstufen der Modelle: Anteil der Dreiecke und erlaubte Abweichung in Spieleinheiten. Ab der Kameraentfernung `farFrom` gilt `far`,
+ * unter `tinyBelow` Bildpunkten je Spieleinheit `tiny`. `unroll`: So weit rollt die Kette zum Vereinfachen aus.
+ */
+export const DETAIL = {
+  farFrom: 48, tinyBelow: 22, unroll: 400,
+  far: { share: 0.3, tolerance: 0.045 },
+  tiny: { share: 0.08, tolerance: 0.075 },
+  shadow: { share: 0.25, tolerance: 0.05 },
+  tinyShadow: { share: 0.08, tolerance: 0.07 },
+};

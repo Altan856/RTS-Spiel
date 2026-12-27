@@ -1,5 +1,5 @@
-/** Waffenarten: MG, Kanone, Rakete, Artillerie, Turmgeschütz, Fliegerbombe, Raketensalve, Flugabwehrkanone, Flugabwehrrakete, Luft-Boden-Rakete, Flammenwerfer, Scharfschützengewehr, Mörser, ballistische Rakete, Railgun, Laser, Flak. */
-export type WeaponKind = 'mg' | 'cannon' | 'rocket' | 'artillery' | 'tower' | 'bomb' | 'salvo' | 'gatling' | 'sam' | 'missile' | 'flame' | 'sniper' | 'mortar' | 'ballistic' | 'railgun' | 'laser' | 'flak';
+/** Waffenarten: MG, Kanone, Rakete, Artillerie, Turmgeschütz, Fliegerbombe, Raketensalve, Flugabwehrkanone, Flugabwehrrakete, Luft-Boden-Rakete, Flammenwerfer, Scharfschützengewehr, Mörser, ballistische Rakete, Railgun, Laser, Flak, Torpedo. */
+export type WeaponKind = 'mg' | 'cannon' | 'rocket' | 'artillery' | 'tower' | 'bomb' | 'salvo' | 'gatling' | 'sam' | 'missile' | 'flame' | 'sniper' | 'mortar' | 'ballistic' | 'railgun' | 'laser' | 'flak' | 'torpedo';
 
 /** Panzerungsarten: Infanterie, Fahrzeug, Gebäude, Luft, Schiff. */
 export type Armor = 'infantry' | 'vehicle' | 'building' | 'air' | 'ship';
@@ -10,6 +10,21 @@ export const CRITICAL = {
   chance: 0.12, rear: 0.14, factor: 2.2,
   /** Schwächere Schüsse zeigen keinen eigenen Effekt, sonst blitzt es bei jeder Salve. */
   shownFrom: 24,
+};
+
+/**
+ * Volltreffer: Wer von so etwas wirklich getroffen wird, ist sofort weg. Schutz davor gibt es vorher: Täuschkörper, Ausweichen, Abstand und bei Panzern die starke Front.
+ * Chance je Ziel, mal `kinds` je Waffe. Gebäude und große Schiffe fallen nie durch einen einzelnen Treffer.
+ */
+export const FATAL = {
+  kinds: { sam: 1, rocket: 0.85, missile: 1, torpedo: 1, railgun: 0.8 } as Partial<Record<WeaponKind, number>>,
+  /** Schwächere Geschosse (Schaden je Schuss) wirken nur anteilig. */
+  full: 60,
+  jet: 0.7, helicopter: 0.25, drone: 1, transport: 0.12,
+  /** Fahrzeuge: vorn, seitlich, von hinten. Schwere Kolosse ab `heavy` Lebenspunkten halten das Doppelte aus. */
+  vehicle: { front: 0.03, side: 0.12, rear: 0.32 }, heavy: 1000,
+  /** Boote bis so viele Lebenspunkte. Größere Schiffe: siehe `DAMAGE_CONTROL` in `ships.ts`. */
+  boat: 0.85, small: 700,
 };
 
 /**
@@ -34,6 +49,8 @@ export const EFFECT: Record<WeaponKind, Record<Armor, number>> = {
   laser: { infantry: 0.85, vehicle: 0.85, building: 0.45, air: 1.6, ship: 0.5 },
   /** Sprenggranaten mit Zeitzünder, siehe `airBurst` in `combat.ts`. */
   flak: { infantry: 0, vehicle: 0, building: 0, air: 1, ship: 0 },
+  /** Läuft unter Wasser, trifft nur, was schwimmt. */
+  torpedo: { infantry: 0, vehicle: 0, building: 0, air: 0, ship: 1.5 },
   flame: { infantry: 1.4, vehicle: 0.45, building: 0.75, air: 0, ship: 0.2 },
 };
 
@@ -49,6 +66,7 @@ export const PROJECTILE_SPEED: Record<Exclude<WeaponKind, 'mg' | 'gatling' | 'bo
   sam: 44,
   missile: 34,
   flak: 58,
+  torpedo: 15,
 };
 
 export interface WeaponDef {
@@ -86,7 +104,7 @@ export const AIR_DEFENCE = { edge: 0.08, close: 0.3, scatter: 1.7 };
 /** Treffer ohne Geschoss, nur mit Leuchtspur oder Feuerstrahl. */
 export const isInstant = (kind: WeaponKind): boolean => kind === 'mg' || kind === 'gatling' || kind === 'flame' || kind === 'sniper' || kind === 'railgun' || kind === 'laser';
 /** Verfolgt ein bewegtes Ziel. */
-export const isHoming = (kind: WeaponKind): boolean => kind === 'rocket' || kind === 'sam' || kind === 'missile';
+export const isHoming = (kind: WeaponKind): boolean => kind === 'rocket' || kind === 'sam' || kind === 'missile' || kind === 'torpedo';
 
 /** Im hohen Bogen fliegende Geschosse. */
 export const isArcing = (kind: WeaponKind): boolean => kind === 'artillery' || kind === 'salvo' || kind === 'mortar' || kind === 'ballistic';
@@ -98,6 +116,7 @@ export const damagePerSecond = ({ damage, cooldown, burst }: WeaponDef): number 
 /** Wogegen eine Waffe hilft, in Worten. */
 export function targetsOf(kind: WeaponKind): string {
   const { air, ...ground } = EFFECT[kind];
+  if (kind === 'torpedo') return 'nur Schiffe';
   const down = Object.values(ground).some((v) => v > 0);
   return air > 0 ? (down ? 'Boden und Luft' : 'nur Luft') : 'nur Boden';
 }

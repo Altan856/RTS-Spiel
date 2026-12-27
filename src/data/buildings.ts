@@ -1,7 +1,7 @@
 import type { WeaponDef } from './weapons';
 
 /** Zivilgebäude der Karte. Niemand baut sie, Soldaten können sie besetzen. */
-export type CivilType = 'wohnhaus' | 'hochhaus' | 'lagerhalle' | 'oelpumpe' | 'buero' | 'laden' | 'tankstelle';
+export type CivilType = 'wohnhaus' | 'hochhaus' | 'lagerhalle' | 'oelpumpe' | 'buero' | 'laden' | 'tankstelle' | 'altbau' | 'hotel' | 'glasturm' | 'markthalle' | 'parkhaus';
 export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'frachthof' | 'warnturm' | 'luftabwehr' | 'raketen' | 'flak' | 'bunker' | 'handel' | 'werft' | 'mauer' | CivilType;
 
 export interface BuildingDef {
@@ -128,6 +128,11 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   buero: { name: 'Bürohaus', text: 'Glasfassade, viele Stockwerke, weite Sicht.', cost: 0, size: 4, hp: 2600, power: 0, buildTime: 1, sight: 16, height: 11, civil: { capacity: 12 } },
   laden: { name: 'Ladenzeile', text: 'Geschäfte unten, Wohnungen oben. Gute Deckung.', cost: 0, size: 4, hp: 1500, power: 0, buildTime: 1, sight: 10, height: 5, civil: { capacity: 8 } },
   tankstelle: { name: 'Tankstelle', text: 'Bringt Vorräte, solange sie besetzt ist. Brennt gut.', cost: 0, size: 4, hp: 1000, power: 0, buildTime: 1, sight: 9, height: 4, civil: { capacity: 4, income: 5 } },
+  altbau: { name: 'Altbau', text: 'Altes Stadthaus mit Ziegeldach, dicke Mauern.', cost: 0, size: 3, hp: 1700, power: 0, buildTime: 1, sight: 12, height: 6.5, civil: { capacity: 8 } },
+  hotel: { name: 'Hotel', text: 'Viele Zimmer, viele Fenster. Platz für einen ganzen Trupp.', cost: 0, size: 4, hp: 2300, power: 0, buildTime: 1, sight: 14, height: 9, civil: { capacity: 14 } },
+  glasturm: { name: 'Glasturm', text: 'Das höchste Haus der Stadt, von hier sieht man am weitesten.', cost: 0, size: 4, hp: 3000, power: 0, buildTime: 1, sight: 19, height: 15, civil: { capacity: 12 } },
+  markthalle: { name: 'Markthalle', text: 'Bringt Vorräte, solange sie besetzt ist.', cost: 0, size: 4, hp: 1500, power: 0, buildTime: 1, sight: 10, height: 4, civil: { capacity: 6, income: 5 } },
+  parkhaus: { name: 'Parkhaus', text: 'Beton auf vier Etagen, hält viel aus.', cost: 0, size: 4, hp: 3200, power: 0, buildTime: 1, sight: 12, height: 5.5, civil: { capacity: 12 } },
   hq: { name: 'Hauptquartier', text: 'Herz der Basis. Bildet Bulldozer aus.', cost: 2500, size: 6, scale: 1.42, hp: 3200, power: 6, buildTime: 24, apron: 3, sight: 13, height: 9.9 },
 };
 

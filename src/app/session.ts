@@ -1,4 +1,7 @@
 /** Zustand der laufenden Sitzung, der nicht zur Simulation gehört: Auswahl, Werkzeug, Markierungen. */
+import type { Lockstep } from '../net/lockstep';
+import { HUMAN } from '../core/player';
+import { loadsOf } from '../data/loadouts';
 import { hubOf } from '../sim/airlift';
 import type { Facing } from '../core/facing';
 import type { BuildingType } from '../data/buildings';
@@ -39,11 +42,13 @@ export interface Marker {
 }
 
 /** Seite, die der Mensch steuert. */
-export const HUMAN = 0;
+export { HUMAN } from '../core/player';
 
 export class Session {
   mode: Mode = 'menu';
   paused = false;
+  /** Nur im Mehrspieler: hält alle Geräte im Gleichschritt. */
+  lock: Lockstep | null = null;
   /** Hinweis während Leistungstest oder Animationsprobe. Dann wird nichts gespeichert. Leer = normale Partie. */
   sandboxHint = '';
   tool: Tool = 'none';
@@ -113,6 +118,14 @@ export class Session {
     const planes = this.selectedUnits().filter((u) => u.def.hauler);
     const hub = this.selectedBuildings().find((b) => b.def.hub && b.done) ?? (planes.length ? hubOf(this.world, HUMAN) : undefined);
     return hub ? { hub, planes } : null;
+  }
+
+  /** Gewählte Jets mit wählbarer Bestückung, beim Flughafen alle, die dort stehen. Nur eine Art auf einmal. */
+  selectedJets(): Unit[] {
+    const chosen = this.selectedUnits().filter((u) => u.flight && loadsOf(u.type).length);
+    const fields = chosen.length ? [] : this.selectedBuildings().filter((b) => b.type === 'flugfeld');
+    const jets = chosen.length ? chosen : this.world.units.filter((u) => u.team === HUMAN && !u.dead && loadsOf(u.type).length && fields.some((b) => b.id === u.flight?.base));
+    return jets.filter((u) => u.type === jets[0]!.type);
   }
 
   mark(x: number, z: number, color: string): void {

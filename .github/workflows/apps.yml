@@ -1,0 +1,88 @@
+name: Apps
+
+# Baut aus demselben Code eine Android-App und PC-Versionen. Ergebnis: unten auf der Seite des Laufs unter „Artifacts“.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ['app/**', '.github/workflows/apps.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  spiel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          # Adresse des Vermittlers für den Mehrspieler, einzutragen unter Settings, Variables
+          VITE_NET_SERVER: ${{ vars.NET_SERVER }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 1
+
+  android:
+    needs: spiel
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - run: node app/prepare.ts android
+      - run: npm install --no-audit --no-fund && npx cap add android
+        working-directory: app/build/android-app
+      - run: node app/prepare.ts symbole
+      - run: ./gradlew assembleDebug --no-daemon
+        working-directory: app/build/android-app/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-app
+          path: app/build/android-app/android/app/build/outputs/apk/debug/*.apk
+
+  pc:
+    needs: spiel
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        platform: [win32, linux]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - run: node app/prepare.ts pc
+      - run: npx --yes @electron/packager@20.3.1 app/build/pc-app --platform=${{ matrix.platform }} --arch=x64 --electron-version=45.8.2 --out=app/build/pc --overwrite
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pc-${{ matrix.platform }}
+          path: app/build/pc

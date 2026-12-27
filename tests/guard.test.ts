@@ -137,7 +137,7 @@ describe('Mitdenken', () => {
     for (let t = 0; t < 40 && !weak.dead; t++) run(w, 1);
     expect(weak.dead).toBe(true);
     used = jets.reduce((n, u) => n + u.def.jet!.ammo - u.flight!.ammo, 0);
-    expect(used).toBeLessThanOrEqual(2);
+    expect(used).toBeLessThanOrEqual(6);
     // Mit der übrigen Munition geht es auf das Ziel daneben.
     run(w, 12);
     expect(next.hp).toBeLessThan(next.maxHp);

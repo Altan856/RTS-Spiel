@@ -35,6 +35,8 @@ export default defineConfig({
       },
     },
   ],
+  // Mehrspieler beim Entwickeln: Der Vermittler läuft daneben mit `npx wrangler dev --port 8799`
+  server: { proxy: { '/netz': { target: 'ws://127.0.0.1:8799', ws: true } } },
   build: {
     target: 'es2022',
     // Three.js allein ist größer als die Standard-Warnschwelle von 500 kB.

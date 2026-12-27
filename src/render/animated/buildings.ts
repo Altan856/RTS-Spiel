@@ -34,6 +34,11 @@ const PHASES: Deform = {
       p.y = _a.z + (p.y - _a.z) * (1. - gone * gone);
     }`,
 };
+/** Wie `PHASES`, dazu eine Wandfarbe je Haus. */
+const HOUSE_PHASES: Deform = {
+  key: 'bauphasen-haus',
+  code: PHASES.code.replace('attribute float iDamage;', 'attribute float iDamage;\n    attribute vec4 iWall;\n    flat varying vec4 vWall;').replace('vDamage = iDamage;', 'vDamage = iDamage;\n      vWall = iWall;'),
+};
 
 const CRANE_PARTS = ['mast', 'jib', 'trolley', 'cable', 'hook'] as const;
 /** Der Ausleger des Kraftwerk-Krans passt für Gebäude mit drei Zellen, größere bekommen einen längeren. */
@@ -55,6 +60,9 @@ interface Batches {
 
 /** Bewegte Teile eines Gebäudes in diesem Bild. */
 export interface BuildingMotion {
+  /** Zivilhäuser: Höhe gegenüber dem Modell und Wandfarbe mit Deckkraft. */
+  tall?: number;
+  wall?: readonly [number, number, number, number];
   /** Drehung von Radar oder Geschütz. */
   angle: number;
   pitch?: number;
@@ -116,7 +124,9 @@ export class BuildingRenderer {
     const shadows = { castShadow: true, receiveShadow: true };
     const batches = (): Batches => {
       const { maps } = model;
-      const phased = surfaceMaterial(maps, { deform: PHASES, damage: true });
+      const civil = BUILDINGS[type].civil !== undefined;
+      const phased = surfaceMaterial(maps, civil ? { deform: HOUSE_PHASES, damage: true, walls: true } : { deform: PHASES, damage: true });
+      if (civil) phasing.attributes = { ...phasing.attributes, iWall: 4 };
       const solid = surfaceMaterial(maps);
       const moving = (name: string): InstanceBatch | null => (parts[name] ? new InstanceBatch(scene, parts[name].geometry, solid, shadows, 4) : null);
       return {
@@ -172,8 +182,8 @@ export class BuildingRenderer {
     paintFor(team);
     const batch = this.buildings.get(key)!;
     const s = BUILDINGS[type].scale ?? 1;
-    pose(x, y, z, s, s, s, lean, facingAngle(facing), lean * 0.6, base);
-    batch.body.push(base, progress, motion.damage ?? 0);
+    pose(x, y, z, s, s * (motion.tall ?? 1), s, lean, facingAngle(facing), lean * 0.6, base);
+    batch.body.push(base, progress, motion.damage ?? 0, ...(BUILDINGS[type].civil ? motion.wall ?? [1, 1, 1, 0] : []));
     const top = this.tops[key]?.top;
     const topIsThere = progress >= TOP_LANDS;
     if (top && topIsThere) this.drawTop(key, batch, pose(top.x, top.y, top.z, 1, 1, 1, 0, progress < 1 ? 0 : motion.angle, 0, local).premultiply(base), motion);

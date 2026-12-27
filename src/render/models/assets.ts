@@ -138,16 +138,20 @@ export async function loadLook(assets: ModelAssets, look: Look, progress: (share
 }
 
 /** Häuser, die es nur in Städten gibt. Sie laden erst mit einer Karte, die eine Stadt hat. */
-const TOWN_HOUSES = ['buero', 'laden', 'tankstelle'];
+const TOWN_HOUSES = ['buero', 'laden', 'tankstelle', 'altbau', 'hotel', 'glasturm', 'markthalle', 'parkhaus'];
+/** Passanten, gehören zu keiner Seite. */
+const TOWNSFOLK = ['passant', 'passantin', 'geschaeftsmann'];
 export async function loadTown(assets: ModelAssets, progress: (share: number) => void): Promise<Map<string, Model> | null> {
   const all = assets.models as Record<string, Model>;
   if (all[TOWN_HOUSES[0]!]) return null;
   let done = 0;
-  const models = await Promise.all(TOWN_HOUSES.map(async (t): Promise<[string, Model]> => {
+  const load = async (t: string): Promise<[string, Model]> => {
     const model = await loadModel(t);
-    progress(++done / TOWN_HOUSES.length);
+    progress(++done / (TOWN_HOUSES.length + TOWNSFOLK.length));
     return [t, model];
-  }));
+  };
+  const [models, folk] = await Promise.all([Promise.all(TOWN_HOUSES.map(load)), Promise.all(TOWNSFOLK.map(load))]);
+  assets.townsfolk = folk.map(([, m]) => bakeSkeleton(m, assets.soldiers.schuetze));
   for (const [t, m] of models) all[t] = m;
   return new Map(models);
 }
@@ -180,6 +184,8 @@ export function freeUnused(assets: ModelAssets, used: readonly Look[]): void {
 }
 
 export interface ModelAssets {
+  /** Passanten, erst geladen, wenn eine Karte eine Stadt hat. */
+  townsfolk?: SoldierModel[];
   /** Nachgeladene Länder. */
   looks: Map<Look, LookAssets>;
   models: Record<ModelName, Model>;

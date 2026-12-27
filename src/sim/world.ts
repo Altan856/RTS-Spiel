@@ -1,7 +1,7 @@
 /** Spielwelt anlegen, Einheiten und Gebäude erzeugen, Zustand abfragen. */
 import { addVariety } from './variety';
 import {  STYLES, STYLE_TYPES, type StyleType, type VictoryType } from '../data/variety';
-import { clamp } from '../core/math';
+import { clamp, sq } from '../core/math';
 import type { Daytime } from '../data/light';
 import { newMounts } from './mounts';
 import type { Facing } from '../core/facing';
@@ -10,6 +10,7 @@ import { AI } from '../data/ai';
 import { FLIGHT } from '../data/airfield';
 import type { BuildingDef, BuildingType } from '../data/buildings';
 import { DIFFICULTIES, type Difficulty } from '../data/difficulty';
+import type { LoadType } from '../data/loadouts';
 import { buildingFor, type GeneralType, unitFor } from '../data/generals';
 import { AIRDROP, POWER_TYPES, POWERS, type PowerType } from '../data/powers';
 import { COUNTRIES, type CountryType } from '../data/countries';
@@ -94,7 +95,7 @@ export function createWorld(difficulty: Difficulty, seed: number, map: MapType =
     incoming: new Map(),
     focus: new Map(),
     // Das Gelände ist von Anfang an bekannt, Gegner zeigen sich erst im Sichtfeld
-    vision: new Uint8Array(CELLS).fill(1),
+    ...sightFor([0], 0),
     revealAll: false,
     marchIn: 0,
     nextId: 1,
@@ -148,6 +149,8 @@ export interface MatchSetup {
   map?: MapType;
   /** Jede Runde anders: zufällige Startplätze und Spielstile des Computers. */
   varied?: boolean;
+  /** Selbst gewählte Startplätze je Seite, als Nummer auf der Karte. */
+  picks?: readonly (number | null)[];
   /** Ereignisse auf der Karte und Siegziel. */
   events?: boolean;
   goal?: VictoryType;
@@ -156,11 +159,11 @@ export interface MatchSetup {
 /** Neue Partie mit Startaufstellung. `aiTeams`: welche Seiten der Computer steuert. */
 export function createMatch(
   difficulty: Difficulty, seed: number, aiTeams: readonly Team[] = [1], generals: readonly (GeneralType | null)[] = [null, null],
-  countries: readonly CountryType[] = ['syndikat', 'syndikat'], { money = RULES.startMoney, colors = DEFAULT_COLORS, speed = 1, map = 'rotfels', daytime = 'tag', sides = countries.map((_, i) => i), varied = false, events = false, goal = 'vernichten' }: MatchSetup = {},
+  countries: readonly CountryType[] = ['syndikat', 'syndikat'], { money = RULES.startMoney, colors = DEFAULT_COLORS, speed = 1, map = 'rotfels', daytime = 'tag', sides = countries.map((_, i) => i), varied = false, events = false, goal = 'vernichten', picks = [] }: MatchSetup = {},
 ): World {
   const n = countries.length;
   const w = createWorld(difficulty, seed, map, sides);
-  if (varied) w.homes = perTeam(n, ((places) => (t: Team) => places[t]!)(homesFor(map, sides, w.rng)));
+  if (varied) w.homes = perTeam(n, ((places) => (t: Team) => places[t]!)(homesFor(map, sides, w.rng, picks)));
   w.generals = perTeam(n, (t) => generals[t] ?? null);
   w.countries = perTeam(n, (t) => countries[t]!);
   w.money = perTeam(n, () => money);
@@ -194,7 +197,7 @@ export const startHeading = (w: World, team: Team): number => Math.atan2(GRID / 
 export const flaresOf = (w: World, team: Team): number => FLARES.count + COUNTRIES[w.countries[team]].flares;
 
 /** Werte einer Einheit dieser Seite, mit General, Land und Forschung. */
-export const defOf = (w: World, team: Team, type: UnitType): UnitDef => unitFor(w.generals[team], type, w.countries[team], w.upgrades[team]);
+export const defOf = (w: World, team: Team, type: UnitType, load?: LoadType): UnitDef => unitFor(w.generals[team], type, w.countries[team], w.upgrades[team], load);
 export const buildingDefOf = (w: World, team: Team, type: BuildingType): BuildingDef => buildingFor(w.generals[team], type, w.countries[team]);
 
 export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: number, init: Partial<Unit> = {}): Unit {
@@ -251,7 +254,7 @@ export function newBuilding(w: World, type: BuildingType, team: Team, cx: number
     radius: def.size * CELL * 0.46, dead: false,
     done, progress: done ? 1 : 0,
     struckAt: -99, alertUntil: 0, alertFrom: 0, alerted: -99, queue: [], queueSquad: [], queueProgress: 0, rally: null, repairing: false, turretSpeed: 0, dock: 0,
-    known: allied(w, team, 0),
+    known: friendBits(w, team),
     turret, prevTurret: turret, target: null, cooldown: 0, scanIn: 0, side: 1, stun: 0, charge: 0, occupants: [], burstLeft: 0, research: null, captured: false,
   };
 }
@@ -311,37 +314,66 @@ export function countUnits(w: World, team: Team, type?: UnitType): number {
 export const countQueued = (w: World, team: Team): number =>
   w.buildings.reduce((n, b) => n + (b.team === team ? b.queue.length : 0), 0);
 
+/** Sichtfelder für diese Menschen. Anfangs ist alles erkundet, aber nichts zu sehen. */
+function sightFor(humans: Team[], viewer: Team): Pick<World, 'humans' | 'visions' | 'vision' | 'viewer'> {
+  const visions = humans.map(() => new Uint8Array(CELLS).fill(1));
+  return { humans, visions, viewer, vision: visions[Math.max(0, humans.indexOf(viewer))]! };
+}
+
+/** Legt fest, wer von Menschen gespielt wird und welche Seite an diesem Gerät sitzt. */
+export function seatHumans(w: World, humans: Team[], viewer: Team): void {
+  Object.assign(w, sightFor(humans, viewer));
+  for (const b of w.buildings) b.known = friendBits(w, b.team);
+  updateVision(w);
+}
+
+/** Hat diese Seite gewonnen? `result` ist aus Sicht des ersten Bündnisses gezählt. */
+export const wonBy = (w: World, team: Team): boolean => (w.result > 0) === (w.sides[team] === w.sides[0]) && w.result !== 0;
+
+export const isHuman = (w: World, team: Team): boolean => w.humans.includes(team);
+/** Seiten der Menschen, die dieses Gebäude von Anfang an kennen, ein Bit je Seite. */
+const friendBits = (w: World, team: Team): number => w.humans.reduce<number>((bits, h) => bits | (allied(w, team, h) ? 1 << h : 0), 0);
+/** Kennt jeder: neutrale Häuser und Superwaffen. */
+export const KNOWN_TO_ALL = 0xffff;
+const visionOf = (w: World, team: Team): Uint8Array => w.visions[w.humans.indexOf(team)] ?? w.vision;
+
 export const isVisibleAt = (w: World, x: number, z: number): boolean => w.revealAll || w.vision[cellAt(x, z)] === 2;
 
-/** Sieht der Mensch dieses Objekt? Entdeckte Gebäude bleiben sichtbar. */
-export const isSeen = (w: World, e: Entity): boolean =>
-  allied(w, e.team, 0) || w.revealAll || (e.kind === 'building' ? e.known || footprint(e).some((c) => w.vision[c] === 2) : w.vision[cellAt(e.x, e.z)] === 2 || e.spotted > w.time);
+/** Sieht dieser Mensch das Objekt? Ohne Angabe der an diesem Gerät. Entdeckte Gebäude bleiben sichtbar. */
+export function isSeen(w: World, e: Entity, team: Team = w.viewer): boolean {
+  if (w.revealAll || allied(w, e.team, team)) return true;
+  const v = visionOf(w, team);
+  return e.kind === 'building' ? (e.known & (1 << team)) !== 0 || footprint(e).some((c) => v[c] === 2) : v[cellAt(e.x, e.z)] === 2 || e.spotted > w.time;
+}
 
 /** Abstand bis zum Rand des Ziels. */
 export const distanceTo = (from: { x: number; z: number }, to: Entity): number =>
   Math.hypot(from.x - to.x, from.z - to.z) - (to.kind === 'building' ? to.radius : to.radius * 0.5);
 
-/** Sichtfeld des Menschen neu berechnen. */
+/** Sichtfelder der Menschen neu berechnen. */
 export function updateVision(w: World): void {
-  const v = w.vision;
+  w.humans.forEach((team, i) => look(w, team, w.visions[i]!));
+}
+
+function look(w: World, team: Team, v: Uint8Array): void {
   for (let i = 0; i < CELLS; i++) if (v[i] === 2) v[i] = 1;
   const reveal = (e: { x: number; z: number }, sight: number): void => {
     const cx = Math.floor(e.x / CELL);
     const cz = Math.floor(e.z / CELL);
     const r = Math.ceil(sight);
-    const r2 = (sight + 0.5) ** 2;
+    const r2 = sq(sight + 0.5);
     for (let z = Math.max(0, cz - r); z <= Math.min(GRID - 1, cz + r); z++) {
       for (let x = Math.max(0, cx - r); x <= Math.min(GRID - 1, cx + r); x++) {
-        if ((x - cx) ** 2 + (z - cz) ** 2 <= r2) v[z * GRID + x] = 2;
+        if (sq(x - cx) + sq(z - cz) <= r2) v[z * GRID + x] = 2;
       }
     }
   };
-  for (const u of w.units) if (allied(w, u.team, 0)) reveal(u, u.def.sight);
-  for (const b of w.buildings) if (allied(w, b.team, 0)) reveal(b, b.done ? b.def.sight : RULES.constructionSight);
-  for (const h of w.houses) if (allied(w, h.team, 0) && h.occupants.length) reveal(h, h.def.sight);
-  for (const b of w.buildings) if (!b.known && footprint(b).some((c) => v[c] === 2)) b.known = true;
+  for (const u of w.units) if (allied(w, u.team, team)) reveal(u, u.def.sight);
+  for (const b of w.buildings) if (allied(w, b.team, team)) reveal(b, b.done ? b.def.sight : RULES.constructionSight);
+  for (const h of w.houses) if (allied(w, h.team, team) && h.occupants.length) reveal(h, h.def.sight);
+  for (const b of w.buildings) if (!(b.known & (1 << team)) && footprint(b).some((c) => v[c] === 2)) b.known |= 1 << team;
   // Satellit und Aufklärung zeigen nur für kurze Zeit, gemerkt wird davon nichts
-  for (const s of w.scans) if (allied(w, s.team, 0)) reveal(s, s.radius / CELL);
+  for (const s of w.scans) if (allied(w, s.team, team)) reveal(s, s.radius / CELL);
 }
 
 export const findEntity = (w: World, id: number): Entity | undefined =>

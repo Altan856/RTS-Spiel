@@ -1,6 +1,6 @@
 /** Aufträge an Einheiten verteilen, mit lockerer Formation um den Zielpunkt. */
 import { AIRFIELD } from '../data/airfield';
-import { TAU } from '../core/math';
+import { sq, TAU } from '../core/math';
 import { GUARD, STEERING } from '../data/rules';
 import { cellAt, cellX, cellZ, WORLD } from '../map/terrain';
 import { freeCellNear, isBlocked, lineIsFree, onWater } from './pathing';
@@ -78,7 +78,7 @@ function findSpot(
     const x = gx + SPOTS[index]![0];
     const z = gz + SPOTS[index]![1];
     if (x < 2 || z < 2 || x > WORLD - 2 || z > WORLD - 2) continue;
-    if (taken.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < (t.room + room) ** 2)) continue;
+    if (taken.some((t) => sq(t.x - x) + sq(t.z - z) < sq(t.room + room))) continue;
     if (!air && index > 0 && (isBlocked(w, cellAt(x, z)) || !lineIsFree(w, gx, gz, x, z, 0.3))) continue;
     return { x, z, index };
   }

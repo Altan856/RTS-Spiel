@@ -23,7 +23,7 @@ export interface SuperweaponDef {
 
 export const SUPERWEAPONS: Record<SuperweaponType, SuperweaponDef> = {
   einschlag: { name: 'Hammerschlag', text: 'Ein Geschoss aus der Umlaufbahn vernichtet alles im Umkreis.', shot: 'einschlag', warning: 5, duration: 0, radius: 25, shots: 1, damage: 2600, splash: 25 },
-  teppich: { name: 'Bombenteppich', text: 'Fünf Bomber legen einen breiten Streifen in Schutt.', shot: 'bombe', warning: 6, duration: 3.2, radius: 30, shots: 96, damage: 240, splash: 5.8 },
+  teppich: { name: 'Bombenteppich', text: 'Fünf Bomber legen einen breiten Streifen in Schutt.', shot: 'bombe', warning: 6, duration: 3.2, radius: 30, shots: 240, damage: 96, splash: 5.8 },
   raketenhagel: { name: 'Raketenhagel', text: 'Über hundert Raketen schlagen 14 Sekunden lang ein.', shot: 'rakete', warning: 4, duration: 14, radius: 23, shots: 130, damage: 220, splash: 5.2 },
   partikel: { name: 'Partikelstrahl', text: 'Ein gleißender Strahl aus dem All brennt eine Spirale in den Boden.', shot: 'strahl', warning: 4, duration: 10, radius: 21, shots: 100, damage: 190, splash: 5.6 },
   atom: {

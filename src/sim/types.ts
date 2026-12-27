@@ -13,6 +13,7 @@ import type { UpgradeType } from '../data/upgrades';
 import type { UnitDef, UnitType } from '../data/units';
 import type { WeaponKind } from '../data/weapons';
 import type { Facing } from '../core/facing';
+import type { LoadType } from '../data/loadouts';
 import type { MountState } from './mounts';
 import type { Sortie } from './sorties';
 import type { MissionState } from './mission';
@@ -145,6 +146,15 @@ export interface Unit extends EntityBase {
   /** Restliche Fallhöhe bei einer Luftlandung, am Fallschirm oder am Seil eines Hubschraubers. */
   fall: number;
   onRope: boolean;
+  /** Schiffe: offene Lecks nach Torpedotreffern und wann sie dicht sind. */
+  leaks?: number;
+  leaksUntil?: number;
+  leaksBy?: Team;
+  /** Jets: gewünschte Bestückung und die, die gerade darunter hängt. Ohne Angabe die übliche. */
+  load?: LoadType;
+  loaded?: LoadType;
+  /** Aus der Luft gelandet: greift von selbst an, bis ein anderer Befehl kommt. */
+  raid?: boolean;
   /** Hubschrauber setzt gerade Soldaten ab, Sekunden bis zum nächsten. */
   dropping: boolean;
   /** Hubschrauber: 1 = in der Luft, 0 = gelandet. */
@@ -256,7 +266,7 @@ export interface Building extends EntityBase {
   /** Mauerstück, das zu einem Tor gehört: 1 = das Tor liegt längs der x-Achse, 2 = längs der z-Achse. Eigene und Verbündete kommen durch. */
   gate?: 1 | 2;
   /** Vom Menschen schon entdeckt. */
-  known: boolean;
+  known: number;
 }
 
 /** Soldat in einem besetzten Haus. */
@@ -506,7 +516,9 @@ export interface Variety {
 export type GameEvent =
   /** `mount`: Nummer des Nebengeschützes, ohne Angabe schoss der Hauptturm. */
   | { type: 'shot'; shooter: Entity; weapon: WeaponKind; x: number; y: number; z: number; yaw: number; target: Entity; mount?: number }
-  | { type: 'critical'; x: number; y: number; z: number; damage: number; team: Team }
+  /** Schiff schießt eine Rakete ab oder lenkt einen Torpedo weg. */
+  | { type: 'intercepted'; x: number; y: number; z: number; ship: Unit; weapon: WeaponKind }
+  | { type: 'critical'; x: number; y: number; z: number; damage: number; team: Team; /** Volltreffer, das Ziel ist hin. */ fatal?: boolean }
   | { type: 'impact'; weapon: WeaponKind; damage: number; x: number; y: number; z: number }
   | { type: 'bombHit'; kind: BombKind; x: number; z: number; radius: number }
   /** Beschuss durch eine Fähigkeit beginnt in `seconds` Sekunden. */
@@ -620,6 +632,10 @@ export interface World {
   fields: Map<string, Uint16Array>;
   /** Sicht des Menschen und seiner Verbündeten: 0 unbekannt, 1 erkundet, 2 sichtbar. */
   vision: Uint8Array;
+  /** Seiten, die Menschen spielen, und je ihr eigenes Sichtfeld. `vision` ist das von `viewer`, der Seite an diesem Gerät. */
+  humans: Team[];
+  visions: Uint8Array[];
+  viewer: Team;
   /** Schaden, der je Ziel schon unterwegs ist, und Schaden je Salve aller, die es gerade beschießen. Jeden Schritt neu. */
   incoming: Map<number, number>;
   focus: Map<number, number>;

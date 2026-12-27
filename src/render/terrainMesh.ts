@@ -7,7 +7,7 @@ import { SUN } from '../data/light';
 import { CELL, computeHeight, fbm, GRID, groundAt, lakeField, MAP, rockField, WORLD } from '../map/terrain';
 import type { ArenaAssets } from './arenaAssets';
 import { FOG_FRAGMENT, FOG_PARS, fogUniforms, withFog } from './fog';
-import { addDetailLevels, useDetailLevels } from './models/detail';
+import { addDetailLevels, throwsShadow, useDetailLevels } from './models/detail';
 
 /** Feinheit des Geländes und Kacheln je Seite. Nur sichtbare Kacheln werden gezeichnet. */
 const SEGMENTS_PER_CELL = 4;
@@ -114,7 +114,11 @@ function createGround(arena: ArenaAssets): THREE.Mesh[] {
     // Zuletzt gezeichnet: Was unter Panzern liegt, muss die Grafikkarte dann gar nicht erst berechnen.
     ground.renderOrder = 0.5;
     // Aus der Höhe und für den Schatten der Berge reicht eine gröbere Form. Die Ränder bleiben, sonst klaffen Ritzen.
-    void addDetailLevels(tile, true).then(() => useDetailLevels(ground, tile));
+    void addDetailLevels(tile, { keepEdges: true, ground: true }).then(() => {
+      useDetailLevels(ground, tile);
+      ground.castShadow = throwsShadow(tile);
+    });
+    ground.matrixAutoUpdate = false;
     return ground;
   });
 }

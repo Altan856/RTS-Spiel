@@ -22,7 +22,11 @@ const find = (w: World, type: string): House => w.houses.find((h) => h.type === 
 describe('Zivilgebäude', () => {
   it('stehen auf freiem Grund, gespiegelt und in allen Arten', () => {
     const w = createMatch(1, 3, [], ['panzer', 'panzer'], ['usa', 'china'], { map: 'kreuzstadt' });
-    expect(w.houses).toHaveLength((MAP.houses.length + STREETS.plots.length) * 2);
+    // Für zugebaute Höfe fallen einzelne Häuser weg, immer samt Spiegelbild
+    const planned = (MAP.houses.length + STREETS.plots.length) * 2;
+    expect(w.houses.length).toBeLessThanOrEqual(planned);
+    expect(w.houses.length).toBeGreaterThanOrEqual(planned - 6);
+    expect(w.houses.length % 2).toBe(0);
     for (const h of w.houses) for (const c of footprint(h)) expect(ROCK_CELLS[c] || ROAD_CELLS[c] || ORE_AT[c]! >= 0, `${h.type} ${h.cellX}/${h.cellZ}`).toBe(false);
   });
 
@@ -52,14 +56,16 @@ describe('Zivilgebäude', () => {
     const w = createMatch(1, 5, [], ['luft', 'panzer'], ['usa', 'russland'], { map: 'schlucht' });
     w.sandbox = true;
     w.units = [];
-    const [a, b] = [[118, 90], [118, 93]].map(([x, z]) => w.houses.find((h) => h.cellX === x && h.cellZ === z)!);
-    for (const h of [a!, b!]) {
+    // Zwei Häuser Wand an Wand mitten in der Stadt
+    const a = w.houses.find((h) => h.cellX > 90 && w.houses.some((o) => o.cellX === h.cellX && o.cellZ === h.cellZ + h.def.size))!;
+    const b = w.houses.find((o) => o.cellX === a.cellX && o.cellZ === a.cellZ + a.def.size)!;
+    for (const h of [a, b]) {
       const c = freeCellNear(w, cellAt(h.x + h.def.size + 9, h.z + h.def.size + 7));
       const men = [0, 1].map((i) => spawnUnit(w, 'schuetze', 0, cellX(c) + i, cellZ(c)));
       expect(execute(w, 0, { type: 'garrison', units: men.map((u) => u.id), house: h.id })).toBe('');
     }
     run(w, 30);
-    expect([a!.occupants.length, b!.occupants.length]).toEqual([2, 2]);
+    expect([a.occupants.length, b.occupants.length]).toEqual([2, 2]);
   });
 
   it('lassen sich mit Soldaten besetzen, bis sie voll sind, und wieder räumen', () => {

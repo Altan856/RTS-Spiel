@@ -1,4 +1,5 @@
 /** Computergegner. Er sieht die ganze Karte, spielt aber nur mit denselben Befehlen wie der Mensch. */
+import type { LoadType } from '../data/loadouts';
 import { isWall } from '../sim/walls';
 import { EVENT_RULES, STYLES, ZONES } from '../data/variety';
 import type { Entity } from '../sim/types';
@@ -391,7 +392,19 @@ function shoreDistance(w: World, b: Building): number {
 
 /** Jets wehren Flugzeuge über der Basis ab, sonst fliegen sie zu mehreren gegen lohnende Ziele. */
 function commandJets(w: World, team: Team, base: Building): void {
-  const ready = w.units.filter((u) => u.team === team && !u.def.crew && !u.def.hauler && u.flight?.phase === 'parked' && u.order === 'idle' && u.flight.ammo >= u.def.jet!.ammo);
+  const parked = w.units.filter((u) => u.team === team && !u.def.crew && !u.def.hauler && u.flight?.phase === 'parked' && u.order === 'idle');
+  // Hat der Gegner eine Flotte, bekommt ein Teil der Jets Torpedos
+  const fleet = w.units.filter((u) => !allied(w, u.team, team) && u.def.armor === 'ship');
+  const divers = Math.min(AI.torpedo.most, Math.floor(fleet.length / AI.torpedo.perShips));
+  const bombers = parked.filter((u) => u.type === 'habicht').sort((a, b) => a.id - b.id);
+  bombers.forEach((u, i) => {
+    const load: LoadType = i < divers ? 'torpedos' : 'bomben';
+    if ((u.load ?? 'bomben') !== load) execute(w, team, { type: 'arm', units: [u.id], load });
+  });
+  const full = parked.filter((u) => u.flight!.ammo >= u.def.jet!.ammo);
+  const armed = full.filter((u) => u.def.weapon!.kind === 'torpedo');
+  if (armed.length && fleet.length) execute(w, team, { type: 'attack', units: ids(armed), target: fleet.reduce((a, b) => (b.def.cost > a.def.cost ? b : a)).id });
+  const ready = full.filter((u) => u.def.weapon!.kind !== 'torpedo');
   if (!ready.length) return;
   const intruder = w.units.find((u) => !allied(w, u.team, team) && u.def.armor === 'air' && u.y > 3 && Math.hypot(u.x - base.x, u.z - base.z) < 45);
   const fighters = ready.filter((u) => u.def.weapon!.kind === 'rocket');

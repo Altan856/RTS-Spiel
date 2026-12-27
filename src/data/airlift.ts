@@ -35,7 +35,7 @@ export const AIRLIFT = {
   /** Formation: Abstand der Flugzeuge zur Seite und nach hinten je Einheit Abstand. Anlauf auf den Absprungort. */
   formation: { side: 14, back: 0.42, runIn: 72, align: 40 },
   /** Absprung: Weg zwischen zwei Paaren und nach einem Fahrzeug, Abstand zur Seite, Höhe, ab wann die Klappe aufgeht. */
-  drop: { pair: 2.9, car: 7, aside: 1.4, height: 13, doorAt: -48, leave: 30 },
+  drop: { pair: 2.9, car: 7, aside: 1.4, height: 13, doorAt: -48, leave: 30, /** So weit suchen Gelandete nach Gegnern, die sie von selbst angreifen. */ raid: 48 },
   /** Kreis, in dem der Knopf „Einsteigen“ am Flugplatz freie Truppen herbeiruft. */
   callFrom: 70,
 };

@@ -159,9 +159,9 @@ export const UNITS: Record<UnitType, UnitDef> = {
     weapon: { kind: 'rocket', damage: 88, cooldown: 0.17, range: 25, splash: 2.4, muzzle: { forward: 1, height: -0.2, side: 1.2 } },
   },
   habicht: {
-    name: 'Habicht', text: 'Bomben mit großer Flächenwirkung gegen Gebäude und dichte Gruppen. Trifft keine Flugzeuge.', cost: 1120, buildTime: 15, hp: 340, speed: 21, radius: 1.6, body: { width: 4.8, length: 5.8 },
-    armor: 'air', builtAt: 'flugfeld', requires: 'labor', sight: 13, turnRate: 1.6, jet: { ammo: 2, reloadSeconds: 6 },
-    weapon: { kind: 'bomb', damage: 330, cooldown: 0.16, range: 15, splash: 5.2, spread: 2.4, muzzle: { forward: 0, height: 0 } },
+    name: 'Habicht', text: 'Wirft in einem Überflug zwölf Bomben in Reihe. Stark gegen Gebäude und dichte Gruppen, trifft keine Flugzeuge.', cost: 1120, buildTime: 15, hp: 340, speed: 21, radius: 1.6, body: { width: 4.8, length: 5.8 },
+    armor: 'air', builtAt: 'flugfeld', requires: 'labor', sight: 13, turnRate: 1.6, jet: { ammo: 12, reloadSeconds: 1 },
+    weapon: { kind: 'bomb', damage: 55, cooldown: 0.05, range: 15, splash: 6, spread: 1.8, muzzle: { forward: 0, height: 0 } },
   },
   drohne: {
     name: 'Kampfdrohne', text: 'Günstige, schnelle Drohne mit Lenkraketen.', cost: 520, buildTime: 8, hp: 110, speed: 13, radius: 1.2, body: { width: 4, length: 4 },

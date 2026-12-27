@@ -1,4 +1,12 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
+
+import { playAs } from '../core/player';
+import { MapRng } from '../core/rng';
+import { NET } from '../data/net';
+import { TEAM_COLOR_TYPES } from '../data/teamColors';
+import type { Link } from '../net/link';
+import { Lockstep, type NetMessage } from '../net/lockstep';
+import { type NetSetup, Online, teamOf } from '../ui/online';
 import { capacityOf, loadOf } from '../sim/houses';
 import { isWall } from '../sim/walls';
 import { type Announcement } from '../data/voices';
@@ -32,7 +40,7 @@ import { setTeamColors } from '../render/surface';
 import { GameView } from '../render/view';
 import { step } from '../sim/step';
 import { type GameEvent, type Team, type World } from '../sim/types';
-import { allied, createMatch, isVisibleAt, TICK } from '../sim/world';
+import { allied, createAi, createMatch, isVisibleAt, seatHumans, TICK, wonBy } from '../sim/world';
 import { byId } from '../ui/dom';
 import { edgeCursor, initCursors, setCursor } from '../ui/cursors';
 import { Hud } from '../ui/hud';
@@ -98,6 +106,12 @@ export class Game {
 
   /** Vorschaubilder für Karten und Anzeigen. */
   private readonly pictures = new Pictures();
+  private online?: Online;
+  private link: Link | null = null;
+  /** Wer schon geladen hat, und wann der andere zuletzt fehlte. */
+  private ready = [false, false];
+  private waitingSince = 0;
+  private goneSince = 0;
   private pictureColor: TeamColor = DEFAULT_COLORS[HUMAN]!;
 
   constructor(private readonly models: ModelAssets) {
@@ -135,17 +149,30 @@ export class Game {
       setQuality: (setting) => this.setQuality(setting),
       mission: (campaign, index) => this.startMission(campaign, index),
       challenge: (l) => this.startChallenge(l),
+      moved: (page) => page !== 'raum' && page !== 'pause' && !this.session.lock && this.online?.leave(),
       setSpeed: (factor) => {
+        if (this.session.lock) return;
         this.session.world.speed = factor;
         if (!this.training) storeGame(this.session.world);
       },
     }, this.pictures);
+    this.online = new Online({
+      begin: (setup, link) => this.startNet(setup, link),
+      message: (m) => this.netMessage(m),
+      joined: (back) => {
+        this.showToast(back ? 'Verbindung steht wieder' : 'Mitspieler ist da', true);
+        this.session.lock?.rejoin();
+      },
+      left: () => this.rivalGone(),
+      shaky: () => this.showToast('Verbindung unterbrochen, versuche es weiter …'),
+      failed: (text) => this.netOver(text),
+    }, (page) => this.menu.goTo(page));
     new KeyEditor(this.keys);
     initCursors();
     byId('bPause').onclick = () => this.pause();
     byId('bFull').onclick = () => this.toggleFullscreen();
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.pause();
+      if (document.hidden && !this.session.lock) this.pause();
       this.audio.setAsleep(document.hidden);
     });
     window.addEventListener('pagehide', () => this.audio.setAsleep(true));
@@ -157,6 +184,11 @@ export class Game {
     this.applyQuality();
     this.resize();
     this.menu.ready(restoreGame() !== null);
+    const code = this.online.invited();
+    if (code) {
+      this.menu.goTo('multi');
+      this.online.joinInvited(code);
+    }
   }
 
   run(): void {
@@ -187,7 +219,7 @@ export class Game {
     const colors = colorsOf(choice);
     void this.whenLoaded(countries, colors, map, () => {
       const goal = choice.victory ?? any(VICTORY_TYPES);
-      const setup = { varied: true, events: choice.happenings, goal, colors, money, speed: SPEEDS[speed]!.factor, map, sides, daytime: choice.daytime };
+      const setup = { varied: true, picks: [choice.start], events: choice.happenings, goal, colors, money, speed: SPEEDS[speed]!.factor, map, sides, daytime: choice.daytime };
       const computers = sides.map((_, i) => i as Team).filter((t) => t !== HUMAN);
       this.enterWorld(createMatch(difficulty, Date.now() | 0, computers, generals, countries, setup));
       this.showStart(countries[1]!, generals[1]!);
@@ -251,6 +283,7 @@ export class Game {
     setTeamColors(colors);
     this.pictureColor = colors[HUMAN]!;
     const { look } = COUNTRIES[countries[HUMAN]!];
+    const own = look;
     if (repaint && this.models.looks.has(look)) this.drawPictures(look);
     if (repaint) this.drawPictures('');
     const missing = [...new Set(countries.map((c) => COUNTRIES[c].look))].filter((look) => !this.models.looks.has(look));
@@ -259,7 +292,8 @@ export class Game {
         this.menu.showLoading(i / missing.length);
         await loadLook(this.models, look, (share) => this.menu.showLoading((i + share) / missing.length));
         this.view.addLook(look);
-        this.drawPictures(look);
+        // Bilder braucht nur das eigene Land, die des Gegners sieht niemand
+        if (look === own) this.drawPictures(look);
       }
       if (MAPS[map].towns || MAPS[map].houses.some(([t]) => t === 'tankstelle')) {
         const town = await loadTown(this.models, (share) => this.menu.showLoading(share));
@@ -274,7 +308,7 @@ export class Game {
           const fleet = await loadFleet(this.models, look, (share) => this.menu.showLoading(share));
           if (!fleet) continue;
           this.view.addFleet(look, fleet);
-          this.drawPictures(look);
+          if (look === own) this.drawPictures(look);
           this.menu.showLoading(null);
         }
       }
@@ -284,6 +318,8 @@ export class Game {
       throw error;
     }
     if (missing.length) this.menu.showLoading(null);
+    // War es vorher nur als Gegner geladen, fehlen seine Bilder noch
+    if (!this.pictures.has(look)) this.drawPictures(look);
     this.pictures.look = look;
     freeUnused(this.models, countries.map((c) => COUNTRIES[c].look));
     then();
@@ -305,6 +341,142 @@ export class Game {
     this.showToast(`Dein Gegner: ${COUNTRIES[rivalCountry].generals[rival]}, ${COUNTRIES[rivalCountry].name}`, true);
     // Kurz warten, bis die Aufnahmen da sind
     setTimeout(() => this.audio.announce('start'), 2500);
+  }
+
+  /* ---------- Mehrspieler ---------- */
+
+  /** Beide bauen aus denselben Angaben dieselbe Partie. Los geht es, wenn beide geladen haben. */
+  private startNet(setup: NetSetup, link: Link): void {
+    this.audio.unlock();
+    const { rules, players, seat, seed } = setup;
+    const me = teamOf(rules, seat);
+    const humans = [teamOf(rules, 0), teamOf(rules, 1)];
+    // Die Computer im gemeinsamen Spiel lost der Startwert aus, damit sie auf beiden Geräten gleich sind
+    const dice = new MapRng(seed);
+    const any = <T>(list: readonly T[]): T => list[Math.floor(dice.next() * list.length)]!;
+    const { sides } = MODES[rules.form === 'gegen' ? 'duell' : 'zwei'];
+    const seats = sides.map((_, t) => players[humans.indexOf(t as Team)] ?? null);
+    const countries: CountryType[] = players.map((p) => p.country);
+    const chosen = seats.map((p) => {
+      if (p) return p.country;
+      const c = any(COUNTRY_TYPES.filter((o) => !countries.includes(o)));
+      countries.push(c);
+      return c;
+    });
+    const generals = seats.map((p) => p?.general ?? any(GENERAL_TYPES));
+    const taken = players.map((p) => p.color);
+    const spare = TEAM_COLOR_TYPES.filter((c) => !taken.includes(c));
+    const colors = seats.map((p) => p?.color ?? spare.shift()!);
+    const computers = sides.map((_, t) => t as Team).filter((t) => !humans.includes(t));
+    playAs(me);
+    this.link = link;
+    this.ready = [false, false];
+    void this.whenLoaded(chosen, colors, rules.map, () => {
+      const w = createMatch(rules.difficulty, seed, computers, generals, chosen, {
+        varied: true, goal: 'vernichten', colors, money: rules.money, speed: SPEEDS[rules.speed]!.factor, map: rules.map, sides, daytime: rules.daytime, picks: seats.map((p) => p?.start ?? null),
+      });
+      seatHumans(w, humans, me);
+      this.enterWorld(w);
+      this.session.lock = new Lockstep(w, me, [...humans], seat === 0, (m) => link.send(m), {
+        refused: (problem) => {
+          this.showToast(problem);
+          this.audio.play('error');
+        },
+        replaced: (world) => this.replaceWorld(world),
+      });
+      this.menu.setOnline(true);
+      this.waitingSince = this.goneSince = 0;
+      const { look } = this.view.stage;
+      look.x = w.homes[me][0] * CELL;
+      look.z = w.homes[me][1] * CELL + 2;
+      this.play();
+      this.showToast(rules.form === 'gegen' ? `Dein Gegner: ${COUNTRIES[players[seat ? 0 : 1]!.country].name}` : `Ihr kämpft zusammen: ${COUNTRIES[players[seat ? 0 : 1]!.country].name} an deiner Seite`, true);
+      this.ready[seat] = true;
+      link.send({ t: 'bereit' });
+    });
+  }
+
+  private netMessage(m: { t: string }): void {
+    if (m.t === 'bereit') {
+      const other = this.session.lock?.me === this.session.world.humans[1] ? 0 : 1;
+      this.ready[other] = true;
+      // Wer schneller geladen hat, sagt es noch einmal, falls der andere da noch nicht zuhörte
+      if (this.session.lock && this.ready.every(Boolean)) this.link?.send({ t: 'los!' });
+      return;
+    }
+    if (m.t === 'los!') {
+      this.ready = [true, true];
+      return;
+    }
+    if (m.t === 'ende') {
+      this.rivalGone(true);
+      return;
+    }
+    this.session.lock?.receive(m as NetMessage);
+  }
+
+  /** Angeglichener Stand: Die Ansicht zeigt ab jetzt die neue Welt, die Kamera bleibt. */
+  private replaceWorld(w: World): void {
+    const chosen = new Set([...this.session.selection].map((e) => e.id));
+    this.session.setWorld(w);
+    this.view.reset();
+    for (const e of [...w.units, ...w.buildings]) if (chosen.has(e.id)) this.session.selection.add(e);
+  }
+
+  /** Mitspieler weg. Meldet er sich nicht zurück, übernimmt der Computer seine Seite. */
+  private rivalGone(forGood = false): void {
+    const { lock, world } = this.session;
+    if (!lock || world.result) return;
+    if (!forGood) {
+      this.goneSince = performance.now();
+      this.showToast('Mitspieler hat die Verbindung verloren, warte auf ihn …');
+      return;
+    }
+    this.goneSince = 0;
+    const team = world.humans.find((t) => t !== lock.me)!;
+    lock.drop(team);
+    world.ai[team] = createAi(world.difficulty);
+    this.showToast('Mitspieler hat die Partie verlassen. Der Computer übernimmt seine Seite.');
+  }
+
+  /** Verbindung endgültig weg. */
+  private netOver(text: string): void {
+    if (this.session.lock && !this.session.world.result) this.rivalGone(true);
+    this.showToast(text);
+  }
+
+  /** Mehrspieler verlassen: dem anderen Bescheid sagen und wieder Seite 0 sein. */
+  private endNet(): void {
+    if (!this.session.lock && !this.link) return;
+    this.link?.send({ t: 'ende' });
+    this.session.lock?.stop();
+    this.session.lock = this.link = null;
+    this.online?.leave();
+    this.menu.setOnline(false);
+    playAs(0);
+  }
+
+  /** Rechnet so viele Schritte, wie die Zeit und die Befehle der anderen erlauben. */
+  private stepNet(lock: Lockstep): void {
+    // Wer hinterherhängt, holt mit einem Schritt mehr je Bild auf
+    if (lock.behind) this.accumulator += TICK * 0.5;
+    while (this.accumulator >= TICK) {
+      if (!this.ready.every(Boolean) || !lock.ready) {
+        this.accumulator = Math.min(this.accumulator, TICK);
+        break;
+      }
+      this.accumulator -= TICK;
+      lock.advance();
+      this.waitingSince = 0;
+    }
+    const now = performance.now();
+    if (this.goneSince && now - this.goneSince > NET.giveUp * 1000) this.rivalGone(true);
+    if (lock.ready && this.ready.every(Boolean)) return;
+    this.waitingSince ||= now;
+    if (now - this.waitingSince > NET.waitNote * 1000) {
+      this.showToast('Warte auf den Mitspieler …', true);
+      this.waitingSince = now + 2500;
+    }
   }
 
   resume(): void {
@@ -382,6 +554,11 @@ export class Game {
     }
     this.session.paused = true;
     this.pointer.reset();
+    if (this.session.lock) {
+      // Der andere spielt weiter, also läuft auch hier alles weiter
+      this.menu.open('pause', true, 'Menü', 'Im Mehrspieler gibt es keine Pause, die Partie läuft weiter.');
+      return;
+    }
     if (!this.training) storeGame(this.session.world);
     this.menu.showSpeed(this.session.world.speed);
     this.audio.setLoops({});
@@ -390,6 +567,7 @@ export class Game {
 
   /** Hauptmenü mit laufendem Gefecht im Hintergrund. */
   private home(): void {
+    this.endNet();
     this.session.mode = 'menu';
     this.session.paused = false;
     this.audio.enabled = false;
@@ -427,15 +605,16 @@ export class Game {
       this.showResult(TRAINING.name, TRAINING.praise);
       return;
     }
-    deleteSavedGame();
+    if (!this.session.lock) deleteSavedGame();
     const w = this.session.world;
+    const won = wonBy(w, HUMAN);
     const minutes = Math.floor(w.time / 60);
     const seconds = String(Math.floor(w.time % 60)).padStart(2, '0');
-    const outcome = w.result > 0 ? w.teams.length > 2 ? 'Alle Gegner sind besiegt.' : 'Der Gegner ist besiegt.' : w.teams.length > 2 && w.teams.some((t) => t !== HUMAN && allied(w, t, HUMAN)) ? 'Euer Bündnis ist gefallen.' : 'Deine Basis ist gefallen.';
+    const outcome = won ? w.teams.length > 2 ? 'Alle Gegner sind besiegt.' : 'Der Gegner ist besiegt.' : w.teams.length > 2 && w.teams.some((t) => t !== HUMAN && allied(w, t, HUMAN)) ? 'Euer Bündnis ist gefallen.' : 'Deine Basis ist gefallen.';
     this.offerNext(w);
-    const story = w.mission && w.result > 0 ? missionOf(w.mission).outcome : outcome;
+    const story = w.mission && won ? missionOf(w.mission).outcome : outcome;
     this.showResult(
-      w.result > 0 ? 'Sieg' : 'Niederlage',
+      won ? 'Sieg' : 'Niederlage',
       `${story} Spielzeit ${minutes}:${seconds}, ${w.kills[HUMAN]} Abschüsse, ${w.losses[HUMAN]} Verluste.`,
     );
   }
@@ -467,7 +646,7 @@ export class Game {
 
   private showResult(title: string, text: string): void {
     this.session.mode = 'end';
-    if (this.session.world.result) this.audio.announce(this.session.world.result > 0 ? 'sieg' : 'niederlage');
+    if (this.session.world.result) this.audio.announce(wonBy(this.session.world, HUMAN) ? 'sieg' : 'niederlage');
     this.session.world.revealAll = true;
     this.session.selection.clear();
     this.audio.enabled = false;
@@ -558,7 +737,7 @@ export class Game {
     const elapsed = (t - this.lastTime) / 1000 || 0.016;
     this.lastTime = t;
     const dt = Math.min(elapsed, MAX_FRAME);
-    if (this.session.playing) this.playFrame(elapsed, dt);
+    if (this.session.playing || (this.session.lock && this.session.mode === 'play')) this.playFrame(elapsed, dt);
     else if (this.session.mode === 'play') this.view.draw(this.session, 0, 1);
     else this.backdropFrame(t, dt);
   }
@@ -586,7 +765,8 @@ export class Game {
 
     const started = performance.now();
     this.accumulator += dt * this.session.world.speed;
-    while (this.accumulator >= TICK) {
+    if (this.session.lock) this.stepNet(this.session.lock);
+    while (!this.session.lock && this.accumulator >= TICK) {
       this.accumulator -= TICK;
       this.benchmark?.beforeStep();
       this.showcase?.beforeStep();
@@ -629,7 +809,7 @@ export class Game {
     this.saveIn -= dt;
     if (this.saveIn <= 0) {
       this.saveIn = SAVE_INTERVAL;
-      if (!this.session.sandboxHint && !this.training) storeGame(this.session.world);
+      if (!this.session.sandboxHint && !this.training && !this.session.lock) storeGame(this.session.world);
     }
   }
 
@@ -706,7 +886,7 @@ export class Game {
         break;
       case 'critical':
         if (!isVisibleAt(w, e.x, e.z)) break;
-        this.session.notes.push({ x: e.x, y: e.y, z: e.z, text: 'KRITISCH!', color: allied(w, e.team, HUMAN) ? '#ff7a5c' : '#ffd35a', age: 0 });
+        this.session.notes.push({ x: e.x, y: e.y, z: e.z, text: e.fatal ? 'VOLLTREFFER!' : 'KRITISCH!', color: allied(w, e.team, HUMAN) ? '#ff7a5c' : '#ffd35a', age: 0 });
         this.audio.play('boom', e, 1.1);
         break;
       case 'killed':

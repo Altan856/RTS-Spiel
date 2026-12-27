@@ -39,10 +39,10 @@ export function soldier(name: string, weapon: Weapon, country?: { kit: keyof typ
   };
 }
 
-const bone = (m: Mesh, b: Bone, kind: Kind, paint: Paint, shade = 1): Mesh => m.set({ bone: boneIndex(b), kind, paint, shade, skin: null });
+export const bone = (m: Mesh, b: Bone, kind: Kind, paint: Paint, shade = 1): Mesh => m.set({ bone: boneIndex(b), kind, paint, shade, skin: null });
 
 /** Gewichte entlang der Höhe: Unter `joints[0]` gehört alles zum ersten Knochen, dazwischen wird weich übergeblendet. */
-const bendAt = (bones: Bone[], joints: number[], soft: number) => (p: THREE.Vector3): { joints: P2; weight: number } => {
+export const bendAt = (bones: Bone[], joints: number[], soft: number) => (p: THREE.Vector3): { joints: P2; weight: number } => {
   let i = 0;
   while (i < joints.length - 1 && p.y > (joints[i]! + joints[i + 1]!) / 2) i++;
   return {

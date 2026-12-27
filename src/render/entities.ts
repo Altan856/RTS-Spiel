@@ -20,6 +20,7 @@ import { isShip, UNITS, type UnitType } from '../data/units';
 import { CELL, GRID, heightAt } from '../map/terrain';
 import { type Building, type GameEvent, type House, MAX_TEAMS, type PerTeam, perTeam, type Team, type Unit, type World, type Wreck } from '../sim/types';
 import { AIR_HEIGHT, allied, fallRate, isSeen, isVisibleAt, TICK } from '../sim/world';
+import { type HouseLook, houseLook } from './houseLook';
 import { type BuildingMotion, BuildingRenderer } from './animated/buildings';
 import { FlagRenderer } from './animated/flags';
 import {
@@ -428,7 +429,10 @@ export class EntityRenderer {
     let b = this.banks.get(u);
     if (!b) this.banks.set(u, (b = { roll: 0, pitch: 0, heading }));
     const turn = dt > 0 ? clamp(Math.atan2(Math.sin(heading - b.heading), Math.cos(heading - b.heading)) / dt, -1.5, 1.5) : 0;
-    b.roll += (turn * u.speed * 0.02 - b.roll) * (1 - Math.exp(-dt * 1.6));
+    // Mit Wasser im Rumpf liegt es schief, schwarzer Qualm zieht heraus
+    const heel = u.leaks ? (u.id % 2 ? 1 : -1) * 0.075 * u.leaks : 0;
+    if (heel) this.effects.leaking(x, z, heading, u.def.body.width, u.def.body.length, Math.sign(heel), dt);
+    b.roll += (turn * u.speed * 0.02 + heel - b.roll) * (1 - Math.exp(-dt * (heel ? 0.5 : 1.6)));
     b.heading = heading;
     const list = this.recoils.get(u);
     list?.forEach((v, i) => (list[i] = v * Math.exp(-dt * NAVAL_RECOIL.back)));
@@ -629,13 +633,17 @@ export class EntityRenderer {
     return next * next * (3 - 2 * next);
   }
 
+  private readonly houseLooks = new WeakMap<House, HouseLook>();
+
   /** Zivilgebäude. Ölpumpen nicken nur, wenn jemand sie betreibt. */
   private drawHouse(h: House): void {
     const damage = clamp((0.74 - h.hp / h.maxHp) / 0.62, 0, 1);
     const taken = h.occupants.length > 0;
     const pitch = h.type === 'oelpumpe' ? 0.12 + (taken ? Math.sin(this.time * 1.5 + h.id) * 0.3 : 0.12) : 0;
-    this.buildings.draw('', h.type, 0, h.x, h.y + 0.02, h.z, 0, 1, { angle: 0, pitch, damage });
-    if (taken) this.flags.drawWithPole(this.countries[h.team], h.team, h.x + h.def.size * 0.55, h.y + h.def.height * (h.type === 'oelpumpe' ? 0.36 : 0.86), h.z - h.def.size * 0.4);
+    let look = this.houseLooks.get(h);
+    if (!look) this.houseLooks.set(h, (look = houseLook(h)));
+    this.buildings.draw('', h.type, 0, h.x, h.y + 0.02, h.z, look.facing, 1, { angle: 0, pitch, damage, tall: look.tall, wall: look.wall });
+    if (taken) this.flags.drawWithPole(this.countries[h.team], h.team, h.x + h.def.size * 0.55, h.y + h.def.height * look.tall * (h.type === 'oelpumpe' ? 0.36 : 0.86), h.z - h.def.size * 0.4);
   }
 
   private readonly wakes: Wakes;

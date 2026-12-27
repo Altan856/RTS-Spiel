@@ -1,4 +1,7 @@
 /** Flughafen: Lagen in Einheiten ab der Gebäudemitte. Modell und Spiel benutzen dieselben Werte. */
+/** Bombenabwurf: in diesem Umkreis um das Ziel fallen die Bomben, so lang ist die Reihe. */
+export const BOMB_RUN = { window: 8, length: 7 };
+
 export const AIRFIELD = {
   /** Mitte der beiden Startbahnen. Sie verlaufen in Nord-Süd-Richtung, so starten zwei Jets nebeneinander. */
   runways: [-6.2, -9.3] as const,

@@ -83,10 +83,10 @@ Als App für Android und iOS und als PC-Version auf Steam, alles aus einem Code.
 ### 8. In-Game-Käufe
 Kommen ganz zuletzt und nur ohne Pay-to-win: Käufe geben nie einen Vorteil im Spiel.
 
-Multiplayer kommt frühestens nach Meilenstein 6 und nur, wenn das Einzelspiel steht.
+Mehrspieler: am 27.12. vom Nutzer freigegeben, siehe Punkt 136 der Arbeitsliste.
 
 ## Arbeitsliste
-Vom Nutzer freigegeben: alles bis einschließlich Meilenstein 6 am Stück bauen, danach auf seine Rückmeldung warten. Meilenstein 7 und 8 noch nicht anfangen.
+Vom Nutzer freigegeben: alles bis einschließlich Meilenstein 6 am Stück bauen, danach auf seine Rückmeldung warten. Meilenstein 7 und 8 hat er am 27.12. ebenfalls freigegeben.
 Nach jedem Punkt: Tests, Bild ansehen, Commit, Push, Haken setzen.
 
 - [x] 1. Bedienung: Klick auf ein Gebäude zeigt, was es baut. Truppen leichter treffen, Gruppen mit Knöpfen, Haltung (angreifen, Stellung halten, Feuer einstellen)
@@ -236,6 +236,21 @@ Siebte Runde, Rückmeldung vom Handy am 27.12. Meilenstein 7 und 8 bleiben zu.
 - [x] 124. Abstürze: Triebwerksbrand, Trümmer, Aufschlag mit Schleifspur, Schleudersitz, einige Soldaten springen noch ab
 - [x] 125. Flugabwehr schießt weiter, trifft außen selten und nah am meisten
 - [x] 126. Rauchspuren hinter Raketen und Erdfontänen bei Einschlägen
+
+Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kampagne und die Meilensteine 7 und 8 freigegeben („Hauptsache es steht etwas“).
+- [x] 127. Optimierung: halb so viele Dreiecke in großen Schlachten, schnelleres Laden der Panzer, weniger Daten je Bild
+- [x] 128. Schnellwahl nimmt zuerst nur, was im Bild ist, ein zweiter Tipp alle
+- [x] 129. Gelandete Fallschirmjäger greifen von selbst an
+- [x] 130. Bomber werfen viele kleine Bomben bei gleichem Gesamtschaden
+- [x] 131. Torpedos: Zerstörer und Patrouillenboote mit Torpedorohren, Jets lassen sich am Flughafen umrüsten (Raketen, Bomben, Lenkbomben, Torpedos), auch der Computer
+- [x] 132. Volltreffer: Raketen zerstören Jets meist sofort, Panzer von hinten oft. Dafür mehr Täuschkörper und bessere Ausweichmanöver
+- [x] 133. Schiffe: Lecks nach Torpedotreffern, Munitionskammer, brennendes Flugdeck, Abwehr gegen Raketen und Torpedos
+- [x] 134. Startplatz auf der Karte wählen, sechs kleine Karten mit vier statt zwei Plätzen
+- [x] 135. Städte: ungleiche Blöcke, Allee, Zentrum mit Hochhäusern, fünf neue Gebäude, eigene Farbe, Höhe und Ausrichtung je Haus, Passanten, die bei Schüssen fliehen
+- [x] 136. Mehrspieler für zwei: Raum mit Code oder Link, schnelles Spiel, gegeneinander oder zusammen gegen zwei Computer. Gleichschritt mit eigenen, überall gleichen Rechenfunktionen, von selbst wieder angeglichen
+- [x] 137. Kampagne: fünf Länder, 22 Missionen, neue Ziele (Schiffe versenken, Gebiet erreichen, Frist)
+- [ ] 138. Meilenstein 7: Android-App und PC-Version aus demselben Code, automatisch auf GitHub gebaut
+- [ ] 139. Meilenstein 8: Shop nur mit Aussehen, ohne Vorteil im Spiel
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

@@ -1,4 +1,5 @@
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
+import { FATAL } from '../src/data/weapons';
 import { Rng } from '../src/core/rng';
 import { FLAK } from '../src/data/flak';
 import { Flak, type Stray } from '../src/render/flak';
@@ -39,6 +40,10 @@ it('bleibt auch bei großem Luftangriff begrenzt', () => {
 });
 
 it('Flugabwehr schießt weiter als früher, trifft außen aber selten und nah am meisten', () => {
+  // Gemessen wird der Schaden, Volltreffer würden den Test-Hubschrauber sofort vernichten
+  const { kinds } = FATAL;
+  FATAL.kinds = {};
+  onTestFinished(() => void (FATAL.kinds = kinds));
   const dealt = (type: 'flak' | 'luftabwehr', away: number): number => {
     const w = createMatch(1, 5, [], ['luft', 'panzer'], ['usa', 'russland'], { map: 'duenen' });
     w.sandbox = w.revealAll = true;

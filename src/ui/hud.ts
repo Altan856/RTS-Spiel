@@ -1,4 +1,5 @@
 /** Leiste im Spiel: Kupfer, Energie, Ziel, Knöpfe und Karten zum Bauen. */
+import { LOADOUTS, type LoadType, loadsOf, USUAL, usualLoad } from '../data/loadouts';
 import { EVENTS, ZONES } from '../data/variety';
 import { FORMATIONS, type Shape, SHAPES } from '../data/rules';
 import { COMMAND_HELP } from '../data/help';
@@ -23,7 +24,7 @@ import type { KeyBindings } from '../input/keyBindings';
 import type { EntityType, Pictures } from '../render/thumbnails';
 import { builderAt, buildersOf } from '../sim/builders';
 import { isHurt, mendsAt } from '../sim/mend';
-import { missionOf } from '../sim/mission';
+import { inZone, missionOf } from '../sim/mission';
 import { missingForBuilding, PRODUCERS, whyNotResearch } from '../sim/commands';
 import { canMarch, inFormation } from '../sim/march';
 import { whyNotLearn } from '../sim/career';
@@ -258,14 +259,16 @@ export class Hud {
     const box = byId('squads');
     if (key !== this.squadsShown) {
       this.squadsShown = key;
-      box.innerHTML = kinds.map(({ k }) => `<button class="kind" data-k="${k}" title="${KINDS[k].label} wählen (${this.keys.label(KINDS[k].key)})">${KIND_ICONS[k]}<b></b><span>${KINDS[k].label}</span></button>`).join('') + '<hr>' + groups.map((g) => `<button data-n="${g.n}" aria-label="Gruppe ${g.n}">${this.thumbnail(this.leadOf(g.units))}<b>${g.n}</b><em></em><i></i></button>`).join('') +
+      box.innerHTML = kinds.map(({ k }) => `<button class="kind" data-k="${k}" title="${KINDS[k].label} im Bild wählen, zweimal: alle (${this.keys.label(KINDS[k].key)})">${KIND_ICONS[k]}<b></b><span>${KINDS[k].label}</span></button>`).join('') + '<hr>' + groups.map((g) => `<button data-n="${g.n}" aria-label="Gruppe ${g.n}">${this.thumbnail(this.leadOf(g.units))}<b>${g.n}</b><em></em><i></i></button>`).join('') +
         (canSave ? '<button class="new">+ Gruppe</button>' : '');
       for (const b of box.querySelectorAll<HTMLElement>('button')) b.onclick = () => (b.dataset.k ? this.actions.selectKind(b.dataset.k as Kind) : b.dataset.n ? this.actions.recallGroup(Number(b.dataset.n)) : this.actions.saveGroup());
     }
     for (const { k, count } of kinds) {
       const b = box.querySelector<HTMLElement>(`[data-k="${k}"]`)!;
-      setText(b.querySelector('b')!, String(count));
-      b.classList.toggle('on', selected.length === count && selected.every(KINDS[k].has));
+      // Nur ein Teil gewählt: Der Knopf zeigt, wie viele von allen
+      const on = selected.length > 0 && selected.every(KINDS[k].has);
+      setText(b.querySelector('b')!, on && selected.length < count ? `${selected.length}/${count}` : String(count));
+      b.classList.toggle('on', on);
     }
     for (const g of groups) {
       const b = box.querySelector<HTMLElement>(`[data-n="${g.n}"]`)!;
@@ -432,9 +435,14 @@ export class Hud {
   private missionGoals(): string {
     const w = this.session.world;
     if (!w.mission) return '';
-    return missionOf(w.mission).goals.map((g, i) => {
+    const m = w.mission;
+    const { goals, deadline } = missionOf(m);
+    const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    const time = deadline ? `<span>Zeit <b>${clock(Math.max(0, Math.ceil(deadline.seconds - w.time)))}</b></span>` : '';
+    return time + goals.map((g, i) => {
+      const count = m.done[i] ? '' : g.type === 'versenken' ? ` <b>${m.sunk ?? 0}/${g.count}</b>` : g.type === 'erreichen' ? ` <b>${inZone(w, g)}/${g.count}</b>` : '';
       const left = g.type === 'halten' && !w.mission!.done[i] ? Math.max(0, Math.ceil(g.seconds - w.time)) : 0;
-      return `<span class="${w.mission!.done[i] ? 'done' : ''}">${w.mission!.done[i] ? '✓' : '○'} ${g.text}${left ? `, noch <b>${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</b>` : ''}</span>`;
+      return `<span class="${w.mission!.done[i] ? 'done' : ''}">${w.mission!.done[i] ? '✓' : '○'} ${g.text}${count}${left ? `, noch <b>${clock(left)}</b>` : ''}</span>`;
     }).join('');
   }
 
@@ -565,6 +573,11 @@ export class Hud {
       this.showHub(box, found.hub);
       return;
     }
+    const jets = this.session.selectedJets();
+    if (jets.length) {
+      this.showLoads(box, jets);
+      return;
+    }
     const h = this.session.selectedShelter();
     box.hidden = !h;
     if (!h) {
@@ -581,6 +594,29 @@ export class Hud {
     }
     setText(box.querySelector('b')!, `${loadOf(h)} / ${capacityOf(h)}`);
     for (const [t, n] of counts) setText(box.querySelector<HTMLElement>(`[data-who="${t}"] em`)!, String(n));
+  }
+
+  /** Jets gewählt: womit sie losfliegen. Unter dem Namen steht, wie viele schon damit beladen sind. */
+  private showLoads(box: HTMLElement, jets: Unit[]): void {
+    const { type } = jets[0]!;
+    const usual = usualLoad(type)!;
+    const key = `waffen ${type}`;
+    box.hidden = false;
+    if (key !== this.ridersShown) {
+      this.ridersShown = key;
+      box.innerHTML = loadsOf(type).map((l) => {
+        const { name, text } = LOADOUTS[type]![l] ?? USUAL[l];
+        return `<button class="arm" data-load="${l}" title="${name}: ${text}"><strong>${name}</strong><small></small></button>`;
+      }).join('');
+      for (const b of box.querySelectorAll<HTMLElement>('button')) b.onclick = () => this.actions.arm(b.dataset.load as LoadType);
+    }
+    for (const b of box.querySelectorAll<HTMLElement>('button')) {
+      const l = b.dataset.load as LoadType;
+      const wanted = jets.filter((u) => (u.load ?? usual) === l);
+      const ready = wanted.filter((u) => (u.loaded ?? usual) === l && u.flight!.ammo >= u.def.jet!.ammo).length;
+      b.classList.toggle('on', wanted.length > 0);
+      setText(b.querySelector('small')!, wanted.length ? (ready === wanted.length ? `${ready} bereit` : `${ready} / ${wanted.length} bereit`) : 'umrüsten');
+    }
   }
 
   /** Transportflugplatz gewählt: je Flugzeug, wie voll es ist, dazu Einsteigen und Abspringen. */

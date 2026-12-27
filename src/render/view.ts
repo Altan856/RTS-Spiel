@@ -1,4 +1,6 @@
 /** Die 3D-Ansicht: hält alle Teile der Darstellung zusammen und zeichnet ein Bild. */
+import { HUMAN } from '../core/player';
+import { Crowd } from './crowd';
 import { FLAK } from '../data/flak';
 import { BUILDINGS } from '../data/buildings';
 import { type Daytime, DAYTIMES } from '../data/light';
@@ -55,6 +57,7 @@ export class GameView {
   private ghostType = '';
   private propsDirty = true;
   private shownDaytime: Daytime | null = null;
+  private crowd: Crowd | null = null;
   private readonly lamps: Lamps;
   private readonly birds: Birds;
 
@@ -137,6 +140,9 @@ export class GameView {
     this.streets.reset();
     this.scenery.reset();
     this.grass.reset();
+    // Die Passanten sind erst da, seit eine Karte mit Stadt geladen wurde
+    if (!this.crowd && this.models.townsfolk) this.crowd = new Crowd(this.stage.scene, this.models.townsfolk);
+    this.crowd?.reset();
     this.entities.clear();
     resetFog();
     this.stage.shake = 0;
@@ -153,6 +159,7 @@ export class GameView {
     if (e.type === 'gridChanged') this.propsDirty = true;
     this.effects.handle(s.world, e);
     if (e.type === 'shot') this.streets.scare(e.x, e.z);
+    if (e.type === 'shot' || e.type === 'impact' || e.type === 'bombHit') this.crowd?.scare(e.x, e.z);
     const radius = e.type === 'bombHit' ? (e.kind === 'jet' ? 5 : 9) : e.type === 'impact' && (e.weapon === 'artillery' || e.weapon === 'salvo' || e.damage > 150) ? 2.6 : 0;
     if ((e.type === 'bombHit' || e.type === 'impact') && radius) {
       this.streets.blast(e.x, e.z, radius);
@@ -187,9 +194,11 @@ export class GameView {
     this.contacts.draw(w, alpha, this.stage.inView);
     this.yards.draw(w, w.teams.map((t) => COUNTRIES[w.countries[t]].look), this.stage.inView);
     this.birds.draw(dt, this.stage.inView);
+    this.crowd?.setQuality(this.stage.quality);
+    this.crowd?.draw(w, dt, this.stage.inView, this.stage.look, this.stage.distance);
     this.lamps.draw(w, alpha, this.stage.inView, this.streets.lanterns(), this.streets.headlights());
     this.stage.updateCamera();
-    setViewDistance(this.stage.distance);
+    setViewDistance(this.stage.distance, this.stage.pixelsPerUnit);
     this.stage.render();
     drawOverlay(this.overlay, this.stage, s, dt, alpha);
   }
@@ -222,7 +231,7 @@ export class GameView {
     }
     if (!s.ghost || s.ghost.type === 'mauer') return;
     if (!this.ghostModel) {
-      const { look } = COUNTRIES[s.world.countries[0]];
+      const { look } = COUNTRIES[s.world.countries[HUMAN]];
       const { parts } = this.models.looks.get(look)?.models.get(s.ghost.type) ?? this.models.models[s.ghost.type as ModelName];
       const body = parts.body ?? parts.building!;
       this.ghostModel = new THREE.Group().add(new THREE.Mesh(body.geometry, this.ghostMaterial));

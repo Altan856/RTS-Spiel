@@ -144,6 +144,11 @@ export const SITES: Record<BuildingType, SiteDef> = {
   buero: { crane: { x: 0, z: -3.6, height: 12 }, lifts: [], scaffolds: [] },
   laden: { crane: { x: 0, z: -3.6, height: 7 }, lifts: [], scaffolds: [] },
   tankstelle: { crane: { x: 0, z: -3.6, height: 6 }, lifts: [], scaffolds: [] },
+  altbau: { crane: { x: 0, z: -2.6, height: 8 }, lifts: [], scaffolds: [] },
+  hotel: { crane: { x: 0, z: -3.6, height: 11 }, lifts: [], scaffolds: [] },
+  glasturm: { crane: { x: 0, z: -3.6, height: 16 }, lifts: [], scaffolds: [] },
+  markthalle: { crane: { x: 0, z: -3.6, height: 6 }, lifts: [], scaffolds: [] },
+  parkhaus: { crane: { x: 0, z: -3.6, height: 7 }, lifts: [], scaffolds: [] },
   waffe: {
     crane: { x: -0.2, z: -3.65, height: 8.4 },
     lifts: [beams(0.36, 0.9, 2, 0.5, -3, 2.4), beams(0.62, -2.3, 3.2, -1.9, -3, 2.4), { load: 'top', lands: TOP_LANDS, x: -2.35, y: 4.2, z: -2.2, fromX: -3, fromZ: 1.2 }],

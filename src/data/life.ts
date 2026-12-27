@@ -51,3 +51,10 @@ export const FELLING = { seconds: 1.15, lieFor: 45, bushFor: 6 };
 
 /** Vogelschwärme über der Karte. */
 export const BIRDS = { flocks: 3, size: 9, height: 13, speed: 6.5, flap: 11 };
+
+/** Passanten in Städten: Anzahl und Anteil je Grafikstufe, Abstand vom Bordstein, Tempo, wie weit sie Schüsse hören, wie lange sie rennen und bis zu welcher Kameraentfernung man sie zeichnet. */
+export const CROWD = {
+  count: 46, share: { niedrig: 0.3, mittel: 0.7, hoch: 1 },
+  around: 70, visibleTo: 92, fromKerb: 0.6, kerb: 0.12,
+  stroll: 1.5, run: 5.6, hears: 26, panicSeconds: 9, stopsPerSecond: 0.05,
+};

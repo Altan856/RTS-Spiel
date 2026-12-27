@@ -4,7 +4,7 @@
  * setzen ihre Leute an Fallschirmen ab und kommen zum Nachladen zurück. Mensch und Computer benutzen dieselben Befehle.
  */
 import { at, facingAngle, unturned } from '../core/facing';
-import { clamp, turnTowards, wrapAngle } from '../core/math';
+import { clamp, sq, turnTowards, wrapAngle } from '../core/math';
 import { AIRLIFT } from '../data/airlift';
 import { UNITS } from '../data/units';
 import { CELL, cellAt, cellX, cellZ, GRID, heightAt, WORLD } from '../map/terrain';
@@ -485,7 +485,7 @@ function taxi(u: Unit, x: number, z: number, within: number, dt: number): boolea
   if (distance < within) return true;
   const angle = Math.atan2(x - u.x, z - u.z);
   u.heading = turnTowards(u.heading, angle, T.turn * dt);
-  const aligned = Math.max(0.12, Math.cos(wrapAngle(angle - u.heading))) ** 2;
+  const aligned = sq(Math.max(0.12, Math.cos(wrapAngle(angle - u.heading))));
   u.speed += (T.speed * aligned * clamp(distance / 5, 0.35, 1) - u.speed) * Math.min(1, dt * 3);
   u.x += Math.sin(u.heading) * u.speed * dt;
   u.z += Math.cos(u.heading) * u.speed * dt;

@@ -131,10 +131,10 @@ export const CAREER = {
 };
 
 export const AIRSTRIKE = {
-  levels: [{ bombs: 12, damage: 230 }, { bombs: 18, damage: 260 }, { bombs: 27, damage: 290 }],
+  levels: [{ bombs: 36, damage: 71 }, { bombs: 54, damage: 80 }, { bombs: 81, damage: 90 }],
   radius: 5.4,
   /** Abstand der Bomben in Flugrichtung und Streuung. */
-  spacingAlong: 2.7,
+  spacingAlong: 0.9,
   scatter: 1.2,
 };
 

@@ -2,6 +2,7 @@
  * Alle Eingriffe ins Spiel laufen über Befehle. Mensch und KI benutzen dieselben.
  * Befehle enthalten nur einfache Werte, damit man sie später auch über ein Netz schicken kann.
  */
+import { type LoadType, loadsOf } from '../data/loadouts';
 import { TRANSPORT } from '../data/rules';
 import { boardPlanes, hubOf, idleNear, isHauler, isHub, launchAirlift, recallAirlift, unloadPlane } from './airlift';
 import { isWall, manWall, placeWall, planWalls, turnIntoGate } from './walls';
@@ -44,6 +45,8 @@ export type Command =
   /** Formation ein- oder ausschalten. */
   | { type: 'formation'; units: number[]; on: boolean; shape?: Shape }
   | { type: 'stance'; units: number[]; stance: Stance }
+  /** Jets umrüsten. Wer gerade fliegt, bekommt die neue Bestückung nach der Landung. */
+  | { type: 'arm'; units: number[]; load: LoadType }
   /** Mit `ore`: dort sammeln. Ohne: zur Raffinerie fahren und abladen. */
   | { type: 'harvest'; units: number[]; ore?: number }
   /** `x`, `z`: Mitte des Gebäudes. `units`: Bulldozer, die dafür gewählt sind. Sonst übernimmt der nächste freie. */
@@ -92,6 +95,7 @@ export const PRODUCERS: ReadonlySet<BuildingType> = new Set(Object.values(UNITS)
 export function execute(w: World, team: Team, c: Command): string {
   // Wege und Plätze gelten für diese Seite: Ihre eigenen Tore sind offen
   walkAs(team);
+  if ('units' in c && c.units && c.type !== 'formation' && c.type !== 'stance' && c.type !== 'arm') for (const u of ownUnits(w, team, c.units)) u.raid = false;
   try {
     return carryOut(w, team, c);
   } finally {
@@ -101,6 +105,9 @@ export function execute(w: World, team: Team, c: Command): string {
 
 function carryOut(w: World, team: Team, c: Command): string {
   switch (c.type) {
+    case 'arm':
+      for (const u of ownUnits(w, team, c.units)) if (loadsOf(u.type).includes(c.load)) u.load = c.load;
+      return OK;
     case 'move':
     case 'attackMove': {
       const units = ownUnits(w, team, c.units);

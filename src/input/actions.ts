@@ -1,4 +1,5 @@
 /** Was Klicks, Gesten, Tasten und Knöpfe im Spiel auslösen. Übersetzt alles in Befehle. */
+import type { LoadType } from '../data/loadouts';
 import { isWall, planWalls, wholeWall } from '../sim/walls';
 import { crewOf } from '../sim/carrier';
 import { AIRFIELD } from '../data/airfield';
@@ -81,6 +82,11 @@ export class Actions {
 
   /** Befehl des Menschen. Meldet Fehler und gibt zurück, ob es geklappt hat. */
   command(c: Command): boolean {
+    // Im Mehrspieler läuft der Befehl erst ein paar Schritte später, dann bei allen gleichzeitig
+    if (this.session.lock) {
+      this.session.lock.order(c);
+      return true;
+    }
     const problem = execute(this.session.world, HUMAN, c);
     if (problem) {
       this.ui.toast(problem);
@@ -107,14 +113,21 @@ export class Actions {
     this.ui.refresh();
   }
 
-  /** Schnellwahl nach Art, beim zweiten Mal kurz danach auch hinspringen. */
+  /** Schnellwahl nach Art: zuerst nur, was im Bild ist. Gleich noch einmal: alle auf der Karte. Ist im Bild keiner, sofort alle und hinspringen. */
   selectKind(kind: Kind): void {
     this.cancelPlacing();
-    const units = this.session.world.units.filter((u) => u.team === HUMAN && !u.dead && KINDS[kind].has(u));
-    this.select(units);
+    const all = this.session.world.units.filter((u) => u.team === HUMAN && !u.dead && KINDS[kind].has(u));
+    const near = all.filter((u) => this.onScreen(u));
     const now = performance.now();
-    if (units.length && this.lastKind.kind === kind && now - this.lastKind.time < DOUBLE_CLICK_MS * 2) this.lookAt(units);
+    const again = this.lastKind.kind === kind && now - this.lastKind.time < DOUBLE_CLICK_MS * 3;
     this.lastKind = { kind, time: now };
+    this.select(again || !near.length ? all : near);
+    if (all.length && !near.length) this.lookAt(all);
+  }
+
+  private onScreen(u: Unit): boolean {
+    const [x, y] = this.stage.toScreen(u.x, u.y, u.z);
+    return x > 0 && x < this.stage.width && y > 0 && y < this.stage.height;
   }
 
   private lookAt(units: Unit[]): void {
@@ -442,11 +455,7 @@ export class Actions {
     }
     this.lastTap.type = '';
     this.select(
-      this.session.world.units.filter((u) => {
-        if (u.team !== HUMAN || u.type !== target.type) return false;
-        const [x, y] = this.stage.toScreen(u.x, 0, u.z);
-        return x > 0 && x < this.stage.width && y > 0 && y < this.stage.height;
-      }),
+      this.session.world.units.filter((u) => u.team === HUMAN && u.type === target.type && !u.dead && this.onScreen(u)),
     );
   }
 
@@ -603,6 +612,14 @@ export class Actions {
     this.ui.toast('Klappen zu, die Staffel startet', true);
   }
 
+  /** Gewählte Jets umrüsten. */
+  arm(load: LoadType): void {
+    const jets = this.session.selectedJets();
+    if (!jets.length || !this.command({ type: 'arm', units: ids(jets), load })) return;
+    this.audio.play('order');
+    this.ui.refresh();
+  }
+
   /** Freie Truppen rund um den Platz steigen ein, bis alles voll ist. */
   fillPlanes(): void {
     const found = this.session.selectedHub();
@@ -677,6 +694,10 @@ export class Actions {
   }
 
   cancelTraining(unit: UnitType, name: string): void {
+    if (this.session.lock) {
+      this.session.lock.order({ type: 'cancelTraining', unit });
+      return;
+    }
     const problem = execute(this.session.world, HUMAN, { type: 'cancelTraining', unit });
     if (!problem) this.ui.toast(`${name} abgebrochen`, true);
     this.ui.refresh();

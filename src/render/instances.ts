@@ -41,6 +41,8 @@ export function createInstances(
 ): THREE.InstancedMesh {
   const mesh = new THREE.InstancedMesh(geometry, material, count);
   mesh.frustumCulled = false;
+  // Steht selbst fest, nur die Objekte darin bewegen sich
+  mesh.matrixAutoUpdate = false;
   mesh.castShadow = o.castShadow ?? false;
   mesh.receiveShadow = o.receiveShadow ?? false;
   mesh.renderOrder = o.renderOrder ?? 0;
@@ -119,8 +121,12 @@ export class InstanceBatch {
     this.mesh.count = this.count;
     this.mesh.visible = this.count > 0;
     if (!this.count) return;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    for (const a of this.extra) a.needsUpdate = true;
+    // Nur die belegten Plätze zur Grafikkarte schicken
+    for (const a of [this.mesh.instanceMatrix, ...this.extra]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, this.count * a.itemSize);
+      a.needsUpdate = true;
+    }
   }
 
   private grow(): void {

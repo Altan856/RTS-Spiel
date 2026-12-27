@@ -1,20 +1,23 @@
 /** Zielwahl, Schüsse, Schaden, Zerstörung. */
+import { DAMAGE_CONTROL } from '../data/ships';
 import { covered, isWall, wholeGate } from './walls';
 import { EVENT_RULES } from '../data/variety';
 import { isEvent } from './variety';
 import { soundSirens } from './warning';
-import { clamp, lerp, turnTowards, wrapAngle } from '../core/math';
+import { clamp, lerp, sq, turnTowards, wrapAngle } from '../core/math';
 import { FLIGHT } from '../data/airfield';
 import { WALLS } from '../data/walls';
 import { ALERT, CRASH, DAMAGE_STAGES, FACING, FLARES, FOCUS, GARRISON, RANKS, RULES, TRANSPORT, WRECKS } from '../data/rules';
-import { AIR_DEFENCE, CRITICAL, EFFECT, isArcing, isHoming, isInstant, PROJECTILE_SPEED, type Armor, type WeaponDef, type WeaponKind } from '../data/weapons';
+import { AIR_DEFENCE, CRITICAL, FATAL, EFFECT, isArcing, isHoming, isInstant, PROJECTILE_SPEED, type Armor, type WeaponDef, type WeaponKind } from '../data/weapons';
 import { UNITS } from '../data/units';
-import { CELL, cellAt, cellX, cellZ, WORLD } from '../map/terrain';
+import { TORPEDO } from '../data/loadouts';
+import { SEA_LEVEL } from '../data/map';
+import { CELL, cellAt, cellX, cellZ, SEA_CELLS, WORLD } from '../map/terrain';
 import { earnCareer } from './career';
 import { evacuate, isHouse, leave } from './houses';
 import { footprint, freeCellNear, isBlocked } from './pathing';
 import type { Building, DamageSource, Entity, Projectile, Team, Unit, World, Wreck } from './types';
-import { allied, buildingsChanged, distanceTo, flaresOf, isSeen } from './world';
+import { allied, buildingsChanged, distanceTo, flaresOf, isHuman, isSeen } from './world';
 
 /** Geparkte und rollende Jets sind für Bodenwaffen Fahrzeuge. */
 export const isGrounded = (u: Unit): boolean => u.flight !== null && u.flight.alt < FLIGHT.groundedBelow;
@@ -36,7 +39,7 @@ export function findTarget(
     const d = distanceTo(shooter, t);
     if (t.kind === 'unit' && t.def.stealth && d > weapon.range * t.def.stealth) return;
     if (d > radius || (weapon.minRange && d < weapon.minRange)) return;
-    if (shooter.team === 0 && !isSeen(w, t)) return;
+    if (isHuman(w, shooter.team) && !isSeen(w, t, shooter.team)) return;
     if (isDoomed(w, t) || !accept(t)) return;
     const penalty = t.kind === 'building' ? (t.def.weapon || t.civil ? 2 : 14) : !t.def.weapon ? 4 : 0;
     // Wird es schon von genug anderen beschossen, ist das nächste Ziel oft die bessere Wahl.
@@ -139,6 +142,7 @@ export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponD
   if (isInstant(weapon.kind) || weapon.kind === 'bomb') {
     // Flammen erfassen alles rund um das Ziel.
     if (weapon.splash) splash(w, target.x, target.z, weapon.splash, damage, weapon.kind, shooter);
+    else if (fatal(w, target, weapon.kind, damage, Math.atan2(target.x - x, target.z - z))) annihilate(w, target as Unit, weapon.kind, shooter);
     else damageEntity(w, target, damage, weapon.kind, shooter);
     return;
   }
@@ -174,6 +178,10 @@ export function stepProjectiles(w: World, dt: number): void {
       p.targetZ = p.target.z;
       p.targetY = p.target.y + 1;
       if (!p.tried && p.target.kind === 'unit' && armorOf(p.target) === 'air') counter(w, p, p.target);
+      else if (!p.tried && p.target.kind === 'unit' && armorOf(p.target) === 'ship' && fendOff(w, p, p.target)) {
+        w.projectiles.splice(i, 1);
+        continue;
+      }
     }
     if (p.wide && !p.lost && p.kind !== 'flak' && Math.hypot(p.targetX - p.x, p.targetZ - p.z) < 9) {
       // Verfehlt knapp und platzt dahinter
@@ -194,6 +202,9 @@ export function stepProjectiles(w: World, dt: number): void {
       }
       // In der Luft gibt es keinen Flächenschaden, dort zählt nur der Treffer
       const flying = p.target.kind === 'unit' && armorOf(p.target) === 'air';
+      const struck = !p.lost && !p.target.dead && Math.hypot(p.target.x - p.targetX, p.target.z - p.targetZ) < p.target.radius + 1.6;
+      if (struck && p.kind === 'torpedo') tearOpen(w, p.target as Unit, p.source.team);
+      if (struck && fatal(w, p.target, p.kind, p.damage, p.yaw)) annihilate(w, p.target as Unit, p.kind, p.source);
       if (p.splash && !flying) splash(w, p.targetX, p.targetZ, p.splash, p.damage * luck(w, p), p.kind, p.source);
       else if (!p.lost && !p.target.dead && Math.hypot(p.target.x - p.targetX, p.target.z - p.targetZ) < p.target.radius + 1.6) {
         damageEntity(w, p.target, p.damage * luck(w, p), p.kind, p.source);
@@ -208,9 +219,66 @@ export function stepProjectiles(w: World, dt: number): void {
       isArcing(p.kind)
         ? lerp(p.startY, 0.3, k) + Math.sin(k * Math.PI) * p.distance * 0.36
         : lerp(p.startY, p.targetY, k);
+    if (p.kind === 'torpedo') {
+      // Fällt ins Wasser und läuft dann knapp unter der Oberfläche. An Land ist Schluss
+      p.y = lerp(p.startY, SEA_LEVEL - 0.1, sq(clamp(p.travelled / TORPEDO.dive, 0, 1)));
+      if (p.travelled > TORPEDO.dive + TORPEDO.armed && !SEA_CELLS[cellAt(p.x, p.z)]) {
+        w.projectiles.splice(i, 1);
+        w.emit({ type: 'impact', weapon: p.kind, damage: p.damage, x: p.x, y: p.y, z: p.z });
+        continue;
+      }
+    }
     p.pitch = -Math.atan2(p.y - p.prevY, stepLength);
     p.yaw = Math.atan2(dx, dz);
   }
+}
+
+/** Schiff wehrt sich: Nahbereichsgeschütze holen Raketen herunter, Schleppköder lenken Torpedos ab. true = erledigt. */
+function fendOff(w: World, p: Projectile, t: Unit): boolean {
+  const { intercept, decoy } = DAMAGE_CONTROL;
+  const torpedo = p.kind === 'torpedo';
+  if (Math.hypot(t.x - p.x, t.z - p.z) - t.radius > (torpedo ? decoy.distance : intercept.distance)) return false;
+  p.tried = true;
+  const guns = (t.def.mounts ?? []).filter((m) => m.part === 'nah').length;
+  const chance = torpedo ? (t.def.hp > decoy.from ? decoy.chance : 0) : Math.min(intercept.most, guns * intercept.perGun);
+  if (!chance || w.rng.next() >= chance) return false;
+  add(w.incoming, t.id, -promise(t, p.damage, p.kind));
+  w.emit({ type: 'intercepted', x: p.x, y: p.y, z: p.z, ship: t, weapon: p.kind });
+  return true;
+}
+
+/** Torpedotreffer: Das Schiff läuft langsam voll, bis die Mannschaft das Leck dicht hat. */
+function tearOpen(w: World, t: Unit, by: Team): void {
+  t.leaksBy = by;
+  const { most, seconds } = DAMAGE_CONTROL.leak;
+  t.leaks = Math.min(most, (w.time < (t.leaksUntil ?? 0) ? t.leaks ?? 0 : 0) + 1);
+  t.leaksUntil = w.time + seconds;
+}
+
+/** Volltreffer? Dann ist das Ziel sofort zerstört, egal wie viel es noch ausgehalten hätte. */
+function fatal(w: World, t: Entity, kind: WeaponKind, damage: number, yaw: number): boolean {
+  if (t.dead || t.kind !== 'unit' || t.sortie || t.def.armor === 'infantry') return false;
+  // Große Schiffe überstehen jeden einzelnen Treffer, bis sie schwer angeschlagen sind: Dann kann die Munition hochgehen
+  const { magazine } = DAMAGE_CONTROL;
+  if (t.def.armor === 'ship' && t.def.hp > FATAL.small && t.hp < t.maxHp * magazine.below && damage >= magazine.from && magazine.kinds.includes(kind)) return w.rng.next() < magazine.chance;
+  const share = (FATAL.kinds[kind] ?? 0) * Math.min(1, damage / FATAL.full);
+  if (!share || !effectOn(kind, t)) return false;
+  const { armor, hp } = t.def;
+  let chance: number;
+  if (armor === 'air') chance = t.def.hauler ? FATAL.transport : t.def.hp < 160 ? FATAL.drone : t.flight ? FATAL.jet : FATAL.helicopter;
+  else if (armor === 'ship') chance = kind !== 'torpedo' ? 0 : hp <= FATAL.small ? FATAL.boat : 0;
+  else {
+    const from = Math.cos(yaw - t.heading);
+    chance = (from > 0.5 ? FATAL.vehicle.rear : from < -0.5 ? FATAL.vehicle.front : FATAL.vehicle.side) / (hp >= FATAL.heavy ? 2 : 1);
+  }
+  return chance > 0 && w.rng.next() < chance * share;
+}
+
+/** Zerstört das Ziel mit einem Treffer und zeigt es an. */
+function annihilate(w: World, t: Unit, kind: WeaponKind, source: DamageSource): void {
+  w.emit({ type: 'critical', x: t.x, y: t.y + 1.4, z: t.z, damage: t.maxHp, team: t.team, fatal: true });
+  t.hp = 0;
+  destroy(w, t, source, kind);
 }
 
 /** Kritischer Treffer: Faktor auf den Schaden, meistens 1. Nur gegen Fahrzeuge, Flugzeuge und Schiffe. */
@@ -328,7 +396,7 @@ export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKi
   }
   if (t.kind === 'unit') t.lastHit = w.time;
   else t.struckAt = w.time;
-  if (t.team === 0 && (t.kind === 'building' || !t.def.weapon) && w.time - w.lastAlarm > RULES.alarmPause) {
+  if (isHuman(w, t.team) && (t.kind === 'building' || !t.def.weapon) && w.time - w.lastAlarm > RULES.alarmPause) {
     w.lastAlarm = w.time;
     if (t.kind === 'building') soundSirens(w, t.team);
     w.emit({ type: 'underAttack', target: t });
@@ -384,6 +452,7 @@ export function destroy(w: World, t: Entity, source: DamageSource | null, weapon
     w.kills[source.team]++;
     w.losses[t.team]++;
     earnCareer(w, source.team, t.def.cost);
+    if (w.mission && source.team === 0 && t.kind === 'unit' && t.def.armor === 'ship') w.mission.sunk = (w.mission.sunk ?? 0) + 1;
     if (isEvent(w, 'kopfgeld')) w.money[source.team] += t.def.cost * EVENT_RULES.bounty;
     if (source.kind === 'unit' && !source.dead) earnXp(w, source, t.def.cost);
   }

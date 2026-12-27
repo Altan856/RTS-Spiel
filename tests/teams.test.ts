@@ -12,6 +12,7 @@ import type { Team, World } from '../src/sim/types';
 import { createMatch, isSeen, spawnUnit, unitCap } from '../src/sim/world';
 import { findProblems, run } from './helpers';
 
+type Home = readonly [number, number];
 afterAll(() => useMap('rotfels'));
 
 const COUNTRIES = ['usa', 'china', 'tuerkei', 'russland', 'europa', 'japan'] as const;
@@ -106,6 +107,24 @@ describe('Karten', () => {
       const maps = MAP_TYPES.filter((m) => MAPS[m].homes.length >= sides.length);
       expect(maps.length, mode).toBeGreaterThan(0);
       for (const m of maps) expect(new Set(homesFor(m, sides).map(String)).size).toBe(sides.length);
+    }
+  });
+});
+
+describe('Startplätze', () => {
+  it('der gewählte Platz gilt, Verbündete stehen näher als Gegner, niemand doppelt', () => {
+    for (const map of MAP_TYPES) {
+      const { homes } = MAPS[map];
+      for (let pick = 0; pick < homes.length; pick++) {
+        const duel = homesFor(map, [0, 1], null, [pick]);
+        expect(duel[0]).toBe(homes[pick]);
+        expect(duel[1]).not.toBe(homes[pick]);
+        if (homes.length < 4) continue;
+        const [me, foe, friend, foe2] = homesFor(map, [0, 1, 0, 1], null, [pick]) as [Home, Home, Home, Home];
+        expect(new Set([me, foe, friend, foe2]).size).toBe(4);
+        const d = (a: Home, b: Home): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+        expect(d(me, friend), `${map} ${pick}`).toBeLessThanOrEqual(Math.max(d(me, foe), d(me, foe2)));
+      }
     }
   });
 });

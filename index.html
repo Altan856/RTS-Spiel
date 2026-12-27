@@ -72,7 +72,7 @@
           <h2>Schwierigkeit</h2><div class="row" id="diff"><button data-d="0">Leicht</button><button data-d="1">Normal</button><button data-d="2">Schwer</button></div>
         </section>
         <section class="side" data-part="map">
-          <h2>Karte</h2><div id="mapPick"><canvas id="mapView" width="216" height="216"></canvas><div><b id="mapName"></b><p id="mapText"></p></div></div><div id="maps"></div>
+          <h2>Karte</h2><div id="mapPick"><canvas id="mapView" width="480" height="480" role="img" aria-label="Karte mit Startplätzen"></canvas><div><b id="mapName"></b><p id="mapText"></p></div></div><div id="maps"></div>
         </section>
         <section class="side" data-part="rules">
           <h2>Siegziel</h2><div class="row" id="victory"></div><p id="victoryText"></p>
@@ -86,11 +86,18 @@
     </div>
     <div class="page" data-page="campaign" data-title="Kampagne" hidden><div id="campaigns"></div></div>
     <div class="page" data-page="challenge" data-title="Generals-Herausforderung" hidden><div id="challenge"></div></div>
-    <nav class="page list" data-page="multi" data-title="Mehrspieler" hidden>
-      <button data-soon="Mehrspieler kommt erst, wenn das Einzelspiel fertig ist."><b>Spiel erstellen</b><small>Eigenen Raum öffnen und Freunde einladen</small></button>
-      <button data-soon="Mehrspieler kommt erst, wenn das Einzelspiel fertig ist."><b>Spiel beitreten</b><small>Mit einem Code in einen Raum gehen</small></button>
-      <button data-soon="Mehrspieler kommt erst, wenn das Einzelspiel fertig ist."><b>Schnelles Spiel</b><small>Online einen Gegner suchen</small></button>
-    </nav>
+    <div class="page list" data-page="multi" data-title="Mehrspieler" hidden>
+      <button id="netCreate"><b>Raum erstellen</b><small>Du bekommst einen Code und einen Link für deinen Mitspieler</small></button>
+      <div id="netEnter"><input id="netCode" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Raumcode"><button id="netJoin"><b>Beitreten</b></button></div>
+      <button id="netQuick"><b>Schnelles Spiel</b><small>Spielt mit jemandem, der gerade auch sucht</small></button>
+      <p id="netNote" role="status"></p>
+    </div>
+    <div class="page" data-page="raum" data-title="Raum" data-up="multi" hidden>
+      <div id="netHead"><span>Code</span><b id="netCodeShown"></b><button id="netShare">Link teilen</button></div>
+      <p id="netState" role="status"></p>
+      <div id="netRoom"></div>
+      <div class="start"><button id="netStart">Partie starten</button></div>
+    </div>
     <nav class="page list" data-page="options" data-title="Optionen" hidden>
       <button data-go="graphics"><b>Grafik</b><small>Grafikstufe wählen</small></button>
       <button data-go="sound"><b>Ton</b><small>Lautstärke</small></button>
@@ -161,7 +168,7 @@
       <div id="pauseSpeed"><b>Spieltempo</b><div class="row" id="speedNow"></div></div>
       <button data-go="options"><b>Optionen</b></button>
       <button data-go="help"><b>So wird gespielt</b></button>
-      <button data-go="skirmish"><b>Neues Gefecht</b></button>
+      <button data-go="skirmish" class="solo"><b>Neues Gefecht</b></button>
       <button data-home><b>Hauptmenü</b><small>Dein Spielstand bleibt gespeichert</small></button>
     </nav>
     <nav class="page list" data-page="result" hidden>

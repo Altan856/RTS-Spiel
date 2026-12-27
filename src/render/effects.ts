@@ -242,7 +242,7 @@ export class Effects {
       scene,
       bombShape(),
       new THREE.MeshStandardMaterial({ color: '#4d5148', roughness: 0.55, metalness: 0.3 }),
-      { castShadow: true }, 32, 64,
+      { castShadow: true }, 32, 200,
     );
     this.glowBatch = new InstanceBatch(
       scene,
@@ -366,6 +366,11 @@ export class Effects {
           const { around, reach } = FLAK.sky;
           for (let i = 0; i < around * this.flak.share && this.smoke.room > 0.25; i++) this.airBurst(e.x + mid() * 2 * reach, Math.max(6, e.y + mid() * 9), e.z + mid() * 2 * reach, 0.85 + rnd() * 0.55, true);
           if (rnd() < 0.5) this.onExplosion(e.x, e.z, 0.3, true);
+        } else if (e.weapon === 'torpedo') {
+          // Unter dem Kiel: Eine Wassersäule reißt hoch, darin der Feuerball
+          this.splashdown(e.x, e.z, 2);
+          this.explode(e.x, e.y + 0.8, e.z, 1.25, 'granate');
+          this.shockwave(e.x, e.z, 8);
         } else if (e.weapon === 'sam') this.explode(e.x, e.y, e.z, 0.85, 'feuerball');
         else if (e.weapon === 'rocket' || e.weapon === 'missile') {
           this.explode(e.x, e.y, e.z, 0.6, 'feuerball', true);
@@ -395,6 +400,16 @@ export class Effects {
         break;
       case 'flare':
         if (!e.dodge && isVisibleAt(w, e.unit.x, e.unit.z)) this.flares(e.unit);
+        break;
+      case 'intercepted':
+        if (!isVisibleAt(w, e.x, e.z)) break;
+        if (e.weapon === 'torpedo') this.splashdown(e.x, e.z, 1.1);
+        else {
+          // Leuchtspur vom Schiff, die Rakete zerplatzt in der Luft
+          for (let i = 0; i < 5; i++) this.beams.add('laser', e.ship.x + mid() * 2, e.ship.y + 3, e.ship.z + mid() * 2, e.x + mid() * 1.5, e.y + mid(), e.z + mid() * 1.5);
+          this.airBurst(e.x, e.y, e.z, 0.9);
+          this.explode(e.x, e.y, e.z, 0.6, 'feuerball', true);
+        }
         break;
       case 'damaged':
         if (isVisibleAt(w, e.building.x, e.building.z)) this.breach(e.building, e.stage);
@@ -481,10 +496,12 @@ export class Effects {
       this.scorch(x, z, 3.6);
       return;
     }
-    this.explode(x, y, z, 2.1, kind === 'jet' || rnd() < 0.6 ? 'pilz' : 'oelbrand');
-    this.scorch(x, z, 6.5);
-    this.dirtFountain(x, z, kind === 'jet' ? 1.5 : 0.8);
-    this.shockwave(x, z, 9);
+    // Viele kleine Bomben: jede ein kurzer Feuerball mit hoher Erdfontäne, nur ab und zu quillt eine größer auf
+    const large = rnd() < 0.16;
+    this.explode(x, y, z, large ? 1.7 : 0.85 + rnd() * 0.3, large ? 'pilz' : rnd() < 0.6 ? 'granate' : 'feuerball', !large);
+    this.dirtFountain(x, z, 0.75 + rnd() * 0.55);
+    this.scorch(x, z, large ? 5.5 : 3.4);
+    if (large) this.shockwave(x, z, 9);
   }
 
   /** Schutzschirm (blau) oder Sturmbefehl (rot): Ein Ring läuft nach außen, Funken steigen auf. */
@@ -947,6 +964,16 @@ export class Effects {
       const a = (i / 12) * TAU;
       this.smoke.add(x, SEA_LEVEL + 0.1, z, Math.cos(a) * 5 * s, 0, Math.sin(a) * 5 * s, 1.2, 0.7, 2.4 * s, WASH);
     }
+  }
+
+  /** Leckgeschlagenes Schiff: Qualm über der tief liegenden Seite, Schaum und Öl am Rumpf. */
+  leaking(x: number, z: number, heading: number, width: number, length: number, side: number, dt: number): void {
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    const at = (rnd() - 0.5) * length * 0.5;
+    const [px, pz] = [x + sin * at + cos * side * width * 0.45, z + cos * at - sin * side * width * 0.45];
+    if (chance(14, dt)) this.smoke.add(px, SEA_LEVEL + 1.6, pz, mid() * 0.5, 2 + rnd() * 1.4, mid() * 0.5, 2.4 + rnd() * 1.4, 0.9, 4.2, [0.1, 0.095, 0.09, 0.6]);
+    if (chance(12, dt)) this.smoke.add(px, SEA_LEVEL + 0.15, pz, cos * side * (0.6 + rnd()), 0.3, -sin * side * (0.6 + rnd()), 1.2, 0.5, 1.8, FOAM);
+    if (chance(7, dt)) this.fire.add(px, SEA_LEVEL + 1.5, pz, mid() * 0.3, 1.4, mid() * 0.3, 0.4, 1.3, 0.4, [1, 0.5, 0.15, 0.9]);
   }
 
   /** Rauch- und Feuerfahne eines angeschossenen Flugzeugs. */
@@ -1553,6 +1580,17 @@ export class Effects {
         const size = p.kind === 'mortar' ? 0.55 : 1;
         this.shellBatch.push(pose(x, y, z, size, size, size, p.pitch, p.yaw));
         this.trail(p, x, y, z, 1.6, [0.72, 0.69, 0.64, 0.2], 0.25, 1.1, 0.8);
+      } else if (p.kind === 'torpedo') {
+        if (y > SEA_LEVEL + 0.35) this.shellBatch.push(pose(x, y, z, 1.5, 1.5, 2.6, p.pitch, p.yaw));
+        else {
+          // Unter Wasser sieht man nur die Blasenspur
+          if (!this.trails.has(p)) {
+            this.trails.set(p, { x, y, z });
+            this.splashdown(x, z, 0.6);
+          }
+          this.ribbons.extend(p, x, SEA_LEVEL + 0.12, z, 0.55, TRAILS.life.wake, [0.86, 0.96, 0.98, 0.62]);
+          if (chance(16, dt)) this.smoke.add(x + mid() * 0.4, SEA_LEVEL + 0.12, z + mid() * 0.4, mid() * 0.4, 0.25, mid() * 0.4, 0.8, 0.3, 1.1, FOAM);
+        }
       } else {
         const big = p.kind === 'ballistic' ? 3 : p.damage > HEAVY_MISSILE ? 2.2 : p.kind === 'sam' ? 1.35 : p.kind === 'salvo' ? 0.95 : 0.8;
         this.rocketBatch.push(pose(x, y, z, big, big, big, p.pitch, p.yaw));
@@ -1621,7 +1659,8 @@ export class Effects {
       }
       if (b.kind === 'jet' || b.kind === 'bombe' || b.kind === 'napalm') {
         const fallen = 1 - t / (b.from ? 0.75 : FALL_SECONDS.bombe);
-        this.bombBatch.push(pose(b.x, ground + (b.from ?? SORTIES.bomber.height) * (1 - fallen * fallen), b.z, 1, 1, 1, Math.PI / 2 - 0.5 * (1 - fallen)));
+        const small = b.kind === 'napalm' ? 1 : 0.62;
+        this.bombBatch.push(pose(b.x, ground + (b.from ?? SORTIES.bomber.height) * (1 - fallen * fallen), b.z, small, small, small, Math.PI / 2 - 0.5 * (1 - fallen)));
         continue;
       }
       // Kommt schräg aus der Richtung der eigenen Basis

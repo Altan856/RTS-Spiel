@@ -1,5 +1,5 @@
 /** Karte: Geländeform, begehbare Zellen und Kupfervorkommen. Kennt keine Grafik. */
-import { clamp, lerp, smoothstep } from '../core/math';
+import { clamp, lerp, smoothstep, sq } from '../core/math';
 import { MapRng } from '../core/rng';
 import { DECK, type Ellipse, MAP_CELL, MAP_GRID, type MapDef, MAPS, type MapType } from '../data/map';
 import { HILLS } from '../data/landscape';
@@ -66,7 +66,7 @@ function inTown(cx: number, cz: number): number {
 /** Größter Wert aller Ellipsen: 1 in der Mitte, 0 am Rand. */
 function inEllipses(list: Ellipse[], cx: number, cz: number): number {
   let v = -9;
-  for (const [x, z, rx, rz] of list) v = Math.max(v, 1 - (((cx - x) / rx) ** 2 + ((cz - z) / rz) ** 2));
+  for (const [x, z, rx, rz] of list) v = Math.max(v, 1 - (sq((cx - x) / rx) + sq((cz - z) / rz)));
   return v;
 }
 

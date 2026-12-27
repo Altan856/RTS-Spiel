@@ -21,3 +21,6 @@ export const lerpAngle = (a: number, b: number, t: number): number => a + wrapAn
 /** Dreht `from` um höchstens `maxStep` in Richtung `to`. */
 export const turnTowards = (from: number, to: number, maxStep: number): number =>
   wrapAngle(from + clamp(wrapAngle(to - from), -maxStep, maxStep));
+
+/** Quadrat. In Spiellogik und Karten immer so statt mit `**`, das rechnet nicht jeder Browser gleich. */
+export const sq = (v: number): number => v * v;

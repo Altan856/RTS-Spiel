@@ -30,6 +30,8 @@ interface MenuHooks {
   setSpeed(factor: number): void;
   mission(campaign: number, index: number): void;
   challenge(l: Ladder): void;
+  /** Seite gewechselt. Wer den Raum verlässt, trennt die Verbindung. */
+  moved(page: string): void;
 }
 
 /** Seiten, mit denen das Menü beginnen kann. */
@@ -45,12 +47,14 @@ export class Menu {
   /** Überschrift und Text der Startseite dieses Menüs. */
   private title = byId('mT').textContent ?? '';
   private text = byId('mP').textContent ?? '';
+  private moved: (page: string) => void = () => undefined;
   private readonly mainTitle = this.title;
   private readonly mainText = this.text;
 
   constructor(private readonly audio: GameAudio, hooks: MenuHooks, thumbnails: Pictures) {
     this.lobby = new Lobby(thumbnails, (choice) => hooks.start(choice));
     this.campaign = new CampaignPages(hooks);
+    this.moved = (page) => hooks.moved(page);
     this.root.addEventListener('click', (e) => this.click(e, hooks));
     byId('back').onclick = () => this.back();
     window.addEventListener('keydown', (e) => {
@@ -158,6 +162,7 @@ export class Menu {
     setText(byId('mP'), start ? this.text : '');
     byId('back').hidden = start;
     this.root.scrollTop = 0;
+    this.moved(name);
     if (name === 'skirmish') this.lobby.open();
     if (name === 'campaign') this.campaign.showCampaign();
     if (name === 'challenge') this.campaign.showChallenge();
@@ -209,5 +214,18 @@ export class Menu {
 
   close(): void {
     this.root.hidden = true;
+  }
+
+  /** Direkt zu einer Unterseite, mit richtigem Weg zurück. */
+  goTo(page: string): void {
+    this.title = this.mainTitle;
+    this.text = this.mainText;
+    this.show(page === 'multi' ? ['main', 'multi'] : ['main', 'multi', page]);
+    this.root.hidden = false;
+  }
+
+  /** Im Mehrspieler gelten andere Regeln: kein Tempo und kein Spielstand. */
+  setOnline(on: boolean): void {
+    this.root.classList.toggle('online', on);
   }
 }

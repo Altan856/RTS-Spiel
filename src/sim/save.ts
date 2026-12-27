@@ -13,9 +13,9 @@ import { cellAt, CELLS } from '../map/terrain';
 import type { Building, Flight, Hazard, Occupant, Scan, Team, Unit, World } from './types';
 import { addHouse } from './houses';
 import { clearSite } from './reserve';
-import { buildingsChanged, createWorld, spawnBuilding, spawnUnit, updateVision } from './world';
+import { buildingsChanged, createWorld, defOf, spawnBuilding, spawnUnit, updateVision } from './world';
 
-const VERSION = 28;
+const VERSION = 29;
 
 interface SavedUnit {
   type: UnitType; team: Team; x: number; z: number; heading: number; hp: number;
@@ -23,13 +23,19 @@ interface SavedUnit {
   /** Nur bei Jets: Zustand und Nummer des Flughafens in der gespeicherten Liste, -1 = keiner. */
   flight: Flight | null; field: number;
   occupants: Occupant[];
+  load?: Unit['load'];
+  loaded?: Unit['loaded'];
+  raid?: boolean;
+  leaks?: number;
+  leaksUntil?: number;
+  leaksBy?: Team;
   /** Gesicherter Bereich und eigener Platz darin. */
   guard: { x: number; z: number; r: number } | null; sortie: Unit['sortie']; stance: Stance; formation: Unit['formation']; squad: number; homeX: number; homeZ: number;
 }
 
 interface SavedBuilding {
   type: BuildingType; team: Team; cellX: number; cellZ: number; hp: number; progress: number;
-  queue: UnitType[]; queueSquad: number[]; queueProgress: number; known: boolean; rally: [number, number] | null;
+  queue: UnitType[]; queueSquad: number[]; queueProgress: number; known: number; rally: [number, number] | null;
   charge: number; stun: number; facing: Building['facing']; captured: boolean; occupants: Occupant[]; research: Building['research'];
   /** Nur bei Toren. */
   gate?: Building['gate']; maxHp?: number;
@@ -102,7 +108,7 @@ export function saveWorld(w: World): SaveGame {
     units: w.units.filter((u) => !u.def.crew || u.sortie).map((u) => ({
       type: u.type, team: u.team, x: round(u.x), z: round(u.z), heading: round(u.heading), hp: u.hp,
       xp: u.xp, rank: u.rank, cargo: u.cargo, occupants: u.occupants, inWave: u.inWave, stun: u.stun,
-      flight: u.flight && { ...u.flight, base: 0 }, guard: u.guard, sortie: u.sortie, stance: u.stance, formation: u.formation, squad: u.squad, homeX: round(u.homeX), homeZ: round(u.homeZ),
+      flight: u.flight && { ...u.flight, base: 0 }, guard: u.guard, sortie: u.sortie, stance: u.stance, load: u.load, loaded: u.loaded, raid: u.raid, leaks: u.leaks, leaksUntil: u.leaksUntil, leaksBy: u.leaksBy, formation: u.formation, squad: u.squad, homeX: round(u.homeX), homeZ: round(u.homeZ),
       field: w.buildings.findIndex((b) => b.id === u.flight?.base),
     })),
     buildings: w.buildings.map((b) => ({
@@ -163,6 +169,7 @@ export function loadWorld(raw: unknown): World | null {
     // Gebäude haben beim Laden neue Nummern bekommen.
     if (rest.flight) rest.flight.base = w.buildings[field]?.id ?? 0;
     const unit = spawnUnit(w, type, team, x, z, { ...rest, order: rest.guard ? 'guard' : type === 'sammler' ? 'harvest' : 'idle', goalCell: cellAt(rest.homeX, rest.homeZ) });
+    if (unit.loaded) unit.def = defOf(w, team, type, unit.loaded);
     if (unit.sortie) {
       outfit(unit);
       // Kein Ausweichen, das hält JSON nicht fest

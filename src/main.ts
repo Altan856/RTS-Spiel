@@ -1,3 +1,4 @@
+import './core/exactNow';
 import '@fontsource/saira-semi-condensed/latin-400.css';
 import '@fontsource/saira-semi-condensed/latin-500.css';
 import '@fontsource/saira-semi-condensed/latin-600.css';

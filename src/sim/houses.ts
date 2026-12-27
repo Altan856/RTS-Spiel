@@ -17,7 +17,7 @@ import { fieldToBuilding, fieldToCell, footprint, freeCellNear, isBlocked } from
 import type { Building, Entity, House, Occupant, Team, Unit, World } from './types';
 import { moveTowards } from './units';
 import { HUB_SEATS, isHauler, isHub, stepBoarding, unloadPlane } from './airlift';
-import { AIR_HEIGHT, allied, buildingsChanged, defOf, gridSettled, newBuilding, spawnUnit } from './world';
+import { AIR_HEIGHT, allied, buildingsChanged, defOf, gridSettled, KNOWN_TO_ALL, newBuilding, spawnUnit } from './world';
 
 export const isHouse = (e: { kind: string; civil?: true }): e is House => e.civil === true;
 /** Wem ein Haus gerade gehört, null = leer. */
@@ -41,7 +41,7 @@ export function whoFits(units: Unit[], e: Entity, room: number): Unit[] {
 }
 
 export function addHouse(w: World, type: BuildingType, cx: number, cz: number): House {
-  const house: House = { ...newBuilding(w, type, 0, cx, cz, true), civil: true, known: true };
+  const house: House = { ...newBuilding(w, type, 0, cx, cz, true), civil: true, known: KNOWN_TO_ALL };
   w.houses.push(house);
   gridSettled(w, house);
   return house;
@@ -239,6 +239,7 @@ export function leave(w: World, h: Entity, o: Occupant, atX: number, atZ: number
   const heading = Math.atan2(x - h.x, z - h.z);
   const unit = spawnUnit(w, o.type, h.team, x, z, { heading, xp: o.xp, rank: o.rank, ...init });
   unit.hp = Math.max(1, Math.min(unit.maxHp, o.hp * share));
+  if (init.fall && share === 1) unit.raid = true;
   if (share === 1 && !init.fall) orderMove(w, [unit], 'attackMove', x + Math.sin(heading) * 1.5, z + Math.cos(heading) * 1.5);
   return unit;
 }

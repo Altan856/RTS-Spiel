@@ -18,8 +18,14 @@ const HEIGHT = 200;
 export class Pictures {
   look: Look = '';
   private readonly images = new Map<string, string>();
+  private readonly drawn = new Set<Look>();
+
+  has(look: Look): boolean {
+    return this.drawn.has(look);
+  }
 
   add(look: Look, images: Map<EntityType, string>): void {
+    this.drawn.add(look);
     for (const [type, url] of images) this.images.set(look + type, url);
   }
 

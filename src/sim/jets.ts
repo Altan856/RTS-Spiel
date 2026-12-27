@@ -1,12 +1,14 @@
 /** Kampfjets: starten vom Flughafen, fliegen Angriffe im Vorbeiflug und kehren zum Nachladen zurück. */
+import { DAMAGE_CONTROL } from '../data/ships';
 import { stepSortie } from './sorties';
-import { allied, isSeen } from './world';
+import { allied, defOf, isHuman, isSeen } from './world';
 import { EFFECT } from '../data/weapons';
 import { formWing, orderAttack } from './orders';
 import { FLARES } from '../data/rules';
 import { clamp, turnTowards, wrapAngle } from '../core/math';
 import { at, facingAngle, type Facing, unturned } from '../core/facing';
-import { AIRFIELD, DECK, FLIGHT } from '../data/airfield';
+import { TORPEDO, usualLoad } from '../data/loadouts';
+import { AIRFIELD, BOMB_RUN, DECK, FLIGHT } from '../data/airfield';
 import { CELL, WORLD } from '../map/terrain';
 import { destroy, findTarget, isDoomed, reload, shoot } from './combat';
 import { deckPosition } from './carrier';
@@ -88,7 +90,7 @@ function taxi(u: Unit, x: number, z: number, dt: number): boolean {
   }
   const angle = Math.atan2(x - u.x, z - u.z);
   u.heading = turnTowards(u.heading, angle, 3.2 * dt);
-  const aligned = Math.max(0, Math.cos(wrapAngle(angle - u.heading))) ** 6;
+  const aligned = Math.pow(Math.max(0, Math.cos(wrapAngle(angle - u.heading))), 6);
   u.speed += (FLIGHT.taxiSpeed * aligned - u.speed) * Math.min(1, dt * 6);
   const step = Math.min(distance, u.speed * dt);
   u.x += ((x - u.x) / distance) * step;
@@ -222,7 +224,8 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
         f.ammo++;
       }
       if (u.target?.dead) [u.target, u.order] = [null, 'idle'];
-      if (wantsToFly(u) && f.ammo >= u.def.jet!.ammo) {
+      // Brennt das Deck, startet nichts mehr
+      if (wantsToFly(u) && f.ammo >= u.def.jet!.ammo && ship.hp > ship.maxHp * DAMAGE_CONTROL.deckBurns) {
         const lane = laneToStart(w, u);
         if (lane === null) return;
         Object.assign(f, { lane, waited: 0, phase: 'out', deck: [...DECK.slots[f.slot]!] });
@@ -287,12 +290,25 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
   }
 }
 
+/** Andere Bestückung gewünscht: Am Boden wird die alte abgenommen, die neue kommt Stück für Stück. */
+function rearm(w: World, u: Unit): void {
+  if (u.flight!.phase !== 'parked' || (u.load ?? usualLoad(u.type)) === (u.loaded ?? usualLoad(u.type))) return;
+  u.loaded = u.load;
+  const share = u.hp / u.maxHp;
+  u.def = defOf(w, u.team, u.type, u.load);
+  u.maxHp = u.def.hp;
+  u.hp = u.maxHp * share;
+  u.target = null;
+  [u.flight!.ammo, u.flight!.reload] = [0, 0];
+}
+
 /** Alles rund um den Flughafen: parken, rollen, starten, landen. `u` steht hier in Lagen ab der Mitte des Flughafens. */
 function onRoute(w: World, u: Unit, b: Building, dt: number): void {
   const f = u.flight!;
   const dir = runwayDirection(b);
   const runway = AIRFIELD.runways[f.lane ?? 0]!;
   const [sx, sz] = AIRFIELD.slots[f.slot]!;
+  rearm(w, u);
   const jet = u.def.jet!;
   switch (f.phase) {
     case 'parked':
@@ -483,7 +499,7 @@ function attackRun(w: World, u: Unit, dt: number): void {
   const bombs = weapon.kind === 'bomb';
   if (f.away) {
     if (distance > Math.max(24, weapon.range * 1.3)) f.away = false;
-  } else if (distance < (bombs ? 1.5 : 6) && !(bombs && f.ammo > 0 && u.cooldown > 0)) {
+  } else if (bombs ? f.ammo <= 0 || (distance > BOMB_RUN.window - 1 && distance < BOMB_RUN.window && Math.abs(wrapAngle(angle - u.heading)) > 1.6) : distance < 6) {
     f.away = true;
     // Waffen sind weg: abdrehen und mit Vollgas aus der Gefahr, möglichst in Richtung Heimat
     const home = Math.atan2(w.homes[u.team][0] * CELL - u.x, w.homes[u.team][1] * CELL - u.z);
@@ -496,11 +512,14 @@ function attackRun(w: World, u: Unit, dt: number): void {
     if (distance < t.radius * 0.7 + 1.6) destroy(w, u, null);
     return;
   }
+  // Mit Torpedos geht es im Tiefflug hinein
+  if (weapon.kind === 'torpedo' && !f.away && !f.flee && distance < TORPEDO.lowFrom) f.alt = Math.max(TORPEDO.low, f.prevAlt - FLIGHT.climb * dt);
   // Nahe am Kartenrand wird früher gewendet.
   const edge = Math.min(u.x, u.z, WORLD - u.x, WORLD - u.z) < 5;
-  fly(u, f.away && !edge ? u.heading : angle, 1, dt);
+  // Beim Abwurf geradeaus über das Ziel hinweg
+  fly(u, (f.away && !edge) || (bombs && distance < BOMB_RUN.window) ? u.heading : angle, 1, dt);
   const aimed = Math.abs(wrapAngle(angle - u.heading)) < 0.32;
-  if (u.cooldown > 0 || f.flee || (bombs ? distance > 6.5 : f.away || !aimed || distance > weapon.range)) return;
+  if (u.cooldown > 0 || f.flee || (bombs ? distance > BOMB_RUN.window : f.away || !aimed || distance > weapon.range)) return;
   // Was schon unterwegs ist, reicht: Munition sparen und neues Ziel suchen, außer es wurde ausdrücklich markiert.
   if (isDoomed(w, t)) {
     // Raketen: Die übrigen gehen im selben Überflug auf die Nachbarn
@@ -518,9 +537,12 @@ function attackRun(w: World, u: Unit, dt: number): void {
     shoot(w, u, t, weapon);
     return;
   }
+  // Die Bomben fallen in einer Reihe längs der Flugrichtung
   const spread = weapon.spread ?? 0;
+  const all = u.def.jet!.ammo;
+  const along = ((all - f.ammo - 0.5) / all - 0.5) * BOMB_RUN.length;
   w.bombs.push({
-    team: u.team, kind: 'bombe', x: t.x + w.rng.centered() * spread, z: t.z + w.rng.centered() * spread, t: 0.75,
+    team: u.team, kind: 'jet', x: t.x + Math.sin(u.heading) * along + w.rng.centered() * spread, z: t.z + Math.cos(u.heading) * along + w.rng.centered() * spread, t: 0.75,
     damage: weapon.damage, radius: weapon.splash ?? 4, from: f.alt, target: t.id,
   });
   w.incoming.set(t.id, (w.incoming.get(t.id) ?? 0) + weapon.damage);
@@ -533,7 +555,7 @@ export function stepIntercept(w: World): void {
     if (!fields.length) continue;
     const ready = jetsOf(w, team).filter((u) => u.flight!.phase === 'parked' && u.order === 'idle' && u.stance === 'frei' && u.flight!.ammo >= u.def.jet!.ammo && EFFECT[u.def.weapon!.kind].air > 0);
     if (ready.length < 1) continue;
-    const raiders = w.units.filter((e) => !e.dead && !allied(w, e.team, team) && e.def.armor === 'air' && (e.flight ? e.flight.alt > 4 : e.hover > 0.5) && (team !== 0 || isSeen(w, e)) &&
+    const raiders = w.units.filter((e) => !e.dead && !allied(w, e.team, team) && e.def.armor === 'air' && (e.flight ? e.flight.alt > 4 : e.hover > 0.5) && (!isHuman(w, team) || isSeen(w, e, team)) &&
       fields.some((b) => Math.hypot(b.x - e.x, b.z - e.z) < AIRFIELD.interceptRange));
     for (const e of raiders) {
       // Eine Rotte je Eindringling, wenn noch niemand hinter ihm her ist

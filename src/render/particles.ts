@@ -141,7 +141,11 @@ export class Particles {
     this.list.length = n;
     this.geometry.setDrawRange(0, n);
     if (!n) return;
-    this.position.needsUpdate = this.color.needsUpdate = this.size.needsUpdate = true;
+    for (const a of [this.position, this.color, this.size]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, n * a.itemSize);
+      a.needsUpdate = true;
+    }
   }
 }
 

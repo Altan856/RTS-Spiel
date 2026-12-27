@@ -13,15 +13,15 @@ const LIT = '#ffd9a0';
 const { PI } = Math;
 const along = { rot: [PI / 2, 0, 0] as const };
 
-const surface = (o: Partial<SurfaceSpec> = {}): SurfaceSpec => ({ resolution: 1024, style: 'gebaeude', dustHeight: 1.0, dustAmount: 0.55, reach: 0.9, noBottom: ['body'], ...o });
-const thrifty = (): Mesh => Object.assign(new Mesh(), { thrifty: true });
+export const surface = (o: Partial<SurfaceSpec> = {}): SurfaceSpec => ({ resolution: 1024, style: 'gebaeude', dustHeight: 1.0, dustAmount: 0.55, reach: 0.9, noBottom: ['body'], ...o });
+export const thrifty = (): Mesh => Object.assign(new Mesh(), { thrifty: true });
 
-const plot = (m: Mesh, size: number): void => {
+export const plot = (m: Mesh, size: number): void => {
   m.use('beton', '#a8a59d').box(size, 0.26, size, { at: [0, -0.12, 0], bevel: 0.05 });
 };
 
 /** Fensterband mit Rahmen. Einzelne Fenster sind erleuchtet, manche Scheiben fehlen. `turn` dreht um die Hochachse. */
-function windows(m: Mesh, x: number, y: number, z: number, turn: number, w: number, h: number, n: number, seed: number): void {
+export function windows(m: Mesh, x: number, y: number, z: number, turn: number, w: number, h: number, n: number, seed: number): void {
   m.group({ at: [x, y, z], rot: [0, turn, 0] }, () => {
     m.share(`band ${w.toFixed(2)} ${h.toFixed(2)} ${n}`, () => {
       m.use('metall', '#878d8f').box(w + 0.08, 0.06, 0.12, { at: [0, -0.06, 0.02], bevel: 0.01 }).box(w + 0.08, 0.05, 0.1, { at: [0, h, 0.02], bevel: 0.01 });

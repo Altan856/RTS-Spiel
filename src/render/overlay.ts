@@ -1,4 +1,6 @@
 /** Zweite Zeichenfläche über dem 3D-Bild: Lebensbalken, Rangabzeichen, Auswahlrahmen, Zielmarken. */
+import { missionOf, zoneOf } from '../sim/mission';
+import { HUMAN } from '../core/player';
 import { type World } from '../sim/types';
 import { EVENT_RULES, ZONES } from '../data/variety';
 import { crewOf } from '../sim/carrier';
@@ -61,9 +63,9 @@ function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: 
   const selected = s.selection.has(e);
   const unfinished = e.kind === 'building' && !e.done;
   const rank = e.kind === 'unit' ? e.rank : 0;
-  const queue = e.kind === 'building' && e.team === 0 && e.queue.length > 0;
+  const queue = e.kind === 'building' && e.team === HUMAN && e.queue.length > 0;
   const damaged = e.hp < e.maxHp * 0.995;
-  const deck = e.kind === 'unit' && e.def.squadron !== undefined && e.team === 0;
+  const deck = e.kind === 'unit' && e.def.squadron !== undefined && e.team === HUMAN;
   if (!selected && !damaged && !unfinished && !rank && !queue && !deck) return;
   // Eine lange Mauer bekäme sonst dutzende Balken
   if (e.type === 'mauer' && !(damaged && !unfinished)) return;
@@ -89,15 +91,16 @@ function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: 
     ctx.fillRect(x - width / 2, y + 7, width * e.queueProgress, 3);
   }
   // Restliche Schüsse eines eigenen Jets
-  if (selected && e.kind === 'unit' && e.flight && e.def.jet && e.team === 0) {
+  if (selected && e.kind === 'unit' && e.flight && e.def.jet && e.team === HUMAN) {
     const all = e.def.jet.ammo;
+    const step = Math.min(7, 44 / all);
     for (let i = 0; i < all; i++) {
       ctx.fillStyle = i < e.flight.ammo ? '#ffb347' : 'rgba(8,22,26,.8)';
-      ctx.fillRect(x - (all * 7) / 2 + i * 7, y + 8, 5, 5);
+      ctx.fillRect(x - (all * step) / 2 + i * step, y + 8, Math.max(2, step - 1.5), 5);
     }
   }
   // Bordjets: grün startklar, orange in der Luft, dunkel wird beladen oder ersetzt
-  if (e.kind === 'unit' && e.def.squadron && e.team === 0) {
+  if (e.kind === 'unit' && e.def.squadron && e.team === HUMAN) {
     const jets = crewOf(s.world, e);
     for (let i = 0; i < e.def.squadron.count; i++) {
       const j = jets.find((o) => o.flight!.slot === i);
@@ -415,7 +418,15 @@ function drawGuards(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): vo
 /** Zielgebiet einer ausgelösten Superwaffe, für beide Seiten sichtbar, und aufgeklärte Gebiete. */
 function drawWarnings(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
   const w = s.world;
-  for (const scan of w.scans) if (scan.team === 0) worldCircle(ctx, stage, scan, scan.radius, `rgba(99,226,232,${Math.min(0.7, scan.t * 0.3)})`, 1.5, [4, 8]);
+  for (const scan of w.scans) if (scan.team === HUMAN) worldCircle(ctx, stage, scan, scan.radius, `rgba(99,226,232,${Math.min(0.7, scan.t * 0.3)})`, 1.5, [4, 8]);
+  // Zielgebiet einer Mission
+  if (w.mission) {
+    missionOf(w.mission).goals.forEach((g, i) => {
+      if (g.type !== 'erreichen' || w.mission!.done[i]) return;
+      const [x, z] = zoneOf(w, g);
+      worldCircle(ctx, stage, { x, z }, g.radius * CELL, 'rgba(127,224,160,.85)', 2.5, [10, 8]);
+    });
+  }
   for (let i = s.warnings.length; i--; ) {
     const h = s.warnings[i]!;
     if (w.time > h.until) {

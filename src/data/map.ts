@@ -10,7 +10,7 @@ export const SEA_LEVEL = -0.75;
 /** Ellipse in Zellen: Mitte x, Mitte z, Radius x, Radius z. */
 export type Ellipse = readonly [x: number, z: number, rx: number, rz: number];
 /** Städte: Straßenbreite, Breite der Landstraßen, Anteil der Parks und der Lücken zwischen Häusern. */
-export const TOWN = { street: 4, country: 3.4, parks: 0.14, gaps: 0.1 };
+export const TOWN = { street: 4, country: 3.4, parks: 0.13, /** Breite der Allee. */ avenue: 6, /** Blöcke werden um bis zu so viele Zellen breiter oder schmaler, nie schmaler als. */ uneven: 3, narrowest: 7, /** So oft wird ein Block mit dem Nachbarn zusammengelegt. */ joined: 0.16 };
 /** Fahrbahnhöhe von Brücken. */
 export const DECK = 0.5;
 
@@ -69,6 +69,8 @@ const BASE: Record<MapType, MapDef> = {
     homes: [
       [19, 87],
       [89, 21],
+      [27, 19],
+      [81, 89],
     ],
     /** Vorratslager: Mitte x, Mitte z, Anzahl der Stapel, Menge je Stapel. */
     ore: [
@@ -96,7 +98,7 @@ const BASE: Record<MapType, MapDef> = {
     name: 'Dünenmeer', text: 'Weite Wüste mit Oasen, ideal für Panzer', climate: 'duenen', seed: 23,
     rocks: [[34, 78, 3.4, 2.8], [62, 96, 5, 2.8], [10, 48, 3, 5], [48, 40, 3, 2.6]],
     lakes: [[38, 58, 5, 4]],
-    homes: [[19, 87], [89, 21]],
+    homes: [[19, 87], [89, 21], [26, 28], [82, 80]],
     ore: [[33, 94, 14, 1450], [9, 73, 11, 1450], [24, 60, 12, 1600], [56, 84, 13, 1600], [54, 54, 9, 2400], [84, 92, 13, 1900], [16, 22, 14, 1900]],
     houses: [['lagerhalle', 44, 66], ['wohnhaus', 31, 51], ['wohnhaus', 45, 53], ['oelpumpe', 47, 92], ['oelpumpe', 12, 58], ['oelpumpe', 70, 78]],
   },
@@ -104,7 +106,7 @@ const BASE: Record<MapType, MapDef> = {
     name: 'Frostpass', text: 'Ein Gebirge trennt die Lager, drei Pässe führen hindurch', climate: 'schnee', seed: 41,
     rocks: [[8, 9, 6, 6], [20, 22, 8.5, 8], [30, 31, 7, 6], [44, 45, 8, 7], [40, 97, 3, 6], [8, 62, 6, 3], [36, 72, 3.4, 3]],
     lakes: [[50, 76, 6, 4]],
-    homes: [[19, 87], [89, 21]],
+    homes: [[19, 87], [89, 21], [37, 16], [71, 92]],
     ore: [[33, 96, 14, 1450], [8, 75, 10, 1450], [22, 58, 13, 1600], [58, 90, 13, 1600], [12, 40, 13, 1900], [84, 96, 13, 1900], [54, 54, 8, 2400]],
     houses: [['wohnhaus', 28, 66], ['wohnhaus', 33, 62], ['lagerhalle', 60, 78], ['oelpumpe', 46, 86], ['oelpumpe', 16, 50], ['hochhaus', 58, 47]],
   },
@@ -112,7 +114,7 @@ const BASE: Record<MapType, MapDef> = {
     name: 'Smaragdbucht', text: 'Meer in der Mitte, Kampf an Land und auf See', climate: 'tropen', seed: 12, naval: true,
     rocks: [[6, 40, 4, 5], [44, 100, 5, 3.4], [23, 66, 2.6, 2.4]],
     lakes: [[54, 54, 15, 12], [40, 41, 13, 11], [26, 27, 11, 9], [42, 68, 11, 9], [60, 40, 8, 7]],
-    homes: [[18, 88], [90, 20]],
+    homes: [[18, 88], [90, 20], [16, 17], [92, 91]],
     ore: [[32, 97, 13, 1450], [8, 74, 11, 1450], [18, 56, 12, 1600], [60, 92, 13, 1600], [10, 14, 12, 2100], [82, 94, 12, 1900]],
     houses: [['wohnhaus', 27, 73], ['wohnhaus', 13, 63], ['lagerhalle', 48, 86], ['oelpumpe', 9, 28], ['oelpumpe', 72, 88], ['wohnhaus', 64, 82]],
   },
@@ -186,7 +188,7 @@ const BASE: Record<MapType, MapDef> = {
     rocks: [[10, 60, 3, 3.4], [56, 109, 3.4, 2.8], [36, 78, 2.4, 2.2]],
     lakes: [],
     islands: [[29, 88, 20, 18], [17, 68, 15, 16], [18, 48, 13, 12], [50, 101, 18, 14], [68, 104, 12, 11], [60, 60, 10, 9]],
-    homes: [[28, 89], [92, 31]],
+    homes: [[28, 89], [92, 31], [20, 60], [100, 60]],
     ore: [[39, 99, 14, 2000], [16, 82, 12, 2000], [22, 68, 13, 2200], [52, 100, 12, 2200], [17, 49, 13, 2500], [69, 104, 10, 2500]],
     houses: [['oelpumpe', 55, 56], ['wohnhaus', 24, 52], ['oelpumpe', 11, 72], ['lagerhalle', 60, 98]],
   },
@@ -198,7 +200,7 @@ const BASE: Record<MapType, MapDef> = {
       { path: [[30, 88], [45, 73], [60, 60], [75, 47], [90, 32]], through: true },
       { path: [[18, 62], [22, 42], [36, 27], [54, 22], [74, 20], [86, 20]] },
     ],
-    homes: [[20, 99], [100, 21]],
+    homes: [[20, 99], [100, 21], [18, 19], [102, 101]],
     ore: [[33, 109, 14, 1600], [8, 86, 12, 1600], [22, 74, 12, 1750], [44, 98, 13, 1750], [12, 16, 13, 2200], [33, 42, 12, 2100]],
     houses: [['wohnhaus', 26, 63], ['wohnhaus', 32, 67], ['lagerhalle', 40, 84], ['oelpumpe', 14, 50], ['oelpumpe', 48, 111], ['wohnhaus', 28, 31]],
   },
@@ -229,7 +231,7 @@ const BASE: Record<MapType, MapDef> = {
     houses: [['oelpumpe', 22, 70], ['oelpumpe', 48, 70], ['oelpumpe', 80, 108], ['wohnhaus', 40, 84], ['lagerhalle', 20, 52], ['oelpumpe', 124, 126]],
   },
   grossstadt: {
-    name: 'Großstadt', text: 'Eine Stadt aus vierzig Blöcken trennt die Lager. Deine Basis liegt fest im Süden, der Gegner im Norden, dazwischen Häuserkampf', climate: 'mild', seed: 201, grid: 204, fixed: true,
+    name: 'Großstadt', text: 'Eine Stadt aus vierzig Blöcken trennt die Lager. Lager im Süden und Norden, dazwischen Häuserkampf', climate: 'mild', seed: 201, grid: 204, fixed: true,
     rocks: [[8, 146, 5, 6], [22, 120, 5, 4], [196, 148, 5, 7], [182, 122, 4, 4]],
     lakes: [[20, 98, 8, 6]],
     towns: [{ x: 102, z: 102, nx: 8, nz: 5, block: 10, tall: 0.55 }],

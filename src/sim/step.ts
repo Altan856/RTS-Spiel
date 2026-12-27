@@ -2,6 +2,7 @@ import { isWall, standing } from './walls';
 import { stepVariety } from './variety';
 import { stepWarnings } from './warning';
 import { stepIntercept } from './jets';
+import { stepRaids } from './raid';
 import { think } from '../ai/ai';
 import { POWER_TYPES } from '../data/powers';
 import { UPGRADE_FACTORS } from '../data/upgrades';
@@ -85,6 +86,7 @@ export function step(w: World): void {
   for (const team of w.teams) if (beat === AI_BEATS - 1 - team * 4) think(w, team);
   if (beat === 0) stepMission(w);
   if (beat === 15) stepIntercept(w);
+  if (beat === 22) stepRaids(w);
   if (beat === 8) stepWarnings(w);
   if (beat === 12) stepVariety(w);
   if (!w.result && !w.sandbox) {

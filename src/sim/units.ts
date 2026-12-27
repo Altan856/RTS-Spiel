@@ -1,13 +1,14 @@
 /** Verhalten der Einheiten in einem Zeitschritt: bewegen, kämpfen, sammeln. */
+import { DAMAGE_CONTROL } from '../data/ships';
 import { EVENT_RULES, STYLES } from '../data/variety';
 import { isEvent } from './variety';
 import { laneAhead } from './march';
-import { clamp, lerp, turnTowards, wrapAngle } from '../core/math';
+import { clamp, lerp, sq, turnTowards, wrapAngle } from '../core/math';
 import { DIFFICULTIES } from '../data/difficulty';
 import { ALERT, FLARES, HARVEST, RANKS, RULES, SQUEEZE, STEERING, TRANSPORT } from '../data/rules';
 import { UPGRADE_FACTORS } from '../data/upgrades';
 import { cellAt, heightAt, ROAD_CELLS, WORLD } from '../map/terrain';
-import { aimAt, destroy, findTarget, isDoomed, reload, shoot, turnTurret } from './combat';
+import { aimAt, damageRaw, destroy, findTarget, isDoomed, reload, shoot, turnTurret } from './combat';
 import { setGoal, standHere } from './orders';
 import { SEA_LEVEL } from '../data/map';
 import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, gateOnWay, isBlocked, lineIsFree, nextWaypoint, onWater, walkAs } from './pathing';
@@ -23,7 +24,7 @@ import { stepHauler, stepInto } from './airlift';
 import { stepJet } from './jets';
 import { steer } from './steering';
 import type { Building, Entity, Team, Unit, World } from './types';
-import { AIR_HEIGHT, allied, distanceTo, flaresOf, isSeen } from './world';
+import { AIR_HEIGHT, allied, distanceTo, flaresOf, isHuman, isSeen } from './world';
 
 const DEFAULT_AIM_RATE = 4.5;
 const DEFAULT_ACCELERATION = 5;
@@ -49,6 +50,11 @@ function stepAnyUnit(w: World, u: Unit, dt: number): void {
   if (!u.flight) {
     u.cooldown -= dt;
     u.scanIn -= dt;
+  }
+  if (u.leaks) {
+    if (w.time < u.leaksUntil!) damageRaw(w, u, u.maxHp * DAMAGE_CONTROL.leak.perSecond * u.leaks * dt, u.leaksBy ?? u.team);
+    else u.leaks = 0;
+    if (u.dead) return;
   }
   if (u.stun > 0) {
     u.stun -= dt;
@@ -177,7 +183,7 @@ function circle(w: World, u: Unit, dt: number): void {
 
 function stepFighter(w: World, u: Unit, dt: number): void {
   // Ziel verloren: zerstört oder im Nebel verschwunden.
-  if (u.target && (u.target.dead || (u.team === 0 && u.target.kind === 'unit' && !isSeen(w, u.target)))) {
+  if (u.target && (u.target.dead || (isHuman(w, u.team) && u.target.kind === 'unit' && !isSeen(w, u.target, u.team)))) {
     u.target = null;
     if (u.order === 'attack') standHere(u);
   }
@@ -355,7 +361,8 @@ export function moveTowards(
   // In Formation gilt das Tempo der Gruppe.
   // Auf der Straße rollt es sich leichter
   const road = u.def.armor === 'vehicle' && ROAD_CELLS[cellAt(u.x, u.z)] ? RULES.roadPace : 1;
-  const top = (u.march ? u.march.speed : u.def.speed) * road;
+  const leaking = u.leaks && w.time < u.leaksUntil! ? Math.pow(DAMAGE_CONTROL.leak.pace, u.leaks) : 1;
+  const top = (u.march ? u.march.speed : u.def.speed) * road * leaking;
   if (top < 0.05) {
     u.speed *= Math.max(0, 1 - dt * 6);
     shift(w, u, Math.sin(u.heading) * u.speed * dt, Math.cos(u.heading) * u.speed * dt);
@@ -403,7 +410,7 @@ export function moveTowards(
   if (u.def.turnRate) {
     u.heading = wrapAngle(u.heading + clamp(turn, -u.def.turnRate * dt, u.def.turnRate * dt));
     // Fahrzeuge bremsen in Kurven und vor dem Ziel. Sie fahren dorthin, wohin sie zeigen, nie seitwärts.
-    const alignment = Math.max(0, Math.cos(turn)) ** 2;
+    const alignment = sq(Math.max(0, Math.cos(turn)));
     const braking = goalDist < 3 ? Math.max(0.35, goalDist / 3) : 1;
     const wanted = top * alignment * braking * way.pace;
     // Bremsen geht schneller als Anfahren.

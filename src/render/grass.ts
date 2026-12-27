@@ -140,6 +140,7 @@ export class Grass {
       const mesh = new THREE.Mesh(g, this.material);
       // Ob sie zu sehen ist, entscheidet `draw`
       mesh.frustumCulled = false;
+      mesh.matrixAutoUpdate = false;
       mesh.visible = false;
       mesh.receiveShadow = true;
       mesh.renderOrder = 0.6;

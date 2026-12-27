@@ -44,6 +44,8 @@ export interface MatchChoice {
   speed: number;
   daytime: Daytime;
   map: MapType;
+  /** Eigener Startplatz auf der Karte, null = auslosen. */
+  start: number | null;
   /** null = Zufall. */
   victory: VictoryType | null;
   happenings: boolean;
@@ -51,7 +53,7 @@ export interface MatchChoice {
 
 const START: MatchChoice = {
   mode: 'duell', slots: [],
-  difficulty: 1, country: 'usa', general: 'panzer', foeCountry: null, foe: null, colors: [DEFAULT_COLORS[0]!, DEFAULT_COLORS[1]!], money: DEFAULT_MONEY, speed: DEFAULT_SPEED, daytime: 'tag', map: 'rotfels', victory: null, happenings: false,
+  difficulty: 1, country: 'usa', general: 'panzer', foeCountry: null, foe: null, colors: [DEFAULT_COLORS[0]!, DEFAULT_COLORS[1]!], money: DEFAULT_MONEY, speed: DEFAULT_SPEED, daytime: 'tag', map: 'rotfels', start: null, victory: null, happenings: false,
 };
 
 /** Letzte Wahl. Unbekannte Werte aus älteren Versionen fallen auf die Vorgabe zurück. */
@@ -63,6 +65,7 @@ function remembered(): MatchChoice {
       s.country in COUNTRIES && s.general in GENERALS && (s.foeCountry === null || s.foeCountry in COUNTRIES) && (s.foe === null || s.foe in GENERALS) &&
       Array.isArray(s.colors) && s.colors.length === 2 && s.colors.every((c) => c in TEAM_COLORS) &&
       [0, 1, 2].includes(s.difficulty) && (START_MONEY as readonly number[]).includes(s.money) && SPEEDS[s.speed] !== undefined && s.daytime in DAYTIMES && s.map in MAPS && (s.victory === null || s.victory in VICTORY) && typeof s.happenings === 'boolean';
+    if (s.start !== null && !(known && MAPS[s.map].homes[s.start])) s.start = null;
     return known ? s : structuredClone(START);
   } catch {
     return structuredClone(START);
@@ -157,7 +160,21 @@ export class Lobby {
     row('foe', 'v', (v) => (choice.foe = (v || null) as GeneralType | null));
     row('diff', 'd', (v) => (choice.difficulty = Number(v) as Difficulty));
     row('money', 'v', (v) => (choice.money = Number(v)));
-    row('maps', 'v', (v) => (choice.map = v as MapType));
+    row('maps', 'v', (v) => {
+      if (choice.map !== v) choice.start = null;
+      choice.map = v as MapType;
+    });
+    // Startplatz auf der Karte antippen, noch einmal: wieder auslosen
+    byId<HTMLCanvasElement>('mapView').onclick = (e) => {
+      const box = (e.target as HTMLElement).getBoundingClientRect();
+      const grid = MAPS[choice.map].grid ?? MAP_GRID;
+      const [x, z] = [((e.clientX - box.left) / box.width) * grid, ((e.clientY - box.top) / box.height) * grid];
+      const { homes } = MAPS[choice.map];
+      const near = homes.map(([hx, hz], i) => ({ i, d: Math.hypot(hx - x, hz - z) })).sort((a, b) => a.d - b.d)[0]!;
+      if (near.d > grid * 0.14) return;
+      choice.start = choice.start === near.i ? null : near.i;
+      this.show();
+    };
     row('victory', 'v', (v) => (choice.victory = (v || null) as VictoryType | null));
     row('events', 'v', (v) => (choice.happenings = v !== ''));
     row('daytime', 'v', (v) => (choice.daytime = v as Daytime));
@@ -222,7 +239,7 @@ export class Lobby {
     press('money', (b) => Number(b.dataset.v) === money);
     press('maps', (b) => b.dataset.v === map);
     setText(byId('mapName'), MAPS[map].name);
-    setText(byId('mapText'), `${MAPS[map].text}. ${MAPS[map].fixed ? 'Die Basen liegen fest.' : 'Wer wo startet, wird ausgelost.'}`);
+    setText(byId('mapText'), `${MAPS[map].text}. ${this.choice.start === null ? 'Tippe auf der Karte deinen Startplatz an, sonst wird ausgelost.' : `Du startest auf Platz ${this.choice.start + 1}.`}`);
     press('victory', (b) => b.dataset.v === (this.choice.victory ?? ''));
     press('events', (b) => (b.dataset.v !== '') === this.choice.happenings);
     setText(byId('victoryText'), this.choice.victory ? VICTORY[this.choice.victory].text : 'Mal so, mal so. Was gilt, erfährst du zu Beginn.');
@@ -253,11 +270,12 @@ export class Lobby {
   private drawMap(): void {
     const { map } = this.choice;
     const colors = colorsOf(this.choice);
-    const homes = homesFor(map, MODES[this.choice.mode].sides);
+    const { start } = this.choice;
+    const homes = homesFor(map, MODES[this.choice.mode].sides, null, [start]);
     const image = new Image();
     image.onload = () => {
       // Inzwischen schon eine andere gewählt?
-      if (this.choice.map !== map) return;
+      if (this.choice.map !== map || this.choice.start !== start) return;
       const ctx = byId<HTMLCanvasElement>('mapView').getContext('2d')!;
       const size = ctx.canvas.width;
       const k = size / (MAPS[map].grid ?? MAP_GRID);
@@ -267,17 +285,26 @@ export class Lobby {
         draw(size - x * k, size - z * k);
       };
       ctx.fillStyle = '#1fd0b4';
-      for (const [x, z] of MAPS[map].ore) both(x, z, (px, pz) => ctx.fillRect(px - 5, pz - 5, 10, 10));
+      for (const [x, z] of MAPS[map].ore) both(x, z, (px, pz) => ctx.fillRect(px - 8, pz - 8, 16, 16));
       ctx.fillStyle = '#efe3c8';
-      for (const [, x, z] of MAPS[map].houses) both(x + 1.5, z + 1.5, (px, pz) => ctx.fillRect(px - 2.5, pz - 2.5, 5, 5));
-      homes.forEach(([x, z], i) => {
+      for (const [, x, z] of MAPS[map].houses) both(x + 1.5, z + 1.5, (px, pz) => ctx.fillRect(px - 4, pz - 4, 8, 8));
+      // Alle Plätze mit Nummer. Solange ausgelost wird, ist noch keiner vergeben
+      const r = size * 0.052;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 ${Math.round(r * 1.25)}px "Saira Semi Condensed", sans-serif`;
+      MAPS[map].homes.forEach((home, i) => {
+        const side = start === null ? -1 : homes.indexOf(home);
+        const [x, z] = [home[0] * k, home[1] * k];
         ctx.beginPath();
-        ctx.arc(x * k, z * k, 10, 0, 7);
-        ctx.fillStyle = TEAM_COLORS[colors[i]!].paint;
+        ctx.arc(x, z, i === start ? r * 1.25 : r, 0, 7);
+        ctx.fillStyle = side < 0 ? 'rgba(8,24,30,.78)' : TEAM_COLORS[colors[side]!].paint;
         ctx.fill();
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = i === start ? 5 : 3;
+        ctx.strokeStyle = side < 0 ? '#63e2e8' : '#fff';
         ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.fillText(String(i + 1), x, z + 1);
       });
     };
     image.src = mapPicture(map);

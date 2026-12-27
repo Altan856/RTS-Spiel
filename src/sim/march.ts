@@ -3,7 +3,7 @@
  * so wie die Jets in der Luft. Panzer fahren als Schutz vorn, dahinter verteilen sich die Soldaten, Artillerie kommt zuletzt.
  * Alle folgen einer gemeinsamen Linie, jeder auf seiner Spur. In Engstellen wird daraus eine Kolonne.
  */
-import { clamp } from '../core/math';
+import { clamp, sq } from '../core/math';
 import { FORMATIONS, MARCH, type Shape, STEERING } from '../data/rules';
 import { CELL, cellAt, GRID, WORLD } from '../map/terrain';
 import { fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint, onWater, walkAs } from './pathing';
@@ -36,7 +36,7 @@ const spaceOf = (u: Unit): number => (u.def.turnRate ? Math.max(u.def.body.width
 /** Breite der Gruppe im freien Gelände. */
 function naturalWidth(units: Unit[], shape: Shape): number {
   const { wide, most } = FORMATIONS[shape];
-  const area = units.reduce((sum, u) => sum + (spaceOf(u) * 2) ** 2, 0);
+  const area = units.reduce((sum, u) => sum + sq(spaceOf(u) * 2), 0);
   return Math.min(most, Math.max(...units.map((u) => spaceOf(u) * 2)) + Math.sqrt(area * wide));
 }
 
@@ -173,7 +173,7 @@ function locate(u: Unit, m: March, back = 2, ahead = 8): number {
   let best = u.march!.at;
   let bestDist = Infinity;
   for (let i = Math.max(0, u.march!.at - back); i <= Math.min(last(m), u.march!.at + ahead); i++) {
-    const d = (m.path[i * 2]! - u.x) ** 2 + (m.path[i * 2 + 1]! - u.z) ** 2;
+    const d = sq(m.path[i * 2]! - u.x) + sq(m.path[i * 2 + 1]! - u.z);
     if (d < bestDist) [bestDist, best] = [d, i];
   }
   return best;

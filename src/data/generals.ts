@@ -2,6 +2,7 @@
  * Generäle: jeder verändert Werte von Einheiten und Gebäuden, bringt eine eigene Einheit und eine Superwaffe mit.
  * Den Namen bekommt er von seinem Land, siehe `countries.ts`. Reine Daten. Die Spiellogik fragt immer `unitFor` und `buildingFor`, nie die Grundwerte.
  */
+import { type LoadType, LOADOUTS } from './loadouts';
 import { BUILDINGS, type BuildingDef, type BuildingType } from './buildings';
 import { NAMES, ROLES } from './names';
 import { COUNTRIES, type CountryType } from './countries';
@@ -93,12 +94,14 @@ function named(type: UnitType, country: CountryType, def: UnitDef): UnitDef {
 }
 
 /** Werte einer Einheit unter diesem General und Land, mit erforschten Verbesserungen. Ohne alles gelten die Grundwerte. */
-export function unitFor(general: GeneralType | null, type: UnitType, country: CountryType = 'syndikat', upgrades: readonly UpgradeType[] = []): UnitDef {
+export function unitFor(general: GeneralType | null, type: UnitType, country: CountryType = 'syndikat', upgrades: readonly UpgradeType[] = [], load?: LoadType): UnitDef {
   const { cost, hp, sight, pace } = COUNTRIES[country];
-  if (!general && country === 'syndikat' && !upgrades.length) return named(type, country, UNITS[type]);
-  return remembered(`${country}/${general}/${type}/${upgrades.join()}`, () => {
+  if (!general && country === 'syndikat' && !upgrades.length && !load) return named(type, country, UNITS[type]);
+  return remembered(`${country}/${general}/${type}/${upgrades.join()}/${load ?? ''}`, () => {
     const own = (general && GENERALS[general].units[type]) || {};
-    const base = { ...UNITS[type], ...COUNTRIES[country].units?.[type] };
+    const carried = load && LOADOUTS[type]?.[load];
+    const arms = carried ? { weapon: carried.weapon, jet: carried.jet } : {};
+    const base = { ...UNITS[type], ...COUNTRIES[country].units?.[type], ...arms };
     const has = (u: UpgradeType): boolean => upgrades.includes(u);
     const F = UPGRADE_FACTORS;
     const soldier = base.armor === 'infantry';

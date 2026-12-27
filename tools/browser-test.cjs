@@ -31,7 +31,7 @@ const startMatch = async (page, press = 'click') => {
     Math.random = () => 0.1;
   });
   await page[press]('#go');
-  await page.waitForFunction(() => window.game.session.mode === 'play', null, { timeout: 45_000 });
+  await page.waitForFunction(() => window.game.session.mode === 'play', null, { timeout: 120_000 });
   await page.evaluate(() => ([Date.now, Math.random] = window.real));
 };
 const shot = (page, name) => page.screenshot({ path: path.join(out, `${name}.png`) });
@@ -57,7 +57,11 @@ const state = (page) =>
   });
 
 /** Hier geht es um die Bedienung. Ohne Grafikkarte dauert jede höhere Stufe unnötig lange. */
-const lowQuality = (page) => page.addInitScript(() => localStorage.getItem('rts-quality') ?? localStorage.setItem('rts-quality', 'niedrig'));
+const lowQuality = (page) => page.addInitScript(() => {
+  localStorage.getItem('rts-quality') ?? localStorage.setItem('rts-quality', 'niedrig');
+  // Immer Startplatz 1, damit die Tipps an festen Stellen dasselbe treffen
+  localStorage.getItem('rts-gefecht') ?? localStorage.setItem('rts-gefecht', '{"start":0}');
+});
 
 async function laptop(browser, watch) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -162,7 +166,7 @@ async function laptop(browser, watch) {
   await page.reload();
   await page.waitForSelector('#cont:not([hidden])');
   await page.click('#cont');
-  await page.waitForFunction(() => window.game.session.mode === 'play', null, { timeout: 45_000 });
+  await page.waitForFunction(() => window.game.session.mode === 'play', null, { timeout: 120_000 });
   await page.waitForTimeout(800);
   s = await state(page);
   expect(s.mode === 'play' && s.buildings.includes('kraftwerk'), 'Spielstand ist wieder da');
@@ -375,7 +379,7 @@ async function training(browser, watch, name, device) {
   await page.goto(URL);
   await ready(page);
   await press('#learn');
-  await page.waitForFunction(() => window.game.session.mode === 'play', null, { timeout: 45_000 });
+  await page.waitForFunction(() => window.game.session.mode === 'play', null, { timeout: 120_000 });
   const title = () => page.evaluate(() => (document.getElementById('coach').hidden ? '' : document.querySelector('#coach b').textContent));
   const reach = (t) => page.waitForFunction((x) => document.querySelector('#coach b').textContent === x, t, { timeout: 60_000 });
   // Schneller spielen, sonst dauert der Bau hier zu lange

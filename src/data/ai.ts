@@ -198,6 +198,8 @@ export const AI = {
   firstAirstrikeFactor: 1.4,
   alarmMemory: 4,
   /** Suchradius für Bauplätze in Zellen. */
+  /** Ein Bomber mit Torpedos je so viele feindliche Schiffe, höchstens so viele. */
+  torpedo: { perShips: 1.5, most: 4 },
   buildSearch: 15,
   /** Der Flughafen ist groß und darf weiter weg stehen. */
   airfieldSearch: 34,
