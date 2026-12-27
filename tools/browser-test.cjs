@@ -24,8 +24,15 @@ const openSkirmish = async (page, press = 'click') => {
 };
 /** Startet das Gefecht und wartet, bis die Modelle der Länder geladen sind. */
 const startMatch = async (page, press = 'click') => {
+  // Fester Zufall beim Start, sonst wechseln Startplatz und Siegziel von Lauf zu Lauf
+  await page.evaluate(() => {
+    window.real = [Date.now, Math.random];
+    Date.now = () => 1;
+    Math.random = () => 0.1;
+  });
   await page[press]('#go');
   await page.waitForFunction(() => window.game.session.mode === 'play', null, { timeout: 45_000 });
+  await page.evaluate(() => ([Date.now, Math.random] = window.real));
 };
 const shot = (page, name) => page.screenshot({ path: path.join(out, `${name}.png`) });
 /** Bildschirmposition des ersten passenden Objekts, relativ zur Seite. */
@@ -167,7 +174,8 @@ async function laptop(browser, watch) {
     const men = w.units.filter((u) => u.team === 0 && u.def.armor === 'infantry');
     const [house] = [...w.houses].sort((a, b) => Math.hypot(a.x - men[0].x, a.z - men[0].z) - Math.hypot(b.x - men[0].x, b.z - men[0].z));
     game.actions.command({ type: 'garrison', units: men.map((u) => u.id), house: house.id });
-    game.fastForward(25);
+    // Je nach Karte ist der Weg weit
+    for (let i = 0; i < 12 && house.occupants.length < 3; i++) game.fastForward(6);
     game.actions.select([house]);
     game.view.stage.look.x = house.x;
     game.view.stage.look.z = house.z + 2;
