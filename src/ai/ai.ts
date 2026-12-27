@@ -199,8 +199,8 @@ function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: B
       continue;
     }
     // Einheit, die nur dieses Land hat
-    const { special } = COUNTRIES[w.countries[team]];
-    const unique = special ? { [special]: AI.special[special] ?? 20 } : {};
+    const { special, extra = [] } = COUNTRIES[w.countries[team]];
+    const unique = Object.fromEntries([...(special ? [special] : []), ...extra].map((t) => [t, AI.special[t] ?? 20]));
     const flying = special !== undefined && isAircraft(special);
     if (b.type === 'fabrik' && !landConnected && vehicles >= AI.islandGarrison) continue;
     if (b.type === 'fabrik') {

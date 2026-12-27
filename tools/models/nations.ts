@@ -15,7 +15,7 @@ import type { ModelSource } from './model.ts';
 import { type Paint, shipSources } from './ships.ts';
 import { soldier, type Weapon } from './soldier.ts';
 import { attackHelicopter, battleTank, heavyFighter, strikeBomber } from './russia.ts';
-import { ownShapes } from './shapes.ts';
+import { DIVE_DRONE, jet, ownShapes } from './shapes.ts';
 import { SUPPORT } from './support.ts';
 import type { Decal, Livery, SurfaceSpec } from './surface.ts';
 import { SIDES, tank, TURRET_AT } from './tank.ts';
@@ -527,6 +527,7 @@ function sources(n: Nation): Record<string, () => ModelSource> {
   for (const type of Object.keys(BASE) as (keyof typeof BASE)[]) list[`${look}-${type}`] = () => own[type]?.(livery, `${look}-${type}`) ?? vehicle(n, type);
   list[`${look}-sammler`] = () => finish(n, 'sammler', harvester());
   list[`${look}-bulldozer`] = () => finish(n, 'bulldozer', bulldozer());
+  if (look === 'japan') list['japan-sturzdrohne'] = () => jet(DIVE_DRONE)(livery, 'japan-sturzdrohne');
   list[`${look}-${n.special[0]}`] = () => n.special[1](n);
   for (const [type, weapon] of Object.entries(TROOPS)) list[`${look}-${type}`] = () => soldier(`${look}-${type}`, weapon, { ...n.soldiers, livery });
   return list;

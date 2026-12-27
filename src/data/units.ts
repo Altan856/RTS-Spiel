@@ -2,7 +2,7 @@ import { type MountDef, MOUNTS } from './ships';
 import { type Armor, damagePerSecond, type WeaponDef } from './weapons';
 
 export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke' | 'koloss' | 'adler' | 'hagel' | 'stachel' | 'sperber' | 'habicht' | 'drohne' | 'walze' | 'technical'
-  | 'scharfschuetze' | 'pionier' | 'sanitaeter' | 'moerser' | 'kommando' | 'offizier' | 'transporter' | 'lastenheli' | 'taifun' | 'kuppel' | 'spaeher'
+  | 'scharfschuetze' | 'pionier' | 'sanitaeter' | 'moerser' | 'kommando' | 'offizier' | 'transporter' | 'lastenheli' | 'taifun' | 'kuppel' | 'spaeher' | 'sprengwagen' | 'sturzdrohne'
   | 'patrouille' | 'zerstoerer' | 'kreuzer' | 'landungsboot' | 'schlachtschiff' | 'traeger' | 'bordjet' | 'langdrohne' | 'glutwerfer' | 'lichtlanze' | 'wuestenjaeger' | 'donnerkeil' | 'bergpanzer' | 'railpanzer' | 'kampfgespann' | 'jaguar';
 
 export interface UnitDef {
@@ -48,6 +48,8 @@ export interface UnitDef {
   /** Höchstzahl je Seite. */
   limit?: number;
   /** Trägt so viele Soldaten. `fire`: Sie schießen von dort aus. */
+  /** Unbemannt und nur einmal zu gebrauchen: explodiert am Ziel. `shot`: Anteil der Wirkung, wenn es vorher abgeschossen wird. */
+  oneWay?: { damage: number; splash: number; shot: number };
   /** Starrflügler: kreist ohne Auftrag in diesem Bogen, mit diesem Anteil des Tempos. */
   loiter?: { radius: number; pace: number };
   /** Schwer zu orten: Waffen erfassen sie von selbst nur bis zu diesem Anteil ihrer Reichweite. */
@@ -172,6 +174,11 @@ export const UNITS: Record<UnitType, UnitDef> = {
     name: 'Kampfwagen', text: 'Pick-up mit Raketenwerfer auf der Ladefläche. Billig, sehr schnell, dünnes Blech.', cost: 430, buildTime: 7, hp: 160, speed: 12.5, radius: 1.3, body: { width: 2.4, length: 4.6 },
     armor: 'vehicle', builtAt: 'fabrik', special: true, sight: 12, turnRate: 5, aimRate: 4.5,
     weapon: { kind: 'rocket', damage: 30, cooldown: 1.2, range: 14, muzzle: { forward: 0.9, height: 2.35, side: 0.3 } },
+  },
+  sprengwagen: {
+    name: 'Sprengwagen', text: 'Ferngesteuerter Kleinlaster voller Sprengstoff, niemand sitzt darin. Rast ins Ziel und reißt alles im Umkreis mit. Geht auch hoch, wenn er beschossen wird, also halt ihn von deinen eigenen Leuten fern.', cost: 450, buildTime: 8, hp: 170, speed: 12.5, radius: 1.3, body: { width: 2.3, length: 4.5 },
+    armor: 'vehicle', builtAt: 'fabrik', special: true, sight: 9, turnRate: 4.6, aimRate: 6, oneWay: { damage: 430, splash: 7.5, shot: 0.6 },
+    weapon: { kind: 'ballistic', damage: 430, cooldown: 1, range: 4.2, splash: 7.5, muzzle: { forward: 0, height: 1 } },
   },
   langdrohne: {
     name: 'Langstreckendrohne', text: 'Kreist hoch über dem Feld, sieht sehr weit und trifft aus großer Entfernung.', cost: 680, buildTime: 10, hp: 130, speed: 12, radius: 1.5, body: { width: 6, length: 4 },
@@ -303,6 +310,11 @@ export const UNITS: Record<UnitType, UnitDef> = {
     name: 'Bordjet', text: 'Startet vom Flugzeugträger, wirft Raketen ab und landet wieder an Deck.', cost: 0, buildTime: 1, hp: 165, speed: 23, radius: 1.5, body: { width: 4, length: 5 },
     armor: 'air', builtAt: 'werft', crew: true, sight: 12, turnRate: 2.2, jet: { ammo: 2, reloadSeconds: 5 },
     weapon: { kind: 'rocket', damage: 88, cooldown: 0.5, range: 17, muzzle: { forward: 1.6, height: 0, side: 0.8 } },
+  },
+  sturzdrohne: {
+    name: 'Sturzdrohne', text: 'Unbemannter Flugkörper vom Träger. Stürzt sich mit voller Fahrt auf sein Ziel.', cost: 0, buildTime: 1, hp: 80, speed: 25, radius: 1.3, body: { width: 3.4, length: 4.2 },
+    armor: 'air', builtAt: 'werft', crew: true, sight: 12, turnRate: 2.8, jet: { ammo: 1, reloadSeconds: 2 }, oneWay: { damage: 300, splash: 4, shot: 0 },
+    weapon: { kind: 'missile', damage: 300, cooldown: 1, range: 16, splash: 4, muzzle: { forward: 0, height: 0 } },
   },
 };
 

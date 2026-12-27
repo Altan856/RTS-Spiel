@@ -6,7 +6,7 @@ import type { BuildingDef, BuildingType } from './buildings';
 import type { Look } from './construction';
 import type { GeneralType } from './generals';
 import type { SuperweaponType } from './superweapons';
-import type { UnitType } from './units';
+import type { UnitDef, UnitType } from './units';
 
 export type CountryType = 'syndikat' | 'usa' | 'china' | 'grf' | 'tuerkei' | 'russland' | 'europa' | 'arabien' | 'indien' | 'pakistan' | 'japan' | 'afrika' | 'suedamerika';
 
@@ -17,8 +17,11 @@ export interface CountryDef {
   perk: string;
   generals: Record<GeneralType, string>;
   superweapons: Record<GeneralType, SuperweaponType>;
-  /** Einheit, die nur dieses Land hat. */
+  /** Einheit, die nur dieses Land hat, und weitere eigene. */
   special?: UnitType;
+  extra?: readonly UnitType[];
+  /** Eigene Ausführung einer Einheit, die alle haben. */
+  units?: Partial<Record<UnitType, Partial<UnitDef>>>;
   /** Faktoren auf alle Einheiten. */
   sight: number;
   cost: number;
@@ -64,10 +67,10 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     },
   },
   grf: {
-    name: 'GRF', look: 'grf', perk: 'Braucht keinen Strom. Truppen sind billig, aber leichter gepanzert, Gebäude teurer. Kampfwagen und Giftraketen.',
+    name: 'GRF', look: 'grf', perk: 'Braucht keinen Strom. Truppen sind billig, aber leichter gepanzert, Gebäude teurer. Kampfwagen, ferngesteuerte Sprengwagen und Giftraketen.',
     generals: { panzer: 'Kommandant Kobra', luft: 'Kommandant Milan', artillerie: 'Kommandant Skorpion' },
     superweapons: { panzer: 'giftsturm', luft: 'drohnenschwarm', artillerie: 'raketenhagel' },
-    special: 'technical', sight: 1, cost: 0.95, hp: 0.86, pace: 1, flares: 0, noPower: true,
+    special: 'technical', extra: ['sprengwagen'], sight: 1, cost: 0.95, hp: 0.86, pace: 1, flares: 0, noPower: true,
     buildings: {
       hq: { name: 'Lager', text: 'Kommandozelt der Widerstandsfront. Bildet Bulldozer aus.' },
       kaserne: { name: 'Ausbildungslager', cost: 700, text: 'Zelte und Übungsplatz, hier entstehen Soldaten.' },
@@ -152,9 +155,10 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     },
   },
   japan: {
-    name: 'Japan', look: 'japan', perk: 'Spitzentechnik: Railgun-Panzer, weite Sicht, präzise Abwehr. Kleine, teure Armee.',
+    name: 'Japan', look: 'japan', perk: 'Spitzentechnik: Railgun-Panzer, weite Sicht, präzise Abwehr, Träger mit Sturzdrohnen. Kleine, teure Armee.',
     generals: { panzer: 'General Takeda', luft: 'General Mori', artillerie: 'General Sato' },
     superweapons: { panzer: 'partikel', luft: 'drohnenschwarm', artillerie: 'einschlag' },
+    units: { traeger: { text: 'Startrampe für Sturzdrohnen: Statt Jets stehen sechs unbemannte Drohnen bereit, die sich auf ihr Ziel stürzen. Verbrauchte ersetzt er schnell. Tippe auf einen Gegner oder an Land, und sie fliegen los.', squadron: { type: 'sturzdrohne', count: 6, range: 62, every: 6, patrol: 0 } } },
     special: 'railpanzer', sight: 1.15, cost: 1.04, hp: 1.09, pace: 0.96, flares: 1,
     buildings: {
       kraftwerk: { name: 'Fusionsreaktor', text: 'Ein Ringreaktor liefert viel Strom auf kleinem Raum.', power: 14, cost: 680 },

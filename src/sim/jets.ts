@@ -489,6 +489,13 @@ function attackRun(w: World, u: Unit, dt: number): void {
     const home = Math.atan2(w.homes[u.team][0] * CELL - u.x, w.homes[u.team][1] * CELL - u.z);
     f.flee = { angle: u.heading + clamp(wrapAngle(home - u.heading), -1.5, 1.5), left: FLARES.breakAway };
   }
+  if (u.def.oneWay) {
+    // Sturzflug: Die Höhe nimmt mit der Entfernung ab, am Ziel ist Schluss
+    f.alt = Math.min(f.alt, 1 + distance * 0.5);
+    fly(u, f.away ? u.heading : angle, 1, dt);
+    if (distance < t.radius * 0.7 + 1.6) destroy(w, u, null);
+    return;
+  }
   // Nahe am Kartenrand wird früher gewendet.
   const edge = Math.min(u.x, u.z, WORLD - u.x, WORLD - u.z) < 5;
   fly(u, f.away && !edge ? u.heading : angle, 1, dt);

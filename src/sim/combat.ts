@@ -379,8 +379,17 @@ export function destroy(w: World, t: Entity, source: DamageSource | null, weapon
   else {
     // Mit dem Träger gehen auch die Jets an Deck unter.
     if (t.def.squadron) for (const u of w.units) if (!u.dead && u.flight?.base === t.id && u.flight.phase === 'parked') destroy(w, u, source, weapon);
-    leaveWreck(w, t);
+    if (t.def.oneWay) detonate(w, t, source !== null);
+    else leaveWreck(w, t);
   }
+}
+
+/** Unbemannte Sprengladung geht hoch. `shot`: vorher abgeschossen, dann wirkt sie schwächer oder gar nicht. */
+function detonate(w: World, u: Unit, shot: boolean): void {
+  const { damage, splash: radius, shot: share } = u.def.oneWay!;
+  const force = damage * (shot ? share : 1);
+  w.emit({ type: 'impact', weapon: 'ballistic', damage: Math.max(force, 60), x: u.x, y: u.y + 0.6, z: u.z });
+  if (force > 0) splash(w, u.x, u.z, radius, force, 'ballistic', u);
 }
 
 /** Fahrzeuge hinterlassen ein Wrack. Über Gebäuden abgeschossene Hubschrauber zerbersten in der Luft. */

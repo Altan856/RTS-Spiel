@@ -98,7 +98,7 @@ export function unitFor(general: GeneralType | null, type: UnitType, country: Co
   if (!general && country === 'syndikat' && !upgrades.length) return named(type, country, UNITS[type]);
   return remembered(`${country}/${general}/${type}/${upgrades.join()}`, () => {
     const own = (general && GENERALS[general].units[type]) || {};
-    const base = UNITS[type];
+    const base = { ...UNITS[type], ...COUNTRIES[country].units?.[type] };
     const has = (u: UpgradeType): boolean => upgrades.includes(u);
     const F = UPGRADE_FACTORS;
     const soldier = base.armor === 'infantry';
@@ -135,4 +135,4 @@ export const superweaponFor = (general: GeneralType, country: CountryType): Supe
 
 /** Eigene Einheiten anderer Generäle und Länder gibt es nicht. */
 export const hasUnit = (general: GeneralType | null, type: UnitType, country: CountryType = 'syndikat'): boolean =>
-  !UNITS[type].special || (general !== null && GENERALS[general].unit === type) || COUNTRIES[country].special === type;
+  !UNITS[type].special || (general !== null && GENERALS[general].unit === type) || COUNTRIES[country].special === type || (COUNTRIES[country].extra?.includes(type) ?? false);

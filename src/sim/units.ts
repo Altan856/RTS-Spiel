@@ -7,7 +7,7 @@ import { DIFFICULTIES } from '../data/difficulty';
 import { ALERT, FLARES, HARVEST, RANKS, RULES, SQUEEZE, STEERING, TRANSPORT } from '../data/rules';
 import { UPGRADE_FACTORS } from '../data/upgrades';
 import { cellAt, heightAt, ROAD_CELLS, WORLD } from '../map/terrain';
-import { aimAt, findTarget, isDoomed, reload, shoot, turnTurret } from './combat';
+import { aimAt, destroy, findTarget, isDoomed, reload, shoot, turnTurret } from './combat';
 import { setGoal, standHere } from './orders';
 import { SEA_LEVEL } from '../data/map';
 import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint, onWater } from './pathing';
@@ -295,6 +295,10 @@ function fight(w: World, u: Unit, t: Entity, dt: number, moving: boolean): void 
   const aimed = aimAt(u, t, dt, u.def.aimRate ?? DEFAULT_AIM_RATE);
   if (!u.def.turnRate && !moving) u.heading = u.turret;
   if (flies(u) && !moving) u.heading = turnTowards(u.heading, u.turret, 3 * dt);
+  if (u.def.oneWay) {
+    if (distanceTo(u, t) <= weapon.range) destroy(w, u, null);
+    return;
+  }
   if (!aimed || u.cooldown > 0) return;
   // Fällt das Ziel schon durch das, was in der Luft ist? Dann Schuss sparen und das nächste suchen.
   if (!u.burstLeft && isDoomed(w, t)) {

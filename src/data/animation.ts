@@ -64,6 +64,10 @@ export const VEHICLE_MOTION = {
     ...TANK, stiffness: 44, damping: 4.6, pitchPerAccel: 0.012, rollPerTurn: 0.012, shotKick: 0.55, recoil: 0,
     trackHalfWidth: 1, groundLength: 1.35, groundWidth: 0.9, exhaust: [0.5, 0.45, 2.2],
   },
+  sprengwagen: {
+    ...TANK, stiffness: 44, damping: 4.6, pitchPerAccel: 0.012, rollPerTurn: 0.012, shotKick: 0, recoil: 0,
+    trackHalfWidth: 1, groundLength: 1.35, groundWidth: 0.9, exhaust: [0.5, 0.45, 2.2],
+  },
   transporter: {
     ...TANK, stiffness: 50, damping: 6.5, pitchPerAccel: 0.009, rollPerTurn: 0.009, shotKick: 0.05, recoil: 0,
     trackHalfWidth: 1.2, groundLength: 1.9, groundWidth: 1.15, exhaust: [1.2, 1.9, 0.4],

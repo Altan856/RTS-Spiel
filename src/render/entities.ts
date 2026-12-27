@@ -46,7 +46,7 @@ const LANDED = 0.25;
 const HELICOPTERS = ['falke', 'adler', 'drohne', 'lastenheli', 'langdrohne', 'spaeher'] as const;
 /** Ist ein Modell noch nicht geladen, springt ein ähnliches ein. */
 const STAND_INS: Partial<Record<string, string>> = {
-  bordjet: 'sperber', technical: 'fuchs', transporter: 'fuchs', taifun: 'hagel', kuppel: 'hagel', lastenheli: 'falke', spaeher: 'falke', langdrohne: 'falke', glutwerfer: 'hagel', lichtlanze: 'stachel', wuestenjaeger: 'fuchs', donnerkeil: 'hagel', bergpanzer: 'bulle', railpanzer: 'bulle', kampfgespann: 'fuchs', jaguar: 'bulle', schlachtschiff: 'kreuzer',
+  bordjet: 'sperber', sturzdrohne: 'sperber', sprengwagen: 'fuchs', technical: 'fuchs', transporter: 'fuchs', taifun: 'hagel', kuppel: 'hagel', lastenheli: 'falke', spaeher: 'falke', langdrohne: 'falke', glutwerfer: 'hagel', lichtlanze: 'stachel', wuestenjaeger: 'fuchs', donnerkeil: 'hagel', bergpanzer: 'bulle', railpanzer: 'bulle', kampfgespann: 'fuchs', jaguar: 'bulle', schlachtschiff: 'kreuzer',
   scharfschuetze: 'schuetze', moerser: 'rakete', sanitaeter: 'schuetze', pionier: 'schuetze', kommando: 'schuetze', offizier: 'schuetze',
 };
 /** Nachbarfelder einer Mauer, die ersten vier zeigen nach vorn, die anderen vier genau entgegengesetzt. */
@@ -59,9 +59,9 @@ const onRamp = (u: Unit): number => (u.exit?.angle !== undefined ? SEA_LEVEL + L
 const ROTOR_SPEED: Record<(typeof HELICOPTERS)[number], number> = { falke: 26, adler: 19, drohne: 44, lastenheli: 21, langdrohne: 34, spaeher: 34 };
 /** Drohnen mit Flügeln: Propeller drehen sich um die Längsachse. */
 const WINGED = new Set<UnitType>(['langdrohne', 'spaeher']);
-const JETS = ['sperber', 'habicht', 'bordjet'] as const;
+const JETS = ['sperber', 'habicht', 'bordjet', 'sturzdrohne'] as const;
 /** Bordjets sind kleiner als ihre Geschwister an Land, damit sechs an Deck passen. */
-const JET_SCALE: Partial<Record<UnitType, number>> = { bordjet: 0.62 };
+const JET_SCALE: Partial<Record<UnitType, number>> = { bordjet: 0.62, sturzdrohne: 0.62 };
 /** Wellengang: Heben, Nicken und Rollen, große Schiffe liegen ruhiger. */
 const SWELL = { lift: 0.09, pitch: 0.035, roll: 0.06 };
 const SINK_SECONDS = 11;

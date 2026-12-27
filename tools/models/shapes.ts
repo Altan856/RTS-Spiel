@@ -278,6 +278,12 @@ const JETS: Record<string, { sperber: Jet; habicht: Jet }> = {
   },
 };
 
+/** Sturzdrohne vom Träger: kleiner Deltaflügler mit Suchkopf in der Nase, ohne Kanzel. */
+export const DIVE_DRONE: Jet = {
+  paint: '#8b979c', dark: '#4e5a60', body: [[-2.1, 0.02, 0.24, 0.22], [-0.8, 0.02, 0.34, 0.32], [0.8, 0.02, 0.33, 0.32], [1.7, 0.0, 0.24, 0.24], [2.15, 0, 0.15, 0.15]], radome: [2.1, 0, 0.155, 0.32],
+  wing: [[0.3, 0.9], [2.2, -1.35], [2.2, -1.75], [0.32, -1.7]], wingY: [-0.02, 0.02], fins: [{ x: 1.9, z: -1.55, h: 0.7, c: 0.7, lean: 0.1, y: 0.02 }], intake: 'bauch', engines: { x: 0, y: 0.02, z: -2.2, r: 0.2 }, stores: [], spine: true,
+};
+
 /* ---------- Hubschrauber ---------- */
 
 export interface Heli {

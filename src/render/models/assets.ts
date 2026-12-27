@@ -113,7 +113,7 @@ const LOOK_MODELS: Record<Look, { own: string[]; shared: string[]; soldiers: Sol
   '': { own: [...LATE, 'waffe', 'flugfeld'], shared: [], soldiers: TROOPS },
   usa: { own: [...BUILDINGS, ...VEHICLES, ...LATE, 'modul'], shared: ['drohne'], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
   china: { own: [...BUILDINGS, ...VEHICLES, ...LATE], shared: ['walze'], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
-  grf: { own: [...BUILDINGS.filter((b) => b !== 'kraftwerk'), ...VEHICLES, ...LATE, 'technical'], shared: [], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
+  grf: { own: [...BUILDINGS.filter((b) => b !== 'kraftwerk'), ...VEHICLES, ...LATE, 'technical', 'sprengwagen'], shared: [], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
   tuerkei: full('langdrohne'), russland: full('glutwerfer'), europa: full('lichtlanze'), arabien: full('wuestenjaeger'), indien: full('donnerkeil'),
   pakistan: full('bergpanzer'), japan: full('railpanzer'), afrika: full('kampfgespann'), suedamerika: full('jaguar'),
 };
@@ -157,9 +157,11 @@ export async function loadFleet(assets: ModelAssets, look: Look, progress: (shar
   const own = assets.looks.get(look);
   if (!own || own.models.has('werft')) return null;
   let done = 0;
-  const models = await Promise.all(NAVAL.map(async (t): Promise<[string, Model]> => {
+  // Japans Träger startet Sturzdrohnen statt Jets
+  const list = look === 'japan' ? [...NAVAL, 'sturzdrohne'] : NAVAL;
+  const models = await Promise.all(list.map(async (t): Promise<[string, Model]> => {
     const model = await loadModel(look ? `${look}-${t}` : t);
-    progress(++done / NAVAL.length);
+    progress(++done / list.length);
     return [t, model];
   }));
   for (const [t, m] of models) own.models.set(t, m);
