@@ -7,6 +7,12 @@ import { type Deform, withFog } from './fog';
 /** Lackfarbe jeder Seite. Alle Materialien teilen sich diese Werte, ein Wechsel wirkt sofort überall. */
 export const TEAM_PAINT: readonly { value: THREE.Color }[] = TEAM_COLOR_TYPES.slice(0, MAX_TEAMS).map((c) => ({ value: new THREE.Color(TEAM_COLORS[c].paint) }));
 const teamPaints = { value: TEAM_PAINT.map((p) => p.value) };
+/** Lackierung je Seite, Nummer aus `FINISHES` in `src/data/shop.ts`. */
+const teamFinish = { value: TEAM_PAINT.map(() => 0) };
+export function setFinish(team: number, finish: number): void {
+  teamFinish.value.fill(0);
+  teamFinish.value[team] = Math.max(0, finish);
+}
 
 export function setTeamColors(colors: readonly TeamColor[]): void {
   colors.forEach((c, i) => TEAM_PAINT[i]!.value.set(TEAM_COLORS[c].paint));
@@ -53,9 +59,10 @@ export function surfaceMaterial(maps: SurfaceMaps, o: SurfaceOptions = {}): THRE
     key: o.burnt ? 'oberflaeche-verbrannt' : o.walls ? 'oberflaeche-haus' : o.damage ? 'oberflaeche-schaden' : 'oberflaeche',
     patch: (shader) => {
       shader.uniforms.teamPaints = teamPaints;
+      shader.uniforms.teamFinish = teamFinish;
       // Ohne Stapel (Vorschaubilder) fehlt iTeam, dann gilt die erste Seite
-      shader.vertexShader = `uniform vec3 teamPaints[${MAX_TEAMS}];\nattribute float iTeam;\nflat varying vec3 teamPaint;\n${shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nteamPaint = teamPaints[int(iTeam + .5)];').replace('vec3 transformed = deformed;', 'vec3 transformed = deformed;\nteamPaint = teamPaints[int(iTeam + .5)];')}`;
-      shader.fragmentShader = `flat varying vec3 teamPaint;\n${shader.fragmentShader}`;
+      shader.vertexShader = `uniform vec3 teamPaints[${MAX_TEAMS}];\nattribute float iTeam;\nuniform float teamFinish[${MAX_TEAMS}];\nflat varying vec3 teamPaint;\nflat varying float vFinish;\n${shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nteamPaint = teamPaints[int(iTeam + .5)]; vFinish = teamFinish[int(iTeam + .5)];').replace('vec3 transformed = deformed;', 'vec3 transformed = deformed;\nteamPaint = teamPaints[int(iTeam + .5)]; vFinish = teamFinish[int(iTeam + .5)];')}`;
+      shader.fragmentShader = `flat varying vec3 teamPaint;\nflat varying float vFinish;\n${FINISH}${shader.fragmentShader}`;
       if (o.damage) shader.fragmentShader = DAMAGE_NOISE + shader.fragmentShader;
       if (o.walls) shader.fragmentShader = `flat varying vec4 vWall;\n${shader.fragmentShader}`;
       shader.fragmentShader = shader.fragmentShader
@@ -66,7 +73,7 @@ export function surfaceMaterial(maps: SurfaceMaps, o: SurfaceOptions = {}): THRE
           float cavity = baseSample.a;
           // Magenta in der Textur steht für die Teamfarbe (TEAM_KEY in tools/models/surface.ts).
           float key = max(0., min(baseSample.r, baseSample.b) - baseSample.g - .004);
-          baseSample.rgb = max(baseSample.rgb - vec3(key, 0., key), 0.) * (1. - min(key * 1.5, .8)) + teamPaint * key * 1.45;
+          baseSample.rgb = max(baseSample.rgb - vec3(key, 0., key), 0.) * (1. - min(key * 1.5, .8)) + painted(teamPaint, vMapUv, vFinish) * key * 1.45;
           ${o.walls ? WALLS : ''}
           ${o.burnt ? BURNT : 'diffuseColor.rgb *= baseSample.rgb;'}
           ${o.damage ? DAMAGED : ''}`,
@@ -89,6 +96,24 @@ export function surfaceMaterial(maps: SurfaceMaps, o: SurfaceOptions = {}): THRE
     },
   });
 }
+
+/** Muster auf der Teamfarbe, Reihenfolge wie `FINISHES`. Rechnet in Texturlagen, damit es am Fahrzeug klebt. */
+const FINISH = `
+vec3 painted(vec3 paint, vec2 uv, float finish) {
+  if (finish < .5) return paint;
+  vec2 q = uv * 150.;
+  if (finish < 1.5) return mix(paint, vec3(.82, .85, .88), step(.62, fract(q.x * .8 + q.y * .8)));
+  if (finish < 2.5) return mix(paint, vec3(.03, .035, .045), mod(floor(q.x * 1.2) + floor(q.y * 1.2), 2.));
+  if (finish < 3.5) {
+    vec2 c = floor(q * 2.2);
+    float n = fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453);
+    return paint * (n < .33 ? .32 : n < .66 ? .7 : 1.18);
+  }
+  if (finish < 4.5) return mix(paint, vec3(.78, .5, .1), step(.72, fract(q.x * .5)) + step(.72, fract(q.y * .5)) * .6);
+  float frost = fract(sin(dot(floor(q * 5.), vec2(39.34, 11.13))) * 24634.63);
+  return mix(paint, vec3(.7, .86, .95), .35 + .5 * frost);
+}
+`;
 
 /** Nur helle, wenig gesättigte Flächen sind Wand: Glas, Ziegel, Markisen und Holz behalten ihre Farbe. */
 const WALLS = `

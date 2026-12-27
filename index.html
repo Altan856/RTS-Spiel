@@ -45,6 +45,7 @@
       <button id="learn" class="first"><b>Einführung</b><small>In fünf Minuten alles Wichtige lernen</small></button>
       <button data-go="solo"><b>Einzelspieler</b><small>Gefecht, Kampagne, Herausforderung</small></button>
       <button data-go="multi"><b>Mehrspieler</b><small>Gegen Freunde und online</small></button>
+      <button data-go="shop"><b>Ausrüstungskammer</b><small>Lackierungen, Raketenspuren und Fallschirme</small></button>
       <button data-go="options"><b>Optionen</b><small>Grafik, Ton, Tasten, Leistungstest</small></button>
       <button data-go="help"><b>So wird gespielt</b><small>Steuerung und Tipps</small></button>
     </nav>
@@ -86,6 +87,12 @@
     </div>
     <div class="page" data-page="campaign" data-title="Kampagne" hidden><div id="campaigns"></div></div>
     <div class="page" data-page="challenge" data-title="Generals-Herausforderung" hidden><div id="challenge"></div></div>
+    <div class="page" data-page="shop" data-title="Ausrüstungskammer" hidden>
+      <p>Hier ändert sich nur das Aussehen, nie die Stärke. Orden bekommst du für jede beendete Partie, für einen Sieg mehr.</p>
+      <div id="medalBar"><b id="medals"></b><span>Orden</span></div>
+      <p id="shopNote" role="status"></p>
+      <div id="shopList"></div>
+    </div>
     <div class="page list" data-page="multi" data-title="Mehrspieler" hidden>
       <button id="netCreate"><b>Raum erstellen</b><small>Du bekommst einen Code und einen Link für deinen Mitspieler</small></button>
       <div id="netEnter"><input id="netCode" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Raumcode"><button id="netJoin"><b>Beitreten</b></button></div>

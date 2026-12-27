@@ -1,5 +1,8 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
 
+import { FINISHES, SHOP } from '../data/shop';
+import { ShopPage } from '../ui/shop';
+import { earn, worn } from './wardrobe';
 import { playAs } from '../core/player';
 import { MapRng } from '../core/rng';
 import { NET } from '../data/net';
@@ -107,6 +110,7 @@ export class Game {
   /** Vorschaubilder für Karten und Anzeigen. */
   private readonly pictures = new Pictures();
   private online?: Online;
+  private shop?: ShopPage;
   private link: Link | null = null;
   /** Wer schon geladen hat, und wann der andere zuletzt fehlte. */
   private ready = [false, false];
@@ -149,7 +153,7 @@ export class Game {
       setQuality: (setting) => this.setQuality(setting),
       mission: (campaign, index) => this.startMission(campaign, index),
       challenge: (l) => this.startChallenge(l),
-      moved: (page) => page !== 'raum' && page !== 'pause' && !this.session.lock && this.online?.leave(),
+      moved: (page) => page === 'shop' ? this.shop?.show() : page !== 'raum' && page !== 'pause' && !this.session.lock && this.online?.leave(),
       setSpeed: (factor) => {
         if (this.session.lock) return;
         this.session.world.speed = factor;
@@ -167,6 +171,7 @@ export class Game {
       shaky: () => this.showToast('Verbindung unterbrochen, versuche es weiter …'),
       failed: (text) => this.netOver(text),
     }, (page) => this.menu.goTo(page));
+    this.shop = new ShopPage(() => this.applyStyle());
     new KeyEditor(this.keys);
     initCursors();
     byId('bPause').onclick = () => this.pause();
@@ -611,11 +616,12 @@ export class Game {
     const minutes = Math.floor(w.time / 60);
     const seconds = String(Math.floor(w.time % 60)).padStart(2, '0');
     const outcome = won ? w.teams.length > 2 ? 'Alle Gegner sind besiegt.' : 'Der Gegner ist besiegt.' : w.teams.length > 2 && w.teams.some((t) => t !== HUMAN && allied(w, t, HUMAN)) ? 'Euer Bündnis ist gefallen.' : 'Deine Basis ist gefallen.';
+    const orders = earn(w.time / 60, won, w.mission !== null);
     this.offerNext(w);
     const story = w.mission && won ? missionOf(w.mission).outcome : outcome;
     this.showResult(
       won ? 'Sieg' : 'Niederlage',
-      `${story} Spielzeit ${minutes}:${seconds}, ${w.kills[HUMAN]} Abschüsse, ${w.losses[HUMAN]} Verluste.`,
+      `${story} Spielzeit ${minutes}:${seconds}, ${w.kills[HUMAN]} Abschüsse, ${w.losses[HUMAN]} Verluste.${orders ? ` Dafür gibt es ${orders} Orden.` : ''}`,
     );
   }
 
@@ -684,6 +690,13 @@ export class Game {
     this.saveIn = SAVE_INTERVAL;
     this.endIn = END_DELAY;
     this.applyQuality();
+    this.applyStyle();
+  }
+
+  /** Lackierung, Raketenspur und Fallschirm aus der Ausrüstungskammer anziehen. */
+  private applyStyle(): void {
+    const canopy = worn('schirm');
+    this.view.setStyle(FINISHES.indexOf(worn('lack') as (typeof FINISHES)[number]), SHOP[worn('spur')]!.look[0], canopy === 'schirm-team' ? null : SHOP[canopy]!.look[0]);
   }
 
   private toggleFullscreen(): void {

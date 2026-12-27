@@ -2906,3 +2906,71 @@ button:focus-visible {
 #menu.online [data-home] small {
   display: none;
 }
+
+/* Ausrüstungskammer */
+#medalBar {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 8px 0;
+}
+#medals {
+  font-size: 30px;
+  color: #ffd36a;
+}
+#shopNote:empty {
+  display: none;
+}
+#shopNote {
+  padding: 10px 12px;
+  background: rgb(8 30 36 / 0.7);
+  border-left: 3px solid #d98a3a;
+}
+.wares {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.wares article {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: rgb(10 34 42 / 0.86);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.wares article.on {
+  box-shadow: inset 0 0 0 2px var(--glow);
+}
+.wares i {
+  height: 54px;
+  background: linear-gradient(135deg, var(--a) 0 50%, var(--b) 50%);
+}
+.wares i.lack-streifen {
+  background: repeating-linear-gradient(135deg, var(--a) 0 14px, var(--b) 14px 20px);
+}
+.wares i.lack-karo {
+  background: repeating-conic-gradient(var(--a) 0 25%, var(--b) 0 50%) 0 0 / 24px 24px;
+}
+.wares i.lack-digital {
+  background: repeating-conic-gradient(var(--a) 0 25%, var(--b) 0 50%, #2f8be0 0 75%, var(--a) 0) 0 0 / 14px 14px;
+}
+.wares i[class^='spur'] {
+  background: radial-gradient(closest-side, var(--a), var(--b) 70%, transparent) 0 50% / 100% 60% no-repeat;
+}
+.wares i[class^='schirm'] {
+  background: repeating-conic-gradient(from -90deg at 50% 100%, var(--a) 0 18deg, var(--b) 18deg 36deg);
+  border-radius: 60px 60px 0 0;
+}
+.wares p {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  color: var(--dim);
+}
+.wares button {
+  min-height: 44px;
+}
+.wares button.short {
+  opacity: 0.55;
+}

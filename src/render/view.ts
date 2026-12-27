@@ -29,7 +29,7 @@ import { Grass } from './grass';
 import { Scenery } from './scenery';
 import { createEnvironment } from './environment';
 import { Stage } from './stage';
-import { setEnvironment } from './surface';
+import { setEnvironment, setFinish } from './surface';
 import { Streets } from './streets';
 import { TerrainMesh } from './terrainMesh';
 
@@ -147,6 +147,13 @@ export class GameView {
     resetFog();
     this.stage.shake = 0;
     this.propsDirty = true;
+  }
+
+  /** Aussehen der eigenen Seite aus der Ausrüstungskammer: Lack, Raketenspur, Fallschirm (null = Teamfarbe). */
+  setStyle(finish: number, trail: string, canopy: string | null): void {
+    setFinish(HUMAN, finish);
+    this.effects.setOwnTrail(trail);
+    this.entities.setOwnCanopy(canopy);
   }
 
   resize(width: number, height: number): void {

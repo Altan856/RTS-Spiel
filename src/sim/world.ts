@@ -1,7 +1,7 @@
 /** Spielwelt anlegen, Einheiten und Gebäude erzeugen, Zustand abfragen. */
 import { addVariety } from './variety';
 import {  STYLES, STYLE_TYPES, type StyleType, type VictoryType } from '../data/variety';
-import { clamp, sq } from '../core/math';
+import { clamp } from '../core/math';
 import type { Daytime } from '../data/light';
 import { newMounts } from './mounts';
 import type { Facing } from '../core/facing';
@@ -361,11 +361,12 @@ function look(w: World, team: Team, v: Uint8Array): void {
     const cx = Math.floor(e.x / CELL);
     const cz = Math.floor(e.z / CELL);
     const r = Math.ceil(sight);
-    const r2 = sq(sight + 0.5);
+    const r2 = (sight + 0.5) * (sight + 0.5);
     for (let z = Math.max(0, cz - r); z <= Math.min(GRID - 1, cz + r); z++) {
-      for (let x = Math.max(0, cx - r); x <= Math.min(GRID - 1, cx + r); x++) {
-        if (sq(x - cx) + sq(z - cz) <= r2) v[z * GRID + x] = 2;
-      }
+      // Für jede Zeile gleich ausrechnen, wie weit der Kreis dort reicht, statt jede Zelle zu prüfen
+      const half = Math.floor(Math.sqrt(Math.max(0, r2 - (z - cz) * (z - cz))));
+      if ((z - cz) * (z - cz) > r2) continue;
+      v.fill(2, z * GRID + Math.max(0, cx - half), z * GRID + Math.min(GRID - 1, cx + half) + 1);
     }
   };
   for (const u of w.units) if (allied(w, u.team, team)) reveal(u, u.def.sight);

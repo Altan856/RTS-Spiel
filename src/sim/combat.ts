@@ -32,14 +32,20 @@ export function findTarget(
 ): Entity | null {
   let best: Entity | null = null;
   let bestScore = Infinity;
+  // Nur Menschen sind durch den Nebel eingeschränkt. Einmal fragen reicht, nicht je Ziel
+  const blind = isHuman(w, shooter.team) && !w.revealAll;
+  const { x, z } = shooter;
   const consider = (t: Entity): void => {
+    // Das meiste ist viel zu weit weg, das lässt sich ohne Wurzel erkennen
+    const reach = radius + t.radius;
+    if (Math.abs(t.x - x) > reach || Math.abs(t.z - z) > reach) return;
     if (allied(w, t.team, shooter.team) || t.dead || (t.kind === 'building' && isWall(t))) return;
     const effect = effectOn(weapon.kind, t);
     if (!effect) return;
     const d = distanceTo(shooter, t);
     if (t.kind === 'unit' && t.def.stealth && d > weapon.range * t.def.stealth) return;
     if (d > radius || (weapon.minRange && d < weapon.minRange)) return;
-    if (isHuman(w, shooter.team) && !isSeen(w, t, shooter.team)) return;
+    if (blind && !isSeen(w, t, shooter.team)) return;
     if (isDoomed(w, t) || !accept(t)) return;
     const penalty = t.kind === 'building' ? (t.def.weapon || t.civil ? 2 : 14) : !t.def.weapon ? 4 : 0;
     // Wird es schon von genug anderen beschossen, ist das nächste Ziel oft die bessere Wahl.

@@ -15,7 +15,7 @@ export const TOWN = { street: 4, country: 3.4, parks: 0.13, /** Breite der Allee
 export const DECK = 0.5;
 
 export type MapType = 'rotfels' | 'duenen' | 'frost' | 'bucht' | 'inseln' | 'kreuzstadt' | 'zweistrom' | 'archipel' | 'metropole' | 'atoll' | 'fjord' | 'meerenge' | 'weltmeer' | 'canyon'
-  | 'grossstadt' | 'hafenstadt' | 'zwillinge' | 'schlucht' | 'winterstadt' | 'wuestenstadt' | 'grenzstrom' | 'offensee' | 'vierecke' | 'ozean';
+  | 'grossstadt' | 'hafenstadt' | 'zwillinge' | 'schlucht' | 'winterstadt' | 'wuestenstadt' | 'grenzstrom' | 'offensee' | 'vierecke' | 'ozean' | 'altstadt' | 'inselstadt' | 'dreistaedte' | 'polarhafen';
 /** Aussehen des Geländes und des Lichts. */
 export type Climate = 'wueste' | 'duenen' | 'schnee' | 'tropen' | 'mild';
 
@@ -359,11 +359,67 @@ const BASE: Record<MapType, MapDef> = {
     ore: [[48, 197, 13, 2500], [15, 174, 13, 2500], [38, 165, 12, 2500], [76, 200, 12, 3400], [18, 142, 12, 3400], [48, 19, 13, 2500], [15, 42, 13, 2500], [38, 51, 12, 2500], [76, 16, 12, 3400], [18, 74, 12, 3400]],
     houses: [['oelpumpe', 80, 203], ['oelpumpe', 12, 146], ['oelpumpe', 80, 10], ['oelpumpe', 12, 68]],
   },
+  altstadt: {
+    name: 'Altstadt', text: 'Enge Gassen, rote Dächer, sechsunddreißig kleine Blöcke. Hier zählt, wer die Häuser hat', climate: 'mild', seed: 311, grid: 200, fixed: true,
+    rocks: [[100, 186, 7, 5], [8, 100, 5, 9]],
+    lakes: [[44, 118, 6, 9]],
+    towns: [{ x: 100, z: 100, nx: 6, nz: 6, block: 8, tall: 0.1 }],
+    roads: [
+      { path: [[42, 164], [54, 150], [64, 138]] },
+      { path: [[158, 164], [146, 150], [136, 138]] },
+      { path: [[100, 172], [104, 156], [100, 138]] },
+    ],
+    homes: [[28, 172], [172, 28], [172, 172], [28, 28]],
+    ore: [[14, 186, 14, 2200], [46, 186, 13, 2200], [14, 154, 12, 2200], [186, 186, 14, 2200], [154, 186, 13, 2200], [186, 154, 12, 2200], [76, 168, 12, 2600], [28, 134, 11, 2600]],
+    houses: [['oelpumpe', 66, 156], ['oelpumpe', 132, 156], ['oelpumpe', 20, 118], ['tankstelle', 116, 162]],
+  },
+  inselstadt: {
+    name: 'Inselstadt', text: 'Eine Stadt auf der Insel in der Mitte, vier Brücken führen hinein. Wer sie hält, hat das Öl und den Hafen', climate: 'tropen', seed: 323, grid: 204, naval: true, fixed: true,
+    rocks: [[12, 192, 4, 4], [192, 192, 4, 4]],
+    lakes: [],
+    islands: [[102, 102, 47, 36], [34, 172, 37, 33], [170, 172, 37, 33]],
+    towns: [{ x: 102, z: 102, nx: 4, nz: 3, block: 10, tall: 0.4 }],
+    roads: [
+      { path: [[46, 160], [58, 146], [70, 132], [76, 122]] },
+      { path: [[158, 160], [146, 146], [134, 132], [128, 122]] },
+    ],
+    homes: [[32, 174], [172, 30], [172, 174], [32, 30]],
+    ore: [[50, 186, 14, 2600], [14, 162, 13, 2600], [40, 154, 12, 2600], [154, 186, 14, 2600], [190, 162, 13, 2600], [164, 154, 12, 2600], [66, 108, 9, 3000]],
+    houses: [['oelpumpe', 68, 92], ['oelpumpe', 134, 92], ['oelpumpe', 24, 190]],
+  },
+  dreistaedte: {
+    name: 'Drei Städte', text: 'Drei kleine Städte in einer Reihe, dazwischen Felder. Jede hat Tankstelle und Markthalle, also Geld', climate: 'wueste', seed: 337, grid: 208, fixed: true,
+    rocks: [[72, 134, 5, 4], [136, 134, 5, 4], [104, 178, 8, 5], [8, 150, 5, 8]],
+    lakes: [[72, 78, 6, 4]],
+    towns: [{ x: 104, z: 104, nx: 3, nz: 3, block: 9, tall: 0.45 }, { x: 34, z: 104, nx: 2, nz: 3, block: 9, tall: 0.2 }],
+    roads: [
+      { path: [[47, 104], [66, 107], [84, 104]] },
+      { path: [[104, 164], [100, 146], [104, 124]] },
+      { path: [[52, 172], [40, 150], [34, 124]] },
+    ],
+    homes: [[104, 160], [104, 48], [40, 180], [168, 28], [168, 180], [40, 28]],
+    ore: [[122, 172, 13, 2200], [84, 172, 13, 2200], [22, 194, 13, 2200], [58, 192, 12, 2200], [186, 194, 13, 2200], [150, 192, 12, 2200], [14, 134, 11, 2600], [194, 134, 11, 2600]],
+    houses: [['tankstelle', 58, 116], ['oelpumpe', 84, 142], ['oelpumpe', 122, 142], ['tankstelle', 122, 120], ['oelpumpe', 60, 152]],
+  },
+  polarhafen: {
+    name: 'Polarhafen', text: 'Ein Eismeer in der Mitte, an jedem Ufer eine Hafenstadt. Zwei schmale Landbrücken außen herum', climate: 'schnee', seed: 349, grid: 208, naval: true, fixed: true,
+    rocks: [[8, 128, 5, 5], [62, 184, 7, 5], [150, 182, 6, 5]],
+    lakes: [[104, 104, 44, 17], [70, 104, 30, 13]],
+    towns: [{ x: 104, z: 146, nx: 4, nz: 2, block: 9, tall: 0.25 }],
+    roads: [
+      { path: [[78, 146], [48, 142], [22, 124], [18, 104]] },
+      { path: [[104, 174], [108, 166], [104, 159]] },
+      { path: [[60, 170], [70, 162], [78, 158]] },
+    ],
+    homes: [[104, 184], [104, 24], [36, 178], [172, 30], [172, 178], [36, 30]],
+    ore: [[122, 196, 14, 2200], [86, 196, 14, 2200], [18, 190, 13, 2200], [52, 194, 12, 2200], [190, 190, 13, 2200], [156, 194, 12, 2200], [16, 156, 12, 2600], [192, 152, 12, 2600]],
+    houses: [['oelpumpe', 34, 132], ['oelpumpe', 168, 134], ['lagerhalle', 58, 132], ['oelpumpe', 140, 164]],
+  },
 };
 /** Kantenlänge, auf die jede Karte wächst, in Zellen. */
 const SIZE: Record<MapType, number> = {
   rotfels: 152, duenen: 160, frost: 152, bucht: 160, inseln: 164, kreuzstadt: 176, zweistrom: 188, archipel: 186, metropole: 204, atoll: 180, fjord: 176, meerenge: 196, weltmeer: 216, canyon: 184,
-  grossstadt: 204, hafenstadt: 196, zwillinge: 200, schlucht: 204, winterstadt: 200, wuestenstadt: 208, grenzstrom: 208, offensee: 200, vierecke: 208, ozean: 216,
+  grossstadt: 204, hafenstadt: 196, zwillinge: 200, schlucht: 204, winterstadt: 200, wuestenstadt: 208, grenzstrom: 208, offensee: 200, vierecke: 208, ozean: 216, altstadt: 200, inselstadt: 204, dreistaedte: 208, polarhafen: 208,
 };
 /** Umkreis eines Startplatzes, in dem die Vorräte nah an der Basis bleiben, und wie weit sie trotzdem hinausrücken. */
 const NEAR_HOME = { radius: 20, spread: 1.12 };

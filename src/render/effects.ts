@@ -1,4 +1,5 @@
 /** Kurzlebige Effekte: Mündungsfeuer, Geschosse, Explosionen, Trümmer, Brandflecken, Rauch. */
+import { HUMAN } from '../core/player';
 import { QUALITY, type QualityLevel } from '../data/graphics';
 import { FLAK } from '../data/flak';
 import { Flak } from './flak';
@@ -47,6 +48,7 @@ const DUST: Rgba = [0.85, 0.66, 0.46, 0.3];
 /** Auf Asphalt wirbelt nur wenig grauer Staub auf. */
 const ASPHALT_DUST: Rgba = [0.62, 0.6, 0.57, 0.1];
 /** Gischt und zerlaufendes Kielwasser. */
+const TRAIL_WHITE: Rgba = [0.94, 0.92, 0.87, 0.78];
 const FOAM: Rgba = [0.86, 0.93, 0.94, 0.5];
 const WASH: Rgba = [0.74, 0.88, 0.9, 0.26];
 const FLASH: Rgba = [1, 0.75, 0.3, 0.9];
@@ -1594,7 +1596,7 @@ export class Effects {
       } else {
         const big = p.kind === 'ballistic' ? 3 : p.damage > HEAVY_MISSILE ? 2.2 : p.kind === 'sam' ? 1.35 : p.kind === 'salvo' ? 0.95 : 0.8;
         this.rocketBatch.push(pose(x, y, z, big, big, big, p.pitch, p.yaw));
-        this.ribbons.extend(p, x - Math.sin(p.yaw) * 0.6 * big, y, z - Math.cos(p.yaw) * 0.6 * big, 0.62 * big, big > 1.3 ? TRAILS.life.big : TRAILS.life.rocket, [0.94, 0.92, 0.87, 0.78]);
+        this.ribbons.extend(p, x - Math.sin(p.yaw) * 0.6 * big, y, z - Math.cos(p.yaw) * 0.6 * big, 0.62 * big, big > 1.3 ? TRAILS.life.big : TRAILS.life.rocket, p.source.team === HUMAN ? this.ownTrail : TRAIL_WHITE);
         if (dt > 0) {
           const back = 0.75 * big;
           const [bx, bz] = [x - Math.sin(p.yaw) * back, z - Math.cos(p.yaw) * back];
@@ -1612,6 +1614,13 @@ export class Effects {
     this.drawBombs(w, dt, alpha);
     this.droneBatch.end();
     this.bombBatch.end();
+  }
+
+  /** Farbe der eigenen Raketenspuren aus der Ausrüstungskammer. */
+  private ownTrail: Rgba = TRAIL_WHITE;
+  setOwnTrail(color: string): void {
+    const c = new THREE.Color(color).convertLinearToSRGB();
+    this.ownTrail = [c.r, c.g, c.b, 0.8];
   }
 
   /** Durchgehender Rauchschweif: Abstand der Ballen nach Weg, nicht nach Zeit, sonst reißt er bei niedriger Bildrate. */

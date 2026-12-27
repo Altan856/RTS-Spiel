@@ -249,8 +249,9 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 135. Städte: ungleiche Blöcke, Allee, Zentrum mit Hochhäusern, fünf neue Gebäude, eigene Farbe, Höhe und Ausrichtung je Haus, Passanten, die bei Schüssen fliehen
 - [x] 136. Mehrspieler für zwei: Raum mit Code oder Link, schnelles Spiel, gegeneinander oder zusammen gegen zwei Computer. Gleichschritt mit eigenen, überall gleichen Rechenfunktionen, von selbst wieder angeglichen
 - [x] 137. Kampagne: fünf Länder, 22 Missionen, neue Ziele (Schiffe versenken, Gebiet erreichen, Frist)
-- [ ] 138. Meilenstein 7: Android-App und PC-Version aus demselben Code, automatisch auf GitHub gebaut
-- [ ] 139. Meilenstein 8: Shop nur mit Aussehen, ohne Vorteil im Spiel
+- [x] 138. Meilenstein 7, Grundlage: Android-App (Testversion) sowie Windows- und Linux-Version entstehen automatisch auf GitHub aus demselben Code. Offen: Konten bei Google, Apple und Steam, Signatur, iOS (braucht ein Apple-Entwicklerkonto), Größe unter die Grenze der Stores bringen
+- [x] 139. Meilenstein 8, Grundlage: Ausrüstungskammer mit Lackierungen, Raketenspuren und Fallschirmen, nur Aussehen. Freischalten mit Orden fürs Spielen. Offen: Bezahlen, das geht erst mit den Konten der Stores
+- [x] 140. Vier neue Karten: Altstadt, Inselstadt, Drei Städte, Polarhafen
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

@@ -102,6 +102,8 @@ const RING = 31;
 const buckets: number[][] = Array.from({ length: RING + 1 }, () => []);
 /** Ein feindliches Tor aufzuschießen lohnt sich nur, wenn der Weg außen herum viel weiter ist. */
 const GATE_COST = 420;
+/** Abstand der acht Nachbarzellen im Feld, hängt von der Kartengröße ab. */
+const stepBy = new Int32Array(8);
 /** Zellen hinter feindlichen Toren, die erst bei dieser Entfernung an der Reihe sind. */
 const later: { at: number; cell: number }[] = [];
 
@@ -125,6 +127,9 @@ function field(w: World, name: string, seeds: number[], wide: boolean): Uint16Ar
     open++;
   }
   const gates = w.gates > 0;
+  // Millionenfach gebraucht: Kartengröße und Abstand zu den Nachbarzellen einmal nachschlagen
+  const size = GRID;
+  for (let i = 0; i < 8; i++) stepBy[i] = STEP_Z[i]! * size + STEP_X[i]!;
   for (let d = 0; open > 0 || later.length; d++) {
     const bucket = buckets[d & RING]!;
     if (later.length) {
@@ -140,19 +145,16 @@ function field(w: World, name: string, seeds: number[], wide: boolean): Uint16Ar
       const c = bucket.pop()!;
       open--;
       if (dist[c] !== d) continue;
-      const x = c % GRID;
-      const z = (c - x) / GRID;
+      const x = c % size;
       for (let i = 0; i < 8; i++) {
-        const dx = STEP_X[i]!;
-        const dz = STEP_Z[i]!;
-        const nx = x + dx;
-        const nz = z + dz;
         // Erst die billige Prüfung: Schon besser erreichte Nachbarn sind der häufigste Fall.
-        const n = nz * GRID + nx;
+        const n = c + stepBy[i]!;
         let v = d + STEP_COST[i]! + nearBlocked[n]! * NEAR_BLOCKED_COST;
-        if (v >= dist[n]! || nx < 0 || nz < 0 || nx >= GRID || nz >= GRID || solid[n] || (wide && narrow[n])) continue;
+        if (v >= dist[n]! || solid[n] || (wide && narrow[n]) || n < 0 || n >= dist.length) continue;
+        const nx = x + STEP_X[i]!;
+        if (nx < 0 || nx >= size) continue;
         // Schräg nur, wenn beide angrenzenden Zellen frei sind
-        if (i > 3 && (solid[z * GRID + nx] || solid[nz * GRID + x])) continue;
+        if (i > 3 && (solid[c + STEP_X[i]!] || solid[n - STEP_X[i]!])) continue;
         if (gates && gateAt[n] && shut(w, n)) {
           v += GATE_COST;
           if (v >= dist[n]!) continue;

@@ -1,4 +1,5 @@
 /** Zeichnet alle Einheiten, Gebäude, Wracks und Jets. Gleiche Modelle liegen in gemeinsamen Stapeln. */
+import { HUMAN } from '../core/player';
 import { footing } from '../sim/airlift';
 import { rampInUse } from '../sim/landing';
 import { LANDING } from '../data/ships';
@@ -160,7 +161,7 @@ export class EntityRenderer {
       new InstanceBatch(scene, models[name].parts.hull!.geometry, surfaceMaterial(models[name].maps), { castShadow: true }, 6);
     this.bombers = planes('bomber');
     this.freighters.set('frachter', new FreighterRenderer(scene, models.frachter));
-    const canopy = (team: Team): InstanceBatch => new InstanceBatch(scene, parachute(true), new THREE.MeshStandardMaterial({ vertexColors: true, color: TEAM_PAINT[team]!.value, roughness: 0.85, side: THREE.DoubleSide }), { castShadow: true }, 8);
+    const canopy = (team: Team): InstanceBatch => new InstanceBatch(scene, parachute(true), (this.canopyPaint[team] = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide })), { castShadow: true }, 8);
     this.chutes = perTeam(MAX_TEAMS, canopy);
     this.canopies = new InstanceBatch(scene, parachute(false), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }), { castShadow: true }, 8);
     this.rope = new InstanceBatch(scene, new THREE.CylinderGeometry(0.035, 0.035, 1, 5).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#2a2620', roughness: 0.9 }), { castShadow: true }, 8);
@@ -634,6 +635,14 @@ export class EntityRenderer {
   }
 
   private readonly houseLooks = new WeakMap<House, HouseLook>();
+
+  /** Stoff der Fallschirme je Seite. */
+  private readonly canopyPaint: THREE.MeshStandardMaterial[] = [];
+
+  /** Farbe der eigenen Fallschirme, null = Teamfarbe. Alle anderen behalten ihre Teamfarbe. */
+  setOwnCanopy(color: string | null): void {
+    this.canopyPaint.forEach((m, team) => (m.color = color && team === HUMAN ? new THREE.Color(color) : TEAM_PAINT[team]!.value));
+  }
 
   /** Zivilgebäude. Ölpumpen nicken nur, wenn jemand sie betreibt. */
   private drawHouse(h: House): void {
