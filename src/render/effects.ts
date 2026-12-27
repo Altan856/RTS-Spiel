@@ -496,6 +496,17 @@ export class Effects {
     this.smoke.setDaylight(new THREE.Color(color));
   }
 
+  /** Dampf aus der Katapultschiene und Nachbrenner beim Start vom Deck. */
+  catapult(x: number, y: number, z: number, heading: number, dt: number): void {
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    this.afterburner(x - sin * 2.6, y + 0.8, z - cos * 2.6, dt);
+    if (!chance(70, dt)) return;
+    for (let i = 0; i < 3; i++) {
+      const back = rnd() * 5;
+      this.smoke.add(x - sin * back + mid() * 0.4, y, z - cos * back + mid() * 0.4, mid() * 0.8, 0.5 + rnd() * 0.7, mid() * 0.8, 1.6 + rnd(), 0.4, 2.4, [0.93, 0.95, 0.97, 0.5]);
+    }
+  }
+
   /** Heulender Warnturm: Rundumlicht, zwei Suchscheinwerfer streichen über den Boden, Schallwellen gehen von den Trichtern aus. */
   siren(x: number, y: number, z: number, time: number, dt: number): void {
     const blink = Math.sin(time * 9) > 0 ? 1 : 0.35;
@@ -512,9 +523,9 @@ export class Effects {
       const ground = heightAt(tx, tz) + 0.4;
       for (let i = 1; i <= 9; i++) {
         const t = i / 9;
-        this.fire.add(x + (tx - x) * t, y - 1 + (ground - y + 1) * t, z + (tz - z) * t, 0, 0, 0, 0.09, 0.7 + t * 2.3, 0.7 + t * 2.3, [1, 0.95, 0.78, 0.11]);
+        this.fire.add(x + (tx - x) * t, y - 1 + (ground - y + 1) * t, z + (tz - z) * t, 0, 0, 0, 0.13, 0.7 + t * 2.3, 0.7 + t * 2.3, [1, 0.95, 0.78, 0.13]);
       }
-      this.fire.add(tx, ground, tz, 0, 0, 0, 0.09, 4.6, 4.6, [1, 0.95, 0.78, 0.3]);
+      this.fire.add(tx, ground, tz, 0, 0, 0, 0.13, 4.6, 4.6, [1, 0.95, 0.78, 0.34]);
     }
     if (chance(4, dt)) for (let i = 0; i < 22; i++) {
       const a = (i / 22) * TAU;

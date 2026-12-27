@@ -1,4 +1,5 @@
 /** Zeichnet alle Einheiten, Gebäude, Wracks und Jets. Gleiche Modelle liegen in gemeinsamen Stapeln. */
+import { DECK } from '../data/airfield';
 import { at, type Facing, facingAngle, turned, unturned } from '../core/facing';
 import * as THREE from 'three';
 import { clamp, lerp, lerpAngle, wrapAngle } from '../core/math';
@@ -219,7 +220,7 @@ export class EntityRenderer {
     for (const h of w.houses) if (this.inView(h.x, h.z)) this.drawHouse(h);
     for (const c of w.variety?.crates ?? []) {
       const high = (c.lands - w.time) * PARACHUTE.crateFall;
-      if (high > 0) this.chutes[0].push(pose(c.x, heightAt(c.x, c.z) + high + PARACHUTE.above + 1.2, c.z, PARACHUTE.size * 1.5, PARACHUTE.size * 1.5, PARACHUTE.size * 1.5, 0, c.id, Math.sin(this.time * 2) * PARACHUTE.swing));
+      if (high > 0) this.chutes[0].push(pose(c.x, heightAt(c.x, c.z) + high + PARACHUTE.above + 1.2, c.z, PARACHUTE.size * 1.1, PARACHUTE.size * 1.1, PARACHUTE.size * 1.1, 0, c.id, Math.sin(this.time * 2) * PARACHUTE.swing));
     }
     for (const u of w.units) if (this.inView(u.x, u.z) && isSeen(w, u)) this.drawUnit(w, u, dt, alpha);
     for (const b of w.buildings) if (this.inView(b.x, b.z) && isSeen(w, b)) this.drawBuilding(w, b, dt, alpha);
@@ -480,6 +481,7 @@ export class EntityRenderer {
     const spin = k * k * (3 - 2 * k) * Math.PI * -2 * u.steerSide;
     if (u.evade > 0 && dt > 0) this.effects.flareTrail(x, y, z, dt);
     this.pick(this.fighters, u.team, type)?.draw(u.team, x, y, z, b.pitch, heading, b.roll + spin, alt < 4.5, false, scale);
+    if (dt > 0 && u.def.crew && f.phase === 'roll' && alt < DECK.freeAt) this.effects.catapult(x, y - 0.8, z, heading, dt);
     if (dt <= 0 || u.speed < 4) return;
     // Nachbrenner beim Start, Kondensstreifen an den Flügelspitzen in engen Kurven
     const [sin, cos] = [Math.sin(heading), Math.cos(heading)];

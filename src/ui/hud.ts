@@ -369,7 +369,7 @@ export class Hud {
       const mine = w.sides[HUMAN]!;
       const best = Math.max(...w.sides.filter((o) => o !== mine).map((o) => v.points[o] ?? 0));
       const zones = v.zones.map((z) => `<i class="${z.side === null ? '' : z.side === mine ? 'ours' : 'theirs'}">${z.name}</i>`).join('');
-      text += `<span class="zones">${zones} Du <b>${v.points[mine] ?? 0}</b> : ${best} Gegner, Ziel ${ZONES.points}${w.time < ZONES.opens ? `, zählt in ${Math.ceil(ZONES.opens - w.time)} s` : ''}</span>`;
+      text += `<span class="zones">${zones} Du <b>${v.points[mine] ?? 0}</b> : ${best}${w.time < ZONES.opens ? `, zählt in ${Math.ceil(ZONES.opens - w.time)} s` : ` von ${ZONES.points}`}</span>`;
     }
     if (v.now) text += `<span>${v.now.kind === 'sturm' ? STORM_NAMES[MAPS[w.map].climate] : EVENTS[v.now.kind].name}, noch <b>${Math.max(0, Math.ceil(v.now.until - w.time))} s</b></span>`;
     return text;
