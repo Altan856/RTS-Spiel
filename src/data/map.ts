@@ -399,7 +399,7 @@ const BASE: Record<MapType, MapDef> = {
     ],
     homes: [[104, 160], [104, 48], [40, 180], [168, 28], [168, 180], [40, 28]],
     ore: [[122, 172, 13, 2200], [84, 172, 13, 2200], [22, 194, 13, 2200], [58, 192, 12, 2200], [186, 194, 13, 2200], [150, 192, 12, 2200], [14, 134, 11, 2600], [194, 134, 11, 2600]],
-    houses: [['tankstelle', 58, 116], ['oelpumpe', 84, 142], ['oelpumpe', 122, 142], ['tankstelle', 122, 120], ['oelpumpe', 60, 152]],
+    houses: [['tankstelle', 58, 116], ['oelpumpe', 84, 142], ['oelpumpe', 122, 142], ['tankstelle', 131, 118], ['oelpumpe', 60, 152]],
   },
   polarhafen: {
     name: 'Polarhafen', text: 'Ein Eismeer in der Mitte, an jedem Ufer eine Hafenstadt. Zwei schmale Landbrücken außen herum', climate: 'schnee', seed: 349, grid: 208, naval: true, fixed: true,
