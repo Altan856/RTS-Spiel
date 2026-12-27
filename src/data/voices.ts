@@ -1,4 +1,4 @@
-/** Funksprüche. Alle Texte sind selbst geschrieben. Gesprochen werden sie von den Stimmen, die das Gerät mitbringt. */
+/** Funksprüche und Ansagen. Alle Texte sind selbst geschrieben, die Aufnahmen erzeugt `tools/sounds/voices.ts` mit einer freien Stimme (CC0). */
 import type { CountryType } from './countries';
 
 /** Wer antwortet. */
@@ -7,47 +7,45 @@ export type Line = 'da' | 'fahren' | 'angriff';
 
 export const VOICES: Record<Speaker, Record<Line, readonly string[]>> = {
   soldat: {
-    da: ['Trupp bereit.', 'Hier Infanterie.', 'Was liegt an?', 'Wir hören.'],
-    fahren: ['Sind unterwegs.', 'Marsch, Marsch!', 'Verstanden, wir gehen.', 'Köpfe unten, los.'],
-    angriff: ['Feuer frei!', 'Wir greifen an!', 'Ziel gesehen!', 'Drauf da!'],
+    da: ['Trupp bereit!', 'Hier Infanterie.', 'Was liegt an?', 'Wir hören.', 'Warten auf Befehle.'],
+    fahren: ['Sind unterwegs.', 'Marsch, Marsch!', 'Verstanden, wir gehen.', 'Köpfe unten, los!', 'Bewegung, Leute!'],
+    angriff: ['Feuer frei!', 'Wir greifen an!', 'Da vorne sind sie!', 'Drauf da!', 'Macht sie fertig!'],
   },
   fahrzeug: {
-    da: ['Motor läuft.', 'Besatzung bereit.', 'Panzer hört.', 'Geladen und bereit.'],
-    fahren: ['Wir rollen.', 'Ketten in Bewegung.', 'Kurs liegt an.', 'Fahren vor.'],
-    angriff: ['Turm dreht ein.', 'Ziel erfasst.', 'Geschütz feuert!', 'Den holen wir uns.'],
+    da: ['Motor läuft.', 'Besatzung bereit.', 'Hier Panzer eins.', 'Geladen und bereit.', 'Stahl wartet.'],
+    fahren: ['Wir rollen.', 'Setzen uns in Bewegung.', 'Kurs liegt an.', 'Fahren vor.', 'Aus dem Weg da vorne.'],
+    angriff: ['Turm schwenkt ein.', 'Ziel erfasst!', 'Achtung, Feuer!', 'Den holen wir uns!', 'Granate im Rohr!'],
   },
   flieger: {
-    da: ['Startfreigabe erbeten.', 'Pilot hört.', 'Alle Systeme gut.'],
-    fahren: ['Neuer Kurs.', 'Sind in der Luft.', 'Drehen ab.'],
-    angriff: ['Gehen in den Sturzflug.', 'Waffen scharf.', 'Ziel im Visier.'],
+    da: ['Pilot meldet sich.', 'Alle Systeme gut.', 'Staffel bereit.'],
+    fahren: ['Neuer Kurs.', 'Sind in der Luft.', 'Drehen ab.', 'Verstanden, Kurs geändert.'],
+    angriff: ['Wir greifen an.', 'Waffen scharf.', 'Ziel im Visier.', 'Bomben sind unterwegs!'],
   },
   schiff: {
-    da: ['Brücke hört.', 'Alle Mann an Deck.', 'Maschinen bereit.'],
-    fahren: ['Volle Kraft voraus.', 'Setzen Kurs.', 'Leinen los.'],
-    angriff: ['Geschütze ausrichten.', 'Breitseite!', 'Feindschiff voraus.'],
+    da: ['Hier spricht die Brücke.', 'Alle Mann an Deck.', 'Maschinen bereit.', 'Schiff gefechtsklar.'],
+    fahren: ['Volle Kraft voraus.', 'Setzen Kurs.', 'Leinen los.', 'Ruder hart rum.'],
+    angriff: ['Geschütze ausrichten!', 'Volle Breitseite!', 'Feindschiff voraus!', 'Alle Rohre, Feuer!'],
   },
   arbeiter: {
-    da: ['Ja, Chef?', 'Bereit zur Arbeit.', 'Was wird gebaut?'],
-    fahren: ['Fahre los.', 'Bin schon weg.', 'Geht klar.'],
+    da: ['Ja, Chef?', 'Bereit zur Arbeit.', 'Was wird gebaut?', 'Werkzeug liegt bereit.'],
+    fahren: ['Fahre los.', 'Bin schon weg.', 'Geht klar.', 'Wird gemacht.'],
     angriff: ['Ich bin doch nur Arbeiter!'],
   },
 };
 
-/** Tonhöhe und Tempo der Stimme je Land, damit sie sich unterscheiden. */
-export const VOICE_STYLE: Record<CountryType, { pitch: number; rate: number }> = {
-  usa: { pitch: 0.85, rate: 1.12 },
-  china: { pitch: 1, rate: 1.18 },
-  grf: { pitch: 0.7, rate: 1.05 },
-  syndikat: { pitch: 0.55, rate: 1 },
-  tuerkei: { pitch: 0.8, rate: 1.08 },
-  russland: { pitch: 0.6, rate: 0.98 },
-  europa: { pitch: 0.95, rate: 1.1 },
-  arabien: { pitch: 0.78, rate: 1.04 },
-  indien: { pitch: 0.92, rate: 1.16 },
-  pakistan: { pitch: 0.82, rate: 1.1 },
-  japan: { pitch: 1.05, rate: 1.14 },
-  afrika: { pitch: 0.72, rate: 1.06 },
-  suedamerika: { pitch: 0.88, rate: 1.12 },
+/** Ansagen aus der Zentrale. */
+export const ANNOUNCER = {
+  gebaut: 'Bau abgeschlossen.', einheit: 'Einheit bereit.', angriff: 'Unsere Basis wird angegriffen!', truppen: 'Unsere Einheiten werden angegriffen!', luft: 'Achtung, feindliche Flugzeuge!',
+  geld: 'Nicht genug Vorräte.', strom: 'Wir brauchen mehr Energie.', super: 'Superwaffe bereit.', superfeind: 'Achtung! Der Gegner setzt eine Superwaffe ein!', rang: 'Beförderung. Neuer Generalspunkt.',
+  forschung: 'Forschung abgeschlossen.', verloren: 'Gebäude verloren.', sieg: 'Gegner vernichtet. Der Sieg ist unser!', niederlage: 'Wir haben verloren.', start: 'Willkommen zurück, General.', stellung: 'Stellung eingenommen.',
+} as const;
+export type Announcement = keyof typeof ANNOUNCER;
+/** Dieselbe Ansage frühestens nach so vielen Sekunden wieder, und so viel Pause zwischen zwei verschiedenen. */
+export const ANNOUNCE = { again: { gebaut: 6, einheit: 14, angriff: 25, truppen: 40, luft: 30, geld: 10, strom: 40 } as Partial<Record<Announcement, number>>, pause: 1.6 };
+
+/** Tonhöhe und Tempo je Land, damit sich die Truppen unterscheiden. 1 = wie aufgenommen. */
+export const VOICE_STYLE: Record<CountryType, number> = {
+  usa: 1, china: 1.05, grf: 0.94, syndikat: 0.88, tuerkei: 0.97, russland: 0.9, europa: 1.02, arabien: 0.95, indien: 1.04, pakistan: 0.98, japan: 1.07, afrika: 0.92, suedamerika: 1.01,
 };
 
 /** Sekunden Ruhe zwischen zwei Antworten der Truppen. */

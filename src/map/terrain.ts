@@ -2,6 +2,7 @@
 import { clamp, lerp, smoothstep } from '../core/math';
 import { MapRng } from '../core/rng';
 import { DECK, type Ellipse, MAP_CELL, MAP_GRID, type MapDef, MAPS, type MapType } from '../data/map';
+import { HILLS } from '../data/landscape';
 import { planStreets, roadRaster, type Streets } from './roads';
 
 export const CELL = MAP_CELL;
@@ -87,6 +88,30 @@ export function lakeField(cx: number, cz: number): number {
   return inEllipses(lakes, cx, cz) + noise;
 }
 
+/** Stellen, die eben bleiben: Mitte x, Mitte z und Abstand, ab dem es hügelig werden darf. */
+let level: Ellipse[] = [];
+function levelSpots({ homes, ore, houses }: MapDef): Ellipse[] {
+  return [
+    ...homes.map(([x, z]): Ellipse => [x, z, HILLS.keepFromHome, 0]),
+    ...mirrored(ore.map(([x, z]): Ellipse => [x, z, HILLS.keepFromOre, 0])),
+    ...mirrored(houses.map(([, x, z]): Ellipse => [x + 1.5, z + 1.5, HILLS.keepFromHouse, 0])),
+  ];
+}
+
+/** Sanfte Hügel im offenen Gelände, 0 wo gebaut, gesammelt und gefahren wird. */
+export function hills(cx: number, cz: number, lake: number): number {
+  let room = smoothstep(-0.55, -1.6, lake) * smoothstep(HILLS.keepFromRoad * 0.2, HILLS.keepFromRoad, roadDistance(cx, cz));
+  if (room <= 0) return 0;
+  if (STREETS.towns.length) room *= 1 - inTown(cx, cz);
+  for (const [x, z, keep] of level) {
+    const d = Math.hypot(cx - x, cz - z);
+    if (d < keep + HILLS.fade) room *= smoothstep(keep, keep + HILLS.fade, d);
+    if (room <= 0) return 0;
+  }
+  const wave = symmetric((x, z) => fbm(x * HILLS.scale + 77, z * HILLS.scale + 19), cx, cz);
+  return room * smoothstep(-0.2, 0.26, wave) * HILLS.height;
+}
+
 /** Genaue Höhe ohne Raster, nur für die Darstellung der Felsen. */
 export function computeHeight(x: number, z: number): number {
   const cx = x / CELL;
@@ -98,6 +123,7 @@ export function computeHeight(x: number, z: number): number {
     h += smoothstep(0, 0.42, rock) * (5.2 + 2.6 * fbm(cx * 0.3, cz * 0.3)) + smoothstep(0.55, 0.75, rock) * 1.8;
   }
   const lake = lakeField(cx, cz);
+  h += hills(cx, cz, lake);
   if (lake > -0.1) h -= smoothstep(-0.1, 0.5, lake) * 2.4;
   if (lake > -0.8 && lake < 0.05 && roadGrid.length) {
     // Rampe hinauf zur Brücke
@@ -266,6 +292,7 @@ export function useMap(type: MapType): void {
   rocks = mirrored(MAP.rocks);
   lakes = mirrored(MAP.lakes);
   islands = mirrored(MAP.islands ?? []);
+  level = levelSpots(MAP);
   STREETS = planStreets(MAP, GRID);
   roadGrid = new Float32Array(0);
   if (STREETS.roads.length) roadGrid = roadRaster(STREETS.roads, GRID, ROAD_FINE, ROAD_FAR);

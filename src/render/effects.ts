@@ -1,4 +1,6 @@
 /** Kurzlebige Effekte: Mündungsfeuer, Geschosse, Explosionen, Trümmer, Brandflecken, Rauch. */
+import { withFog } from './fog';
+import { CRATERS } from '../data/landscape';
 import { SORTIES } from '../data/sorties';
 import { at } from '../core/facing';
 import * as THREE from 'three';
@@ -10,7 +12,7 @@ import { FIELD_REPAIR } from '../data/powers';
 import { HARVEST } from '../data/rules';
 import { FALL_SECONDS } from '../data/superweapons';
 import { SEA_LEVEL } from '../data/map';
-import { cellAt, heightAt, ROAD_CELLS } from '../map/terrain';
+import { cellAt, heightAt, ROAD_CELLS, ROCK_CELLS } from '../map/terrain';
 import { aimHeight } from '../sim/combat';
 import type { BombKind, Building, Entity, GameEvent, Projectile, Unit, World } from '../sim/types';
 import { isVisibleAt, TICK } from '../sim/world';
@@ -103,6 +105,32 @@ interface DelayedWave {
 
 export type ExplosionListener = (x: number, z: number, size: number, small: boolean) => void;
 
+/** Kraterwall mit Radius 1: dunkler Grund, unregelmäßiger Rand, nach außen auslaufend. */
+function craterShape(): THREE.BufferGeometry {
+  // Abstand, Höhe, Helligkeit und Deckkraft je Ring
+  const rings = [[0, 0.02, 0.26, 1], [0.3, 0.03, 0.27, 1], [0.52, 0.1, 0.34, 1], [0.7, 0.3, 0.52, 1], [0.84, 0.44, 0.78, 1], [0.98, 0.32, 0.82, 1], [1.16, 0.12, 0.8, 0.75], [1.42, 0.02, 0.8, 0.3], [1.72, 0.0, 0.8, 0]] as const;
+  const N = 34;
+  const [position, color, index]: [number[], number[], number[]] = [[], [], []];
+  rings.forEach(([r, h, tone, alpha], k) => {
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * TAU;
+      const wild = 1 + Math.sin(a * 3 + k * 0.4) * 0.07 + Math.sin(a * 7 + 1) * 0.05 + Math.sin(a * 13 + k) * 0.03;
+      position.push(Math.cos(a) * r * wild, h * (0.72 + 0.4 * Math.abs(Math.sin(a * 5 + k))), Math.sin(a) * r * wild);
+      color.push(tone * 0.92, tone * 0.8, tone * 0.68, alpha);
+      if (k) {
+        const [p, q] = [(k - 1) * N + i, (k - 1) * N + ((i + 1) % N)];
+        index.push(p, q, p + N, q, q + N, p + N);
+      }
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(position), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(color), 4));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
 export class Effects {
   /** Stärke des Bildwackelns, das neue Explosionen auslösen. Wird vom Aufrufer abgeholt. */
   shake = 0;
@@ -121,6 +149,9 @@ export class Effects {
   private readonly bombBatch: InstanceBatch;
   private readonly scorchMarks: THREE.InstancedMesh;
   private scorchIndex = 0;
+  private readonly craters: { x: number; z: number; radius: number; turn: number; age: number }[] = [];
+  private readonly craterBatch: InstanceBatch;
+  private world: World | null = null;
   private readonly tracers: Tracer[] = [];
   private readonly beams: Beams;
   private readonly debris: Debris[] = [];
@@ -136,6 +167,7 @@ export class Effects {
   constructor(
     scene: THREE.Scene,
     blastTexture: THREE.Texture,
+    groundColor: THREE.Texture,
     private readonly look: { x: number; z: number },
     private readonly onExplosion: ExplosionListener,
   ) {
@@ -191,6 +223,16 @@ export class Effects {
       }),
       { renderOrder: 3 }, 32, 64,
     );
+    this.craterBatch = new InstanceBatch(scene, craterShape(), withFog(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), undefined, {
+      // Echte Erde vom Boden der Karte, zum Rand hin läuft sie aus
+      key: 'krater',
+      patch: (shader) => {
+        shader.uniforms.groundColor = { value: groundColor };
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray groundColor;')
+          .replace('#include <color_fragment>', 'vec4 soil = texture(groundColor, vec3(vWorldXZ * .21, 1.));\n  diffuseColor.rgb = soil.rgb * vColor.rgb;\n  diffuseColor.a = smoothstep(.0, .55, vColor.a + (soil.a - .5) * .7 * step(vColor.a, .98));');
+      },
+    }), { receiveShadow: true, renderOrder: 1 }, 32);
     this.scorchMarks = createInstances(
       scene,
       new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
@@ -204,6 +246,7 @@ export class Effects {
   }
 
   clear(): void {
+    this.craters.length = 0;
     this.doomsday.clear();
     this.fireballs.clear();
     this.smoke.clear();
@@ -213,6 +256,31 @@ export class Effects {
     this.shake = 0;
     for (let i = 0; i < MAX_SCORCH; i++) this.scorchMarks.setMatrixAt(i, HIDDEN);
     this.scorchMarks.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Trichter mit aufgeworfenem Wall. Auf Straßen, unter Gebäuden und dicht an einem anderen entsteht keiner. */
+  private crater(x: number, z: number, radius: number): void {
+    if (ROAD_CELLS[cellAt(x, z)] || ROCK_CELLS[cellAt(x, z)] || this.world?.occupied[cellAt(x, z)]) return;
+    const near = this.craters.find((c) => Math.hypot(c.x - x, c.z - z) < Math.max(c.radius, radius) * 0.8);
+    if (near) {
+      near.radius = Math.max(near.radius, radius);
+      near.age = 0;
+      return;
+    }
+    if (this.craters.length >= CRATERS.most) this.craters.shift();
+    this.craters.push({ x, z, radius, turn: rnd() * TAU, age: 0 });
+  }
+
+  private drawCraters(dt: number): void {
+    this.craterBatch.begin();
+    for (const c of this.craters) {
+      c.age += dt;
+      // Zum Schluss sinkt der Wall langsam ein
+      const left = Math.min(1, (CRATERS.seconds - c.age) / 12);
+      if (left > 0) this.craterBatch.push(pose(c.x, heightAt(c.x, c.z) + 0.03, c.z, c.radius, c.radius * 0.62 * left * Math.min(1, c.age * 6), c.radius, 0, c.turn));
+    }
+    this.craterBatch.end();
+    if (this.craters[0] && this.craters[0].age > CRATERS.seconds) this.craters.shift();
   }
 
   /* ---------- Ereignisse der Simulation ---------- */
@@ -978,12 +1046,15 @@ export class Effects {
     const i = this.scorchIndex++ % MAX_SCORCH;
     this.scorchMarks.setMatrixAt(i, pose(x, heightAt(x, z) + 0.07, z, size, 1, size, 0, rnd() * 7));
     this.scorchMarks.instanceMatrix.needsUpdate = true;
+    if (size >= CRATERS.from) this.crater(x, z, Math.min(9, size * CRATERS.scale));
   }
 
   /* ---------- Dauereffekte, abgeleitet aus dem Spielzustand ---------- */
 
   /** `alpha`: Anteil zwischen letztem und aktuellem Simulationsschritt. */
   update(w: World, dt: number, alpha: number, pointScale: number): void {
+    this.world = w;
+    this.drawCraters(dt);
     if (dt > 0) {
       for (const u of w.units) if (isVisibleAt(w, u.x, u.z)) this.unitTrail(w, u, dt);
       for (const b of w.buildings) if (isVisibleAt(w, b.x, b.z)) this.buildingSmoke(b, COUNTRIES[w.countries[b.team]].look, dt);

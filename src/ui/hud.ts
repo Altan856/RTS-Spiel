@@ -205,7 +205,9 @@ export class Hud {
     setText(byId('mon'), String(Math.floor(w.money[HUMAN])));
     setText(byId('pw'), `${w.power[HUMAN].used} / ${w.power[HUMAN].made}`);
     byId('pwr').hidden = COUNTRIES[w.countries[HUMAN]].noPower === true;
-    byId('pwr').classList.toggle('low', lowPower(w, HUMAN));
+    const dim = lowPower(w, HUMAN);
+    if (dim && !byId('pwr').classList.contains('low')) this.audio.announce('strom');
+    byId('pwr').classList.toggle('low', dim);
     this.followSelection();
     for (const card of this.cards) card.update();
     this.updateSquads();

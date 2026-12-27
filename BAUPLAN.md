@@ -197,9 +197,9 @@ Siebte Runde, Rückmeldung vom Handy am 27.12. Meilenstein 7 und 8 bleiben zu.
 - [x] 85. Eigene Superwaffe für die Türkei (Hyperschallschlag), Feuersturm und Drohnenschwarm stärker
 - [x] 86. Fähigkeiten und Superwaffe als feste Leiste am Bildrand
 - [x] 87. Aufklärung und Satellit merken sich keine gegnerischen Gebäude
-- [ ] 88. Landschaft: Gras in 3D, Hügel, Krater, tiefe Spuren
-- [ ] 89. Kamera näher und flacher, frei neigbar
-- [ ] 90. Echte Sprecher statt der Stimme des Geräts
+- [x] 88. Landschaft: Gras in 3D, Hügel, Krater, tiefe Spuren
+- [x] 89. Kamera näher, wird beim Heranzoomen flacher
+- [x] 90. Aufgenommene Funksprüche und Ansagen statt der Stimme des Geräts
 - [ ] 91. Bessere Soldatenbewegungen
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 

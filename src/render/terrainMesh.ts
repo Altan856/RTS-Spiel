@@ -77,7 +77,7 @@ function createGround(arena: ArenaAssets): THREE.Mesh[] {
     splat[i * 4 + 1] = smoothstep(-0.06, 0.05, rock);
     splat[i * 4 + 2] = lake > -1.3 ? smoothstep(-1.05, -0.35, lake + n * 0.45) * (1 - smoothstep(-0.14, -0.02, lake)) : 0;
     // Tropen: Gras überall, am Strand und auf ausgetretenen Stellen bleibt Sand
-    if (climate.lush) splat[i * 4 + 2] = Math.max(splat[i * 4 + 2]! * 0.4, climate.lush * smoothstep(-0.28, 0.12, fbm(x * 0.05 + 60, z * 0.05) + n * 0.4 + 0.12) * (1 - smoothstep(-0.42, -0.16, lake)) * (1 - smoothstep(-0.1, 0.1, rock) * 0.6));
+    if (climate.lush) splat[i * 4 + 2] = Math.max(splat[i * 4 + 2]! * 0.4, climate.lush * smoothstep(-0.28, 0.12, fbm(x * 0.05 + 60, z * 0.05) + n * 0.4 + 0.12 + (climate.cover ?? 0)) * (1 - smoothstep(-0.42, -0.16, lake)) * (1 - smoothstep(-0.1, 0.1, rock) * 0.6));
     splat[i * 4 + 3] = smoothstep(-0.22, -0.04, lake);
     tint[i] = 1 + fbm(x * 0.03 + 11, z * 0.03 + 4) * 0.16 + n * 0.06;
   }

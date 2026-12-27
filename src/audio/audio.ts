@@ -3,7 +3,7 @@ import { loadText, saveText } from '../app/storage';
 import { clamp } from '../core/math';
 import type { CountryType } from '../data/countries';
 import { type Beep, type Loop, LOOP_LENGTHS, LOOPS, MAX_VOICES, type Sound, type SoundDef, SOUNDS } from '../data/sounds';
-import type { Line } from '../data/voices';
+import type { Announcement, Line } from '../data/voices';
 import type { Entity } from '../sim/types';
 import { Music } from './music';
 import { Voice } from './voice';
@@ -75,6 +75,7 @@ export class GameAudio {
       this.echo = ctx.createGain();
       this.echo.connect(room).connect(this.master);
       this.ctx = ctx;
+      this.voice.attach(ctx, this.master);
       this.music.attach(ctx, ctx.destination, () => (this.muted ? 0 : this.musicVolume));
       void this.load(ctx);
     } catch {
@@ -129,11 +130,17 @@ export class GameAudio {
   /** Eine der Einheiten antwortet über Funk. */
   answer(units: readonly Entity[], line: Line): void {
     const u = units[Math.floor(Math.random() * units.length)];
-    if (this.enabled && !this.muted && u?.kind === 'unit') this.voice.answer(u.def, line, this.volume);
+    if (this.enabled && !this.muted && u?.kind === 'unit') this.voice.answer(u.def, line, 1);
+  }
+
+  /** Ansage der Zentrale. */
+  announce(what: Announcement): void {
+    if (this.enabled && !this.muted) this.voice.announce(what, 1);
   }
 
   startMusic(country: CountryType): void {
     this.voice.country = country;
+    void this.voice.load();
     this.music.play(country);
   }
 

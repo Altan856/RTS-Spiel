@@ -20,6 +20,7 @@ import { InstanceBatch, pose } from './instances';
 import type { Model, ModelAssets, ModelName } from './models/assets';
 import { setViewDistance } from './models/detail';
 import { drawOverlay, Overlay } from './overlay';
+import { Grass } from './grass';
 import { Scenery } from './scenery';
 import { createEnvironment } from './environment';
 import { Stage } from './stage';
@@ -38,6 +39,7 @@ export class GameView {
   private terrain: TerrainMesh;
   private scenery: Scenery;
   private streets: Streets;
+  private grass: Grass;
   private readonly effects: Effects;
   private readonly entities: EntityRenderer;
   private readonly rings: InstanceBatch;
@@ -66,8 +68,9 @@ export class GameView {
     setEnvironment(createEnvironment(this.stage.renderer));
     this.terrain = new TerrainMesh(scene, models.arena);
     this.scenery = new Scenery(scene, models.arena, models.models.vorrat, this.onFell);
-    this.effects = new Effects(scene, models.arena.blast, this.stage.look, onExplosion);
+    this.effects = new Effects(scene, models.arena.blast, models.arena.groundColor, this.stage.look, onExplosion);
     this.streets = this.createStreets();
+    this.grass = new Grass(scene);
     this.entities = new EntityRenderer(scene, this.effects, models, this.stage.inView);
     this.contacts = new ContactShadows(scene);
     this.lamps = new Lamps(scene);
@@ -101,6 +104,9 @@ export class GameView {
     this.scenery = new Scenery(this.stage.scene, this.models.arena, this.models.models.vorrat, this.onFell);
     this.streets.dispose();
     this.streets = this.createStreets();
+    this.grass.dispose();
+    this.grass = new Grass(this.stage.scene);
+    this.grass.setQuality(this.stage.quality);
     this.shownDaytime = null;
     this.propsDirty = true;
     return true;
@@ -124,6 +130,7 @@ export class GameView {
     this.effects.clear();
     this.streets.reset();
     this.scenery.reset();
+    this.grass.reset();
     this.entities.clear();
     resetFog();
     this.stage.shake = 0;
@@ -144,6 +151,7 @@ export class GameView {
     if ((e.type === 'bombHit' || e.type === 'impact') && radius) {
       this.streets.blast(e.x, e.z, radius);
       this.scenery.blast(e.x, e.z, radius);
+      this.grass.press(e.x, e.z, radius * 0.8, 1);
     }
   }
 
@@ -154,6 +162,8 @@ export class GameView {
     this.propsDirty = false;
     this.scenery.draw(w, dt, this.stage.inView);
     this.streets.draw(w, dt, this.stage.inView);
+    this.grass.setQuality(this.stage.quality);
+    this.grass.draw(w, dt, this.stage.distance, this.stage.inView);
 
     this.terrain.update(dt);
     this.entities.update(w, dt, alpha);

@@ -27,7 +27,7 @@ Alle anderen Modelle, Animationen, Texturen, Explosionen und Symbole entstehen i
 `docs/fraktionen-vorschau.png` ist eine Stilvorlage und nicht Teil des Spiels.
 
 ## Stimmen
-Die Funksprüche sind selbst geschrieben (`src/data/voices.ts`). Gesprochen werden sie von der Sprachausgabe des Geräts, das Spiel enthält keine Aufnahmen.
+Funksprüche und Ansagen (`src/assets/stimmen/`) sind selbst geschrieben (`src/data/voices.ts`) und mit `tools/sounds/voices.ts` erzeugt. Stimme: „Thorsten“ von Thorsten Müller (https://github.com/thorstenMueller/Thorsten-Voice), CC0 1.0, Modell `de_DE-thorsten_emotional-medium` (https://huggingface.co/rhasspy/piper-voices). Es baut auf dem Modell „rdh“ auf, das ebenfalls CC0 ist. Das Programm Piper wird nur zum Erzeugen benutzt und nicht ausgeliefert.
 
 ## Flaggen
 Die Flaggen der USA, Chinas, der Türkei, Russlands, Indiens, Pakistans und Japans sind Hoheitszeichen und werden im Code gezeichnet (`src/render/flagArt.ts`), es liegen keine fremden Bilddateien bei. Die Zeichen von Europa, Arabischer Union, Afrikanischer Union, Südamerika, GRF und Syndikat sind frei erfunden und absichtlich nicht die Embleme bestehender Organisationen.

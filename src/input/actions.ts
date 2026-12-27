@@ -81,6 +81,7 @@ export class Actions {
     if (problem) {
       this.ui.toast(problem);
       this.audio.play('error');
+      if (problem === 'Nicht genug Vorräte') this.audio.announce('geld');
     }
     this.ui.refresh();
     return !problem;

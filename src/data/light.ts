@@ -1,5 +1,7 @@
 /** Licht der Arena. Die Pflanzenbilder sind mit genau diesen Werten gerendert, nach Änderungen `npm run arena -- pflanzen`. */
 export const CAMERA_PITCH = 0.98;
+/** Unter diesem Abstand neigt sich die Kamera beim Heranzoomen bis zu diesem Winkel. */
+export const CAMERA_NEAR = { from: 52, pitch: 0.62 };
 
 export const SUN = {
   /** Richtung zur Sonne. */

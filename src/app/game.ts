@@ -1,4 +1,5 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
+import { type Announcement } from '../data/voices';
 import { STYLES, VICTORY, VICTORY_TYPES } from '../data/variety';
 import { TRAINING } from '../data/training';
 import { createTraining, Training } from './training';
@@ -295,6 +296,8 @@ export class Game {
     look.z = this.session.world.homes[HUMAN][1] * CELL + 2;
     this.play();
     this.showToast(`Dein Gegner: ${COUNTRIES[rivalCountry].generals[rival]}, ${COUNTRIES[rivalCountry].name}`, true);
+    // Kurz warten, bis die Aufnahmen da sind
+    setTimeout(() => this.audio.announce('start'), 2500);
   }
 
   resume(): void {
@@ -457,6 +460,7 @@ export class Game {
 
   private showResult(title: string, text: string): void {
     this.session.mode = 'end';
+    if (this.session.world.result) this.audio.announce(this.session.world.result > 0 ? 'sieg' : 'niederlage');
     this.session.world.revealAll = true;
     this.session.selection.clear();
     this.audio.enabled = false;
@@ -705,9 +709,13 @@ export class Game {
         if (e.building.team !== HUMAN || this.showcase) break;
         this.showToast(`${e.building.def.name} fertig`, true);
         this.audio.play('done');
+        this.audio.announce('gebaut');
         break;
       case 'trained':
-        if (e.unit.team === HUMAN) this.audio.play('ready');
+        if (e.unit.team === HUMAN) {
+          this.audio.play('ready');
+          this.audio.announce('einheit');
+        }
         break;
       case 'squadReady':
         if (e.team === HUMAN) this.actions.groupSquad(e.squad);
@@ -720,6 +728,7 @@ export class Game {
         this.alarm(
           e.target, e.target.kind === 'building' ? 'Basis wird angegriffen!' : `${e.target.def.name} wird angegriffen!`,
           e.target.kind === 'building' && w.buildings.some((b) => b.team === HUMAN && b.def.warns && b.done) ? 'basisalarm' : 'alarm',
+          e.target.kind === 'building' ? 'angriff' : 'truppen',
         );
         break;
       case 'airstrike':
@@ -735,17 +744,24 @@ export class Game {
       case 'generalRank':
         if (e.team !== HUMAN) break;
         this.showToast(`Generalsrang ${e.rank}! ${CAREER.points[e.rank - 1]} neue Punkte im Reiter „General“`, true);
+        this.audio.announce('rang');
         this.audio.play('rank');
         break;
       case 'superReady':
-        if (e.team === HUMAN) this.showToast('Superwaffe bereit!', true);
+        if (e.team === HUMAN) {
+          this.showToast('Superwaffe bereit!', true);
+          this.audio.announce('super');
+        }
         else this.showToast('Die feindliche Superwaffe ist bereit!');
         this.audio.play(e.team === HUMAN ? 'done' : 'alarm');
         break;
       case 'superLaunch':
         this.audio.play('launch');
         if (e.team === HUMAN) this.showToast(`${SUPERWEAPONS[e.kind].name} ausgelöst`, true);
-        else this.alarm(e, `${SUPERWEAPONS[e.kind].name}! Bring deine Truppen weg!`);
+        else {
+          this.alarm(e, `${SUPERWEAPONS[e.kind].name}! Bring deine Truppen weg!`);
+          this.audio.announce('superfeind');
+        }
         break;
       case 'goal':
         this.showToast(e.left ? `Ziel erreicht: ${e.text}` : 'Alle Ziele erreicht!', true);
@@ -765,6 +781,7 @@ export class Game {
       case 'researched':
         if (e.team !== HUMAN) break;
         this.showToast(`${UPGRADES[e.upgrade].name} erforscht: ${UPGRADES[e.upgrade].text}`, true);
+        this.audio.announce('forschung');
         this.audio.play('done');
         break;
       case 'garrison':
@@ -785,7 +802,7 @@ export class Game {
         else if (e.power === 'atomrakete') this.audio.play('alarm');
         break;
       case 'airAlert':
-        if (allied(w, e.team, HUMAN)) this.alarm(e, e.count > 1 ? `Luftalarm! ${e.count} feindliche Flugzeuge im Anflug` : 'Luftalarm! Feindliches Flugzeug im Anflug', null);
+        if (allied(w, e.team, HUMAN)) this.alarm(e, e.count > 1 ? `Luftalarm! ${e.count} feindliche Flugzeuge im Anflug` : 'Luftalarm! Feindliches Flugzeug im Anflug', null, 'luft');
         break;
       case 'event':
         this.showToast(`${e.name}! ${e.text}`, true, 7);
@@ -802,6 +819,7 @@ export class Game {
         const ours = e.side === w.sides[HUMAN];
         if (ours) {
           this.showToast(`Stellung ${e.name} eingenommen!`, true);
+          this.audio.announce('stellung');
           this.audio.play('rank');
         } else this.alarm(e, `Stellung ${e.name} ist verloren!`);
         break;
@@ -821,12 +839,13 @@ export class Game {
     }
   }
 
-  private alarm(at: { x: number; z: number }, text: string, sound: 'alarm' | 'basisalarm' | null = 'alarm'): void {
+  private alarm(at: { x: number; z: number }, text: string, sound: 'alarm' | 'basisalarm' | null = 'alarm', say?: Announcement): void {
     this.session.ping = { x: at.x, z: at.z, time: this.session.world.time };
     this.showToast(text);
     this.lastAlarm = this.session.world.time;
     // Beim Luftalarm heult schon die Sirene
     if (sound) this.audio.play(sound);
+    if (say) this.audio.announce(say);
   }
 }
 

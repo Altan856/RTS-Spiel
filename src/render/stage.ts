@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { clamp } from '../core/math';
 import type { ClimateDef } from '../data/climate';
-import { CAMERA_PITCH, type DaytimeDef, SUN } from '../data/light';
+import { CAMERA_NEAR, CAMERA_PITCH, type DaytimeDef, SUN } from '../data/light';
 import { QUALITY, type QualityLevel } from '../data/graphics';
 import { WORLD } from '../map/terrain';
 import { PostProcess } from './post';
@@ -10,7 +10,7 @@ import { shortGpuName } from './gpuName';
 
 export const CAMERA_FOV = 38;
 const VIEW_MARGIN = 12;
-export const MIN_ZOOM = 26;
+export const MIN_ZOOM = 17;
 export const MAX_ZOOM = 105;
 
 const tone = new THREE.Color();
@@ -78,6 +78,10 @@ export class Stage {
     this.scene.environmentIntensity = day.ambient;
   }
 
+  get quality(): QualityLevel {
+    return this.level;
+  }
+
   setQuality(level: QualityLevel, scale: number): void {
     this.level = level;
     this.scale = scale;
@@ -121,8 +125,11 @@ export class Stage {
   updateCamera(): void {
     this.look.x = clamp(this.look.x, 8, WORLD - 8);
     this.look.z = clamp(this.look.z, 10, WORLD - 2);
-    const up = Math.sin(CAMERA_PITCH) * this.distance;
-    const back = Math.cos(CAMERA_PITCH) * this.distance;
+    // Nah herangezoomt schaut die Kamera flacher über das Feld
+    const near = clamp((CAMERA_NEAR.from - this.distance) / (CAMERA_NEAR.from - MIN_ZOOM), 0, 1);
+    const pitch = CAMERA_PITCH - (CAMERA_PITCH - CAMERA_NEAR.pitch) * near * near * (3 - 2 * near);
+    const up = Math.sin(pitch) * this.distance;
+    const back = Math.cos(pitch) * this.distance;
     const wobble = this.shake * this.shake * 1.2;
     this.camera.position.set(
       this.look.x + (Math.random() - 0.5) * wobble,
