@@ -27,7 +27,12 @@ describe('Zivilgebäude', () => {
   });
 
   it('jede Art kommt auf mindestens einer Karte vor', () => {
-    const seen = new Set(MAP_TYPES.flatMap((map) => createMatch(1, 3, [], ['panzer', 'panzer'], ['usa', 'china'], { map }).houses.map((h) => h.type)));
+    const seen = new Set<string>();
+    // Jede Karte ganz aufzubauen dauert, deshalb nur so viele wie nötig
+    for (const map of MAP_TYPES) {
+      if (CIVIL_TYPES.every((t) => seen.has(t))) break;
+      for (const h of createMatch(1, 3, [], ['panzer', 'panzer'], ['usa', 'china'], { map }).houses) seen.add(h.type);
+    }
     for (const t of CIVIL_TYPES) expect(seen.has(t), t).toBe(true);
   });
 

@@ -41,15 +41,26 @@ export function gridChanged(w: World): void {
   w.emit({ type: 'gridChanged' });
 }
 
-/** Merkt sich Zellen neben Hindernissen und Engstellen. */
+/** Merkt sich Zellen neben Hindernissen und Engstellen. Läuft bei jedem gesetzten Gebäude, darum erst Zeilen, dann Spalten statt jeder Umgebung einzeln. */
 function survey(w: World, nearBlocked: Uint8Array, narrow: Uint8Array, reach: number): void {
-  const closed = (x: number, z: number): boolean => !inside(x, z) || isBlocked(w, z * GRID + x);
+  // Mit einem Rand aus gesperrten Zellen, so braucht es keine Prüfung auf den Kartenrand
+  const row = GRID + reach * 2;
+  const closed = new Uint8Array(row * row).fill(1);
+  for (let z = 0; z < GRID; z++) for (let x = 0; x < GRID; x++) if (!isBlocked(w, z * GRID + x)) closed[(z + reach) * row + x + reach] = 0;
+  const wide = new Uint8Array(row * row);
+  for (let z = 0; z < row; z++) {
+    for (let x = reach; x < GRID + reach; x++) {
+      const c = z * row + x;
+      for (let a = -reach; a <= reach; a++) if (closed[c + a]) { wide[c] = 1; break; }
+    }
+  }
   for (let z = 0; z < GRID; z++) {
     for (let x = 0; x < GRID; x++) {
+      const c = (z + reach) * row + x + reach;
       let near = 0;
-      for (let a = -reach; a <= reach && !near; a++) for (let b = -reach; b <= reach && !near; b++) if (closed(x + a, z + b)) near = 1;
+      for (let a = -reach; a <= reach && !near; a++) near = wide[c + a * row]!;
       nearBlocked[z * GRID + x] = near;
-      narrow[z * GRID + x] = (closed(x - 1, z) && closed(x + 1, z)) || (closed(x, z - 1) && closed(x, z + 1)) ? 1 : 0;
+      narrow[z * GRID + x] = (closed[c - 1] && closed[c + 1]) || (closed[c - row] && closed[c + row]) ? 1 : 0;
     }
   }
 }

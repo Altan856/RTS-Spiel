@@ -103,9 +103,13 @@ export function hills(cx: number, cz: number, lake: number): number {
   let room = smoothstep(-0.55, -1.6, lake) * smoothstep(HILLS.keepFromRoad * 0.2, HILLS.keepFromRoad, roadDistance(cx, cz));
   if (room <= 0) return 0;
   if (STREETS.towns.length) room *= 1 - inTown(cx, cz);
-  for (const [x, z, keep] of level) {
-    const d = Math.hypot(cx - x, cz - z);
-    if (d < keep + HILLS.fade) room *= smoothstep(keep, keep + HILLS.fade, d);
+  for (let i = 0; i < level.length; i++) {
+    const [x, z, keep] = level[i]!;
+    const [dx, dz, far] = [cx - x, cz - z, keep + HILLS.fade];
+    // Die meisten Stellen sind weit weg, dafür reicht der Vergleich ohne Wurzel
+    if (dx >= far || dx <= -far || dz >= far || dz <= -far) continue;
+    const d = Math.hypot(dx, dz);
+    if (d < far) room *= smoothstep(keep, far, d);
     if (room <= 0) return 0;
   }
   const wave = symmetric((x, z) => fbm(x * HILLS.scale + 77, z * HILLS.scale + 19), cx, cz);
