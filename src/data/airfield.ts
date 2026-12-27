@@ -39,6 +39,8 @@ export const FLIGHT = {
   splitSeconds: 0.7,
   /** Ohne weiteres Ziel in der Nähe geht es nach so vielen Sekunden heim. */
   afterKill: 3,
+  /** Jäger verteilen ihre Raketen auf alles in diesem Umkreis um das Ziel. */
+  shareRadius: 15,
   /** Reparatur auf dem Stellplatz, Anteil je Sekunde. */
   repairRate: 0.05,
   /** Ohne Flughafen geht der Treibstoff aus: Verlust je Sekunde. */

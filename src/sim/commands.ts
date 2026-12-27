@@ -3,7 +3,8 @@
  * Befehle enthalten nur einfache Werte, damit man sie später auch über ein Netz schicken kann.
  */
 import { TRANSPORT } from '../data/rules';
-import { isWall, manWall, placeWall, planWall } from './walls';
+import { isWall, manWall, placeWall, planWalls } from './walls';
+import { fetchTroops, isLandingCraft, landAt, startUnloading } from './landing';
 import { freeCellNear } from './pathing';
 import type { Shape } from '../data/rules';
 import { SQUAD_PRICE, type SquadDef, SQUADS, type SquadType } from '../data/squads';
@@ -19,8 +20,8 @@ import { UNITS, type UnitType } from '../data/units';
 import { builderAt, buildersOf, isBuilder, startBuilding } from './builders';
 import { learn } from './career';
 import { launchSuperweapon } from './superweapons';
-import { CELL, cellAt, cellX, cellZ } from '../map/terrain';
-import { atShore, capacityOf, evacuate, findShelter, freeRoom, isHouse, isInfantry, orderEnter, ownerOf } from './houses';
+import { CELL, cellAt, cellX, cellZ, SEA_CELLS } from '../map/terrain';
+import { atShore, canBoard, capacityOf, evacuate, findShelter, freeRoom, isHouse, isInfantry, orderEnter, ownerOf, whoFits } from './houses';
 import { openSlots } from './jets';
 import { whyNotHere } from './placement';
 import { destroy, effectOn } from './combat';
@@ -46,8 +47,10 @@ export type Command =
   | { type: 'harvest'; units: number[]; ore?: number }
   /** `x`, `z`: Mitte des Gebäudes. `units`: Bulldozer, die dafür gewählt sind. Sonst übernimmt der nächste freie. */
   | { type: 'build'; building: BuildingType; x: number; z: number; units?: number[]; facing?: Facing }
-  /** Mauer von A nach B ziehen. */
-  | { type: 'wall'; x0: number; z0: number; x1: number; z1: number; units?: number[] }
+  /** Ruft freie Truppen aus der Nähe an Bord. */
+  | { type: 'load'; carrier: number }
+  /** Eine oder mehrere Mauern ziehen, je Linie x und z von Anfang und Ende. */
+  | { type: 'wall'; lines: [number, number, number, number][]; units?: number[] }
   /** Soldaten hinter der Mauer in Deckung schicken. */
   | { type: 'man'; units: number[]; wall: number }
   /** Flugzeugträger schickt seine Jets los und bleibt selbst liegen. Ohne Ort: zurückrufen. */
@@ -92,6 +95,10 @@ export function execute(w: World, team: Team, c: Command): string {
         return OK;
       }
       setFree(units);
+      // Landungsboote auf Land geschickt: an den Strand davor, Klappe auf, Truppen rücken vor
+      if (!SEA_CELLS[cellAt(c.x, c.z)]) {
+        for (const boat of units.filter(isLandingCraft)) if (landAt(w, boat, c.x, c.z)) units.splice(units.indexOf(boat), 1);
+      }
       const workers = units.filter((u) => !u.def.weapon && !u.def.heals);
       const fighters = units.filter((u) => u.def.weapon || u.def.heals);
       formWing(w, units);
@@ -197,7 +204,7 @@ export function execute(w: World, team: Team, c: Command): string {
     case 'wall': {
       const missing = missingForBuilding(w, team, 'mauer');
       if (missing) return missing;
-      const plan = planWall(w, team, c.x0, c.z0, c.x1, c.z1);
+      const plan = planWalls(w, team, c.lines);
       if (plan.problem) return plan.problem;
       const sites = placeWall(w, team, plan);
       const free = buildersOf(w, team).filter((u) => u.order !== 'build');
@@ -228,7 +235,7 @@ export function execute(w: World, team: Team, c: Command): string {
     }
     case 'garrison': {
       const shelter = findShelter(w, c.house);
-      const soldiers = ownUnits(w, team, c.units).filter(isInfantry);
+      const soldiers = shelter ? ownUnits(w, team, c.units).filter((u) => canBoard(u, shelter)) : [];
       if (!shelter || !capacityOf(shelter) || !soldiers.length) return 'Nur Soldaten können hier einsteigen';
       const civil = shelter.kind === 'building' && isHouse(shelter);
       if (!civil && shelter.team !== team) return 'Das gehört dem Gegner';
@@ -238,7 +245,11 @@ export function execute(w: World, team: Team, c: Command): string {
       const storming = civil && owner !== team;
       const room = storming ? capacityOf(shelter) : freeRoom(shelter);
       if (room <= 0) return 'Hier ist kein Platz mehr';
-      orderEnter(soldiers.slice(0, room), shelter);
+      const boarding = whoFits(soldiers, shelter, room);
+      if (!boarding.length) return 'Hier ist kein Platz mehr';
+      // Das Landungsboot sucht sich einen Strand und kommt ihnen entgegen
+      if (shelter.kind === 'unit' && isLandingCraft(shelter) && !fetchTroops(w, shelter, boarding)) return 'Dorthin kommt das Boot nicht';
+      orderEnter(boarding, shelter);
       // Der Hubschrauber kommt herunter. Über Dächern und Fels sucht er sich erst eine freie Stelle
       if (shelter.kind === 'unit' && shelter.def.armor === 'air') {
         const cell = freeCellNear(w, cellAt(shelter.x, shelter.z));
@@ -247,17 +258,32 @@ export function execute(w: World, team: Team, c: Command): string {
       }
       return OK;
     }
+    case 'load': {
+      const carrier = ownUnits(w, team, [c.carrier])[0];
+      if (!carrier?.def.carries) return 'Das hat keine Plätze';
+      const near = w.units
+        .filter((u) => u.team === team && !u.dead && u.order === 'idle' && u.type !== 'bulldozer' && u.type !== 'sammler' && !u.flight && canBoard(u, carrier) && Math.hypot(u.x - carrier.x, u.z - carrier.z) < TRANSPORT.callFrom)
+        // Soldaten zuerst, dann die nächsten
+        .sort((a, b) => Number(isInfantry(b)) - Number(isInfantry(a)) || Math.hypot(a.x - carrier.x, a.z - carrier.z) - Math.hypot(b.x - carrier.x, b.z - carrier.z));
+      if (!near.length) return 'Keine freien Truppen in der Nähe';
+      const boarding = whoFits(near, carrier, freeRoom(carrier));
+      if (!boarding.length) return 'Hier ist kein Platz mehr';
+      return execute(w, team, { type: 'garrison', units: boarding.map((u) => u.id), house: carrier.id });
+    }
     case 'evacuate': {
       const shelter = findShelter(w, c.house);
       if (shelter?.occupants.length && shelter.team !== team) return 'Das gehört dir nicht';
       if (!shelter?.occupants.length) return 'Hier ist niemand, der aussteigen kann';
-      if (shelter.kind === 'unit' && shelter.def.armor === 'ship' && !atShore(w, shelter)) return 'Fahr näher an die Küste';
+      // Zu weit draußen: Es fährt von selbst an den nächsten Strand und setzt dort ab
+      if (shelter.kind === 'unit' && isLandingCraft(shelter) && !atShore(w, shelter)) return landAt(w, shelter, shelter.x, shelter.z, false) ? OK : 'Hier gibt es keinen Strand';
       if (shelter.kind === 'unit' && shelter.def.armor === 'air') {
         if (!shelter.dropping) shelter.dropIn = TRANSPORT.ropesFirst;
         shelter.dropping = true;
         orderStop([shelter]);
-      }
-      else evacuate(w, shelter);
+      } else if (shelter.kind === 'unit' && isLandingCraft(shelter)) {
+        orderStop([shelter]);
+        startUnloading(shelter);
+      } else evacuate(w, shelter);
       return OK;
     }
     case 'capture': {

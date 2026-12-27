@@ -190,3 +190,22 @@ describe('Wirtschaft und Forschung', () => {
     expect(defOf(loaded, 0, 'bulle').hp).toBeCloseTo(defOf(w, 0, 'bulle').hp);
   });
 });
+
+it('die Flakbatterie trifft einen ganzen Schwarm, auch neben ihrem Ziel, aber nichts am Boden', () => {
+  const w = createMatch(1, 5, [], ['panzer', 'panzer'], ['usa', 'china'], { map: 'duenen' });
+  w.sandbox = w.revealAll = true;
+  w.units = [];
+  const hq = w.buildings.find((b) => b.team === 0)!;
+  spawnBuilding(w, 'kraftwerk', 0, hq.cellX, hq.cellZ + 10, true);
+  const flak = spawnBuilding(w, 'flak', 0, hq.cellX + 9, hq.cellZ - 4, true);
+  const helis = [0, 1, 2].map((i) => spawnUnit(w, 'falke', 1, flak.x + 14 + i * 3, flak.z - 12, { stance: 'ruhe' }));
+  const tank = spawnUnit(w, 'fuchs', 1, flak.x + 17, flak.z - 12, { stance: 'ruhe' });
+  let bursts = 0;
+  w.emit = (e) => {
+    if (e.type === 'impact' && e.weapon === 'flak') bursts++;
+  };
+  run(w, 5);
+  expect(bursts).toBeGreaterThan(12);
+  for (const h of helis) expect(h.hp, 'jeder im Schwarm').toBeLessThan(h.maxHp);
+  expect(tank.hp).toBe(tank.maxHp);
+});

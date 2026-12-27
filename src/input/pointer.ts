@@ -89,7 +89,7 @@ export class PointerInput {
       const { distance, center } = this.twoFingers();
       this.session.dragBox = null;
       // Der erste Finger wollte die Karte schieben, keine Mauer ziehen
-      if (this.session.ghost?.wall?.plan.cells.length === 1) delete this.session.ghost.wall;
+      this.actions.endWall(false);
       this.gesture = { kind: 'pinch', distance, zoom: this.stage.distance, ground: this.stage.groundAt(...center) };
       return;
     }
@@ -102,7 +102,7 @@ export class PointerInput {
     if (!touch && e.button === MIDDLE_BUTTON) gesture.kind = 'pan';
     else if (this.session.ghost?.type === 'mauer' && e.button !== RIGHT_BUTTON) {
       gesture.kind = 'wall';
-      this.actions.drawWall(gesture.ground.x, gesture.ground.z, gesture.ground.x, gesture.ground.z);
+      this.actions.beginWall(gesture.ground.x, gesture.ground.z);
     }
     else if (touch && this.session.tool === 'box') gesture.kind = 'box';
     else if (!this.session.ghost && e.button !== RIGHT_BUTTON) {
@@ -150,7 +150,7 @@ export class PointerInput {
     if (g.kind === 'pan') this.dragGround(g.ground, p);
     else if (g.kind === 'wall') {
       const to = this.stage.groundAt(...p);
-      this.actions.drawWall(g.ground.x, g.ground.z, to.x, to.z);
+      this.actions.drawWall(to.x, to.z);
     }
     else if (g.kind === 'box') this.session.dragBox = { x0: g.start[0], y0: g.start[1], x1: p[0], y1: p[1] };
   }
@@ -183,8 +183,7 @@ export class PointerInput {
     }
     if (g.kind === 'inspect') this.actions.endInspect();
     else if (g.kind === 'box') this.actions.finishDragBox();
-    // Mit der Maus baut das Loslassen, mit dem Finger erst der Knopf
-    else if (g.kind === 'wall' && !g.touch) this.actions.confirmPlacing();
+    else if (g.kind === 'wall') this.actions.endWall();
     else if (g.kind === 'tap') this.tap(g);
   }
 
@@ -193,7 +192,9 @@ export class PointerInput {
       this.actions.tap(...g.start, { touch: g.touch, shift: g.shift });
       return;
     }
-    if (this.session.ghost) this.actions.cancelPlacing();
+    // Rechtsklick beim Mauerbau nimmt zuerst die letzte Linie zurück
+    if (this.session.ghost?.wall?.lines.length) this.actions.undoWall();
+    else if (this.session.ghost) this.actions.cancelPlacing();
     else if (this.session.tool !== 'none') {
       this.session.tool = 'none';
       this.refresh();

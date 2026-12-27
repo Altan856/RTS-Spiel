@@ -11,7 +11,7 @@ export const COMMAND_HELP: Record<string, { name: string; text: string }> = {
   cStop: { name: 'Stopp', text: 'Bricht den Befehl ab. Truppen bleiben stehen, Jets und Bomber fliegen heim.' },
   cBox: { name: 'Auswahlrahmen', text: 'Danach einen Rahmen über die Truppen ziehen.' },
   cRep: { name: 'Reparieren', text: 'Truppen fahren zur Reparatur, Gebäude werden an Ort und Stelle repariert.' },
-  cEvac: { name: 'Aussteigen', text: 'Alle Soldaten verlassen das Gebäude oder Fahrzeug.' },
+  cEvac: { name: 'Aussteigen', text: 'Alle verlassen das Gebäude oder Fahrzeug. Ist es leer, steigen freie Truppen aus der Nähe ein.' },
   cSell: { name: 'Verkaufen', text: 'Reißt das Gebäude ab, du bekommst einen Teil der Vorräte zurück.' },
   cNone: { name: 'Abwählen', text: 'Hebt die Auswahl auf. Auf dem Handy liegt der Knopf unten rechts über der Leiste.' },
 };

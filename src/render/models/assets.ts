@@ -98,7 +98,7 @@ export interface LookAssets {
 /** Soldaten, die mit dem Land nachgeladen werden. Alle bewegen sich mit den Animationen des Schützen. */
 const TROOPS: SoldierName[] = ['scharfschuetze', 'moerser', 'sanitaeter', 'pionier', 'kommando', 'offizier'];
 /** Neuere Modelle, die auch das Syndikat erst beim Spielstart lädt. */
-const LATE = ['raketen', 'bunker', 'warnturm', 'handel', 'transporter', 'taifun', 'lastenheli'];
+const LATE = ['raketen', 'flak', 'bunker', 'warnturm', 'handel', 'transporter', 'taifun', 'lastenheli'];
 
 /** Schiffe und Hafen, geladen nur für Karten mit Meer. */
 const NAVAL = ['patrouille', 'zerstoerer', 'kreuzer', 'schlachtschiff', 'landungsboot', 'traeger', 'werft'];

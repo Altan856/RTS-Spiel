@@ -2,6 +2,7 @@
  * Alles, worin Soldaten sitzen können: Zivilgebäude, eigene Bunker, Truppentransporter und Transporthubschrauber.
  * Aus Häusern, Bunkern und manchen Fahrzeugen schießen sie weiter. Feindlich besetzte Häuser kann man stürmen.
  */
+import { UNITS, type UnitType } from '../data/units';
 import { TAU } from '../core/math';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { GARRISON, RANKS, TRANSPORT } from '../data/rules';
@@ -9,6 +10,7 @@ import { CELL, cellAt, GRID, MAP, STREETS } from '../map/terrain';
 import { freeSpot } from './collision';
 import { earnCareer } from './career';
 import { findTarget, reload, shoot } from './combat';
+import { isLandingCraft, stepRamp } from './landing';
 import { orderMove } from './orders';
 import { fieldToBuilding, fieldToCell, freeCellNear, isBlocked } from './pathing';
 import type { Building, Entity, House, Occupant, Team, Unit, World } from './types';
@@ -20,7 +22,21 @@ export const isHouse = (e: { kind: string; civil?: true }): e is House => e.civi
 export const ownerOf = (h: House): Team | null => (h.occupants.length ? h.team : null);
 /** Plätze für Soldaten, 0 = hier kann niemand hinein. */
 export const capacityOf = (e: Entity): number => (e.kind === 'unit' ? (e.def.carries?.room ?? 0) : (e.def.civil?.capacity ?? e.def.shelter ?? 0));
-export const freeRoom = (e: Entity): number => capacityOf(e) - e.occupants.length;
+/** Plätze, die jemand an Bord braucht. */
+const placesOf = (e: Entity, type: UnitType): number => (UNITS[type].armor === 'infantry' ? 1 : e.kind === 'unit' ? (e.def.carries?.vehicles ?? Infinity) : Infinity);
+export const loadOf = (e: Entity): number => e.occupants.reduce((sum, o) => sum + placesOf(e, o.type), 0);
+export const freeRoom = (e: Entity): number => capacityOf(e) - loadOf(e);
+/** Darf diese Einheit hier überhaupt hinein? */
+export const canBoard = (u: Unit, e: Entity): boolean => !u.def.crew && u !== e && (u.def.armor === 'infantry' || u.def.armor === 'vehicle') && placesOf(e, u.type) <= capacityOf(e);
+/** So viele der Reihe nach, wie Platz ist. */
+export function whoFits(units: Unit[], e: Entity, room: number): Unit[] {
+  return units.filter((u) => {
+    const places = placesOf(e, u.type);
+    if (places > room) return false;
+    room -= places;
+    return true;
+  });
+}
 
 export function addHouse(w: World, type: BuildingType, cx: number, cz: number): House {
   const house: House = { ...newBuilding(w, type, 0, cx, cz, true), civil: true, known: true };
@@ -66,8 +82,10 @@ function approach(w: World, u: Unit, h: Entity, dt: number): boolean {
   const half = h.kind === 'building' ? (h.def.size * CELL) / 2 : h.radius * 0.6;
   const away = Math.hypot(Math.max(0, Math.abs(u.x - h.x) - half), Math.max(0, Math.abs(u.z - h.z) - half));
   if (away <= (h.kind === 'building' ? GARRISON.reach : h.def.armor === 'ship' ? TRANSPORT.reachShip : TRANSPORT.reach)) return true;
-  const field = h.kind === 'building' ? () => fieldToBuilding(w, h) : (wide: boolean) => fieldToCell(w, freeCellNear(w, cellAt(h.x, h.z)), wide);
-  if (moveTowards(w, u, h.x, h.z, field, dt) && h.kind === 'building') stopHere(u);
+  // Ein Boot, das gerade zum Strand fährt, wird dort erwartet und nicht am Ufer entlang verfolgt
+  const [tx, tz] = h.kind === 'unit' && h.def.armor === 'ship' && h.order === 'move' ? [h.goalX, h.goalZ] : [h.x, h.z];
+  const field = h.kind === 'building' ? () => fieldToBuilding(w, h) : (wide: boolean) => fieldToCell(w, freeCellNear(w, cellAt(tx, tz)), wide);
+  if (moveTowards(w, u, tx, tz, field, dt) && h.kind === 'building') stopHere(u);
   return false;
 }
 
@@ -77,22 +95,48 @@ export function stepEnter(w: World, u: Unit, dt: number): void {
   const civil = h?.kind === 'building' && isHouse(h);
   const own = h !== undefined && h.team === u.team && (!civil || h.occupants.length > 0);
   const taken = civil && !own && h.occupants.length > 0 && allied(w, h.team, u.team);
-  if (!h || (!own && !civil) || taken || (own && freeRoom(h) <= 0)) {
+  if (!h || (!own && !civil) || taken || (own && freeRoom(h) < placesOf(h, u.type))) {
     stopHere(u);
     return;
   }
   if (!approach(w, u, h, dt)) return;
+  if (h.kind === 'unit' && h.def.armor === 'ship') {
+    // Warten, bis das Boot liegt und die Klappe offen ist, dann der Reihe nach hinein
+    u.speed = 0;
+    if (h.order !== 'idle') return;
+    const crossing = w.units.filter((o) => !o.dead && o.exit?.boards && o.exit.building === h.id);
+    if (h.dropping || crossing.reduce((sum, o) => sum + placesOf(h, o.type), placesOf(h, u.type)) > freeRoom(h)) return;
+    if (crossing.some((o) => Math.hypot(o.x - u.x, o.z - u.z) < (isInfantry(u) && isInfantry(o) ? 1.1 : 5.5))) return;
+    const angle = Math.atan2(h.x - u.x, h.z - u.z);
+    u.exit = { building: h.id, facing: 0, left: Math.max(0.5, Math.hypot(h.x - u.x, h.z - u.z) - (isInfantry(u) ? 3 : 1)), angle, boards: true };
+    return;
+  }
   // Am Hubschrauber warten, bis er gelandet ist
   if (h.kind === 'unit' && h.def.armor === 'air' && h.hover > 0.08) {
     u.speed = 0;
     return;
   }
   if (h.occupants.length && !own && !storm(w, u, h as House)) return;
+  join(w, u, h);
+}
+
+function join(w: World, u: Unit, h: Entity): void {
   h.team = u.team;
   h.occupants.push({ type: u.type, hp: u.hp, xp: u.xp, rank: u.rank, cooldown: 0.4 });
   // Kein Verlust, nur nicht mehr auf dem Feld
   u.dead = true;
   w.emit({ type: 'garrison', shelter: h, team: u.team, inside: true });
+}
+
+/** Über die Klappe im Boot angekommen. Ist das Boot inzwischen weg oder voll, geht es zurück an Land. */
+export function stepAboard(w: World, u: Unit, id: number): void {
+  const boat = w.units.find((o) => o.id === id && !o.dead);
+  if (boat && freeRoom(boat) >= placesOf(boat, u.type)) {
+    join(w, u, boat);
+    return;
+  }
+  [u.x, u.z] = freeSpot(w, u.type, u.x, u.z);
+  stopHere(u);
 }
 
 /** Häuserkampf: Der Stärkere gewinnt öfter. true = Das Haus ist frei. */
@@ -123,16 +167,17 @@ export function atShore(w: World, ship: Unit): boolean {
 }
 
 /** Alle steigen aus. `share`: Anteil der Lebenspunkte, der ihnen bleibt. */
-export function evacuate(w: World, h: Entity, share = 1): void {
+export function evacuate(w: World, h: Entity, share = 1): Unit[] {
   const count = h.occupants.length;
-  if (!count) return;
+  if (!count) return [];
   const reach = h.kind === 'building' ? (h.def.size * CELL) / 2 + 1.6 : h.radius + 1.4;
-  h.occupants.forEach((o, i) => {
+  const out = h.occupants.map((o, i) => {
     const a = (i / count) * TAU + 0.6;
-    leave(w, h, o, h.x + Math.cos(a) * reach, h.z + Math.sin(a) * reach, share);
+    return leave(w, h, o, h.x + Math.cos(a) * reach, h.z + Math.sin(a) * reach, share);
   });
   h.occupants = [];
   w.emit({ type: 'garrison', shelter: h, team: h.team, inside: false });
+  return out;
 }
 
 function leave(w: World, h: Entity, o: Occupant, atX: number, atZ: number, share: number, init: Partial<Unit> = {}): Unit {
@@ -178,7 +223,10 @@ export function stepHouses(w: World, dt: number): void {
   for (const u of w.units) {
     if (u.dead) continue;
     if (u.def.carries?.fire && u.occupants.length && u.stun <= 0 && u.stance !== 'ruhe') fireOut(w, u, dt);
-    if (u.dropping) stepUnload(w, u, dt);
+    if (u.dropping) {
+      if (isLandingCraft(u)) stepRamp(w, u, dt);
+      else stepUnload(w, u, dt);
+    }
     if (u.def.heals) heal(w, u, dt);
     if (u.def.leads) lead(w, u);
   }

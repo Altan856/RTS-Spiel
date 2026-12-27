@@ -141,6 +141,72 @@ function rocketSite(s: Style): ModelSource {
   }, 'raketen', s.look);
 }
 
+/* ---------- Flakbatterie ---------- */
+
+/** Vier lange Rohre auf einer Drehscheibe in einer Splitterschutzgrube, dahinter Munitionskisten und Zielradar. */
+function flakSite(s: Style): ModelSource {
+  const m = new Mesh();
+  ground(m, s, 3.7);
+  // Ringwall, vorn und hinten offen für die Mannschaft
+  if (s.look === 'grf') {
+    for (let k = 0; k < 22; k++) {
+      const a = (k / 22) * Math.PI * 2;
+      if (Math.abs(Math.sin(a)) < 0.2) continue;
+      for (let r = 0; r < 4; r++) m.use('stoff', '#a58a5c', 0.85 + ((k * 3 + r) % 5) * 0.06).box(0.5, 0.2, 0.34, { at: [Math.sin(a + r * 0.12) * 1.62, 0.2 + r * 0.17, Math.cos(a + r * 0.12) * 1.62], rot: [0, a + r * 0.12, 0], bevel: 0.08 });
+    }
+  } else {
+    for (let k = 0; k < 10; k++) {
+      const a = ((k + 0.5) / 10) * Math.PI * 2;
+      if (Math.abs(Math.sin(a)) < 0.35) continue;
+      m.use('beton', s.wall).box(1.0, 0.95, 0.34, { at: [Math.sin(a) * 1.6, 0.2, Math.cos(a) * 1.6], rot: [0, a, 0], top: [0.94, 0.6], bevel: 0.05 });
+      m.use('lack', 'T', 0.95).box(0.9, 0.1, 0.04, { at: [Math.sin(a) * 1.755, 0.82, Math.cos(a) * 1.755], rot: [-0.14, a, 0], bevel: 0 });
+    }
+    sandbags(m, -1.55, 1.2, -1.2, 1.55, 3);
+    sandbags(m, 1.2, 1.55, 1.55, 1.2, 3);
+  }
+  m.use('beton', s.stone).cylinder(1.05, 0.98, 0.5, 26, { at: [0, 0.2, 0], bevel: 0.05 });
+  m.use('metall', DARK).cylinder(0.92, 0.88, 0.14, 26, { at: [0, 0.68, 0] });
+  // Munition griffbereit
+  for (const x of SIDES) {
+    crate(m, x * 1.18, 0.2, -1.42, 0.34, x * 0.3, '#5f5a3e');
+    for (let i = 0; i < 5; i++) m.use('metall', '#b08a3c').cylinder(0.05, 0.05, 0.34, 8, { at: [x * (0.86 + i * 0.12), 0.2, 1.42], bevel: 0 }).lathe([[0.05, 0], [0.03, 0.1], [0, 0.16]], 8, { at: [x * (0.86 + i * 0.12), 0.54, 1.42] });
+  }
+
+  const top = new Mesh();
+  top.use('metall', STEEL).cylinder(0.86, 0.82, 0.12, 24);
+  top.use('lack', s.gun).box(1.3, 0.3, 1.35, { at: [0, 0.1, -0.1], top: [0.92, 0.92], bevel: 0.05 });
+  for (const x of SIDES) {
+    top.use('lack', s.gun).box(0.14, 1.05, 0.7, { at: [x * 0.86, 0.2, -0.05], top: [1, 0.55], bevel: 0.03 });
+    // Trommeln mit Munitionsgurt und ein Sitz mit Handrad
+    top.use('lack', s.gun, 0.85).cylinder(0.3, 0.3, 0.34, 18, { at: [x * 0.98, 0.95, -0.35], rot: [0, 0, (-x * Math.PI) / 2], bevel: 0.03 });
+    top.use('leder', '#2b2825').box(0.3, 0.07, 0.3, { at: [x * 0.52, 0.55, -0.78], bevel: 0.03 }).box(0.3, 0.36, 0.06, { at: [x * 0.52, 0.6, -0.95], rot: [-0.15, 0, 0], bevel: 0.02 });
+    top.use('metall', STEEL).cylinder(0.13, 0.13, 0.04, 14, { at: [x * 0.52, 0.85, -0.42], rot: [1.1, 0, 0], bevel: 0 });
+  }
+  top.use('metall', DARK).rod([0, 0.4, -0.75], [0, 1.65, -0.8], 0.045, 7);
+  top.use('lack', '#c9cbc3').box(0.62, 0.34, 0.06, { at: [0, 1.6, -0.76], rot: [-0.35, 0, 0], bevel: 0.02 });
+
+  // Rohre, Drehpunkt am Schildzapfen
+  const gun = new Mesh();
+  gun.use('metall', '#3a3f42').box(1.5, 0.3, 0.75, { at: [0, -0.15, -0.1], bevel: 0.05 });
+  gun.use('lack', s.gun).box(1.3, 0.75, 0.06, { at: [0, -0.3, 0.42], rot: [-0.12, 0, 0], bevel: 0.02 });
+  gun.use('lack', 'T', 0.95).box(1.1, 0.14, 0.03, { at: [0, 0.22, 0.47], rot: [-0.12, 0, 0], bevel: 0 });
+  for (const x of SIDES) for (const y of [-0.13, 0.17]) {
+    const cx = x * 0.42;
+    gun.use('metall', '#4c5255').cylinder(0.1, 0.085, 0.9, 14, { at: [cx, y, 0.2], rot: FORWARD, bevel: 0 }).cylinder(0.062, 0.05, 1.6, 12, { at: [cx, y, 1.05], rot: FORWARD, bevel: 0 });
+    // Mündungsbremse mit Schlitzen
+    gun.use('metall', '#2b2f31').cylinder(0.088, 0.088, 0.3, 12, { at: [cx, y, 2.55], rot: FORWARD, bevel: 0.01 });
+    gun.use('metall', '#0a0a0a').cylinder(0.05, 0.05, 0.012, 10, { at: [cx, y, 2.85], rot: FORWARD, bevel: 0 });
+    for (const k of [0, 1]) gun.use('metall', '#0f1112').box(0.19, 0.05, 0.05, { at: [cx, y - 0.025, 2.63 + k * 0.11], bevel: 0 });
+    gun.use('metall', '#6d7476').cylinder(0.13, 0.13, 0.5, 12, { at: [cx, y, -0.65], rot: FORWARD, bevel: 0.02 });
+  }
+  const at: P3 = [0, 0.8, 0];
+  const gunAt: P3 = [0, 1.12, 0];
+  return staged({
+    name: nameOf(s, 'flak'), parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }, { name: 'gun', mesh: gun, at: gunAt }],
+    surface: surface(s, { place: { top: at, gun: [0, 1.92, 0] }, alone: ['gun'], soot: [{ part: 'gun', at: [0, 1.95, 2.7], radius: 0.7, strength: 0.8 }], decals: [] }),
+  }, 'flak', s.look);
+}
+
 /* ---------- Bunker ---------- */
 
 function bunker(s: Style): ModelSource {
@@ -632,7 +698,7 @@ function warnTower(s: Style): ModelSource {
 
 export function lateSources(s: Style): Record<string, () => ModelSource> {
   return {
-    [nameOf(s, 'raketen')]: () => rocketSite(s), [nameOf(s, 'bunker')]: () => bunker(s), [nameOf(s, 'handel')]: () => tradePost(s), [nameOf(s, 'warnturm')]: () => warnTower(s),
+    [nameOf(s, 'raketen')]: () => rocketSite(s), [nameOf(s, 'flak')]: () => flakSite(s), [nameOf(s, 'bunker')]: () => bunker(s), [nameOf(s, 'handel')]: () => tradePost(s), [nameOf(s, 'warnturm')]: () => warnTower(s),
     [nameOf(s, 'transporter')]: () => carrier(s), [nameOf(s, 'taifun')]: () => longRange(s), [nameOf(s, 'lastenheli')]: () => liftHelicopter(s),
   };
 }

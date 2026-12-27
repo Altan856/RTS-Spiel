@@ -455,7 +455,13 @@ function attackRun(w: World, u: Unit, dt: number): void {
   if (u.cooldown > 0 || f.flee || (bombs ? distance > 6.5 : f.away || !aimed || distance > weapon.range)) return;
   // Was schon unterwegs ist, reicht: Munition sparen und neues Ziel suchen, außer es wurde ausdrücklich markiert.
   if (isDoomed(w, t)) {
-    if (u.order !== 'attack') u.target = null;
+    // Raketen: Die übrigen gehen im selben Überflug auf die Nachbarn
+    const next = bombs ? null : findTarget(w, u, weapon, weapon.range * 1.1, (o) => o !== t && Math.hypot(o.x - t.x, o.z - t.z) < FLIGHT.shareRadius);
+    if (next) {
+      reload(u, weapon.cooldown, dt);
+      f.ammo--;
+      shoot(w, u, next, weapon);
+    } else if (u.order !== 'attack') u.target = null;
     return;
   }
   reload(u, weapon.cooldown, dt);

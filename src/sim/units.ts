@@ -12,10 +12,12 @@ import { setGoal, standHere } from './orders';
 import { SEA_LEVEL } from '../data/map';
 import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint, onWater } from './pathing';
 import { isBuilder, stepBuilder } from './builders';
-import { stepCapture, stepEnter } from './houses';
+import { stepAboard, stepCapture, stepEnter } from './houses';
 import { type Facing, turned } from '../core/facing';
 import { stepCarrier } from './carrier';
 import { stepMounts } from './mounts';
+import { holdAtBeach, isLandingCraft, openRamp } from './landing';
+import { LANDING } from '../data/ships';
 import { stepMend } from './mend';
 import { stepJet } from './jets';
 import { steer } from './steering';
@@ -55,10 +57,10 @@ function stepAnyUnit(w: World, u: Unit, dt: number): void {
   }
   if (u.def.mounts) stepMounts(w, u, dt);
   if (u.flight) stepJet(w, u, dt);
-  else if (u.exit) leaveBuilding(u, dt);
+  else if (u.exit) leaveBuilding(w, u, dt);
+  else if (u.order === 'enter') stepEnter(w, u, dt);
   else if (u.type === 'sammler') stepHarvester(w, u, dt);
   else if (isBuilder(u)) stepBuilder(w, u, dt);
-  else if (u.order === 'enter') stepEnter(w, u, dt);
   else if (u.order === 'capture') stepCapture(w, u, dt);
   else if (u.order === 'mend') stepMend(w, u, dt);
   else if (u.def.weapon) {
@@ -85,22 +87,27 @@ function dodgeSideways(w: World, u: Unit, dt: number): void {
 }
 
 /** Geradeaus durch das Tor, bis die ganze Einheit draußen ist. */
-function leaveBuilding(u: Unit, dt: number): void {
+function leaveBuilding(w: World, u: Unit, dt: number): void {
   const exit = u.exit!;
   if (exit.wait && (exit.wait -= dt) > 0) {
     u.speed = 0;
     return;
   }
   exit.wait = 0;
-  u.speed += (u.def.speed * 0.7 - u.speed) * Math.min(1, dt * 4);
+  // Über die Bugklappe wird gerannt
+  const ramp = exit.angle !== undefined;
+  u.speed += (u.def.speed * (ramp ? LANDING.storm.pace : 0.7) - u.speed) * Math.min(1, dt * (ramp ? 9 : 4));
   const way = u.speed * dt;
-  const [dx, dz] = turned(exit.facing, 0, way);
+  if (ramp) u.heading = turnTowards(u.heading, exit.angle!, dt * 9);
+  const [dx, dz] = ramp ? [Math.sin(exit.angle!) * way, Math.cos(exit.angle!) * way] : turned(exit.facing, 0, way);
   u.x += dx;
   u.z += dz;
   u.homeX = u.x;
   u.homeZ = u.z;
   exit.left -= way;
-  if (exit.left <= 0) u.exit = null;
+  if (exit.left > 0) return;
+  u.exit = null;
+  if (exit.boards) stepAboard(w, u, exit.building);
 }
 
 /** Höhe nach der Bewegung nachführen. */
@@ -110,7 +117,7 @@ export function updateHeight(u: Unit): void {
     u.y = heightAt(u.x, u.z) * Math.max(0, 1 - u.flight.alt / 6) + u.flight.alt;
     return;
   }
-  u.y = flies(u) ? lerp(heightAt(u.x, u.z) + 0.2, AIR_HEIGHT, u.hover) : swims(u) ? SEA_LEVEL : heightAt(u.x, u.z) + Math.max(0, u.fall);
+  u.y = flies(u) ? lerp(heightAt(u.x, u.z) + 0.2, AIR_HEIGHT, u.hover) : swims(u) ? SEA_LEVEL : Math.max(heightAt(u.x, u.z) + Math.max(0, u.fall), u.exit?.angle !== undefined ? SEA_LEVEL + LANDING.deck : -99);
 }
 
 /** Landet, solange Soldaten einsteigen wollen, und hebt danach wieder ab. true = steht oder schwebt gerade auf der Stelle. */
@@ -126,6 +133,7 @@ function stepLanding(w: World, u: Unit, dt: number): boolean {
 /** Sanitäter, Pioniere und Transporthubschrauber: nur fahren oder fliegen. */
 function stepUnarmed(w: World, u: Unit, dt: number): void {
   u.target = null;
+  if (isLandingCraft(u) && holdAtBeach(w, u, dt)) return;
   if (flies(u) && stepLanding(w, u, dt)) return;
   if (u.march?.group.gathering) {
     const { x, z } = u.march;
@@ -134,7 +142,12 @@ function stepUnarmed(w: World, u: Unit, dt: number): void {
     return;
   }
   if (u.order === 'move' || u.order === 'attackMove') {
-    if (!u.dropping && moveTowards(w, u, u.goalX, u.goalZ, (wide) => fieldToCell(w, u.goalCell, wide), dt)) standHere(u);
+    if (!u.dropping && moveTowards(w, u, u.goalX, u.goalZ, (wide) => fieldToCell(w, u.goalCell, wide), dt)) {
+      const { landAt } = u;
+      if (landAt) openRamp(w, u);
+      standHere(u);
+      if (u.dropping) u.landAt = landAt;
+    }
     return;
   }
   u.speed = 0;

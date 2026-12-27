@@ -63,7 +63,8 @@ const add = (map: Map<number, number>, id: number, value: number): void => {
 export function countFire(w: World): void {
   w.incoming.clear();
   w.focus.clear();
-  for (const p of w.projectiles) if (!p.lost && !p.target.dead) add(w.incoming, p.target.id, promise(p.target, p.damage, p.kind));
+  // Flak schießt in die Gegend und nicht auf ein einzelnes Ziel, sie zählt deshalb nicht als sicherer Treffer
+  for (const p of w.projectiles) if (!p.lost && !p.target.dead && p.kind !== 'flak') add(w.incoming, p.target.id, promise(p.target, p.damage, p.kind));
   for (const b of w.bombs) if (b.target) add(w.incoming, b.target, b.damage);
   for (const u of w.units) if (u.target && !u.target.dead && u.def.weapon) add(w.focus, u.target.id, promise(u.target, u.def.weapon.damage * (u.def.weapon.burst?.count ?? 1), u.def.weapon.kind));
 }
@@ -133,15 +134,18 @@ export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponD
     else damageEntity(w, target, damage, weapon.kind, shooter);
     return;
   }
-  add(w.incoming, target.id, promise(target, damage, weapon.kind));
+  if (weapon.kind !== 'flak') add(w.incoming, target.id, promise(target, damage, weapon.kind));
   const spread = weapon.spread ?? 0;
+  // Flak hält vor: dorthin, wo das Flugzeug beim Eintreffen der Granate ist
+  const lead = weapon.kind === 'flak' && target.kind === 'unit' ? (Math.hypot(target.x - x, target.z - z) / PROJECTILE_SPEED.flak) * target.speed : 0;
+  const [aheadX, aheadZ] = lead ? [Math.sin((target as Unit).heading) * lead, Math.cos((target as Unit).heading) * lead] : [0, 0];
   w.projectiles.push({
     kind: weapon.kind as Projectile['kind'],
     x, y, z, prevX: x, prevY: y, prevZ: z, startY: y,
     target, source: shooter,
-    targetX: target.x + w.rng.centered() * spread,
-    targetY: aimHeight(target),
-    targetZ: target.z + w.rng.centered() * spread,
+    targetX: target.x + aheadX + w.rng.centered() * spread,
+    targetY: aimHeight(target) + (weapon.kind === 'flak' ? w.rng.centered() * 4 : 0),
+    targetZ: target.z + aheadZ + w.rng.centered() * spread,
     damage, splash: weapon.splash ?? 0,
     speed: weapon.speed ?? PROJECTILE_SPEED[weapon.kind as Projectile['kind']],
     distance: Math.max(Math.hypot(target.x - x, target.z - z), 1), travelled: 0,
@@ -170,7 +174,13 @@ export function stepProjectiles(w: World, dt: number): void {
     if (left <= stepLength + 0.3) {
       w.projectiles.splice(i, 1);
       w.emit({ type: 'impact', weapon: p.kind, damage: p.damage, x: p.targetX, y: p.targetY, z: p.targetZ });
-      if (p.splash) splash(w, p.targetX, p.targetZ, p.splash, p.damage, p.kind, p.source);
+      if (p.kind === 'flak') {
+        airBurst(w, p.targetX, p.targetZ, p.splash, p.damage, p.source);
+        continue;
+      }
+      // In der Luft gibt es keinen Flächenschaden, dort zählt nur der Treffer
+      const flying = p.target.kind === 'unit' && armorOf(p.target) === 'air';
+      if (p.splash && !flying) splash(w, p.targetX, p.targetZ, p.splash, p.damage, p.kind, p.source);
       else if (!p.lost && !p.target.dead && Math.hypot(p.target.x - p.targetX, p.target.z - p.targetZ) < p.target.radius + 1.6) {
         damageEntity(w, p.target, p.damage, p.kind, p.source);
       }
@@ -245,6 +255,15 @@ export function splash(
     if (h.dead || (h.occupants.length && allied(w, h.team, source.team))) continue;
     const d = Math.max(0, Math.hypot(h.x - x, h.z - z) - h.radius * 0.7);
     if (d < radius) damageEntity(w, h, damage * (1 - (0.6 * d) / radius), kind, source);
+  }
+}
+
+/** Granate mit Zeitzünder: Splitter treffen jedes feindliche Flugzeug im Umkreis, je näher, desto schlimmer. Täuschkörper helfen dagegen nicht. */
+export function airBurst(w: World, x: number, z: number, radius: number, damage: number, source: Entity): void {
+  for (const u of w.units) {
+    if (u.dead || u.y < 3 || armorOf(u) !== 'air' || allied(w, u.team, source.team)) continue;
+    const d = Math.hypot(u.x - x, u.z - z);
+    if (d < radius) damageEntity(w, u, damage * (1 - (0.6 * d) / radius), 'flak', source);
   }
 }
 

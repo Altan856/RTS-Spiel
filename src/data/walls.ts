@@ -2,6 +2,8 @@
 export const WALLS = {
   /** Längste Mauer in einem Zug, in Stücken. */
   longest: 45,
+  /** Abstand der Kamera beim Zeichnen: weit genug weg, um die ganze Basis zu sehen. */
+  view: 96,
   /** Beginnt oder endet der Zug so nah an einer eigenen Mauer, schließt er dort an. In Einheiten. */
   snap: 3.2,
   /** Soldaten so nah hinter einer Mauer bekommen nur diesen Anteil des Schadens, wenn der Schuss von der anderen Seite kommt. */

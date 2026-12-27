@@ -128,7 +128,7 @@ export class Hud {
     byId('cEvac').onclick = () => actions.evacuate();
     byId('cSell').onclick = () => actions.sell();
     byId('pOk').onclick = () => actions.confirmPlacing();
-    byId('pTurn').onclick = () => actions.turnGhost();
+    byId('pTurn').onclick = () => (this.session.ghost?.wall ? actions.undoWall() : actions.turnGhost());
     byId('pNo').onclick = () => actions.cancelPlacing();
   }
 
@@ -219,12 +219,14 @@ export class Hud {
     byId('gPts').hidden = !points;
     setText(byId('gPts'), String(points));
     byId('place').hidden = !this.session.ghost;
+    // Sonst liegen die Schnellknöpfe über „Bauen“
+    byId('quick').style.visibility = this.session.ghost ? 'hidden' : '';
     const { ghost } = this.session;
-    const wall = ghost?.type === 'mauer';
-    byId<HTMLButtonElement>('pOk').disabled = wall ? !ghost.wall || ghost.wall.plan.problem !== '' : this.session.ghostProblem !== '';
-    byId('pTurn').hidden = wall;
-    setText(byId('pOk'), wall ? (ghost.wall?.plan.count ? `Bauen (${ghost.wall.plan.cost})` : 'Linie ziehen') : 'Hier bauen');
-    setText(byId('pNo'), wall ? 'Fertig' : 'Abbrechen');
+    const wall = ghost?.wall;
+    byId<HTMLButtonElement>('pOk').disabled = wall ? wall.drawing || !wall.plan || wall.plan.problem !== '' : this.session.ghostProblem !== '';
+    setText(byId('pOk'), wall ? (wall.plan?.count ? `Bauen (${wall.plan.cost})` : 'Mauern zeichnen') : 'Hier bauen');
+    setText(byId('pTurn'), wall ? 'Zurück' : 'Drehen');
+    byId<HTMLButtonElement>('pTurn').disabled = wall !== undefined && !wall.lines.length;
     this.info.update();
     this.dossier.update();
   }
@@ -317,13 +319,14 @@ export class Hud {
     const needed: Record<string, boolean> = {
       cDoz: true, cBase: true, cBox: true,
       cAm: armed.length > 0, cGuard: armed.length > 0, cJets: units.some((u) => u.def.squadron), cDeck: units.some((u) => u.def.squadron || u.def.crew), cStance: armed.length > 0, cForm: units.filter(canMarch).length > 1, cStop: units.length > 0,
-      cNone: s.selection.size > 0, cEvac: s.selectedShelter() !== null,
+      cNone: s.selection.size > 0, cEvac: s.selectedShelter() !== null || units.some((u) => u.def.carries),
       cRep: units.length ? units.some((u) => isHurt(u) && mendsAt(u) !== null) : s.selectedBuildings().some((b) => b.done && b.hp < b.maxHp),
       cSell: building !== undefined && !(building.done && building.type === 'hq'),
     };
     for (const [id, on] of Object.entries(needed)) byId(id).classList.toggle('idle', !on);
     byId('none').hidden = !s.selection.size;
     setText(byId('none').querySelector('b')!, s.selection.size > 1 ? String(s.selection.size) : '');
+    setText(byId('cEvac').querySelector('span')!, !s.selectedShelter() && units.some((u) => u.def.carries) ? 'Einsteigen' : 'Aussteigen');
     byId('cGuard').classList.toggle('on', s.tool === 'guard');
     const flying = units.some((u) => u.strike);
     byId('cJets').classList.toggle('on', s.tool === 'strike' || flying);

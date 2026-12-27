@@ -1,6 +1,6 @@
 /** Flugzeuge: Hubschrauber mit drehendem Rotor und Kampfjets mit einziehbarem Fahrwerk. */
 import * as THREE from 'three';
-import type { MountDef } from '../../data/ships';
+import { LANDING, type MountDef } from '../../data/ships';
 import type { Team } from '../../sim/types';
 import { InstanceBatch, paintFor, pose } from '../instances';
 import { type Model } from '../models/assets';
@@ -103,12 +103,15 @@ export class ShipRenderer {
   }
 
   /** `turret`: Drehung des Hauptturms gegenüber dem Rumpf, `angles`: dasselbe für jedes Geschütz aus `mounts`. `recoil`: Rücklauf je Geschütz, −1 = Hauptturm. */
-  draw(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, turret: number, mounts: readonly MountDef[] = [], angles: (i: number) => number = () => 0, burnt = false, recoil: (i: number) => number = () => 0): void {
+  draw(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, turret: number, mounts: readonly MountDef[] = [], angles: (i: number) => number = () => 0, burnt = false, recoil: (i: number) => number = () => 0, ramp = 0): void {
     const parts = this.batches[`${burnt}`]!;
     paintFor(team);
     pose(x, y, z, 1, 1, 1, pitch, heading, roll, base);
     parts.get('hull')!.push(base);
     if (this.pivot) parts.get('turret')?.push(pose(this.pivot.x - Math.sin(turret) * recoil(-1), this.pivot.y, this.pivot.z - Math.cos(turret) * recoil(-1), 1, 1, 1, 0, turret, 0, top).premultiply(base));
+    // Bugklappe: 0 = zu, 1 = liegt auf dem Strand
+    const { at: [rx, ry, rz], closed, open } = LANDING.ramp;
+    parts.get('klappe')?.push(pose(rx, ry, rz, 1, 1, 1, closed + (open - closed) * ramp, 0, 0, top).premultiply(base));
     mounts.forEach(({ part, at }, i) => {
       if (!part) return;
       const [a, back] = [angles(i), recoil(i)];

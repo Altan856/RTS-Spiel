@@ -1,6 +1,7 @@
 /** Zusätzliche Geschütze an Schiffen: Jedes sucht im eigenen Schussfeld ein Ziel, dreht sich dorthin und feuert. */
 import { turnTowards, wrapAngle } from '../core/math';
 import type { MountDef } from '../data/ships';
+import type { WeaponDef } from '../data/weapons';
 import { effectOn, findTarget, isDoomed, shoot, tubeOf } from './combat';
 import type { Entity, Unit, World } from './types';
 import { distanceTo } from './world';
@@ -34,12 +35,15 @@ export function stepMounts(w: World, u: Unit, dt: number): void {
       const a = wrapAngle(Math.atan2(t.x - x, t.z - z) - u.heading);
       return Math.abs(wrapAngle(a - d.rest)) <= d.arc ? a : null;
     };
-    const fits = (t: Entity): boolean => !t.dead && distanceTo(u, t) <= d.weapon.range && effectOn(d.weapon.kind, t) > 0 && bearing(t) !== null;
+    /** Flugzeuge bekommen Sprenggranaten, alles andere die normale Munition. */
+    const loaded = (t: Entity): WeaponDef => (d.air && t.kind === 'unit' && t.def.armor === 'air' ? d.air : d.weapon);
+    const fits = (t: Entity): boolean => !t.dead && distanceTo(u, t) <= loaded(t).range && effectOn(loaded(t).kind, t) > 0 && bearing(t) !== null;
     if (m.target && !fits(m.target)) m.target = null;
     if (m.scanIn <= 0) {
       m.scanIn = 0.35;
       // Nahbereichsabwehr holt zuerst Flugzeuge herunter, sonst gilt das befohlene Ziel, dann das nächste im Schussfeld
-      const raider = d.weapon.kind === 'gatling' && u.stance !== 'ruhe' ? findTarget(w, u, d.weapon, d.weapon.range, (t) => t.kind === 'unit' && t.def.armor === 'air' && fits(t)) : null;
+      const against = d.air ?? d.weapon;
+      const raider = (d.air || d.weapon.kind === 'gatling') && u.stance !== 'ruhe' ? findTarget(w, u, against, against.range, (t) => t.kind === 'unit' && t.def.armor === 'air' && fits(t)) : null;
       if (raider) m.target = raider;
       else if (u.target && fits(u.target)) m.target = u.target;
       else if (!m.target) m.target = u.stance === 'ruhe' ? null : findTarget(w, u, d.weapon, d.weapon.range, fits);
@@ -48,7 +52,8 @@ export function stepMounts(w: World, u: Unit, dt: number): void {
     const wanted = t ? bearing(t)! : d.rest;
     m.angle = turnTowards(m.angle, wanted, (t ? d.rate : d.rate * 0.4) * dt);
     if (!t || m.cooldown > 0 || Math.abs(wrapAngle(m.angle - wanted)) > 0.12) return;
-    const { burst, minRange, cooldown } = d.weapon;
+    const weapon = loaded(t);
+    const { burst, minRange, cooldown } = weapon;
     if (!m.burstLeft && isDoomed(w, t)) {
       m.target = null;
       return;
@@ -57,6 +62,6 @@ export function stepMounts(w: World, u: Unit, dt: number): void {
     if (burst) m.burstLeft = (m.burstLeft || burst.count) - 1;
     m.cooldown = burst && m.burstLeft ? burst.interval : cooldown * (0.92 + w.rng.next() * 0.16);
     m.side = m.side === 1 ? -1 : 1;
-    shoot(w, u, t, d.weapon, { x, y: u.y + height, z, angle: wrapAngle(u.heading + m.angle), side: tubeOf(d.weapon, m.burstLeft) ?? m.side, mount: i });
+    shoot(w, u, t, weapon, { x, y: u.y + height, z, angle: wrapAngle(u.heading + m.angle), side: tubeOf(weapon, m.burstLeft) ?? m.side, mount: i });
   });
 }

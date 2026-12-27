@@ -128,6 +128,7 @@ export const TURRETS = {
   /** Rücklauf der Rohre: Weg, Dauer zurück und wieder vor. */
   turm: { recoil: 0.42, back: 0.04, forth: 0.4, rest: 0.03, least: -0.35 },
   raketen: { recoil: 0.1, back: 0.04, forth: 0.12, rest: 0.42, least: 0.5 },
+  flak: { recoil: 0.3, back: 0.03, forth: 0.14, rest: 0.75, least: 0.3 },
   luftabwehr: { recoil: 0.14, back: 0.05, forth: 0.6, rest: 0.42, least: 0.2 },
   /** Wie schnell sich die Rohre heben und senken, und wie schnell das Radar kreist. */
   lift: 5,

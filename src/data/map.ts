@@ -14,7 +14,7 @@ export const TOWN = { street: 4, country: 3.4, parks: 0.14, gaps: 0.1 };
 /** Fahrbahnhöhe von Brücken. */
 export const DECK = 0.5;
 
-export type MapType = 'rotfels' | 'duenen' | 'frost' | 'bucht' | 'inseln' | 'kreuzstadt' | 'zweistrom' | 'archipel' | 'metropole';
+export type MapType = 'rotfels' | 'duenen' | 'frost' | 'bucht' | 'inseln' | 'kreuzstadt' | 'zweistrom' | 'archipel' | 'metropole' | 'atoll' | 'fjord' | 'meerenge' | 'weltmeer' | 'canyon';
 /** Aussehen des Geländes und des Lichts. */
 export type Climate = 'wueste' | 'duenen' | 'schnee' | 'tropen' | 'mild';
 
@@ -178,9 +178,56 @@ const BASE: Record<MapType, MapDef> = {
     ore: [[35, 158, 14, 1600], [8, 142, 12, 1600], [80, 166, 14, 1600], [53, 152, 12, 1600], [8, 116, 13, 1600], [28, 116, 12, 1600], [22, 88, 12, 1750], [82, 122, 14, 1900], [130, 146, 14, 2100], [10, 40, 14, 2250], [146, 160, 14, 2250], [42, 42, 14, 2250]],
     houses: [['oelpumpe', 30, 66], ['oelpumpe', 86, 140], ['oelpumpe', 132, 134], ['wohnhaus', 36, 106], ['tankstelle', 74, 142], ['oelpumpe', 24, 46], ['lagerhalle', 122, 158]],
   },
+  atoll: {
+    name: 'Korallenatoll', text: 'Zwei Inselbögen um eine Lagune. Landungsboote bringen Truppen und Panzer hinüber', climate: 'tropen', seed: 64, grid: 120,
+    rocks: [[10, 60, 3, 3.4], [56, 109, 3.4, 2.8], [36, 78, 2.4, 2.2]],
+    lakes: [],
+    islands: [[29, 88, 20, 18], [17, 68, 15, 16], [18, 48, 13, 12], [50, 101, 18, 14], [68, 104, 12, 11], [60, 60, 10, 9]],
+    homes: [[28, 89], [92, 31]],
+    ore: [[39, 99, 14, 2000], [16, 82, 12, 2000], [22, 68, 13, 2200], [52, 100, 12, 2200], [17, 49, 13, 2500], [69, 104, 10, 2500]],
+    houses: [['oelpumpe', 55, 56], ['wohnhaus', 24, 52], ['oelpumpe', 11, 72], ['lagerhalle', 60, 98]],
+  },
+  fjord: {
+    name: 'Nordfjord', text: 'Ein tiefer Fjord teilt das Eisland. Drei Brücken, dazwischen kreuzen die Schiffe', climate: 'schnee', seed: 83, grid: 120, naval: true,
+    rocks: [[7, 62, 5, 7], [34, 58, 4, 3.2], [40, 113, 5, 3.6], [30, 12, 6, 4], [12, 32, 4.5, 5]],
+    lakes: [[60, 60, 13, 11], [53, 43, 12, 12], [57, 25, 12, 12], [51, 7, 12, 12]],
+    roads: [
+      { path: [[30, 88], [45, 73], [60, 60], [75, 47], [90, 32]], through: true },
+      { path: [[18, 62], [22, 42], [36, 27], [54, 22], [74, 20], [86, 20]] },
+    ],
+    homes: [[20, 99], [100, 21]],
+    ore: [[33, 109, 14, 1600], [8, 86, 12, 1600], [22, 74, 12, 1750], [44, 98, 13, 1750], [12, 16, 13, 2200], [33, 42, 12, 2100]],
+    houses: [['wohnhaus', 26, 63], ['wohnhaus', 32, 67], ['lagerhalle', 40, 84], ['oelpumpe', 14, 50], ['oelpumpe', 48, 111], ['wohnhaus', 28, 31]],
+  },
+  meerenge: {
+    name: 'Meerenge', text: 'Eine breite Wasserstraße zwischen zwei Wüstenküsten, nur eine Brücke. Für bis zu vier Generäle', climate: 'wueste', seed: 19, grid: 150, naval: true,
+    rocks: [[8, 98, 5, 6], [31, 84, 5, 4], [86, 129, 6, 4], [40, 113, 3, 3], [112, 142, 6, 4]],
+    lakes: [[75, 75, 17, 13], [55, 60, 16, 13], [37, 45, 15, 13], [19, 31, 15, 13], [3, 17, 13, 13]],
+    roads: [{ path: [[42, 104], [54, 94], [64, 85], [75, 75], [86, 65], [96, 56], [108, 46]], through: true }],
+    homes: [[20, 129], [130, 21], [62, 135], [88, 15]],
+    ore: [[34, 139, 14, 1600], [8, 115, 13, 1600], [77, 142, 13, 1600], [48, 124, 11, 1700], [14, 78, 14, 2000], [68, 106, 13, 2000], [9, 58, 13, 2300], [106, 122, 14, 2200], [133, 138, 12, 2500]],
+    houses: [['oelpumpe', 24, 68], ['oelpumpe', 94, 112], ['wohnhaus', 48, 100], ['wohnhaus', 56, 103], ['lagerhalle', 36, 98], ['oelpumpe', 122, 128]],
+  },
+  weltmeer: {
+    name: 'Weltmeer', text: 'Sechs Inseln, sechs Generäle und sehr viel Wasser. Wer die See beherrscht, gewinnt', climate: 'tropen', seed: 47, grid: 176,
+    rocks: [[10, 156, 3.4, 3], [92, 162, 3, 2.6], [8, 104, 3, 3.4]],
+    lakes: [],
+    islands: [[27, 148, 26, 23], [79, 153, 22, 19], [20, 98, 19, 20], [88, 88, 15, 12], [55, 117, 11, 10], [53, 71, 11, 10], [30, 43, 13, 11], [66, 29, 11, 10]],
+    homes: [[26, 150], [150, 26], [78, 154], [98, 22], [20, 98], [156, 78]],
+    ore: [[39, 159, 13, 2000], [11, 140, 12, 2000], [36, 136, 12, 2000], [66, 161, 11, 2000], [90, 150, 12, 2000], [12, 86, 12, 2000], [28, 109, 12, 2000], [55, 118, 10, 2700], [53, 72, 10, 2700], [31, 44, 12, 2700], [67, 30, 10, 2700]],
+    houses: [['oelpumpe', 82, 84], ['wohnhaus', 90, 80], ['oelpumpe', 24, 37], ['oelpumpe', 60, 25]],
+  },
+  canyon: {
+    name: 'Roter Canyon', text: 'Enge Schluchten und weite Kessel, kein Tropfen Wasser. Mauern lohnen sich hier', climate: 'wueste', seed: 92, grid: 140,
+    rocks: [[37, 104, 4, 11], [9, 93, 9, 3.4], [49, 113, 3, 7], [31, 79, 9, 3.4], [58, 94, 3.6, 8], [13, 61, 5, 8], [41, 58, 8, 3.8], [28, 40, 4, 7], [60, 76, 6, 3.2], [92, 118, 4, 8], [112, 128, 7, 3.6]],
+    lakes: [],
+    homes: [[18, 121], [122, 19], [68, 126], [72, 14]],
+    ore: [[31, 131, 14, 1600], [7, 106, 12, 1600], [82, 131, 13, 1600], [54, 131, 10, 1600], [21, 91, 12, 1850], [47, 93, 12, 1850], [27, 65, 13, 2100], [68, 88, 10, 2100], [11, 40, 13, 2350], [102, 122, 13, 2250]],
+    houses: [['oelpumpe', 22, 70], ['oelpumpe', 48, 70], ['oelpumpe', 80, 108], ['wohnhaus', 40, 84], ['lagerhalle', 20, 52], ['oelpumpe', 124, 126]],
+  },
 };
 /** Kantenlänge, auf die jede Karte wächst, in Zellen. */
-const SIZE: Record<MapType, number> = { rotfels: 140, duenen: 140, frost: 140, bucht: 144, inseln: 144, kreuzstadt: 160, zweistrom: 176, archipel: 176, metropole: 200 };
+const SIZE: Record<MapType, number> = { rotfels: 140, duenen: 140, frost: 140, bucht: 144, inseln: 144, kreuzstadt: 160, zweistrom: 176, archipel: 176, metropole: 200, atoll: 164, fjord: 160, meerenge: 184, weltmeer: 200, canyon: 172 };
 /** Umkreis eines Startplatzes, in dem die Vorräte nah an der Basis bleiben, und wie weit sie trotzdem hinausrücken. */
 const NEAR_HOME = { radius: 20, spread: 1.12 };
 

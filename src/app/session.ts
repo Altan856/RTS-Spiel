@@ -3,7 +3,7 @@ import type { Facing } from '../core/facing';
 import type { BuildingType } from '../data/buildings';
 import type { PowerType } from '../data/powers';
 import { isHouse } from '../sim/houses';
-import type { WallPlan } from '../sim/walls';
+import type { WallLine, WallPlan } from '../sim/walls';
 import type { Building, Entity, House, Unit, World } from '../sim/types';
 
 export type Mode = 'menu' | 'play' | 'end';
@@ -19,8 +19,8 @@ export interface Ghost {
   facing: Facing;
   /** Bulldozer, die beim Start des Platzierens gewählt waren. */
   builders: number[];
-  /** Mauer: gezogene Linie und was daraus würde. */
-  wall?: { x0: number; z0: number; x1: number; z1: number; plan: WallPlan };
+  /** Mauer: gezeichnete Linien, die letzte wird vielleicht noch gezogen. `plan`: was daraus würde. `zoom`: Kameraabstand davor. */
+  wall?: { lines: WallLine[]; drawing: boolean; plan: WallPlan | null; zoom: number };
 }
 
 export interface Rect {

@@ -205,6 +205,13 @@ Siebte Runde, Rückmeldung vom Handy am 27.12. Meilenstein 7 und 8 bleiben zu.
 - [x] 93. Gebäude auf einen Blick erkennbar: größer im Verhältnis zu den Truppen, gepflasterter Hof mit Rand in Teamfarbe und einem Zeichen je Aufgabe, ruhigeres Licht
 - [x] 94. Flugabwehr wie im Film: zusätzliche Raketen und Sprengwolken neben dem Flugzeug, an Land und auf Schiffen. Schaden macht nur der echte Schuss
 - [x] 95. Im Hintergrund ist das Spiel vollkommen still, die Musik geht danach an derselben Stelle weiter
+- [x] 96. Schiffe schlank wie echte, mit Teamfarbe, Bugwelle und Kielwasser. Wasser dunkler mit Spiegelung und Brandung
+- [x] 97. Landungsboot: holt Truppen selbst am Strand ab, Bugklappe öffnet sich, sichtbare Besatzung, alle stürmen heraus. Trägt auch zwei Fahrzeuge
+- [x] 98. Mauern: weiter weg gezoomt, mehrere Linien zeichnen, erst „Bauen“ setzt alle
+- [x] 99. Jäger mit eigener Rolle: sechs Raketen auf verschiedene Ziele in einem Überflug
+- [x] 100. Flakbatterie: Sprenggranaten am Himmel, Schaden an allen Flugzeugen in der Nähe. Auch die Geschütztürme der Schiffe schießen damit
+- [x] 101. Fünf neue Karten, vier mit viel Wasser
+- [ ] 102. Tor für Mauern, Computergegner baut Mauern
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

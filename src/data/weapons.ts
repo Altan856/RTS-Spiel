@@ -1,5 +1,5 @@
-/** Waffenarten: MG, Kanone, Rakete, Artillerie, Turmgeschütz, Fliegerbombe, Raketensalve, Flugabwehrkanone, Flugabwehrrakete, Luft-Boden-Rakete, Flammenwerfer, Scharfschützengewehr, Mörser, ballistische Rakete, Railgun, Laser. */
-export type WeaponKind = 'mg' | 'cannon' | 'rocket' | 'artillery' | 'tower' | 'bomb' | 'salvo' | 'gatling' | 'sam' | 'missile' | 'flame' | 'sniper' | 'mortar' | 'ballistic' | 'railgun' | 'laser';
+/** Waffenarten: MG, Kanone, Rakete, Artillerie, Turmgeschütz, Fliegerbombe, Raketensalve, Flugabwehrkanone, Flugabwehrrakete, Luft-Boden-Rakete, Flammenwerfer, Scharfschützengewehr, Mörser, ballistische Rakete, Railgun, Laser, Flak. */
+export type WeaponKind = 'mg' | 'cannon' | 'rocket' | 'artillery' | 'tower' | 'bomb' | 'salvo' | 'gatling' | 'sam' | 'missile' | 'flame' | 'sniper' | 'mortar' | 'ballistic' | 'railgun' | 'laser' | 'flak';
 
 /** Panzerungsarten: Infanterie, Fahrzeug, Gebäude, Luft, Schiff. */
 export type Armor = 'infantry' | 'vehicle' | 'building' | 'air' | 'ship';
@@ -24,6 +24,8 @@ export const EFFECT: Record<WeaponKind, Record<Armor, number>> = {
   ballistic: { infantry: 1, vehicle: 1, building: 1.8, air: 0, ship: 1 },
   railgun: { infantry: 0.4, vehicle: 1.5, building: 1, air: 1.3, ship: 1.5 },
   laser: { infantry: 0.85, vehicle: 0.85, building: 0.45, air: 1.6, ship: 0.5 },
+  /** Sprenggranaten mit Zeitzünder, siehe `airBurst` in `combat.ts`. */
+  flak: { infantry: 0, vehicle: 0, building: 0, air: 1, ship: 0 },
   flame: { infantry: 1.4, vehicle: 0.45, building: 0.75, air: 0, ship: 0.2 },
 };
 
@@ -38,6 +40,7 @@ export const PROJECTILE_SPEED: Record<Exclude<WeaponKind, 'mg' | 'gatling' | 'bo
   salvo: 26,
   sam: 44,
   missile: 34,
+  flak: 58,
 };
 
 export interface WeaponDef {

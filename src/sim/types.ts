@@ -129,7 +129,8 @@ export interface Unit extends EntityBase {
   inWave: boolean;
   /** Fährt gerade aus einem Gebäude: dessen Nummer, die Richtung und der Weg, der noch fehlt. */
   /** Verlässt gerade ein Gebäude: restlicher Weg und, bei einem Trupp, Sekunden bis er an der Reihe ist. */
-  exit: { building: number; facing: Facing; left: number; wait?: number } | null;
+  /** Beim Landungsboot führt `angle` über die Bugklappe, mit `boards` hinein statt hinaus. */
+  exit: { building: number; facing: Facing; left: number; wait?: number; angle?: number; boards?: boolean } | null;
   /** Nur bei Kampfjets. */
   flight: Flight | null;
   /** Flugzeuge: übrige Täuschkörper, Zeit bis zum nächsten, und laufendes Ausweichmanöver (Sekunden, Seite im Vorzeichen). */
@@ -144,6 +145,8 @@ export interface Unit extends EntityBase {
   /** Hubschrauber: 1 = in der Luft, 0 = gelandet. */
   hover: number;
   dropIn: number;
+  /** Landungsboot: Hierher sollen die Truppen, sobald es am Strand liegt. */
+  landAt: { x: number; z: number; onward: boolean } | null;
   /** Wann zuletzt ein Sanitäter geholfen hat. */
   healedAt: number;
   /** Commander in der Nähe bis zu diesem Zeitpunkt, und wie stark er wirkt. */

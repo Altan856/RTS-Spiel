@@ -1,5 +1,5 @@
 /** Was Klicks, Gesten, Tasten und Knöpfe im Spiel auslösen. Übersetzt alles in Befehle. */
-import { isWall, planWall, wholeWall } from '../sim/walls';
+import { isWall, planWalls, wholeWall } from '../sim/walls';
 import { crewOf } from '../sim/carrier';
 import { AIRFIELD } from '../data/airfield';
 import { canMarch } from '../sim/march';
@@ -21,7 +21,9 @@ import { builderAt, buildersOf } from '../sim/builders';
 import { canPlace } from '../sim/placement';
 import { effectOn } from '../sim/combat';
 import { type Command, execute, missingForBuilding, PRODUCERS } from '../sim/commands';
-import { capacityOf, isHouse, isInfantry, ownerOf } from '../sim/houses';
+import { atShore, canBoard, capacityOf, freeRoom, isHouse, isInfantry, ownerOf } from '../sim/houses';
+import { isLandingCraft } from '../sim/landing';
+import { WALLS } from '../data/walls';
 import { nextFacing } from '../core/facing';
 import { } from '../sim/march';
 import { isHurt, mendsAt } from '../sim/mend';
@@ -360,10 +362,18 @@ export class Actions {
     this.audio.play(foe ? 'attack' : 'order');
   }
 
-  /** Alle Soldaten verlassen das gewählte Haus. */
+  /** Alle verlassen das gewählte Haus oder Fahrzeug. Ist ein gewählter Transporter leer, ruft derselbe Knopf Truppen herbei. */
   evacuate(): void {
     const h = this.session.selectedShelter();
-    if (h) this.command({ type: 'evacuate', house: h.id });
+    if (h) {
+      const far = h.kind === 'unit' && isLandingCraft(h) && !atShore(this.session.world, h);
+      if (this.command({ type: 'evacuate', house: h.id }) && far) this.ui.toast('Fährt an den nächsten Strand und setzt sie dort ab', true);
+      return;
+    }
+    const carrier = this.session.selectedUnits().find((u) => u.def.carries);
+    if (!carrier || !this.command({ type: 'load', carrier: carrier.id })) return;
+    this.ui.toast(isLandingCraft(carrier) ? 'Truppen kommen, das Boot holt sie am Strand ab' : 'Truppen steigen ein', true);
+    this.audio.play('order');
   }
 
   research(upgrade: UpgradeType): void {
@@ -372,7 +382,7 @@ export class Actions {
 
   /** Eigener Bunker, Transporter oder Transporthubschrauber: gewählte Soldaten steigen ein. */
   private board(units: Unit[], target: Entity): boolean {
-    const soldiers = units.filter(isInfantry);
+    const soldiers = units.filter((u) => canBoard(u, target));
     if (!soldiers.length || target.team !== HUMAN || !capacityOf(target) || (target.kind === 'building' && isHouse(target))) return false;
     if (!this.command({ type: 'garrison', units: ids(soldiers), house: target.id })) return true;
     this.session.mark(target.x, target.z, MOVE_MARK);
@@ -682,7 +692,7 @@ export class Actions {
       return foe ? 'attack' : units.some(isInfantry) ? 'enter' : 'move';
     }
     if (target?.kind === 'building' && isWall(target) && target.team === HUMAN) return units.some(isInfantry) && target.done ? 'enter' : 'move';
-    if (target && units.some(isInfantry) && target.team === HUMAN && capacityOf(target) > target.occupants.length && !s.selection.has(target)) return 'enter';
+    if (target && units.some((u) => canBoard(u, target)) && target.team === HUMAN && freeRoom(target) > 0 && !s.selection.has(target)) return 'enter';
     if (target?.kind === 'building' && this.isFoe(target) && units.some((u) => u.def.captures)) return 'enter';
     if (target?.kind === 'building' && target.team === HUMAN && target.done && units.some((u) => isHurt(u) && mendsAt(u) === target.type)) return 'build';
     if (target && this.isFoe(target)) {
@@ -730,13 +740,45 @@ export class Actions {
     this.startPlacing(type);
   }
 
-  /** Mauer ziehen: Linie vom ersten zum jetzigen Punkt. */
-  drawWall(x0: number, z0: number, x1: number, z1: number): void {
-    const { ghost, world } = this.session;
-    if (ghost?.type !== 'mauer') return;
-    const same = ghost.wall && cellAt(ghost.wall.x1, ghost.wall.z1) === cellAt(x1, z1) && cellAt(ghost.wall.x0, ghost.wall.z0) === cellAt(x0, z0);
-    if (same) return;
-    ghost.wall = { x0, z0, x1, z1, plan: planWall(world, HUMAN, x0, z0, x1, z1) };
+  /** Finger oder Maus gesetzt: Hier beginnt eine neue Mauer. */
+  beginWall(x: number, z: number): void {
+    const wall = this.session.ghost?.wall;
+    if (!wall) return;
+    wall.lines.push([x, z, x, z]);
+    wall.drawing = true;
+    this.replanWall(false);
+  }
+
+  drawWall(x: number, z: number): void {
+    const wall = this.session.ghost?.wall;
+    const line = wall?.drawing && wall.lines.at(-1);
+    if (!line || cellAt(line[2], line[3]) === cellAt(x, z)) return;
+    [line[2], line[3]] = [x, z];
+    this.replanWall(false);
+  }
+
+  /** Linie losgelassen: Sie bleibt als Entwurf stehen, gebaut wird erst mit dem Knopf. `keep` = false verwirft sie. */
+  endWall(keep = true): void {
+    const wall = this.session.ghost?.wall;
+    if (!wall?.drawing) return;
+    wall.drawing = false;
+    if (!keep) wall.lines.pop();
+    this.replanWall(true);
+  }
+
+  /** Letzte Linie zurücknehmen. */
+  undoWall(): void {
+    const wall = this.session.ghost?.wall;
+    if (!wall?.lines.length) return;
+    wall.lines.pop();
+    wall.drawing = false;
+    this.audio.play('click');
+    this.replanWall(true);
+  }
+
+  private replanWall(thorough: boolean): void {
+    const wall = this.session.ghost!.wall!;
+    wall.plan = wall.lines.length ? planWalls(this.session.world, HUMAN, wall.lines, thorough) : null;
     this.ui.refresh();
   }
 
@@ -745,10 +787,15 @@ export class Actions {
     const s = this.session;
     const { look } = this.stage;
     if (type === 'mauer') {
-      s.ghost = { type, x: look.x, z: look.z, facing: 0, builders: ids(s.selectedUnits().filter((u) => u.type === 'bulldozer')) };
+      s.ghost = {
+        type, x: look.x, z: look.z, facing: 0, builders: ids(s.selectedUnits().filter((u) => u.type === 'bulldozer')),
+        wall: { lines: [], drawing: false, plan: null, zoom: this.stage.distance },
+      };
+      // Weiter weg, damit die ganze Basis ins Bild passt
+      this.stage.zoomTo(Math.max(this.stage.distance, WALLS.view));
       s.tool = 'none';
       s.selection.clear();
-      this.ui.toast('Zieh über den Boden, wo die Mauer stehen soll. Zwei Finger verschieben die Karte.', true);
+      this.ui.toast('Zeichne so viele Mauern, wie du willst, und tippe dann auf „Bauen“. Zwei Finger verschieben die Karte.', true);
       this.ui.refresh();
       return;
     }
@@ -793,12 +840,9 @@ export class Actions {
     if (!ghost) return;
     const { type, x, z, facing, builders } = ghost;
     if (type === 'mauer') {
-      if (!ghost.wall) return;
-      const { x0, z0, x1, z1 } = ghost.wall;
-      this.command({ type: 'wall', x0, z0, x1, z1, units: builders });
-      // Das Werkzeug bleibt an, so lässt sich gleich das nächste Stück anschließen
-      delete ghost.wall;
-      this.ui.refresh();
+      if (!ghost.wall?.lines.length || !this.command({ type: 'wall', lines: ghost.wall.lines, units: builders })) return;
+      this.ui.toast('Der Bulldozer baut die Mauer Stück für Stück', true);
+      this.cancelPlacing();
       return;
     }
     if (!this.command({ type: 'build', building: type, x, z, facing, units: builders })) return;
@@ -808,6 +852,8 @@ export class Actions {
   }
 
   cancelPlacing(): void {
+    const wall = this.session.ghost?.wall;
+    if (wall && this.stage.distance > wall.zoom) this.stage.zoomTo(wall.zoom);
     this.session.ghost = null;
     this.ui.refresh();
   }

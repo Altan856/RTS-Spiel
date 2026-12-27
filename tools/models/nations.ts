@@ -14,7 +14,8 @@ import { Mesh, type P2, type P3 } from './mesh.ts';
 import type { ModelSource } from './model.ts';
 import { type Paint, shipSources } from './ships.ts';
 import { soldier, type Weapon } from './soldier.ts';
-import type { Decal, SurfaceSpec } from './surface.ts';
+import { attackHelicopter, battleTank, heavyFighter, strikeBomber } from './russia.ts';
+import type { Decal, Livery, SurfaceSpec } from './surface.ts';
 import { SIDES, tank, TURRET_AT } from './tank.ts';
 import { USA_VEHICLES } from './usaVehicles.ts';
 import { bulldozer, harvester, helicopter, howitzer, lamp, number, scoutCar, vehicleSurface, wheel } from './vehicles.ts';
@@ -33,6 +34,8 @@ interface Nation {
   dress: Dress[];
   soldiers: { kit: 'usa' | 'china' | 'grf'; cloth: string; wrapped?: boolean };
   special: [name: string, create: (n: Nation) => ModelSource];
+  /** Eigene Umrisse statt der gemeinsamen Baureihen. */
+  own?: Partial<Record<keyof typeof BASE, (livery: Livery, name: string) => ModelSource>>;
 }
 
 /* ---------- Zusatzpanzerung ---------- */
@@ -471,8 +474,9 @@ const NATIONS: Nation[] = [
   },
   {
     kit: base({ look: 'russland', livery: { camo: ['#4f5a3a', '#2f3626', '#6f7550'], building: '#b9a88c' }, wall: '#c4b498', stone: '#8f8a7e', roof: '#3f6a55', trim: '#8f3b2e', gold: '#c9a23c', cover: 'walm', arch: 'rund', dome: 'bauchig', crown: 'zwiebel', power: 'gas', pillars: false, brick: '#8d4f3c', hangar: [[-1, 0], [-1, 1.9], [-0.55, 2.9], [0.55, 2.9], [1, 1.9], [1, 0]] }),
-    ship: grey('#767f80', '#7a4336', '#8f9899', '#a8231f', { domes: true, rust: 0.24, ramp: true }), bulle: ['china', 'china'], koloss: ['', 'china'], others: { fuchs: 'china', haubitze: 'china', hagel: 'china', stachel: 'china', falke: 'china', adler: '', sperber: 'china', habicht: 'china' },
+    ship: grey('#767f80', '#7a4336', '#8f9899', '#a8231f', { domes: true, rust: 0.24, ramp: true }), bulle: ['china', 'china'], koloss: ['', 'china'], others: { fuchs: 'china', haubitze: 'china', hagel: 'china', stachel: 'china', falke: 'china', adler: 'china', sperber: 'china', habicht: 'china' },
     dress: ['kacheln', 'holz'], soldiers: { kit: 'china', cloth: '#4d5638' }, special: ['glutwerfer', fireRain],
+    own: { bulle: battleTank, koloss: (livery, name) => battleTank(livery, name, true), sperber: heavyFighter, habicht: strikeBomber, falke: attackHelicopter },
   },
   {
     kit: base({ look: 'europa', works: { fabrik: { cover: 'saege', roof: '#7f888c' } }, livery: { camo: ['#59603f', '#33382a', '#6a5a42'], building: '#d9d5c8' }, wall: '#ddd8ca', stone: '#a7a498', roof: '#8c4a36', trim: '#5b6a72', gold: '#d9b23a', cover: 'sattel', arch: 'eckig', crown: 'glas', power: 'wind', tower: 'licht', light: '#ffe2b0', lamp: '#dff1ff', mast: 'schlank', brick: '#a2604a', hangar: [[-1, 0], [-1, 2.0], [0, 3.1], [1, 2.0], [1, 0]] }),
@@ -517,7 +521,7 @@ function sources(n: Nation): Record<string, () => ModelSource> {
   const { look, livery } = n.kit;
   const style: Style = { look, wall: n.kit.wall, stone: n.kit.stone, roof: n.kit.roof, trim: n.kit.trim, gun: livery.camo[0], livery, ship: n.ship };
   const list: Record<string, () => ModelSource> = { ...buildingSources(n.kit), ...lateSources(style), ...shipSources(style) };
-  for (const type of Object.keys(BASE) as (keyof typeof BASE)[]) list[`${look}-${type}`] = () => vehicle(n, type);
+  for (const type of Object.keys(BASE) as (keyof typeof BASE)[]) list[`${look}-${type}`] = () => n.own?.[type]?.(livery, `${look}-${type}`) ?? vehicle(n, type);
   list[`${look}-sammler`] = () => finish(n, 'sammler', harvester());
   list[`${look}-bulldozer`] = () => finish(n, 'bulldozer', bulldozer());
   list[`${look}-${n.special[0]}`] = () => n.special[1](n);

@@ -96,8 +96,9 @@ function nextBuilding(w: World, team: Team, ai: AiState, own: Building[]): { typ
   if (lowPower(w, team) && hasBuilding(w, team, 'kraftwerk')) return { type: 'kraftwerk', index };
   // Gegen feindliche Flugzeuge braucht es Flugabwehr, die übrigen Türme treffen nur am Boden.
   const planes = enemyAircraft(w, team);
-  const defences = own.filter((b) => b.type === 'luftabwehr').length;
-  if (index >= AI.alwaysSaveSteps && defences < Math.min(AI.airDefenceMax, Math.ceil(planes / AI.airDefencePer))) return { type: 'luftabwehr', index };
+  const [rockets, guns] = (['luftabwehr', 'flak'] as const).map((t) => own.filter((b) => b.type === t).length);
+  const defences = rockets! + guns!;
+  if (index >= AI.alwaysSaveSteps && defences < Math.min(AI.airDefenceMax, Math.ceil(planes / AI.airDefencePer))) return { type: guns! < rockets! ? 'flak' : 'luftabwehr', index };
   return { type: plan[index] ?? null, index };
 }
 
@@ -330,7 +331,7 @@ function commandJets(w: World, team: Team, base: Building): void {
   }
   if (ready.length < AI.jetsPerRaid) return;
   const guards = [
-    ...w.buildings.filter((b) => !allied(w, b.team, team) && b.type === 'luftabwehr' && b.done),
+    ...w.buildings.filter((b) => !allied(w, b.team, team) && (b.type === 'luftabwehr' || b.type === 'flak') && b.done),
     ...w.units.filter((u) => !allied(w, u.team, team) && (u.type === 'stachel' || u.type === 'rakete')),
   ];
   const danger = (at: { x: number; z: number }): number => guards.filter((g) => Math.hypot(g.x - at.x, g.z - at.z) < 20).length;
@@ -486,7 +487,7 @@ function findSite(w: World, team: Team, type: BuildingType, base: Building): [nu
         let oreDist = Infinity;
         for (const o of ore) oreDist = Math.min(oreDist, Math.hypot(o.x / CELL - mx, o.z / CELL - mz));
         if (ore.length) score = score * 0.4 + oreDist * 1.4;
-      } else if (type === 'turm' || type === 'luftabwehr' || type === 'raketen') {
+      } else if (type === 'turm' || type === 'luftabwehr' || type === 'flak' || type === 'raketen') {
         const forward = ((mx - hx) * towardsX + (mz - hz) * towardsZ) / length;
         score = Math.abs(forward - (type === 'turm' ? AI.towerDistance : type === 'raketen' ? 1 : AI.towerDistance / 2)) + w.rng.next() * 5;
       }

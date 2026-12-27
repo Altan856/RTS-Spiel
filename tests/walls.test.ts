@@ -33,7 +33,7 @@ const run = (w: World, seconds: number): void => {
 it('kostet je Länge und wird Stück für Stück gebaut', () => {
   const { w, x, z } = match();
   const money = w.money[0]!;
-  expect(execute(w, 0, { type: 'wall', x0: x, z0: z, x1: x + 7 * CELL, z1: z })).toBe('');
+  expect(execute(w, 0, { type: 'wall', lines: [[x, z, x + 7 * CELL, z]] })).toBe('');
   expect(walls(w)).toHaveLength(8);
   expect(money - w.money[0]!).toBe(8 * BUILDINGS.mauer.cost);
   let seconds = 0;
@@ -56,7 +56,7 @@ it('schließt niemanden ein und begrenzt die Länge', () => {
   const r = 13 * CELL;
   const corners = [[-r, -r], [r, -r], [r, r], [-r, r], [-r, -r]] as const;
   w.money[0] = 1e6;
-  const answers = corners.slice(1).map(([a, b], i) => execute(w, 0, { type: 'wall', x0: hq.x + corners[i]![0], z0: hq.z + corners[i]![1], x1: hq.x + a, z1: hq.z + b }));
+  const answers = corners.slice(1).map(([a, b], i) => execute(w, 0, { type: 'wall', lines: [[hq.x + corners[i]![0], hq.z + corners[i]![1], hq.x + a, hq.z + b]] }));
   // Entweder bleibt von selbst eine Lücke, oder das letzte Stück wird abgelehnt: Heraus kommt man immer
   expect(planWall(w, 0, hq.x, hq.z + r, hq.x, hq.z + r).problem === '' || answers.length === 4).toBe(true);
   const out = spawnUnit(w, 'bulle', 0, hq.x + 14, hq.z + 14);
@@ -68,7 +68,7 @@ it('schließt niemanden ein und begrenzt die Länge', () => {
 
 it('schützt Soldaten nur vor Schüssen von der anderen Seite', () => {
   const { w, x, z } = match();
-  execute(w, 0, { type: 'wall', x0: x, z0: z, x1: x + 7 * CELL, z1: z });
+  execute(w, 0, { type: 'wall', lines: [[x, z, x + 7 * CELL, z]] });
   for (const b of walls(w)) [b.done, b.progress, b.hp] = [true, 1, b.maxHp];
   const wall = walls(w)[3]!;
   const men = Array.from({ length: 6 }, (_, i) => spawnUnit(w, 'schuetze', 0, wall.x + i - 3, wall.z + 9));
@@ -90,7 +90,7 @@ it('schützt Soldaten nur vor Schüssen von der anderen Seite', () => {
 
 it('gibt den Weg frei, wenn ein Stück fällt, und zählt nicht als Basis', () => {
   const { w, x, z } = match();
-  execute(w, 0, { type: 'wall', x0: x, z0: z, x1: x + 7 * CELL, z1: z });
+  execute(w, 0, { type: 'wall', lines: [[x, z, x + 7 * CELL, z]] });
   const b = walls(w)[2]!;
   const cell = w.occupied.indexOf(b.id);
   expect(cell).toBeGreaterThan(0);

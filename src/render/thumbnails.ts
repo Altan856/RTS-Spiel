@@ -103,13 +103,13 @@ function buildSubject(type: EntityType, assets: ModelAssets, look: Look): Subjec
     }
     return { model, center: new THREE.Vector3(0, 0.9, 0), radius: 2.1 };
   }
-  for (const part of [parts.body ?? parts.building ?? parts.hull!, parts.top ?? parts.rotor ?? parts.turret, parts.gun, parts.gun2, parts.radar, parts.spin0, parts.spin1, parts.spin2]) {
+  for (const part of [parts.body ?? parts.building ?? parts.hull!, parts.top ?? parts.rotor ?? parts.turret, parts.gun, parts.gun2, parts.radar, parts.spin0, parts.spin1, parts.spin2, parts.klappe]) {
     if (!part) continue;
     const mesh = new THREE.Mesh(part.geometry, material);
     mesh.position.copy(part.at);
     // Rohre und Radar sitzen auf dem Oberteil.
     if (part === parts.gun || part === parts.gun2 || part === parts.radar) mesh.position.add(parts.top!.at);
-    if (part === parts.gun && (type === 'luftabwehr' || type === 'raketen')) mesh.rotation.x = -0.45;
+    if (part === parts.gun && (type === 'luftabwehr' || type === 'raketen' || type === 'flak')) mesh.rotation.x = -0.45;
     if (part === parts.rotor) mesh.rotation.y = 0.5;
     model.add(mesh);
   }

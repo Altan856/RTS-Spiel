@@ -185,6 +185,10 @@ export const TRANSPORT = {
   /** So nah muss ein Soldat an das Fahrzeug. */
   reach: 2.6,
   reachShip: 7.5,
+  /** Landungsboot: Was ein Weg auf dem Wasser gegenüber einem an Land zählt, beim Abholen und beim Absetzen. */
+  seaWay: { boarding: 0.7, landing: 0.12 },
+  /** Der Knopf „Einsteigen“ ruft freie Truppen aus diesem Umkreis. */
+  callFrom: 60,
   /** Hubschrauber: Erst fallen die Seile, dann kommt alle paar Zehntel einer herunter, abwechselnd links und rechts. */
   ropesFirst: 0.75,
   every: 0.5,

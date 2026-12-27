@@ -3,6 +3,7 @@
  * Lagen und Schussfelder der Geschütze stehen in `src/data/ships.ts`, hier entsteht jedes Teil einmal, das Spiel setzt es an seine Plätze.
  */
 import { DECK } from '../../src/data/airfield.ts';
+import { LANDING, SHIP_LONG } from '../../src/data/ships.ts';
 import { DARK, FORWARD, GLASS, STEEL } from './armour.ts';
 import { barrel, cooler, crate, flag, floodlight, sandbags } from './buildings.ts';
 import type { Part } from './glb.ts';
@@ -133,7 +134,9 @@ function house(m: Mesh, p: Paint, z: number, y: number, w: number, d: number, h:
   const f = o.front ?? 0;
   m.use('lack', p.house).box(w, h, d, { at: [0, y, z], top: [k, k], shift: [0, f], bevel: 0.035 });
   // Dachkante
-  m.use('lack', p.house, 0.86).box(w * k * 1.03, 0.045, d * k * 1.03, { at: [0, y + h, z + f], bevel: 0.01 });
+  // Umlaufender Rand in der Farbe der Seite, darauf das graue Dach
+  m.use('lack', 'T', 0.92).box(w * k * 1.05, 0.09, d * k * 1.05, { at: [0, y + h - 0.02, z + f], bevel: 0.015 });
+  m.use('lack', p.house, 0.84).box(w * k * 0.84, 0.03, d * k * 0.84, { at: [0, y + h + 0.07, z + f], bevel: 0 });
   if (o.doors !== false) for (const s of SIDES) {
     const lean = Math.atan(((1 - k) * w) / 2 / h);
     m.use('lack', p.house, 0.78).box(0.035, Math.min(0.62, h * 0.7), 0.3, { at: [s * (w / 2 - ((1 - k) * w * 0.17)), y + 0.05, z - d * 0.22], rot: [0, 0, s * lean], bevel: 0.01 });
@@ -146,7 +149,7 @@ function house(m: Mesh, p: Paint, z: number, y: number, w: number, d: number, h:
   const n = Math.max(5, Math.round(w / 0.28));
   for (let i = 0; i <= n; i++) for (const s of SIDES) m.use('lack', p.house, 1.04).box(0.035, h * 0.24, 0.03, { at: [(-w / 2 + (i * w) / n) * kk, y0 - 0.004, z + f * 0.68 + s * ((d / 2) * kk + 0.012)], bevel: 0 });
   // Brückennocken
-  for (const s of SIDES) m.use('lack', p.house, 0.95).box(0.55, 0.36, 0.7, { at: [s * (w / 2) * 1.04, y + h * 0.16, z + d * 0.2], bevel: 0.03 });
+  for (const s of SIDES) m.use('lack', 'T', 0.95).box(0.55, 0.36, 0.7, { at: [s * (w / 2) * 1.04, y + h * 0.16, z + d * 0.2], bevel: 0.03 });
 }
 
 const dome = (m: Mesh, x: number, y: number, z: number, r: number): void => {
@@ -226,6 +229,10 @@ function funnel(m: Mesh, p: Paint, z: number, y: number, w: number, d: number, h
   const lean = p.form === 'kantig' ? 0.66 : 0.8;
   m.use('lack', p.house, 0.95).box(w, h, d, { at: [0, y, z], top: [lean, lean], shift: [0, -d * 0.08], bevel: 0.05 });
   for (const s of SIDES) for (let i = 0; i < 5; i++) m.use('metall', '#2b3033').box(0.03, 0.05, d * 0.5, { at: [s * (w / 2 - (0.12 + i * 0.09) * (1 - lean) * w * 0.55), y + h * (0.2 + i * 0.09), z], rot: [0, 0, s * 0.18], bevel: 0 });
+  // Breites Farbband unter der Kappe
+  const at = 0.72;
+  const wide = 1 - (1 - lean) * at;
+  m.use('lack', 'T', 0.95).box(w * wide * 1.02, h * 0.2, d * wide * 1.02, { at: [0, y + h * at, z - d * 0.08 * at], top: [1 - (1 - lean) * 0.24, 1 - (1 - lean) * 0.24], bevel: 0.01 });
   m.use('metall', '#15130f').box(w * lean * 0.8, 0.1, d * lean * 0.8, { at: [0, y + h, z - d * 0.08], bevel: 0.02 });
   for (const k of [-0.18, 0.18]) m.use('metall', '#0d0c0b').cylinder(w * 0.17, w * 0.17, 0.22, 12, { at: [0, y + h, z - d * 0.08 + k * d], bevel: 0 });
 }
@@ -249,6 +256,8 @@ function gunTurret(s: Style, p: Paint): Mesh {
     t.use('lack', c).box(1.2, 0.6, 1.35, { at: [0, 0.1, -0.1], top: [0.8, 0.78], shift: [0, -0.06], bevel: 0.07 });
     t.use('lack', c, 0.9).cylinder(0.2, 0.17, 0.12, 12, { at: [0.26, 0.69, -0.3] }).box(0.2, 0.12, 0.3, { at: [-0.28, 0.69, -0.25], bevel: 0.03 });
   }
+  if (p.form === 'kantig') t.use('lack', 'T', 0.95).box(0.5, 0.035, 0.78, { at: [0, 0.75, -0.16], bevel: 0.01 });
+  else t.use('lack', 'T', 0.95).box(0.9, 0.035, 0.34, { at: [0, 0.69, 0.12], bevel: 0.01 });
   t.use('metall', '#33383a').box(0.62, 0.34, 0.16, { at: [0, 0.32, 0.6], bevel: 0.03 });
   for (const k of SIDES) {
     const x = k * 0.17;
@@ -326,7 +335,7 @@ function tripleTurret(p: Paint): Mesh {
   t.use('metall', '#3a3f41').cylinder(1.36, 1.3, 0.22, 30);
   const c = p.form === 'frachter' ? '#6b6a48' : p.house;
   t.use('lack', c).loft([[-1.2, -1.75], [1.2, -1.75], [1.55, -0.3], [1.25, 1.25], [-1.25, 1.25], [-1.55, -0.3]], 0.2, [[-1.05, -1.65], [1.05, -1.65], [1.35, -0.3], [1.0, 0.7], [-1.0, 0.7], [-1.35, -0.3]], [1.08, 1.08, 1.12, 0.98, 0.98, 1.12], { bevel: 0.05 });
-  t.use('lack', c, 0.92).box(1.5, 0.05, 1.2, { at: [0, 1.08, -0.6], bevel: 0.01 });
+  t.use('lack', 'T', 0.95).box(1.6, 0.05, 1.3, { at: [0, 1.08, -0.6], bevel: 0.01 });
   // Entfernungsmesser
   t.use('lack', c, 0.95).box(3.3, 0.22, 0.3, { at: [0, 0.72, -1.25], bevel: 0.05 });
   for (const k of SIDES) t.use('glas', '#0d1518').box(0.03, 0.12, 0.16, { at: [k * 1.66, 0.77, -1.25], bevel: 0 });
@@ -356,6 +365,8 @@ interface Fitting {
   /** Hauptturm und seine Lage. */
   turret?: { mesh: Mesh; at: P3 };
   mounts?: Partial<Record<'geschuetz' | 'nah' | 'werfer' | 'rail' | 'mg', Mesh>>;
+  /** Bugklappe des Landungsboots. */
+  ramp?: Mesh;
   half: [number, number];
   freeboard: number;
   text: string;
@@ -365,11 +376,15 @@ interface Fitting {
 }
 
 function ship(s: Style, p: Paint, type: string, m: Mesh, o: Fitting): ModelSource {
-  const [w, l] = o.half;
+  // Alle Lagen längs wandern mit der Streckung des Rumpfs
+  const long = m.long;
+  const [w, l] = [o.half[0], o.half[1] * long];
+  const spread = ([x, y, z]: P3): P3 => [x, y, z * long];
   const parts: Part[] = [{ name: 'hull', mesh: m }];
-  if (o.turret) parts.push({ name: 'turret', mesh: o.turret.mesh, at: o.turret.at });
+  if (o.turret) parts.push({ name: 'turret', mesh: o.turret.mesh, at: spread(o.turret.at) });
+  if (o.ramp) parts.push({ name: 'klappe', mesh: o.ramp, at: [...LANDING.ramp.at] });
   // Die weiteren Geschütze liegen beim Backen weit weg, damit sie keinen Schatten auf den Rumpf malen.
-  const place: Record<string, P3> = o.turret ? { turret: [40, 0, 0] } : {};
+  const place: Record<string, P3> = { ...(o.turret && { turret: [40, 0, 0] as P3 }), ...(o.ramp && { klappe: [40, 0, 0] as P3 }) };
   Object.entries(o.mounts ?? {}).forEach(([name, mesh], i) => {
     parts.push({ name, mesh, at: [0, 0, 0] });
     place[name] = [60 + i * 20, 0, 0];
@@ -379,12 +394,12 @@ function ship(s: Style, p: Paint, type: string, m: Mesh, o: Fitting): ModelSourc
     surface: vehicleSurface({
       livery: s.livery, dustHeight: 0.25, dustAmount: p.form === 'frachter' ? 0.35 : 0.06, reach: 0.9, noBottom: ['hull'], resolution: o.resolution, rust: p.rust ?? 0.2, wear: p.form === 'frachter' ? 1 : 0.5,
       place, alone: Object.keys(place),
-      ...(o.soot && { soot: [{ part: 'hull', at: o.soot, radius: 0.9, strength: 0.85 }] }),
+      ...(o.soot && { soot: [{ part: 'hull', at: spread(o.soot), radius: 0.9, strength: 0.85 }] }),
       decals: [
-        { part: 'hull', at: [0, o.freeboard + 0.02, -l * 0.94], normal: [0, 1, 0], up: [0, 0, -1], size: [w * 1.3, 0.32], shape: 'streifen', color: 'team' },
+        { part: 'hull', at: [0, o.freeboard + 0.02, -l * 0.94], normal: [0, 1, 0], up: [0, 0, -1], size: [w * 1.36, 0.7], shape: 'streifen', color: 'team' },
         ...SIDES.flatMap((k): Decal[] => [
           { part: 'hull', at: [k * w * 0.86, o.freeboard * 0.7, l * 0.55], normal: [k, 0, 0], up: [0, 1, 0], size: [l * 0.13, o.freeboard * 0.42], shape: 'zahl', text: o.text, color: '#e8e8e0' },
-          { part: 'hull', at: [k * w * 0.97, o.freeboard * 0.78, -l * 0.42], normal: [k, 0, 0], up: [0, 1, 0], size: [l * 0.26, o.freeboard * 0.2], shape: 'streifen', color: 'team' },
+          { part: 'hull', at: [k * w * 0.97, o.freeboard * 0.84, -l * 0.2], normal: [k, 0, 0], up: [0, 1, 0], size: [l * 1.15, o.freeboard * 0.2], shape: 'streifen', color: 'team' },
         ]),
       ],
       ...o.extra,
@@ -394,6 +409,7 @@ function ship(s: Style, p: Paint, type: string, m: Mesh, o: Fitting): ModelSourc
 
 function patrolBoat(s: Style, p: Paint): ModelSource {
   const m = new Mesh();
+  m.long = SHIP_LONG.patrouille;
   const d = 0.85;
   hull(m, p, { l: 4.3, w: 1.42, d, sheer: 0.5, stern: 0.93 }, { ports: false });
   if (p.form === 'frachter') {
@@ -423,6 +439,7 @@ function patrolBoat(s: Style, p: Paint): ModelSource {
 
 function destroyer(s: Style, p: Paint): ModelSource {
   const m = new Mesh();
+  m.long = SHIP_LONG.zerstoerer;
   const d = 1.3;
   hull(m, p, { l: 8.3, w: 2.2, d, sheer: 0.95, stern: 0.86 });
   if (p.form === 'frachter') {
@@ -468,6 +485,7 @@ function destroyer(s: Style, p: Paint): ModelSource {
 
 function cruiser(s: Style, p: Paint): ModelSource {
   const m = new Mesh();
+  m.long = SHIP_LONG.kreuzer;
   const d = 1.45;
   hull(m, p, { l: 10, w: 2.6, d, sheer: 1.0, stern: 0.88 });
   if (p.form === 'frachter') {
@@ -528,6 +546,7 @@ function cruiser(s: Style, p: Paint): ModelSource {
 
 function battleship(s: Style, p: Paint): ModelSource {
   const m = new Mesh();
+  m.long = SHIP_LONG.schlachtschiff;
   const d = 1.7;
   const at = hull(m, p, { l: 12.5, w: 3.3, d, sheer: 1.15, stern: 0.84 });
   // Barbetten der drei schweren Türme, der zweite überhöht
@@ -572,34 +591,42 @@ function battleship(s: Style, p: Paint): ModelSource {
 
 function landingCraft(s: Style, p: Paint): ModelSource {
   const m = new Mesh();
-  // Kastenform mit offener Ladefläche und Bugklappe
-  m.use('lack', p.boot).loft([[-1.7, -4.4], [1.7, -4.4], [1.7, 3.3], [-1.7, 3.3]], -0.6, [[-2.0, -4.6], [2.0, -4.6], [2.0, 4.1], [-2.0, 4.1]], 0.1, { bevel: 0.04 });
-  m.use('lack', p.deck).box(3.2, 0.12, 7.1, { at: [0, 0.28, 0.1], bevel: 0 });
-  for (let i = 0; i < 9; i++) m.use('metall', '#5a5f60').box(3.1, 0.03, 0.06, { at: [0, 0.4, -2.2 + i * 0.68], bevel: 0 });
-  for (const k of SIDES) {
-    m.use('lack', p.hull).box(0.46, 1.3, 8.6, { at: [k * 1.86, 0.08, -0.25], top: [0.8, 1], bevel: 0.05 });
-    m.use('lack', p.deck).box(0.38, 0.03, 8.4, { at: [k * 1.86, 1.38, -0.25], bevel: 0 });
-    for (let i = 0; i < 10; i++) m.use('lack', p.hull, 0.88).box(0.07, 1.05, 0.1, { at: [k * 1.6, 0.3, -3.2 + i * 0.78], bevel: 0 });
-    m.use('gummi', '#1b1a18');
-    for (let i = 0; i < 5; i++) m.cylinder(0.32, 0.32, 0.15, 14, { at: [k * 2.13 - 0.075, 0.74, -3.3 + i * 1.6], rot: [0, 0, -PI / 2] });
-    m.use('holz', '#7a6040').box(0.32, 0.32, 4.8, { at: [k * 1.32, 0.38, 0.5], bevel: 0.02 });
-    m.use('metall', '#8a9092');
-    for (let i = 0; i < 8; i++) m.rod([k * 1.98, 1.4, -4.3 + i * 1.05], [k * 1.98, 1.74, -4.3 + i * 1.05], 0.014, 4);
-    m.rod([k * 1.98, 1.74, -4.3], [k * 1.98, 1.74, 3.0], 0.011, 4);
-    m.use('metall', STEEL).rod([k * 1.75, 1.35, 2.6], [k * 1.6, 1.3, 4.1], 0.03, 5);
-  }
-  m.use('lack', p.hull).box(3.7, 1.4, 0.14, { at: [0, 0.18, 4.15], rot: [0.32, 0, 0], bevel: 0.03 });
-  for (let i = 0; i < 6; i++) m.use('metall', STEEL).box(3.4, 0.05, 0.05, { at: [0, 0.36 + i * 0.2, 4.18 + i * 0.068], rot: [0.32, 0, 0], bevel: 0 });
-  house(m, p, -3.5, 0.35, 3.1, 1.6, 1.55);
-  house(m, p, -3.5, 1.9, 2.0, 1.25, 0.85, { windows: true, lean: 0.95 });
-  if (p.form === 'frachter') {
-    m.use('stoff', '#8b7a4a').box(2.8, 0.05, 2.4, { at: [0, 2.0, -1.3], rot: [0.06, 0, 0], bevel: 0 });
-    sandbags(m, -1.2, 3.0, 1.2, 3.0, 2);
-  } else {
-    mast(m, p, -3.8, 2.75, 1.2);
-    for (const k of SIDES) m.use('lack', '#e2e0d6').cylinder(0.12, 0.12, 0.44, 10, { at: [k * 1.2, 2.05, -3.2], rot: FORWARD, bevel: 0.03 });
-  }
-  return ship(s, p, 'landungsboot', m, { mounts: { mg: machineGun() }, half: [2.1, 4.5], freeboard: 1.15, text: '23', resolution: 1024 });
+  m.long = LANDING.long;
+  m.group({ scale: LANDING.scale }, () => {
+    // Kastenform mit offener Ladefläche und Bugklappe
+    m.use('lack', p.boot).loft([[-1.7, -4.4], [1.7, -4.4], [1.7, 3.3], [-1.7, 3.3]], -0.6, [[-2.0, -4.6], [2.0, -4.6], [2.0, 4.1], [-2.0, 4.1]], 0.1, { bevel: 0.04 });
+    m.use('lack', p.deck).box(3.2, 0.12, 7.1, { at: [0, 0.28, 0.1], bevel: 0 });
+    for (let i = 0; i < 9; i++) m.use('metall', '#5a5f60').box(3.1, 0.03, 0.06, { at: [0, 0.4, -2.2 + i * 0.68], bevel: 0 });
+    for (const k of SIDES) {
+      m.use('lack', p.hull).box(0.46, 1.3, 8.6, { at: [k * 1.86, 0.08, -0.25], top: [0.8, 1], bevel: 0.05 });
+      m.use('lack', p.deck).box(0.38, 0.03, 8.4, { at: [k * 1.86, 1.38, -0.25], bevel: 0 });
+      for (let i = 0; i < 10; i++) m.use('lack', p.hull, 0.88).box(0.07, 1.05, 0.1, { at: [k * 1.6, 0.3, -3.2 + i * 0.78], bevel: 0 });
+      m.use('gummi', '#1b1a18');
+      for (let i = 0; i < 5; i++) m.cylinder(0.32, 0.32, 0.15, 14, { at: [k * 2.13 - 0.075, 0.74, -3.3 + i * 1.6], rot: [0, 0, -PI / 2] });
+      m.use('holz', '#7a6040').box(0.32, 0.32, 4.8, { at: [k * 1.32, 0.38, 0.5], bevel: 0.02 });
+      m.use('metall', '#8a9092');
+      for (let i = 0; i < 8; i++) m.rod([k * 1.98, 1.4, -4.3 + i * 1.05], [k * 1.98, 1.74, -4.3 + i * 1.05], 0.014, 4);
+      m.rod([k * 1.98, 1.74, -4.3], [k * 1.98, 1.74, 3.0], 0.011, 4);
+      m.use('metall', STEEL).rod([k * 1.75, 1.35, 2.6], [k * 1.6, 1.3, 4.1], 0.03, 5);
+    }
+    house(m, p, -3.5, 0.35, 3.1, 1.6, 1.55);
+    house(m, p, -3.5, 1.9, 2.0, 1.25, 0.85, { windows: true, lean: 0.95 });
+    if (p.form === 'frachter') {
+      m.use('stoff', '#8b7a4a').box(2.8, 0.05, 2.4, { at: [0, 2.0, -1.3], rot: [0.06, 0, 0], bevel: 0 });
+      sandbags(m, -1.2, 3.0, 1.2, 3.0, 2);
+    } else {
+      mast(m, p, -3.8, 2.75, 1.2);
+      for (const k of SIDES) m.use('lack', '#e2e0d6').cylinder(0.12, 0.12, 0.44, 10, { at: [k * 1.2, 2.05, -3.2], rot: FORWARD, bevel: 0.03 });
+    }
+    return m;
+  });
+  // Bugklappe als eigenes Teil, Drehpunkt unten. Sie steht senkrecht und legt sich im Spiel nach vorn auf den Strand
+  const ramp = new Mesh();
+  ramp.use('lack', p.hull).box(4.5, LANDING.ramp.length, 0.17, { bevel: 0.03 });
+  ramp.use('lack', p.deck).box(4.1, LANDING.ramp.length - 0.2, 0.04, { at: [0, 0.1, -0.1], bevel: 0 });
+  for (let i = 0; i < 9; i++) ramp.use('metall', STEEL).box(4.0, 0.06, 0.06, { at: [0, 0.25 + i * 0.27, -0.13], bevel: 0 });
+  for (const k of SIDES) ramp.use('lack', 'T', 0.95).box(0.5, 0.5, 0.03, { at: [k * 1.6, LANDING.ramp.length - 0.8, 0.09], bevel: 0 });
+  return ship(s, p, 'landungsboot', m, { ramp, mounts: { mg: machineGun() }, half: [2.1 * LANDING.scale, 4.5 * LANDING.scale], freeboard: 1.15 * LANDING.scale, text: '23', resolution: 1024 });
 }
 
 /** Westenfarben der Decksmannschaft: Katapult, Flugzeugleiter, Waffen, Treibstoff, Schlepper, Sicherheit. */

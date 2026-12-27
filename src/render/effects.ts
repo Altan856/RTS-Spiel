@@ -158,6 +158,8 @@ export class Effects {
   private readonly craterBatch: InstanceBatch;
   private world: World | null = null;
   private readonly tracers: Tracer[] = [];
+  /** Fliegende Leuchtspurgeschosse der Schnellfeuerkanonen. */
+  private readonly streaks: { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number }[] = [];
   private readonly beams: Beams;
   private readonly debris: Debris[] = [];
   private readonly blasts: DelayedBlast[] = [];
@@ -259,7 +261,7 @@ export class Effects {
     this.smoke.clear();
     this.fire.clear();
     this.beams.clear();
-    this.tracers.length = this.debris.length = this.blasts.length = this.waves.length = this.glows.length = this.burning.length = this.columns.length = 0;
+    this.tracers.length = this.streaks.length = this.debris.length = this.blasts.length = this.waves.length = this.glows.length = this.burning.length = this.columns.length = 0;
     this.shake = 0;
     for (let i = 0; i < MAX_SCORCH; i++) this.scorchMarks.setMatrixAt(i, HIDDEN);
     this.scorchMarks.instanceMatrix.needsUpdate = true;
@@ -327,6 +329,12 @@ export class Effects {
           this.blasts.push({ x: e.x + mid() * 2, y: e.y + 0.6, z: e.z + mid() * 2, size: 1.2, delay: 0.07, small: true, kind: 'oelbrand' });
           this.dirtFountain(e.x, e.z, 1.6);
           this.scorch(e.x, e.z, 6);
+        } else if (e.weapon === 'flak') {
+          this.airBurst(e.x, e.y, e.z, 1.5, true);
+          // Dazu weitere Wolken ringsum, bis der Himmel voll davon ist
+          const { around, reach } = FLAK.sky;
+          for (let i = 0; i < around * this.flak.share && this.smoke.room > 0.25; i++) this.airBurst(e.x + mid() * 2 * reach, Math.max(6, e.y + mid() * 9), e.z + mid() * 2 * reach, 0.85 + rnd() * 0.55, true);
+          if (rnd() < 0.5) this.onExplosion(e.x, e.z, 0.3, true);
         } else if (e.weapon === 'sam') this.explode(e.x, e.y, e.z, 0.85, 'feuerball');
         else if (e.weapon === 'rocket' || e.weapon === 'missile') this.explode(e.x, e.y, e.z, 0.6, 'feuerball', true);
         else {
@@ -547,7 +555,8 @@ export class Effects {
         const { share, spread, from, past } = FLAK.burst;
         const wide = (): number => mid() * 2 * spread;
         const [sx, sy, sz] = [wide(), wide() * 0.6, wide()];
-        if (this.tracers.length < 160) this.tracers.push({ x, y, z, tx: x + (t.x + sx * 0.6 - x) * past, ty: y + (ty + sy * 0.6 - y) * past, tz: z + (t.z + sz * 0.6 - z) * past, life: 0.07 });
+        if (rnd() < 0.35 && this.tracers.length < 160) this.tracers.push({ x, y, z, tx: x + (t.x + sx * 0.6 - x) * past, ty: y + (ty + sy * 0.6 - y) * past, tz: z + (t.z + sz * 0.6 - z) * past, life: 0.06 });
+        this.stream(x, y, z, t);
         if (rnd() < share * this.flak.share && Math.hypot(sx, sy, sz) > from) this.airBurst(t.x + sx, Math.max(3, ty + sy), t.z + sz, 0.55);
       } else if (this.tracers.length < 160) this.tracers.push({ x, y, z, tx: t.x + mid(), ty, tz: t.z + mid(), life: 0.07 });
       this.fire.add(x, y, z, 0, 0, 0, 0.07, 1.5, 0.9, FLASH, { sprite: SPRITE.flash });
@@ -559,6 +568,15 @@ export class Effects {
     }
     const sin = Math.sin(e.yaw);
     const cos = Math.cos(e.yaw);
+    if (e.weapon === 'flak') {
+      // Feuerstoß schräg nach oben, darüber steht heller Pulverdampf
+      const rise = 0.75;
+      this.fire.add(x, y, z, 0, 0, 0, 0.1, 5.2, 2.8, [1, 0.85, 0.5, 1], { sprite: SPRITE.flash });
+      for (let i = 0; i < 3; i++) this.fire.add(x + sin * i * 0.3, y + rise * i * 0.3, z + cos * i * 0.3, sin * (6 + i * 6), rise * (6 + i * 6), cos * (6 + i * 6), 0.15, 2.4 - i * 0.3, 0.8, [1, 0.6, 0.22, 1]);
+      for (let i = 0; i < 2; i++) this.smoke.add(x, y, z, sin * 4 * rnd() + mid(), rise * 5 * rnd() + 0.5, cos * 4 * rnd() + mid(), 1.1 + rnd() * 0.7, 0.5, 2.2, [0.82, 0.76, 0.66, 0.34]);
+      this.glow(x, z, 11, 0.09);
+      return;
+    }
     if (e.weapon === 'flame') {
       this.flameJet(x, y, z, sin, cos, Math.hypot(t.x - x, t.z - z));
       return;
@@ -595,14 +613,29 @@ export class Effects {
     }
   }
 
-  /** Sprengwolke in der Luft: Blitz, Funken und ein dunkler Ballen, der stehen bleibt. */
-  private airBurst(x: number, y: number, z: number, size: number): void {
+  /** Leuchtspurgarbe: einzelne Funken fliegen zum Ziel. Weil das Rohr mitwandert, biegt sich die Garbe wie auf echten Aufnahmen. */
+  private stream(x: number, y: number, z: number, t: Entity): void {
+    const { count, speed, spread, life, most } = FLAK.stream;
+    const [dx, dy, dz] = [t.x - x, aimHeight(t) - y, t.z - z];
+    const l = Math.hypot(dx, dy, dz) || 1;
+    for (let i = 0; i < count && this.streaks.length < most; i++) {
+      const v = speed * (0.92 + rnd() * 0.16);
+      const wild = (): number => mid() * 2 * spread;
+      const head = rnd() * 0.05;
+      const [vx, vy, vz] = [(dx / l + wild()) * v, (dy / l + wild()) * v, (dz / l + wild()) * v];
+      this.streaks.push({ x: x + vx * head, y: y + vy * head, z: z + vz * head, vx, vy, vz, life: life * (0.7 + rnd() * 0.5) });
+    }
+  }
+
+  /** Sprengwolke in der Luft: Blitz, Funken und ein dunkler Ballen. `lasting`: Er bleibt lange am Himmel stehen. */
+  private airBurst(x: number, y: number, z: number, size: number, lasting = false): void {
     this.fire.add(x, y, z, 0, 0, 0, 0.09, 4.6 * size, 2.2 * size, [1, 0.86, 0.55, 1], { sprite: SPRITE.flash });
     this.fire.add(x, y, z, 0, 0, 0, 0.2, 2 * size, 3 * size, [1, 0.5, 0.18, 0.9]);
     this.sparks(x, y, z, Math.round(5 * size));
-    for (let i = 0; i < (size > 0.8 ? 5 : 2); i++) {
-      const tone = 0.13 + rnd() * 0.1;
-      this.smoke.add(x + mid() * size, y + mid() * size, z + mid() * size, mid() * 2.4 * size, 0.1 + mid(), mid() * 2.4 * size, 1.5 + rnd() * 1.2, 0.7 * size, 2.7 * size, [tone, tone, tone * 0.96, 0.62]);
+    const stay = lasting ? 2.6 : 1;
+    for (let i = 0; i < (lasting ? 3 : size > 0.8 ? 5 : 2); i++) {
+      const tone = lasting ? 0.045 + rnd() * 0.05 : 0.1 + rnd() * 0.1;
+      this.smoke.add(x + mid() * size, y + mid() * size, z + mid() * size, (mid() * 2.4 * size) / stay, (0.1 + mid()) / stay, (mid() * 2.4 * size) / stay, (1.5 + rnd() * 1.2) * stay, 0.8 * size, (lasting ? 2.1 : 2.7) * size, [tone, tone, tone * 0.96, lasting ? 0.92 : 0.62]);
     }
   }
 
@@ -830,7 +863,7 @@ export class Effects {
     }
   }
 
-  /** Bugwelle und Kielwasser: Gischt an beiden Seiten und ein heller Streifen, der hinter dem Heck zerläuft. */
+  /** Gischt, die am Bug zu beiden Seiten hochspritzt. Den Schaum auf dem Wasser zeichnet `wakes.ts`. */
   wake(x: number, z: number, heading: number, speed: number, width: number, length: number, dt: number): void {
     if (dt <= 0 || speed < 0.6) return;
     const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
@@ -840,10 +873,6 @@ export class Effects {
       if (chance(34 * strength, dt)) {
         const [side, front] = [s * width * 0.3, length * 0.4];
         this.smoke.add(x + sin * front + cos * side, y, z + cos * front - sin * side, cos * s * speed * 0.42, 0.7 + rnd() * 0.8, -sin * s * speed * 0.42, 1.1 + rnd() * 0.6, 0.4 + width * 0.06, 1.2 + width * 0.2, FOAM, { gravity: 2.4 });
-      }
-      if (chance(26 * strength, dt)) {
-        const side = s * width * 0.34 + mid() * width * 0.2;
-        this.smoke.add(x - sin * length * 0.48 + cos * side, y, z - cos * length * 0.48 - sin * side, cos * s * 0.6 + mid() * 0.5, 0, -sin * s * 0.6 + mid() * 0.5, 2.8 + rnd() * 1.6, 0.6 + width * 0.12, 1.6 + width * 0.42, WASH);
       }
     }
   }
@@ -1116,7 +1145,7 @@ export class Effects {
       this.drawFlares(dt);
     }
     this.drawGlows(dt);
-    this.drawTracers(dt);
+    this.drawTracers(w, dt, alpha);
     this.beams.update(dt);
     this.drawProjectiles(w, dt, alpha);
     this.drawDebris(dt);
@@ -1256,8 +1285,13 @@ export class Effects {
     if (this.glows.some((g) => g.life <= 0)) this.glows.splice(0, this.glows.length, ...this.glows.filter((g) => g.life > 0));
   }
 
-  private drawTracers(dt: number): void {
+  private drawTracers(w: World, dt: number, alpha: number): void {
     this.tracerBatch.begin();
+    // Flakgranaten glühen auf dem Weg nach oben
+    for (const p of w.projectiles) {
+      if (p.kind !== 'flak' || !isVisibleAt(w, p.x, p.z)) continue;
+      this.tracerBatch.push(pose(lerp(p.prevX, p.x, alpha), lerp(p.prevY, p.y, alpha), lerp(p.prevZ, p.z, alpha), 1.7, 1.7, 1.9, p.pitch, p.yaw));
+    }
     for (let i = this.tracers.length; i--; ) {
       const t = this.tracers[i]!;
       t.life -= dt;
@@ -1272,6 +1306,18 @@ export class Effects {
       this.tracerBatch.push(
         pose(t.x + dx / 2, t.y + dy / 2, t.z + dz / 2, 1, 1, length * 0.8, -Math.asin(dy / length), Math.atan2(dx, dz)),
       );
+    }
+    for (let i = this.streaks.length; i--; ) {
+      const s = this.streaks[i]!;
+      if ((s.life -= dt) <= 0) {
+        this.streaks.splice(i, 1);
+        continue;
+      }
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.z += s.vz * dt;
+      const v = Math.hypot(s.vx, s.vy, s.vz);
+      this.tracerBatch.push(pose(s.x, s.y, s.z, 1.15, 1.15, 1.35, -Math.asin(s.vy / v), Math.atan2(s.vx, s.vz)));
     }
     this.tracerBatch.end();
   }
@@ -1288,6 +1334,7 @@ export class Effects {
         this.trails.delete(p);
         continue;
       }
+      if (p.kind === 'flak') continue;
       if (p.kind === 'cannon' || p.kind === 'tower') {
         this.projectileBatch.push(pose(x, y, z, 0.8, 0.8, 2.6, p.pitch, p.yaw));
         if (chance(30, dt)) this.smoke.add(x, y, z, 0, 0.2, 0, 0.35, 0.2, 0.7, [0.8, 0.76, 0.7, 0.22]);

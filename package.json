@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --exclude tests/performance.test.ts && vitest run tests/performance.test.ts",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "models": "node tools/models/build.ts",

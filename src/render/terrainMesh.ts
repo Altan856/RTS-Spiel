@@ -312,7 +312,8 @@ function createWater(time: { value: number }): THREE.Mesh {
       float waves(vec2 p) {
         return noise(p * 1.1 + vec2(time * .35, time * .22)) * .5
              + noise(p * 2.6 + vec2(-time * .5, time * .4)) * .28
-             + noise(p * 6.1 + vec2(time * .8, -time * .6)) * .12;
+             + noise(p * 6.1 + vec2(time * .8, -time * .6)) * .14
+             + noise(p * 13. + vec2(-time * 1.1, time * .9)) * .05;
       }
       void main() {
         float deep = texture2D(depths, vUv).r * 2.125 - .3;
@@ -323,16 +324,23 @@ function createWater(time: { value: number }): THREE.Mesh {
         vec3 view = normalize(cameraPosition - vPlace);
         float fresnel = .03 + .97 * pow(1. - max(0., dot(n, view)), 5.);
         vec3 bounce = reflect(-view, n);
-        vec3 sky = mix(vec3(.55, .57, .54), vec3(.16, .26, .37), smoothstep(0., .8, bounce.y));
-        vec3 body = mix(shallowTone, deepTone, smoothstep(0., 1.3, deep));
+        // Himmel: hell am Horizont, tiefblau oben, dazwischen ziehen Wolken als helle Flecken durch die Spiegelung
+        float clouds = smoothstep(.45, .8, noise(vWorldXZ * .035 + bounce.xz * 1.4 + time * .015));
+        vec3 sky = mix(vec3(.6, .63, .64), vec3(.15, .22, .3), smoothstep(0., .8, bounce.y)) + clouds * vec3(.13, .14, .15);
+        vec3 body = mix(shallowTone, deepTone, smoothstep(0., 1.05, deep));
         // Dünung: große, langsame Wellen auf offener See
         float swell = noise(vWorldXZ * .09 + vec2(time * .12, -time * .07));
-        body *= .82 + swell * .4;
-        vec3 c = mix(body, sky, fresnel + .07);
+        body *= .7 + swell * .5;
+        vec3 c = mix(body, sky, fresnel + .1);
         c += vec3(1., .88, .68) * pow(max(0., dot(bounce, toSun)), 260.) * 3.;
-        float foam = smoothstep(.16, .0, deep + (noise(vWorldXZ * 3. + time * .3) - .5) * .16) * smoothstep(-.06, .02, deep);
-        c = mix(c, vec3(.62, .58, .5), foam * .55);
-        float opacity = mix(.35, .95, smoothstep(0., .9, deep)) * smoothstep(-.05, .06, deep);
+        // Brandung: Wellenkämme laufen zum Strand, werden heller und zerfallen, am Ufer bleibt ein weißer Saum
+        float ragged = noise(vWorldXZ * 2.6 + time * .25) * .65 + noise(vWorldXZ * 7.5 - time * .4) * .35;
+        float roll = fract(deep * 1.9 + time * .085 + noise(vWorldXZ * .16) * 1.3);
+        float crest = smoothstep(.0, .05, roll) * smoothstep(.3, .05, roll) * smoothstep(.75, .1, deep) * smoothstep(.02, .1, deep);
+        float rim = smoothstep(.2, .02, deep + (ragged - .5) * .2) * smoothstep(-.06, .02, deep);
+        float foam = clamp(rim * .85 + crest * smoothstep(.3, .62, ragged) * .8, 0., 1.);
+        c = mix(c, vec3(.8, .8, .76), foam * .78);
+        float opacity = max(mix(.35, .97, smoothstep(0., .8, deep)), foam * .8) * smoothstep(-.05, .06, deep);
         gl_FragColor = vec4(c, opacity);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

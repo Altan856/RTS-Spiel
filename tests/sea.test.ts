@@ -68,9 +68,7 @@ describe('Seekrieg', () => {
     run(w, 45);
     expect(boat.occupants.length).toBeGreaterThan(3);
     execute(w, 0, { type: 'move', units: [boat.id], x: WORLD / 2, z: WORLD / 2 });
-    run(w, 45);
-    expect(execute(w, 0, { type: 'evacuate', house: boat.id })).toBe('');
-    run(w, 1);
+    run(w, 60);
     expect(w.units.filter((u) => u.type === 'schuetze' && Math.hypot(u.x - WORLD / 2, u.z - WORLD / 2) < 30).length).toBeGreaterThan(3);
   });
 
@@ -173,4 +171,50 @@ it('ohne Auftrag kreisen zwei Jets als Schutz über dem Träger, mit Auftrag fli
   expect(execute(w, 0, { type: 'strike', units: [ship.id], x: 100, z: 100 })).toBe('');
   run(w, 6);
   expect(flying()).toBe(6);
+});
+
+it('das Landungsboot holt Soldaten selbst ab, setzt sie am getippten Ufer ab, und sie rücken vor', () => {
+  const w = match('inseln');
+  const [x, z] = harbourSite(w);
+  // Nur die eigenen Testtruppen zählen
+  w.units = [];
+  const boat = spawnUnit(w, 'landungsboot', 0, x + 9, z);
+  const hq = w.buildings[0]!;
+  // Weit weg vom Wasser, niemand schiebt das Boot vorher ans Ufer
+  const squad = Array.from({ length: 6 }, (_, i) => spawnUnit(w, 'schuetze', 0, hq.x + 8 + i, hq.z - 12));
+  expect(execute(w, 0, { type: 'garrison', units: squad.map((u) => u.id), house: boat.id })).toBe('');
+  run(w, 40);
+  expect(boat.occupants).toHaveLength(6);
+  // Gegenüberliegende Insel: dort steht der Gegner
+  const foe = w.buildings.find((b) => b.team === 1)!;
+  w.sandbox = true;
+  expect(execute(w, 0, { type: 'move', units: [boat.id], x: foe.x + 9, z: foe.z + 9 })).toBe('');
+  let landed = 0;
+  for (let i = 0; i < 100 && landed < 6; i++) {
+    run(w, 1);
+    landed = w.units.filter((u) => u.type === 'schuetze' && u.team === 0).length;
+  }
+  expect(landed).toBe(6);
+  const men = w.units.filter((u) => u.type === 'schuetze' && u.team === 0);
+  expect(men.every((u) => u.order === 'attackMove')).toBe(true);
+});
+
+it('das Landungsboot nimmt zwei Fahrzeuge mit, aber kein drittes', () => {
+  const w = match('inseln');
+  const [x, z] = harbourSite(w);
+  // Nur die eigenen Testtruppen zählen
+  w.units = [];
+  const boat = spawnUnit(w, 'landungsboot', 0, x + 9, z);
+  const hq = w.buildings[0]!;
+  const tanks = [0, 1, 2].map((i) => spawnUnit(w, 'fuchs', 0, hq.x + 10 + i * 4, hq.z - 14));
+  expect(execute(w, 0, { type: 'garrison', units: tanks.map((u) => u.id), house: boat.id })).toBe('');
+  run(w, 45);
+  expect(boat.occupants).toHaveLength(2);
+  expect(execute(w, 0, { type: 'load', carrier: boat.id })).not.toBe('');
+  // Mitten auf dem Meer auf „Aussteigen“ getippt: Es fährt von selbst an einen Strand
+  execute(w, 0, { type: 'move', units: [boat.id], x: WORLD / 2 + 20, z: WORLD / 2 });
+  run(w, 14);
+  expect(execute(w, 0, { type: 'evacuate', house: boat.id })).toBe('');
+  run(w, 40);
+  expect(w.units.filter((u) => u.type === 'fuchs')).toHaveLength(3);
 });

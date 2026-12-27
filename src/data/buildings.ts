@@ -2,7 +2,7 @@ import type { WeaponDef } from './weapons';
 
 /** Zivilgebäude der Karte. Niemand baut sie, Soldaten können sie besetzen. */
 export type CivilType = 'wohnhaus' | 'hochhaus' | 'lagerhalle' | 'oelpumpe' | 'buero' | 'laden' | 'tankstelle';
-export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'warnturm' | 'luftabwehr' | 'raketen' | 'bunker' | 'handel' | 'werft' | 'mauer' | CivilType;
+export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'warnturm' | 'luftabwehr' | 'raketen' | 'flak' | 'bunker' | 'handel' | 'werft' | 'mauer' | CivilType;
 
 export interface BuildingDef {
   name: string;
@@ -65,12 +65,17 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     requires: 'fabrik', sight: 9, height: 7.7,
   },
   luftabwehr: {
-    name: 'Flugabwehr', text: 'Lenkraketen gegen Flugzeuge und Hubschrauber.', cost: 700, size: 2, hp: 850, power: -2, buildTime: 8,
+    name: 'Flugabwehr', text: 'Lenkraketen gegen Flugzeuge und Hubschrauber: jeder Schuss sitzt auf einem einzelnen Ziel.', cost: 700, size: 2, hp: 850, power: -2, buildTime: 8,
     requires: 'kaserne', sight: 17, height: 4.5,
     weapon: {
       kind: 'sam', damage: 82, cooldown: 1.5, range: 32,
       muzzle: { forward: 1.3, height: 3.6, side: 0.62 },
     },
+  },
+  flak: {
+    name: 'Flakbatterie', text: 'Vier Rohre im Dauerfeuer. Die Granaten platzen am Himmel und treffen alles, was in der Nähe fliegt. Weite Reichweite, stark gegen Schwärme.', cost: 850, size: 2, hp: 900, power: -2, buildTime: 9,
+    requires: 'kaserne', sight: 19, height: 4,
+    weapon: { kind: 'flak', damage: 12, cooldown: 0.17, range: 44, splash: 7.5, spread: 7, muzzle: { forward: 2.1, height: 3.1, side: 0.42 } },
   },
   raketen: {
     name: 'Raketenstellung', text: 'Schießt Raketensalven weit ins Vorfeld. Braucht Abstand zum Ziel.', cost: 1300, size: 2, hp: 900, power: -3, buildTime: 12,
@@ -97,8 +102,8 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     requires: 'raffinerie', sight: 8, height: 5.8, income: 13, limit: 5,
   },
   werft: {
-    name: 'Hafen', text: 'Baut Schiffe. Muss an tiefem Wasser stehen, halb an Land und halb im Meer.', cost: 1400, size: 5, hp: 1600, power: -4, buildTime: 16,
-    requires: 'raffinerie', sight: 11, height: 5, shore: true,
+    name: 'Hafen', text: 'Baut Schiffe. Muss an tiefem Wasser stehen, halb an Land und halb im Meer.', cost: 1400, size: 6, scale: 1.22, hp: 1600, power: -4, buildTime: 16,
+    requires: 'raffinerie', sight: 11, height: 6.1, shore: true,
   },
   flugfeld: {
     name: 'Flughafen', text: 'Baut Jets, Hubschrauber und Drohnen. Zwei Startbahnen und Platz für sechs Jets. Jäger steigen von selbst auf, wenn feindliche Flugzeuge kommen.', cost: 1200, size: 11, hp: 2200, power: -4, buildTime: 17,

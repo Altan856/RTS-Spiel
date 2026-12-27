@@ -19,6 +19,7 @@ type MoveKind = 'move' | 'attackMove';
 export function setGoal(w: World, u: Unit, x: number, z: number, kind: MoveKind, goalCell?: number): void {
   u.order = kind;
   u.guard = null;
+  u.landAt = null;
   u.goalX = x;
   u.goalZ = z;
   u.goalCell = goalCell ?? freeCellNear(w, cellAt(x, z));
@@ -129,6 +130,7 @@ export function orderStop(units: Unit[]): void {
 /** Auftrag beenden und diese Stelle halten. */
 export function standHere(u: Unit): void {
   u.order = 'idle';
+  u.landAt = null;
   u.guard = null;
   u.march = null;
   u.target = null;

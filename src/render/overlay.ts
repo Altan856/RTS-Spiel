@@ -265,7 +265,7 @@ function drawSite(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void
 /** Gezogene Mauer: jedes Stück als Quader, dazu Länge und Preis. Rot = hier geht es nicht, Lücken bleiben frei. */
 function drawWallPlan(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
   const wall = s.ghost?.wall;
-  if (!wall) return;
+  if (!wall?.plan) return;
   const { plan } = wall;
   const color = plan.problem ? '255,107,87' : '127,214,148';
   const half = CELL / 2;

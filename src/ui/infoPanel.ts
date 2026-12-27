@@ -14,7 +14,7 @@ import { defOf } from '../sim/world';
 import type { Actions } from '../input/actions';
 import type { Pictures } from '../render/thumbnails';
 import { builderAt } from '../sim/builders';
-import { capacityOf, isHouse } from '../sim/houses';
+import { capacityOf, isHouse, loadOf } from '../sim/houses';
 import { rankProgress } from '../sim/career';
 import type { Building, Flight, Unit } from '../sim/types';
 import { byId, setText } from './dom';
@@ -104,7 +104,7 @@ export class InfoPanel {
     if (e.kind === 'unit' && e.flight) values.splice(2, 0, ['Munition', `${e.flight.ammo} / ${e.def.jet!.ammo}`]);
     if (e.type === 'sammler') values.push(['Ladung', String(Math.floor((e as Unit).cargo))]);
     if (e.kind === 'building' && isHouse(e)) {
-      values.push(['Besatzung', `${e.occupants.length} / ${capacityOf(e)}`]);
+      values.push(['Besatzung', `${loadOf(e)} / ${capacityOf(e)}`]);
       if (e.def.civil!.income) values.push(['Vorräte', `+${e.def.civil!.income} /s`]);
     } else if (e.kind === 'building' && e.def.power) values.push(['Energie', `${e.def.power > 0 ? '+' : ''}${e.def.power}`]);
     if (e.kind === 'unit' && e.def.squadron) {
@@ -114,7 +114,7 @@ export class InfoPanel {
     }
     if (e.kind === 'unit') values.push(['Tempo', String(Math.round(e.def.speed * 10) / 10)]);
     if (e.kind === 'building' && e.def.income) values.push(['Einkommen', `+${e.def.income} /s`]);
-    if (capacityOf(e) && !(e.kind === 'building' && isHouse(e))) values.push(['Besatzung', `${e.occupants.length} / ${capacityOf(e)}`]);
+    if (capacityOf(e) && !(e.kind === 'building' && isHouse(e))) values.push(['Besatzung', `${loadOf(e)} / ${capacityOf(e)}`]);
     const list = this.root.querySelector('dl')!;
     if (list.children.length !== values.length * 2) {
       list.textContent = '';

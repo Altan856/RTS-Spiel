@@ -22,14 +22,21 @@ export interface WallPlan {
   problem: string;
 }
 
-/** Zieht den Punkt auf das nächste eigene Mauerstück, damit Züge aneinander anschließen. */
-function snapped(w: World, team: Team, x: number, z: number): [number, number] {
+export type WallLine = [x0: number, z0: number, x1: number, z1: number];
+
+/** Zieht den Punkt auf das nächste eigene oder gerade geplante Mauerstück, damit Züge aneinander anschließen. */
+function snapped(w: World, team: Team, x: number, z: number, planned: number[]): [number, number] {
   let best: [number, number] = [x, z];
   let nearest: number = WALLS.snap;
   for (const b of w.buildings) {
     if (b.dead || b.team !== team || !isWall(b)) continue;
     const d = Math.hypot(b.x - x, b.z - z);
     if (d < nearest) [nearest, best] = [d, [b.x, b.z]];
+  }
+  for (const cell of planned) {
+    const [px, pz] = centreOf(cell);
+    const d = Math.hypot(px - x, pz - z);
+    if (d < nearest) [nearest, best] = [d, [px, pz]];
   }
   return best;
 }
@@ -43,7 +50,8 @@ function lineOf(x0: number, z0: number, x1: number, z1: number): number[] {
   return Array.from({ length: steps + 1 }, (_, i) => Math.round(az + ((bz - az) * i) / long) * GRID + Math.round(ax + ((bx - ax) * i) / long));
 }
 
-export function planWall(w: World, team: Team, x0: number, z0: number, x1: number, z1: number): WallPlan {
+/** `thorough`: auch prüfen, ob alle Wege offen bleiben. Während des Ziehens reicht die schnelle Prüfung. */
+export function planWalls(w: World, team: Team, lines: readonly WallLine[], thorough = true): WallPlan {
   const half = CELL / 2;
   const near = [...w.buildings, ...w.houses].filter((b) => !b.dead && !isWall(b));
   const open = (c: number): boolean => {
@@ -53,15 +61,22 @@ export function planWall(w: World, team: Team, x0: number, z0: number, x1: numbe
     if (Math.max(...heights) - Math.min(...heights) > HILLS.buildable * 1.6) return false;
     return !near.some((b) => cellAt(...doorOf(b)) === c || coversApron(b.x, b.z, (b.def.size * CELL) / 2, (b.def.apron ?? 0) * CELL, b.facing, x, z, half));
   };
-  const cells = lineOf(...snapped(w, team, x0, z0), ...snapped(w, team, x1, z1)).map((cell) => ({ cell, free: open(cell) }));
+  const planned: number[] = [];
+  for (const [x0, z0, x1, z1] of lines) {
+    const line = lineOf(...snapped(w, team, x0, z0, planned), ...snapped(w, team, x1, z1, planned));
+    for (const c of line) if (!planned.includes(c)) planned.push(c);
+  }
+  const cells = planned.map((cell) => ({ cell, free: open(cell) }));
   const free = cells.filter((c) => c.free).map((c) => c.cell);
   const cost = free.length * buildingDefOf(w, team, 'mauer').cost;
   let problem = '';
   if (!free.length) problem = 'Hier ist kein Platz für eine Mauer';
   else if (w.money[team] < cost) problem = 'Nicht genug Vorräte';
-  else if (!waysStayOpen(w, free)) problem = 'So kommt niemand mehr durch, lass eine Lücke';
+  else if (thorough && !waysStayOpen(w, free)) problem = 'So kommt niemand mehr durch, lass eine Lücke';
   return { cells, count: free.length, cost, problem };
 }
+
+export const planWall = (w: World, team: Team, ...line: WallLine): WallPlan => planWalls(w, team, [line]);
 
 /** Setzt alle freien Stücke der Linie als Baustellen. */
 export function placeWall(w: World, team: Team, plan: WallPlan): Building[] {

@@ -39,6 +39,7 @@ export const SOUNDS = {
   sam: one('lenkrakete', 0.75, { gap: 0.1, carry: 1.5, rate: 0.92 }),
   salvo: one('lenkrakete', 0.5, { gap: 0.07, carry: 1.4, rate: 1.12 }),
   ballistic: { layers: [{ clip: 'lenkrakete', gain: 0.8, rate: 0.7 }, { clip: 'start', gain: 0.5, rate: 1.1 }], gap: 0.6, carry: 2 },
+  flak: one('kanone', 0.42, { gap: 0.11, carry: 1.6, rate: 1.5 }),
   naval: one('schiffsgeschuetz', 1, { gap: 0.12, carry: 2.2 }),
   railgun: { layers: [{ clip: 'strom', gain: 0.8, rate: 1.25 }, { clip: 'schiffsgeschuetz', gain: 0.75, rate: 1.35, delay: 0.03 }], gap: 0.2, carry: 2 },
   laser: one('strahl', 0.4, { gap: 0.3, rate: 1.8 }),

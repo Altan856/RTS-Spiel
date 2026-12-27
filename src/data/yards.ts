@@ -9,7 +9,7 @@ export type YardSign = (typeof YARD_SIGNS)[number];
 export const YARDS: Partial<Record<BuildingType, { sign: YardSign; ahead: number }>> = {
   hq: { sign: 'stern', ahead: 3.6 }, kraftwerk: { sign: 'blitz', ahead: 2.6 }, raffinerie: { sign: 'kiste', ahead: 3.4 }, kaserne: { sign: 'helm', ahead: 3 }, fabrik: { sign: 'zahnrad', ahead: 4.2 },
   labor: { sign: 'atom', ahead: 2.8 }, handel: { sign: 'muenze', ahead: 2.8 }, waffe: { sign: 'rakete', ahead: 3 }, bunker: { sign: 'schild', ahead: 2.1 }, turm: { sign: 'faden', ahead: 2.1 },
-  raketen: { sign: 'faden', ahead: 2.1 }, luftabwehr: { sign: 'flugabwehr', ahead: 2.1 }, warnturm: { sign: 'welle', ahead: 2.1 },
+  raketen: { sign: 'faden', ahead: 2.1 }, flak: { sign: 'flugabwehr', ahead: 2.1 }, luftabwehr: { sign: 'flugabwehr', ahead: 2.1 }, warnturm: { sign: 'welle', ahead: 2.1 },
 };
 export const YARD = {
   /** Überstand an den drei anderen Seiten und Abstand des Farbrands von der Kante. */

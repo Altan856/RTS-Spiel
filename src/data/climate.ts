@@ -40,7 +40,7 @@ export const CLIMATES: Record<Climate, ClimateDef> = {
   },
   duenen: {
     sun: '#ffdca6', intensity: 3.3, sky: '#c6d4e0', ground: '#b89a72', ambient: 1.55, tint: [1.1, 1.05, 0.95], snow: 0, lush: 0, gravel: 0.35,
-    shallow: [0.16, 0.27, 0.2], deep: [0.012, 0.09, 0.1], plants: { baum: 0.25, akazie: 1.3, busch: 0.55, fels: 0.6 }, leaf: '#fff6dc', grey: 0, stone: '#ffe9cf', map: ['#e2bb78', '#a5673f', '#2aa3a0'],
+    shallow: [0.15, 0.26, 0.21], deep: [0.012, 0.055, 0.068], plants: { baum: 0.25, akazie: 1.3, busch: 0.55, fels: 0.6 }, leaf: '#fff6dc', grey: 0, stone: '#ffe9cf', map: ['#e2bb78', '#a5673f', '#2aa3a0'],
   },
   schnee: {
     sun: '#fff1de', intensity: 2.8, sky: '#bdd3ec', ground: '#98a0ad', ambient: 1.55, tint: [0.86, 0.9, 1], snow: 1, lush: 0, gravel: 0.8,
@@ -48,10 +48,10 @@ export const CLIMATES: Record<Climate, ClimateDef> = {
   },
   mild: {
     sun: '#fff0d6', intensity: 3.0, sky: '#bad2e8', ground: '#868468', ambient: 1.6, tint: [0.92, 0.96, 0.86], snow: 0, lush: 0.96, cover: 0.42, gravel: 0.7,
-    shallow: [0.1, 0.2, 0.15], deep: [0.012, 0.06, 0.075], plants: { baum: 2.4, akazie: 0.9, busch: 1.6, fels: 0.8 }, leaf: '#cfe6b8', grey: 0.6, stone: '#c4c2b8', map: ['#8fa062', '#76705f', '#3b7f98'],
+    shallow: [0.1, 0.2, 0.16], deep: [0.01, 0.042, 0.056], plants: { baum: 2.4, akazie: 0.9, busch: 1.6, fels: 0.8 }, leaf: '#cfe6b8', grey: 0.6, stone: '#c4c2b8', map: ['#8fa062', '#76705f', '#3b7f98'],
   },
   tropen: {
     sun: '#ffeccb', intensity: 3.2, sky: '#b2d3e8', ground: '#889066', ambient: 1.55, tint: [1.04, 1.02, 0.92], snow: 0, lush: 1, cover: 0.24, gravel: 0.55,
-    shallow: [0.06, 0.36, 0.33], deep: [0.006, 0.075, 0.13], plants: { baum: 1.7, akazie: 1.6, busch: 1.5, fels: 0.7 }, leaf: '#ddf5c8', grey: 0.3, stone: '#d8d2c2', map: ['#a7b06a', '#7b5a3c', '#1f86a8'],
+    shallow: [0.06, 0.3, 0.28], deep: [0.008, 0.042, 0.066], plants: { baum: 1.7, akazie: 1.6, busch: 1.5, fels: 0.7 }, leaf: '#ddf5c8', grey: 0.3, stone: '#d8d2c2', map: ['#a7b06a', '#7b5a3c', '#1f86a8'],
   },
 };
