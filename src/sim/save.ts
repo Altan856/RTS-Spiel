@@ -1,4 +1,5 @@
 /** Spielstand als einfache Werte, passend für localStorage. Fliegende Geschosse werden nicht gespeichert. */
+import { outfit } from './sorties';
 import type { Daytime } from '../data/light';
 import { MAPS, type MapType } from '../data/map';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
@@ -13,7 +14,7 @@ import type { Building, Flight, Hazard, Occupant, Scan, Team, Unit, World } from
 import { addHouse } from './houses';
 import { createWorld, spawnBuilding, spawnUnit, updateVision } from './world';
 
-const VERSION = 20;
+const VERSION = 21;
 
 interface SavedUnit {
   type: UnitType; team: Team; x: number; z: number; heading: number; hp: number;
@@ -22,7 +23,7 @@ interface SavedUnit {
   flight: Flight | null; field: number;
   occupants: Occupant[];
   /** Gesicherter Bereich und eigener Platz darin. */
-  guard: { x: number; z: number; r: number } | null; stance: Stance; formation: Unit['formation']; squad: number; homeX: number; homeZ: number;
+  guard: { x: number; z: number; r: number } | null; sortie: Unit['sortie']; stance: Stance; formation: Unit['formation']; squad: number; homeX: number; homeZ: number;
 }
 
 interface SavedBuilding {
@@ -93,10 +94,10 @@ export function saveWorld(w: World): SaveGame {
     losses: w.losses,
     ai: w.ai,
     // Bordjets stellt der Träger nach dem Laden selbst wieder bereit
-    units: w.units.filter((u) => !u.def.crew).map((u) => ({
+    units: w.units.filter((u) => !u.def.crew || u.sortie).map((u) => ({
       type: u.type, team: u.team, x: round(u.x), z: round(u.z), heading: round(u.heading), hp: u.hp,
       xp: u.xp, rank: u.rank, cargo: u.cargo, occupants: u.occupants, inWave: u.inWave, stun: u.stun,
-      flight: u.flight && { ...u.flight, base: 0 }, guard: u.guard, stance: u.stance, formation: u.formation, squad: u.squad, homeX: round(u.homeX), homeZ: round(u.homeZ),
+      flight: u.flight && { ...u.flight, base: 0 }, guard: u.guard, sortie: u.sortie, stance: u.stance, formation: u.formation, squad: u.squad, homeX: round(u.homeX), homeZ: round(u.homeZ),
       field: w.buildings.findIndex((b) => b.id === u.flight?.base),
     })),
     buildings: w.buildings.map((b) => ({
@@ -151,7 +152,12 @@ export function loadWorld(raw: unknown): World | null {
     const { type, team, x, z, field, ...rest } = u;
     // Gebäude haben beim Laden neue Nummern bekommen.
     if (rest.flight) rest.flight.base = w.buildings[field]?.id ?? 0;
-    spawnUnit(w, type, team, x, z, { ...rest, order: rest.guard ? 'guard' : type === 'sammler' ? 'harvest' : 'idle', goalCell: cellAt(rest.homeX, rest.homeZ) });
+    const unit = spawnUnit(w, type, team, x, z, { ...rest, order: rest.guard ? 'guard' : type === 'sammler' ? 'harvest' : 'idle', goalCell: cellAt(rest.homeX, rest.homeZ) });
+    if (unit.sortie) {
+      outfit(unit);
+      // Kein Ausweichen, das hält JSON nicht fest
+      unit.flight!.calmUntil = Infinity;
+    }
   }
   updateVision(w);
   // Das Erzeugen der Einheiten hat Zufallszahlen verbraucht.

@@ -15,7 +15,7 @@ it('stellt eine laufende Partie wieder her und spielt sie weiter', () => {
   expect(loaded.generals).toEqual(['artillerie', 'luft']);
   expect(loaded.careers).toEqual(w.careers);
   // Die Werte kommen vom General, nicht aus der Grundtabelle.
-  for (const [i, u] of loaded.units.entries()) expect(u.def).toBe(w.units[i]!.def);
+  for (const [i, u] of loaded.units.entries()) expect(u.def).toEqual(w.units[i]!.def);
   run(loaded, 60);
   expect(findProblems(loaded)).toEqual([]);
   // Die Kopie darf den gespeicherten Stand nicht verändern.

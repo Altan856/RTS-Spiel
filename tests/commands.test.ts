@@ -200,12 +200,13 @@ describe('Fähigkeiten', () => {
   });
 
   it('Luftschlag beschädigt nur den Gegner am Boden', () => {
-    const enemy = spawnUnit(w, 'bulle', 1, 60, 104);
+    const enemy = spawnUnit(w, 'bulle', 1, 60, 104, { stance: 'ruhe' });
     const friend = spawnUnit(w, 'bulle', 0, 62, 104);
     w.cooldowns[0].luft = 0;
     execute(w, 0, { type: 'stop', units: [friend.id] });
     execute(w, 0, { type: 'power', power: 'luft', x: 60, z: 104 });
-    run(w, 3);
+    // Die Jets kommen von der Kartenecke
+    run(w, 9);
     expect(enemy.dead || enemy.hp < enemy.maxHp * 0.7).toBe(true);
     expect(friend.hp).toBeGreaterThan(friend.maxHp * 0.5);
   });
@@ -214,7 +215,7 @@ describe('Fähigkeiten', () => {
     const before = w.units.length;
     w.cooldowns[0].drop = 0;
     execute(w, 0, { type: 'power', power: 'drop', x: 40, z: 100 });
-    run(w, 5);
+    run(w, 26);
     expect(w.units.length).toBe(before + AIRDROP.levels[1]!.length);
     expect(w.units.every((u) => u.fall <= 0)).toBe(true);
   });

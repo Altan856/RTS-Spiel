@@ -16,6 +16,7 @@ export interface Sortie {
   x: number;
   z: number;
   angle: number;
+  speed: number;
   drops: Drop[];
   next: number;
 }
@@ -25,6 +26,15 @@ export function cornerOf(w: World, team: Team): [x: number, z: number] {
   const [x, z] = w.homes[team];
   const half = WORLD / 4;
   return [x < half ? 0 : WORLD, z < half ? 0 : WORLD];
+}
+
+/** Eigene Werte statt der des Bombers vom Flughafen, auch nach dem Laden eines Spielstands. */
+export function outfit(u: Unit): void {
+  const { type, speed } = u.sortie!;
+  u.def = { ...u.def, name: SORTIES[type].name, crew: true, speed };
+  u.maxHp = SORTIES[type].hp;
+  u.flares = 0;
+  u.speed = speed;
 }
 
 /** Schickt eine Rotte los, je Eintrag in `loads` ein Flugzeug. `within`: soll nach höchstens so vielen Sekunden da sein. */
@@ -41,12 +51,10 @@ export function launchSortie(w: World, team: Team, type: SortieType, x: number, 
     const u = spawnUnit(w, 'habicht', team, cx + cos * side - sin * back, cz - sin * side - cos * back, {
       heading: angle,
       flight: { phase: 'fly', base: 0, slot: -1, ammo: 0, alt: def.height, prevAlt: def.height, reload: 0, away: false, loiter: 0, wing: null, calmUntil: Infinity },
-      sortie: { type, x: x + cos * side, z: z - sin * side, angle, drops: [...drops].sort((a, b) => a.along - b.along), next: 0 },
+      sortie: { type, x: x + cos * side, z: z - sin * side, angle, speed, drops: [...drops].sort((a, b) => a.along - b.along), next: 0 },
     });
-    u.def = { ...u.def, name: def.name, crew: true, speed };
-    u.hp = u.maxHp = def.hp;
-    u.flares = 0;
-    u.speed = speed;
+    outfit(u);
+    u.hp = u.maxHp;
     return u;
   });
 }
