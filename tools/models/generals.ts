@@ -163,7 +163,7 @@ export function gunship(): ModelSource {
   // Seitenleitwerk und Heckrotor
   m.use('lack', 'H').box(0.14, 1.6, 0.95, { at: [0, 0.95, -5.25], top: [0.8, 0.6], shift: [0, -0.45], bevel: 0.03 });
   m.use('metall', DARK).cylinder(0.09, 0.09, 0.3, 8, { at: [0.02, 2.1, -5.6], rot: [0, 0, -Math.PI / 2] });
-  for (let k = 0; k < 5; k++) m.box(0.035, 1.0, 0.15, { at: [0.3, 2.1, -5.6], rot: [(k * Math.PI * 2) / 5, 0, 0], bevel: 0 });
+  m.tailRotor([0.3, 2.1, -5.6], [0, 1, 2, 3, 4].map((k) => (k * Math.PI * 2) / 5), 1.0, 0.15, DARK);
   // Zwillingskanone im Kinnturm, Sensorkugel
   m.use('metall', DARK).cylinder(0.24, 0.24, 0.2, 12, { at: [0, -0.42, 1.9] }).box(0.36, 0.2, 0.5, { at: [0, -0.52, 2.05], bevel: 0.03 });
   for (const s of SIDES) m.cylinder(0.045, 0.04, 1.05, 8, { at: [s * 0.1, -0.42, 2.25], ...along, bevel: 0 });

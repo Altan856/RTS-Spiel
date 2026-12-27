@@ -242,6 +242,7 @@ export class EntityRenderer {
       ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), this.bombers, this.freighters, ...this.chutes, this.canopies, this.rope, this.crate,
     ];
     for (const r of all) r.begin();
+    for (const s of this.ships.values()) s.time = this.time;
     this.wakes.begin(dt);
     this.flags.begin(dt);
     for (const h of w.houses) if (this.inView(h.x, h.z)) this.drawHouse(h);
@@ -392,7 +393,7 @@ export class EntityRenderer {
     const y = SEA_LEVEL + Math.sin(t * 1.1) * SWELL.lift * calm;
     this.pick(this.ships, u.team, u.type)?.draw(
       u.team, x, y, z, Math.sin(t * 0.9 + 1) * SWELL.pitch * calm - u.speed * 0.0035 * calm, heading, Math.sin(t * 0.7) * SWELL.roll * calm + b.roll, wrapAngle(turret - heading),
-      u.def.mounts, (i) => lerpAngle(u.mounts[i]!.prev, u.mounts[i]!.angle, alpha), false, (i) => list?.[i + 1] ?? 0, u.type === 'landungsboot' ? this.rampOf(w, u, dt) : 0,
+      u.def.mounts, (i) => lerpAngle(u.mounts[i]!.prev, u.mounts[i]!.angle, alpha), false, (i) => list?.[i + 1] ?? 0, u.type === 'landungsboot' ? this.rampOf(w, u, dt) : 0, u.id,
     );
     if (u.type === 'landungsboot') this.drawPassengers(u, x, y, z, heading);
     this.effects.wake(x, z, heading, u.speed, u.def.body.width, u.def.body.length, dt);
@@ -655,6 +656,8 @@ export class EntityRenderer {
     let { heading } = t;
     let clip: ClipName;
     if (e.weapon === 'mg' || e.weapon === 'sniper' || e.weapon === 'gatling' || e.weapon === null) clip = known && Math.cos(fromAngle - heading) < 0 ? 'sterben_vorn' : 'sterben_hinten';
+    // Feuer wirft niemanden um: brennend nach vorn zusammenbrechen
+    else if (e.weapon === 'flame') clip = 'sterben_vorn';
     else {
       // Von der Explosion weg geschleudert
       clip = 'sterben_explosion';

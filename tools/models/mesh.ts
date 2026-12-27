@@ -63,6 +63,8 @@ export class Mesh {
   /** Zieht alles in Längsrichtung auseinander. Kästen und Rümpfe werden länger, runde Teile wandern nur mit und bleiben rund. */
   long = 1;
   private round = false;
+  /** Teile, die sich im Spiel für sich drehen (Heckrotor, Schiffsradar). `build.ts` macht daraus eigene Teile des Modells. */
+  readonly turning: { name: string; mesh: Mesh; at: P3 }[] = [];
   private stack: THREE.Matrix4[] = [new THREE.Matrix4()];
   /** Eckpunkt -> gleicher Eckpunkt eines früheren, baugleichen Teils, der dieselbe Textur benutzt. */
   readonly sameAs = new Map<number, number>();
@@ -96,6 +98,23 @@ export class Mesh {
     draw();
     this.stack.pop();
     return this;
+  }
+
+  /** Drehteil mit der Achse durch `at`, `draw` zeichnet es um den Nullpunkt. */
+  apart(name: string, at: P3, draw: (part: Mesh) => void): this {
+    const mesh = new Mesh();
+    draw(mesh);
+    const p = new THREE.Vector3(...at).applyMatrix4(this.stack.at(-1)!);
+    const count = this.turning.filter((t) => t.name.startsWith(name)).length;
+    this.turning.push({ name: count ? `${name}${count + 1}` : name, mesh, at: [p.x, p.y, p.z * this.long] });
+    return this;
+  }
+
+  /** Heckrotor: Blätter um eine Achse quer zum Rumpf. */
+  tailRotor(at: P3, angles: readonly number[], length: number, width: number, paint: Paint): this {
+    return this.apart('heck', at, (r) => {
+      for (const a of angles) r.use('metall', paint).box(0.033, length, width, { rot: [a, 0, 0], bevel: 0 });
+    });
   }
 
   private triangles(corners: Corner[], o: Placement): void {

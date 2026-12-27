@@ -379,11 +379,13 @@ export const heli = (o: Heli, heavy = false) => (livery: Livery, name: string): 
     if (o.tail === 'ring') {
       m.box(0.16, 1.45, 1.05, { at: [0, 0.5, -4.55], top: [0.7, 0.6], shift: [0, -0.4], bevel: 0.04 });
       for (const s of SIDES) m.use('metall', '#1c1f1f').cylinder(0.36, 0.36, 0.02, 24, { at: [s * 0.085, 0.98, -4.62], rot: [0, 0, (-s * PI) / 2], bevel: 0 });
-      for (let i = 0; i < 9; i++) m.use('metall', '#767c78').box(0.19, 0.3, 0.05, { at: [0, 0.98, -4.62], rot: [(i * PI * 2) / 9, 0, 0], bevel: 0 });
+      m.apart('heck', [0, 0.98, -4.62], (r) => {
+        for (let i = 0; i < 9; i++) r.use('metall', '#767c78').box(0.19, 0.3, 0.05, { rot: [(i * PI * 2) / 9, 0, 0], bevel: 0 });
+      });
     } else {
       m.box(0.12, 1.25, 0.8, { at: [0, 0.85, -4.4], top: [0.8, 0.62], shift: [0, -0.42], bevel: 0.03 });
       if (o.tail === 'v') m.box(0.1, 0.55, 0.6, { at: [0, 0.35, -4.35], top: [1, 1.2], bevel: 0.03 });
-      for (let i = 0; i < 4; i++) m.use('metall', DARK).box(0.03, 0.9, 0.13, { at: [0.2, 1.7, -4.72], rot: [0.5 + (i * PI) / 2, 0, 0], bevel: 0 });
+      m.tailRotor([0.2, 1.7, -4.72], [0, 1, 2, 3].map((i) => 0.5 + (i * PI) / 2), 0.9, 0.13, DARK);
     }
     // Sichtgerät und Bordkanone
     m.use('lack', '#5b6468').lathe([[0, -0.19], [0.14, -0.12], [0.19, 0], [0.14, 0.12], [0, 0.19]], 16, { at: [0, o.gun === 'nase' ? -0.3 : 0.02, o.gun === 'nase' ? 1.9 : 2.42 + o.nose * 0.6] });

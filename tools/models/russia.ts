@@ -200,7 +200,7 @@ export function attackHelicopter(livery: Livery, name: string): ModelSource {
     m.use('licht', s > 0 ? '#42e07a' : '#ff4030', 1, 0.9).box(0.06, 0.05, 0.08, { at: [s * 2.27, 0.45, -0.3], bevel: 0 }).set({ glow: 0 });
   }
   m.use('lack', 'H').box(0.12, 1.3, 0.8, { at: [0, 0.85, -4.45], top: [0.8, 0.62], shift: [0, -0.42], bevel: 0.03 });
-  for (let k = 0; k < 4; k++) m.use('metall', DARK).box(0.03, 0.95, 0.13, { at: [0.2, 1.75, -4.75], rot: [0.35 + (k > 1 ? 1.1 : 0) + ((k % 2) * PI), 0, 0], bevel: 0 });
+  m.tailRotor([0.2, 1.75, -4.75], [0, 1, 2, 3].map((k) => 0.35 + (k > 1 ? 1.1 : 0) + (k % 2) * PI), 0.95, 0.13, DARK);
   // Drehbare Kanone rechts unter der Nase, Sichtgeräte, breite Nase
   m.use('metall', DARK).cylinder(0.2, 0.2, 0.18, 14, { at: [0, -0.36, 1.85] }).box(0.22, 0.18, 0.55, { at: [0, -0.42, 1.9], bevel: 0.03 }).cylinder(0.05, 0.042, 1.15, 9, { at: [0, -0.33, 2.15], ...along, bevel: 0 });
   m.use('lack', '#6d7a80').lathe([[0, -0.2], [0.15, -0.13], [0.2, 0], [0.15, 0.13], [0, 0.2]], 14, { at: [0, -0.24, 2.75] });

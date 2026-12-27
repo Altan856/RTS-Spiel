@@ -177,7 +177,10 @@ function mast(m: Mesh, p: Paint, z: number, y: number, h: number, x0 = 0): void 
     }
     // Suchradar als gewölbte Gitterwand
     m.use('metall', DARK).cylinder(0.11, 0.09, 0.2, 10, { at: [0, h * 0.58, 0.46] });
-    for (let i = 0; i < 9; i++) m.use('metall', '#6d7476').box(0.17, 0.42, 0.03, { at: [(i - 4) * 0.17, h * 0.58 + 0.2, 0.5 - ((i - 4) / 4) ** 2 * 0.1], rot: [0, (i - 4) * 0.07, 0], bevel: 0 });
+    m.apart('radar', [0, h * 0.58 + 0.2, 0.46], (r) => {
+      for (let i = 0; i < 9; i++) r.use('metall', '#6d7476').box(0.17, 0.42, 0.03, { at: [(i - 4) * 0.17, 0, 0.06 - ((i - 4) / 4) ** 2 * 0.1], rot: [0, (i - 4) * 0.07, 0], bevel: 0 });
+      r.use('metall', DARK).box(0.5, 0.08, 0.16, { at: [0, 0, -0.02], bevel: 0.01 });
+    });
     m.use('metall', '#8a9092').rod([0, h, 0], [0, h + 0.95, 0], 0.016, 5);
     m.use('licht', '#ff4030', 1, 1.4).box(0.07, 0.07, 0.07, { at: [0, h + 0.92, 0], bevel: 0 }).set({ glow: 0 });
     return m;

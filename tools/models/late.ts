@@ -633,7 +633,7 @@ function liftHelicopter(s: Style): ModelSource {
   // Leitwerk und Heckrotor
   m.use('lack', 'H').box(0.12, 1.55, 0.85, { at: [0, 0.9, -5.0], top: [0.8, 0.55], shift: [0, -0.5], bevel: 0.04 });
   m.use('metall', DARK).cylinder(0.08, 0.08, 0.28, 9, { at: [0.02, 2.2, -5.45], rot: [0, 0, -Math.PI / 2] });
-  for (let k = 0; k < (old ? 3 : 4); k++) m.box(0.035, 1.0, 0.15, { at: [0.28, 2.2, -5.45], rot: [(k * Math.PI * 2) / (old ? 3 : 4), 0, 0], bevel: 0 });
+  m.tailRotor([0.28, 2.2, -5.45], (old ? [0, 1, 2] : [0, 1, 2, 3]).map((k) => (k * Math.PI * 2) / (old ? 3 : 4)), 1.0, 0.15, DARK);
   m.use('gummi', '#1b1a18').cylinder(0.19, 0.19, 0.13, 12, { at: [-0.065, -0.45, old ? 2.0 : -4.2], rot: [0, 0, -Math.PI / 2] });
   m.use('metall', DARK).rod([0, old ? 0 : 0.6, old ? 1.9 : -4.1], [0, -0.42, old ? 2.0 : -4.2], 0.05, 6);
   if (s.look === 'grf') for (const [x, y, z, w, h] of [[0.88, 0.2, -1.7, 0.7, 0.5], [-0.88, 0.45, -1.2, 0.8, 0.4], [0.88, 0.7, 1.35, 0.4, 0.34]] as const) m.use('blech', '#7c5a3c').box(0.04, h, w, { at: [x, y, z], bevel: 0.01 });

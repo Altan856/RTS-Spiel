@@ -23,7 +23,14 @@ else await buildMany(names.length ? names : Object.keys(MODELS));
 async function buildOne(name: string): Promise<void> {
   const create = MODELS[name];
   if (!create) throw new Error(`Unbekanntes Modell: ${name}`);
-  const { parts, rig, surface } = create();
+  const source = create();
+  const { rig } = source;
+  // Drehteile werden eigene Teile und für sich allein gebacken, sonst malen sie einen festen Schatten
+  const turning = source.parts.flatMap((p) => p.mesh.turning);
+  const parts = [...source.parts, ...turning];
+  const surface = turning.length
+    ? { ...source.surface, place: { ...source.surface.place, ...Object.fromEntries(turning.map((t) => [t.name, t.at])) }, alone: [...(source.surface.alone ?? []), ...turning.map((t) => t.name)] }
+    : source.surface;
   const { baked, uv } = await bakeSurface(parts, { ...surface, resolution: surface.resolution * DRAFT });
   console.log(await writeGlb(`${OUT}${name}.glb`, parts, uv, rig));
   const save = async (data: Uint8Array, file: string, quality: number): Promise<void> => {
