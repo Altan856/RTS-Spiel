@@ -1,4 +1,5 @@
 /** Die 3D-Ansicht: hält alle Teile der Darstellung zusammen und zeichnet ein Bild. */
+import { BUILDINGS } from '../data/buildings';
 import { type Daytime, DAYTIMES } from '../data/light';
 import { Birds } from './birds';
 import { Lamps } from './lamps';
@@ -15,6 +16,7 @@ import type { GameEvent } from '../sim/types';
 import { Effects, type ExplosionListener } from './effects';
 import { EntityRenderer } from './entities';
 import { ContactShadows } from './contact';
+import { Yards } from './yards';
 import { resetFog, driftClouds, updateFog } from './fog';
 import { InstanceBatch, pose } from './instances';
 import type { Model, ModelAssets, ModelName } from './models/assets';
@@ -44,6 +46,7 @@ export class GameView {
   private readonly entities: EntityRenderer;
   private readonly rings: InstanceBatch;
   private readonly contacts: ContactShadows;
+  private readonly yards: Yards;
   private readonly ghostMaterial = new THREE.MeshStandardMaterial({
     color: GHOST_OK, transparent: true, opacity: 0.6, depthWrite: false,
   });
@@ -73,6 +76,7 @@ export class GameView {
     this.grass = new Grass(scene);
     this.entities = new EntityRenderer(scene, this.effects, models, this.stage.inView);
     this.contacts = new ContactShadows(scene);
+    this.yards = new Yards(scene);
     this.lamps = new Lamps(scene);
     this.birds = new Birds(scene);
     this.rings = new InstanceBatch(
@@ -177,6 +181,7 @@ export class GameView {
     updateFog(w, dt);
     driftClouds(dt);
     this.contacts.draw(w, alpha, this.stage.inView);
+    this.yards.draw(w, w.teams.map((t) => COUNTRIES[w.countries[t]].look), this.stage.inView);
     this.birds.draw(dt, this.stage.inView);
     this.lamps.draw(w, alpha, this.stage.inView, this.streets.lanterns(), this.streets.headlights());
     this.stage.updateCamera();
@@ -220,6 +225,7 @@ export class GameView {
         top.position.copy(parts.top.at);
         this.ghostModel.add(top);
       }
+      this.ghostModel.scale.setScalar(BUILDINGS[s.ghost.type].scale ?? 1);
       this.ghostModel.rotation.y = facingAngle(s.ghost.facing);
       this.stage.scene.add(this.ghostModel);
     }

@@ -1,4 +1,5 @@
 /** Leben in den Gebäuden: Kasernentür, Förderband der Raffinerie, Arbeiter. Reine Darstellung, die Spiellogik weiß nichts davon. */
+import { scaleOf } from './site';
 import * as THREE from 'three';
 import type { Look } from '../data/construction';
 import { BARRACKS_DOOR, BELT, BELT_MOTION, BUILDERS, DEFAULT_BELT, DEFAULT_DOOR, DOOR, WALKS, WORKER } from '../data/life';
@@ -10,6 +11,7 @@ import { type ModelAssets } from './models/assets';
 import { surfaceMaterial } from './surface';
 
 const base = new THREE.Matrix4();
+const grow = new THREE.Vector3();
 const local = new THREE.Matrix4();
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -57,7 +59,8 @@ export class BuildingLife {
   }
 
   draw(w: World, b: Building, look: Look, time: number, dt: number): void {
-    base.makeRotationY(facingAngle(b.facing)).setPosition(b.x, b.y + 0.02, b.z);
+    const s = scaleOf(b);
+    base.makeRotationY(facingAngle(b.facing)).scale(grow.setScalar(s)).setPosition(b.x, b.y + 0.02, b.z);
     if (b.done && b.type === 'kaserne') this.door(w, b, look, dt);
     if (b.done && b.type === 'raffinerie') this.belt(w, b, look, time);
     this.workers(b, dt);
@@ -67,7 +70,8 @@ export class BuildingLife {
   private door(w: World, b: Building, look: Look, dt: number): void {
     const door = BARRACKS_DOOR[look] === undefined ? DEFAULT_DOOR : BARRACKS_DOOR[look];
     if (!door) return;
-    const [sx, sz] = [b.x + Math.sin(facingAngle(b.facing)) * (door.at[2] + 0.8), b.z + Math.cos(facingAngle(b.facing)) * (door.at[2] + 0.8)];
+    const step = door.at[2] * scaleOf(b) + 0.8;
+    const [sx, sz] = [b.x + Math.sin(facingAngle(b.facing)) * step, b.z + Math.cos(facingAngle(b.facing)) * step];
     const wanted = (b.queue.length > 0 && b.queueProgress > DOOR.opensAt) || w.units.some((u) => u.def.armor === 'infantry' && Math.abs(u.x - sx) < 1.7 && Math.abs(u.z - sz) < 1.7);
     const now = Math.min(1, Math.max(0, (this.doors.get(b) ?? 0) + (wanted ? dt / DOOR.opening : -dt / DOOR.closing)));
     this.doors.set(b, now);
@@ -102,7 +106,7 @@ export class BuildingLife {
     const r = b.radius * 0.82;
     // Auf der Baustelle rund um den Rohbau, später auf festen Wegen
     const sites = b.done ? [] : Array.from({ length: BUILDERS }, (_, i): [number, number, number, number] => [[-r, r, r, -r * 0.2], [r, r * 0.6, -r * 0.3, r], [-r, -r * 0.2, -r * 0.9, r * 0.9]][i] as [number, number, number, number]);
-    const walks = b.done ? (WALKS[b.type] ?? []) : sites;
+    const walks = b.done ? (WALKS[b.type] ?? []).map((w) => w.map((v) => v * scaleOf(b)) as [number, number, number, number]) : sites;
     if (!walks.length || b.progress < 0.04) return;
     let crew = this.crews.get(b);
     if (!crew || crew.length !== walks.length) {

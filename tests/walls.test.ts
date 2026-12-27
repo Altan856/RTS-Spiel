@@ -19,7 +19,9 @@ function match(): { w: World; x: number; z: number } {
   for (let r = 10; r < 40; r += 2) for (let a = 0; a < 12; a++) {
     const [x, z] = [hq.x + Math.cos(a / 2) * r, hq.z + Math.sin(a / 2) * r];
     const p = planWall(w, 0, x, z, x + 7 * CELL, z);
-    if (!p.problem && p.count === 8 && p.cells.length === 8) return { w, x, z };
+    // Dahinter muss Platz für Soldaten sein
+    const behind = planWall(w, 0, x, z + 2 * CELL, x + 7 * CELL, z + 2 * CELL);
+    if (!p.problem && p.count === 8 && p.cells.length === 8 && behind.count === 8) return { w, x, z };
   }
   throw new Error('kein Platz');
 }

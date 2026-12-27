@@ -1,7 +1,8 @@
 /** Zeichnet alle Einheiten, Gebäude, Wracks und Jets. Gleiche Modelle liegen in gemeinsamen Stapeln. */
+import { onSite, scaleOf } from './site';
 import { isWall } from '../sim/walls';
 import { DECK } from '../data/airfield';
-import { at, type Facing, facingAngle, turned, unturned } from '../core/facing';
+import { type Facing, facingAngle, unturned } from '../core/facing';
 import * as THREE from 'three';
 import { WALLS } from '../data/walls';
 import { clamp, lerp, lerpAngle, wrapAngle } from '../core/math';
@@ -462,14 +463,14 @@ export class EntityRenderer {
     this.life.draw(w, b, this.looks[b.team], this.time, dt);
     if (b.done && b.type === 'handel' && this.looks[b.team] === 'usa') this.drawSupplyDrop(b);
     const flag = b.done && this.buildings.flagOf(this.looks[b.team], b.type);
-    if (flag) this.flags.draw(this.countries[b.team], b.team, b.x + turned(b.facing, flag[0], flag[2])[0], b.y + flag[1], b.z + turned(b.facing, flag[0], flag[2])[1], b.type === 'hq' ? 1.45 : 1.05);
+    if (flag) this.flags.draw(this.countries[b.team], b.team, onSite(b, flag[0], flag[2])[0], b.y + flag[1] * scaleOf(b), onSite(b, flag[0], flag[2])[1], (b.type === 'hq' ? 1.45 : 1.05) * scaleOf(b));
   }
 
   /** Versorgungszentrum: Alle paar Sekunden schwebt eine Kiste am Fallschirm auf den Landekreis. */
   private drawSupplyDrop(b: Building): void {
     const t = (this.time + b.id * 3.7) % DROP.every;
     if (t > DROP.falls + 1.6) return;
-    const [x, z] = at(b, 0.75, 0.85);
+    const [x, z] = onSite(b, 0.75, 0.85);
     const k = Math.min(1, t / DROP.falls);
     const sway = Math.sin(t * 1.7) * (1 - k);
     const y = b.y + 0.25 + (1 - k) * DROP.height;
@@ -484,7 +485,7 @@ export class EntityRenderer {
     const waiting = b.queue.length > 0 && b.queueProgress > GATE.opensAt;
     const passing = w.units.some((u) => {
       const [side, ahead] = unturned(b.facing, u.x - b.x, u.z - b.z);
-      return u.def.armor === 'vehicle' && Math.abs(side) < 2.6 && ahead > -3 && ahead < GATE.clear;
+      return u.def.armor === 'vehicle' && Math.abs(side) < 2.6 * scaleOf(b) && ahead > -3 * scaleOf(b) && ahead < GATE.clear * scaleOf(b);
     });
     const now = this.gates.get(b) ?? 0;
     const next = clamp(now + (waiting || passing ? dt / GATE.opening : -dt / GATE.closing), 0, 1);

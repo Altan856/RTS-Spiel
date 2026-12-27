@@ -11,6 +11,8 @@ export interface BuildingDef {
   cost: number;
   /** Kantenlänge in Kartenzellen. */
   size: number;
+  /** So viel größer als das gebaute Modell steht es auf der Karte, damit das Verhältnis zu Panzern und Soldaten stimmt. Ohne Angabe 1. */
+  scale?: number;
   hp: number;
   /** Positiv erzeugt Energie, negativ verbraucht sie. */
   power: number;
@@ -37,18 +39,18 @@ export interface BuildingDef {
 }
 
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
-  kraftwerk: { name: 'Kraftwerk', text: 'Liefert Energie für die Basis.', cost: 500, size: 3, hp: 900, power: 10, buildTime: 8, sight: 8, height: 6 },
+  kraftwerk: { name: 'Kraftwerk', text: 'Liefert Energie für die Basis.', cost: 500, size: 4, scale: 1.28, hp: 900, power: 10, buildTime: 8, sight: 8, height: 7.7 },
   raffinerie: {
-    name: 'Depot', text: 'Hier laden die Sammler ihre Vorräte ab.', cost: 1400, size: 4, hp: 1500, power: -3, buildTime: 10, apron: 4,
-    requires: 'kraftwerk', sight: 8, height: 6,
+    name: 'Depot', text: 'Hier laden die Sammler ihre Vorräte ab.', cost: 1400, size: 5, scale: 1.22, hp: 1500, power: -3, buildTime: 10, apron: 4,
+    requires: 'kraftwerk', sight: 8, height: 7.3,
   },
   kaserne: {
-    name: 'Kaserne', text: 'Bildet Soldaten aus.', cost: 500, size: 3, hp: 1100, power: -2, buildTime: 7, apron: 3,
-    requires: 'kraftwerk', sight: 8, height: 4.5,
+    name: 'Kaserne', text: 'Bildet Soldaten aus.', cost: 500, size: 4, scale: 1.28, hp: 1100, power: -2, buildTime: 7, apron: 3,
+    requires: 'kraftwerk', sight: 8, height: 5.8,
   },
   fabrik: {
-    name: 'Fabrik', text: 'Baut Panzer und Fahrzeuge.', cost: 1500, size: 4, hp: 1600, power: -4, buildTime: 12, apron: 4,
-    requires: 'raffinerie', sight: 8, height: 6,
+    name: 'Fabrik', text: 'Baut Panzer und Fahrzeuge.', cost: 1500, size: 6, scale: 1.42, hp: 1600, power: -4, buildTime: 12, apron: 4,
+    requires: 'raffinerie', sight: 8, height: 8.5,
   },
   turm: {
     name: 'Wachturm', text: 'Geschützturm gegen Bodentruppen.', cost: 650, size: 2, hp: 950, power: -2, buildTime: 8,
@@ -59,8 +61,8 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     },
   },
   labor: {
-    name: 'Techzentrum', text: 'Schaltet schwere Einheiten frei.', cost: 1200, size: 3, hp: 1000, power: -4, buildTime: 12,
-    requires: 'fabrik', sight: 9, height: 6,
+    name: 'Techzentrum', text: 'Schaltet schwere Einheiten frei.', cost: 1200, size: 4, scale: 1.28, hp: 1000, power: -4, buildTime: 12,
+    requires: 'fabrik', sight: 9, height: 7.7,
   },
   luftabwehr: {
     name: 'Flugabwehr', text: 'Lenkraketen gegen Flugzeuge und Hubschrauber.', cost: 700, size: 2, hp: 850, power: -2, buildTime: 8,
@@ -91,8 +93,8 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     requires: 'kaserne', sight: 10, height: 3, shelter: 5,
   },
   handel: {
-    name: 'Handelsposten', text: 'Dauerhaftes Einkommen, auch wenn die Lager leer sind.', cost: 2000, size: 3, hp: 900, power: -2, buildTime: 14,
-    requires: 'raffinerie', sight: 8, height: 4.5, income: 13, limit: 5,
+    name: 'Handelsposten', text: 'Dauerhaftes Einkommen, auch wenn die Lager leer sind.', cost: 2000, size: 4, scale: 1.28, hp: 900, power: -2, buildTime: 14,
+    requires: 'raffinerie', sight: 8, height: 5.8, income: 13, limit: 5,
   },
   werft: {
     name: 'Hafen', text: 'Baut Schiffe. Muss an tiefem Wasser stehen, halb an Land und halb im Meer.', cost: 1400, size: 5, hp: 1600, power: -4, buildTime: 16,
@@ -103,8 +105,8 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     requires: 'raffinerie', sight: 11, height: 5,
   },
   waffe: {
-    name: 'Waffenzentrale', text: 'Lädt die Superwaffe deines Generals auf.', cost: 3000, size: 4, hp: 2000, power: -8, buildTime: 30, limit: 1,
-    requires: 'labor', sight: 9, height: 6,
+    name: 'Waffenzentrale', text: 'Lädt die Superwaffe deines Generals auf.', cost: 3000, size: 5, scale: 1.22, hp: 2000, power: -8, buildTime: 30, limit: 1,
+    requires: 'labor', sight: 9, height: 7.3,
   },
   wohnhaus: { name: 'Wohnhaus', text: 'Leeres Haus, bietet Soldaten Deckung.', cost: 0, size: 3, hp: 1300, power: 0, buildTime: 1, sight: 11, height: 5, civil: { capacity: 6 } },
   hochhaus: { name: 'Wohnblock', text: 'Hoher Wohnblock mit weiter Sicht.', cost: 0, size: 3, hp: 2200, power: 0, buildTime: 1, sight: 15, height: 9.5, civil: { capacity: 10 } },
@@ -113,7 +115,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   buero: { name: 'Bürohaus', text: 'Glasfassade, viele Stockwerke, weite Sicht.', cost: 0, size: 4, hp: 2600, power: 0, buildTime: 1, sight: 16, height: 11, civil: { capacity: 12 } },
   laden: { name: 'Ladenzeile', text: 'Geschäfte unten, Wohnungen oben. Gute Deckung.', cost: 0, size: 4, hp: 1500, power: 0, buildTime: 1, sight: 10, height: 5, civil: { capacity: 8 } },
   tankstelle: { name: 'Tankstelle', text: 'Bringt Vorräte, solange sie besetzt ist. Brennt gut.', cost: 0, size: 4, hp: 1000, power: 0, buildTime: 1, sight: 9, height: 4, civil: { capacity: 4, income: 5 } },
-  hq: { name: 'Hauptquartier', text: 'Herz der Basis. Bildet Bulldozer aus.', cost: 2500, size: 4, hp: 3200, power: 6, buildTime: 24, apron: 3, sight: 13, height: 7 },
+  hq: { name: 'Hauptquartier', text: 'Herz der Basis. Bildet Bulldozer aus.', cost: 2500, size: 6, scale: 1.42, hp: 3200, power: 6, buildTime: 24, apron: 3, sight: 13, height: 9.9 },
 };
 
 /** Alles, was man selbst bauen kann. */

@@ -33,6 +33,13 @@ export function setEnvironment(texture: THREE.Texture): void {
   environment = texture;
 }
 
+/** Reicht die Farbe der Seite aus dem Stapel an den Shader weiter, dort heißt sie `teamPaint`. */
+export function teamPaintPatch(shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }): void {
+  shader.uniforms.teamPaints = teamPaints;
+  shader.vertexShader = `uniform vec3 teamPaints[${MAX_TEAMS}];\nattribute float iTeam;\nflat varying vec3 teamPaint;\n${shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nteamPaint = teamPaints[int(iTeam + .5)];')}`;
+  shader.fragmentShader = `flat varying vec3 teamPaint;\n${shader.fragmentShader}`;
+}
+
 export function surfaceMaterial(maps: SurfaceMaps, o: SurfaceOptions = {}): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     map: maps.color, normalMap: maps.relief, roughness: 1, metalness: 1, envMap: environment, envMapIntensity: 0.55,

@@ -99,9 +99,9 @@ describe.each(SIDES)('Ausrichtung %i', (facing) => {
   it('der Vorplatz bleibt auf der richtigen Seite frei', () => {
     const w = match();
     // Ein Platz, um den herum auch ohne Fabrik überall ein Turm stehen dürfte
-    const free = (mx: number, mz: number): boolean => SIDES.every((f) => [0, 11].every((d) => canPlace(w, 'turm', mx + turned(f, 0, d)[0], mz + turned(f, 0, d)[1])));
+    const free = (mx: number, mz: number): boolean => SIDES.every((f) => [0, 6, 13].every((d) => canPlace(w, 'turm', mx + turned(f, 0, d)[0], mz + turned(f, 0, d)[1])));
     let [x, z] = [20, 30];
-    while (!free((x + 2) * CELL, (z + 2) * CELL)) if (++x > 85) [x, z] = [20, z + 1];
+    while (!free((x + 3) * CELL, (z + 3) * CELL)) if (++x > 85) [x, z] = [20, z + 1];
     const b = spawnBuilding(w, 'fabrik', 0, x, z, true, facing);
     const near = (b.def.size * CELL) / 2 + 2 + 3.4;
     const ask = (side: number, ahead: number): string => {

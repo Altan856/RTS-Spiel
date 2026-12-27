@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { type Facing, facingAngle } from '../../core/facing';
 import { smoothstep } from '../../core/math';
-import type { BuildingType } from '../../data/buildings';
+import { BUILDINGS, type BuildingType } from '../../data/buildings';
 import { CRANE, type CraneLift, type Look, type SiteDef, SITES, siteOf, TOP_LANDS } from '../../data/construction';
 import type { Team } from '../../sim/types';
 import { type Deform, shadowMaterial } from '../fog';
@@ -171,7 +171,8 @@ export class BuildingRenderer {
     const key = this.buildings.has(look + type) ? look + type : type;
     paintFor(team);
     const batch = this.buildings.get(key)!;
-    pose(x, y, z, 1, 1, 1, lean, facingAngle(facing), lean * 0.6, base);
+    const s = BUILDINGS[type].scale ?? 1;
+    pose(x, y, z, s, s, s, lean, facingAngle(facing), lean * 0.6, base);
     batch.body.push(base, progress, motion.damage ?? 0);
     const top = this.tops[key]?.top;
     const topIsThere = progress >= TOP_LANDS;

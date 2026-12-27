@@ -202,7 +202,7 @@ Siebte Runde, Rückmeldung vom Handy am 27.12. Meilenstein 7 und 8 bleiben zu.
 - [x] 90. Aufgenommene Funksprüche und Ansagen statt der Stimme des Geräts
 - [x] 91. Bessere Soldatenbewegungen: gehen, nachladen, Deckung, Trägheit beim Drehen und Anlaufen
 - [x] 92. Mauern zum Ziehen, Preis und Bauzeit nach Länge, Soldaten gehen dahinter in Deckung
-- [ ] 93. Gebäude auf einen Blick erkennbar: klare Umrisse, ein Merkmal je Aufgabe, kräftige Teamfarbe an den Dachkanten, ruhigerer Boden
+- [x] 93. Gebäude auf einen Blick erkennbar: größer im Verhältnis zu den Truppen, gepflasterter Hof mit Rand in Teamfarbe und einem Zeichen je Aufgabe, ruhigeres Licht
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

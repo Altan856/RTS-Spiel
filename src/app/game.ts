@@ -641,7 +641,7 @@ export class Game {
     const [x, z] = this.session.world.homes[HUMAN];
     stage.look.x = (x + 9 + Math.sin(t * 0.00006) * 7) * CELL;
     stage.look.z = (z - 2 + Math.cos(t * 0.00005) * 4) * CELL;
-    stage.distance = stage.width < stage.height ? 64 : 52;
+    stage.distance = stage.width < stage.height ? 74 : 58;
     this.view.draw(this.session, dt, this.session.mode === 'menu' ? this.accumulator / TICK : 1);
   }
 
