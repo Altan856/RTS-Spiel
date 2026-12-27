@@ -143,7 +143,12 @@ export class Game {
     initCursors();
     byId('bPause').onclick = () => this.pause();
     byId('bFull').onclick = () => this.toggleFullscreen();
-    document.addEventListener('visibilitychange', () => document.hidden && this.pause());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.pause();
+      this.audio.setAsleep(document.hidden);
+    });
+    window.addEventListener('pagehide', () => this.audio.setAsleep(true));
+    window.addEventListener('pageshow', () => !document.hidden && this.audio.setAsleep(false));
     new ResizeObserver(() => this.resize()).observe(byId('view'));
 
     this.enterWorld(this.session.world);

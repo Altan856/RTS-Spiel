@@ -1,4 +1,5 @@
 /** Die 3D-Ansicht: hält alle Teile der Darstellung zusammen und zeichnet ein Bild. */
+import { FLAK } from '../data/flak';
 import { BUILDINGS } from '../data/buildings';
 import { type Daytime, DAYTIMES } from '../data/light';
 import { Birds } from './birds';
@@ -167,6 +168,7 @@ export class GameView {
     this.scenery.draw(w, dt, this.stage.inView);
     this.streets.draw(w, dt, this.stage.inView);
     this.grass.setQuality(this.stage.quality);
+    this.effects.flak.share = FLAK.share[this.stage.quality];
     this.grass.draw(w, dt, this.stage.distance, this.stage.inView);
 
     this.terrain.update(dt);

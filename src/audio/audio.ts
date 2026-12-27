@@ -83,6 +83,17 @@ export class GameAudio {
     }
   }
 
+  /** Seite verdeckt oder wieder sichtbar: Im Hintergrund ist das Spiel vollkommen still. */
+  setAsleep(asleep: boolean): void {
+    if (asleep) {
+      this.music.sleep();
+      void this.ctx?.suspend();
+    } else if (this.ctx) {
+      void this.ctx.resume();
+      this.music.wake();
+    }
+  }
+
   private async load(ctx: AudioContext): Promise<void> {
     await Promise.all(
       Object.entries(FILES).map(async ([path, url]) => {

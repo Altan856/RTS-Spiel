@@ -1,4 +1,6 @@
 /** Kurzlebige Effekte: Mündungsfeuer, Geschosse, Explosionen, Trümmer, Brandflecken, Rauch. */
+import { FLAK } from '../data/flak';
+import { Flak } from './flak';
 import { onSite, scaleOf } from './site';
 import { withFog } from './fog';
 import { CRATERS } from '../data/landscape';
@@ -14,7 +16,7 @@ import { FALL_SECONDS } from '../data/superweapons';
 import { SEA_LEVEL } from '../data/map';
 import { cellAt, heightAt, ROAD_CELLS, ROCK_CELLS } from '../map/terrain';
 import { aimHeight } from '../sim/combat';
-import type { BombKind, Building, Entity, GameEvent, Projectile, Unit, World } from '../sim/types';
+import type { BombKind, Building, Entity, GameEvent, Unit, World } from '../sim/types';
 import { isVisibleAt, TICK } from '../sim/world';
 import { createInstances, HIDDEN, InstanceBatch, pose } from './instances';
 import { type BlastKind, Blasts } from './blasts';
@@ -131,6 +133,9 @@ function craterShape(): THREE.BufferGeometry {
   return g;
 }
 
+/** Fliegt das Ziel gerade? */
+const isAirborne = (t: Entity): boolean => t.kind === 'unit' && t.def.armor === 'air' && t.y > 2.5;
+
 export class Effects {
   /** Stärke des Bildwackelns, das neue Explosionen auslösen. Wird vom Aufrufer abgeholt. */
   shake = 0;
@@ -143,7 +148,7 @@ export class Effects {
   private readonly rocketBatch: InstanceBatch;
   private readonly shellBatch: InstanceBatch;
   /** Wo der Schweif eines Geschosses zuletzt gezeichnet wurde. */
-  private readonly trails = new WeakMap<Projectile, { x: number; y: number; z: number }>();
+  private readonly trails = new WeakMap<object, { x: number; y: number; z: number }>();
   private readonly debrisBatch: InstanceBatch;
   /** Fallende Bomben und Raketen der Superwaffen. */
   private readonly bombBatch: InstanceBatch;
@@ -163,6 +168,8 @@ export class Effects {
   private readonly glowBatch: InstanceBatch;
   private readonly droneBatch: InstanceBatch;
   private readonly doomsday: Doomsday;
+  /** Raketen der Flugabwehr, die knapp vorbeigehen. */
+  readonly flak = new Flak();
 
   constructor(
     scene: THREE.Scene,
@@ -246,7 +253,7 @@ export class Effects {
   }
 
   clear(): void {
-    this.craters.length = 0;
+    this.craters.length = this.flak.flying.length = 0;
     this.doomsday.clear();
     this.fireballs.clear();
     this.smoke.clear();
@@ -288,7 +295,11 @@ export class Effects {
   handle(w: World, e: GameEvent): void {
     switch (e.type) {
       case 'shot':
-        if (isVisibleAt(w, e.shooter.x, e.shooter.z)) this.muzzleFlash(e);
+        if (isVisibleAt(w, e.shooter.x, e.shooter.z)) {
+          this.muzzleFlash(e);
+          const strays = FLAK.strays[e.weapon];
+          if (strays && isAirborne(e.target)) this.flak.launch(e, e.yaw, e.target, strays);
+        }
         break;
       case 'impact':
         if (!isVisibleAt(w, e.x, e.z)) break;
@@ -530,7 +541,15 @@ export class Effects {
     }
     if (e.weapon === 'mg' || e.weapon === 'gatling') {
       const ty = aimHeight(t);
-      if (this.tracers.length < 160) this.tracers.push({ x, y, z, tx: t.x + mid(), ty, tz: t.z + mid(), life: 0.07 });
+      const air = isAirborne(t);
+      if (air) {
+        // Die Garbe streut und zieht am Flugzeug vorbei, dazwischen zerplatzen Sprenggranaten
+        const { share, spread, from, past } = FLAK.burst;
+        const wide = (): number => mid() * 2 * spread;
+        const [sx, sy, sz] = [wide(), wide() * 0.6, wide()];
+        if (this.tracers.length < 160) this.tracers.push({ x, y, z, tx: x + (t.x + sx * 0.6 - x) * past, ty: y + (ty + sy * 0.6 - y) * past, tz: z + (t.z + sz * 0.6 - z) * past, life: 0.07 });
+        if (rnd() < share * this.flak.share && Math.hypot(sx, sy, sz) > from) this.airBurst(t.x + sx, Math.max(3, ty + sy), t.z + sz, 0.55);
+      } else if (this.tracers.length < 160) this.tracers.push({ x, y, z, tx: t.x + mid(), ty, tz: t.z + mid(), life: 0.07 });
       this.fire.add(x, y, z, 0, 0, 0, 0.07, 1.5, 0.9, FLASH, { sprite: SPRITE.flash });
       this.glow(x, z, 3, 0.06);
       const [hx, hz] = [t.x + mid() * 1.4, t.z + mid() * 1.4];
@@ -573,6 +592,36 @@ export class Effects {
     for (let i = 0; i < 2; i++) {
       this.fire.add(x, y, z, sin * 6 * rnd(), rnd(), cos * 6 * rnd(), 0.12, 1.4, 0.6, [1, 0.7, 0.25, 0.9]);
       this.smoke.add(x, y, z, sin * 3 * rnd(), 1 + rnd(), cos * 3 * rnd(), 0.7, 0.7, 2, [0.8, 0.74, 0.66, 0.35]);
+    }
+  }
+
+  /** Sprengwolke in der Luft: Blitz, Funken und ein dunkler Ballen, der stehen bleibt. */
+  private airBurst(x: number, y: number, z: number, size: number): void {
+    this.fire.add(x, y, z, 0, 0, 0, 0.09, 4.6 * size, 2.2 * size, [1, 0.86, 0.55, 1], { sprite: SPRITE.flash });
+    this.fire.add(x, y, z, 0, 0, 0, 0.2, 2 * size, 3 * size, [1, 0.5, 0.18, 0.9]);
+    this.sparks(x, y, z, Math.round(5 * size));
+    for (let i = 0; i < (size > 0.8 ? 5 : 2); i++) {
+      const tone = 0.13 + rnd() * 0.1;
+      this.smoke.add(x + mid() * size, y + mid() * size, z + mid() * size, mid() * 2.4 * size, 0.1 + mid(), mid() * 2.4 * size, 1.5 + rnd() * 1.2, 0.7 * size, 2.7 * size, [tone, tone, tone * 0.96, 0.62]);
+    }
+  }
+
+  /** Fehlschüsse der Flugabwehr: fliegen mit Schweif, zerplatzen neben dem Flugzeug. */
+  private drawFlak(w: World, dt: number): void {
+    this.flak.step(dt, (s) => {
+      if (!isVisibleAt(w, s.x, s.z)) return;
+      this.airBurst(s.x, s.y, s.z, 1.15);
+      this.explode(s.x, s.y, s.z, 0.42, 'feuerball', true);
+    }, (s) => {
+      for (let i = 0; i < 4; i++) this.smoke.add(s.x, s.y, s.z, -s.dx * 7 * rnd() + mid() * 2, mid(), -s.dz * 7 * rnd() + mid() * 2, 0.8 + rnd() * 0.5, 0.4, 1.8, [0.84, 0.81, 0.76, 0.4]);
+      this.fire.add(s.x, s.y, s.z, 0, 0, 0, 0.08, 1.9, 1, [1, 0.8, 0.45, 1], { sprite: SPRITE.flash });
+    });
+    for (const s of this.flak.flying) {
+      if (s.delay > 0 || !isVisibleAt(w, s.x, s.z)) continue;
+      const flat = Math.hypot(s.dx, s.dz);
+      this.rocketBatch.push(pose(s.x, s.y, s.z, 1.15, 1.15, 1.15, -Math.atan2(s.dy, flat), Math.atan2(s.dx, s.dz)));
+      this.trail(s, s.x, s.y, s.z, 1, [0.88, 0.86, 0.82, 0.42], 0.34, 1.7, 1.2);
+      if (dt > 0) this.fire.add(s.x - s.dx * 0.9, s.y - s.dy * 0.9, s.z - s.dz * 0.9, mid(), 0, mid(), 0.07, 1.1, 0.35, [1, 0.66, 0.28, 1], { sprite: SPRITE.soft });
     }
   }
 
@@ -1258,6 +1307,7 @@ export class Effects {
         }
       }
     }
+    this.drawFlak(w, dt);
     this.projectileBatch.end();
     this.rocketBatch.end();
     this.shellBatch.end();
@@ -1269,7 +1319,7 @@ export class Effects {
   }
 
   /** Durchgehender Rauchschweif: Abstand der Ballen nach Weg, nicht nach Zeit, sonst reißt er bei niedriger Bildrate. */
-  private trail(p: Projectile, x: number, y: number, z: number, gap: number, color: Rgba, from: number, to: number, life: number): void {
+  private trail(p: object, x: number, y: number, z: number, gap: number, color: Rgba, from: number, to: number, life: number): void {
     const last = this.trails.get(p);
     if (!last) {
       this.trails.set(p, { x, y, z });

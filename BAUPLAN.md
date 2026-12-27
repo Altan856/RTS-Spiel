@@ -203,6 +203,8 @@ Siebte Runde, Rückmeldung vom Handy am 27.12. Meilenstein 7 und 8 bleiben zu.
 - [x] 91. Bessere Soldatenbewegungen: gehen, nachladen, Deckung, Trägheit beim Drehen und Anlaufen
 - [x] 92. Mauern zum Ziehen, Preis und Bauzeit nach Länge, Soldaten gehen dahinter in Deckung
 - [x] 93. Gebäude auf einen Blick erkennbar: größer im Verhältnis zu den Truppen, gepflasterter Hof mit Rand in Teamfarbe und einem Zeichen je Aufgabe, ruhigeres Licht
+- [x] 94. Flugabwehr wie im Film: zusätzliche Raketen und Sprengwolken neben dem Flugzeug, an Land und auf Schiffen. Schaden macht nur der echte Schuss
+- [x] 95. Im Hintergrund ist das Spiel vollkommen still, die Musik geht danach an derselben Stelle weiter
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)
