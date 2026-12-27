@@ -163,7 +163,7 @@ function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: B
     if (b.type === 'fabrik' && !landConnected && vehicles >= AI.islandGarrison) continue;
     if (b.type === 'fabrik') {
       const flak = enemyAircraft(w, team) * AI.flakPerAircraft;
-      execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.vehicles[general], ...(flying ? {} : unique), taifun: AI.taifun, stachel: flak }) });
+      execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.vehicles[general], ...(flying ? {} : unique), taifun: AI.taifun, stachel: flak, ...(countUnits(w, team, 'kuppel') < 2 && { kuppel: flak * AI.farDefenceShare }) }) });
     }
     if (b.type === 'flugfeld' && w.units.filter((u) => u.team === team && u.def.armor === 'air' && !u.def.crew).length < AI.aircraftMax[general] * (landConnected ? 1 : 2) * style.aircraft) {
       execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.aircraft[general], ...(flying ? unique : {}) }) });

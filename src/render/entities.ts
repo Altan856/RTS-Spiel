@@ -46,7 +46,7 @@ const LANDED = 0.25;
 const HELICOPTERS = ['falke', 'adler', 'drohne', 'lastenheli', 'langdrohne'] as const;
 /** Ist ein Modell noch nicht geladen, springt ein ähnliches ein. */
 const STAND_INS: Partial<Record<string, string>> = {
-  bordjet: 'sperber', technical: 'fuchs', transporter: 'fuchs', taifun: 'hagel', lastenheli: 'falke', langdrohne: 'falke', glutwerfer: 'hagel', lichtlanze: 'stachel', wuestenjaeger: 'fuchs', donnerkeil: 'hagel', bergpanzer: 'bulle', railpanzer: 'bulle', kampfgespann: 'fuchs', jaguar: 'bulle', schlachtschiff: 'kreuzer',
+  bordjet: 'sperber', technical: 'fuchs', transporter: 'fuchs', taifun: 'hagel', kuppel: 'hagel', lastenheli: 'falke', langdrohne: 'falke', glutwerfer: 'hagel', lichtlanze: 'stachel', wuestenjaeger: 'fuchs', donnerkeil: 'hagel', bergpanzer: 'bulle', railpanzer: 'bulle', kampfgespann: 'fuchs', jaguar: 'bulle', schlachtschiff: 'kreuzer',
   scharfschuetze: 'schuetze', moerser: 'rakete', sanitaeter: 'schuetze', pionier: 'schuetze', kommando: 'schuetze', offizier: 'schuetze',
 };
 /** Nachbarfelder einer Mauer, die ersten vier zeigen nach vorn, die anderen vier genau entgegengesetzt. */

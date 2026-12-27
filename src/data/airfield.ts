@@ -6,6 +6,11 @@ export const AIRFIELD = {
   slots: [[-2.5, -7.5], [2.2, -7.5], [6.9, -7.5], [-2.5, 7.5], [2.2, 7.5], [6.9, 7.5]] as const,
   /** Rotte: Jäger und Bomber fliegen zu zweit. Wer startklar ist, wartet höchstens so lange auf den Partner. */
   pair: 2,
+  /** So weit steht der Zweite einer Rotte beim Start versetzt. */
+  stagger: 3.2,
+  /** Abstand zum Vordermann beim Rollen, und ab dieser Höhe des Ersten darf der Nächste einschweben. */
+  queueGap: 5,
+  nextLandsBelow: 6.2,
   bombers: 2,
   waitForPartner: 7,
   /** Eigene Jäger steigen auf, wenn feindliche Flugzeuge der Basis so nahe kommen. */
@@ -18,6 +23,9 @@ export const AIRFIELD = {
 };
 
 export const FLIGHT = {
+  /** Mindestabstand der Mittelpunkte in der Luft und wie zügig er hergestellt wird. */
+  clearance: 7,
+  clearRate: 6,
   /** Reiseflughöhe. Die Felsen sind niedriger. */
   altitude: 12.5,
   climb: 7,

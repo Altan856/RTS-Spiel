@@ -212,6 +212,11 @@ Siebte Runde, Rückmeldung vom Handy am 27.12. Meilenstein 7 und 8 bleiben zu.
 - [x] 100. Flakbatterie: Sprenggranaten am Himmel, Schaden an allen Flugzeugen in der Nähe. Auch die Geschütztürme der Schiffe schießen damit
 - [x] 101. Fünf neue Karten, vier mit viel Wasser
 - [ ] 102. Tor für Mauern, Computergegner baut Mauern
+- [x] 103. Fahrbare Fernabwehr für alle Länder: vier Startrohre, die sich im Stand aufrichten, eigenes Radar, größere Reichweite für alle Flugabwehr
+- [x] 104. Russland mit eigenen Panzern, Jets und Hubschraubern
+- [x] 105. Hubschrauber mit Raketensalven und Bordkanone, Jets halten in der Luft und am Flughafen Abstand
+- [ ] 106. Aufklärungsdrohne für jedes Land
+- [ ] 107. Eigene Panzer, Jets und Hubschrauber für die übrigen acht Länder
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

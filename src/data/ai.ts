@@ -63,6 +63,8 @@ export const AI = {
   aircraftMax: { keiner: 5, panzer: 3, luft: 14, artillerie: 4 } as Record<GeneralType | 'keiner', number>,
   /** Zusätzliches Gewicht für den Flugabwehrpanzer je feindlichem Flugzeug. */
   flakPerAircraft: 7,
+  /** Davon der Anteil für die fahrbare Fernabwehr. */
+  farDefenceShare: 0.35,
   /** Jets greifen ab dieser Zahl gemeinsam an. */
   jetsPerRaid: 2,
   /** Feldreparatur ab so vielen angeschlagenen Einheiten, Störimpuls ab so vielen Gegnern im Kreis. */

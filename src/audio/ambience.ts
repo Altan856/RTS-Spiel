@@ -6,7 +6,7 @@ import { allied, isSeen } from '../sim/world';
 import type { World } from '../sim/types';
 
 /** Räder statt Ketten. */
-const WHEELS: ReadonlySet<string> = new Set(['fuchs', 'hagel', 'technical', 'taifun', 'transporter', 'sammler', 'lichtlanze', 'wuestenjaeger', 'donnerkeil', 'kampfgespann', 'jaguar']);
+const WHEELS: ReadonlySet<string> = new Set(['fuchs', 'hagel', 'technical', 'taifun', 'kuppel', 'transporter', 'sammler', 'lichtlanze', 'wuestenjaeger', 'donnerkeil', 'kampfgespann', 'jaguar']);
 
 export function ambience(w: World, at: { x: number; z: number; range: number }, heat: number): Partial<Record<Loop, number>> {
   const sum: Partial<Record<Loop, number>> = {};

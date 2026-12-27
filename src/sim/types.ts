@@ -304,6 +304,7 @@ export interface Projectile {
   lost: boolean;
   /** Das Ziel hat schon darauf reagiert. */
   tried: boolean;
+  seeker?: number;
 }
 
 /** Angriff einer Superwaffe. `t` ist die Zeit ab dem ersten Einschlag, vorher negativ. */

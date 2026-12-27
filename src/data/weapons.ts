@@ -60,6 +60,10 @@ export interface WeaponDef {
   burst?: { count: number; interval: number };
   /** Rohre in der Reihenfolge, in der sie bei einer Salve feuern: −1 = links, 0 = Mitte, 1 = rechts. */
   tubes?: readonly number[];
+  /** Salve gegen Flugzeuge: Jede Rakete sucht sich ein eigenes Ziel, solange es mehrere gibt. */
+  fan?: boolean;
+  /** Störfester Suchkopf: Täuschkörper und Ausweichen wirken nur zu diesem Anteil. */
+  seeker?: number;
   /** Kann nur im Stehen schießen. */
   stationary?: boolean;
   /** Lage der Mündung. `side`: Es schießen abwechselnd zwei Rohre mit diesem Abstand zur Mitte. */

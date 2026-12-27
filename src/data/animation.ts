@@ -15,6 +15,9 @@ export interface VehicleMotion {
   recoilReturn: number;
   /** Erhöhung des Rohrs, 0 = waagerecht. */
   barrelTilt: number;
+  /** Startbehälter, die sich im Stand um diesen Winkel aufrichten, und wie lange das dauert. */
+  raise?: number;
+  raiseSeconds?: number;
   /** Abstand der Ketten oder Räder von der Mitte, für das Drehen auf der Stelle. */
   trackHalfWidth: number;
   /** Abstand der Messpunkte für die Geländeneigung. */
@@ -67,6 +70,10 @@ export const VEHICLE_MOTION = {
   },
   taifun: {
     ...TANK, stiffness: 40, damping: 7, pitchPerAccel: 0.007, rollPerTurn: 0.009, shotKick: 0.9, recoil: 0,
+    trackHalfWidth: 1.3, groundLength: 2.4, groundWidth: 1.2, exhaust: [1.1, 1.4, -0.6],
+  },
+  kuppel: {
+    ...TANK, stiffness: 40, damping: 7, pitchPerAccel: 0.007, rollPerTurn: 0.009, shotKick: 0.35, recoil: 0, raise: 1.5, raiseSeconds: 1.6,
     trackHalfWidth: 1.3, groundLength: 2.4, groundWidth: 1.2, exhaust: [1.1, 1.4, -0.6],
   },
   bulldozer: { ...TANK, stiffness: 54, damping: 7, pitchPerAccel: 0.013, shotKick: 0, recoil: 0, exhaust: [0.42, 2.8, -1.2] },

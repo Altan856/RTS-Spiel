@@ -149,7 +149,7 @@ export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponD
     damage, splash: weapon.splash ?? 0,
     speed: weapon.speed ?? PROJECTILE_SPEED[weapon.kind as Projectile['kind']],
     distance: Math.max(Math.hypot(target.x - x, target.z - z), 1), travelled: 0,
-    pitch: 0, yaw: from.angle, tried: false, lost: false,
+    pitch: 0, yaw: from.angle, tried: false, lost: false, ...(weapon.seeker !== undefined && { seeker: weapon.seeker }),
   });
 }
 
@@ -223,7 +223,7 @@ function counter(w: World, p: Projectile, u: Unit): void {
     if (u.flares === flaresOf(w, u.team)) u.flareIn = FLARES.reload;
     u.flares--;
   }
-  p.lost = w.rng.next() < (flare ? FLARES.success : u.flight ? FLARES.dodge.jet : FLARES.dodge.helicopter);
+  p.lost = w.rng.next() < (flare ? FLARES.success : u.flight ? FLARES.dodge.jet : FLARES.dodge.helicopter) * (p.seeker ?? 1);
   if (!flare && !p.lost) return;
   // Rolle nur einmal, nicht bei jeder Rakete wieder
   if (u.evade <= 0 && !committed(u) && (!u.flight || w.time >= (u.flight.calmUntil ?? 0))) u.evade = FLARES.evadeSeconds;

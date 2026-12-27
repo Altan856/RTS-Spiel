@@ -30,6 +30,8 @@ export interface VehiclePose {
   ground: number;
   /** Sekunden seit dem letzten Schuss. */
   sinceShot: number;
+  /** Startbehälter: 0 = liegen, 1 = stehen senkrecht. */
+  raised: number;
   /** Dasselbe für das zweite Rohr, falls vorhanden. */
   sinceShot2: number;
   sinceMark: number;
@@ -52,7 +54,7 @@ function place(out: THREE.Matrix4, x: number, y: number, z: number, rx: number, 
 export function newVehiclePose(type: VehicleType, x: number, z: number, heading: number, turret: number): VehiclePose {
   const pose: VehiclePose = {
     motion: VEHICLE_MOTION[type], x, z, heading, turret, left: 0, right: 0, velocity: 0, turnSpeed: 0,
-    pitch: 0, pitchSpeed: 0, roll: 0, rollSpeed: 0, groundPitch: 0, groundRoll: 0, ground: 0, sinceShot: 9, sinceShot2: 9, sinceMark: 0,
+    pitch: 0, pitchSpeed: 0, roll: 0, rollSpeed: 0, groundPitch: 0, groundRoll: 0, ground: 0, raised: 1, sinceShot: 9, sinceShot2: 9, sinceMark: 0,
   };
   followGround(pose, 1);
   return pose;
@@ -87,6 +89,8 @@ export function moveVehicle(p: VehiclePose, x: number, z: number, heading: numbe
   p.right += forward + turned * M.trackHalfWidth;
   p.sinceMark += Math.abs(forward) + Math.abs(turned) * M.trackHalfWidth * 0.5;
   p.sinceShot += dt;
+  // Startbehälter richten sich auf, sobald das Fahrzeug steht
+  if (M.raise) p.raised = clamp(p.raised + ((Math.abs(p.velocity) < 0.25 ? 1 : -1.6) * dt) / (M.raiseSeconds ?? 1), 0, 1);
   p.sinceShot2 += dt;
 
   const smooth = 1 - Math.exp(-dt * 14);
@@ -256,11 +260,13 @@ export class VehicleRenderer {
     const tilt = p.motion.barrelTilt;
     const slide = (back: number): THREE.Matrix4 => (wreck ? droop : translation(0, -back * Math.sin(tilt), -back * Math.cos(tilt)));
     batch.barrel2?.push(barrelMatrix.multiplyMatrices(turretMatrix, slide(recoilOf(p, p.sinceShot2))));
-    batch.barrel.push(barrelMatrix.multiplyMatrices(turretMatrix, slide(recoilOf(p))));
+    if (p.motion.raise) batch.barrel.push(barrelMatrix.multiplyMatrices(turretMatrix, raised.makeRotationX(-p.motion.raise * p.raised * p.raised * (3 - 2 * p.raised))));
+    else batch.barrel.push(barrelMatrix.multiplyMatrices(turretMatrix, slide(recoilOf(p))));
   }
 }
 
 const shiftMatrix = new THREE.Matrix4();
+const raised = new THREE.Matrix4();
 const translation = (x: number, y: number, z: number): THREE.Matrix4 => shiftMatrix.makeTranslation(x, y, z);
 /** Bei einem Wrack hängt das Rohr herunter. */
 const droop = new THREE.Matrix4().makeRotationAxis(X, 0.1).setPosition(0, 0.06, -0.12);

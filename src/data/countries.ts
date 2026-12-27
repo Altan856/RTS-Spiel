@@ -81,7 +81,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
         name: 'Raketennest', text: 'Schützen mit Raketenwerfern hinter Sandsäcken. Trifft Boden und Luft.', cost: 500,
         weapon: { kind: 'rocket', damage: 34, cooldown: 0.95, range: 16, muzzle: { forward: 1.1, height: 3.2, side: 0.6 } },
       },
-      luftabwehr: { name: 'Flakstellung', text: 'Vierlingsflak gegen Flugzeuge, auch gut gegen Infanterie.', cost: 550, weapon: { kind: 'gatling', damage: 7.5, cooldown: 0.12, range: 18, muzzle: { forward: 2, height: 3.3, side: 0.5 } } },
+      luftabwehr: { name: 'Flakstellung', text: 'Vierlingsflak gegen Flugzeuge, auch gut gegen Infanterie.', cost: 550, weapon: { kind: 'gatling', damage: 7.5, cooldown: 0.12, range: 24, muzzle: { forward: 2, height: 3.3, side: 0.5 } } },
       handel: { name: 'Schwarzmarkt', text: 'Dauerhaftes Einkommen aus dunklen Geschäften, auch ohne Vorräte auf der Karte.' },
     },
   },

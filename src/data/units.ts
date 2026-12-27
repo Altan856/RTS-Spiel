@@ -2,7 +2,7 @@ import { type MountDef, MOUNTS } from './ships';
 import { type Armor, damagePerSecond, type WeaponDef } from './weapons';
 
 export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke' | 'koloss' | 'adler' | 'hagel' | 'stachel' | 'sperber' | 'habicht' | 'drohne' | 'walze' | 'technical'
-  | 'scharfschuetze' | 'pionier' | 'sanitaeter' | 'moerser' | 'kommando' | 'offizier' | 'transporter' | 'lastenheli' | 'taifun'
+  | 'scharfschuetze' | 'pionier' | 'sanitaeter' | 'moerser' | 'kommando' | 'offizier' | 'transporter' | 'lastenheli' | 'taifun' | 'kuppel'
   | 'patrouille' | 'zerstoerer' | 'kreuzer' | 'landungsboot' | 'schlachtschiff' | 'traeger' | 'bordjet' | 'langdrohne' | 'glutwerfer' | 'lichtlanze' | 'wuestenjaeger' | 'donnerkeil' | 'bergpanzer' | 'railpanzer' | 'kampfgespann' | 'jaguar';
 
 export interface UnitDef {
@@ -48,6 +48,8 @@ export interface UnitDef {
   /** Höchstzahl je Seite. */
   limit?: number;
   /** Trägt so viele Soldaten. `fire`: Sie schießen von dort aus. */
+  /** Eigenes Radar: macht feindliche Flugzeuge in diesem Umkreis sichtbar. */
+  radar?: number;
   carries?: { room: number; fire?: boolean; /** Plätze, die ein Fahrzeug braucht. Ohne Angabe passen nur Soldaten hinein. */ vehicles?: number };
   /** Heilt Soldaten im Umkreis: Radius und Lebenspunkte je Sekunde. */
   heals?: { radius: number; perSecond: number };
@@ -60,6 +62,9 @@ export interface UnitDef {
   /** Gehört fest zu einem Schiff, lässt sich nicht einzeln bauen oder wählen. */
   crew?: boolean;
 }
+
+/** Bordkanone unter der Nase: sucht sich ihr Ziel selbst, während die Raketen auf etwas anderes gehen. */
+const CHIN_GUN: MountDef = { at: [0, 1.6, -0.5], rest: 0, arc: 1.9, rate: 5, weapon: { kind: 'mg', damage: 5.5, cooldown: 0.12, range: 14, muzzle: { forward: 1.1, height: 0 } } };
 
 export const UNITS: Record<UnitType, UnitDef> = {
   bulldozer: {
@@ -102,12 +107,13 @@ export const UNITS: Record<UnitType, UnitDef> = {
     },
   },
   falke: {
-    name: 'Falke', text: 'Hubschrauber mit Raketen gegen Fahrzeuge.', cost: 880, buildTime: 14, hp: 210, speed: 11.5, radius: 1.6, body: { width: 7.0, length: 7.0 },
+    name: 'Falke', text: 'Kampfhubschrauber: Vierersalven gegen Fahrzeuge, dazu eine Bordkanone gegen Soldaten.', cost: 880, buildTime: 14, hp: 290, speed: 12.5, radius: 1.6, body: { width: 7.0, length: 7.0 },
     armor: 'air', builtAt: 'flugfeld', requires: 'labor', sight: 13, turnRate: 3.4, aimRate: 4.5,
     weapon: {
-      kind: 'missile', damage: 34, cooldown: 1.1, range: 13,
+      kind: 'missile', damage: 36, cooldown: 2.7, range: 17, splash: 1.8, burst: { count: 4, interval: 0.17 },
       muzzle: { forward: 0.6, height: 0, side: 1.4 },
     },
+    mounts: [CHIN_GUN],
   },
   koloss: {
     name: 'Koloss', text: 'Schwerer Panzer mit zwei Rohren. Langsam, aber kaum zu stoppen.', cost: 1440, buildTime: 19, hp: 1050, speed: 4.4, radius: 2.3, body: { width: 4.3, length: 6.5 },
@@ -116,12 +122,13 @@ export const UNITS: Record<UnitType, UnitDef> = {
     weapon: { kind: 'cannon', damage: 68, cooldown: 0.95, range: 14, muzzle: { forward: 4.9, height: 2.2, side: 0.42 } },
   },
   adler: {
-    name: 'Adler', text: 'Schwerer Kampfhubschrauber mit Raketensalven.', cost: 1240, buildTime: 17, hp: 520, speed: 9.5, radius: 2, body: { width: 8.2, length: 8.2 },
+    name: 'Adler', text: 'Schwerer Kampfhubschrauber: Salven aus zehn Raketen pflügen ganze Gruppen um, die Bordkanone hält Soldaten fern.', cost: 1240, buildTime: 17, hp: 680, speed: 10.5, radius: 2, body: { width: 8.2, length: 8.2 },
     armor: 'air', builtAt: 'flugfeld', requires: 'labor', special: true, sight: 13, turnRate: 2.6, aimRate: 3.6,
     weapon: {
-      kind: 'missile', damage: 44, cooldown: 0.75, range: 14.5,
+      kind: 'missile', damage: 38, cooldown: 4.4, range: 19, splash: 2.4, spread: 2.2, burst: { count: 10, interval: 0.12 },
       muzzle: { forward: 0.8, height: -0.1, side: 1.9 },
     },
+    mounts: [{ ...CHIN_GUN, weapon: { ...CHIN_GUN.weapon, damage: 8 } }],
   },
   hagel: {
     name: 'Hagel', text: 'Verschießt eine ganze Raketensalve über weite Strecken.', cost: 1200, buildTime: 17, hp: 240, speed: 5, radius: 1.8, body: { width: 3.2, length: 6.3 },
@@ -135,7 +142,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
   stachel: {
     name: 'Stachel', text: 'Flugabwehrpanzer. Auch gut gegen Infanterie.', cost: 560, buildTime: 9, hp: 270, speed: 8, radius: 1.6, body: { width: 3.2, length: 5.1 },
     armor: 'vehicle', builtAt: 'fabrik', sight: 12, turnRate: 3, acceleration: 3.5, aimRate: 5,
-    weapon: { kind: 'gatling', damage: 8, cooldown: 0.13, range: 16, muzzle: { forward: 2.3, height: 2.3, side: 0.75 } },
+    weapon: { kind: 'gatling', damage: 8, cooldown: 0.13, range: 20, muzzle: { forward: 2.3, height: 2.3, side: 0.75 } },
   },
   sperber: {
     name: 'Sperber', text: 'Feuert in einem Überflug sechs Lenkraketen ab, jede sucht sich ihr eigenes Ziel. Stark gegen fahrende Panzer und alles in der Luft.', cost: 960, buildTime: 13, hp: 300, speed: 27, radius: 1.6, body: { width: 4.4, length: 5.8 },
@@ -244,6 +251,11 @@ export const UNITS: Record<UnitType, UnitDef> = {
     name: 'Taifun', text: 'Verschießt einzelne schwere Raketen über die halbe Karte. Lädt lange nach.', cost: 1520, buildTime: 20, hp: 220, speed: 4.6, radius: 1.9, body: { width: 3.2, length: 6.8 },
     armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', limit: 4, sight: 9, turnRate: 2, aimRate: 1.4, heavyTurret: { acceleration: 3, tolerance: 0.12 },
     weapon: { kind: 'ballistic', damage: 330, cooldown: 15, range: 48, minRange: 14, splash: 6.5, spread: 3, stationary: true, muzzle: { forward: 1.2, height: 3.6 } },
+  },
+  kuppel: {
+    name: 'Kuppel', text: 'Fahrbare Fernabwehr: holt Flugzeuge vom Himmel, lange bevor sie da sind, und sieht sie mit eigenem Radar kommen. Schießt nur im Stehen, wehrlos gegen Bodentruppen.', cost: 1700, buildTime: 20, hp: 340, speed: 5, radius: 1.9, body: { width: 3.2, length: 6.8 },
+    armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', limit: 4, sight: 10, turnRate: 2, aimRate: 1.6, heavyTurret: { acceleration: 3, tolerance: 0.2 }, radar: 66,
+    weapon: { kind: 'sam', damage: 300, cooldown: 7.5, range: 66, speed: 66, burst: { count: 4, interval: 0.4 }, fan: true, seeker: 0.35, stationary: true, muzzle: { forward: -2.4, height: 6.4, side: 0.5 } },
   },
   lastenheli: {
     name: 'Transporthubschrauber', text: 'Fliegt acht Soldaten über jedes Hindernis. Sie seilen sich am Ziel ab.', cost: 800, buildTime: 13, hp: 380, speed: 11, radius: 2.1, body: { width: 8, length: 9 },

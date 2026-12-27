@@ -44,7 +44,9 @@ export function stepMounts(w: World, u: Unit, dt: number): void {
       // Nahbereichsabwehr holt zuerst Flugzeuge herunter, sonst gilt das befohlene Ziel, dann das nächste im Schussfeld
       const against = d.air ?? d.weapon;
       const raider = (d.air || d.weapon.kind === 'gatling') && u.stance !== 'ruhe' ? findTarget(w, u, against, against.range, (t) => t.kind === 'unit' && t.def.armor === 'air' && fits(t)) : null;
-      if (raider) m.target = raider;
+      // Maschinengewehre halten Soldaten fern, für Panzer sind die Raketen da
+      const men = d.weapon.kind === 'mg' && u.stance !== 'ruhe' ? findTarget(w, u, d.weapon, d.weapon.range, (t) => t.kind === 'unit' && t.def.armor === 'infantry' && fits(t)) : null;
+      if (raider ?? men) m.target = raider ?? men;
       else if (u.target && fits(u.target)) m.target = u.target;
       else if (!m.target) m.target = u.stance === 'ruhe' ? null : findTarget(w, u, d.weapon, d.weapon.range, fits);
     }

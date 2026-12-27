@@ -204,8 +204,50 @@ it('die Flakbatterie trifft einen ganzen Schwarm, auch neben ihrem Ziel, aber ni
   w.emit = (e) => {
     if (e.type === 'impact' && e.weapon === 'flak') bursts++;
   };
-  run(w, 5);
+  run(w, 8);
   expect(bursts).toBeGreaterThan(12);
   for (const h of helis) expect(h.hp, 'jeder im Schwarm').toBeLessThan(h.maxHp);
   expect(tank.hp).toBe(tank.maxHp);
+});
+
+it('die fahrbare Fernabwehr verteilt ihre vier Raketen, trifft weit draußen und fährt oder schießt', () => {
+  const w = createMatch(1, 5, [], ['panzer', 'panzer'], ['usa', 'russland'], { map: 'duenen' });
+  w.sandbox = w.revealAll = true;
+  w.units = [];
+  const hq = w.buildings.find((b) => b.team === 0)!;
+  const shield = spawnUnit(w, 'kuppel', 0, hq.x + 14, hq.z - 10);
+  const jets = [0, 1, 2, 3].map((i) => spawnUnit(w, 'falke', 1, shield.x + 52, shield.z - 12 + i * 7, { stance: 'ruhe' }));
+  const targets = new Set<number>();
+  const from: number[] = [];
+  w.emit = (e) => {
+    if (e.type !== 'shot' || e.shooter !== shield) return;
+    targets.add(e.target.id);
+    from.push(shield.speed);
+  };
+  run(w, 3);
+  expect(targets.size).toBe(4);
+  expect(jets.some((j) => j.hp < j.maxHp)).toBe(true);
+  from.length = 0;
+  execute(w, 0, { type: 'move', units: [shield.id], x: shield.x - 40, z: shield.z + 10 });
+  run(w, 12);
+  expect(Math.max(0, ...from), 'schießt nie im Fahren').toBeLessThan(0.6);
+});
+
+it('Kampfhubschrauber feuern Salven, die Bordkanone nimmt sich zugleich Soldaten vor', () => {
+  const w = createMatch(1, 5, [], ['panzer', 'panzer'], ['usa', 'russland'], { map: 'duenen' });
+  w.sandbox = w.revealAll = true;
+  w.units = [];
+  const hq = w.buildings.find((b) => b.team === 0)!;
+  const heli = spawnUnit(w, 'falke', 0, hq.x + 20, hq.z - 14, { heading: 1.57 });
+  const tank = spawnUnit(w, 'bulle', 1, heli.x + 12, heli.z, { stance: 'ruhe' });
+  const man = spawnUnit(w, 'schuetze', 1, heli.x + 10, heli.z + 7, { stance: 'ruhe' });
+  const shots: Record<string, number> = {};
+  w.emit = (e) => {
+    if (e.type === 'shot' && e.shooter === heli) shots[`${e.weapon} ${e.target.type}`] = (shots[`${e.weapon} ${e.target.type}`] ?? 0) + 1;
+  };
+  execute(w, 0, { type: 'attack', units: [heli.id], target: tank.id });
+  run(w, 2.2);
+  expect(shots['missile bulle']).toBeGreaterThanOrEqual(4);
+  expect(shots['mg schuetze']).toBeGreaterThan(3);
+  expect(man.hp).toBeLessThan(man.maxHp);
 });

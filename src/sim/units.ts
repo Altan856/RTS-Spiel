@@ -289,7 +289,9 @@ function fight(w: World, u: Unit, t: Entity, dt: number, moving: boolean): void 
   if (d > weapon.range || (weapon.minRange && d < weapon.minRange)) return;
   if (weapon.burst) u.burstLeft = (u.burstLeft || weapon.burst.count) - 1;
   reload(u, weapon.burst && u.burstLeft ? weapon.burst.interval : (weapon.cooldown * (0.92 + w.rng.next() * 0.16)) / (u.led && w.time < u.ledUntil ? u.led.haste : 1), dt);
-  shoot(w, u, t, weapon);
+  // Fächersalve: ab der zweiten Rakete auf Flugzeuge, zu denen noch nichts unterwegs ist
+  const other = weapon.fan && u.burstLeft < weapon.burst!.count - 1 ? findTarget(w, u, weapon, weapon.range, (o) => o !== t && !w.incoming.get(o.id)) : null;
+  shoot(w, u, other ?? t, weapon);
 }
 
 /** Turm ohne Ziel langsam nach vorn drehen. */

@@ -31,7 +31,7 @@ const gun = (at: MountDef['at'], rest: number, arc = 2.35): MountDef => ({
 const close = (at: MountDef['at'], rest: number, arc = 2.2): MountDef => ({
   part: 'nah', at, rest, arc, rate: 6, weapon: { kind: 'gatling', damage: 8, cooldown: 0.1, range: 21, muzzle: { forward: 1.1, height: 0.62, side: 0.05 } },
 });
-const cells = (at: MountDef['at']): MountDef => ({ at, rest: 0, arc: PI, rate: 99, weapon: { kind: 'sam', damage: 80, cooldown: 3, range: 28, muzzle: { forward: 0.2, height: 0.3, side: 0.5 } } });
+const cells = (at: MountDef['at']): MountDef => ({ at, rest: 0, arc: PI, rate: 99, weapon: { kind: 'sam', damage: 80, cooldown: 3, range: 38, muzzle: { forward: 0.2, height: 0.3, side: 0.5 } } });
 const launcher = (at: MountDef['at'], rest: number, arc = 2.4): MountDef => ({
   part: 'werfer', at, rest, arc, rate: 2.6, weapon: { kind: 'missile', damage: 74, cooldown: 4.6, range: 24, muzzle: { forward: 0.9, height: 0.75, side: 0.35 } },
 });

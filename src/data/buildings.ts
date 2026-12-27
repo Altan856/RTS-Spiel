@@ -66,16 +66,16 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   luftabwehr: {
     name: 'Flugabwehr', text: 'Lenkraketen gegen Flugzeuge und Hubschrauber: jeder Schuss sitzt auf einem einzelnen Ziel.', cost: 700, size: 2, hp: 850, power: -2, buildTime: 8,
-    requires: 'kaserne', sight: 17, height: 4.5,
+    requires: 'kaserne', sight: 20, height: 4.5,
     weapon: {
-      kind: 'sam', damage: 82, cooldown: 1.5, range: 32,
+      kind: 'sam', damage: 82, cooldown: 1.5, range: 42,
       muzzle: { forward: 1.3, height: 3.6, side: 0.62 },
     },
   },
   flak: {
     name: 'Flakbatterie', text: 'Vier Rohre im Dauerfeuer. Die Granaten platzen am Himmel und treffen alles, was in der Nähe fliegt. Weite Reichweite, stark gegen Schwärme.', cost: 850, size: 2, hp: 900, power: -2, buildTime: 9,
     requires: 'kaserne', sight: 19, height: 4,
-    weapon: { kind: 'flak', damage: 12, cooldown: 0.17, range: 44, splash: 7.5, spread: 7, muzzle: { forward: 2.1, height: 3.1, side: 0.42 } },
+    weapon: { kind: 'flak', damage: 12, cooldown: 0.17, range: 50, splash: 7.5, spread: 7, muzzle: { forward: 2.1, height: 3.1, side: 0.42 } },
   },
   raketen: {
     name: 'Raketenstellung', text: 'Schießt Raketensalven weit ins Vorfeld. Braucht Abstand zum Ziel.', cost: 1300, size: 2, hp: 900, power: -3, buildTime: 12,

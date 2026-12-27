@@ -65,7 +65,8 @@ function laneToStart(w: World, u: Unit): number | null {
 /** Freie Bahn zum Landen, zwei können nebeneinander herunterkommen. */
 function laneToLand(w: World, u: Unit): number | null {
   const others = mates(w, u);
-  if (others.some((o) => o.flight!.phase === 'out' || atGround(o))) return null;
+  // Der Nächste beginnt den Anflug erst, wenn der Vordermann ein Stück tiefer ist
+  if (others.some((o) => o.flight!.phase === 'out' || atGround(o) || (o.flight!.phase === 'final' && o.flight!.alt > AIRFIELD.nextLandsBelow))) return null;
   const lane = AIRFIELD.runways.findIndex((_, i) => !others.some((o) => (o.flight!.phase === 'final' || o.flight!.phase === 'rollout') && o.flight!.lane === i));
   return lane < 0 ? null : lane;
 }
@@ -124,8 +125,28 @@ export function stepJet(w: World, u: Unit, dt: number): void {
     return;
   }
   moveJet(w, u, dt);
+  if (cruising(u)) keepClear(w, u, dt);
   u.x = clamp(u.x, 1, WORLD - 1);
   u.z = clamp(u.z, 1, WORLD - 1);
+}
+
+const cruising = (u: Unit): boolean => (u.flight!.phase === 'fly' || u.flight!.phase === 'home') && u.flight!.alt > 3;
+
+/** In der Luft weichen Jets einander seitlich aus, etwa wenn mehrere auf die Landung warten. */
+function keepClear(w: World, u: Unit, dt: number): void {
+  for (const o of w.units) {
+    if (o === u || !o.flight || o.dead || o.sortie || !cruising(o)) continue;
+    const [dx, dz] = [u.x - o.x, u.z - o.z];
+    const d = Math.hypot(dx, dz);
+    if (d >= FLIGHT.clearance) continue;
+    // Quer zur eigenen Flugrichtung, bei gleicher Stelle entscheidet die Nummer über die Seite
+    const [rx, rz] = [Math.cos(u.heading), -Math.sin(u.heading)];
+    const across = dx * rx + dz * rz;
+    const side = Math.abs(across) > 0.05 ? Math.sign(across) : u.id > o.id ? 1 : -1;
+    const push = side * (FLIGHT.clearance - d) * FLIGHT.clearRate * dt;
+    u.x += rx * push;
+    u.z += rz * push;
+  }
 }
 
 function moveJet(w: World, u: Unit, dt: number): void {
@@ -149,6 +170,11 @@ function moveJet(w: World, u: Unit, dt: number): void {
   } else if (f.phase === 'fly') airborne(w, u, dt);
   else {
     // Am Flughafen wird gerechnet, als wäre er nicht gedreht: hin- und wieder zurückdrehen.
+    if (blockedAhead(w, u)) {
+      u.speed = 0;
+      u.turret = u.heading;
+      return;
+    }
     const angle = facingAngle(base.facing);
     const [lx, lz] = unturned(base.facing, u.x - base.x, u.z - base.z);
     [u.x, u.z, u.heading] = [lx, lz, wrapAngle(u.heading - angle)];
@@ -157,6 +183,20 @@ function moveJet(w: World, u: Unit, dt: number): void {
     u.heading = wrapAngle(u.heading + angle);
   }
   u.turret = u.heading;
+}
+
+/** Beim Rollen wird hinter dem Vordermann gewartet, statt ihm ins Heck zu fahren. */
+function blockedAhead(w: World, u: Unit): boolean {
+  const { phase } = u.flight!;
+  if (phase !== 'out' && phase !== 'in') return false;
+  // Sieht `a` den anderen dicht vor der eigenen Nase?
+  const sees = (a: Unit, o: Unit): boolean => {
+    const [dx, dz] = [o.x - a.x, o.z - a.z];
+    const d = Math.hypot(dx, dz);
+    return d < AIRFIELD.queueGap && dx * Math.sin(a.heading) + dz * Math.cos(a.heading) > d * 0.6;
+  };
+  // Wer schon am Startpunkt steht, hält niemanden auf. Stehen sich zwei gegenüber, fährt der mit der kleineren Nummer.
+  return mates(w, u).some((o) => o.flight!.phase === phase && !o.flight!.waited && sees(u, o) && !(sees(o, u) && u.id < o.id));
 }
 
 function rebase(w: World, u: Unit): Building | null {
@@ -278,7 +318,8 @@ function onRoute(w: World, u: Unit, b: Building, dt: number): void {
         return;
       }
       if (Math.abs(u.x - runway) > 0.2 && !taxi(u, runway, 0, dt)) return;
-      if (!taxi(u, runway, -dir * AIRFIELD.start, dt)) return;
+      // Zu zweit wird versetzt gestartet, sonst berühren sich die Flügel
+      if (!taxi(u, runway, -dir * (AIRFIELD.start - (f.lane ? AIRFIELD.stagger : 0)), dt)) return;
       u.heading = turnTowards(u.heading, dir > 0 ? 0 : Math.PI, 2.6 * dt);
       if (Math.abs(wrapAngle(u.heading - (dir > 0 ? 0 : Math.PI))) < 0.02 && partnerReady(w, u, dt)) f.phase = 'roll';
       return;

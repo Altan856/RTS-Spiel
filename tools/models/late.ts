@@ -12,6 +12,7 @@ import type { Decal, Livery, SurfaceSpec } from './surface.ts';
 import { lamp, number, vehicleSurface, wheel } from './vehicles.ts';
 
 const SIDES = [-1, 1] as const;
+const { PI } = Math;
 
 export interface Style {
   look: Look;
@@ -471,7 +472,8 @@ function carrier(s: Style): ModelSource {
 }
 
 /** Achtachsiger Werfer mit einer oder zwei schweren Raketen auf einem Aufrichter. */
-function longRange(s: Style): ModelSource {
+/** Achträdriger Lkw mit Kabine, Staukästen und Abstützungen. */
+function heavyTruck(s: Style): { m: Mesh; gear: Mesh } {
   const m = new Mesh();
   const gear = axles([-2.65, -1.45, 0.75, 2.35], 1.26, 0.62, 0.48);
   m.use('metall', DARK).box(1.4, 0.36, 6.5, { at: [0, 0.7, 0], bevel: 0.04 });
@@ -497,6 +499,11 @@ function longRange(s: Style): ModelSource {
   }
   m.use('lack', 'D').box(2.3, 0.14, 4.4, { at: [0, 1.06, -1.1], bevel: 0.03 }).box(2.0, 0.8, 0.7, { at: [0, 1.18, 0.95], bevel: 0.05 });
   m.use('metall', DARK).cylinder(0.95, 0.9, 0.12, 22, { at: [0, 1.18, -1.2] });
+  return { m, gear };
+}
+
+function longRange(s: Style): ModelSource {
+  const { m, gear } = heavyTruck(s);
 
   const tilt = 0.5;
   const turret = new Mesh();
@@ -533,6 +540,48 @@ function longRange(s: Style): ModelSource {
       livery: s.livery, dustHeight: 1.4, place: { turret: at }, noBottom: ['hull'], alone: ['turret'],
       soot: [{ part: 'turret', at: [0, 1.6, -3.3], radius: 1, strength: 0.8 }, { part: 'hull', at: [0, 1.2, -3.0], radius: 0.9, strength: 0.6 }],
       decals: [stripe('hull', [0, s.look === 'grf' ? 2.15 : 2.34, s.look === 'grf' ? 1.55 : 2.4], [1.5, 0.22]), number('hull', 1, [1.24, 1.3, 2.4], '15'), number('hull', -1, [-1.24, 1.3, 2.4], '15')],
+    }),
+  };
+}
+
+/**
+ * Fahrbare Fernabwehr: vier dicke Startbehälter liegen während der Fahrt über dem Lkw. In Stellung richten sie sich senkrecht auf.
+ * `barrel` ist das ganze Rohrpaket mit Drehpunkt am Heck, im Modell liegt es flach.
+ */
+function skyShield(s: Style): ModelSource {
+  const { m, gear } = heavyTruck(s);
+  // Leitstand und klappbares Radar hinter der Kabine
+  m.use('lack', 'H').box(2.2, 0.95, 1.05, { at: [0, 1.2, 1.05], top: [0.95, 0.94], bevel: 0.06 });
+  m.use('lack', 'D').box(0.5, 0.6, 0.04, { at: [1.12, 1.3, 1.05], rot: [0, PI / 2, 0], bevel: 0.01 });
+  m.use('metall', STEEL).cylinder(0.09, 0.09, 0.5, 10, { at: [0.75, 2.12, 1.15] });
+  m.use('lack', '#c3c7bf').box(0.75, 0.55, 0.08, { at: [0.75, 2.45, 1.2], rot: [-0.25, 0, 0], bevel: 0.02 });
+  const at: P3 = [0, 1.36, -2.75];
+  const turret = new Mesh();
+  turret.use('metall', DARK).cylinder(0.72, 0.68, 0.14, 20);
+  for (const x of SIDES) turret.use('lack', 'H').box(0.2, 0.72, 0.62, { at: [x * 1.12, 0, 0], top: [1, 0.6], bevel: 0.03 }).use('metall', STEEL).cylinder(0.14, 0.14, 0.1, 14, { at: [x * 1.24, 0.55, 0], rot: [0, 0, (-x * PI) / 2] });
+  const pack = new Mesh();
+  const paint = s.look === 'usa' ? '#b9b39c' : s.look === 'grf' ? '#8a7a52' : 'H';
+  for (const x of [-0.5, 0.5]) for (const y of [0.1, 1.05]) {
+    if (s.look === 'usa') {
+      pack.use('lack', paint).box(0.9, 0.88, 5.1, { at: [x, y - 0.44 + 0.46, 2.05], bevel: 0.05 });
+      for (const z of [0, 1.3, 2.6, 3.9]) pack.use('metall', STEEL).box(0.94, 0.92, 0.09, { at: [x, y, z], bevel: 0.015 });
+      pack.use('lack', '#a5462e').box(0.76, 0.74, 0.03, { at: [x, y + 0.09, 4.61], bevel: 0 });
+    } else {
+      pack.use('lack', paint, y > 0.5 ? 1.05 : 0.95).cylinder(0.45, 0.45, 5.1, 22, { at: [x, y + 0.45, -0.5], rot: FORWARD, bevel: 0.03 });
+      for (const z of [0, 1.35, 2.7, 4.05]) pack.use('metall', DARK).cylinder(0.475, 0.475, 0.12, 22, { at: [x, y + 0.45, z], rot: FORWARD, bevel: 0.01 });
+      pack.use('lack', s.look === 'china' ? s.trim : '#c9c5b6').lathe([[0.42, 0], [0.38, 0.08], [0.2, 0.15], [0, 0.17]], 20, { at: [x, y + 0.45, 4.6], rot: FORWARD });
+    }
+    pack.use('metall', '#17150f').cylinder(0.34, 0.38, 0.14, 16, { at: [x, y + 0.45, -0.62], rot: FORWARD, bevel: 0 });
+  }
+  // Teamstreifen rund um das Paket und der Rahmen, der alles hält
+  for (const z of [0.65, 3.35]) pack.use('lack', 'T', 0.95).box(2.02, 2.02, 0.2, { at: [0, 0.05, z], bevel: 0.03 });
+  pack.use('metall', STEEL).box(1.5, 0.16, 4.2, { at: [0, -0.06, 1.8], bevel: 0.02 });
+  return {
+    name: nameOf(s, 'kuppel'), parts: [{ name: 'hull', mesh: m }, { name: 'turret', mesh: turret, at }, { name: 'barrel', mesh: pack, at }, { name: 'gear', mesh: gear }],
+    surface: vehicleSurface({
+      livery: s.livery, dustHeight: 1.4, place: { turret: at, barrel: [0, 1.36, -2.75] }, noBottom: ['hull'], alone: ['turret', 'barrel', 'gear'],
+      soot: [{ part: 'barrel', at: [0, 2.0, -3.3], radius: 1, strength: 0.7 }],
+      decals: [stripe('hull', [0, s.look === 'grf' ? 2.15 : 2.34, s.look === 'grf' ? 1.55 : 2.4], [1.5, 0.22]), number('hull', 1, [1.24, 1.3, 2.4], '40'), number('hull', -1, [-1.24, 1.3, 2.4], '40')],
     }),
   };
 }
@@ -699,7 +748,7 @@ function warnTower(s: Style): ModelSource {
 export function lateSources(s: Style): Record<string, () => ModelSource> {
   return {
     [nameOf(s, 'raketen')]: () => rocketSite(s), [nameOf(s, 'flak')]: () => flakSite(s), [nameOf(s, 'bunker')]: () => bunker(s), [nameOf(s, 'handel')]: () => tradePost(s), [nameOf(s, 'warnturm')]: () => warnTower(s),
-    [nameOf(s, 'transporter')]: () => carrier(s), [nameOf(s, 'taifun')]: () => longRange(s), [nameOf(s, 'lastenheli')]: () => liftHelicopter(s),
+    [nameOf(s, 'transporter')]: () => carrier(s), [nameOf(s, 'taifun')]: () => longRange(s), [nameOf(s, 'kuppel')]: () => skyShield(s), [nameOf(s, 'lastenheli')]: () => liftHelicopter(s),
   };
 }
 
