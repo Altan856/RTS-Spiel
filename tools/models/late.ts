@@ -4,6 +4,7 @@
  */
 import type { Look } from '../../src/data/construction.ts';
 import { DARK, FORWARD, GLASS, hatch, shell, sight, smoke, station, STEEL } from './armour.ts';
+import { scoutDrone } from './drones.ts';
 import { barrel, cooler, crate, dish, flag, floodlight, pipe, radarBar, sandbags, slab, warningStripes, windowPane } from './buildings.ts';
 import { Mesh, type P2, type P3 } from './mesh.ts';
 import type { ModelSource } from './model.ts';
@@ -748,7 +749,7 @@ function warnTower(s: Style): ModelSource {
 export function lateSources(s: Style): Record<string, () => ModelSource> {
   return {
     [nameOf(s, 'raketen')]: () => rocketSite(s), [nameOf(s, 'flak')]: () => flakSite(s), [nameOf(s, 'bunker')]: () => bunker(s), [nameOf(s, 'handel')]: () => tradePost(s), [nameOf(s, 'warnturm')]: () => warnTower(s),
-    [nameOf(s, 'transporter')]: () => carrier(s), [nameOf(s, 'taifun')]: () => longRange(s), [nameOf(s, 'kuppel')]: () => skyShield(s), [nameOf(s, 'lastenheli')]: () => liftHelicopter(s),
+    [nameOf(s, 'transporter')]: () => carrier(s), [nameOf(s, 'taifun')]: () => longRange(s), [nameOf(s, 'kuppel')]: () => skyShield(s), [nameOf(s, 'lastenheli')]: () => liftHelicopter(s), [nameOf(s, 'spaeher')]: () => scoutDrone(s),
   };
 }
 

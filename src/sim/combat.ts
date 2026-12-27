@@ -33,6 +33,7 @@ export function findTarget(
     const effect = effectOn(weapon.kind, t);
     if (!effect) return;
     const d = distanceTo(shooter, t);
+    if (t.kind === 'unit' && t.def.stealth && d > weapon.range * t.def.stealth) return;
     if (d > radius || (weapon.minRange && d < weapon.minRange)) return;
     if (shooter.team === 0 && !isSeen(w, t)) return;
     if (isDoomed(w, t) || !accept(t)) return;

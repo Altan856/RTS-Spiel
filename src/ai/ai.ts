@@ -50,6 +50,7 @@ export function think(w: World, team: Team): void {
   fireSuperweapon(w, team, enemy);
   study(w, team);
   sendEngineers(w, team, enemy);
+  sendScouts(w, team);
 }
 
 /** Verbesserungen erforschen, wenn Geld übrig ist. */
@@ -166,8 +167,27 @@ function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: B
       execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.vehicles[general], ...(flying ? {} : unique), taifun: AI.taifun, stachel: flak, ...(countUnits(w, team, 'kuppel') < 2 && { kuppel: flak * AI.farDefenceShare }) }) });
     }
     if (b.type === 'flugfeld' && w.units.filter((u) => u.team === team && u.def.armor === 'air' && !u.def.crew).length < AI.aircraftMax[general] * (landConnected ? 1 : 2) * style.aircraft) {
-      execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.aircraft[general], ...(flying ? unique : {}) }) });
+      const planes = w.units.filter((u) => u.team === team && u.def.armor === 'air' && !u.def.crew).length;
+      // Nach den ersten Flugzeugen kommt eine Aufklärungsdrohne dazu
+      const scout = planes >= AI.scoutAfter && !countUnits(w, team, 'spaeher');
+      execute(w, team, { type: 'train', unit: scout ? 'spaeher' : pick(w, team, { ...AI.aircraft[general], ...(flying ? unique : {}) }) });
     }
+  }
+}
+
+/** Aufklärungsdrohnen kreisen abwechselnd über dem Vorfeld der Gegner. */
+function sendScouts(w: World, team: Team): void {
+  for (const u of w.units) {
+    if (u.team !== team || u.type !== 'spaeher' || u.dead || u.order !== 'idle' || w.rng.next() > AI.scoutMoves) continue;
+    const foes = w.teams.filter((t) => !allied(w, t, team) && w.buildings.some((b) => b.team === t && !b.dead));
+    const foe = foes[Math.floor(w.rng.next() * foes.length)];
+    if (foe === undefined) return;
+    const [from, to] = [w.homes[team], w.homes[foe]];
+    const share = AI.scoutReach[0] + w.rng.next() * (AI.scoutReach[1] - AI.scoutReach[0]);
+    const aside = w.rng.centered() * AI.scoutAside;
+    const [dx, dz] = [(to[0] - from[0]) * CELL, (to[1] - from[1]) * CELL];
+    const length = Math.hypot(dx, dz) || 1;
+    execute(w, team, { type: 'move', units: [u.id], x: from[0] * CELL + dx * share - (dz / length) * aside, z: from[1] * CELL + dz * share + (dx / length) * aside });
   }
 }
 

@@ -3,6 +3,7 @@ import { COUNTRIES, COUNTRY_TYPES, type CountryType } from '../src/data/countrie
 import { buildingFor, GENERAL_TYPES, type GeneralType } from '../src/data/generals';
 import { SUPERWEAPON_CHARGE, SUPERWEAPONS } from '../src/data/superweapons';
 import { UPGRADE_FACTORS, UPGRADES } from '../src/data/upgrades';
+import { UNIT_CARDS, UNIT_TYPES, UNITS } from '../src/data/units';
 import { CELL } from '../src/map/terrain';
 import { damageEntity } from '../src/sim/combat';
 import { execute } from '../src/sim/commands';
@@ -250,4 +251,32 @@ it('Kampfhubschrauber feuern Salven, die Bordkanone nimmt sich zugleich Soldaten
   expect(shots['missile bulle']).toBeGreaterThanOrEqual(4);
   expect(shots['mg schuetze']).toBeGreaterThan(3);
   expect(man.hp).toBeLessThan(man.maxHp);
+});
+
+it('jede Einheit eines Landes hat eine Karte im Baumenü', () => {
+  for (const type of UNIT_TYPES) if (!UNITS[type].crew) expect(UNIT_CARDS, type).toContain(type);
+  expect(new Set(UNIT_CARDS).size).toBe(UNIT_CARDS.length);
+});
+
+it('die Aufklärungsdrohne kreist um ihren Platz, sieht weit und wird erst aus der Nähe erfasst', () => {
+  const w = createMatch(1, 5, [], ['panzer', 'panzer'], ['usa', 'russland'], { map: 'duenen' });
+  w.sandbox = w.revealAll = true;
+  w.units = [];
+  const hq = w.buildings.find((b) => b.team === 0)!;
+  const drone = spawnUnit(w, 'spaeher', 0, hq.x + 20, hq.z - 10);
+  execute(w, 0, { type: 'move', units: [drone.id], x: hq.x + 60, z: hq.z - 10 });
+  run(w, 8);
+  const [x, z] = [hq.x + 60, hq.z - 10];
+  for (let i = 0; i < 40; i++) {
+    run(w, 0.5);
+    expect(Math.hypot(drone.x - x, drone.z - z)).toBeLessThan(12);
+    expect(drone.speed).toBeGreaterThan(3);
+  }
+  const range = UNITS.stachel.weapon!.range;
+  const far = spawnUnit(w, 'stachel', 1, drone.homeX + range * 0.5 + 9, drone.homeZ, { stance: 'halten' });
+  run(w, 3);
+  expect(drone.hp).toBe(drone.maxHp);
+  far.x = far.homeX = drone.homeX + 3;
+  run(w, 4);
+  expect(drone.hp).toBeLessThan(drone.maxHp);
 });

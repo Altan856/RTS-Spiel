@@ -2,7 +2,7 @@ import { type MountDef, MOUNTS } from './ships';
 import { type Armor, damagePerSecond, type WeaponDef } from './weapons';
 
 export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke' | 'koloss' | 'adler' | 'hagel' | 'stachel' | 'sperber' | 'habicht' | 'drohne' | 'walze' | 'technical'
-  | 'scharfschuetze' | 'pionier' | 'sanitaeter' | 'moerser' | 'kommando' | 'offizier' | 'transporter' | 'lastenheli' | 'taifun' | 'kuppel'
+  | 'scharfschuetze' | 'pionier' | 'sanitaeter' | 'moerser' | 'kommando' | 'offizier' | 'transporter' | 'lastenheli' | 'taifun' | 'kuppel' | 'spaeher'
   | 'patrouille' | 'zerstoerer' | 'kreuzer' | 'landungsboot' | 'schlachtschiff' | 'traeger' | 'bordjet' | 'langdrohne' | 'glutwerfer' | 'lichtlanze' | 'wuestenjaeger' | 'donnerkeil' | 'bergpanzer' | 'railpanzer' | 'kampfgespann' | 'jaguar';
 
 export interface UnitDef {
@@ -48,6 +48,10 @@ export interface UnitDef {
   /** Höchstzahl je Seite. */
   limit?: number;
   /** Trägt so viele Soldaten. `fire`: Sie schießen von dort aus. */
+  /** Starrflügler: kreist ohne Auftrag in diesem Bogen, mit diesem Anteil des Tempos. */
+  loiter?: { radius: number; pace: number };
+  /** Schwer zu orten: Waffen erfassen sie von selbst nur bis zu diesem Anteil ihrer Reichweite. */
+  stealth?: number;
   /** Eigenes Radar: macht feindliche Flugzeuge in diesem Umkreis sichtbar. */
   radar?: number;
   carries?: { room: number; fire?: boolean; /** Plätze, die ein Fahrzeug braucht. Ohne Angabe passen nur Soldaten hinein. */ vehicles?: number };
@@ -171,7 +175,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
   },
   langdrohne: {
     name: 'Langstreckendrohne', text: 'Kreist hoch über dem Feld, sieht sehr weit und trifft aus großer Entfernung.', cost: 680, buildTime: 10, hp: 130, speed: 12, radius: 1.5, body: { width: 6, length: 4 },
-    armor: 'air', builtAt: 'flugfeld', special: true, sight: 20, turnRate: 2.4, aimRate: 4,
+    armor: 'air', builtAt: 'flugfeld', special: true, sight: 20, loiter: { radius: 5.5, pace: 0.45 }, turnRate: 2.4, aimRate: 4,
     weapon: { kind: 'missile', damage: 52, cooldown: 2.5, range: 20, muzzle: { forward: 0.4, height: -0.3, side: 1 } },
   },
   glutwerfer: {
@@ -257,6 +261,10 @@ export const UNITS: Record<UnitType, UnitDef> = {
     armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', limit: 4, sight: 10, turnRate: 2, aimRate: 1.6, heavyTurret: { acceleration: 3, tolerance: 0.2 }, radar: 66,
     weapon: { kind: 'sam', damage: 300, cooldown: 7.5, range: 66, speed: 66, burst: { count: 4, interval: 0.4 }, fan: true, seeker: 0.35, stationary: true, muzzle: { forward: -2.4, height: 6.4, side: 0.5 } },
   },
+  spaeher: {
+    name: 'Aufklärungsdrohne', text: 'Unbewaffnet, aber sieht weiter als alles andere. Kreist hoch über dem Feld und zeigt deiner Artillerie die Ziele. Schwer zu orten: Flugabwehr trifft sie erst aus der Nähe.', cost: 420, buildTime: 7, hp: 95, speed: 14, radius: 1.5, body: { width: 6, length: 4 },
+    armor: 'air', builtAt: 'flugfeld', sight: 27, turnRate: 2.2, limit: 4, loiter: { radius: 5.5, pace: 0.42 }, stealth: 0.5,
+  },
   lastenheli: {
     name: 'Transporthubschrauber', text: 'Fliegt acht Soldaten über jedes Hindernis. Sie seilen sich am Ziel ab.', cost: 800, buildTime: 13, hp: 380, speed: 11, radius: 2.1, body: { width: 8, length: 9 },
     armor: 'air', builtAt: 'flugfeld', sight: 12, turnRate: 2.6, carries: { room: 13 },
@@ -306,3 +314,6 @@ export const isShip = (type: UnitType): boolean => UNITS[type].armor === 'ship';
 
 /** Schaden je Sekunde aller Waffen zusammen. */
 export const firepower = ({ weapon, mounts = [] }: { weapon?: WeaponDef; mounts?: readonly MountDef[] }): number => (weapon ? damagePerSecond(weapon) : 0) + mounts.reduce((n, m) => n + damagePerSecond(m.weapon), 0);
+
+/** Reihenfolge der Baukarten. Einheiten, die nur manche Länder haben, stehen neben ihren Verwandten. */
+export const UNIT_CARDS: UnitType[] = UNIT_TYPES.filter((t) => !UNITS[t].special && !UNITS[t].crew).flatMap((t) => (t === 'bulle' ? [t, ...UNIT_TYPES.filter((u) => UNITS[u].special && !isAircraft(u))] : t === 'falke' ? [t, 'adler' as const, ...UNIT_TYPES.filter((u) => UNITS[u].special && isAircraft(u) && u !== 'adler')] : [t]));

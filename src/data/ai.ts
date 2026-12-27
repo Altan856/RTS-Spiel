@@ -63,6 +63,11 @@ export const AI = {
   aircraftMax: { keiner: 5, panzer: 3, luft: 14, artillerie: 4 } as Record<GeneralType | 'keiner', number>,
   /** Zusätzliches Gewicht für den Flugabwehrpanzer je feindlichem Flugzeug. */
   flakPerAircraft: 7,
+  /** Aufklärungsdrohne: ab so vielen Flugzeugen, Chance je Überlegung für einen neuen Ort, Strecke bis zum Gegner und seitliche Streuung. */
+  scoutAfter: 2,
+  scoutMoves: 0.08,
+  scoutReach: [0.45, 0.85] as const,
+  scoutAside: 70,
   /** Davon der Anteil für die fahrbare Fernabwehr. */
   farDefenceShare: 0.35,
   /** Jets greifen ab dieser Zahl gemeinsam an. */

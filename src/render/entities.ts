@@ -43,10 +43,10 @@ type Killed = Extract<GameEvent, { type: 'killed' }>;
 const isSoldier = (type: UnitType): type is SoldierName => UNITS[type].armor === 'infantry';
 /** So hoch über dem Boden sitzt der Rumpf, wenn die Räder stehen. */
 const LANDED = 0.25;
-const HELICOPTERS = ['falke', 'adler', 'drohne', 'lastenheli', 'langdrohne'] as const;
+const HELICOPTERS = ['falke', 'adler', 'drohne', 'lastenheli', 'langdrohne', 'spaeher'] as const;
 /** Ist ein Modell noch nicht geladen, springt ein ähnliches ein. */
 const STAND_INS: Partial<Record<string, string>> = {
-  bordjet: 'sperber', technical: 'fuchs', transporter: 'fuchs', taifun: 'hagel', kuppel: 'hagel', lastenheli: 'falke', langdrohne: 'falke', glutwerfer: 'hagel', lichtlanze: 'stachel', wuestenjaeger: 'fuchs', donnerkeil: 'hagel', bergpanzer: 'bulle', railpanzer: 'bulle', kampfgespann: 'fuchs', jaguar: 'bulle', schlachtschiff: 'kreuzer',
+  bordjet: 'sperber', technical: 'fuchs', transporter: 'fuchs', taifun: 'hagel', kuppel: 'hagel', lastenheli: 'falke', spaeher: 'falke', langdrohne: 'falke', glutwerfer: 'hagel', lichtlanze: 'stachel', wuestenjaeger: 'fuchs', donnerkeil: 'hagel', bergpanzer: 'bulle', railpanzer: 'bulle', kampfgespann: 'fuchs', jaguar: 'bulle', schlachtschiff: 'kreuzer',
   scharfschuetze: 'schuetze', moerser: 'rakete', sanitaeter: 'schuetze', pionier: 'schuetze', kommando: 'schuetze', offizier: 'schuetze',
 };
 /** Nachbarfelder einer Mauer, die ersten vier zeigen nach vorn, die anderen vier genau entgegengesetzt. */
@@ -56,7 +56,9 @@ const MAGAZINES: ReadonlySet<string | undefined> = new Set(['mg', 'gatling']);
 /** Höhe des Laderaums, solange jemand über die Bugklappe läuft. */
 const onRamp = (u: Unit): number => (u.exit?.angle !== undefined ? SEA_LEVEL + LANDING.deck : -99);
 /** Drehzahl des Rotors. */
-const ROTOR_SPEED: Record<(typeof HELICOPTERS)[number], number> = { falke: 26, adler: 19, drohne: 44, lastenheli: 21, langdrohne: 7 };
+const ROTOR_SPEED: Record<(typeof HELICOPTERS)[number], number> = { falke: 26, adler: 19, drohne: 44, lastenheli: 21, langdrohne: 34, spaeher: 34 };
+/** Drohnen mit Flügeln: Propeller drehen sich um die Längsachse. */
+const WINGED = new Set<UnitType>(['langdrohne', 'spaeher']);
 const JETS = ['sperber', 'habicht', 'bordjet'] as const;
 /** Bordjets sind kleiner als ihre Geschwister an Land, damit sechs an Deck passen. */
 const JET_SCALE: Partial<Record<UnitType, number>> = { bordjet: 0.62 };
@@ -161,7 +163,7 @@ export class EntityRenderer {
   /** Nimmt ein Fahrzeug oder Flugzeug auf. Anderes wird übergangen. */
   private addModel(look: Look, type: string, model: Model): void {
     if (isVehicle(type)) this.vehicles.set(look + type, new VehicleRenderer(this.scene, model, type === 'sammler' ? this.assets.models.vorrat : undefined));
-    else if (isHelicopter(type as UnitType)) this.helicopters.set(look + type, new SpinningModel(this.scene, model, 'hull', 'rotor'));
+    else if (isHelicopter(type as UnitType)) this.helicopters.set(look + type, new SpinningModel(this.scene, model, 'hull', 'rotor', WINGED.has(type as UnitType)));
     else if (type in UNITS && isShip(type as UnitType)) this.ships.set(look + type, new ShipRenderer(this.scene, model));
     else if (isJet(type as UnitType)) this.fighters.set(look + type, new JetRenderer(this.scene, model));
   }

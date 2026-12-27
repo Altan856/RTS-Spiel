@@ -151,6 +151,22 @@ function stepUnarmed(w: World, u: Unit, dt: number): void {
     return;
   }
   u.speed = 0;
+  if (u.def.loiter) circle(w, u, dt);
+}
+
+/** Drohnen mit Flügeln können nicht stehen: Ohne Auftrag kreisen sie um ihren Platz. */
+function circle(w: World, u: Unit, dt: number): void {
+  const { radius, pace } = u.def.loiter!;
+  const speed = u.def.speed * pace;
+  // Erst auf die Kreisbahn, dann ihr entlang. Die Mitte bleibt der befohlene Ort.
+  const [dx, dz] = [u.x - u.homeX, u.z - u.homeZ];
+  const d = Math.hypot(dx, dz);
+  const around = d > 0.1 ? Math.atan2(dx, dz) + Math.PI / 2 : u.heading;
+  const wanted = around + clamp((d - radius) / radius, -1, 1) * 1.1;
+  u.heading = turnTowards(u.heading, wanted, u.def.turnRate! * dt);
+  u.turret = u.heading;
+  u.speed = speed;
+  shift(w, u, Math.sin(u.heading) * speed * dt, Math.cos(u.heading) * speed * dt);
 }
 
 function stepFighter(w: World, u: Unit, dt: number): void {

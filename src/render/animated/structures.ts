@@ -12,17 +12,18 @@ const top = new THREE.Matrix4();
 
 /** Rumpf mit einem Oberteil, das sich um die eigene Achse dreht. */
 export class SpinningModel {
-  private readonly batches: Record<string, { body: InstanceBatch; top: InstanceBatch | null }> = {};
-  private readonly pivot: THREE.Vector3 | null;
+  private readonly batches: Record<string, { body: InstanceBatch; tops: InstanceBatch[] }> = {};
+  private readonly pivots: THREE.Vector3[];
 
-  constructor(scene: THREE.Scene, model: Model, bodyName: string, topName: string) {
-    const topPart = model.parts[topName];
-    this.pivot = topPart?.at ?? null;
+  constructor(scene: THREE.Scene, model: Model, bodyName: string, topName: string, private readonly propeller = false) {
+    // Ein zweites Drehteil heißt wie das erste mit einer 2 am Ende
+    const topParts = [topName, `${topName}2`].flatMap((name) => model.parts[name] ?? []);
+    this.pivots = topParts.map((p) => p.at);
     for (const burnt of [false, true]) {
       const material = surfaceMaterial(model.maps, { burnt });
       this.batches[`${burnt}`] = {
         body: new InstanceBatch(scene, model.parts[bodyName]!.geometry, material, SHADOWS, 4),
-        top: topPart ? new InstanceBatch(scene, topPart.geometry, material, SHADOWS, 4) : null,
+        tops: topParts.map((p) => new InstanceBatch(scene, p.geometry, material, SHADOWS, 4)),
       };
     }
   }
@@ -30,14 +31,14 @@ export class SpinningModel {
   begin(): void {
     for (const b of Object.values(this.batches)) {
       b.body.begin();
-      b.top?.begin();
+      for (const t of b.tops) t.begin();
     }
   }
 
   end(): void {
     for (const b of Object.values(this.batches)) {
       b.body.end();
-      b.top?.end();
+      for (const t of b.tops) t.end();
     }
   }
 
@@ -46,7 +47,10 @@ export class SpinningModel {
     paintFor(team);
     pose(x, y, z, 1, 1, 1, pitch, heading, roll, base);
     b.body.push(base);
-    if (b.top && this.pivot) b.top.push(pose(this.pivot.x, this.pivot.y, this.pivot.z, 1, 1, 1, 0, angle, 0, top).premultiply(base));
+    this.pivots.forEach((p, i) => {
+      const turn = i ? -angle : angle;
+      b.tops[i]!.push(pose(p.x, p.y, p.z, 1, 1, 1, 0, this.propeller ? 0 : turn, this.propeller ? turn : 0, top).premultiply(base));
+    });
   }
 }
 

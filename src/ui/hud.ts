@@ -15,7 +15,7 @@ import { MAX_LEVEL, POWERS, powersOf, type PowerType } from '../data/powers';
 import { SUPERWEAPON_CHARGE, SUPERWEAPONS } from '../data/superweapons';
 import { STANCES } from '../data/rules';
 import { hasSea } from '../map/terrain';
-import { firepower, isAircraft, isShip, UNIT_TYPES, UNITS, type UnitType } from '../data/units';
+import { firepower, isAircraft, isShip, UNITS, type UnitType, UNIT_CARDS } from '../data/units';
 import { CARD_KEYS, KEY_ACTIONS, type KeyAction } from '../data/keys';
 import type { Actions } from '../input/actions';
 import type { KeyBindings } from '../input/keyBindings';
@@ -52,8 +52,6 @@ interface CardParts {
 }
 
 const HOLD_MS = 480;
-/** Reihenfolge der Truppenkarten, die eigene Einheit des Generals steht vorn bei den Panzern. */
-const UNIT_CARDS = UNIT_TYPES.filter((t) => !UNITS[t].special && !UNITS[t].crew).flatMap((t) => (t === 'bulle' ? [t, ...UNIT_TYPES.filter((u) => UNITS[u].special && !isAircraft(u))] : t === 'falke' ? [t, 'adler' as const, 'drohne' as const] : [t]));
 
 /** Hinter dieser Karte stehen die fertigen Trupps. */
 const SQUADS_AFTER: UnitType = 'rakete';

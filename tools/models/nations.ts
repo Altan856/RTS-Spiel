@@ -15,6 +15,8 @@ import type { ModelSource } from './model.ts';
 import { type Paint, shipSources } from './ships.ts';
 import { soldier, type Weapon } from './soldier.ts';
 import { attackHelicopter, battleTank, heavyFighter, strikeBomber } from './russia.ts';
+import { ownShapes } from './shapes.ts';
+import { SUPPORT } from './support.ts';
 import type { Decal, Livery, SurfaceSpec } from './surface.ts';
 import { SIDES, tank, TURRET_AT } from './tank.ts';
 import { USA_VEHICLES } from './usaVehicles.ts';
@@ -163,14 +165,14 @@ function longDrone(n: Nation): ModelSource {
   }
   // Druckpropeller
   m.use('metall', '#33383a').lathe([[0.13, 0], [0.1, 0.12], [0, 0.22]], 12, { at: [0, 0.03, -1.55], rot: [-PI / 2, 0, 0] });
-  for (let k = 0; k < 3; k++) m.use('metall', '#24282a').box(0.1, 0.72, 0.025, { at: [0, 0.03, -1.68], rot: [0, 0, (k * PI * 2) / 3], bevel: 0 });
-  // Kamerakugel dreht sich suchend
-  const eye = new Mesh();
-  eye.use('lack', '#3a3f42').lathe([[0, -0.2], [0.14, -0.14], [0.19, 0], [0.16, 0.12], [0.1, 0.16]], 16, {});
-  eye.use('glas', '#2f6f8c').cylinder(0.08, 0.08, 0.03, 12, { at: [0, -0.04, 0.165], ...along, bevel: 0 });
-  const at: P3 = [0, -0.3, 1.15];
+  const prop = new Mesh();
+  for (let k = 0; k < 3; k++) prop.use('metall', '#24282a').box(0.1, 0.72, 0.025, { rot: [0, 0, (k * PI * 2) / 3], bevel: 0 }).use('lack', '#d9b23a').box(0.104, 0.07, 0.03, { at: [-Math.sin((k * PI * 2) / 3) * 0.66, Math.cos((k * PI * 2) / 3) * 0.66, 0], rot: [0, 0, (k * PI * 2) / 3], bevel: 0 });
+  // Kamerakugel unter dem Bug
+  m.use('lack', '#3a3f42').lathe([[0, -0.2], [0.14, -0.14], [0.19, 0], [0.16, 0.12], [0.1, 0.16]], 16, { at: [0, -0.3, 1.15] });
+  m.use('glas', '#2f6f8c').cylinder(0.08, 0.08, 0.03, 12, { at: [0, -0.34, 1.315], ...along, bevel: 0 });
+  const at: P3 = [0, 0.03, -1.68];
   return finish(n, 'langdrohne', {
-    name: '', parts: [{ name: 'hull', mesh: m }, { name: 'rotor', mesh: eye, at }],
+    name: '', parts: [{ name: 'hull', mesh: m }, { name: 'rotor', mesh: prop, at }],
     surface: vehicleSurface({ dustHeight: -9, dustAmount: 0.05, place: { rotor: at }, alone: ['rotor'], decals: [...SIDES.flatMap((s): Decal[] => [top('hull', [s * 2.4, 0.26, 0.08], [0.25, 0.4]), mark('hull', [s * 1.7, 0.24, 0.12], [0, 1, 0], 0.3)]), ...SIDES.map((s) => number('hull', s, [s * 0.3, 0.05, 0.2], '09'))] }),
   });
 }
@@ -520,8 +522,9 @@ const TROOPS: Record<string, Weapon> = { schuetze: 'gewehr', rakete: 'werfer', s
 function sources(n: Nation): Record<string, () => ModelSource> {
   const { look, livery } = n.kit;
   const style: Style = { look, wall: n.kit.wall, stone: n.kit.stone, roof: n.kit.roof, trim: n.kit.trim, gun: livery.camo[0], livery, ship: n.ship };
+  const own: NonNullable<Nation['own']> = { ...(n.own ?? ownShapes(look)), ...SUPPORT[look] };
   const list: Record<string, () => ModelSource> = { ...buildingSources(n.kit), ...lateSources(style), ...shipSources(style) };
-  for (const type of Object.keys(BASE) as (keyof typeof BASE)[]) list[`${look}-${type}`] = () => n.own?.[type]?.(livery, `${look}-${type}`) ?? vehicle(n, type);
+  for (const type of Object.keys(BASE) as (keyof typeof BASE)[]) list[`${look}-${type}`] = () => own[type]?.(livery, `${look}-${type}`) ?? vehicle(n, type);
   list[`${look}-sammler`] = () => finish(n, 'sammler', harvester());
   list[`${look}-bulldozer`] = () => finish(n, 'bulldozer', bulldozer());
   list[`${look}-${n.special[0]}`] = () => n.special[1](n);
