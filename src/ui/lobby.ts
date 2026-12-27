@@ -222,7 +222,7 @@ export class Lobby {
     press('money', (b) => Number(b.dataset.v) === money);
     press('maps', (b) => b.dataset.v === map);
     setText(byId('mapName'), MAPS[map].name);
-    setText(byId('mapText'), MAPS[map].text);
+    setText(byId('mapText'), `${MAPS[map].text}. Wer wo startet, wird ausgelost.`);
     press('victory', (b) => b.dataset.v === (this.choice.victory ?? ''));
     press('events', (b) => (b.dataset.v !== '') === this.choice.events);
     setText(byId('victoryText'), this.choice.victory ? VICTORY[this.choice.victory].text : 'Mal so, mal so. Was gilt, erfährst du zu Beginn.');

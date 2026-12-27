@@ -1,5 +1,5 @@
 /** Verhalten der Einheiten in einem Zeitschritt: bewegen, kämpfen, sammeln. */
-import { EVENT_RULES } from '../data/variety';
+import { EVENT_RULES, STYLES } from '../data/variety';
 import { isEvent } from './variety';
 import { laneAhead } from './march';
 import { clamp, lerp, turnTowards, wrapAngle } from '../core/math';
@@ -525,7 +525,7 @@ function chooseRefinery(w: World, u: Unit): Building | null {
 
 /** Der Computergegner bekommt je nach Schwierigkeit mehr oder weniger. */
 /** Der Schwierigkeitsgrad verändert nur das Einkommen der Gegner, nicht das von Verbündeten. */
-export const incomeFactor = (w: World, team: Team): number => (allied(w, team, 0) ? 1 : DIFFICULTIES[w.difficulty].income);
+export const incomeFactor = (w: World, team: Team): number => (allied(w, team, 0) ? 1 : DIFFICULTIES[w.difficulty].income) * STYLES[w.ai[team]?.style ?? 'ausgewogen'].income;
 
 function mine(w: World, u: Unit, dt: number): void {
   if (u.oreIndex < 0 || w.ore[u.oreIndex]!.amount <= 0) {

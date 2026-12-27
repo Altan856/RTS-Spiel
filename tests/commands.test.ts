@@ -7,7 +7,7 @@ import { canPlace } from '../src/sim/placement';
 import { damageEntity } from '../src/sim/combat';
 import { execute } from '../src/sim/commands';
 import type { GameEvent, Team, World } from '../src/sim/types';
-import { createMatch, spawnBuilding, spawnUnit } from '../src/sim/world';
+import { createAi, createMatch, spawnBuilding, spawnUnit } from '../src/sim/world';
 import { run } from './helpers';
 
 let w: World;
@@ -101,7 +101,8 @@ describe('Bauen und Ausbilden', () => {
     expect(w.money[0] - money).toBeGreaterThan(60 * RULES.hqIncome + 250);
   });
 
-  it('bildet Truppen aus, hält das Limit ein und erstattet Abbrüche', () => {
+  it('bildet Truppen aus, der Computer hält sein Limit ein, und Abbrüche werden erstattet', () => {
+    w.ai[0] = createAi(0);
     spawnBuilding(w, 'kraftwerk', 0, 18, 50, true);
     spawnBuilding(w, 'kaserne', 0, 18, 56, true);
     w.money[0] = 100_000;
