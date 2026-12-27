@@ -282,12 +282,12 @@ export class Game {
   }
 
   /** Holt fehlende Modelle der beteiligten Länder und macht dann weiter. */
-  private async whenLoaded(countries: CountryType[], colors: readonly TeamColor[], map: MapType, then: () => void): Promise<void> {
+  private async whenLoaded(countries: CountryType[], colors: readonly TeamColor[], map: MapType, then: () => void, me: Team = HUMAN): Promise<void> {
     // Neue eigene Farbe: Vorschaubilder neu zeichnen, damit sie zu den Truppen passen.
-    const repaint = colors[HUMAN] !== this.pictureColor;
+    const repaint = colors[me] !== this.pictureColor;
     setTeamColors(colors);
-    this.pictureColor = colors[HUMAN]!;
-    const { look } = COUNTRIES[countries[HUMAN]!];
+    this.pictureColor = colors[me]!;
+    const { look } = COUNTRIES[countries[me]!];
     const own = look;
     if (repaint && this.models.looks.has(look)) this.drawPictures(look);
     if (repaint) this.drawPictures('');
@@ -373,7 +373,6 @@ export class Game {
     const spare = TEAM_COLOR_TYPES.filter((c) => !taken.includes(c));
     const colors = seats.map((p) => p?.color ?? spare.shift()!);
     const computers = sides.map((_, t) => t as Team).filter((t) => !humans.includes(t));
-    playAs(me);
     this.link = link;
     this.ready = [false, false];
     void this.whenLoaded(chosen, colors, rules.map, () => {
@@ -381,6 +380,8 @@ export class Game {
         varied: true, goal: 'vernichten', colors, money: rules.money, speed: SPEEDS[rules.speed]!.factor, map: rules.map, sides, daytime: rules.daytime, picks: seats.map((p) => p?.start ?? null),
       });
       seatHumans(w, humans, me);
+      // Erst jetzt die Seite wechseln: Bis hierher läuft im Hintergrund noch das Menü-Gefecht mit seinen zwei Seiten
+      playAs(me);
       this.enterWorld(w);
       this.session.lock = new Lockstep(w, me, [...humans], seat === 0, (m) => link.send(m), {
         refused: (problem) => {
@@ -398,7 +399,7 @@ export class Game {
       this.showToast(rules.form === 'gegen' ? `Dein Gegner: ${COUNTRIES[players[seat ? 0 : 1]!.country].name}` : `Ihr kämpft zusammen: ${COUNTRIES[players[seat ? 0 : 1]!.country].name} an deiner Seite`, true);
       this.ready[seat] = true;
       link.send({ t: 'bereit' });
-    });
+    }, me);
   }
 
   private netMessage(m: { t: string }): void {
