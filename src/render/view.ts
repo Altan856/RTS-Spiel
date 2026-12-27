@@ -112,6 +112,7 @@ export class GameView {
     this.grass.dispose();
     this.grass = new Grass(this.stage.scene);
     this.grass.setQuality(this.stage.quality);
+    this.effects.setQuality(this.stage.quality);
     this.shownDaytime = null;
     this.propsDirty = true;
     return true;
@@ -168,6 +169,7 @@ export class GameView {
     this.scenery.draw(w, dt, this.stage.inView);
     this.streets.draw(w, dt, this.stage.inView);
     this.grass.setQuality(this.stage.quality);
+    this.effects.setQuality(this.stage.quality);
     this.effects.flak.share = FLAK.share[this.stage.quality];
     this.grass.draw(w, dt, this.stage.distance, this.stage.inView);
 

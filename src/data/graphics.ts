@@ -10,6 +10,8 @@ export interface QualityDef {
   /** Obergrenze für die gezeichneten Bildpunkte. Mittel erreicht genau Full HD. */
   maxPixels: number;
   shadowMapSize: number;
+  /** So viele Flammen brennen höchstens zugleich im Bild. */
+  flames: number;
   /** Kantenglättung, Leuchten um Feuer und Lampen, Nachschärfen. */
   samples: number;
   bloom: boolean;
@@ -17,9 +19,9 @@ export interface QualityDef {
 }
 
 export const QUALITY: Record<QualityLevel, QualityDef> = {
-  niedrig: { name: 'Niedrig', maxPixelRatio: 1, maxPixels: 1280 * 720, shadowMapSize: 1024, samples: 0, bloom: false, sharpen: 0 },
-  mittel: { name: 'Mittel', maxPixelRatio: 1.75, maxPixels: 1920 * 1080, shadowMapSize: 2048, samples: 4, bloom: true, sharpen: 0.3 },
-  hoch: { name: 'Hoch', maxPixelRatio: 2, maxPixels: 2560 * 1440, shadowMapSize: 4096, samples: 4, bloom: true, sharpen: 0.3 },
+  niedrig: { name: 'Niedrig', maxPixelRatio: 1, maxPixels: 1280 * 720, shadowMapSize: 1024, flames: 70, samples: 0, bloom: false, sharpen: 0 },
+  mittel: { name: 'Mittel', maxPixelRatio: 1.75, maxPixels: 1920 * 1080, shadowMapSize: 2048, flames: 150, samples: 4, bloom: true, sharpen: 0.3 },
+  hoch: { name: 'Hoch', maxPixelRatio: 2, maxPixels: 2560 * 1440, shadowMapSize: 4096, flames: 220, samples: 4, bloom: true, sharpen: 0.3 },
 };
 
 /** Stufen der automatischen Wahl, von schön nach schnell. `scale` verkleinert zusätzlich die Auflösung. */

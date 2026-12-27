@@ -177,4 +177,8 @@ export const TANK_WRECK = {
 };
 
 /** Explosionen: Größe der Feuerbälle, bei kleinen Treffern und bei großen. Große hinterlassen eine Rauchsäule. */
+/** Flammen: Obergrenze (je Grafikstufe weniger, siehe `graphics.ts`), Stellen je Einheit Halbmesser einer brennenden Fläche, Grundgröße, Sekunden bis eine Fläche ganz lodert. */
+export const FLAMES = { most: 220, perRadius: 3.4, size: 2.2, spread: 0.7, fadeSeconds: 5 };
+/** Große Explosionen bestehen aus mehreren Feuerbällen, ab dieser Stärke und mit so vielen Nebenbällen je Stärke. */
+export const CLUSTER = { from: 1.3, balls: 2.6, reach: 1.35, size: 0.62, stagger: 0.16 };
 export const EXPLOSION = { small: 1.3, large: 1.6, longer: 1.2, debris: 13, columnFrom: 1.15, columnSeconds: 6 };

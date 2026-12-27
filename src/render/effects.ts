@@ -1,4 +1,5 @@
 /** Kurzlebige Effekte: Mündungsfeuer, Geschosse, Explosionen, Trümmer, Brandflecken, Rauch. */
+import { QUALITY, type QualityLevel } from '../data/graphics';
 import { FLAK } from '../data/flak';
 import { Flak } from './flak';
 import { onSite, scaleOf } from './site';
@@ -7,7 +8,8 @@ import { CRATERS } from '../data/landscape';
 import { SORTIES } from '../data/sorties';
 import * as THREE from 'three';
 import { lerp, TAU } from '../core/math';
-import { EXPLOSION, RUIN, TANK_WRECK } from '../data/animation';
+import { EXPLOSION, RUIN, TANK_WRECK, CLUSTER, FLAMES } from '../data/animation';
+import { Flames } from './flames';
 import { type Look, SITES } from '../data/construction';
 import { COUNTRIES } from '../data/countries';
 import { FIELD_REPAIR } from '../data/powers';
@@ -136,12 +138,22 @@ function craterShape(): THREE.BufferGeometry {
 /** Fliegt das Ziel gerade? */
 const isAirborne = (t: Entity): boolean => t.kind === 'unit' && t.def.armor === 'air' && t.y > 2.5;
 
+/** So lange brennt jemand weiter, in Sekunden. */
+const ALIGHT = 1.8;
+/** Flammen auf einem Wrack: Versatz und Größe. */
+const WRECK_FIRE = [[0, -0.5, 1], [0.7, 0.5, 0.72], [-0.75, 0.25, 0.62]] as const;
+
 export class Effects {
   /** Stärke des Bildwackelns, das neue Explosionen auslösen. Wird vom Aufrufer abgeholt. */
   shake = 0;
 
   private readonly fireballs: Blasts;
   private readonly smoke: Particles;
+  private readonly flames: Flames;
+  private time = 0;
+  /** Seit wann eine Fläche brennt, damit sie auflodert statt aufzuploppen. */
+  private readonly lit = new WeakMap<object, number>();
+  private readonly alight = new WeakMap<Unit, number>();
   private readonly fire: Particles;
   private readonly tracerBatch: InstanceBatch;
   private readonly projectileBatch: InstanceBatch;
@@ -183,6 +195,7 @@ export class Effects {
     this.fireballs = new Blasts(scene, blastTexture);
     this.smoke = new Particles(scene, 2400, THREE.NormalBlending, true);
     this.fire = new Particles(scene, 1400, THREE.AdditiveBlending, false);
+    this.flames = new Flames(scene);
     this.doomsday = new Doomsday(scene, this.smoke, this.fire, (x, z, size, life) => this.glow(x, z, size, life));
     this.droneBatch = new InstanceBatch(scene, droneShape(), new THREE.MeshStandardMaterial({ color: '#4b4a42', roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide }), { castShadow: true }, 16, 64);
     this.beams = new Beams(scene);
@@ -258,6 +271,7 @@ export class Effects {
     this.craters.length = this.flak.flying.length = 0;
     this.doomsday.clear();
     this.fireballs.clear();
+    this.flames.clear();
     this.smoke.clear();
     this.fire.clear();
     this.beams.clear();
@@ -297,6 +311,7 @@ export class Effects {
   handle(w: World, e: GameEvent): void {
     switch (e.type) {
       case 'shot':
+        if (e.weapon === 'flame' && e.target.kind === 'unit') this.alight.set(e.target, ALIGHT);
         if (isVisibleAt(w, e.shooter.x, e.shooter.z)) {
           this.muzzleFlash(e);
           const strays = FLAK.strays[e.weapon];
@@ -419,7 +434,17 @@ export class Effects {
       return;
     }
     if (kind === 'napalm') {
-      this.explode(x, y, z, 1.9, rnd() < 0.7 ? 'oelbrand' : 'feuerball');
+      // Rollende Feuerwalze: ein Ball am Boden, zwei quellen seitlich heraus, brennende Klumpen fliegen im Bogen davon
+      this.explode(x, y, z, 1.5, 'oelbrand', true);
+      for (let i = 0; i < 3; i++) {
+        const a = rnd() * TAU;
+        this.blasts.push({ x: x + Math.cos(a) * (2 + rnd() * 2.4), y: y + 0.2 + rnd() * 0.8, z: z + Math.sin(a) * (2 + rnd() * 2.4), size: 0.75 + rnd() * 0.45, delay: 0.07 + i * 0.1 + rnd() * 0.06, small: true, kind: i % 3 === 2 ? 'oelbrand' : 'feuerball' });
+      }
+      for (let i = 0; i < 7 && this.burning.length < 90; i++) {
+        const a = rnd() * TAU;
+        const v = 5 + rnd() * 7;
+        this.burning.push({ x, y: y + 1, z, vx: Math.cos(a) * v, vy: 7 + rnd() * 6, vz: Math.sin(a) * v, life: 0.9 + rnd() * 0.6 });
+      }
       this.scorch(x, z, 7);
       return;
     }
@@ -914,7 +939,9 @@ export class Effects {
   /** Flammen und Qualm über einem Wrack, `age` in Sekunden seit dem Abschuss. */
   burningWreck(x: number, y: number, z: number, age: number, dt: number): void {
     const heat = Math.max(0, 1 - age / TANK_WRECK.fireFor);
-    if (chance(26 * heat, dt)) {
+    const seed = (x * 0.31 + z * 0.77) % 1;
+    for (const [dx, dz, k] of WRECK_FIRE) this.flames.add(x + dx, y + 0.8, z + dz, 3 * k * (0.5 + heat * 0.5), 3.4 * k * (0.35 + heat * 0.65), seed + k * 3, Math.min(1, heat * 2.2));
+    if (chance(9 * heat, dt)) {
       this.fire.add(x + mid() * 1.3, y + 1.3, z + mid() * 1.5, mid() * 0.4, 1.8 + rnd() * 1.6, mid() * 0.4, 0.45 + rnd() * 0.3, 1.5 * heat + 0.5, 0.3, [1, 0.48 + rnd() * 0.2, 0.12, 0.8]);
     }
     if (chance(3 * heat, dt)) this.sparks(x, y + 1.4, z, 2);
@@ -927,8 +954,9 @@ export class Effects {
   /** Brennende Trümmer eines Gebäudes. */
   burningRuin(x: number, y: number, z: number, size: number, age: number, dt: number): void {
     const heat = Math.max(0, 1 - age / RUIN.burnFor);
+    this.flames.field(x, z, size * 0.6, (x * 0.31 + z * 0.77) % 1, Math.min(1, 0.35 + age), Math.min(1, heat * 1.6), () => y + 0.35, 0.5);
     const [px, pz] = [x + mid() * size * 0.7, z + mid() * size * 0.7];
-    if (chance(22 * heat, dt)) this.fire.add(px, y + 0.6, pz, mid() * 0.5, 2 + rnd() * 1.6, mid() * 0.5, 0.5 + rnd() * 0.35, 1.5, 0.4, [1, 0.48 + rnd() * 0.2, 0.12, 0.8]);
+    if (chance(9 * heat, dt)) this.fire.add(px, y + 0.6, pz, mid() * 0.5, 2 + rnd() * 1.6, mid() * 0.5, 0.5 + rnd() * 0.35, 1.5, 0.4, [1, 0.48 + rnd() * 0.2, 0.12, 0.8]);
     if (chance(2 + 9 * heat, dt)) this.smoke.add(px, y + 1.2, pz, 0.5 + mid() * 0.4, 2.2 + rnd(), mid() * 0.4, 2.4 + rnd(), 1.2, 4.4, [0.12, 0.11, 0.1, 0.5 * Math.sqrt(heat) + 0.12]);
   }
 
@@ -1066,9 +1094,11 @@ export class Effects {
     // Auf dem Wasser gibt es keine Erdfontäne
     if (kind === 'granate' && isWaterAt(x, z)) kind = 'feuerball';
     const life = kind === 'granate' ? 0.75 + 0.35 * s : kind === 'pilz' ? 1.7 + 0.5 * s : 1.3 + 0.4 * s;
-    this.fireballs.add(kind, x, y - 0.2, z, (small ? 3.6 * EXPLOSION.small : 5.2 * EXPLOSION.large) * s * (kind === 'granate' ? 1.25 : 1), (small ? 0.65 : EXPLOSION.longer) * life * (0.9 + rnd() * 0.2));
-    this.fire.add(x, y, z, 0, 0, 0, 0.14, 9.5 * s, 5 * s, [1, 0.85, 0.55, 0.95]);
-    this.glow(x, z, 21 * s, small ? 0.16 : 0.42);
+    const wide = small ? s : Math.min(s, 1.5 + (s - 1.5) * 0.45);
+    this.fireballs.add(kind, x, y - 0.2, z, (small ? 3.6 * EXPLOSION.small : 5.2 * EXPLOSION.large) * wide * (kind === 'granate' ? 1.25 : 1), (small ? 0.65 : EXPLOSION.longer) * life * (0.9 + rnd() * 0.2));
+    // Blitz: sehr hell, aber nur für einen Augenblick
+    this.fire.add(x, y, z, 0, 0, 0, 0.09, (small ? 3.6 : 7) * wide, (small ? 2 : 4) * wide, [1, 0.88, 0.62, 0.95]);
+    this.glow(x, z, (small ? 11 : 19) * wide, small ? 0.14 : 0.4);
     this.sparks(x, y, z, small ? 7 : Math.round(20 * s));
     // Bei vielen Explosionen gleichzeitig entfällt der zusätzliche Rauch, das spart Rechenzeit.
     const n = Math.round((small ? 2 : 5) * Math.min(1, this.smoke.room * 1.4));
@@ -1081,7 +1111,16 @@ export class Effects {
     this.shockwave(x, z, 6 * s);
     if (s > EXPLOSION.columnFrom && this.columns.length < 14) this.columns.push({ x, y, z, size: s, left: EXPLOSION.columnSeconds * (0.7 + rnd() * 0.5) });
     // Zweiter Feuerstoß etwas höher, die Wolke steigt auf
-    if (s > 1) this.fireballs.add('oelbrand', x + mid() * s, y + 1.4 * s, z + mid() * s, 4.4 * s, 1.1 * life);
+    if (s > 1) this.fireballs.add('oelbrand', x + mid() * s, y + 1.4 * s, z + mid() * s, 4.4 * Math.min(s, 1.7), 1.1 * life);
+    // Große Ladungen: viele kleinere Bälle nacheinander statt eines hochgezogenen Bildes
+    if (s > CLUSTER.from) {
+      const n = Math.min(9, Math.round(s * CLUSTER.balls));
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * TAU + rnd();
+        const r = s * CLUSTER.reach * (0.5 + rnd() * 0.9);
+        this.blasts.push({ x: x + Math.cos(a) * r, y: y + rnd() * s * 1.5, z: z + Math.sin(a) * r, size: s * CLUSTER.size * (0.7 + rnd() * 0.6), delay: 0.04 + rnd() * CLUSTER.stagger * s, small: true, kind: (['feuerball', 'oelbrand', 'granate'] as const)[i % 3]! });
+      }
+    }
     for (let i = 0; i < EXPLOSION.debris * s && this.debris.length < 120; i++) {
       this.debris.push({ x, y, z, vx: mid() * 14 * s, vy: 5 + rnd() * 8 * s, vz: mid() * 14 * s, life: 1.4 + rnd() * 0.8, angle: rnd() * 7, size: 0.35 + rnd() * 0.8, burning: rnd() < 0.45 });
     }
@@ -1155,9 +1194,60 @@ export class Effects {
     this.drawProjectiles(w, dt, alpha);
     this.drawDebris(dt);
     this.doomsday.update(w, dt);
+    this.time += dt;
+    this.drawFields(w, dt);
+    this.drawAlight(w, dt);
+    this.flames.update(this.time);
     this.fireballs.update(dt);
     this.smoke.update(dt, pointScale);
     this.fire.update(dt, pointScale);
+  }
+
+  setQuality(level: QualityLevel): void {
+    this.flames.most = QUALITY[level].flames;
+  }
+
+  /** Flamme an einer Stelle, für dieses Bild. */
+  burnAt(x: number, y: number, z: number, size: number, strength: number, seed: number): void {
+    this.flames.add(x, y - 0.05, z, size * 1.7, size * 2.2, Math.abs(seed) % 1, strength);
+  }
+
+  /** Wer im Feuer steht oder vom Flammenwerfer getroffen wurde, brennt noch einen Moment weiter. */
+  private drawAlight(w: World, dt: number): void {
+    const fires = w.hazards.filter((h) => h.kind === 'feuer');
+    for (const u of w.units) {
+      if (u.dead || u.y > 3) continue;
+      let left = this.alight.get(u) ?? 0;
+      if (fires.some((h) => Math.hypot(u.x - h.x, u.z - h.z) < h.radius)) left = ALIGHT;
+      if (left <= 0) continue;
+      this.alight.set(u, left - dt);
+      if (!isVisibleAt(w, u.x, u.z)) continue;
+      const strength = Math.min(1, left / 0.8);
+      if (u.def.armor === 'infantry') {
+        this.burnAt(u.x, u.y + 0.1, u.z, 0.95, strength, u.id * 0.37);
+        if (dt > 0 && chance(5, dt)) this.smoke.add(u.x, u.y + 2, u.z, mid() * 0.4, 1.8, mid() * 0.4, 0.9 + rnd() * 0.5, 0.35, 1.3, [0.09, 0.08, 0.075, 0.42]);
+      } else {
+        const [sin, cos] = [Math.sin(u.heading), Math.cos(u.heading)];
+        for (const [side, along, k] of [[-0.75, 0.9, 0.9], [0.8, -0.4, 1.1], [-0.3, -1.4, 0.8]] as const) this.burnAt(u.x + cos * side + sin * along, u.y + 0.9, u.z - sin * side + cos * along, k, strength * 0.9, u.id * 0.37 + along);
+        if (dt > 0 && chance(6, dt)) this.smoke.add(u.x, u.y + 2.6, u.z, mid() * 0.5, 2.2, mid() * 0.5, 1.4 + rnd() * 0.6, 0.7, 2.6, [0.08, 0.07, 0.065, 0.45]);
+      }
+    }
+  }
+
+  /** Brennender Boden nach Napalm und Brandbomben. */
+  private drawFields(w: World, dt: number): void {
+    for (const h of w.hazards) {
+      if (h.kind !== 'feuer') continue;
+      const since = (this.lit.get(h) ?? 0) + dt;
+      this.lit.set(h, since);
+      if (!isVisibleAt(w, h.x, h.z)) continue;
+      // Viele Flächen übereinander teilen sich die Flammen
+      const near = w.hazards.filter((o) => o.kind === 'feuer' && Math.hypot(o.x - h.x, o.z - h.z) < h.radius * 1.2).length;
+      this.flames.field(h.x, h.z, h.radius, (h.x * 0.37 + h.z * 0.73) % 1, Math.min(1, since / FLAMES.spread), Math.min(1, h.left / FLAMES.fadeSeconds), heightAt, Math.max(0.32, 1 / Math.sqrt(near)));
+      if (dt > 0 && chance(1.4, dt)) this.glow(h.x + mid() * h.radius, h.z + mid() * h.radius, h.radius * 2, 0.3);
+      // Glutfunken steigen auf
+      if (dt > 0 && chance(5, dt)) this.fire.add(h.x + mid() * h.radius * 1.4, heightAt(h.x, h.z) + 1 + rnd() * 1.5, h.z + mid() * h.radius * 1.4, mid() * 1.4, 2.6 + rnd() * 2.6, mid() * 1.4, 1.1 + rnd() * 0.9, 0.16, 0.05, [1, 0.6, 0.2, 1], { sprite: 0 });
+    }
   }
 
   private unitTrail(w: World, u: Unit, dt: number): void {

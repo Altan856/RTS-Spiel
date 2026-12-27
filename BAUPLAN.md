@@ -228,8 +228,8 @@ Siebte Runde, Rückmeldung vom Handy am 27.12. Meilenstein 7 und 8 bleiben zu.
 - [x] 116. Insassen: Zahl über Fahrzeugen und Bunkern, einzeln aussteigen lassen
 - [x] 117. Kritische Treffer bei Raketen
 - [x] 118. Zehn neue Karten, größer, darunter Großstädte mit festen Basen und offenes Meer
-- [ ] 119. Napalm und Explosionen realistischer
-- [ ] 120. Fehlende Animationen
+- [x] 119. Napalm und Explosionen realistischer
+- [x] 120. Fehlende Animationen: Propeller der Bomber drehen sich, wer im Feuer steht, brennt
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

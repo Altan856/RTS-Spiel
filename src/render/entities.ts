@@ -136,6 +136,8 @@ export class EntityRenderer {
   private blades = new WeakMap<Unit, number>();
   private landed = new WeakSet<Wreck>();
   private fallen: Fallen[] = [];
+  /** Im Feuer Gefallene brennen noch so viele Sekunden. */
+  private readonly charred = new WeakMap<object, number>();
   private ruins: Ruin[] = [];
   private time = 0;
 
@@ -608,7 +610,7 @@ export class EntityRenderer {
     const k = u.evade > 0 ? 1 - u.evade / FLARES.evadeSeconds : 0;
     const spin = k * k * (3 - 2 * k) * Math.PI * -2 * u.steerSide;
     if (u.evade > 0 && dt > 0) this.effects.flareTrail(x, y, z, dt);
-    this.pick(this.fighters, u.team, type)?.draw(u.team, x, y, z, b.pitch, heading, b.roll + spin, alt < 4.5, false, scale);
+    this.pick(this.fighters, u.team, type)?.draw(u.team, x, y, z, b.pitch, heading, b.roll + spin, alt < 4.5, false, scale, f.phase === 'parked' ? 0 : this.time * 41 + u.id);
     if (dt > 0 && u.def.crew && f.phase === 'roll' && alt < DECK.freeAt) this.effects.catapult(x, y - 0.8, z, heading, dt);
     if (dt <= 0 || u.speed < 4) return;
     // Nachbrenner beim Start, Kondensstreifen an den Flügelspitzen in engen Kurven
@@ -659,6 +661,7 @@ export class EntityRenderer {
       heading = known ? fromAngle + (Math.random() - 0.5) * 0.8 : Math.random() * 6.28;
     }
     dieSoldier(p, clip);
+    if (e.weapon === 'flame') this.charred.set(p, 3.4);
     this.fallen.push({ type: t.type, team: t.team, pose: p, heading, y: heightAt(t.x, t.z), age: 0 });
   }
 
@@ -666,6 +669,11 @@ export class EntityRenderer {
     for (const f of this.fallen) {
       f.age += dt;
       advanceDeath(f.pose, dt);
+      const fire = this.charred.get(f.pose) ?? 0;
+      if (fire > 0 && isVisibleAt(w, f.pose.x, f.pose.z)) {
+        this.effects.burnAt(f.pose.x, f.y, f.pose.z, 0.75, Math.min(1, fire), f.pose.x);
+        this.charred.set(f.pose, fire - dt);
+      }
       if (!this.inView(f.pose.x, f.pose.z) || !isVisibleAt(w, f.pose.x, f.pose.z)) continue;
       const sink = Math.max(0, f.age - SOLDIER_MOTION.lieFor) * SOLDIER_MOTION.sinkSpeed;
       this.soldierOf(f.team, f.type).renderer.draw(f.team, f.pose, f.y - sink, f.heading);

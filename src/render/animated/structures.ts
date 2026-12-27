@@ -56,32 +56,37 @@ export class SpinningModel {
 
 /** Kampfjet. Das Fahrwerk ist nur am Boden und kurz davor oder danach zu sehen. */
 export class JetRenderer {
-  private readonly batches: Record<string, { hull: InstanceBatch; gear: InstanceBatch }> = {};
+  private readonly batches: Record<string, { hull: InstanceBatch; gear: InstanceBatch; prop: InstanceBatch | null }> = {};
+  /** Nabe des Propellers, wenn es einer ist. */
+  private readonly hub: THREE.Vector3 | null;
 
   constructor(scene: THREE.Scene, model: Model) {
+    this.hub = model.parts.rotor?.at ?? null;
     for (const burnt of [false, true]) {
       const material = surfaceMaterial(model.maps, { burnt });
       this.batches[`${burnt}`] = {
         hull: new InstanceBatch(scene, model.parts.hull!.geometry, material, SHADOWS, 4),
         gear: new InstanceBatch(scene, model.parts.gear!.geometry, material, SHADOWS, 4),
+        prop: model.parts.rotor ? new InstanceBatch(scene, model.parts.rotor.geometry, material, SHADOWS, 4) : null,
       };
     }
   }
 
   begin(): void {
-    for (const b of Object.values(this.batches)) for (const p of Object.values(b)) p.begin();
+    for (const b of Object.values(this.batches)) for (const p of Object.values(b)) p?.begin();
   }
 
   end(): void {
-    for (const b of Object.values(this.batches)) for (const p of Object.values(b)) p.end();
+    for (const b of Object.values(this.batches)) for (const p of Object.values(b)) p?.end();
   }
 
-  draw(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, gear: boolean, burnt = false, scale = 1): void {
+  draw(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, gear: boolean, burnt = false, scale = 1, spin = 0): void {
     const b = this.batches[`${burnt}`]!;
     paintFor(team);
     pose(x, y, z, scale, scale, scale, pitch, heading, roll, base);
     b.hull.push(base);
     if (gear) b.gear.push(base);
+    if (b.prop && this.hub) b.prop.push(pose(this.hub.x, this.hub.y, this.hub.z, 1, 1, 1, 0, 0, spin, top).premultiply(base));
   }
 }
 

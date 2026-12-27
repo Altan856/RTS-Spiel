@@ -147,11 +147,13 @@ export const jet = (o: Jet) => (livery: Livery, name: string): ModelSource => {
   }
   const { x, y, z, r } = o.engines;
   const nozzles: P3[] = [];
+  const prop = new Mesh();
   if (o.prop) {
+    // Eigenes Teil, damit er sich im Spiel dreht
     const pusher = z < 0;
-    m.use('metall', '#3b4042').lathe([[0.15, 0], [0.12, 0.14], [0, 0.3]], 14, { at: [0, y, z], rot: [pusher ? -PI / 2 : PI / 2, 0, 0] });
-    for (let k = 0; k < 5; k++) m.group({ at: [0, y, z + (pusher ? -0.1 : 0.1)], rot: [0, 0, (k * PI * 2) / 5] }, () => {
-      m.use('metall', '#26292b').box(0.13, o.prop!, 0.035, { rot: [0, 0.4, 0], top: [0.7, 1], bevel: 0 }).use('lack', '#d9b23a').box(0.095, 0.09, 0.04, { at: [0, o.prop! - 0.08, 0], rot: [0, 0.4, 0], bevel: 0 });
+    prop.use('metall', '#3b4042').lathe([[0.15, 0], [0.12, 0.14], [0, 0.3]], 14, { rot: [pusher ? -PI / 2 : PI / 2, 0, 0] });
+    for (let k = 0; k < 5; k++) prop.group({ at: [0, 0, pusher ? -0.1 : 0.1], rot: [0, 0, (k * PI * 2) / 5] }, () => {
+      prop.use('metall', '#26292b').box(0.13, o.prop!, 0.035, { rot: [0, 0.4, 0], top: [0.7, 1], bevel: 0 }).use('lack', '#d9b23a').box(0.095, 0.09, 0.04, { at: [0, o.prop! - 0.08, 0], rot: [0, 0.4, 0], bevel: 0 });
     });
     for (const s of SIDES) m.use('metall', '#4d4038').cylinder(0.07, 0.07, 0.4, 10, { at: [s * 0.3, y + 0.02, z - (pusher ? -0.7 : 0.9)], rot: [-PI / 2, 0, s * 0.35] });
     nozzles.push([0.35, y, z - 0.9]);
@@ -163,11 +165,14 @@ export const jet = (o: Jet) => (livery: Livery, name: string): ModelSource => {
   const span = Math.max(...o.wing.map(([px]) => px));
   const mid = o.wing[0]![1] * 0.35 + o.wing.at(-2)![1] * 0.65;
   const f = o.fins[0]!;
-  return jetSource(name, m, landingGear(1.6, -0.6, 0.6, 0.78), [
+  const source = jetSource(name, m, landingGear(1.6, -0.6, 0.6, 0.78), [
     ...twice((s) => top('hull', [s * span * 0.7, wy1 + 0.09, mid], [0.24, 0.9])),
     ...twice((s) => side('hull', s, [s * (f.x + 0.04), 0.16 + f.h * 0.72, f.z - f.c * 0.28], [0.55, 0.2])),
     ...twice((s) => number('hull', s, [s * 0.34, 0.16, 1.2], '21')),
   ], nozzles, livery);
+  if (!o.prop) return source;
+  const at: P3 = [0, y, z];
+  return { ...source, parts: [...source.parts, { name: 'rotor', mesh: prop, at }], surface: { ...source.surface, place: { ...source.surface.place, rotor: at }, alone: [...(source.surface.alone ?? []), 'rotor'] } };
 };
 
 const JETS: Record<string, { sperber: Jet; habicht: Jet }> = {
