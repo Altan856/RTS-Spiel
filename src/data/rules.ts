@@ -193,6 +193,9 @@ export const TRANSPORT = {
   ropesFirst: 0.75,
   every: 0.5,
   ropeSide: 1.35,
+  /** Im Flug springen sie mit Fallschirmen ab, in diesem Takt, sobald der Hubschrauber schneller ist als `jumpFrom`. */
+  jumpEvery: 0.42,
+  jumpFrom: 2.5,
   /** Tempo am Seil, kurz über dem Boden wird gebremst. Unten verteilen sie sich in diesem Abstand und sichern. */
   ropeSpeed: 6.5,
   brakeBelow: 1.6,

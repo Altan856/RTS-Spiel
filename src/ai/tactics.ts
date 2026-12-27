@@ -3,6 +3,7 @@
  * Geschütze auf Türme ansetzen, Angeschlagene herausziehen und Verbündeten helfen. Nur Befehle, wie beim Menschen.
  */
 import { AI, type TacticType } from '../data/ai';
+import { AIRBORNE } from '../data/sorties';
 import { CELL, cellAt, ROCK_CELLS, WORLD } from '../map/terrain';
 import { execute } from '../sim/commands';
 import { mendsAt } from '../sim/mend';
@@ -158,7 +159,7 @@ export function direct(w: World, team: Team, ai: AiState, base: Building, enemy:
       }
       g.stage = 'angriff';
       strike(w, team, g, troops, enemy, at);
-      callSupport(w, ai, g, enemy);
+      callSupport(w, team, ai, g, enemy, at);
       continue;
     }
     siege(w, team, troops, at);
@@ -167,7 +168,7 @@ export function direct(w: World, team: Team, ai: AiState, base: Building, enemy:
       g.stage = 'angriff';
       g.since = w.time;
       strike(w, team, g, troops, enemy, at);
-      callSupport(w, ai, g, enemy);
+      callSupport(w, team, ai, g, enemy, at);
       continue;
     }
     const idle = troops.filter((u) => u.order === 'idle' && !u.target);
@@ -182,9 +183,12 @@ export function direct(w: World, team: Team, ai: AiState, base: Building, enemy:
 }
 
 /** Mit dem Sturm kommen die Jets: Für eine Weile gehen Ziele rund um den Angriff vor. */
-function callSupport(w: World, ai: AiState, g: AttackGroup, enemy: Building[]): void {
+function callSupport(w: World, team: Team, ai: AiState, g: AttackGroup, enemy: Building[], at: Spot): void {
   const target = enemy.find((b) => b.id === g.target);
-  if (target && g.role !== 'koeder') ai.support = { x: target.x, z: target.z, until: w.time + T.support.seconds };
+  if (!target || g.role === 'koeder') return;
+  // Wer genug Geld hat, lässt zum Sturm Fallschirmjäger abspringen
+  if (w.money[team] > AIRBORNE.cost + AIRBORNE.ai.spare && w.rng.next() < AIRBORNE.ai.chance) execute(w, team, { type: 'airborne', x: target.x + (at.x - target.x) * 0.35, z: target.z + (at.z - target.z) * 0.35 });
+  ai.support = { x: target.x, z: target.z, until: w.time + T.support.seconds };
 }
 
 function strike(w: World, team: Team, g: AttackGroup, troops: Unit[], enemy: Building[], at: Spot): void {

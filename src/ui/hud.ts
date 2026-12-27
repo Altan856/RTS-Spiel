@@ -30,6 +30,9 @@ import { superweaponOf, weaponCentre } from '../sim/superweapons';
 import { MAX_TEAMS, type Unit } from '../sim/types';
 import { targetsOf } from '../data/weapons';
 import { allied, buildingDefOf, countUnits, defOf, hasBuilding, isSeen, lowPower } from '../sim/world';
+import { AIRBORNE } from '../data/sorties';
+import { missingForAirborne } from '../sim/powers';
+import { capacityOf, loadOf } from '../sim/houses';
 import { isCompact } from './compact';
 import { byId, press, setText } from './dom';
 import { COMMAND_ICONS, KIND_ICONS, SHAPE_ICONS, POWER_ICONS, STANCE_ICONS, SUPER_ICONS, TAB_ICONS, UPGRADE_ICONS } from './icons';
@@ -59,6 +62,7 @@ const SQUADS_AFTER: UnitType = 'rakete';
 const SQUAD_FACE: Record<SquadType, UnitType> = { sturm: 'offizier', panzerjagd: 'rakete', spezial: 'scharfschuetze' };
 
 export class Hud {
+  private ridersShown = '';
   private cards: Card[] = [];
   private goal = '';
   /** Zuletzt von Hand gewählter Reiter, und das Gebäude, dessen Karten gerade gezeigt werden. */
@@ -125,13 +129,14 @@ export class Hud {
   reset(): void {
     this.producer = 0;
     this.squadsShown = this.quickShown = '-';
+    this.ridersShown = '';
     document.querySelector<HTMLElement>('#tabs [data-t="s"]')!.hidden = !hasSea;
   }
 
   setVisible(visible: boolean): void {
     byId('shapes').hidden = true;
     for (const id of ['hud', 'top', 'goal', 'supers', 'squads', 'quick']) byId(id).hidden = !visible;
-    if (!visible) byId('place').hidden = byId('tip').hidden = byId('dossier').hidden = true;
+    if (!visible) byId('riders').hidden = byId('place').hidden = byId('tip').hidden = byId('dossier').hidden = true;
   }
 
   /** Tastenkürzel auf Knöpfen und Karten. */
@@ -173,7 +178,7 @@ export class Hud {
       const own = UNIT_CARDS.filter((t) => hasUnit(general, t, countries[HUMAN]) && UNITS[t].builtAt === building.type);
       this.cards = own.flatMap((t) => [this.unitCard(box, t, building.id), ...(t === SQUADS_AFTER ? this.squadCards(box, building.id) : [])]);
     } else if (tab === 'b') this.cards = BUILDING_TYPES.filter((t) => (general || t !== 'waffe') && hasBuildingType(t, countries[HUMAN]) && (hasSea || !BUILDINGS[t].shore)).map((t) => this.buildingCard(box, t));
-    else if (tab === 'u' || tab === 'a' || tab === 's') this.cards = UNIT_CARDS.filter((t) => hasUnit(general, t, this.session.world.countries[HUMAN]) && (isAircraft(t) ? 'a' : isShip(t) ? 's' : 'u') === tab).flatMap((t) => [this.unitCard(box, t), ...(t === SQUADS_AFTER ? this.squadCards(box) : [])]);
+    else if (tab === 'u' || tab === 'a' || tab === 's') this.cards = UNIT_CARDS.filter((t) => hasUnit(general, t, this.session.world.countries[HUMAN]) && (isAircraft(t) ? 'a' : isShip(t) ? 's' : 'u') === tab).flatMap((t) => [this.unitCard(box, t), ...(t === SQUADS_AFTER ? this.squadCards(box) : t === 'lastenheli' ? [this.airborneCard(box)] : [])]);
     else {
       this.cards = powersOf(general, countries[HUMAN]).map((t) => this.powerCard(box, t));
       if (general) this.cards.push(this.superCard(box));
@@ -202,6 +207,7 @@ export class Hud {
     for (const card of this.cards) card.update();
     this.updateSquads();
     this.updateQuick();
+    this.updateRiders();
     this.updateButtons();
     this.updateGoal();
     this.updateSupers();
@@ -527,6 +533,50 @@ export class Hud {
   }
 
   /** Fertige Trupps mit Commander, gleich hinter den einfachen Soldaten. */
+  /** Luftlandestaffel: wird gekauft und sofort auf ein Ziel geschickt. */
+  private airborneCard(box: HTMLElement): Card {
+    const w = this.session.world;
+    const men = AIRBORNE.planes * AIRBORNE.stick.length;
+    const members = [...new Set(AIRBORNE.stick)].map((t): [string, string] => [defOf(w, HUMAN, t).name, `${AIRBORNE.stick.filter((u) => u === t).length * AIRBORNE.planes}×`]);
+    const title = (): string => this.tipText(AIRBORNE.name, AIRBORNE.cost, AIRBORNE.text, [['Flugzeuge', String(AIRBORNE.planes)], ...members], missingForAirborne(this.session.world, HUMAN));
+    const c = this.createCard(box, AIRBORNE.name, String(AIRBORNE.cost), title, POWER_ICONS.drop, () => this.actions.toggleAirborne());
+    c.button.dataset.card = 'staffel';
+    c.button.querySelector('span')!.insertAdjacentHTML('afterend', `<dfn>${men} Mann</dfn>`);
+    return {
+      button: c.button,
+      update: () => {
+        const { money, airborneIn } = this.session.world;
+        const left = airborneIn[HUMAN];
+        c.button.classList.toggle('off', left > 0 || AIRBORNE.requires.some((b) => !hasBuilding(this.session.world, HUMAN, b)));
+        c.button.classList.toggle('poor', money[HUMAN] < AIRBORNE.cost);
+        c.button.classList.toggle('act', this.session.tool === 'airborne');
+        setText(c.price, left > 0 ? `${Math.ceil(left)} s` : String(AIRBORNE.cost));
+        c.bar.style.width = left > 0 ? `${100 - (100 * left) / AIRBORNE.cooldown}%` : '0';
+      },
+    };
+  }
+
+  /** Wer im gewählten Fahrzeug, Hubschrauber, Boot, Bunker oder Haus sitzt. Ein Tipp auf ein Bild lässt einen davon heraus. */
+  private updateRiders(): void {
+    const h = this.session.selectedShelter();
+    const box = byId('riders');
+    box.hidden = !h;
+    if (!h) {
+      this.ridersShown = '';
+      return;
+    }
+    const counts = new Map<UnitType, number>();
+    for (const o of h.occupants) counts.set(o.type, (counts.get(o.type) ?? 0) + 1);
+    const key = `${h.id} ${[...counts.keys()].join()}`;
+    if (key !== this.ridersShown) {
+      this.ridersShown = key;
+      box.innerHTML = `<b></b>${[...counts.keys()].map((t) => `<button data-who="${t}" aria-label="${defOf(this.session.world, HUMAN, t).name} aussteigen lassen">${this.thumbnail(t)}<em></em></button>`).join('')}<button class="all">Alle raus</button>`;
+      for (const b of box.querySelectorAll<HTMLElement>('button')) b.onclick = () => (b.dataset.who ? this.actions.letOut(b.dataset.who as UnitType) : this.actions.evacuate());
+    }
+    setText(box.querySelector('b')!, `${loadOf(h)} / ${capacityOf(h)}`);
+    for (const [t, n] of counts) setText(box.querySelector<HTMLElement>(`[data-who="${t}"] em`)!, String(n));
+  }
+
   private squadCards(box: HTMLElement, at?: number): Card[] {
     return SQUAD_TYPES.map((squad) => {
       const def: SquadDef = SQUADS[squad];

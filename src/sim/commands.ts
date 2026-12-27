@@ -21,14 +21,14 @@ import { builderAt, buildersOf, isBuilder, startBuilding } from './builders';
 import { learn } from './career';
 import { launchSuperweapon } from './superweapons';
 import { CELL, cellAt, cellX, cellZ, SEA_CELLS } from '../map/terrain';
-import { atShore, canBoard, capacityOf, evacuate, findShelter, freeRoom, isHouse, isInfantry, orderEnter, ownerOf, whoFits } from './houses';
+import { atShore, canBoard, capacityOf, evacuate, findShelter, freeRoom, isHouse, isInfantry, letOut, orderEnter, ownerOf, startDrop, whoFits } from './houses';
 import { openSlots } from './jets';
 import { whyNotHere } from './placement';
 import { destroy, effectOn } from './combat';
 import { canMarch, formMarch } from './march';
 import { isHurt, mendsAt, nearestWorkshop, orderMend } from './mend';
 import { formWing, orderAttack, orderGuard, orderMove, orderStop } from './orders';
-import { usePower } from './powers';
+import { sendAirborne, usePower } from './powers';
 import type { Building, Team, Unit, World } from './types';
 import { allied, buildingDefOf, countQueued, countUnits, defOf, findEntity, hasBuilding, spawnBuilding, unitCap } from './world';
 
@@ -59,7 +59,8 @@ export type Command =
   | { type: 'construct'; units: number[]; target: number }
   /** Soldaten besetzen ein Zivilgebäude, oder alle verlassen es wieder. */
   | { type: 'garrison'; units: number[]; house: number }
-  | { type: 'evacuate'; house: number }
+  | { type: 'evacuate'; house: number; who?: UnitType }
+  | { type: 'airborne'; x: number; z: number }
   /** Pionier nimmt ein feindliches Gebäude ein. */
   | { type: 'capture'; units: number[]; target: number }
   /** Verbesserung im Techzentrum erforschen. */
@@ -274,12 +275,11 @@ export function execute(w: World, team: Team, c: Command): string {
       const shelter = findShelter(w, c.house);
       if (shelter?.occupants.length && shelter.team !== team) return 'Das gehört dir nicht';
       if (!shelter?.occupants.length) return 'Hier ist niemand, der aussteigen kann';
+      if (c.who) return letOut(w, shelter, c.who);
       // Zu weit draußen: Es fährt von selbst an den nächsten Strand und setzt dort ab
       if (shelter.kind === 'unit' && isLandingCraft(shelter) && !atShore(w, shelter)) return landAt(w, shelter, shelter.x, shelter.z, false) ? OK : 'Hier gibt es keinen Strand';
       if (shelter.kind === 'unit' && shelter.def.armor === 'air') {
-        if (!shelter.dropping) shelter.dropIn = TRANSPORT.ropesFirst;
-        shelter.dropping = true;
-        orderStop([shelter]);
+        startDrop(shelter);
       } else if (shelter.kind === 'unit' && isLandingCraft(shelter)) {
         orderStop([shelter]);
         startUnloading(shelter);
@@ -317,6 +317,8 @@ export function execute(w: World, team: Team, c: Command): string {
       return learn(w, team, c.power);
     case 'superweapon':
       return launchSuperweapon(w, team, c.x, c.z);
+    case 'airborne':
+      return sendAirborne(w, team, c.x, c.z);
     case 'power':
       if (!w.careers[team].levels[c.power]) return `${POWERS[c.power].name} ist noch nicht freigeschaltet`;
       if (w.cooldowns[team][c.power] > 0) return `${POWERS[c.power].name} ist noch nicht bereit`;

@@ -132,7 +132,7 @@ export const NAVAL_RECOIL = { artillery: 0.42, cannon: 0.24, railgun: 0.3, missi
 
 export const PARACHUTE = {
   /** Fallgeschwindigkeit der Kisten. */
-  crateFall: 5, above: 4.6, size: 2.5, swing: 0.13 };
+  crateFall: 5, above: 4.7, size: 2.3, swing: 0.1 };
 
 /** Geschütze auf Gebäuden. */
 export const TURRETS = {

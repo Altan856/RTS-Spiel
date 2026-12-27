@@ -703,6 +703,11 @@ export class Game {
         this.audio.play(e.shooter.kind === 'unit' && e.shooter.def.armor === 'ship' && (e.weapon === 'cannon' || e.weapon === 'artillery') ? 'naval' : e.weapon, e);
         if ((e.weapon === 'mg' || e.weapon === 'gatling') && Math.random() < 0.1) this.audio.play('ricochet', e.target);
         break;
+      case 'critical':
+        if (!isVisibleAt(w, e.x, e.z)) break;
+        this.session.notes.push({ x: e.x, y: e.y, z: e.z, text: 'KRITISCH!', color: allied(w, e.team, HUMAN) ? '#ff7a5c' : '#ffd35a', age: 0 });
+        this.audio.play('boom', e, 1.1);
+        break;
       case 'killed':
         this.session.selection.delete(e.entity);
         if (e.entity.kind === 'unit' && e.entity.sortie) this.showToast(e.entity.team === HUMAN ? 'Eines deiner Einsatzflugzeuge wurde abgeschossen' : 'Feindliches Einsatzflugzeug abgeschossen!', e.entity.team !== HUMAN);

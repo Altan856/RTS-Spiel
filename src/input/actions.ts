@@ -21,6 +21,7 @@ import { builderAt, buildersOf } from '../sim/builders';
 import { canPlace } from '../sim/placement';
 import { effectOn } from '../sim/combat';
 import { type Command, execute, missingForBuilding, PRODUCERS } from '../sim/commands';
+import { missingForAirborne } from '../sim/powers';
 import { atShore, canBoard, capacityOf, freeRoom, isHouse, isInfantry, ownerOf } from '../sim/houses';
 import { isLandingCraft } from '../sim/landing';
 import { WALLS } from '../data/walls';
@@ -281,6 +282,11 @@ export class Actions {
     if (s.tool === 'super') {
       s.tool = 'none';
       if (this.command({ type: 'superweapon', x: ground.x, z: ground.z })) s.mark(ground.x, ground.z, ATTACK_MARK);
+      return;
+    }
+    if (s.tool === 'airborne') {
+      s.tool = 'none';
+      if (this.command({ type: 'airborne', x: ground.x, z: ground.z })) s.mark(ground.x, ground.z, TARGET_MARK);
       return;
     }
     if (isPower(s.tool)) {
@@ -581,6 +587,27 @@ export class Actions {
     this.ui.refresh();
   }
 
+  /** Luftlandestaffel rufen: erst prüfen, dann das Ziel antippen lassen. */
+  toggleAirborne(): void {
+    const s = this.session;
+    const problem = s.tool === 'airborne' ? '' : missingForAirborne(s.world, HUMAN);
+    if (problem) {
+      this.ui.toast(problem);
+      this.audio.play('error');
+      return;
+    }
+    this.cancelPlacing();
+    s.tool = s.tool === 'airborne' ? 'none' : 'airborne';
+    if (s.tool === 'airborne') this.ui.toast('Absprungort antippen', true);
+    this.ui.refresh();
+  }
+
+  /** Einer dieser Art verlässt das gewählte Fahrzeug oder Gebäude. */
+  letOut(who: UnitType): void {
+    const h = this.session.selectedShelter();
+    if (h && this.command({ type: 'evacuate', house: h.id, who })) this.audio.play('order');
+  }
+
   togglePower(power: PowerType): void {
     if (!this.session.world.careers[HUMAN].levels[power]) {
       this.learn(power);
@@ -673,7 +700,7 @@ export class Actions {
     const s = this.session;
     s.hovered = null;
     if (s.ghost) return s.ghostProblem ? 'no' : 'build';
-    if (isPower(s.tool) || s.tool === 'super') return 'power';
+    if (isPower(s.tool) || s.tool === 'super' || s.tool === 'airborne') return 'power';
     if (s.tool === 'box') return 'box';
     if (s.tool === 'attackMove') return 'attackMove';
     if (s.tool === 'guard') return 'guard';

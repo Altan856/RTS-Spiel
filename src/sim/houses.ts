@@ -11,7 +11,7 @@ import { freeSpot } from './collision';
 import { earnCareer } from './career';
 import { findTarget, reload, shoot } from './combat';
 import { isLandingCraft, stepRamp } from './landing';
-import { orderMove } from './orders';
+import { orderMove, orderStop } from './orders';
 import { fieldToBuilding, fieldToCell, freeCellNear, isBlocked } from './pathing';
 import type { Building, Entity, House, Occupant, Team, Unit, World } from './types';
 import { moveTowards } from './units';
@@ -189,14 +189,56 @@ function leave(w: World, h: Entity, o: Occupant, atX: number, atZ: number, share
   return unit;
 }
 
+/** Nur einer dieser Art steigt aus. Leer, wenn es geklappt hat. */
+export function letOut(w: World, h: Entity, type: UnitType): string {
+  const i = h.occupants.findIndex((o) => o.type === type);
+  if (i < 0) return 'So jemand ist nicht an Bord';
+  if (h.kind === 'unit' && h.def.armor === 'air') {
+    // Der Hubschrauber setzt ihn am Seil oder am Schirm ab, dafür kommt er nach vorn
+    h.occupants.unshift(...h.occupants.splice(i, 1));
+    return startDrop(h, 1);
+  }
+  if (h.kind === 'unit' && h.def.armor === 'ship' && !atShore(w, h)) return 'Fahr erst näher ans Ufer';
+  const [o] = h.occupants.splice(i, 1);
+  const cell = freeCellNear(w, cellAt(h.x, h.z), 8);
+  const reach = h.kind === 'building' ? (h.def.size * CELL) / 2 + 1.6 : h.radius + 1.4;
+  const ship = h.kind === 'unit' && h.def.armor === 'ship';
+  const [x, z] = ship ? [((cell % GRID) + 0.5) * CELL, (Math.floor(cell / GRID) + 0.5) * CELL] : [h.x + Math.sin(h.turret) * reach, h.z + Math.cos(h.turret) * reach];
+  leave(w, h, o!, x, z, 1);
+  w.emit({ type: 'garrison', shelter: h, team: h.team, inside: false });
+  return '';
+}
+
+/** Hubschrauber: im Flug springen sie mit Fallschirmen, im Schweben kommen sie am Seil herunter. `only`: nur so viele. */
+export function startDrop(u: Unit, only?: number): string {
+  const flying = (u.order === 'move' || u.order === 'attackMove') && u.speed > TRANSPORT.jumpFrom;
+  if (!u.dropping) u.dropIn = flying ? 0.1 : TRANSPORT.ropesFirst;
+  u.dropOnly = only === undefined ? undefined : (u.dropping ? (u.dropOnly ?? 0) : 0) + only;
+  u.dropping = true;
+  u.jumping = flying;
+  if (!flying) orderStop([u]);
+  return '';
+}
+
 /** Aus dem Hubschrauber seilt sich einer nach dem anderen ab. */
 export function stepUnload(w: World, u: Unit, dt: number): void {
   if (!u.dropping) return;
   u.dropIn -= dt;
   if (u.dropIn > 0) return;
-  const o = u.occupants.shift();
+  const o = u.dropOnly === 0 ? undefined : u.occupants.shift();
   if (!o) {
-    u.dropping = false;
+    u.dropping = u.jumping = false;
+    u.dropOnly = undefined;
+    return;
+  }
+  if (u.dropOnly) u.dropOnly--;
+  if (u.jumping) {
+    // Hinten heraus, abwechselnd links und rechts, unten sammeln sie sich in Flugrichtung
+    u.dropIn = TRANSPORT.jumpEvery;
+    const out = u.occupants.length % 2 ? 1.1 : -1.1;
+    const cell = freeCellNear(w, cellAt(u.x - Math.sin(u.heading) * 2 + Math.cos(u.heading) * out, u.z - Math.cos(u.heading) * 2 - Math.sin(u.heading) * out));
+    leave(w, u, o, ((cell % GRID) + 0.5) * CELL, (Math.floor(cell / GRID) + 0.5) * CELL, 1, { fall: AIR_HEIGHT - 0.6, heading: u.heading });
+    if (!u.occupants.length) w.emit({ type: 'garrison', shelter: u, team: u.team, inside: false });
     return;
   }
   u.dropIn = TRANSPORT.every;

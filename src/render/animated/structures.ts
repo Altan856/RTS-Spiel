@@ -16,8 +16,8 @@ export class SpinningModel {
   private readonly pivots: THREE.Vector3[];
 
   constructor(scene: THREE.Scene, model: Model, bodyName: string, topName: string, private readonly propeller = false) {
-    // Ein zweites Drehteil heißt wie das erste mit einer 2 am Ende
-    const topParts = [topName, `${topName}2`].flatMap((name) => model.parts[name] ?? []);
+    // Weitere Drehteile heißen wie das erste mit einer 2, 3 oder 4 am Ende
+    const topParts = [topName, `${topName}2`, `${topName}3`, `${topName}4`].flatMap((name) => model.parts[name] ?? []);
     this.pivots = topParts.map((p) => p.at);
     for (const burnt of [false, true]) {
       const material = surfaceMaterial(model.maps, { burnt });
@@ -48,7 +48,7 @@ export class SpinningModel {
     pose(x, y, z, 1, 1, 1, pitch, heading, roll, base);
     b.body.push(base);
     this.pivots.forEach((p, i) => {
-      const turn = i ? -angle : angle;
+      const turn = i % 2 ? -angle : angle;
       b.tops[i]!.push(pose(p.x, p.y, p.z, 1, 1, 1, 0, this.propeller ? 0 : turn, this.propeller ? turn : 0, top).premultiply(base));
     });
   }

@@ -7,7 +7,7 @@ import { clamp, lerp, turnTowards, wrapAngle } from '../core/math';
 import { FLIGHT } from '../data/airfield';
 import { WALLS } from '../data/walls';
 import { ALERT, DAMAGE_STAGES, FACING, FLARES, FOCUS, GARRISON, RANKS, RULES, TRANSPORT, WRECKS } from '../data/rules';
-import { EFFECT, isArcing, isHoming, isInstant, PROJECTILE_SPEED, type Armor, type WeaponDef, type WeaponKind } from '../data/weapons';
+import { CRITICAL, EFFECT, isArcing, isHoming, isInstant, PROJECTILE_SPEED, type Armor, type WeaponDef, type WeaponKind } from '../data/weapons';
 import { CELL, cellAt } from '../map/terrain';
 import { earnCareer } from './career';
 import { evacuate, isHouse } from './houses';
@@ -181,9 +181,9 @@ export function stepProjectiles(w: World, dt: number): void {
       }
       // In der Luft gibt es keinen Flächenschaden, dort zählt nur der Treffer
       const flying = p.target.kind === 'unit' && armorOf(p.target) === 'air';
-      if (p.splash && !flying) splash(w, p.targetX, p.targetZ, p.splash, p.damage, p.kind, p.source);
+      if (p.splash && !flying) splash(w, p.targetX, p.targetZ, p.splash, p.damage * luck(w, p), p.kind, p.source);
       else if (!p.lost && !p.target.dead && Math.hypot(p.target.x - p.targetX, p.target.z - p.targetZ) < p.target.radius + 1.6) {
-        damageEntity(w, p.target, p.damage, p.kind, p.source);
+        damageEntity(w, p.target, p.damage * luck(w, p), p.kind, p.source);
       }
       continue;
     }
@@ -198,6 +198,16 @@ export function stepProjectiles(w: World, dt: number): void {
     p.pitch = -Math.atan2(p.y - p.prevY, stepLength);
     p.yaw = Math.atan2(dx, dz);
   }
+}
+
+/** Kritischer Treffer: Faktor auf den Schaden, meistens 1. Nur gegen Fahrzeuge, Flugzeuge und Schiffe. */
+function luck(w: World, p: Projectile): number {
+  const t = p.target;
+  if (!CRITICAL.kinds.includes(p.kind) || t.dead || t.kind !== 'unit' || t.def.armor === 'infantry') return 1;
+  const behind = Math.cos(p.yaw - t.heading) > 0.5;
+  if (w.rng.next() >= CRITICAL.chance + (behind ? CRITICAL.rear : 0)) return 1;
+  if (p.damage >= CRITICAL.shownFrom) w.emit({ type: 'critical', x: t.x, y: t.y + 1.4, z: t.z, damage: p.damage * CRITICAL.factor, team: t.team });
+  return CRITICAL.factor;
 }
 
 /** Im Angriff mit Waffen an Bord: Er zieht durch bis zum Abwurf, erst danach weicht er aus. */

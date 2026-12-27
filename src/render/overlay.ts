@@ -8,12 +8,14 @@ import { clamp, lerp } from '../core/math';
 import { BUILDINGS } from '../data/buildings';
 import { POWERS, powerRadius, type PowerType } from '../data/powers';
 import { GUARD } from '../data/rules';
+import { AIRBORNE } from '../data/sorties';
 import { TEAM_COLORS } from '../data/teamColors';
 import { SUPERWEAPONS } from '../data/superweapons';
 import { CELL, cellAt, GRID, heightAt } from '../map/terrain';
 import type { Entity, House } from '../sim/types';
 import { superweaponOf } from '../sim/superweapons';
-import { isSeen } from '../sim/world';
+import { capacityOf, loadOf } from '../sim/houses';
+import { allied, isSeen } from '../sim/world';
 import { isCompact } from '../ui/compact';
 import type { Stage } from './stage';
 
@@ -44,6 +46,8 @@ export function drawOverlay(overlay: Overlay, stage: Stage, s: Session, dt: numb
   for (const h of w.houses) drawHouse(ctx, stage, s, h);
   drawVariety(ctx, stage, s);
   drawRallyPoints(ctx, stage, s);
+  drawLoads(ctx, stage, s, alpha);
+  drawNotes(ctx, stage, s, dt);
   drawMarkers(ctx, stage, s, dt);
   drawSite(ctx, stage, s);
   drawBeacon(ctx, stage, s);
@@ -172,6 +176,56 @@ function drawRallyPoints(ctx: CanvasRenderingContext2D, stage: Stage, s: Session
     ctx.beginPath();
     ctx.arc(to[0], to[1], 5, 0, 7);
     ctx.fill();
+  }
+}
+
+/** Wie viele drinsitzen: kleines Schild mit Helm über Fahrzeugen, Hubschraubern, Booten und Bunkern. */
+function drawLoads(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, alpha: number): void {
+  const w = s.world;
+  for (const e of [...w.units, ...w.buildings]) {
+    if (e.dead || !e.occupants.length || !allied(w, e.team, 0)) continue;
+    const [ex, ez] = e.kind === 'unit' ? [lerp(e.prevX, e.x, alpha), lerp(e.prevZ, e.z, alpha)] : [e.x, e.z];
+    const [x, y] = stage.toScreen(ex, e.y + (e.kind === 'building' ? e.def.height + 0.6 : 3.4), ez);
+    if (x < -40 || x > stage.width + 40 || y < -20 || y > stage.height + 20) continue;
+    const text = `${loadOf(e)}/${capacityOf(e)}`;
+    ctx.font = "700 13px 'Saira Semi Condensed', sans-serif";
+    ctx.textAlign = 'left';
+    const width = ctx.measureText(text).width + 26;
+    const [left, top] = [x - width / 2, y - 25];
+    ctx.fillStyle = 'rgba(8,30,34,.86)';
+    ctx.fillRect(left, top, width, 18);
+    ctx.fillStyle = TEAM_COLORS[w.colors[e.team]].ui;
+    ctx.fillRect(left, top, 3, 18);
+    // Helm
+    ctx.beginPath();
+    ctx.arc(left + 12, top + 10, 5, Math.PI, 0);
+    ctx.fill();
+    ctx.fillRect(left + 6, top + 10, 12, 2);
+    ctx.fillStyle = '#eafdfa';
+    ctx.fillText(text, left + 21, top + 14);
+  }
+}
+
+/** Rufe wie „Kritisch!“ steigen auf und verblassen. */
+function drawNotes(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, dt: number): void {
+  for (let i = s.notes.length; i--; ) {
+    const n = s.notes[i]!;
+    n.age += dt;
+    if (n.age > 1.1) {
+      s.notes.splice(i, 1);
+      continue;
+    }
+    const [x, y] = stage.toScreen(n.x, n.y + 1.5 + n.age * 2.4, n.z);
+    const grow = 1 + Math.max(0, 0.16 - n.age) * 4;
+    ctx.globalAlpha = clamp((1.1 - n.age) * 2.2, 0, 1);
+    ctx.font = `800 ${Math.round(16 * grow)}px 'Saira Semi Condensed', sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(30,8,4,.9)';
+    ctx.strokeText(n.text, x, y);
+    ctx.fillStyle = n.color;
+    ctx.fillText(n.text, x, y);
+    ctx.globalAlpha = 1;
   }
 }
 
@@ -317,6 +371,10 @@ function drawDragBox(ctx: CanvasRenderingContext2D, s: Session): void {
 
 function drawPowerTarget(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
   if (!s.pointer) return;
+  if (s.tool === 'airborne') {
+    worldCircle(ctx, stage, stage.groundAt(s.pointer.x, s.pointer.y), AIRBORNE.planes * 5.5, '#ffe2a6', 2);
+    return;
+  }
   const superweapon = s.tool === 'super' ? superweaponOf(s.world, 0) : null;
   if (!superweapon && !(s.tool in POWERS)) return;
   const radius = superweapon ? SUPERWEAPONS[superweapon].radius : powerRadius(s.tool as PowerType, s.world.careers[0].levels[s.tool as PowerType]);

@@ -118,7 +118,9 @@ export class EntityRenderer {
   private readonly gates = new WeakMap<Building, number>();
   private turrets = new WeakMap<Building, { pitch: number; since: [number, number] }>();
   private readonly bombers: InstanceBatch;
+  private readonly freighters: SpinningModel;
   private readonly chutes: PerTeam<InstanceBatch>;
+  private readonly canopies: InstanceBatch;
   private readonly rope: InstanceBatch;
   private readonly ropes = new WeakMap<Unit, { out: number; gone: number }>();
   /** Soldaten, die gerade am Seil hängen. */
@@ -151,8 +153,10 @@ export class EntityRenderer {
     const planes = (name: 'habicht' | 'bomber'): InstanceBatch =>
       new InstanceBatch(scene, models[name].parts.hull!.geometry, surfaceMaterial(models[name].maps), { castShadow: true }, 6);
     this.bombers = planes('bomber');
-    const canopy = (team: Team): InstanceBatch => new InstanceBatch(scene, parachute(), new THREE.MeshStandardMaterial({ vertexColors: true, color: TEAM_PAINT[team]!.value, roughness: 0.85, side: THREE.DoubleSide }), { castShadow: true }, 8);
+    this.freighters = new SpinningModel(scene, models.frachter, 'hull', 'rotor', true);
+    const canopy = (team: Team): InstanceBatch => new InstanceBatch(scene, parachute(true), new THREE.MeshStandardMaterial({ vertexColors: true, color: TEAM_PAINT[team]!.value, roughness: 0.85, side: THREE.DoubleSide }), { castShadow: true }, 8);
     this.chutes = perTeam(MAX_TEAMS, canopy);
+    this.canopies = new InstanceBatch(scene, parachute(false), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }), { castShadow: true }, 8);
     this.rope = new InstanceBatch(scene, new THREE.CylinderGeometry(0.035, 0.035, 1, 5).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#2a2620', roughness: 0.9 }), { castShadow: true }, 8);
     this.crate = new InstanceBatch(scene, new THREE.BoxGeometry(0.95, 0.75, 0.8).translate(0, 0.38, 0), new THREE.MeshStandardMaterial({ color: '#8a7a4e', roughness: 0.9 }), { castShadow: true, receiveShadow: true }, 4);
     this.marks = new TrackMarks(scene);
@@ -233,7 +237,7 @@ export class EntityRenderer {
     this.climbers = w.units.filter((u) => u.onRope && u.fall > 0 && !u.dead);
     this.looks = perTeam(w.teams.length, (t) => COUNTRIES[w.countries[t]].look);
     const all = [
-      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), this.bombers, ...this.chutes, this.rope, this.crate,
+      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), this.bombers, this.freighters, ...this.chutes, this.canopies, this.rope, this.crate,
     ];
     for (const r of all) r.begin();
     this.wakes.begin(dt);
@@ -241,7 +245,7 @@ export class EntityRenderer {
     for (const h of w.houses) if (this.inView(h.x, h.z)) this.drawHouse(h);
     for (const c of w.variety?.crates ?? []) {
       const high = (c.lands - w.time) * PARACHUTE.crateFall;
-      if (high > 0) this.chutes[0].push(pose(c.x, heightAt(c.x, c.z) + high + PARACHUTE.above + 1.2, c.z, PARACHUTE.size * 1.1, PARACHUTE.size * 1.1, PARACHUTE.size * 1.1, 0, c.id, Math.sin(this.time * 2) * PARACHUTE.swing));
+      if (high > 0) this.openChute(0, pose(c.x, heightAt(c.x, c.z) + high + PARACHUTE.above + 1.2, c.z, PARACHUTE.size * 1.1, PARACHUTE.size * 1.1, PARACHUTE.size * 1.1, 0, c.id, Math.sin(this.time * 2) * PARACHUTE.swing));
     }
     for (const u of w.units) if (this.inView(u.x, u.z) && isSeen(w, u)) this.drawUnit(w, u, dt, alpha);
     for (const b of w.buildings) if (this.inView(b.x, b.z) && isSeen(w, b)) {
@@ -306,7 +310,7 @@ export class EntityRenderer {
     // Das Seil zeichnet der Hubschrauber, so hängt es auch noch, wenn gerade niemand daran ist
     if (u.onRope) return;
     const swing = Math.sin(this.time * 2.1 + u.id) * PARACHUTE.swing;
-    this.chutes[u.team].push(pose(x + swing * 3, y + PARACHUTE.above, z, PARACHUTE.size, PARACHUTE.size, PARACHUTE.size, 0, u.id, swing));
+    this.openChute(u.team, pose(x + swing * 3, y + PARACHUTE.above, z, PARACHUTE.size, PARACHUTE.size, PARACHUTE.size, 0, u.id, swing));
   }
 
   private drawVehicle(u: Unit, type: VehicleType, x: number, z: number, heading: number, turret: number, dt: number): void {
@@ -528,7 +532,7 @@ export class EntityRenderer {
     this.crate.push(pose(x + sway, y, z, 1, 1, 1, 0, t * 0.3, sway * 0.1));
     // Unten fällt der Schirm zusammen
     const folded = Math.max(0.05, 1 - Math.max(0, t - DROP.falls) / 1.3);
-    this.chutes[b.team].push(pose(x + sway * 1.3, y + 2.6 * folded + 0.5, z, 1.5, 1.5 * folded, 1.5, 0, b.id, sway * 0.12));
+    this.openChute(b.team, pose(x + sway * 1.3, y + 2.6 * folded + 0.5, z, 1.5, 1.5 * folded, 1.5, 0, b.id, sway * 0.12));
   }
 
   /** Das Fabriktor geht auf, kurz bevor ein Fahrzeug fertig ist, und schließt, sobald die Einfahrt frei ist. */
@@ -740,10 +744,22 @@ export class EntityRenderer {
 
   /* ---------- Flugzeuge der Generalsfähigkeiten ---------- */
 
+  /** Kappe in Tarngrün mit Bahnen in der Teamfarbe. */
+  private openChute(team: Team, at: THREE.Matrix4): void {
+    this.chutes[team].push(at);
+    this.canopies.push(at);
+  }
+
   private drawBigPlane(u: Unit, x: number, z: number, heading: number, dt: number): void {
     const y = u.flight!.alt + Math.sin(this.time * 1.3 + u.id) * 0.15;
     const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
-    const scale = u.sortie!.type === 'transport' ? 1.15 : 1;
+    if (u.sortie!.type !== 'bomber') {
+      const sway = Math.sin(this.time * 0.8 + u.id) * 0.03;
+      this.freighters.draw(u.team, x, y, z, 0, heading, sway, this.time * 38 + u.id);
+      if (dt > 0 && u.hp < u.maxHp * 0.6) this.effects.burningTrail(x - sin * 3, y, z - cos * 3, dt);
+      return;
+    }
+    const scale = 1;
     paintFor(u.team);
     this.bombers.push(pose(x, y, z, scale, scale, scale, 0, heading, Math.sin(this.time * 0.8 + u.id) * 0.03));
     if (dt > 0) for (const e of [-1.55, 1.55]) this.effects.jetExhaust(x + cos * e * scale - sin * 2.2, y + 0.2, z - sin * e * scale - cos * 2.2, dt);
@@ -752,34 +768,43 @@ export class EntityRenderer {
   }
 }
 
-/** Schirm aus zwölf Bahnen mit Leinen, die unten zusammenlaufen. Höhe 0 ist die Mitte der Kappe, Farbe wechselt mit der Teamfarbe. */
-function parachute(): THREE.BufferGeometry {
+/**
+ * Rundkappe wie bei Fallschirmjägern: 28 schmale Bahnen mit Scheitelöffnung, eingezogenem Rand und dünnen Leinen.
+ * Höhe 0 ist die Mitte der Kappe. `team`: nur die Bahnen in der Teamfarbe, sonst olivgrüner Stoff und Leinen.
+ */
+function parachute(team: boolean): THREE.BufferGeometry {
   const [position, normal, color]: number[][] = [[], [], []];
-  const GORES = 12;
-  const rings = [[0.02, 0.62], [0.42, 0.56], [0.74, 0.36], [0.95, 0.06], [1, -0.12]] as const;
+  const GORES = 28;
+  const rings = [[0.07, 0.6], [0.3, 0.58], [0.55, 0.49], [0.77, 0.33], [0.93, 0.1], [0.99, -0.1], [0.94, -0.24]] as const;
   const at = (ring: number, a: number, bulge: number): THREE.Vector3 => new THREE.Vector3(Math.sin(a) * rings[ring]![0] * bulge, rings[ring]![1], Math.cos(a) * rings[ring]![0] * bulge);
-  const triangle = (p: THREE.Vector3, q: THREE.Vector3, t: THREE.Vector3, shade: number): void => {
-    const n = q.clone().sub(p).cross(t.clone().sub(p)).normalize();
-    if (n.y < 0) n.negate();
-    for (const v of [p, q, t]) {
+  const add = (points: THREE.Vector3[], shade: readonly [number, number, number], flat = false): void => {
+    const n = points[1]!.clone().sub(points[0]!).cross(points[2]!.clone().sub(points[0]!)).normalize();
+    for (const v of points) {
+      // Weiche Wölbung: Die Normale zeigt vom Kappeninneren weg
+      const m = flat ? n : new THREE.Vector3(v.x, v.y * 1.35 + 0.35, v.z).normalize();
       position!.push(v.x, v.y, v.z);
-      normal!.push(n.x, n.y, n.z);
-      color!.push(shade, shade, shade);
+      normal!.push(m.x, m.y, m.z);
+      color!.push(...shade);
     }
   };
   for (let g = 0; g < GORES; g++) {
-    // Jede Bahn wölbt sich in der Mitte nach außen
     const [a, m, b] = [0, 0.5, 1].map((k) => ((g + k) / GORES) * Math.PI * 2) as [number, number, number];
-    const shade = g % 2 ? 1 : 0.62;
-    for (let k = 1; k < rings.length; k++) for (const [from, to, f, t] of [[a, m, 1, 1.06], [m, b, 1.06, 1]] as const) {
-      const [p0, p1, q0, q1] = [at(k - 1, from, f), at(k - 1, to, t), at(k, from, f), at(k, to, t)];
-      triangle(p0, q0, q1, shade);
-      triangle(p0, q1, p1, shade);
+    const accent = g % 7 === 0;
+    const light = g % 2 ? 1 : 0.86;
+    if (accent === team) for (let k = 1; k < rings.length; k++) {
+      // Zum Rand hin etwas dunkler, an den Nähten eingezogen
+      const tone = light * (1 - k * 0.035);
+      const shade = team ? [tone, tone, tone] as const : [0.2 * tone, 0.235 * tone, 0.115 * tone] as const;
+      for (const [from, to, f, t] of [[a, m, 1, 1.03], [m, b, 1.03, 1]] as const) {
+        const [p0, p1, q0, q1] = [at(k - 1, from, f), at(k - 1, to, t), at(k, from, f), at(k, to, t)];
+        add([p0, q0, q1], shade);
+        add([p0, q1, p1], shade);
+      }
     }
-    // Leine als schmales Dreieck
+    if (team || g % 2) continue;
     const rim = at(rings.length - 1, a, 1);
-    const side = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(0.012);
-    triangle(rim.clone().add(side), rim.clone().sub(side), new THREE.Vector3(0, -0.98, 0), 0.25);
+    const side = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(0.007);
+    add([rim.clone().add(side), rim.clone().sub(side), new THREE.Vector3(Math.sin(a) * 0.06, -1.55, Math.cos(a) * 0.06)], [0.3, 0.3, 0.26], true);
   }
   const g = new THREE.BufferGeometry();
   for (const [name, data] of [['position', position], ['normal', normal], ['color', color]] as const) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(data!), 3));

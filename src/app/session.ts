@@ -8,7 +8,7 @@ import type { Building, Entity, House, Unit, World } from '../sim/types';
 
 export type Mode = 'menu' | 'play' | 'end';
 /** Was der nächste Klick auf die Karte bewirkt. */
-export type Tool = 'none' | 'box' | 'attackMove' | 'guard' | 'strike' | 'super' | PowerType;
+export type Tool = 'none' | 'box' | 'attackMove' | 'guard' | 'strike' | 'super' | 'airborne' | PowerType;
 
 export interface Ghost {
   type: BuildingType;
@@ -60,6 +60,8 @@ export class Session {
   /** Objekt, auf das lange gedrückt wird, und wo der Zeiger steht. */
   inspected: { entity: Entity; x: number; y: number } | null = null;
   readonly markers: Marker[] = [];
+  /** Kurze Rufe über dem Schlachtfeld, etwa „Kritisch!“. */
+  readonly notes: { x: number; y: number; z: number; text: string; color: string; age: number }[] = [];
   /** Angekündigte Einschläge: Gebiet, Beginn der Warnung und Zeitpunkt des ersten Treffers in Spielzeit. */
   readonly warnings: { x: number; z: number; radius: number; from: number; until: number }[] = [];
   /** Pfeil auf der Karte in der Einführung. */
@@ -72,7 +74,7 @@ export class Session {
   setWorld(w: World): void {
     this.world = w;
     this.selection.clear();
-    this.markers.length = this.warnings.length = 0;
+    this.markers.length = this.warnings.length = this.notes.length = 0;
     this.tool = 'none';
     this.ghost = null;
     this.facing = 0;

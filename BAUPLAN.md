@@ -224,6 +224,12 @@ Siebte Runde, Rückmeldung vom Handy am 27.12. Meilenstein 7 und 8 bleiben zu.
 - [x] 112. Karten mit eigenem Reiter im Gefecht, gewählte Karte steht über dem Startknopf
 - [x] 113. Angriffspläne des Computers: Zange, Ablenkung, Belagerung, Hubschrauberschwarm, Sturm, mit Luftunterstützung
 - [x] 114. Unbemannte Sprengfahrzeuge (GRF) und Sturzdrohnen vom Träger (Japan)
+- [x] 115. Luftlandestaffel: vier Transportflugzeuge, zwanzig Fallschirmjäger. Hubschrauber setzen im Flug am Schirm ab
+- [x] 116. Insassen: Zahl über Fahrzeugen und Bunkern, einzeln aussteigen lassen
+- [x] 117. Kritische Treffer bei Raketen
+- [ ] 118. Zehn neue Karten, größer, darunter Großstädte mit festen Basen und offenes Meer
+- [ ] 119. Napalm und Explosionen realistischer
+- [ ] 120. Fehlende Animationen
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

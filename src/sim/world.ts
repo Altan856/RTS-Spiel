@@ -77,6 +77,7 @@ export function createWorld(difficulty: Difficulty, seed: number, map: MapType =
     money: each(() => RULES.startMoney),
     power: each(() => ({ made: 0, used: 0 })),
     cooldowns: each(startCooldowns),
+    airborneIn: each(() => 0),
     kills: each(() => 0),
     losses: each(() => 0),
     ai: each(() => null),

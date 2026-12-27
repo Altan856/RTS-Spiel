@@ -40,6 +40,7 @@ export function step(w: World): void {
   for (const team of w.teams) {
     if (hasBuilding(w, team, 'hq')) w.money[team] += RULES.hqIncome * dt * incomeFactor(w, team);
     w.money[team] += tradeIncome(w, team) * dt;
+    w.airborneIn[team] = Math.max(0, w.airborneIn[team] - dt);
     for (const p of POWER_TYPES) w.cooldowns[team][p] = Math.max(0, w.cooldowns[team][p] - dt);
   }
 

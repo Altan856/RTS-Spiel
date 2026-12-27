@@ -134,8 +134,8 @@ describe('Superwaffen', () => {
 
 it('jeder Computer-General setzt vor allem auf sein Fachgebiet', () => {
   // Nur die Wahl der Einheiten: genug Geld, alle Gebäude stehen
-  const share = (general: GeneralType): number => {
-    const w = createMatch(1, 11, [1], [null, general], ['usa', 'usa'], { map: 'duenen', money: 60000 });
+  const share = (general: GeneralType, seed: number): number => {
+    const w = createMatch(1, seed, [1], [null, general], ['usa', 'usa'], { map: 'duenen', money: 60000 });
     const hq = w.buildings.find((b) => b.team === 1)!;
     for (const [type, x, z] of [['kraftwerk', -9, 0], ['kraftwerk', -9, 6], ['kraftwerk', -9, 12], ['kaserne', 8, 8], ['fabrik', 8, -8], ['labor', 0, 12], ['flugfeld', 0, -20]] as const) spawnBuilding(w, type, 1, hq.cellX + x, hq.cellZ + z, true);
     const seen = new Map<number, [string, number]>();
@@ -146,7 +146,8 @@ it('jeder Computer-General setzt vor allem auf sein Fachgebiet', () => {
     const sum = (list: [string, number][]): number => list.reduce((s, [, cost]) => s + cost, 0);
     return sum([...seen.values()].filter(([type]) => (AI.focus[general].units as string[]).includes(type))) / sum([...seen.values()]);
   };
-  for (const general of GENERAL_TYPES) expect(share(general), general).toBeGreaterThan(0.4);
+  // Der Zufall mischt mit, deshalb zählt der Schnitt aus drei Partien
+  for (const general of GENERAL_TYPES) expect([11, 12, 13].reduce((sum, seed) => sum + share(general, seed), 0) / 3, general).toBeGreaterThan(0.42);
 });
 
 it('ist der Gegner genau dagegen gerüstet, zählt das Fachgebiet weniger', () => {

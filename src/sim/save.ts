@@ -14,7 +14,7 @@ import type { Building, Flight, Hazard, Occupant, Scan, Team, Unit, World } from
 import { addHouse } from './houses';
 import { createWorld, spawnBuilding, spawnUnit, updateVision } from './world';
 
-const VERSION = 26;
+const VERSION = 27;
 
 interface SavedUnit {
   type: UnitType; team: Team; x: number; z: number; heading: number; hp: number;
@@ -55,6 +55,7 @@ export interface SaveGame {
   rng: number;
   money: World['money'];
   cooldowns: World['cooldowns'];
+  airborneIn: World['airborneIn'];
   kills: World['kills'];
   losses: World['losses'];
   ai: World['ai'];
@@ -90,6 +91,7 @@ export function saveWorld(w: World): SaveGame {
     rng: w.rng.state,
     money: w.money,
     cooldowns: w.cooldowns,
+    airborneIn: w.airborneIn,
     kills: w.kills,
     losses: w.losses,
     ai: w.ai,
@@ -135,6 +137,7 @@ export function loadWorld(raw: unknown): World | null {
   w.time = s.time;
   w.money = s.money;
   w.cooldowns = s.cooldowns;
+  w.airborneIn = s.airborneIn;
   w.kills = s.kills;
   w.losses = s.losses;
   w.ai = s.ai;

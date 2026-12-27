@@ -303,6 +303,11 @@ export class Effects {
           if (strays && isAirborne(e.target)) this.flak.launch(e, e.yaw, e.target, strays);
         }
         break;
+      case 'critical':
+        // Etwas Wichtiges getroffen: greller Blitz, Feuerball und Funkenregen
+        if (!isVisibleAt(w, e.x, e.z)) break;
+        this.explode(e.x, e.y, e.z, 1.35, 'feuerball');
+        break;
       case 'impact':
         if (!isVisibleAt(w, e.x, e.z)) break;
         // Je größer das Kaliber, desto größer der Einschlag

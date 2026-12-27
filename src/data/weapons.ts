@@ -4,6 +4,14 @@ export type WeaponKind = 'mg' | 'cannon' | 'rocket' | 'artillery' | 'tower' | 'b
 /** Panzerungsarten: Infanterie, Fahrzeug, Gebäude, Luft, Schiff. */
 export type Armor = 'infantry' | 'vehicle' | 'building' | 'air' | 'ship';
 
+/** Kritischer Treffer: Raketen, die etwas Empfindliches erwischen. Von hinten klappt das öfter. */
+export const CRITICAL = {
+  kinds: ['rocket', 'missile', 'sam', 'salvo', 'ballistic'] as readonly WeaponKind[],
+  chance: 0.12, rear: 0.14, factor: 2.2,
+  /** Schwächere Schüsse zeigen keinen eigenen Effekt, sonst blitzt es bei jeder Salve. */
+  shownFrom: 24,
+};
+
 /**
  * Wirkung je Waffenart gegen jede Panzerung. 0 heißt: kann dieses Ziel nicht treffen.
  * Luft und Boden sind getrennt: Gegen Flugzeuge helfen nur Raketentrupps, Flugabwehr und Jäger.

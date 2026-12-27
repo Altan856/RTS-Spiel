@@ -142,7 +142,7 @@ function stepUnarmed(w: World, u: Unit, dt: number): void {
     return;
   }
   if (u.order === 'move' || u.order === 'attackMove') {
-    if (!u.dropping && moveTowards(w, u, u.goalX, u.goalZ, (wide) => fieldToCell(w, u.goalCell, wide), dt)) {
+    if ((!u.dropping || u.jumping) && moveTowards(w, u, u.goalX, u.goalZ, (wide) => fieldToCell(w, u.goalCell, wide), dt)) {
       const { landAt } = u;
       if (landAt) openRamp(w, u);
       standHere(u);

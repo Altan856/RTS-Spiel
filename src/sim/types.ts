@@ -145,6 +145,10 @@ export interface Unit extends EntityBase {
   /** Hubschrauber: 1 = in der Luft, 0 = gelandet. */
   hover: number;
   dropIn: number;
+  /** Springen im Flug mit Fallschirmen ab, statt sich abzuseilen. */
+  jumping?: boolean;
+  /** Nur noch so viele steigen aus, ohne Angabe alle. */
+  dropOnly?: number;
   /** Landungsboot: Hierher sollen die Truppen, sobald es am Strand liegt. */
   landAt: { x: number; z: number; onward: boolean } | null;
   /** Wann zuletzt ein Sanitäter geholfen hat. */
@@ -479,6 +483,7 @@ export interface Variety {
 export type GameEvent =
   /** `mount`: Nummer des Nebengeschützes, ohne Angabe schoss der Hauptturm. */
   | { type: 'shot'; shooter: Entity; weapon: WeaponKind; x: number; y: number; z: number; yaw: number; target: Entity; mount?: number }
+  | { type: 'critical'; x: number; y: number; z: number; damage: number; team: Team }
   | { type: 'impact'; weapon: WeaponKind; damage: number; x: number; y: number; z: number }
   | { type: 'bombHit'; kind: BombKind; x: number; z: number; radius: number }
   /** Beschuss durch eine Fähigkeit beginnt in `seconds` Sekunden. */
@@ -566,6 +571,8 @@ export interface World {
   money: PerTeam<number>;
   power: PerTeam<PowerBalance>;
   cooldowns: PerTeam<Record<PowerType, number>>;
+  /** Sekunden, bis die Luftlandestaffel wieder bereit ist. */
+  airborneIn: PerTeam<number>;
   kills: PerTeam<number>;
   losses: PerTeam<number>;
   /** Computergesteuerte Seiten, sonst null. */
