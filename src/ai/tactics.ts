@@ -2,10 +2,11 @@
  * Angriffsplanung des Computers ab „Normal“: schwache Stellen suchen, sich sammeln, umgehen, mit zwei Gruppen zugleich angreifen,
  * Geschütze auf Türme ansetzen, Angeschlagene herausziehen und Verbündeten helfen. Nur Befehle, wie beim Menschen.
  */
-import { AI } from '../data/ai';
+import { AI, type TacticType } from '../data/ai';
 import { CELL, cellAt, ROCK_CELLS, WORLD } from '../map/terrain';
 import { execute } from '../sim/commands';
 import { mendsAt } from '../sim/mend';
+import { flies } from '../sim/units';
 import type { AiState, AttackGroup, Building, Team, Unit, World } from '../sim/types';
 import { allied } from '../sim/world';
 
@@ -35,40 +36,95 @@ function chooseTarget(w: World, team: Team, enemy: Building[], from: Spot, avoid
   return best;
 }
 
-/** Bereitstellung kurz vor dem Ziel: die Seite, auf der am wenigsten steht, ohne großen Umweg. */
-function approach(w: World, team: Team, target: Spot, from: Spot): Spot {
+/** Bereitstellung kurz vor dem Ziel: die Seite, auf der am wenigsten steht, ohne großen Umweg. `apart`: weit weg von dieser Seite. */
+function approach(w: World, team: Team, target: Spot, from: Spot, apart: Spot | null = null, distance: number = T.stageDistance): Spot {
   const direct = Math.atan2(from.x - target.x, from.z - target.z);
+  const other = apart && Math.atan2(apart.x - target.x, apart.z - target.z);
   let best: Spot = target;
   let bestScore = Infinity;
   for (let i = 0; i < 12; i++) {
     const a = direct + (i / 12) * Math.PI * 2;
-    const p = { x: target.x + Math.sin(a) * T.stageDistance, z: target.z + Math.cos(a) * T.stageDistance };
+    const p = { x: target.x + Math.sin(a) * distance, z: target.z + Math.cos(a) * distance };
     if (p.x < 6 || p.z < 6 || p.x > WORLD - 6 || p.z > WORLD - 6 || ROCK_CELLS[cellAt(p.x, p.z)]) continue;
-    const score = dangerAt(w, team, p) * T.fear * 1.5 + far(p, from) * 0.5 + w.rng.next() * T.whim * 0.4;
+    const turn = other === null ? Math.PI : Math.abs(Math.atan2(Math.sin(a - other), Math.cos(a - other)));
+    const score = dangerAt(w, team, p) * T.fear * 1.5 + far(p, from) * 0.5 + w.rng.next() * T.whim * 0.4 + (turn < T.pincerAngle ? 200 : 0);
     if (score < bestScore) [best, bestScore] = [p, score];
   }
   return best;
 }
 
-/** Schickt eine neue Welle los. Große Wellen teilen sich auf zwei Ziele auf. */
+const isGun = (u: Unit): boolean => (u.def.weapon?.minRange ?? 0) > 0;
+const towersNear = (w: World, team: Team, at: Spot, radius: number): Building[] => w.buildings.filter((b) => b.def.weapon && b.done && !b.dead && !allied(w, b.team, team) && far(b, at) < radius);
+
+/** Welche Angriffspläne gerade möglich sind, und einen davon auslosen. */
+export function drawPlan(w: World, team: Team, ai: AiState, troops: Unit[], target: Spot): TacticType {
+  const general = w.generals[team];
+  const possible: Record<TacticType, boolean> = {
+    sturm: true, zange: true, ablenkung: true,
+    belagerung: troops.filter(isGun).length >= T.siege.guns && towersNear(w, team, target, T.siege.towers).length > 0,
+    schwarm: troops.filter(flies).length >= T.swarm.from,
+  };
+  const weight = (p: TacticType): number => {
+    const { weight: base, from, likes } = T.plans[p];
+    return possible[p] && troops.length >= from ? base * ((general && likes[general]) || 1) * (likes[ai.style] ?? 1) : 0;
+  };
+  const plans = Object.keys(T.plans) as TacticType[];
+  let r = w.rng.next() * plans.reduce((sum, p) => sum + weight(p), 0);
+  return plans.find((p) => (r -= weight(p)) < 0) ?? 'sturm';
+}
+
+/** Schickt eine neue Welle los. Wie sie angreift, sagt der ausgeloste Plan. */
 export function launch(w: World, team: Team, ai: AiState, base: Spot, enemy: Building[], troops: Unit[]): void {
-  const groups: Unit[][] = [troops];
-  // Schnelle Fahrzeuge bilden die zweite Zange, wenn genug Truppen da sind
-  if (troops.length >= T.splitFrom) {
-    const quick = [...troops].sort((a, b) => b.def.speed - a.def.speed).slice(0, Math.floor(troops.length * 0.38));
-    groups[0] = troops.filter((u) => !quick.includes(u));
-    groups.push(quick);
-  }
-  let first: Spot | null = null;
-  for (const g of groups) {
-    const target = chooseTarget(w, team, enemy, base, first);
-    first ??= target;
-    const stage = approach(w, team, target, base);
-    for (const u of g) u.inWave = true;
-    if (T.formation) execute(w, team, { type: 'formation', units: ids(g), on: true });
-    ai.groups.push({ units: ids(g), stage: 'anmarsch', x: stage.x, z: stage.z, target: target.id, since: w.time });
-    execute(w, team, { type: 'attackMove', units: ids(g), x: stage.x, z: stage.z });
-  }
+  const target = chooseTarget(w, team, enemy, base);
+  const plan = drawPlan(w, team, ai, troops, target);
+  const send = (units: Unit[], role: AttackGroup['role'], stage: Spot, goal: Building): void => {
+    if (!units.length) return;
+    for (const u of units) u.inWave = true;
+    if (T.formation && role !== 'koeder' && role !== 'schwarm') execute(w, team, { type: 'formation', units: ids(units), on: true });
+    ai.groups.push({ units: ids(units), role, stage: 'anmarsch', x: stage.x, z: stage.z, target: goal.id, since: w.time });
+    execute(w, team, { type: role === 'schwarm' ? 'move' : 'attackMove', units: ids(units), x: stage.x, z: stage.z });
+  };
+  if (plan === 'zange') {
+    // Zwei gleich starke Hälften, jede mit Panzern und Soldaten, aus zwei Richtungen auf dasselbe Ziel
+    const sorted = [...troops].sort((a, b) => a.type.localeCompare(b.type) || a.id - b.id);
+    const [left, right] = [sorted.filter((_, i) => i % 2 === 0), sorted.filter((_, i) => i % 2 === 1)];
+    const first = approach(w, team, target, base);
+    send(left, 'haupt', first, target);
+    send(right, 'zange', approach(w, team, target, base, first), target);
+  } else if (plan === 'ablenkung') {
+    // Ein paar Schnelle locken die Verteidiger auf die falsche Seite, dann schlägt die Hauptmacht zu
+    const bait = [...troops].filter((u) => !isGun(u)).sort((a, b) => b.def.speed - a.def.speed).slice(0, T.bait.size);
+    const decoy = chooseTarget(w, team, enemy, base, target);
+    const main = approach(w, team, target, base, decoy);
+    send(bait, 'koeder', approach(w, team, decoy, base, main), decoy);
+    send(troops.filter((u) => !bait.includes(u)), 'haupt', main, target);
+  } else if (plan === 'belagerung') {
+    const guns = troops.filter(isGun);
+    const reach = Math.min(...guns.map((u) => u.def.weapon!.range)) * T.siege.standOff;
+    const tower = towersNear(w, team, target, T.siege.towers).sort((a, b) => far(a, base) - far(b, base))[0]!;
+    send(troops, 'belagerung', approach(w, team, tower, base, null, Math.max(reach, 14)), target);
+  } else if (plan === 'schwarm') {
+    // Hubschrauber und Drohnen fliegen um die Flugabwehr herum auf das wertvollste Ziel dahinter
+    const swarm = troops.filter(flies);
+    const cover = (b: Spot): number => w.buildings.filter((d) => !allied(w, d.team, team) && (d.type === 'luftabwehr' || d.type === 'flak') && far(d, b) < 30).length + w.units.filter((u) => !allied(w, u.team, team) && (u.type === 'stachel' || u.type === 'kuppel') && far(u, b) < 26).length;
+    const prey = enemy.reduce((a, b) => (far(b, base) * 0.2 - AI.targetValue[b.type] * 1.5 + cover(b) * T.swarm.fear < far(a, base) * 0.2 - AI.targetValue[a.type] * 1.5 + cover(a) * T.swarm.fear ? b : a));
+    send(swarm, 'schwarm', approach(w, team, prey, base), prey);
+    const rest = troops.filter((u) => !swarm.includes(u));
+    if (rest.length >= T.pushFrom) send(rest, 'haupt', approach(w, team, target, base), target);
+  } else send(troops, 'haupt', approach(w, team, target, base), target);
+}
+
+/** Kann die Gruppe losschlagen? Zangen warten aufeinander, die Hauptmacht auf den Köder. */
+function isReady(w: World, ai: AiState, g: AttackGroup, troops: Unit[]): boolean {
+  const waited = w.time - g.since;
+  if (waited > T.patience) return true;
+  const there = troops.filter((u) => far(u, g) < T.gatherRadius).length >= troops.length * T.gatherShare;
+  if (!there) return troops.filter((u) => u.target).length > troops.length * 0.4;
+  if (g.role === 'koeder' || g.role === 'schwarm' || g.role === 'belagerung') return true;
+  const bait = ai.groups.find((o) => o.role === 'koeder');
+  if (bait) return bait.stage === 'angriff' && w.time - bait.since > T.bait.lead;
+  const other = ai.groups.find((o) => o !== g && o.stage === 'anmarsch' && (o.role === 'zange' || o.role === 'haupt'));
+  return !other || waited > T.waitForOther;
 }
 
 /** Führt laufende Angriffe weiter. */
@@ -80,26 +136,40 @@ export function direct(w: World, team: Team, ai: AiState, base: Building, enemy:
     const troops = g.units.map((id) => byId.get(id)!);
     const at = centre(troops);
     pullOut(w, team, g, troops, at, base);
-    if (outmatched(w, team, troops, at, base)) {
+    const done = g.role === 'koeder' && g.stage === 'angriff' && w.time - g.since > T.bait.stay;
+    if (done || outmatched(w, team, troops, at, base)) {
       execute(w, team, { type: 'move', units: ids(troops), x: base.x + 6, z: base.z + 10 });
       for (const u of troops) u.inWave = false;
       ai.groups.splice(ai.groups.indexOf(g), 1);
-      ai.nextWave = Math.max(ai.nextWave, w.time + AI.regroupSeconds);
+      if (g.role !== 'koeder') ai.nextWave = Math.max(ai.nextWave, w.time + AI.regroupSeconds);
       continue;
     }
     if (g.stage === 'anmarsch') {
-      const there = troops.filter((u) => far(u, g) < T.gatherRadius).length;
-      const fighting = troops.filter((u) => u.target).length > troops.length * 0.4;
-      // Alle da, zu lange gewartet oder schon entdeckt: angreifen. Zwei Gruppen warten aufeinander.
-      const other = ai.groups.find((o) => o !== g && o.stage === 'anmarsch');
-      const ready = there >= troops.length * T.gatherShare && (!other || w.time - g.since > T.waitForOther || byId.size < T.splitFrom * 0.6);
-      if (!ready && !fighting && w.time - g.since < T.patience) continue;
-      g.stage = 'angriff';
+      if (!isReady(w, ai, g, troops)) continue;
       g.since = w.time;
+      if (g.role === 'belagerung') {
+        g.stage = 'belagerung';
+        // Geschütze nehmen sich die Türme vor, alle anderen sichern sie ringsum
+        const guards = troops.filter((u) => !isGun(u));
+        execute(w, team, { type: 'formation', units: ids(troops), on: false });
+        if (guards.length) execute(w, team, { type: 'guard', units: ids(guards), x: g.x, z: g.z });
+        siege(w, team, troops, at);
+        continue;
+      }
+      g.stage = 'angriff';
       strike(w, team, g, troops, enemy, at);
+      callSupport(w, ai, g, enemy);
       continue;
     }
     siege(w, team, troops, at);
+    if (g.stage === 'belagerung') {
+      if (troops.some(isGun) && towersNear(w, team, g, T.siegeRadius).length && w.time - g.since < T.siege.longest) continue;
+      g.stage = 'angriff';
+      g.since = w.time;
+      strike(w, team, g, troops, enemy, at);
+      callSupport(w, ai, g, enemy);
+      continue;
+    }
     const idle = troops.filter((u) => u.order === 'idle' && !u.target);
     const alive = enemy.some((b) => b.id === g.target);
     if (!alive || idle.length > troops.length * 0.5) strike(w, team, g, alive ? idle : troops, enemy, at);
@@ -109,6 +179,12 @@ export function direct(w: World, team: Team, ai: AiState, base: Building, enemy:
       execute(w, team, { type: 'attackMove', units: [u.id], x: next.x, z: next.z });
     }
   }
+}
+
+/** Mit dem Sturm kommen die Jets: Für eine Weile gehen Ziele rund um den Angriff vor. */
+function callSupport(w: World, ai: AiState, g: AttackGroup, enemy: Building[]): void {
+  const target = enemy.find((b) => b.id === g.target);
+  if (target && g.role !== 'koeder') ai.support = { x: target.x, z: target.z, until: w.time + T.support.seconds };
 }
 
 function strike(w: World, team: Team, g: AttackGroup, troops: Unit[], enemy: Building[], at: Spot): void {

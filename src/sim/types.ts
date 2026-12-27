@@ -411,7 +411,9 @@ export interface March {
 /** Angriffsgruppe des Computers: marschiert in die Bereitstellung, dann zum Ziel. */
 export interface AttackGroup {
   units: number[];
-  stage: 'anmarsch' | 'angriff';
+  stage: 'anmarsch' | 'belagerung' | 'angriff';
+  /** Aufgabe im Angriffsplan: Hauptmacht, zweite Zange, Köder, Belagerer oder Hubschrauberschwarm. */
+  role: 'haupt' | 'zange' | 'koeder' | 'belagerung' | 'schwarm';
   x: number;
   z: number;
   /** Nummer des Gebäudes. */
@@ -425,6 +427,8 @@ export interface AiState {
   /** Plant Angriffe, statt nur in Wellen anzulaufen. */
   tactics: boolean;
   groups: AttackGroup[];
+  /** Laufender Sturm, den die Jets unterstützen. */
+  support: { x: number; z: number; until: number } | null;
   nextWave: number;
   waveSize: number;
   nextAirstrike: number;

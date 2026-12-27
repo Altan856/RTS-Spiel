@@ -55,7 +55,7 @@
       <button id="show"><b>Animationsprobe</b><small>Alle Einheiten im Dauergefecht ansehen</small></button>
     </nav>
     <div class="page" data-page="skirmish" data-title="Gefecht" data-up="solo" hidden>
-      <div id="steps" role="tablist"><button data-step="you" aria-pressed="true">Du</button><button data-step="foe">Gegner</button><button data-step="rules">Regeln</button></div>
+      <div id="steps" role="tablist"><button data-step="you" aria-pressed="true">Du</button><button data-step="map">Karte</button><button data-step="foe">Gegner</button><button data-step="rules">Regeln</button></div>
       <div id="lobby" data-step="you">
         <section class="side" data-part="you">
           <h2>Dein Land</h2><div class="lands" id="lands"></div><p id="perk"></p><div id="landCard" hidden><img alt="" data-p="hq"><img alt="" data-p="spezial"><p><small>Spezialeinheit</small><b></b><span></span></p></div>
@@ -70,8 +70,10 @@
           <h2>Farbe des Gegners</h2><div class="colors" id="foeColor"></div>
           <h2>Schwierigkeit</h2><div class="row" id="diff"><button data-d="0">Leicht</button><button data-d="1">Normal</button><button data-d="2">Schwer</button></div>
         </section>
-        <section class="side" data-part="rules">
+        <section class="side" data-part="map">
           <h2>Karte</h2><div id="mapPick"><canvas id="mapView" width="216" height="216"></canvas><div><b id="mapName"></b><p id="mapText"></p></div></div><div id="maps"></div>
+        </section>
+        <section class="side" data-part="rules">
           <h2>Siegziel</h2><div class="row" id="victory"></div><p id="victoryText"></p>
           <h2>Ereignisse</h2><div class="row" id="events"><button data-v="1">An</button><button data-v="">Aus</button></div>
           <h2>Startgeld</h2><div class="row" id="money"></div>

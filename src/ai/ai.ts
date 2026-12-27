@@ -402,7 +402,11 @@ function commandJets(w: World, team: Team, base: Building): void {
     ...w.units.filter((u) => !allied(w, u.team, team) && u.def.armor === 'vehicle'),
     ...w.buildings.filter((b) => !allied(w, b.team, team) && b.type !== 'hq' && !isWall(b)),
   ];
-  const score = (t: Unit | Building): number => t.def.cost * (t.kind === 'unit' && !t.def.weapon ? 1.6 : 1) * (0.6 + w.rng.next() * 0.8) - danger(t) * 450;
+  // Läuft gerade ein Sturm, geht die Hilfe dort vor: Flugabwehr und Türme zuerst
+  const support = w.ai[team]!.support;
+  const { radius, bonus, defences } = AI.tactics.support;
+  const helps = (t: Unit | Building): number => (!support || support.until < w.time || Math.hypot(t.x - support.x, t.z - support.z) > radius ? 0 : bonus + (t.kind === 'building' && t.def.weapon ? defences : 0));
+  const score = (t: Unit | Building): number => t.def.cost * (t.kind === 'unit' && !t.def.weapon ? 1.6 : 1) * (0.6 + w.rng.next() * 0.8) - danger(t) * 450 + helps(t);
   const best = targets.map((t) => ({ t, s: score(t) })).filter((e) => e.s > 200).sort((a, b) => b.s - a.s);
   // Große Verbände teilen sich auf mehrere Ziele auf
   for (let i = 0; i * AI.jetsPerTarget < ready.length && best[i]; i++) execute(w, team, { type: 'attack', units: ids(ready.slice(i * AI.jetsPerTarget, (i + 1) * AI.jetsPerTarget)), target: best[i]!.t.id });

@@ -123,7 +123,7 @@ export class Lobby {
     byId('victory').innerHTML = '<button data-v="">Zufall</button>' + VICTORY_TYPES.map((v) => `<button data-v="${v}">${VICTORY[v].name}</button>`).join('');
     byId('daytime').innerHTML = DAYTIME_TYPES.map((t) => `<button data-v="${t}">${DAYTIMES[t].name}</button>`).join('');
     byId('speed').innerHTML = SPEEDS.map((s, i) => `<button data-v="${i}">${s.name}</button>`).join('');
-    byId('maps').innerHTML = MAP_TYPES.map((m) => `<button data-v="${m}"><img alt="" src="${mapPicture(m)}"><b>${MAPS[m].name}</b></button>`).join('');
+    byId('maps').innerHTML = MAP_TYPES.map((m) => `<button data-v="${m}"><img alt="" src="${mapPicture(m)}"><b>${MAPS[m].name}</b><small>${MAPS[m].islands ? 'Inseln' : MAPS[m].naval ? 'mit Meer' : ''}</small></button>`).join('');
     mountFlags(byId('lobby'));
   }
 
@@ -233,7 +233,7 @@ export class Lobby {
     const { sides } = MODES[mode];
     const all = [side(0, `${COUNTRIES[country].name}, ${generals[general]}`), side(1, named(foeCountry)), ...this.choice.slots.map((o, i) => side(i + 2, named(o.country)))];
     const groups = [...new Set<number>(sides)].map((g) => all.filter((_, t) => sides[t] === g).join(' + '));
-    byId('versus').innerHTML = groups.join(' <em>gegen</em> ');
+    byId('versus').innerHTML = `${groups.join(' <em>gegen</em> ')}<small>Karte: ${MAPS[map].name}</small>`;
     this.drawMap();
   }
 

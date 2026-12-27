@@ -118,6 +118,7 @@ export function createAi(difficulty: Difficulty, style: StyleType = 'ausgewogen'
     style,
     tactics: d.tactics,
     groups: [],
+    support: null,
     nextWave: d.firstWave * s.first,
     waveSize: Math.max(3, Math.round(d.waveSize * s.size)),
     nextAirstrike: d.airstrikeEvery * AI.firstAirstrikeFactor,

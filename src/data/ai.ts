@@ -4,6 +4,8 @@ import type { UnitType } from './units';
 import type { UpgradeType } from './upgrades';
 import type { StyleType } from './variety';
 
+export type TacticType = 'sturm' | 'zange' | 'ablenkung' | 'belagerung' | 'schwarm';
+
 export interface Focus {
   early: BuildingType[];
   more: BuildingType[];
@@ -134,8 +136,27 @@ export const AI = {
     gatherShare: 0.7,
     patience: 75,
     waitForOther: 45,
-    /** Ab so vielen Truppen greifen zwei Gruppen verschiedene Ziele an. */
-    splitFrom: 12,
+    /**
+     * Angriffspläne. Vor jeder Welle wird einer ausgelost, der gerade möglich ist: `weight` ist die Grundchance, `from` die Mindestzahl an Truppen,
+     * `likes` macht ihn bei passenden Generälen und Spielstilen häufiger.
+     */
+    plans: {
+      sturm: { weight: 24, from: 0, likes: { masse: 2, panzerkeil: 1.6 } },
+      zange: { weight: 30, from: 8, likes: { panzer: 1.6, blitz: 1.8 } },
+      ablenkung: { weight: 26, from: 9, likes: { technik: 1.8, blitz: 1.4 } },
+      belagerung: { weight: 26, from: 6, likes: { artillerie: 2.4, festung: 2 } },
+      schwarm: { weight: 30, from: 6, likes: { luft: 2.4, luftmacht: 1.8 } },
+    } as Record<TacticType, { weight: number; from: number; likes: Partial<Record<GeneralType | StyleType, number>> }>,
+    /** Zange: Die zweite Gruppe kommt aus einer Richtung, die mindestens so weit gedreht ist (Bogenmaß). */
+    pincerAngle: 1.9,
+    /** Köder: so viele schnelle Einheiten, so viele Sekunden Vorsprung vor dem Hauptangriff, so lange bleibt er dran. */
+    bait: { size: 3, lead: 9, stay: 26 },
+    /** Belagerung: ab so vielen Geschützen, so weit bleiben sie von den Türmen weg (Anteil der Reichweite), höchstens so lange, Umkreis um das Ziel. */
+    siege: { guns: 2, standOff: 0.85, longest: 80, towers: 26 },
+    /** Schwarm: ab so vielen Hubschraubern oder Drohnen, Abschreckung je Flugabwehr am Ziel. */
+    swarm: { from: 3, fear: 55 },
+    /** Beim Sturm fliegen die Jets so lange bevorzugt Ziele in diesem Umkreis an, Flugabwehr zuerst. */
+    support: { seconds: 40, radius: 34, bonus: 900, defences: 700 },
     siegeRadius: 42,
     pullOutBelow: 0.3,
     guardRadius: 22,

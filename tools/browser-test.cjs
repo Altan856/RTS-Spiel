@@ -332,6 +332,10 @@ async function phone(browser, watch, name, device) {
   await openSkirmish(page, 'tap');
   await page.waitForTimeout(400);
   await shot(page, `${name}-1b-gefecht`);
+  await page.tap('#steps [data-step="map"]');
+  await page.waitForTimeout(400);
+  await shot(page, `${name}-1e-karten`);
+  expect((await page.locator('#maps button').count()) >= 14, 'Alle Karten stehen zur Wahl');
   await page.tap('#steps [data-step="foe"]');
   await page.waitForTimeout(400);
   await shot(page, `${name}-1c-gegner`);
