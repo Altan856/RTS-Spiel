@@ -655,7 +655,7 @@ export class Game {
     this.perf.setPlaying(true);
     this.resize();
     const { stage } = this.view;
-    stage.distance = stage.width < stage.height ? 66 : 56;
+    stage.distance = stage.width < stage.height ? 58 : 50;
     this.hud.showTab('b');
   }
 
@@ -898,7 +898,7 @@ export class Game {
     const [x, z] = this.session.world.homes[HUMAN];
     stage.look.x = (x + 9 + Math.sin(t * 0.00006) * 7) * CELL;
     stage.look.z = (z - 2 + Math.cos(t * 0.00005) * 4) * CELL;
-    stage.distance = stage.width < stage.height ? 74 : 58;
+    stage.distance = stage.width < stage.height ? 66 : 54;
     this.view.draw(this.session, dt, this.session.mode === 'menu' ? this.accumulator / TICK : 1);
   }
 

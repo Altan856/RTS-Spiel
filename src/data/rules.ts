@@ -1,7 +1,10 @@
 /** Allgemeine Spielregeln. */
 export const RULES = {
   /** Fahrzeuge auf Straßen: Faktor auf die Geschwindigkeit. */
-  roadPace: 1.22,
+  roadPace: 1.3,
+  /** Fahrzeuge meiden offenes Gelände, wenn eine Straße in die Richtung führt: Aufschlag je Zelle (ein gerader Schritt kostet 10). Kürzer als `roadsFrom` fahren sie einfach geradeaus. */
+  offRoad: 5,
+  roadsFrom: 34,
   /** Truppenlimit für den Computer, nach Zahl der Seiten, damit das Spiel flüssig bleibt. Menschen haben keins. */
   unitCap: { 2: 100, 3: 72, 4: 56, 5: 46, 6: 40 } as Record<number, number>,
   startMoney: 4000,

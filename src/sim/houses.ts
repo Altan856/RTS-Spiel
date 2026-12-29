@@ -7,7 +7,7 @@ import { UNITS, type UnitType } from '../data/units';
 import { TAU } from '../core/math';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { GARRISON, RANKS, TRANSPORT } from '../data/rules';
-import { CELL, cellAt, GRID, MAP, STREETS } from '../map/terrain';
+import { CELL, cellAt, GRID, MAP, ROAD_CELLS, ROCK_CELLS, STREETS } from '../map/terrain';
 import { freeSpot } from './collision';
 import { earnCareer } from './career';
 import { findTarget, reload, shoot } from './combat';
@@ -47,9 +47,25 @@ export function addHouse(w: World, type: BuildingType, cx: number, cz: number): 
   return house;
 }
 
+/** Einzelne Häuser rücken so weit wie nötig zur Seite, damit die Straße frei bleibt. */
+function besideRoad(size: number, x: number, z: number): [number, number] {
+  const free = (a: number, b: number): boolean => {
+    for (let i = 0; i < size; i++) for (let k = 0; k < size; k++) {
+      const c = (b + k) * GRID + a + i;
+      if (ROAD_CELLS[c] || ROCK_CELLS[c]) return false;
+    }
+    return true;
+  };
+  if (free(x, z)) return [x, z];
+  for (let r = 1; r < 10; r++) for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) {
+    if (Math.max(Math.abs(a), Math.abs(b)) === r && free(x + a, z + b)) return [x + a, z + b];
+  }
+  return [x, z];
+}
+
 /** Stellt die Zivilgebäude der Karte auf, punktsymmetrisch wie alles andere. */
 export function placeHouses(w: World): void {
-  for (const [type, x, z] of [...MAP.houses, ...STREETS.plots.map((p) => [p.type, p.x, p.z] as const)]) {
+  for (const [type, x, z] of [...MAP.houses.map(([t, hx, hz]) => [t, ...besideRoad(BUILDINGS[t].size, hx, hz)] as const), ...STREETS.plots.map((p) => [p.type, p.x, p.z] as const)]) {
     const { size } = BUILDINGS[type];
     addHouse(w, type, x, z);
     addHouse(w, type, GRID - x - size, GRID - z - size);

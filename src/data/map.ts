@@ -10,7 +10,7 @@ export const SEA_LEVEL = -0.75;
 /** Ellipse in Zellen: Mitte x, Mitte z, Radius x, Radius z. */
 export type Ellipse = readonly [x: number, z: number, rx: number, rz: number];
 /** Städte: Straßenbreite, Breite der Landstraßen, Anteil der Parks und der Lücken zwischen Häusern. */
-export const TOWN = { street: 4, country: 3.4, parks: 0.13, /** Breite der Allee. */ avenue: 6, /** Blöcke werden um bis zu so viele Zellen breiter oder schmaler, nie schmaler als. */ uneven: 3, narrowest: 7, /** So oft wird ein Block mit dem Nachbarn zusammengelegt. */ joined: 0.16 };
+export const TOWN = { street: 6, country: 5.6, parks: 0.13, /** Breite der Allee. */ avenue: 8, /** Blöcke werden um bis zu so viele Zellen breiter oder schmaler, nie schmaler als. */ uneven: 3, narrowest: 7, /** So oft wird ein Block mit dem Nachbarn zusammengelegt. */ joined: 0.16 };
 /** Fahrbahnhöhe von Brücken. */
 export const DECK = 0.5;
 
@@ -46,6 +46,9 @@ export interface MapDef {
   /** Zivilgebäude: linke obere Zelle. Die andere Hälfte entsteht gespiegelt. */
   houses: readonly (readonly [CivilType, number, number])[];
 }
+
+/** Für diese Straßenbreite sind die Städte im Grundmaß gezeichnet. */
+const DRAWN_STREET = 4;
 
 /** Karten im Grundmaß. Gespielt wird auf den vergrößerten, siehe `enlarge`. */
 const BASE: Record<MapType, MapDef> = {
@@ -418,8 +421,8 @@ const BASE: Record<MapType, MapDef> = {
 };
 /** Kantenlänge, auf die jede Karte wächst, in Zellen. */
 const SIZE: Record<MapType, number> = {
-  rotfels: 152, duenen: 160, frost: 152, bucht: 160, inseln: 164, kreuzstadt: 176, zweistrom: 188, archipel: 186, metropole: 204, atoll: 180, fjord: 176, meerenge: 196, weltmeer: 216, canyon: 184,
-  grossstadt: 204, hafenstadt: 196, zwillinge: 200, schlucht: 204, winterstadt: 200, wuestenstadt: 208, grenzstrom: 208, offensee: 200, vierecke: 208, ozean: 216, altstadt: 200, inselstadt: 204, dreistaedte: 208, polarhafen: 208,
+  rotfels: 194, duenen: 204, frost: 194, bucht: 204, inseln: 208, kreuzstadt: 224, zweistrom: 238, archipel: 236, metropole: 260, atoll: 228, fjord: 224, meerenge: 248, weltmeer: 264, canyon: 234,
+  grossstadt: 260, hafenstadt: 248, zwillinge: 254, schlucht: 260, winterstadt: 254, wuestenstadt: 264, grenzstrom: 264, offensee: 254, vierecke: 264, ozean: 264, altstadt: 254, inselstadt: 260, dreistaedte: 264, polarhafen: 264,
 };
 /** Umkreis eines Startplatzes, in dem die Vorräte nah an der Basis bleiben, und wie weit sie trotzdem hinausrücken. */
 const NEAR_HOME = { radius: 20, spread: 1.12 };
@@ -440,10 +443,12 @@ function enlarge(d: MapDef, grid: number): MapDef {
   });
   const place = (x: number, z: number): [number, number] => {
     for (const t of towns) {
-      const [w, h] = [(t.from.nx * (t.from.block + TOWN.street)) / 2 + 3, (t.from.nz * (t.from.block + TOWN.street)) / 2 + 3];
-      if (Math.abs(x - t.from.x) <= w && Math.abs(z - t.from.z) <= h) return [t.x + x - t.from.x, t.z + z - t.from.z];
+      const [w, h] = [(t.from.nx * (t.from.block + DRAWN_STREET)) / 2 + 3, (t.from.nz * (t.from.block + DRAWN_STREET)) / 2 + 3];
+      // Breitere Straßen machen die Stadt größer, alles darin rückt entsprechend nach außen
+      const wider = (t.from.block + TOWN.street) / (t.from.block + DRAWN_STREET);
+      if (Math.abs(x - t.from.x) <= w && Math.abs(z - t.from.z) <= h) return [t.x + (x - t.from.x) * wider, t.z + (z - t.from.z) * wider];
       // Dasselbe für die gespiegelte Stadt
-      if (Math.abs(old - x - t.from.x) <= w && Math.abs(old - z - t.from.z) <= h) return [grid - (t.x + old - x - t.from.x), grid - (t.z + old - z - t.from.z)];
+      if (Math.abs(old - x - t.from.x) <= w && Math.abs(old - z - t.from.z) <= h) return [grid - (t.x + (old - x - t.from.x) * wider), grid - (t.z + (old - z - t.from.z) * wider)];
     }
     return [to(x), to(z)];
   };

@@ -4,8 +4,8 @@
  * Alle folgen einer gemeinsamen Linie, jeder auf seiner Spur. In Engstellen wird daraus eine Kolonne.
  */
 import { clamp, sq } from '../core/math';
-import { FORMATIONS, MARCH, type Shape, STEERING } from '../data/rules';
-import { CELL, cellAt, GRID, WORLD } from '../map/terrain';
+import { FORMATIONS, MARCH, RULES, type Shape, STEERING } from '../data/rules';
+import { CELL, cellAt, GRID, STREETS, WORLD } from '../map/terrain';
 import { fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint, onWater, walkAs } from './pathing';
 import type { March, Unit, World } from './types';
 import { flies, layerOf, LAYERS, swims } from './units';
@@ -114,12 +114,12 @@ function layout(units: Unit[], angle: number, width: number, shape: Shape): Map<
 }
 
 /** Gemeinsame Linie von der Mitte der Gruppe zum Ziel, geglättet, mit dem freien Platz auf beiden Seiten. */
-function trace(w: World, m: March, sx: number, sz: number, air: boolean): void {
+function trace(w: World, m: March, sx: number, sz: number, air: boolean, byRoad: boolean): void {
   const corners: Place[] = [[sx, sz]];
   let [x, z] = [sx, sz];
   for (let i = 0; i < 90; i++) {
-    if (air || lineIsFree(w, x, z, m.x, m.z, 1.4)) break;
-    const next = nextWaypoint(w, x, z, fieldToCell(w, m.cell, true), 1.4) ?? nextWaypoint(w, x, z, fieldToCell(w, m.cell));
+    if (air || ((!byRoad || Math.hypot(m.x - x, m.z - z) < RULES.roadsFrom) && lineIsFree(w, x, z, m.x, m.z, 1.4))) break;
+    const next = nextWaypoint(w, x, z, fieldToCell(w, m.cell, true), 1.4, byRoad) ?? nextWaypoint(w, x, z, fieldToCell(w, m.cell));
     if (!next || Math.hypot(next[0] - x, next[1] - z) < 0.3) break;
     corners.push(next);
     [x, z] = next;
@@ -257,7 +257,7 @@ function formGroup(w: World, group: Unit[], order: March['order'], x: number, z:
   const goal = air ? cellAt(x, z) : freeCellNear(w, cellAt(x, z));
   const [gx, gz]: Place = isBlocked(w, cellAt(x, z)) && !air ? [((goal % GRID) + 0.5) * CELL, (Math.floor(goal / GRID) + 0.5) * CELL] : [x, z];
   const march: March = { order, shape, x: gx, z: gz, cell: goal, pace, gathering: way > MARCH.gatherFrom, time: 0, limit: 0, path: [], free: [], natural, width: natural, changed: -99 };
-  if (way > MARCH.gatherFrom) trace(w, march, sx, sz, air);
+  if (way > MARCH.gatherFrom) trace(w, march, sx, sz, air, STREETS.roads.length > 0 && group.some((u) => u.def.armor === 'vehicle'));
   // Aufgestellt wird schon in der Breite, die der erste Teil des Weges erlaubt
   if (march.path.length) march.width = roomFor(march, 0, 0);
   const start0 = march.path.length ? heading(march, Math.min(2, last(march))) : angle;

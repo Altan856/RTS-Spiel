@@ -1,6 +1,7 @@
 /** Wegfindung: ein Flussfeld je Ziel, das sich alle Einheiten mit diesem Ziel teilen. */
 import { at } from '../core/facing';
-import { CELL, CELLS, cellAt, cellX, cellZ, GRID, hasSea, ROCK_CELLS, SEA_CELLS } from '../map/terrain';
+import { CELL, CELLS, cellAt, cellX, cellZ, GRID, hasSea, ROAD_CELLS, ROCK_CELLS, SEA_CELLS, STREETS } from '../map/terrain';
+import { RULES } from '../data/rules';
 import type { Building, Team, World } from './types';
 
 const UNREACHED = 65535;
@@ -21,6 +22,9 @@ const NEAR_BLOCKED_COST = 7;
  * Gesetzt wird das nur über `onWater`, damit es nie vergessen wird zurückzustellen.
  */
 let atSea = false;
+
+/** Fahrzeuge an Land: Gibt es auf der Karte Straßen, lohnt sich für sie der Umweg dorthin. */
+const preferRoads = (wide: boolean): boolean => wide && !atSea && STREETS.roads.length > 0;
 
 export function onWater<T>(sea: boolean, run: () => T): T {
   const before = atSea;
@@ -127,6 +131,7 @@ function field(w: World, name: string, seeds: number[], wide: boolean): Uint16Ar
     open++;
   }
   const gates = w.gates > 0;
+  const rough = preferRoads(wide) ? RULES.offRoad : 0;
   // Millionenfach gebraucht: Kartengröße und Abstand zu den Nachbarzellen einmal nachschlagen
   const size = GRID;
   for (let i = 0; i < 8; i++) stepBy[i] = STEP_Z[i]! * size + STEP_X[i]!;
@@ -150,6 +155,7 @@ function field(w: World, name: string, seeds: number[], wide: boolean): Uint16Ar
         // Erst die billige Prüfung: Schon besser erreichte Nachbarn sind der häufigste Fall.
         const n = c + stepBy[i]!;
         let v = d + STEP_COST[i]! + nearBlocked[n]! * NEAR_BLOCKED_COST;
+        if (rough && !ROAD_CELLS[n]) v += i > 3 ? (rough * 7) / 5 : rough;
         if (v >= dist[n]! || solid[n] || (wide && narrow[n]) || n < 0 || n >= dist.length) continue;
         const nx = x + STEP_X[i]!;
         if (nx < 0 || nx >= size) continue;
@@ -229,11 +235,18 @@ export function lineIsFree(w: World, x0: number, z0: number, x1: number, z1: num
   return true;
 }
 
+/** Führt die gerade Linie die ganze Zeit über Straße? */
+function staysOnRoad(x0: number, z0: number, x1: number, z1: number): boolean {
+  const steps = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / CELL);
+  for (let i = 1; i < steps; i++) if (!ROAD_CELLS[cellAt(x0 + ((x1 - x0) * i) / steps, z0 + ((z1 - z0) * i) / steps)]) return false;
+  return true;
+}
+
 /** Feindliches Tor, auf das der zuletzt gesuchte Weg stößt, als Zelle. -1 = keines. */
 export let gateOnWay = -1;
 
 /** Folgt dem Feld einige Zellen weit und kürzt so weit wie möglich ab. null = Ziel nicht erreichbar. */
-export function nextWaypoint(w: World, x: number, z: number, dist: Uint16Array, width = 0.8): [number, number] | null {
+export function nextWaypoint(w: World, x: number, z: number, dist: Uint16Array, width = 0.8, byRoad = false): [number, number] | null {
   gateOnWay = -1;
   let c = cellAt(x, z);
   if (isBlocked(w, c)) {
@@ -243,6 +256,8 @@ export function nextWaypoint(w: World, x: number, z: number, dist: Uint16Array, 
   if (dist[c] === UNREACHED) return null;
   let best: [number, number] | null = null;
   const solid = atSea ? w.solidSea : w.solid;
+  // Wer schon auf der Straße ist, kürzt nicht quer durchs Gelände ab
+  const keepRoad = byRoad && preferRoads(true) && ROAD_CELLS[c] === 1;
   for (let i = 0; i < 13; i++) {
     const cx = c % GRID;
     const cz = (c - cx) / GRID;
@@ -264,7 +279,7 @@ export function nextWaypoint(w: World, x: number, z: number, dist: Uint16Array, 
       break;
     }
     const point: [number, number] = [cellX(c), cellZ(c)];
-    if (!best || lineIsFree(w, x, z, point[0], point[1], width)) best = point;
+    if (!best || (lineIsFree(w, x, z, point[0], point[1], width) && (!keepRoad || !ROAD_CELLS[c] || staysOnRoad(x, z, point[0], point[1])))) best = point;
     else if (i > 3) break;
   }
   return best;

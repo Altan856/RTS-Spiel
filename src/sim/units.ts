@@ -7,7 +7,7 @@ import { clamp, lerp, sq, turnTowards, wrapAngle } from '../core/math';
 import { DIFFICULTIES } from '../data/difficulty';
 import { ALERT, FLARES, HARVEST, RANKS, RULES, SQUEEZE, STEERING, TRANSPORT } from '../data/rules';
 import { UPGRADE_FACTORS } from '../data/upgrades';
-import { cellAt, heightAt, ROAD_CELLS, WORLD } from '../map/terrain';
+import { cellAt, heightAt, ROAD_CELLS, STREETS, WORLD } from '../map/terrain';
 import { aimAt, damageRaw, destroy, findTarget, isDoomed, reload, shoot, turnTurret } from './combat';
 import { setGoal, standHere } from './orders';
 import { SEA_LEVEL } from '../data/map';
@@ -381,8 +381,8 @@ export function moveTowards(
       const width = roomy ? u.def.body.width / 2 : 0.6;
       let point: [number, number] | null = [tx, tz];
       if (lane && lineIsFree(w, u.x, u.z, lane[0], lane[1], width)) point = lane;
-      else if (!lineIsFree(w, u.x, u.z, tx, tz, width)) {
-        point = nextWaypoint(w, u.x, u.z, field(roomy), width);
+      else if ((roomy && !u.march && goalDist > RULES.roadsFrom && STREETS.roads.length > 0) || !lineIsFree(w, u.x, u.z, tx, tz, width)) {
+        point = nextWaypoint(w, u.x, u.z, field(roomy), width, roomy);
         // Steht das Fahrzeug selbst in einer Engstelle, gibt es keinen breiten Weg. Dann den schmalen nehmen.
         if (!point && roomy) point = nextWaypoint(w, u.x, u.z, field(false));
         if (gateOnWay >= 0 && u.def.weapon) u.breach = w.buildings.find((b) => b.id === w.occupied[gateOnWay]) ?? null;
