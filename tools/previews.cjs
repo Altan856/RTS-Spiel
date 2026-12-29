@@ -44,7 +44,7 @@ const UNITS = ['koloss', 'adler', 'hagel', 'hq', 'spezial'];
     await page.waitForSelector('#menu:not(.loading)', { timeout: 60_000 });
     const images = await page.evaluate(async ([country, units]) => {
       const { game } = window;
-      const choice = { difficulty: 0, country, general: 'panzer', foeCountry: country, foe: 'panzer', colors: ['blau', 'rot'], money: 5000, speed: 1, map: 'rotfels' };
+      const choice = { mode: 'duell', slots: [], start: 0, victory: 'vernichten', happenings: false, daytime: 'tag', difficulty: 0, country, general: 'panzer', foeCountry: country, foe: 'panzer', colors: ['blau', 'rot'], money: 5000, speed: 1, map: 'rotfels' };
       game.start(choice);
       while (game.session.mode !== 'play') await new Promise((r) => setTimeout(r, 200));
       const { COUNTRIES } = await import('/src/data/countries.ts');

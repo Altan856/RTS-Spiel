@@ -624,6 +624,8 @@ export class EntityRenderer {
     this.life.draw(w, b, this.looks[b.team], this.time, dt);
     if (b.done && b.type === 'handel' && this.looks[b.team] === 'usa') this.drawSupplyDrop(b);
     const flag = b.done && this.buildings.flagOf(this.looks[b.team], b.type);
+    // Bei Abend und Nacht blinkt ein rotes Licht auf der Mastspitze
+    if (flag && dt > 0 && w.daytime !== 'tag') this.effects.strobe(onSite(b, flag[0], flag[2])[0], b.y + flag[1] * scaleOf(b) + 0.35, onSite(b, flag[0], flag[2])[1], this.time + b.id * 0.41, dt);
     if (flag) this.flags.draw(this.countries[b.team], b.team, onSite(b, flag[0], flag[2])[0], b.y + flag[1] * scaleOf(b), onSite(b, flag[0], flag[2])[1], (b.type === 'hq' ? 1.45 : 1.05) * scaleOf(b));
   }
 
@@ -731,11 +733,12 @@ export class EntityRenderer {
     if (dt <= 0 || u.speed < 4) return;
     // Nachbrenner beim Start, Kondensstreifen an den Flügelspitzen in engen Kurven
     const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    const nozzle = this.pick(this.fighters, u.team, type)?.nozzle ?? { x: 0.27, y: 0.05, z: -2.9 };
     const tips = CONTRAIL.tips[type === 'habicht' ? 'habicht' : 'sperber'];
     if (flying > 0.9 && dt > 0 && (Math.abs(turn) > 0.35 || f.flee || u.speed > u.def.speed * 0.94)) this.contrails(u, x, y, z, sin, cos, tips[0] * scale, tips[1] * scale, CONTRAIL.jet);
     for (const s of [-1, 1]) {
-      const [side, back] = type === 'habicht' ? [0.52, -2.3] : [0.27 * scale, -2.9 * scale];
-      this.effects.jetExhaust(x + sin * back + cos * side * s, y + (type === 'habicht' ? 0.48 : 0.05), z + cos * back - sin * side * s, dt);
+const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
+      this.effects.jetExhaust(x + sin * back + cos * side * s, y + up, z + cos * back - sin * side * s, dt);
       if (f.flee) this.effects.afterburner(x + sin * back + cos * side * s, y, z + cos * back - sin * side * s, dt);
       if (flying > 0.9 && (Math.abs(turn) > 0.7 || f.flee || f.split)) this.effects.vapour(x - sin * 1.2 + cos * 2.2 * s, y, z - cos * 1.2 - sin * 2.2 * s, dt);
     }

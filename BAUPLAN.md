@@ -252,6 +252,13 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 138. Meilenstein 7, Grundlage: Android-App (Testversion) sowie Windows- und Linux-Version entstehen automatisch auf GitHub aus demselben Code. Offen: Konten bei Google, Apple und Steam, Signatur, iOS (braucht ein Apple-Entwicklerkonto), Größe unter die Grenze der Stores bringen
 - [x] 139. Meilenstein 8, Grundlage: Ausrüstungskammer mit Lackierungen, Raketenspuren und Fallschirmen, nur Aussehen. Freischalten mit Orden fürs Spielen. Offen: Bezahlen, das geht erst mit den Konten der Stores
 - [x] 140. Vier neue Karten: Altstadt, Inselstadt, Drei Städte, Polarhafen
+- [x] 141. Schneller Start: Vor dem Gefecht lädt nur das eigene Land, Handys bekommen halb so große Texturen, einmal Geladenes bleibt im Browser. Die Zurück-Taste geht im Menü, beim Laden und im Spiel einen Schritt zurück
+- [x] 142. Reparatur ruht unter Beschuss und fängt nur ein Viertel des Schadens ab. Neue Truppen gehen in ein Gebäude, wenn der Sammelpunkt darauf liegt
+- [x] 143. Raketen mit sichtbarer Flugbahn, Raketenabwehr, Fernabwehr gegen Atomraketen, Startrampe für eigene Langstreckenraketen
+- [x] 144. Neue Anlagen gegen Bodentruppen: Panzerabwehr und Schnellfeuerstellung, dazu stärkere Türme und Bunker
+- [x] 145. Maßstab: Karten rund ein Viertel größer, Straßen und Brücken 11 bis 16 Meter breit, Fahrzeuge bevorzugen Straßen, Hauptgebäude 20 Prozent größer, Kamera näher
+- [x] 146. Teams mit Flaggen in Lobby und Ladebildschirm, Truppenbilder mit Hintergrund und Waffe, Bestückung der Jets als Karten
+- [x] 147. Neuer Schwerbomber, reparierter Tarnkappenbomber, schwer bewaffnete Hubschrauber mit Rotorscheiben, Kondensstreifen
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

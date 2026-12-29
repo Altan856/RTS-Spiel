@@ -337,13 +337,20 @@ function counter(w: World, p: Projectile, u: Unit): void {
   w.emit({ type: 'flare', unit: u, dodge: !flare });
 }
 
+/** Abstand einer Explosion vom Ziel, etwas nach innen gerechnet. Gebäude sind eckig, auch an der Ecke zählt der Weg bis zur Wand. */
+function blastDistance(t: Entity, x: number, z: number): number {
+  const inner = t.radius * 0.7;
+  if (t.kind === 'building') return Math.hypot(Math.max(0, Math.abs(t.x - x) - inner), Math.max(0, Math.abs(t.z - z) - inner));
+  return Math.max(0, Math.hypot(t.x - x, t.z - z) - inner);
+}
+
 /** Flächenschaden gegen alles am Boden, das nicht zur eigenen Seite gehört. */
 export function splash(
   w: World, x: number, z: number, radius: number, damage: number, kind: WeaponKind, source: DamageSource,
 ): void {
   const hit = (t: Entity): void => {
     if (t.dead || allied(w, t.team, source.team) || armorOf(t) === 'air') return;
-    const d = Math.max(0, Math.hypot(t.x - x, t.z - z) - t.radius * 0.7);
+    const d = blastDistance(t, x, z);
     if (d < radius) damageEntity(w, t, damage * (1 - (0.6 * d) / radius), kind, source);
   };
   for (const u of w.units) hit(u);
@@ -351,7 +358,7 @@ export function splash(
   // Leere Häuser trifft es immer, besetzte nur, wenn der Gegner drin ist.
   for (const h of w.houses) {
     if (h.dead || (h.occupants.length && allied(w, h.team, source.team))) continue;
-    const d = Math.max(0, Math.hypot(h.x - x, h.z - z) - h.radius * 0.7);
+    const d = blastDistance(h, x, z);
     if (d < radius) damageEntity(w, h, damage * (1 - (0.6 * d) / radius), kind, source);
   }
 }

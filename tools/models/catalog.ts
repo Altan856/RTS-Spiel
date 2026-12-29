@@ -16,6 +16,7 @@ import type { ModelSource } from './model.ts';
 import { plant } from './plant.ts';
 import { soldier } from './soldier.ts';
 import { tank } from './tank.ts';
+import { withStores } from './stores.ts';
 import { wall } from './wall.ts';
 import { livingParts, rubbleAndBeams } from './staging.ts';
 import type { Livery } from './surface.ts';
@@ -44,8 +45,7 @@ function soldiers(): Record<string, () => ModelSource> {
   return list;
 }
 
-/** Alle Modelle, die `npm run models` erzeugt. */
-export const MODELS: Record<string, () => ModelSource> = {
+const ALL: Record<string, () => ModelSource> = {
   bulldozer,
   baustelle: rubbleAndBeams,
   leben: livingParts,
@@ -80,3 +80,8 @@ export const MODELS: Record<string, () => ModelSource> = {
   ...soldiers(),
   ...NATION_SOURCES,
 };
+
+/** Alle Modelle, die `npm run models` erzeugt. Kampfhubschrauber bekommen in jedem Land schwere Außenlasten. */
+export const MODELS: Record<string, () => ModelSource> = Object.fromEntries(
+  Object.entries(ALL).map(([name, make]) => [name, /(^|-)(falke|adler)$/.test(name) ? () => withStores(make(), name.endsWith('adler')) : make]),
+);

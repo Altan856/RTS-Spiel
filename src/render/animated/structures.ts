@@ -145,13 +145,30 @@ export class FreighterRenderer {
 }
 
 /** Kampfjet. Das Fahrwerk ist nur am Boden und kurz davor oder danach zu sehen. */
+/** Die Düsen leuchten im Modell: Mitte der glühenden Flächen am Heck. */
+function nozzleOf(g: THREE.BufferGeometry): { x: number; y: number; z: number } {
+  const [p, glow] = [g.getAttribute('position'), g.getAttribute('glow')];
+  let [n, x, y, z] = [0, 0, 0, 0];
+  if (glow) for (let i = 0; i < p.count; i++) {
+    if (glow.getX(i) < 0.4 || p.getZ(i) > -1.2 || Math.abs(p.getX(i)) > 1.2) continue;
+    n++;
+    x += Math.abs(p.getX(i));
+    y += p.getY(i);
+    z += p.getZ(i);
+  }
+  return n ? { x: x / n, y: y / n, z: z / n - 0.1 } : { x: 0.27, y: 0.05, z: -2.9 };
+}
+
 export class JetRenderer {
   private readonly batches: Record<string, { hull: InstanceBatch; gear: InstanceBatch; prop: InstanceBatch | null }> = {};
   /** Nabe des Propellers, wenn es einer ist. */
   private readonly hub: THREE.Vector3 | null;
+  /** Rechte Düse im Modell, links liegt sie gespiegelt. */
+  readonly nozzle: { x: number; y: number; z: number };
 
   constructor(scene: THREE.Scene, model: Model) {
     this.hub = model.parts.rotor?.at ?? null;
+    this.nozzle = nozzleOf(model.parts.hull!.geometry);
     for (const burnt of [false, true]) {
       const material = surfaceMaterial(model.maps, { burnt });
       this.batches[`${burnt}`] = {

@@ -829,7 +829,7 @@ export class Effects {
   /** Blinklicht: kurzer roter Blitz in festem Takt. `clock` verschiebt den Takt je Flugzeug. */
   strobe(x: number, y: number, z: number, clock: number, dt: number): void {
     if (clock % HELI.strobe >= dt) return;
-    this.fire.add(x, y, z, 0, 0, 0, 0.16, 1.5, 0.9, [1, 0.2, 0.14, 1], { sprite: SPRITE.soft });
+    this.fire.add(x, y, z, 0, 0, 0, 0.14, 0.62, 0.4, [1, 0.24, 0.16, 0.95], { sprite: SPRITE.soft });
   }
 
   /** Kondensstreifen als stehendes Band. */
