@@ -45,7 +45,7 @@ it('gegen Gebäude funktioniert er genauso', () => {
   const [own, foe] = [0, 1].map((t) => w.buildings.find((b) => b.team === t)!) as [World['buildings'][0], World['buildings'][0]];
   const car = spawnUnit(w, 'sprengwagen', 0, foe.x + (own.x - foe.x) * 0.25, foe.z + (own.z - foe.z) * 0.25);
   execute(w, 0, { type: 'attack', units: [car.id], target: foe.id });
-  run(w, 12);
+  run(w, 18);
   expect(car.dead).toBe(true);
   expect(foe.hp).toBeLessThan(foe.maxHp - 200);
 });

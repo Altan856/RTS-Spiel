@@ -349,7 +349,10 @@ export function isSeen(w: World, e: Entity, team: Team = w.viewer): boolean {
 
 /** Abstand bis zum Rand des Ziels. */
 export const distanceTo = (from: { x: number; z: number }, to: Entity): number =>
-  Math.hypot(from.x - to.x, from.z - to.z) - (to.kind === 'building' ? to.radius : to.radius * 0.5);
+  to.kind === 'building'
+    // Gebäude sind eckig: Es zählt der Weg bis zur Wand, auch schräg über die Ecke
+    ? Math.hypot(Math.max(0, Math.abs(from.x - to.x) - to.radius), Math.max(0, Math.abs(from.z - to.z) - to.radius))
+    : Math.hypot(from.x - to.x, from.z - to.z) - to.radius * 0.5;
 
 /** Sichtfelder der Menschen neu berechnen. */
 export function updateVision(w: World): void {

@@ -143,8 +143,10 @@ async function laptop(browser, watch) {
   expect(s.orders.includes('guard'), `Truppen sichern den Bereich, Aufträge: ${s.orders}`);
   await shot(page, 'laptop-2b-bereich');
 
-  // Kraftwerk über die Karte bauen.
-  await page.click('.card:first-child');
+  // Kraftwerk über die Karte bauen. Solange Truppen gewählt sind, zeigt die Leiste deren Bilder
+  expect(await page.locator('.card.troop').count(), 'Gewählte Truppen stehen als Bilder in der Leiste');
+  await page.click('[data-t="b"]');
+  await page.click('[data-card="kraftwerk"]');
   await page.waitForTimeout(500);
   await shot(page, 'laptop-3-bauen');
   await page.click('#pOk');
@@ -359,7 +361,9 @@ async function phone(browser, watch, name, device) {
   expect(s.orders[0] === 'move', `Antippen schickt los, Auftrag ist ${s.orders[0]}`);
   await page.waitForTimeout(500);
   await shot(page, `${name}-2-spiel`);
-  await page.tap('.card:first-child');
+  expect(await page.locator('.card.troop').count(), 'Gewählte Truppen stehen als Bilder in der Leiste');
+  await page.tap('[data-t="b"]');
+  await page.tap('[data-card="kraftwerk"]');
   await page.waitForTimeout(500);
   await shot(page, `${name}-3-bauen`);
   await page.tap('#pOk');

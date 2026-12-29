@@ -186,7 +186,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         briefing: 'Sie laden ihre Bombe. Wir sind schneller, wenn du die Pässe hältst. Zerstöre die Waffenzentrale, bevor sie fällt.',
         outcome: 'Der Himmel bleibt klar. Die Berge gehören uns.',
         goals: [{ type: 'zerstoeren', building: 'waffe', text: 'Zerstöre die Waffenzentrale' }, { type: 'vernichten', text: 'Vernichte die feindliche Basis' }],
-        start: [{ team: 1, building: 'waffe', x: 6, z: -4 }, { team: 1, building: 'kraftwerk', x: 6, z: 1 }, { team: 0, building: 'turm', x: 9, z: -7 }, { team: 0, building: 'bunker', x: 6, z: -8 }],
+        start: [{ team: 1, building: 'waffe', x: 7, z: -4 }, { team: 1, building: 'kraftwerk', x: 7, z: 3 }, { team: 0, building: 'turm', x: 9, z: -7 }, { team: 0, building: 'bunker', x: 6, z: -8 }],
         events: [{ at: 120, text: 'Feindliche Feuerwalzen rücken vor!', units: { team: 1, list: ['walze', 'walze', 'bulle', 'schuetze', 'schuetze'], x: -6, z: 6, attack: true } }],
       },
       {

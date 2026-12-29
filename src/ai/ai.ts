@@ -96,7 +96,7 @@ function nextBuilding(w: World, team: Team, ai: AiState, own: Building[]): { typ
   const general = w.generals[team];
   const plan = [...(STYLES[ai.style].plan ?? AI.buildPlan)].filter((t) => hasBuildingType(t, w.countries[team])).filter((t) => t !== 'waffe' || (general && DIFFICULTIES[w.difficulty].superweapon));
   // Am Meer kommt früh ein Hafen dazu, auf Inseln auch ein zweiter Flughafen.
-  if (hasSea) plan.splice(plan.indexOf(seaIsNear(w, team) ? 'fabrik' : 'labor') + 1, 0, 'werft');
+  if (hasSea) plan.splice(plan.indexOf(!landConnected ? 'kaserne' : seaIsNear(w, team) ? 'fabrik' : 'labor') + 1, 0, 'werft');
   if (!landConnected) plan.splice(plan.indexOf('labor') + 1, 0, 'flugfeld');
   // Transportflugzeuge: auf Inseln der wichtigste Weg zum Gegner, sonst ein zweites Standbein
   if (DIFFICULTIES[w.difficulty].raids || !landConnected) plan.splice(Math.min(plan.length, landConnected ? AI.airlift.after : AI.airlift.afterIsland), 0, 'frachthof');

@@ -59,7 +59,7 @@ export const AI = {
    * Transportflugzeuge: alle `boardEvery` Sekunden steigen bis zu `atOnce` Wartende ein, `stayHome` bleiben zur Verteidigung.
    * Los geht es ab `least` belegten Plätzen, wenn sie zu `full` gefüllt sind oder `patience` Sekunden gewartet haben. `after`: ab so vielen Gebäuden im Bauplan.
    */
-  airlift: { boardEvery: 7, atOnce: 20, stayHome: 3, least: 10, full: 0.7, patience: 35, danger: 26, beside: 14, after: 7, /** Auf Inseln kommt der Platz schon nach so vielen Gebäuden. */ afterIsland: 4, /** Zusätzliche Soldaten für die Flugzeuge, Suchweite für den Bauplatz, und nach so vielen Sekunden fliegen auch wenige. */ extra: 18, search: 46, longest: 100, few: 5 },
+  airlift: { boardEvery: 7, atOnce: 20, stayHome: 3, least: 10, full: 0.7, patience: 35, danger: 26, beside: 14, after: 7, /** Auf Inseln kommt der Platz schon nach so vielen Gebäuden. */ afterIsland: 6, /** Zusätzliche Soldaten für die Flugzeuge, Suchweite für den Bauplatz, und nach so vielen Sekunden fliegen auch wenige. */ extra: 18, search: 46, longest: 100, few: 5 },
   /** Flugabwehr: höchstens so viele Stellungen, eine je so viele feindliche Flugzeuge. */
   airDefenceMax: 3,
   airDefencePer: 3,
