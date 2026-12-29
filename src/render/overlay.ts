@@ -179,6 +179,11 @@ function drawRallyPoints(ctx: CanvasRenderingContext2D, stage: Stage, s: Session
     ctx.beginPath();
     ctx.arc(to[0], to[1], 5, 0, 7);
     ctx.fill();
+    // Liegt der Sammelpunkt in einem Gebäude, umschließt ihn ein Ring
+    if (b.rallyInto === null) continue;
+    ctx.beginPath();
+    ctx.arc(to[0], to[1], 12, 0, 7);
+    ctx.stroke();
   }
 }
 

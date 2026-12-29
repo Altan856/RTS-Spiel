@@ -144,6 +144,12 @@ export class BuildingRenderer {
   }
 
   /** Gebäude eines nachgeladenen Landes. */
+  /** Land, dessen Modelle einspringen, solange andere noch laden. */
+  stock: Look = '';
+  private wallsOf(look: Look): ReturnType<typeof this.walls.get> {
+    return this.walls.get(look) ?? this.walls.get(this.stock);
+  }
+
   addLook(look: Look, assets: LookAssets): void {
     for (const [type, model] of assets.models) {
       if (type === 'mauer') {
@@ -178,9 +184,10 @@ export class BuildingRenderer {
   draw(look: Look, type: BuildingType, team: Team, x: number, y: number, z: number, facing: Facing, progress: number, motion: BuildingMotion): void {
     const lean = motion.lean ?? 0;
     // Ist das Land noch nicht geladen, hilft das allgemeine Aussehen.
-    const key = this.buildings.has(look + type) ? look + type : type;
+    const key = this.buildings.has(look + type) ? look + type : this.buildings.has(type) ? type : this.stock + type;
     paintFor(team);
-    const batch = this.buildings.get(key)!;
+    const batch = this.buildings.get(key);
+    if (!batch) return;
     const s = BUILDINGS[type].scale ?? 1;
     pose(x, y, z, s, s * (motion.tall ?? 1), s, lean, facingAngle(facing), lean * 0.6, base);
     batch.body.push(base, progress, motion.damage ?? 0, ...(BUILDINGS[type].civil ? motion.wall ?? [1, 1, 1, 0] : []));
@@ -201,18 +208,18 @@ export class BuildingRenderer {
   /** Pfosten einer Mauer. `rise`: wie weit das Stück schon steht, 0 bis 1. */
   drawWallPost(look: Look, team: Team, x: number, y: number, z: number, rise: number, lean: number): void {
     paintFor(team);
-    this.walls.get(look)?.pfosten.push(pose(x, y, z, 1, rise, 1, lean, 0, lean * 0.7));
+    this.wallsOf(look)?.pfosten.push(pose(x, y, z, 1, rise, 1, lean, 0, lean * 0.7));
   }
 
   /** Torflügel, versinkt beim Öffnen im Boden. `open` 0 bis 1, `turn`: Richtung der Mauer. */
   drawGateLeaf(look: Look, team: Team, x: number, y: number, z: number, turn: number, rise: number, open: number): void {
     paintFor(team);
-    this.walls.get(look)?.tor.push(pose(x, y - open * 2.04, z, 1, rise, 1, 0, turn, 0));
+    this.wallsOf(look)?.tor.push(pose(x, y - open * 2.04, z, 1, rise, 1, 0, turn, 0));
   }
 
   drawGatePillar(look: Look, team: Team, x: number, y: number, z: number, turn: number, rise: number): void {
     paintFor(team);
-    this.walls.get(look)?.pfeiler.push(pose(x, y, z, 1, rise, 1, 0, turn, 0));
+    this.wallsOf(look)?.pfeiler.push(pose(x, y, z, 1, rise, 1, 0, turn, 0));
   }
 
   /** Wandstück zwischen zwei Feldern, folgt dem Gefälle. */
@@ -220,7 +227,7 @@ export class BuildingRenderer {
     const [dx, dz] = [b.x - a.x, b.z - a.z];
     const flat = Math.hypot(dx, dz);
     paintFor(team);
-    this.walls.get(look)?.stueck.push(pose((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, 1, rise, flat / 2, -Math.atan2(b.y - a.y, flat), Math.atan2(dx, dz), lean));
+    this.wallsOf(look)?.stueck.push(pose((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, 1, rise, flat / 2, -Math.atan2(b.y - a.y, flat), Math.atan2(dx, dz), lean));
   }
 
   /** Oberteil samt Rohren und Radar an einer beliebigen Stelle, auch am Kranhaken. */

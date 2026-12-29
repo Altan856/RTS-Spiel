@@ -373,12 +373,21 @@ function facing(t: Entity, kind: WeaponKind, source: DamageSource): number {
   return c > 0.55 ? FACING.front : c < -0.55 ? FACING.rear : FACING.side;
 }
 
+/** Unter Beschuss fangen die Reparaturtrupps nur einen Teil des Schadens ab, das kostet wie sonst auch. Liefert die gesparten Lebenspunkte. */
+function patchUp(w: World, b: Building, loss: number): number {
+  const saved = Math.min(loss * RULES.repairUnderFire, w.money[b.team] * RULES.repairHpPerMoney);
+  w.money[b.team] -= saved / RULES.repairHpPerMoney;
+  return saved;
+}
+
 export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKind, source: DamageSource): void {
   if (t.dead) return;
   const before = t.hp;
   // Eine Mauer zwischen Schütze und Soldat fängt das meiste ab
   if (t.kind === 'unit' && t.def.armor === 'infantry' && source.kind !== 'power' && kind !== 'flame' && covered(w, t, source.x, source.z)) amount *= WALLS.cover.share;
-  t.hp -= amount * effectOn(kind, t) * (t.kind === 'building' && !t.done ? RULES.constructionDamage : 1) * facing(t, kind, source) * (t.kind === 'unit' && t.led && w.time < t.ledUntil ? t.led.armour : 1);
+  let loss = amount * effectOn(kind, t) * (t.kind === 'building' && !t.done ? RULES.constructionDamage : 1) * facing(t, kind, source) * (t.kind === 'unit' && t.led && w.time < t.ledUntil ? t.led.armour : 1);
+  if (t.kind === 'building' && t.repairing && loss < t.hp) loss -= patchUp(w, t, loss);
+  t.hp -= loss;
   if (t.kind === 'unit' && t.flight?.phase === 'fly' && !t.def.hauler && t.hp > 0) {
     const from = 'x' in source ? source : null;
     // Schwer getroffen: abdrehen. Kurz vor dem Absturz geht es heim zur Reparatur.

@@ -149,6 +149,8 @@ export const AIRDROP = {
 /** `unitRate`, `buildingRate`: Anteil der vollen Lebenspunkte pro Sekunde. */
 export const FIELD_REPAIR = {
   duration: 8,
+  /** Gebäude unter Beschuss bekommen nur diesen Teil. */
+  underFire: 0.3,
   levels: [
     { radius: 10, unitRate: 0.06, buildingRate: 0.022 },
     { radius: 11, unitRate: 0.095, buildingRate: 0.035 },

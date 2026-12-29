@@ -1,6 +1,7 @@
 /** Gebäude: Baufortschritt, Produktion, Reparatur, Türme. */
 import { AIRLIFT } from '../data/airlift';
 import { stepHub } from './airlift';
+import { enterRally } from './garrison';
 import { formMarch } from './march';
 import { SQUAD_BUILD_TIME } from '../data/squads';
 import { RULES } from '../data/rules';
@@ -71,7 +72,9 @@ export function construct(w: World, b: Building, dt: number): void {
   w.emit({ type: 'built', building: b });
 }
 
+/** Unter Beschuss ruht die Arbeit, siehe `patchUp` in combat.ts. */
 function repair(w: World, b: Building, dt: number): void {
+  if (w.time - b.struckAt < RULES.repairCalm) return;
   const cost = Math.min(w.money[b.team], RULES.repairCostPerSecond * dt);
   w.money[b.team] -= cost;
   b.hp = Math.min(b.maxHp, b.hp + cost * RULES.repairHpPerMoney);
@@ -132,6 +135,7 @@ function produceSquad(w: World, b: Building, squad: number, dt: number): void {
   const [gx, gz] = b.rally ?? inFront(b, 11);
   orderMove(w, units, 'attackMove', gx, gz);
   formMarch(w, units, 'attackMove', gx, gz);
+  enterRally(w, b, units);
   for (const unit of units) w.emit({ type: 'trained', unit });
   w.emit({ type: 'squadReady', squad, team: b.team });
 }
@@ -176,6 +180,7 @@ function produce(w: World, b: Building, dt: number): void {
     const side = w.rng.centered() * 12;
     const [gx, gz] = b.rally ?? inFront(b, 6 + w.rng.next() * 6, side);
     orderMove(w, [unit], unit.def.weapon ? 'attackMove' : 'move', gx, gz);
+    enterRally(w, b, [unit]);
   }
   w.emit({ type: 'trained', unit });
 }

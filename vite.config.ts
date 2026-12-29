@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config';
+import { smallTextures } from './tools/build/smallTextures.ts';
 import { GAME_NAME } from './src/data/game.ts';
 import { BENCHMARK } from './src/data/graphics.ts';
 
@@ -17,6 +18,7 @@ const PLACEHOLDERS: Record<string, string> = {
 
 export default defineConfig({
   plugins: [
+    smallTextures(),
     {
       // Werte aus src/data in index.html einsetzen, damit sie nur an einer Stelle stehen.
       name: 'platzhalter',

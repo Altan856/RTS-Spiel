@@ -37,7 +37,7 @@ import { MAPS, type MapType } from '../data/map';
 import { CAMPAIGNS, CHALLENGE } from '../data/missions';
 import { createMission, missionOf } from '../sim/mission';
 import { ladder, type Ladder, missionWon, saveLadder } from './progress';
-import { freeUnused, loadFleet, loadLook, loadTown, type ModelAssets } from '../render/models/assets';
+import { freeUnused, loadFleet, hasFleet, hasTown, loadLook, loadTown, type ModelAssets } from '../render/models/assets';
 import { Pictures, renderThumbnails } from '../render/thumbnails';
 import { setTeamColors } from '../render/surface';
 import { GameView } from '../render/view';
@@ -54,6 +54,7 @@ import { Minimap } from '../ui/minimap';
 import { PerfPanel } from '../ui/perfPanel';
 import { Toast } from '../ui/toast';
 import { createBackdrop, directBackdrop } from './backdrop';
+import { BackKey } from './backKey';
 import { Benchmark, describeResult } from './benchmark';
 import { FrameStats } from './frameStats';
 import { Showcase } from './showcase';
@@ -72,6 +73,17 @@ const QUALITY_KEY = 'rts-quality';
 
 /** Nach so vielen Sekunden kommt der Bericht der Aufklärung. */
 const SCOUT_AFTER = 22;
+
+/** Bis hierhin füllt sich der Ladebalken durch Dateien, danach durch Vorschaubilder und Kartenaufbau. */
+const LOAD_SHARE = { files: 0.9, pictures: 0.96 };
+/** Wartet, bis der Bildschirm neu gezeichnet ist. Im Hintergrund zeichnet er nicht, dann geht es nach kurzer Zeit weiter. */
+const painted = (): Promise<void> => new Promise((done) => {
+  const timer = setTimeout(done, 250);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    clearTimeout(timer);
+    done();
+  }));
+});
 
 export class Game {
   readonly session = new Session(createBackdrop());
@@ -153,6 +165,7 @@ export class Game {
       setQuality: (setting) => this.setQuality(setting),
       mission: (campaign, index) => this.startMission(campaign, index),
       challenge: (l) => this.startChallenge(l),
+      cancelLoading: () => this.cancelLoading(),
       moved: (page) => page === 'shop' ? this.shop?.show() : page !== 'raum' && page !== 'pause' && !this.session.lock && this.online?.leave(),
       setSpeed: (factor) => {
         if (this.session.lock) return;
@@ -173,6 +186,7 @@ export class Game {
     }, (page) => this.menu.goTo(page));
     this.shop = new ShopPage(() => this.applyStyle());
     new KeyEditor(this.keys);
+    new BackKey(() => this.stepBack());
     initCursors();
     byId('bPause').onclick = () => this.pause();
     byId('bFull').onclick = () => this.toggleFullscreen();
@@ -281,53 +295,95 @@ export class Game {
     });
   }
 
-  /** Holt fehlende Modelle der beteiligten Länder und macht dann weiter. */
+  /** Zählt Ladevorgänge. Ein neuer oder ein Abbruch macht den alten ungültig. */
+  private loading = 0;
+
+  /**
+   * Holt, was für den Start nötig ist: das eigene Land, dazu Stadt und eigene Flotte, wenn die Karte sie braucht.
+   * Dann geht es los. Die Modelle der anderen Länder kommen im Hintergrund nach, bis dahin springen eigene ein.
+   */
   private async whenLoaded(countries: CountryType[], colors: readonly TeamColor[], map: MapType, then: () => void, me: Team = HUMAN): Promise<void> {
-    // Neue eigene Farbe: Vorschaubilder neu zeichnen, damit sie zu den Truppen passen.
-    const repaint = colors[me] !== this.pictureColor;
-    setTeamColors(colors);
-    this.pictureColor = colors[me]!;
+    const job = ++this.loading;
+    const { models, view, menu } = this;
     const { look } = COUNTRIES[countries[me]!];
-    const own = look;
-    if (repaint && this.models.looks.has(look)) this.drawPictures(look);
-    if (repaint) this.drawPictures('');
-    const missing = [...new Set(countries.map((c) => COUNTRIES[c].look))].filter((look) => !this.models.looks.has(look));
+    const others = [...new Set(countries.map((c) => COUNTRIES[c].look))].filter((l) => l !== look);
+    const { towns, houses, islands, naval } = MAPS[map];
+    const [town, sea] = [Boolean(towns) || houses.some(([t]) => t === 'tankstelle'), Boolean(islands || naval)];
+    // Anteile am Balken, grob nach Datenmenge. Er läuft nur einmal von vorn nach hinten durch
+    const steps: { size: number; run: (tell: (share: number) => void) => Promise<unknown> }[] = [];
+    if (!models.looks.has(look)) steps.push({ size: 10, run: (tell) => loadLook(models, look, tell).then(() => view.addLook(look)) });
+    if (town && !hasTown(models)) steps.push({ size: 3, run: (tell) => loadTown(models, tell).then((t) => t && view.addFleet('', t)) });
+    if (sea && !hasFleet(models, look)) steps.push({ size: 3, run: (tell) => loadFleet(models, look, tell).then((f) => f && view.addFleet(look, f)) });
+    const total = steps.reduce((n, s) => n + s.size, 0) / LOAD_SHARE.files;
+    let done = 0;
     try {
-      for (const [i, look] of missing.entries()) {
-        this.menu.showLoading(i / missing.length);
-        await loadLook(this.models, look, (share) => this.menu.showLoading((i + share) / missing.length));
-        this.view.addLook(look);
-        // Bilder braucht nur das eigene Land, die des Gegners sieht niemand
-        if (look === own) this.drawPictures(look);
+      menu.showLoading(0);
+      for (const { size, run } of steps) {
+        await run((share) => job === this.loading && menu.showLoading((done + share * size) / total));
+        done += size;
+        if (job !== this.loading) return;
       }
-      if (MAPS[map].towns || MAPS[map].houses.some(([t]) => t === 'tankstelle')) {
-        const town = await loadTown(this.models, (share) => this.menu.showLoading(share));
-        if (town) {
-          this.view.addFleet('', town);
-          this.drawPictures('');
-          this.menu.showLoading(null);
-        }
-      }
-      if (MAPS[map].islands || MAPS[map].naval) {
-        for (const look of new Set(countries.map((c) => COUNTRIES[c].look))) {
-          const fleet = await loadFleet(this.models, look, (share) => this.menu.showLoading(share));
-          if (!fleet) continue;
-          this.view.addFleet(look, fleet);
-          if (look === own) this.drawPictures(look);
-          this.menu.showLoading(null);
-        }
-      }
+      menu.showLoading(LOAD_SHARE.files, 'Karte wird aufgebaut …');
+      await painted();
+      if (job !== this.loading) return;
+      // Neue Modelle oder eine andere eigene Farbe: Vorschaubilder passend zu den Truppen zeichnen
+      const repaint = colors[me] !== this.pictureColor;
+      setTeamColors(colors);
+      this.pictureColor = colors[me]!;
+      if (repaint || steps.length) this.drawPictures('');
+      if (repaint || steps.length || !this.pictures.has(look)) this.drawPictures(look);
+      menu.showLoading(LOAD_SHARE.pictures, 'Karte wird aufgebaut …');
+      await painted();
+      if (job !== this.loading) return;
     } catch (error) {
-      this.menu.showLoading(null);
-      this.menu.open('result', restoreGame() !== null, 'Laden fehlgeschlagen', 'Prüfe deine Internetverbindung und versuche es noch einmal.');
+      if (job !== this.loading) return;
+      menu.showLoading(null);
+      menu.open('result', restoreGame() !== null, 'Laden fehlgeschlagen', 'Prüfe deine Internetverbindung und versuche es noch einmal.');
       throw error;
     }
-    if (missing.length) this.menu.showLoading(null);
-    // War es vorher nur als Gegner geladen, fehlen seine Bilder noch
-    if (!this.pictures.has(look)) this.drawPictures(look);
     this.pictures.look = look;
-    freeUnused(this.models, countries.map((c) => COUNTRIES[c].look));
+    view.setStock(look);
+    menu.showLoading(null);
     then();
+    void this.loadOthers(job, others, sea);
+  }
+
+  /** Modelle der übrigen Länder, eines nach dem anderen und so sachte, dass das Spiel flüssig bleibt. */
+  private async loadOthers(job: number, looks: Look[], sea: boolean): Promise<void> {
+    for (const look of looks) {
+      // Bei Funkloch noch ein paar Mal versuchen, bis dahin bleiben die Ersatzmodelle
+      for (let attempt = 0; attempt < 5; attempt++) {
+        if (job !== this.loading) return;
+        try {
+          await loadLook(this.models, look, () => undefined, true);
+          this.view.addLook(look);
+          const fleet = sea ? await loadFleet(this.models, look, () => undefined, true) : null;
+          if (fleet) this.view.addFleet(look, fleet);
+          break;
+        } catch {
+          await new Promise((r) => setTimeout(r, 4000));
+        }
+      }
+    }
+    if (job === this.loading) freeUnused(this.models, [this.pictures.look, ...looks]);
+  }
+
+  /** Zurück während des Ladens: Was schon geholt ist, bleibt liegen und ist beim nächsten Mal sofort da. */
+  private cancelLoading(): void {
+    this.loading++;
+    this.menu.showLoading(null);
+    if (!this.link) return;
+    this.endNet();
+    this.menu.goTo('multi');
+  }
+
+  /** Zurück-Taste des Geräts. false = nichts mehr offen, die Seite darf zugehen. */
+  private stepBack(): boolean {
+    if (this.session.mode === 'play' && !this.session.paused && !this.session.world.result) {
+      if (!this.actions.cancel()) this.pause();
+      return true;
+    }
+    return this.menu.stepBack();
   }
 
   private drawPictures(look: Look): void {

@@ -94,6 +94,11 @@ export class GameView {
   }
 
   /** Modelle eines nachgeladenen Landes übernehmen. */
+  /** Das eigene Land. Seine Modelle springen ein, solange die der anderen noch laden. */
+  setStock(look: Look): void {
+    this.entities.setStock(look);
+  }
+
   addLook(look: Look): void {
     this.entities.addLook(look);
   }

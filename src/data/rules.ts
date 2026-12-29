@@ -25,8 +25,12 @@ export const RULES = {
   /** Anteil des Preises, den eine abgebrochene Baustelle höchstens zurückgibt. */
   cancelRefund: 1,
   /** Reparatur: Kupfer pro Sekunde und Lebenspunkte je Kupfer. */
-  repairCostPerSecond: 40,
+  repairCostPerSecond: 25,
   repairHpPerMoney: 3.2,
+  /** So viele Sekunden nach dem letzten Treffer ruht die Reparatur. */
+  repairCalm: 5,
+  /** Unter Beschuss flicken die Trupps nur diesen Teil des Schadens gleich wieder. So kommt auch ein schwacher Angreifer immer voran. */
+  repairUnderFire: 0.25,
   /** Drehgeschwindigkeit eines Turmgeschützes. */
   towerTurnRate: 3.2,
   /** Wie schnell das Geschütz Schwung holt, und wie weit und schnell es ohne Ziel die Gegend absucht. */

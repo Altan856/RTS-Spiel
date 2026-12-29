@@ -183,13 +183,22 @@ export class EntityRenderer {
   /** Modell einer Einheit im Aussehen ihres Landes. */
   private pick<T>(from: Map<string, T>, team: Team, type: string): T | undefined {
     const stand = STAND_INS[type];
-    return from.get(this.looks[team] + type) ?? from.get(type) ?? (stand === undefined ? undefined : this.pick(from, team, stand));
+    // Lädt das Land noch, hilft das allgemeine Modell oder das des eigenen Landes aus
+    return from.get(this.looks[team] + type) ?? from.get(type) ?? from.get(this.stock + type) ?? (stand === undefined ? undefined : this.pick(from, team, stand));
+  }
+
+  private readonly added = new Set<string>();
+  /** Das zuerst geladene Land. Seine Modelle springen ein, solange andere noch laden. */
+  private stock: Look = '';
+  setStock(look: Look): void {
+    this.stock = this.buildings.stock = look;
   }
 
   /** Modelle eines nachgeladenen Landes aufnehmen. */
   addLook(look: Look): void {
     const assets = this.assets.looks.get(look);
-    if (!assets) return;
+    if (!assets || this.added.has(look)) return;
+    this.added.add(look);
     this.buildings.addLook(look, assets);
     for (const [type, model] of assets.soldiers) this.soldiers.set(look + type, { renderer: new SoldierRenderer(this.scene, model), model });
     for (const [type, model] of assets.models) this.addModel(look, type, model);
@@ -197,6 +206,9 @@ export class EntityRenderer {
 
   /** Schiffe und Hafen eines Landes, das schon geladen ist. */
   addFleet(look: Look, models: Map<string, Model>): void {
+    const key = `${look} ${[...models.keys()][0]}`;
+    if (this.added.has(key)) return;
+    this.added.add(key);
     this.buildings.addLook(look, { models, soldiers: new Map() });
     for (const [type, model] of models) this.addModel(look, type, model);
   }

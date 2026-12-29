@@ -9,6 +9,7 @@ import { CELL, cellAt, cellX, cellZ, WORLD } from '../map/terrain';
 import { freeSpot } from './collision';
 import { powerSource, splash } from './combat';
 import { freeCellNear } from './pathing';
+import { RULES } from '../data/rules';
 import type { Entity, Team, World } from './types';
 import { allied, homeSide, spawnUnit, updateVision } from './world';
 
@@ -132,7 +133,7 @@ function stepRepairFields(w: World, dt: number): void {
       }
     };
     for (const u of w.units) heal(u, unitRate);
-    for (const b of w.buildings) if (b.done) heal(b, buildingRate);
+    for (const b of w.buildings) if (b.done) heal(b, buildingRate * (w.time - b.struckAt < RULES.repairCalm ? FIELD_REPAIR.underFire : 1));
   }
   w.repairFields = w.repairFields.filter((f) => f.t > 0);
 }

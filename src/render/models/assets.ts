@@ -6,6 +6,7 @@ import type { Look } from '../../data/construction';
 import type { SurfaceMaps } from '../surface';
 import { type ArenaAssets, loadArena } from '../arenaAssets';
 import { addDetailLevels } from './detail';
+import { smallName } from './smallName';
 import { bakeSkeleton, type SoldierModel } from './skeletonBake';
 
 const FILES = import.meta.glob<string>('../../assets/models/*.{glb,webp}', { query: '?url', import: 'default', eager: true });
@@ -37,10 +38,15 @@ const HALF_SIZE = typeof matchMedia === 'function' && matchMedia('(pointer: coar
 
 /** Bild ohne Farbumrechnung laden, damit Daten im Alphakanal unverfälscht bleiben. */
 export async function decodeImage(url: string): Promise<ImageBitmap> {
+  const options: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+  // Im fertigen Spiel liegt die kleine Fassung schon bereit, nur beim Entwickeln wird hier verkleinert
+  if (HALF_SIZE && import.meta.env.PROD && /-(farbe|relief)-[^/]*\.webp$/.test(url)) {
+    const small = await fetch(smallName(url));
+    if (small.ok && small.headers.get('content-type')?.startsWith('image/')) return createImageBitmap(await small.blob(), options);
+  }
   const response = await fetch(url);
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
   const blob = await response.blob();
-  const options: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
   const image = await createImageBitmap(blob, options);
   if (!HALF_SIZE) return image;
   const small = await createImageBitmap(blob, { ...options, resizeWidth: image.width / 2, resizeHeight: image.height / 2, resizeQuality: 'high' });
@@ -118,21 +124,53 @@ const LOOK_MODELS: Record<Look, { own: string[]; shared: string[]; soldiers: Sol
   pakistan: full('bergpanzer'), japan: full('railpanzer'), afrika: full('kampfgespann'), suedamerika: full('jaguar'),
 };
 
+type Progress = (share: number) => void;
+/** Was gerade lädt. Wer dasselbe noch einmal will, wartet mit, statt es doppelt zu holen. */
+const underway = new Map<string, { result: Promise<unknown>; listeners: Set<Progress> }>();
+function shared<T>(key: string, progress: Progress, run: (tell: Progress) => Promise<T>): Promise<T> {
+  let entry = underway.get(key);
+  if (!entry) {
+    const listeners = new Set<Progress>();
+    entry = { listeners, result: run((share) => listeners.forEach((l) => l(share))).finally(() => underway.delete(key)) };
+    underway.set(key, entry);
+  }
+  entry.listeners.add(progress);
+  return entry.result as Promise<T>;
+}
+
+/** Holt eine Liste. `gentle`: immer nur wenige zugleich, damit das laufende Spiel nicht ruckelt. */
+async function fetchAll<T, R>(list: readonly T[], gentle: boolean, get: (item: T) => Promise<R>): Promise<R[]> {
+  if (!gentle) return Promise.all(list.map(get));
+  const results: R[] = [];
+  let next = 0;
+  await Promise.all([0, 1].map(async () => {
+    while (next < list.length) {
+      const i = next++;
+      results[i] = await get(list[i]!);
+      await new Promise((r) => setTimeout(r, 25));
+    }
+  }));
+  return results;
+}
+
 /** Lädt das Aussehen eines Landes nach. `progress`: Anteil von 0 bis 1. */
-export async function loadLook(assets: ModelAssets, look: Look, progress: (share: number) => void): Promise<void> {
-  if (assets.looks.has(look)) return;
+export const loadLook = (assets: ModelAssets, look: Look, progress: Progress, gentle = false): Promise<void> =>
+  assets.looks.has(look) ? Promise.resolve() : shared(`land ${look}`, progress, (tell) => fetchLook(assets, look, tell, gentle));
+
+async function fetchLook(assets: ModelAssets, look: Look, progress: Progress, gentle: boolean): Promise<void> {
   const { own, soldiers: troops } = LOOK_MODELS[look];
-  const shared = [...LOOK_MODELS[look].shared, 'mauer'];
-  const total = own.length + shared.length + troops.length;
+  const common = [...LOOK_MODELS[look].shared, 'mauer'];
+  const total = own.length + common.length + troops.length;
   let done = 0;
   const load = async (type: string, file: string): Promise<[string, Model]> => {
     const model = await loadModel(file);
     progress(++done / total);
     return [type, model];
   };
+  const named = (t: string): string => (look ? `${look}-${t}` : t);
   const [models, soldiers] = await Promise.all([
-    Promise.all([...own.map((t) => load(t, look ? `${look}-${t}` : t)), ...shared.map((t) => load(t, t))]),
-    Promise.all(troops.map((t) => load(t, look ? `${look}-${t}` : t))),
+    fetchAll([...own.map((t) => [t, named(t)] as const), ...common.map((t) => [t, t] as const)], gentle, ([t, file]) => load(t, file)),
+    fetchAll(troops, gentle, (t) => load(t, named(t))),
   ]);
   assets.looks.set(look, { models: new Map(models), soldiers: new Map(soldiers.map(([t, m]) => [t, bakeSkeleton(m, assets.soldiers.schuetze)])) });
 }
@@ -141,9 +179,11 @@ export async function loadLook(assets: ModelAssets, look: Look, progress: (share
 const TOWN_HOUSES = ['buero', 'laden', 'tankstelle', 'altbau', 'hotel', 'glasturm', 'markthalle', 'parkhaus'];
 /** Passanten, gehören zu keiner Seite. */
 const TOWNSFOLK = ['passant', 'passantin', 'geschaeftsmann'];
-export async function loadTown(assets: ModelAssets, progress: (share: number) => void): Promise<Map<string, Model> | null> {
+export const hasTown = (assets: ModelAssets): boolean => TOWN_HOUSES[0]! in assets.models;
+/** Liefert, was neu dazukam. null = war schon da. */
+export const loadTown = (assets: ModelAssets, progress: Progress): Promise<Map<string, Model> | null> => (hasTown(assets) ? Promise.resolve(null) : shared('stadt', progress, (tell) => fetchTown(assets, tell)));
+async function fetchTown(assets: ModelAssets, progress: Progress): Promise<Map<string, Model>> {
   const all = assets.models as Record<string, Model>;
-  if (all[TOWN_HOUSES[0]!]) return null;
   let done = 0;
   const load = async (t: string): Promise<[string, Model]> => {
     const model = await loadModel(t);
@@ -157,17 +197,20 @@ export async function loadTown(assets: ModelAssets, progress: (share: number) =>
 }
 
 /** Lädt die Schiffe eines Landes zu einem schon geladenen Aussehen. Liefert, was neu dazukam. */
-export async function loadFleet(assets: ModelAssets, look: Look, progress: (share: number) => void): Promise<Map<string, Model> | null> {
+export const hasFleet = (assets: ModelAssets, look: Look): boolean => assets.looks.get(look)?.models.has('werft') ?? false;
+export const loadFleet = (assets: ModelAssets, look: Look, progress: Progress, gentle = false): Promise<Map<string, Model> | null> => {
   const own = assets.looks.get(look);
-  if (!own || own.models.has('werft')) return null;
+  return !own || own.models.has('werft') ? Promise.resolve(null) : shared(`flotte ${look}`, progress, (tell) => fetchFleet(own, look, tell, gentle));
+};
+async function fetchFleet(own: LookAssets, look: Look, progress: Progress, gentle: boolean): Promise<Map<string, Model>> {
   let done = 0;
   // Japans Träger startet Sturzdrohnen statt Jets
   const list = look === 'japan' ? [...NAVAL, 'sturzdrohne'] : NAVAL;
-  const models = await Promise.all(list.map(async (t): Promise<[string, Model]> => {
+  const models = await fetchAll(list, gentle, async (t): Promise<[string, Model]> => {
     const model = await loadModel(look ? `${look}-${t}` : t);
     progress(++done / list.length);
     return [t, model];
-  }));
+  });
   for (const [t, m] of models) own.models.set(t, m);
   return new Map(models);
 }

@@ -22,6 +22,7 @@ import { builderAt, buildersOf } from '../sim/builders';
 import { canPlace } from '../sim/placement';
 import { effectOn } from '../sim/combat';
 import { type Command, execute, missingForBuilding, PRODUCERS } from '../sim/commands';
+import { takesFrom } from '../sim/garrison';
 import { hubLoad, isHub, missingForAirborne } from '../sim/airlift';
 import { atShore, canBoard, capacityOf, freeRoom, isHouse, isInfantry, ownerOf } from '../sim/houses';
 import { isLandingCraft } from '../sim/landing';
@@ -323,6 +324,8 @@ export class Actions {
       this.sendAttack(units, target, ground);
       return;
     }
+    // Kaserne oder Fabrik gewählt und ein Gebäude mit Plätzen angetippt: Neue Truppen gehen dort hinein
+    if (target && !units.length && (o.touch || o.right) && this.rallyInto(target)) return;
     if (target?.kind === 'building' && isHouse(target)) {
       this.tapHouse(target, units, o);
       return;
@@ -505,6 +508,17 @@ export class Actions {
   moveSelectionTo(x: number, z: number): void {
     const units = this.session.selectedUnits();
     if (units.length) this.command({ type: 'move', units: ids(units), x, z });
+  }
+
+  /** Sammelpunkt in einem Bunker, Haus, Transporter oder am Transportflugplatz. Beim zweiten Tippen wird es ganz normal ausgewählt. */
+  private rallyInto(target: Entity): boolean {
+    const makers = this.session.selectedBuildings().filter((b) => PRODUCERS.has(b.type) && takesFrom(b, target));
+    if (!makers.length || makers.every((b) => b.rallyInto === target.id)) return false;
+    this.command({ type: 'rally', buildings: ids(makers), x: target.x, z: target.z, into: target.id });
+    this.session.mark(target.x, target.z, TARGET_MARK);
+    this.audio.play('order');
+    this.ui.toast(`Neue Truppen gehen hinein: ${target.def.name}`, true);
+    return true;
   }
 
   private setRally(ground: { x: number; z: number }): boolean {
@@ -774,7 +788,7 @@ export class Actions {
     if (!units.length) {
       if (target?.team === HUMAN) return 'select';
       const producer = s.selectedBuildings().some((b) => b.done && PRODUCERS.has(b.type));
-      return producer && !target ? 'rally' : 'normal';
+      return producer && (!target || s.selectedBuildings().some((b) => takesFrom(b, target))) ? 'rally' : 'normal';
     }
     if (target?.kind === 'building' && isHouse(target)) {
       const foe = ownerOf(target) !== null && this.isFoe(target);

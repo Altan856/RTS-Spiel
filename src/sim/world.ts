@@ -253,7 +253,7 @@ export function newBuilding(w: World, type: BuildingType, team: Team, cx: number
     hp: done ? def.hp : def.hp * RULES.constructionStartHp, maxHp: def.hp,
     radius: def.size * CELL * 0.46, dead: false,
     done, progress: done ? 1 : 0,
-    struckAt: -99, alertUntil: 0, alertFrom: 0, alerted: -99, queue: [], queueSquad: [], queueProgress: 0, rally: null, repairing: false, turretSpeed: 0, dock: 0,
+    struckAt: -99, alertUntil: 0, alertFrom: 0, alerted: -99, queue: [], queueSquad: [], queueProgress: 0, rally: null, rallyInto: null, repairing: false, turretSpeed: 0, dock: 0,
     known: friendBits(w, team),
     turret, prevTurret: turret, target: null, cooldown: 0, scanIn: 0, side: 1, stun: 0, charge: 0, occupants: [], burstLeft: 0, research: null, captured: false,
   };

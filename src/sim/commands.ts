@@ -4,10 +4,11 @@
  */
 import { type LoadType, loadsOf } from '../data/loadouts';
 import { TRANSPORT } from '../data/rules';
-import { boardPlanes, hubOf, idleNear, isHauler, isHub, launchAirlift, recallAirlift, unloadPlane } from './airlift';
+import { boardPlanes, hubOf, idleNear, isHauler, launchAirlift, recallAirlift, unloadPlane } from './airlift';
 import { isWall, manWall, placeWall, planWalls, turnIntoGate } from './walls';
-import { fetchTroops, isLandingCraft, landAt, startUnloading } from './landing';
-import { freeCellNear, walkAs } from './pathing';
+import { garrison, takesFrom } from './garrison';
+import { isLandingCraft, landAt, startUnloading } from './landing';
+import { walkAs } from './pathing';
 import type { Shape } from '../data/rules';
 import { SQUAD_PRICE, type SquadDef, SQUADS, type SquadType } from '../data/squads';
 import { land, orderStrike, recallJets } from './carrier';
@@ -22,8 +23,8 @@ import { UNITS, type UnitType } from '../data/units';
 import { builderAt, buildersOf, isBuilder, startBuilding } from './builders';
 import { learn } from './career';
 import { launchSuperweapon } from './superweapons';
-import { CELL, cellAt, cellX, cellZ, SEA_CELLS } from '../map/terrain';
-import { atShore, canBoard, capacityOf, evacuate, findShelter, freeRoom, isHouse, isInfantry, letOut, orderEnter, ownerOf, startDrop, whoFits } from './houses';
+import { CELL, cellAt, SEA_CELLS } from '../map/terrain';
+import { atShore, canBoard, evacuate, findShelter, freeRoom, isInfantry, letOut, orderEnter, startDrop, whoFits } from './houses';
 import { openSlots } from './jets';
 import { whyNotHere } from './placement';
 import { destroy, effectOn } from './combat';
@@ -77,7 +78,8 @@ export type Command =
   /** Ganzer Trupp, Preis wie die einzelnen Soldaten zusammen. */
   | { type: 'trainSquad'; squad: SquadType; at?: number }
   | { type: 'cancelTraining'; unit: UnitType }
-  | { type: 'rally'; buildings: number[]; x: number; z: number }
+  /** `into`: Neue Truppen gehen dort hinein, zum Beispiel in einen Bunker oder an Bord. */
+  | { type: 'rally'; buildings: number[]; x: number; z: number; into?: number }
   | { type: 'repair'; buildings: number[]; on: boolean }
   | { type: 'sell'; buildings: number[] }
   | { type: 'power'; power: PowerType; x: number; z: number }
@@ -265,38 +267,8 @@ function carryOut(w: World, team: Team, c: Command): string {
       startBuilding(builder, site);
       return OK;
     }
-    case 'garrison': {
-      const shelter = findShelter(w, c.house);
-      // Am Transportflugplatz verteilen sie sich auf alle Flugzeuge
-      const hub = shelter && (isHub(shelter) ? (shelter as Building) : shelter.kind === 'unit' && isHauler(shelter) ? hubOf(w, shelter.team) : undefined);
-      if (shelter && hub) {
-        if (shelter.team !== team) return 'Das gehört dem Gegner';
-        if (!hub.done) return 'Der Bau ist noch nicht fertig';
-        return boardPlanes(w, hub, ownUnits(w, team, c.units), shelter.kind === 'unit' ? shelter : undefined);
-      }
-      const soldiers = shelter ? ownUnits(w, team, c.units).filter((u) => canBoard(u, shelter)) : [];
-      if (!shelter || !capacityOf(shelter) || !soldiers.length) return 'Nur Soldaten können hier einsteigen';
-      const civil = shelter.kind === 'building' && isHouse(shelter);
-      if (!civil && shelter.team !== team) return 'Das gehört dem Gegner';
-      if (shelter.kind === 'building' && !shelter.done) return 'Der Bau ist noch nicht fertig';
-      const owner = civil ? ownerOf(shelter) : null;
-      if (owner !== null && owner !== team && allied(w, owner, team)) return 'Das Haus hält schon dein Verbündeter';
-      const storming = civil && owner !== team;
-      const room = storming ? capacityOf(shelter) : freeRoom(shelter);
-      if (room <= 0) return 'Hier ist kein Platz mehr';
-      const boarding = whoFits(soldiers, shelter, room);
-      if (!boarding.length) return 'Hier ist kein Platz mehr';
-      // Das Landungsboot sucht sich einen Strand und kommt ihnen entgegen
-      if (shelter.kind === 'unit' && isLandingCraft(shelter) && !fetchTroops(w, shelter, boarding)) return 'Dorthin kommt das Boot nicht';
-      orderEnter(boarding, shelter);
-      // Der Hubschrauber kommt herunter. Über Dächern und Fels sucht er sich erst eine freie Stelle
-      if (shelter.kind === 'unit' && shelter.def.armor === 'air') {
-        const cell = freeCellNear(w, cellAt(shelter.x, shelter.z));
-        if (cell === cellAt(shelter.x, shelter.z)) orderStop([shelter]);
-        else orderMove(w, [shelter], 'move', cellX(cell), cellZ(cell));
-      }
-      return OK;
-    }
+    case 'garrison':
+      return garrison(w, team, ownUnits(w, team, c.units), c.house);
     case 'load': {
       const hub = hubOf(w, team);
       if (hub && (hub.id === c.carrier || ownPlanes(w, team, [c.carrier]).length)) {
@@ -348,7 +320,10 @@ function carryOut(w: World, team: Team, c: Command): string {
       return cancelTraining(w, team, c.unit);
     case 'rally':
       for (const b of ownBuildings(w, team, c.buildings)) {
-        if (PRODUCERS.has(b.type)) b.rally = [c.x, c.z];
+        if (!PRODUCERS.has(b.type)) continue;
+        const shelter = c.into === undefined ? undefined : findShelter(w, c.into);
+        b.rally = [c.x, c.z];
+        b.rallyInto = shelter && takesFrom(b, shelter) ? shelter.id : null;
       }
       return OK;
     case 'repair':

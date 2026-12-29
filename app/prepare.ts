@@ -26,6 +26,9 @@ if (wanted === 'android') {
   const dir = `${build}android-app/`;
   fresh(dir);
   cpSync(`${root}dist`, `${dir}www`, { recursive: true });
+  // Handys benutzen nur die kleinen Texturen, die großen bleiben draußen
+  const files = `${dir}www/assets/`;
+  for (const f of readdirSync(files)) if (f.endsWith('.klein.webp')) rmSync(`${files}${f.replace('.klein.webp', '.webp')}`);
   json(`${dir}package.json`, { name: short, version: version ?? '0.1.0', private: true, dependencies: { '@capacitor/android': '9.2.1', '@capacitor/cli': '9.2.1', '@capacitor/core': '9.2.1' } });
   json(`${dir}capacitor.config.json`, { appId, appName: GAME_NAME, webDir: 'www', backgroundColor: '#060d11', android: { allowMixedContent: false } });
 } else if (wanted === 'symbole') {

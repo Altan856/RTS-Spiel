@@ -11,10 +11,10 @@ import { byId, press, setText } from './dom';
 import { Lobby, type MatchChoice } from './lobby';
 
 /** Füllt den Ladebalken. */
-export function showProgress(share: number): void {
+export function showProgress(share: number, text = `Lädt … ${Math.round(share * 100)} %`): void {
   const bar = byId('load');
   bar.style.setProperty('--anteil', `${share * 100}%`);
-  setText(bar.querySelector('span')!, `Lädt … ${Math.round(share * 100)} %`);
+  setText(bar.querySelector('span')!, text);
 }
 
 interface MenuHooks {
@@ -25,6 +25,8 @@ interface MenuHooks {
   startTraining(): void;
   /** Zurück zum Hauptmenü. */
   home(): void;
+  /** Laden abbrechen. */
+  cancelLoading(): void;
   setQuality(setting: QualitySetting): void;
   /** Tempo der laufenden Partie. */
   setSpeed(factor: number): void;
@@ -51,16 +53,16 @@ export class Menu {
   private readonly mainTitle = this.title;
   private readonly mainText = this.text;
 
-  constructor(private readonly audio: GameAudio, hooks: MenuHooks, thumbnails: Pictures) {
+  constructor(private readonly audio: GameAudio, private readonly hooks: MenuHooks, thumbnails: Pictures) {
     this.lobby = new Lobby(thumbnails, (choice) => hooks.start(choice));
     this.campaign = new CampaignPages(hooks);
     this.moved = (page) => hooks.moved(page);
     this.root.addEventListener('click', (e) => this.click(e, hooks));
-    byId('back').onclick = () => this.back();
+    byId('back').onclick = () => this.stepBack();
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Escape' && !this.root.hidden && this.path.length > 1) {
+      if (e.code === 'Escape' && !this.root.hidden && (this.loadingNow || this.path.length > 1)) {
         e.stopImmediatePropagation();
-        this.back();
+        this.stepBack();
       }
     }, true);
     byId('speedNow').innerHTML = SPEEDS.map((x, i) => `<button data-v="${i}">${x.name}</button>`).join('');
@@ -145,8 +147,21 @@ export class Menu {
     else if ('home' in button.dataset) hooks.home();
   }
 
-  private back(): void {
-    this.show(this.path.slice(0, -1));
+  private get loadingNow(): boolean {
+    return this.root.classList.contains('loading');
+  }
+
+  /** Einen Schritt zurück: Laden abbrechen, eine Seite zurück, weiterspielen oder zum Hauptmenü. false = schon ganz am Anfang. */
+  stepBack(): boolean {
+    if (this.root.hidden) return false;
+    if (this.loadingNow) {
+      if (!this.started) return false;
+      this.hooks.cancelLoading();
+    } else if (this.path.length > 1) this.show(this.path.slice(0, -1));
+    else if (this.path[0] === 'pause') this.hooks.resume();
+    else if (this.path[0] === 'result') this.hooks.home();
+    else return false;
+    return true;
   }
 
   private show(path: string[]): void {
@@ -169,13 +184,18 @@ export class Menu {
   }
 
   /** Ladebalken, während die Modelle eines Landes geholt werden. */
-  showLoading(share: number | null): void {
+  showLoading(share: number | null, text?: string): void {
     this.root.classList.toggle('loading', share !== null);
-    if (share !== null) showProgress(share);
+    // Beim Fortsetzen vom Hauptmenü aus gibt es sonst keinen Knopf zum Abbrechen
+    byId('back').hidden = share === null && this.path.length === 1;
+    if (share !== null) showProgress(share, text);
   }
+  /** Erstes Laden der Seite ist vorbei. */
+  private started = false;
 
   /** Laden ist abgeschlossen. */
   ready(canResume: boolean): void {
+    this.started = true;
     this.root.classList.remove('loading');
     this.showSaved(canResume);
   }

@@ -248,6 +248,8 @@ export interface Building extends EntityBase {
   queueSquad: number[];
   queueProgress: number;
   rally: [number, number] | null;
+  /** Gebäude oder Fahrzeug, in das neue Truppen gehen. */
+  rallyInto: number | null;
   repairing: boolean;
   /** Drehgeschwindigkeit des Geschützes. */
   turretSpeed: number;

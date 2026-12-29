@@ -408,7 +408,7 @@ function takeOver(w: World, b: Building, team: Team): void {
   const from = b.team;
   evacuate(w, b, 1);
   const fresh = newBuilding(w, b.type, team, b.cellX, b.cellZ, true);
-  Object.assign(b, { team, def: fresh.def, maxHp: fresh.maxHp, hp: fresh.maxHp * share, queue: [], queueSquad: [], queueProgress: 0, rally: null, target: null, repairing: false, charge: 0, research: null, known: true, captured: true });
+  Object.assign(b, { team, def: fresh.def, maxHp: fresh.maxHp, hp: fresh.maxHp * share, queue: [], queueSquad: [], queueProgress: 0, rally: null, rallyInto: null, target: null, repairing: false, charge: 0, research: null, known: true, captured: true });
   // Jets ohne Flughafen suchen sich einen neuen.
   for (const o of w.units) if (o.flight?.base === b.id && o.team === from) o.flight.base = 0;
   gridSettled(w, b);
