@@ -22,6 +22,7 @@ import { RULES, type Stance } from '../data/rules';
 import { UNITS, type UnitType } from '../data/units';
 import { builderAt, buildersOf, isBuilder, startBuilding } from './builders';
 import { learn } from './career';
+import { fireRamp } from './missiles';
 import { launchSuperweapon } from './superweapons';
 import { CELL, cellAt, SEA_CELLS } from '../map/terrain';
 import { atShore, canBoard, evacuate, findShelter, freeRoom, isInfantry, letOut, orderEnter, startDrop, whoFits } from './houses';
@@ -85,7 +86,9 @@ export type Command =
   | { type: 'power'; power: PowerType; x: number; z: number }
   /** Nächste Stufe einer Fähigkeit mit einem Generalspunkt freischalten. */
   | { type: 'learn'; power: PowerType }
-  | { type: 'superweapon'; x: number; z: number };
+  | { type: 'superweapon'; x: number; z: number }
+  /** Rakete von der Startrampe. */
+  | { type: 'missile'; x: number; z: number };
 
 const OK = '';
 /** Bordjets hören ab jetzt auf ihren eigenen Befehl statt auf den Träger. */
@@ -334,6 +337,8 @@ function carryOut(w: World, team: Team, c: Command): string {
       return OK;
     case 'learn':
       return learn(w, team, c.power);
+    case 'missile':
+      return fireRamp(w, team, c.x, c.z);
     case 'superweapon':
       return launchSuperweapon(w, team, c.x, c.z);
     case 'airborne':

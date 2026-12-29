@@ -36,6 +36,8 @@ export const POWER_ICONS: Record<PowerType, string> = {
 
 const RED = '#ff8a66';
 const SOFT = '#ffd98a';
+/** Startrampe: aufsteigende Rakete mit Feuerstrahl. */
+export const MISSILE_ICON = card('M50 2c10 10 14 22 14 34v24l12 12v12l-16-8H40l-16 8V72l12-12V36C36 24 40 12 50 2zM50 24a6 6 0 1 0 .1 0zM42 80h16l-3 14-5-6-5 6z', RED);
 export const SUPER_ICONS: Record<SuperweaponType, string> = {
   einschlag: card('M62 0l-8 44 14-10-6 22 20-6-16 18 28 6-28 6 14 16-20-8-2 22-10-20-16 14 6-20-26 2 22-12-18-14 22 4z', RED),
   teppich: card('M50 4l44 34-10 4-20-10-14 14-14-14-20 10-10-4zM24 58l6 14-6 12-6-12zM50 62l6 14-6 12-6-12zM76 58l6 14-6 12-6-12z', RED),

@@ -2,7 +2,7 @@ import type { WeaponDef } from './weapons';
 
 /** Zivilgebäude der Karte. Niemand baut sie, Soldaten können sie besetzen. */
 export type CivilType = 'wohnhaus' | 'hochhaus' | 'lagerhalle' | 'oelpumpe' | 'buero' | 'laden' | 'tankstelle' | 'altbau' | 'hotel' | 'glasturm' | 'markthalle' | 'parkhaus';
-export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'frachthof' | 'warnturm' | 'luftabwehr' | 'raketen' | 'flak' | 'bunker' | 'handel' | 'werft' | 'mauer' | CivilType;
+export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'frachthof' | 'warnturm' | 'luftabwehr' | 'raketen' | 'flak' | 'abfang' | 'rampe' | 'pak' | 'schnellfeuer' | 'bunker' | 'handel' | 'werft' | 'mauer' | CivilType;
 
 export interface BuildingDef {
   name: string;
@@ -57,10 +57,10 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     requires: 'raffinerie', sight: 8, height: 8.5,
   },
   turm: {
-    name: 'Wachturm', text: 'Geschützturm gegen Bodentruppen.', cost: 650, size: 2, hp: 950, power: -2, buildTime: 8,
+    name: 'Wachturm', text: 'Geschützturm gegen Bodentruppen.', cost: 650, size: 2, hp: 1250, power: -2, buildTime: 8,
     requires: 'kaserne', sight: 12, height: 5,
     weapon: {
-      kind: 'tower', damage: 34, cooldown: 0.85, range: 17,
+      kind: 'tower', damage: 38, cooldown: 0.85, range: 19,
       muzzle: { forward: 2.85, height: 3.78, side: 0.32 },
     },
   },
@@ -85,9 +85,27 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     name: 'Raketenstellung', text: 'Schießt Raketensalven weit ins Vorfeld. Braucht Abstand zum Ziel.', cost: 1300, size: 2, hp: 900, power: -3, buildTime: 12,
     requires: 'labor', sight: 13, height: 4.5,
     weapon: {
-      kind: 'salvo', damage: 38, cooldown: 6, range: 30, minRange: 8, splash: 3, spread: 5, burst: { count: 8, interval: 0.16 },
+      kind: 'salvo', damage: 42, cooldown: 6, range: 33, minRange: 8, splash: 3, spread: 5, burst: { count: 8, interval: 0.16 },
       muzzle: { forward: 1.2, height: 3.7, side: 0.55 },
     },
+  },
+  abfang: {
+    name: 'Raketenabwehr', text: 'Schießt anfliegende Raketen, Drohnen und Salven am Himmel ab. Zwanzig Abfangraketen liegen bereit, der Nachschub dauert.', cost: 1100, size: 2, hp: 850, power: -3, buildTime: 10,
+    requires: 'kaserne', sight: 14, height: 4.6,
+  },
+  schnellfeuer: {
+    name: 'Schnellfeuerstellung', text: 'Sechs Rohre im Dauerfeuer, verheerend gegen Soldaten und leichte Fahrzeuge. Trifft auch Hubschrauber.', cost: 550, size: 2, hp: 1000, power: -1, buildTime: 7,
+    requires: 'kaserne', sight: 13, height: 3.8,
+    weapon: { kind: 'gatling', damage: 9.5, cooldown: 0.09, range: 18, muzzle: { forward: 2.05, height: 2.55 } },
+  },
+  pak: {
+    name: 'Panzerabwehr', text: 'Schwere Lenkraketen gegen Panzer, trifft weiter als jede Kanone. Schwach gegen Soldaten.', cost: 800, size: 2, hp: 950, power: -2, buildTime: 9,
+    requires: 'fabrik', sight: 15, height: 4,
+    weapon: { kind: 'missile', damage: 150, cooldown: 3.1, range: 25, speed: 40, muzzle: { forward: 1.5, height: 3, side: 0.62 } },
+  },
+  rampe: {
+    name: 'Startrampe', text: 'Baut Langstreckenraketen und schießt sie auf jeden Punkt der Karte. Du bestimmst das Ziel. Eine Raketenabwehr kann sie abfangen.', cost: 2200, size: 4, hp: 1300, power: -5, buildTime: 18, limit: 2,
+    requires: 'labor', sight: 10, height: 6.5,
   },
   warnturm: {
     name: 'Warnturm', text: 'Sieht feindliche Flugzeuge von weitem und schlägt Alarm. Heult auch, wenn die Basis angegriffen wird.', cost: 500, size: 2, hp: 900, power: -1, buildTime: 11,
@@ -98,7 +116,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     requires: 'kaserne', sight: 3, height: 2.1,
   },
   bunker: {
-    name: 'Bunker', text: 'Fünf Soldaten finden hier Deckung und schießen aus den Scharten.', cost: 400, size: 2, hp: 1500, power: 0, buildTime: 7,
+    name: 'Bunker', text: 'Fünf Soldaten finden hier Deckung und schießen aus den Scharten.', cost: 400, size: 2, hp: 2000, power: 0, buildTime: 7,
     requires: 'kaserne', sight: 10, height: 3, shelter: 5,
   },
   handel: {

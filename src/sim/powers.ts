@@ -10,7 +10,9 @@ import { freeSpot } from './collision';
 import { powerSource, splash } from './combat';
 import { freeCellNear } from './pathing';
 import { RULES } from '../data/rules';
-import type { Entity, Team, World } from './types';
+import { isMissile } from '../data/missiles';
+import { flightSeconds, launchMissile, launchSite } from './missiles';
+import type { Bomb, Entity, Team, World } from './types';
 import { allied, homeSide, spawnUnit, updateVision } from './world';
 
 export function usePower(w: World, team: Team, power: PowerType, x: number, z: number): void {
@@ -80,17 +82,23 @@ function barrage(w: World, team: Team, power: PowerType, level: number, x: numbe
   const prey = b.prey
     ? [...w.units.filter((u) => u.def.armor !== 'air'), ...w.buildings].filter((e) => !e.dead && !allied(w, e.team, team) && Math.hypot(e.x - x, e.z - z) < radius).sort((p, q) => q.def.cost - p.def.cost)
     : [];
+  // Raketen kommen von weit her: Vorwarnung mindestens so lang wie ihr Flug
+  const site = launchSite(w, team);
+  const missile = isMissile(b.shot) ? b.shot : null;
+  const delay = missile ? Math.max(b.delay, flightSeconds(missile, Math.hypot(x - site.x, z - site.z)) + 0.4) : b.delay;
   for (let i = 0; i < count; i++) {
     const a = w.rng.next() * TAU;
     const r = i ? Math.sqrt(w.rng.next()) * radius : 0;
     const e = prey[i % Math.max(1, prey.length)];
     const [tx, tz] = e ? [e.x + w.rng.centered() * 1.6, e.z + w.rng.centered() * 1.6] : [x + Math.cos(a) * r, z + Math.sin(a) * r];
-    w.bombs.push({
-      team, kind: b.shot, x: clamp(tx, 1, WORLD - 1), z: clamp(tz, 1, WORLD - 1), t: b.delay + (count > 1 ? (i / (count - 1)) * b.seconds : 0),
+    const bomb: Bomb = {
+      team, kind: b.shot, x: clamp(tx, 1, WORLD - 1), z: clamp(tz, 1, WORLD - 1), t: delay + (count > 1 ? (i / (count - 1)) * b.seconds : 0),
       damage: b.damage * scale, radius: b.splash * scale, ...(b.hazard && { hazard: { ...b.hazard, radius: b.hazard.radius * scale } }),
-    });
+    };
+    if (missile) launchMissile(w, { ...bomb, kind: missile }, site);
+    else w.bombs.push(bomb);
   }
-  w.emit({ type: 'barrage', team, x, z, radius: power === 'atomrakete' ? b.splash * scale : radius, seconds: b.delay, power });
+  w.emit({ type: 'barrage', team, x, z, radius: power === 'atomrakete' ? b.splash * scale : radius, seconds: delay, power });
 }
 
 /** Legt gegnerische Fahrzeuge und Gebäude im Umkreis lahm. */

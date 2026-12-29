@@ -23,6 +23,7 @@ import { canPlace } from '../sim/placement';
 import { effectOn } from '../sim/combat';
 import { type Command, execute, missingForBuilding, PRODUCERS } from '../sim/commands';
 import { takesFrom } from '../sim/garrison';
+import { loadedRamps } from '../sim/missiles';
 import { hubLoad, isHub, missingForAirborne } from '../sim/airlift';
 import { atShore, canBoard, capacityOf, freeRoom, isHouse, isInfantry, ownerOf } from '../sim/houses';
 import { isLandingCraft } from '../sim/landing';
@@ -296,6 +297,13 @@ export class Actions {
     if (s.tool === 'super') {
       s.tool = 'none';
       if (this.command({ type: 'superweapon', x: ground.x, z: ground.z })) s.mark(ground.x, ground.z, ATTACK_MARK);
+      return;
+    }
+    if (s.tool === 'missile') {
+      if (this.command({ type: 'missile', x: ground.x, z: ground.z })) s.mark(ground.x, ground.z, ATTACK_MARK);
+      // Solange noch Raketen bereitstehen, geht es gleich mit dem nächsten Ziel weiter
+      if (!loadedRamps(s.world, HUMAN).length) s.tool = 'none';
+      this.ui.refresh();
       return;
     }
     if (s.tool === 'airborne') {
@@ -616,6 +624,19 @@ export class Actions {
     this.ui.refresh();
   }
 
+  /** Rakete von der Startrampe: Ziel wählen. */
+  toggleMissile(): void {
+    if (!loadedRamps(this.session.world, HUMAN).length) {
+      this.ui.toast('Die nächste Rakete ist noch nicht fertig');
+      this.audio.play('error');
+      return;
+    }
+    this.cancelPlacing();
+    this.session.tool = this.session.tool === 'missile' ? 'none' : 'missile';
+    if (this.session.tool === 'missile') this.ui.toast('Ziel für die Rakete antippen', true);
+    this.ui.refresh();
+  }
+
   /** Absprungort steht fest: Gewählte Flugzeuge starten, ohne Auswahl alle beladenen. */
   private startDrop(ground: { x: number; z: number }): void {
     const s = this.session;
@@ -777,7 +798,7 @@ export class Actions {
     const s = this.session;
     s.hovered = null;
     if (s.ghost) return s.ghostProblem ? 'no' : 'build';
-    if (isPower(s.tool) || s.tool === 'super' || s.tool === 'airborne') return 'power';
+    if (isPower(s.tool) || s.tool === 'super' || s.tool === 'missile' || s.tool === 'airborne') return 'power';
     if (s.tool === 'box') return 'box';
     if (s.tool === 'attackMove') return 'attackMove';
     if (s.tool === 'guard') return 'guard';

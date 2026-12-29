@@ -114,6 +114,26 @@ export const SITES: Record<BuildingType, SiteDef> = {
     lifts: [beams(0.45, 0, 0.9, 0, 1.5, 1.4), { load: 'top', lands: TOP_LANDS, x: 0, y: 0.92, z: 0, fromX: -1.5, fromZ: 2.4 }],
     scaffolds: [around(0, 0, 3, 3, 1.1)],
   },
+  abfang: {
+    crane: { x: 0, z: -1.95, height: 6.6 },
+    lifts: [beams(0.45, 0, 1.2, 0, 1.5, 1.4), { load: 'top', lands: TOP_LANDS, x: 0, y: 1.2, z: 0, fromX: -1.5, fromZ: 2.4 }],
+    scaffolds: [around(0, 0, 2.9, 2.9, 1.4)],
+  },
+  schnellfeuer: {
+    crane: { x: 0, z: -1.95, height: 6.4 },
+    lifts: [beams(0.45, 0, 1.2, 0, 1.5, 1.4), { load: 'top', lands: TOP_LANDS, x: 0, y: 1.58, z: 0, fromX: -1.5, fromZ: 2.4 }],
+    scaffolds: [around(0, 0, 2.9, 2.9, 1.4)],
+  },
+  pak: {
+    crane: { x: 0, z: -1.95, height: 7 },
+    lifts: [beams(0.45, 0, 1.2, 0, 1.5, 1.4), { load: 'top', lands: TOP_LANDS, x: 0, y: 1.73, z: 0, fromX: -1.5, fromZ: 2.4 }],
+    scaffolds: [around(0, 0, 2.9, 2.9, 1.4)],
+  },
+  rampe: {
+    crane: { x: 0.4, z: -3.65, height: 9 },
+    lifts: [beams(0.34, -2.1, 1.6, 0.9, 3, -0.8), beams(0.56, 0, 1.6, 0.9, 3, -0.8), beams(0.76, 2.1, 1.6, 0.9, 3, -0.8)],
+    scaffolds: [around(-2.1, 0.9, 1.6, 1.6, 4), around(0, 0.9, 1.6, 1.6, 4), around(2.1, 0.9, 1.6, 1.6, 4)],
+  },
   warnturm: { crane: { x: 0, z: -1.95, height: 10.6 }, lifts: [beams(0.42, 0, 3.4, 0, 1.5, 1.4), beams(0.8, 0, 7, 0, 1.5, 1.4)], scaffolds: [around(0, 0, 2.6, 2.6, 7.6)] },
   bunker: { crane: { x: 0, z: -1.95, height: 6 }, lifts: [beams(0.45, 0, 1.4, 0, 1.5, 1.4)], scaffolds: [around(0, 0, 3, 3, 1.5)] },
   handel: {

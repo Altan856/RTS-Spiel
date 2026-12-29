@@ -115,7 +115,7 @@ function buildSubject(type: EntityType, assets: ModelAssets, look: Look): Subjec
     mesh.position.copy(part.at);
     // Rohre und Radar sitzen auf dem Oberteil, bei Schiffen steht das Radar am Mast.
     if (parts.top && (part === parts.gun || part === parts.gun2 || part === parts.radar)) mesh.position.add(parts.top.at);
-    if (part === parts.gun && (type === 'luftabwehr' || type === 'raketen' || type === 'flak')) mesh.rotation.x = -0.45;
+    if (part === parts.gun && (type === 'luftabwehr' || type === 'raketen' || type === 'flak' || type === 'abfang')) mesh.rotation.x = -0.45;
     if (part === parts.rotor && type !== 'spaeher' && type !== 'langdrohne' && type !== 'habicht' && type !== 'frachter') mesh.rotation.y = 0.5;
     model.add(mesh);
   }

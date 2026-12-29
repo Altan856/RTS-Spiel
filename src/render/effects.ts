@@ -9,7 +9,9 @@ import { CRATERS } from '../data/landscape';
 import { SORTIES } from '../data/sorties';
 import * as THREE from 'three';
 import { lerp, TAU } from '../core/math';
-import { EXPLOSION, RUIN, TANK_WRECK, CLUSTER, FLAMES, FOUNTAINS, TRAILS } from '../data/animation';
+import { interceptorAt, missileAt } from '../sim/missiles';
+import { type MissileKind, MISSILES } from '../data/missiles';
+import { EXPLOSION, SKY_HIT, RUIN, TANK_WRECK, CLUSTER, FLAMES, FOUNTAINS, TRAILS } from '../data/animation';
 import { Fountains } from './earth';
 import { Trails } from './trails';
 import { Flames } from './flames';
@@ -21,7 +23,7 @@ import { FALL_SECONDS } from '../data/superweapons';
 import { SEA_LEVEL } from '../data/map';
 import { cellAt, heightAt, MAP, ROAD_CELLS, ROCK_CELLS } from '../map/terrain';
 import { aimHeight } from '../sim/combat';
-import type { BombKind, Building, Entity, GameEvent, Unit, World } from '../sim/types';
+import type { Bomb, BombKind, Building, Entity, GameEvent, Unit, World } from '../sim/types';
 import { isVisibleAt, TICK } from '../sim/world';
 import { createInstances, HIDDEN, InstanceBatch, pose } from './instances';
 import { type BlastKind, Blasts } from './blasts';
@@ -85,6 +87,8 @@ interface Debris {
   size: number;
   /** Zieht eine Rauchfahne hinter sich her. */
   burning: boolean;
+  /** Vom Himmel gefallen: glüht den ganzen Weg und zieht einen Feuerschweif. */
+  sky?: boolean;
 }
 
 interface GroundGlow {
@@ -386,6 +390,16 @@ export class Effects {
           if (isWaterAt(e.x, e.z)) this.dirtFountain(e.x, e.z, 0.6 * calibre);
         }
         break;
+      case 'missileDown':
+        if (e.down) this.skyHit(e.x, e.y, e.z, e.size);
+        else this.airBurst(e.x, e.y, e.z, 1.3);
+        break;
+      case 'interceptorMiss':
+        this.airBurst(e.x, e.y, e.z, 1.1);
+        break;
+      case 'interceptorLaunch':
+        if (isVisibleAt(w, e.x, e.z)) this.launchPuff(e.x, e.y, e.z, e.size);
+        break;
       case 'bombHit':
         if (isVisibleAt(w, e.x, e.z) || e.kind === 'taktik') this.bombHit(e.kind, e.x, e.z, e.radius);
         break;
@@ -443,6 +457,15 @@ export class Effects {
       this.explode(x, y, z, 1.55, rnd() < 0.55 ? 'granate' : 'feuerball');
       this.scorch(x, z, 4.6);
       this.dirtFountain(x, z, 1);
+      return;
+    }
+    if (kind === 'marsch') {
+      this.explode(x, y, z, 2.3, 'pilz');
+      for (let i = 0; i < 4; i++) this.blasts.push({ x: x + mid() * 7, y, z: z + mid() * 7, size: 1 + rnd() * 0.5, delay: 0.06 + i * 0.06, small: true, kind: i % 2 ? 'oelbrand' : 'granate' });
+      this.waves.push({ x, z, reach: 15, delay: 0 });
+      this.dirtFountain(x, z, 2);
+      this.scorch(x, z, 9);
+      this.crater(x, z, 3.2);
       return;
     }
     if (kind === 'atom') {
@@ -1607,11 +1630,12 @@ export class Effects {
     }
     this.drawFlak(w, dt);
     this.projectileBatch.end();
-    this.rocketBatch.end();
     this.shellBatch.end();
     this.bombBatch.begin();
     this.droneBatch.begin();
     this.drawBombs(w, dt, alpha);
+    this.drawInterceptors(w, dt, alpha);
+    this.rocketBatch.end();
     this.droneBatch.end();
     this.bombBatch.end();
   }
@@ -1639,11 +1663,105 @@ export class Effects {
     if (n) Object.assign(last, { x, y, z });
   }
 
+  /* ---------- Raketen und Abwehr ---------- */
+
+  /** Schon gestartete Raketen, damit der Startrauch nur einmal kommt. */
+  private readonly launched = new WeakSet<object>();
+
+  /** Rakete auf ihrer Flugbahn, mit Triebwerk und stehendem Rauchband. */
+  private drawMissile(w: World, b: Bomb, t: number, dt: number): void {
+    const { seconds } = b.path!;
+    if (t > seconds) return;
+    const { size } = MISSILES[b.kind as MissileKind];
+    const [x, y, z] = missileAt(b, t);
+    if (!this.launched.has(b)) {
+      this.launched.add(b);
+      if (isVisibleAt(w, x, z)) this.launchPuff(x, y, z, b.kind === 'drohne' ? 0.5 : size * 1.3);
+    }
+    // Hoch am Himmel sieht man sie auch über unerforschtem Gelände
+    if (y < heightAt(b.x, b.z) + 7 && !isVisibleAt(w, x, z)) return;
+    const [nx, ny, nz] = missileAt(b, Math.max(0, t - 0.06));
+    const [dx, dy, dz] = [nx - x, ny - y, nz - z];
+    const flat = Math.hypot(dx, dz);
+    const way = Math.hypot(flat, dy) || 1;
+    const [pitch, yaw] = [-Math.atan2(dy, flat), Math.atan2(dx, dz)];
+    if (b.kind === 'drohne') {
+      this.droneBatch.push(pose(x, y, z, 1.15, 1.15, 1.15, pitch * 0.8, yaw, Math.sin(this.time * 3 + b.x) * 0.25));
+      if (chance(14, dt)) this.smoke.add(x, y, z, 0, 0.2, 0, 0.6, 0.2, 0.7, [0.7, 0.68, 0.64, 0.3]);
+      return;
+    }
+    this.rocketBatch.push(pose(x, y, z, size, size, size * 1.25, pitch, yaw));
+    const [ex, ey, ez] = [x - (dx / way) * size, y - (dy / way) * size, z - (dz / way) * size];
+    this.ribbons.extend(b, ex, ey, ez, 0.42 * size, SKY_HIT.life, b.team === HUMAN ? this.ownTrail : TRAIL_WHITE, SKY_HIT.step);
+    if (dt <= 0) return;
+    const boost = t > seconds * 0.8 ? 1.7 : 1;
+    this.fire.add(ex, ey, ez, mid(), mid(), mid(), 0.08, 1.15 * size * boost, 0.4 * size, [1, 0.68, 0.3, 1], { sprite: SPRITE.soft });
+    this.fire.add(ex - (dx / way) * size * 0.5, ey - (dy / way) * size * 0.5, ez - (dz / way) * size * 0.5, 0, 0, 0, 0.07, 0.7 * size * boost, 0.2, [1, 0.45, 0.12, 0.8], { sprite: SPRITE.soft });
+    // Kurz vor dem Einschlag leuchtet der Boden schon
+    if (t < 0.7) this.glow(b.x, b.z, 5 * size * (1 - t), 0.05);
+  }
+
+  /** Schlanke Abfangraketen: ein heller Strich, der sich zum Ziel hin krümmt. */
+  private drawInterceptors(w: World, dt: number, alpha: number): void {
+    for (const i of w.interceptors) {
+      const t = Math.max(0, i.t + (1 - alpha) * TICK);
+      const [x, y, z] = interceptorAt(i, t);
+      if (y < 7 && !isVisibleAt(w, x, z)) continue;
+      const [nx, ny, nz] = interceptorAt(i, t - 0.05);
+      const [dx, dy, dz] = [nx - x, ny - y, nz - z];
+      const flat = Math.hypot(dx, dz);
+      const s = i.size;
+      this.rocketBatch.push(pose(x, y, z, s, s, s * 1.4, -Math.atan2(dy, flat), Math.atan2(dx, dz)));
+      this.ribbons.extend(i, x, y, z, 0.34 * s, SKY_HIT.thinLife, i.team === HUMAN ? this.ownTrail : TRAIL_WHITE, SKY_HIT.thin);
+      if (dt > 0) this.fire.add(x, y, z, mid(), 0, mid(), 0.06, 1.1 * s, 0.4, [1, 0.82, 0.5, 1], { sprite: SPRITE.soft });
+    }
+  }
+
+  /** Start: Feuerstoß und Rauch, der seitlich über die Rampe quillt. */
+  private launchPuff(x: number, y: number, z: number, s: number): void {
+    this.fire.add(x, y, z, 0, 0, 0, 0.14, 3.4 * s, 1.6 * s, [1, 0.82, 0.5, 1], { sprite: SPRITE.flash });
+    this.glow(x, z, 9 * s, 0.25);
+    const n = Math.round((s > 1.5 ? 26 : 6) * Math.min(1, this.smoke.room * 1.4));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU + rnd();
+      const v = (1.4 + rnd() * 3.4) * s;
+      this.smoke.add(x, y - 0.4, z, Math.cos(a) * v, 0.5 + rnd() * s, Math.sin(a) * v, 1.3 + rnd() * 1.4 * Math.min(2, s), 0.6 * s, 2.4 * s, [0.84, 0.81, 0.76, 0.5]);
+    }
+    if (s > 1.5) this.shake += 0.12 * Math.max(0, 1 - Math.hypot(x - this.look.x, z - this.look.z) / 45);
+  }
+
+  /** Treffer am Himmel: Feuerball, dunkle Wolke, die stehen bleibt, und glühende Trümmer, die im Bogen herunterregnen. */
+  private skyHit(x: number, y: number, z: number, size: number): void {
+    const s = SKY_HIT.base + SKY_HIT.each * size;
+    const room = Math.min(1, this.smoke.room * 1.4);
+    this.onExplosion(x, z, Math.min(1.6, s * 0.7), true);
+    this.fire.add(x, y, z, 0, 0, 0, 0.12, 8 * s, 4 * s, [1, 0.93, 0.7, 1], { sprite: SPRITE.flash });
+    this.fireballs.add('feuerball', x, y - s, z, 4.2 * s, 1.15 + 0.2 * s);
+    this.blasts.push({ x: x + mid() * s * 2, y: y + mid() * s, z: z + mid() * s * 2, size: 0.55 * s, delay: 0.09, small: true, kind: 'oelbrand' });
+    this.glow(x, z, 12 * s, 0.22);
+    this.sparks(x, y, z, Math.round(9 * s));
+    for (let i = 0; i < SKY_HIT.puffs * room; i++) {
+      const a = rnd() * TAU;
+      const r = rnd() * 1.4 * s;
+      const tone = 0.1 + rnd() * 0.12;
+      this.smoke.add(x + Math.cos(a) * r, y + mid() * s, z + Math.sin(a) * r, Math.cos(a) * 0.9, 0.35 + mid() * 0.4, Math.sin(a) * 0.9, SKY_HIT.cloud * (0.7 + rnd() * 0.6), 1.3 * s, 3.1 * s, [tone * 1.25, tone * 1.05, tone * 0.85, 0.72]);
+    }
+    for (let i = 0; i < SKY_HIT.debris * Math.min(1.6, 0.6 + size * 0.35) && this.debris.length < 170; i++) {
+      const a = rnd() * TAU;
+      const v = (3 + rnd() * 9) * Math.sqrt(s);
+      this.debris.push({ x, y, z, vx: Math.cos(a) * v, vy: 1 + rnd() * 7, vz: Math.sin(a) * v, life: 1.5 + rnd() * 1.4, angle: rnd() * 7, size: 0.24 + rnd() * 0.42, burning: true, sky: true });
+    }
+  }
+
   /** Fallende Geschosse der Superwaffen. */
   private drawBombs(w: World, dt: number, alpha: number): void {
     for (const b of w.bombs) {
-      if ((b.kind === 'jet' && !b.from) || b.kind === 'strahl' || b.kind === 'orbital' || !isVisibleAt(w, b.x, b.z)) continue;
+      if ((b.kind === 'jet' && !b.from) || b.kind === 'strahl' || b.kind === 'orbital' || (!b.path && !isVisibleAt(w, b.x, b.z))) continue;
       const t = b.t + (1 - alpha) * TICK;
+      if (b.path) {
+        this.drawMissile(w, b, t, dt);
+        continue;
+      }
       // Noch nicht unterwegs
       if (!b.from && b.kind !== 'jet' && t > FALL_SECONDS[b.kind]) continue;
       const ground = heightAt(b.x, b.z);
@@ -1714,7 +1832,7 @@ export class Effects {
         this.debris.splice(i, 1);
         continue;
       }
-      d.vy -= 22 * dt;
+      d.vy -= (d.sky ? 15 : 22) * dt;
       d.x += d.vx * dt;
       d.y += d.vy * dt;
       d.z += d.vz * dt;
@@ -1724,7 +1842,11 @@ export class Effects {
         d.vx *= 0.6;
         d.vz *= 0.6;
       }
-      if (d.burning && d.y > 0.4 && chance(38, dt)) {
+      if (d.sky && d.y > 0.6) {
+        const v = Math.hypot(d.vx, d.vy, d.vz) || 1;
+        for (let k = 0; k < 3; k++) this.fire.add(d.x - (d.vx / v) * k * 0.55, d.y - (d.vy / v) * k * 0.55, d.z - (d.vz / v) * k * 0.55, 0, 0, 0, 0.09, 0.95 - k * 0.2, 0.15, [1, 0.72 - k * 0.16, 0.3 - k * 0.08, 0.95 - k * 0.2], { sprite: SPRITE.soft });
+        if (chance(16, dt)) this.smoke.add(d.x, d.y, d.z, 0, 0.3, 0, 0.9, 0.25, 0.8, [0.2, 0.18, 0.16, 0.4]);
+      } else if (d.burning && d.y > 0.4 && chance(38, dt)) {
         this.smoke.add(d.x, d.y, d.z, mid(), 0.4, mid(), 0.7 + rnd() * 0.4, 0.35, 1.2, [0.16, 0.14, 0.12, 0.5]);
         if (d.life > 0.7) this.fire.add(d.x, d.y, d.z, 0, 0, 0, 0.18, 0.7, 0.2, [1, 0.5, 0.15, 0.8]);
       }

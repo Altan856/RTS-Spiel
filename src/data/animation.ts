@@ -142,6 +142,9 @@ export const TURRETS = {
   turm: { recoil: 0.42, back: 0.04, forth: 0.4, rest: 0.03, least: -0.35 },
   raketen: { recoil: 0.1, back: 0.04, forth: 0.12, rest: 0.42, least: 0.5 },
   flak: { recoil: 0.3, back: 0.03, forth: 0.14, rest: 0.75, least: 0.3 },
+  abfang: { recoil: 0.06, back: 0.03, forth: 0.1, rest: 0.98, least: 0.98 },
+  schnellfeuer: { recoil: 0.07, back: 0.02, forth: 0.05, rest: 0.04, least: -0.4 },
+  pak: { recoil: 0.16, back: 0.05, forth: 0.5, rest: 0.12, least: -0.25 },
   luftabwehr: { recoil: 0.14, back: 0.05, forth: 0.6, rest: 0.42, least: 0.2 },
   /** Wie schnell sich die Rohre heben und senken, und wie schnell das Radar kreist. */
   lift: 5,
@@ -182,9 +185,11 @@ export const TANK_WRECK = {
 /** Flammen: Obergrenze (je Grafikstufe weniger, siehe `graphics.ts`), Stellen je Einheit Halbmesser einer brennenden Fläche, Grundgröße, Sekunden bis eine Fläche ganz lodert. */
 export const FLAMES = { most: 220, perRadius: 3.4, size: 2.2, spread: 0.7, fadeSeconds: 5 };
 /** Rauchspuren hinter Raketen: höchstens so viele Stücke, Länge eines Stücks, Sekunden bis verweht je Größe, Anteil davon je Grafikstufe. */
-export const TRAILS = { most: 2600, step: 0.85, life: { rocket: 2.8, big: 4.2, wake: 5 }, share: { niedrig: 0.55, mittel: 0.85, hoch: 1 } };
+export const TRAILS = { most: 4400, step: 0.85, life: { rocket: 2.8, big: 4.2, wake: 5 }, share: { niedrig: 0.55, mittel: 0.85, hoch: 1 } };
 /** Erdfontänen: höchstens so viele zugleich, Strahlen, Ballen je Strahl, Staubballen am Boden, Dauer, Höhe je Stärke des Einschlags, Farbe des Bodens je Landschaft. */
 export const FOUNTAINS = { most: 48, jets: 8, puffs: 9, dust: 14, seconds: 1.9, base: 2.6, height: 4.2, soil: { wueste: '#6e5942', duenen: '#8f7452', schnee: '#706d69', mild: '#4a4036', tropen: '#53402f' } as Record<string, string> };
 /** Große Explosionen bestehen aus mehreren Feuerbällen, ab dieser Stärke und mit so vielen Nebenbällen je Stärke. */
 export const CLUSTER = { from: 1.3, balls: 2.6, reach: 1.35, size: 0.62, stagger: 0.16 };
+/** Abfang am Himmel: Größe des Feuerballs je Raketengröße, glühende Trümmer und wie lange die dunkle Wolke steht. `step`: Länge eines Rauchstücks bei weit fliegenden Raketen. */
+export const SKY_HIT = { base: 0.95, each: 0.42, debris: 9, cloud: 4.6, puffs: 7, step: 2.3, thin: 1.5, life: 5.5, thinLife: 4 };
 export const EXPLOSION = { small: 1.3, large: 1.6, longer: 1.2, debris: 13, columnFrom: 1.15, columnSeconds: 6 };

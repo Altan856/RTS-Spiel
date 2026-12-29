@@ -5,7 +5,9 @@ import { TAU } from '../core/math';
 import { superweaponFor } from '../data/generals';
 import { beamOffset, BY_BOMBER, FALL_SECONDS, SUPERWEAPON_CHARGE, type SuperweaponType, SUPERWEAPONS } from '../data/superweapons';
 import { WORLD } from '../map/terrain';
-import type { Building, SuperStrike, Team, World } from './types';
+import { isMissile } from '../data/missiles';
+import { flightSeconds, launchMissile, launchSite } from './missiles';
+import type { Bomb, Building, SuperStrike, Team, World } from './types';
 import { allied, lowPower } from './world';
 
 export function superweaponOf(w: World, team: Team): SuperweaponType | null {
@@ -46,7 +48,10 @@ export function stepSuperweapons(w: World, dt: number): void {
       if (!s.fired) sendBombers(w, s, warning);
       continue;
     }
-    while (s.fired < shots && s.t >= hitTime(s.kind, s.fired) - FALL_SECONDS[shot]) release(w, s);
+    // Raketen starten so früh, wie ihr Weg lang ist, alles andere fällt einfach vom Himmel
+    const site = launchSite(w, s.team);
+    const lead = isMissile(shot) ? flightSeconds(shot, Math.hypot(s.x - site.x, s.z - site.z)) + 0.4 : FALL_SECONDS[shot];
+    while (s.fired < shots && s.t >= hitTime(s.kind, s.fired) - lead) release(w, s);
   }
   w.superStrikes = w.superStrikes.filter((s) => s.t < SUPERWEAPONS[s.kind].duration + 4);
 }
@@ -83,11 +88,13 @@ function release(w: World, s: SuperStrike): void {
     }
   }
   const { hazard } = def;
-  w.bombs.push({
+  const bomb: Bomb = {
     team: s.team, kind: def.shot, x: Math.min(WORLD, Math.max(0, x)), z: Math.min(WORLD, Math.max(0, z)),
-    t: FALL_SECONDS[def.shot], damage: def.damage, radius: def.splash,
+    t: isMissile(def.shot) ? Math.max(0, hitTime(s.kind, s.fired) - s.t) : FALL_SECONDS[def.shot], damage: def.damage, radius: def.splash,
     ...(hazard && s.fired % hazard.every === 0 && { hazard: { kind: hazard.kind, radius: hazard.radius, seconds: hazard.seconds } }),
-  });
+  };
+  if (isMissile(def.shot)) launchMissile(w, { ...bomb, kind: def.shot });
+  else w.bombs.push(bomb);
   s.fired++;
 }
 

@@ -48,6 +48,9 @@ const isSoldier = (type: UnitType): type is SoldierName => UNITS[type].armor ===
 const LANDED = 0.25;
 const HELICOPTERS = ['falke', 'adler', 'drohne', 'lastenheli', 'langdrohne', 'spaeher'] as const;
 /** Ist ein Modell noch nicht geladen, springt ein ähnliches ein. */
+/** Gebäude mit Geschütz oder Werfer, der sich dreht. */
+type TurretType = Exclude<keyof typeof TURRETS, 'lift' | 'radar'>;
+const isTurret = (type: string): type is TurretType => type in TURRETS && type !== 'lift' && type !== 'radar';
 const STAND_INS: Partial<Record<string, string>> = {
   bordjet: 'sperber', sturzdrohne: 'sperber', sprengwagen: 'fuchs', technical: 'fuchs', transporter: 'fuchs', taifun: 'hagel', kuppel: 'hagel', lastenheli: 'falke', spaeher: 'falke', langdrohne: 'falke', glutwerfer: 'hagel', lichtlanze: 'stachel', wuestenjaeger: 'fuchs', donnerkeil: 'hagel', bergpanzer: 'bulle', railpanzer: 'bulle', kampfgespann: 'fuchs', jaguar: 'bulle', schlachtschiff: 'kreuzer',
   scharfschuetze: 'schuetze', moerser: 'rakete', sanitaeter: 'schuetze', pionier: 'schuetze', kommando: 'schuetze', offizier: 'schuetze',
@@ -605,7 +608,7 @@ export class EntityRenderer {
 
   private drawBuilding(w: World, b: Building, dt: number, alpha: number): void {
     const damage = b.done ? clamp((0.74 - b.hp / b.maxHp) / 0.62, 0, 1) : 0;
-    if (b.type === 'turm' || b.type === 'luftabwehr' || b.type === 'raketen' || b.type === 'flak') {
+    if (isTurret(b.type)) {
       this.buildings.draw(this.looks[b.team], b.type, b.team, b.x, b.y + 0.02, b.z, b.facing, b.progress, { ...this.aimTurret(b, b.type, dt, alpha), damage });
     } else {
       this.buildings.draw(this.looks[b.team], b.type, b.team, b.x, b.y + 0.02, b.z, b.facing, b.progress, {
@@ -678,7 +681,7 @@ export class EntityRenderer {
   }
 
   /** Rohre folgen dem Ziel nach oben und unten, laufen beim Schuss einzeln zurück und wippen beim Suchen leicht. */
-  private aimTurret(b: Building, type: 'turm' | 'luftabwehr' | 'raketen' | 'flak', dt: number, alpha: number): BuildingMotion {
+  private aimTurret(b: Building, type: TurretType, dt: number, alpha: number): BuildingMotion {
     const T = TURRETS[type];
     const state = this.turretOf(b);
     let wanted = T.rest + Math.sin(this.time * 0.6 + b.id) * 0.05;

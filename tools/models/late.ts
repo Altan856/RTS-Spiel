@@ -3,6 +3,7 @@
  * Jedes Land hat eigene Formen, die Lage von Drehkränzen und Mündungen ist überall gleich.
  */
 import type { AirbaseStyle } from './airbase.ts';
+import { defenceSources } from './defence.ts';
 import { cargobase } from './cargobase.ts';
 import { freighter } from './freighter.ts';
 import type { Look } from '../../src/data/construction.ts';
@@ -758,6 +759,7 @@ const transportStyle = (s: Style): AirbaseStyle => ({
 
 export function lateSources(s: Style): Record<string, () => ModelSource> {
   return {
+    ...defenceSources(s),
     [nameOf(s, 'raketen')]: () => rocketSite(s), [nameOf(s, 'flak')]: () => flakSite(s), [nameOf(s, 'bunker')]: () => bunker(s), [nameOf(s, 'handel')]: () => tradePost(s), [nameOf(s, 'warnturm')]: () => warnTower(s),
     [nameOf(s, 'frachter')]: () => freighter(s.look), [nameOf(s, 'frachthof')]: () => cargobase(s.look, transportStyle(s)), [nameOf(s, 'transporter')]: () => carrier(s), [nameOf(s, 'taifun')]: () => longRange(s), [nameOf(s, 'kuppel')]: () => skyShield(s), [nameOf(s, 'lastenheli')]: () => liftHelicopter(s), [nameOf(s, 'spaeher')]: () => scoutDrone(s),
   };

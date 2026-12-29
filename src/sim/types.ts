@@ -140,6 +140,9 @@ export interface Unit extends EntityBase {
   /** Nur bei Kampfjets. */
   flight: Flight | null;
   /** Flugzeuge: übrige Täuschkörper, Zeit bis zum nächsten, und laufendes Ausweichmanöver (Sekunden, Seite im Vorzeichen). */
+  /** Fernabwehr: bereite Abfangraketen und Pause bis zum nächsten Start. */
+  shield?: number;
+  shieldIn?: number;
   flares: number;
   flareIn: number;
   evade: number;
@@ -337,6 +340,34 @@ export interface Projectile {
   /** Das Ziel hat schon darauf reagiert. */
   tried: boolean;
   seeker?: number;
+  /** Nur für die Raketenabwehr, siehe `Threat`. */
+  shotDown?: boolean;
+  pledged?: number;
+  hits?: number;
+  menace?: Partial<Record<Team, boolean>>;
+}
+
+/** Was die Raketenabwehr abfangen kann. `pledged`: Treffer, die schon unterwegs sind, `hits`: Treffer bisher, `menace`: Seiten, die es treffen würde. */
+export type Threat = Bomb | Projectile;
+
+/** Abfangrakete auf dem Weg zum Treffpunkt. `t`: Sekunden bis dorthin, `power`: Treffer, die sie zählt, 0 = geht vorbei. */
+export interface Interceptor {
+  team: Team;
+  x: number;
+  y: number;
+  z: number;
+  toX: number;
+  toY: number;
+  toZ: number;
+  t: number;
+  seconds: number;
+  threat: Threat;
+  power: number;
+  /** So viel zählt sie als „schon unterwegs“. */
+  pledge: number;
+  size: number;
+  /** Seitliche Neigung beim Start, −1 bis 1. */
+  lean: number;
 }
 
 /** Angriff einer Superwaffe. `t` ist die Zeit ab dem ersten Einschlag, vorher negativ. */
@@ -386,6 +417,12 @@ export interface Bomb {
   from?: number;
   /** Hinterlässt ein verseuchtes Gebiet. */
   hazard?: { kind: HazardKind; radius: number; seconds: number };
+  /** Fliegt sichtbar in einem Bogen heran: Startpunkt, Flugzeit, Gipfelhöhe und seitlicher Schwenk. */
+  path?: { x: number; y: number; z: number; seconds: number; high: number; aside: number };
+  shotDown?: boolean;
+  pledged?: number;
+  hits?: number;
+  menace?: Partial<Record<Team, boolean>>;
 }
 
 export interface Hazard {
@@ -519,6 +556,13 @@ export type GameEvent =
   /** `mount`: Nummer des Nebengeschützes, ohne Angabe schoss der Hauptturm. */
   | { type: 'shot'; shooter: Entity; weapon: WeaponKind; x: number; y: number; z: number; yaw: number; target: Entity; mount?: number }
   /** Schiff schießt eine Rakete ab oder lenkt einen Torpedo weg. */
+  /** Rakete von der Startrampe unterwegs, `seconds` bis zum Einschlag. */
+  | { type: 'missileLaunch'; team: Team; x: number; y: number; z: number; kind: 'marsch'; to: { x: number; z: number }; seconds: number }
+  | { type: 'missileReady'; team: Team; stock: number }
+  | { type: 'interceptorLaunch'; x: number; y: number; z: number; size: number }
+  | { type: 'interceptorMiss'; x: number; y: number; z: number }
+  /** Abfangtreffer. `down`: Die Rakete ist zerstört, sonst nur beschädigt. */
+  | { type: 'missileDown'; team: Team; x: number; y: number; z: number; kind: string; down: boolean; size: number }
   | { type: 'intercepted'; x: number; y: number; z: number; ship: Unit; weapon: WeaponKind }
   | { type: 'critical'; x: number; y: number; z: number; damage: number; team: Team; /** Volltreffer, das Ziel ist hin. */ fatal?: boolean }
   | { type: 'impact'; weapon: WeaponKind; damage: number; x: number; y: number; z: number }
@@ -595,6 +639,7 @@ export interface World {
   wrecks: Wreck[];
   projectiles: Projectile[];
   bombs: Bomb[];
+  interceptors: Interceptor[];
   repairFields: RepairField[];
   superStrikes: SuperStrike[];
   scans: Scan[];

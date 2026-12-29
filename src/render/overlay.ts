@@ -8,6 +8,7 @@ import { at } from '../core/facing';
 import type { Session } from '../app/session';
 import { clamp, lerp } from '../core/math';
 import { BUILDINGS } from '../data/buildings';
+import { RAMP } from '../data/missiles';
 import { POWERS, powerRadius, type PowerType } from '../data/powers';
 import { GUARD } from '../data/rules';
 import { AIRLIFT } from '../data/airlift';
@@ -382,6 +383,10 @@ function drawPowerTarget(ctx: CanvasRenderingContext2D, stage: Stage, s: Session
   if (!s.pointer) return;
   if (s.tool === 'airborne') {
     worldCircle(ctx, stage, stage.groundAt(s.pointer.x, s.pointer.y), AIRLIFT.formation.side * 2, '#ffe2a6', 2);
+    return;
+  }
+  if (s.tool === 'missile') {
+    worldCircle(ctx, stage, stage.groundAt(s.pointer.x, s.pointer.y), RAMP.splash, '#ff6b57', 2);
     return;
   }
   const superweapon = s.tool === 'super' ? superweaponOf(s.world, 0) : null;

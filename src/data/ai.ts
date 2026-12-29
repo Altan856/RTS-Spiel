@@ -129,8 +129,16 @@ export const AI = {
   empFrom: 3,
   repairBelow: 0.6,
   repairMinMoney: 600,
+  /** Abwehr nach Bedarf: Wie viele Bedrohungen eine Anlage rechtfertigen und wie viele es höchstens werden. */
+  answers: {
+    abfang: { per: 3, most: 3, against: ['hagel', 'taifun', 'raketen', 'rampe', 'waffe', 'donnerkeil'] },
+    pak: { per: 5, most: 3, against: ['bulle', 'koloss', 'jaguar', 'bergpanzer', 'railpanzer', 'haubitze'] },
+    schnellfeuer: { per: 11, most: 2, against: ['schuetze', 'rakete', 'scharfschuetze', 'moerser', 'kommando', 'fuchs', 'technical', 'kampfgespann'] },
+  } as Record<'abfang' | 'pak' | 'schnellfeuer', { per: number; most: number; against: string[] }>,
+  /** Startrampe: So viele Raketen gehen auf einmal los, damit nicht alle abgefangen werden. `shieldCost`: Faktor für Ziele unter feindlicher Raketenabwehr. */
+  missiles: { salvo: 2, shieldCost: 0.55 },
   /** Lohnende Ziele: So viele Einheiten Umweg nimmt eine Welle dafür in Kauf. Negativ = meiden. */
-  targetValue: { raffinerie: 26, fabrik: 22, kaserne: 14, kraftwerk: 12, labor: 12, hq: 4, turm: -18, waffe: 45, flugfeld: 24, frachthof: 25, luftabwehr: -6, flak: -6, raketen: 8, bunker: -4, warnturm: 9, handel: 34, werft: 26, mauer: -99 } as Record<BuildingType, number>,
+  targetValue: { raffinerie: 26, fabrik: 22, kaserne: 14, kraftwerk: 12, labor: 12, hq: 4, turm: -18, waffe: 45, flugfeld: 24, frachthof: 25, luftabwehr: -6, flak: -6, raketen: 8, abfang: 2, schnellfeuer: -8, pak: -9, rampe: 38, bunker: -4, warnturm: 9, handel: 34, werft: 26, mauer: -99 } as Record<BuildingType, number>,
   /** Planung ab „Normal“, siehe `src/ai/tactics.ts`. */
   tactics: {
     /** Umkreis, in dem feindliche Truppen als Gefahr zählen, Gewicht der Türme und wie stark Gefahr abschreckt. */

@@ -36,7 +36,8 @@ import { HUB_SEATS, hubLoad, hubOf, missingForAirborne, planesOf } from '../sim/
 import { capacityOf, loadOf } from '../sim/houses';
 import { isCompact } from './compact';
 import { byId, press, setText } from './dom';
-import { COMMAND_ICONS, KIND_ICONS, SHAPE_ICONS, POWER_ICONS, STANCE_ICONS, SUPER_ICONS, TAB_ICONS, UPGRADE_ICONS } from './icons';
+import { MAGAZINES, RAMP } from '../data/missiles';
+import { COMMAND_ICONS, KIND_ICONS, SHAPE_ICONS, POWER_ICONS, STANCE_ICONS, SUPER_ICONS, MISSILE_ICON, TAB_ICONS, UPGRADE_ICONS } from './icons';
 import { Dossier } from './dossier';
 import { InfoPanel } from './infoPanel';
 
@@ -287,16 +288,19 @@ export class Hud {
     const kind = centre?.done ? superweaponOf(w, HUMAN) : null;
     const box = byId('quick');
     const free = points > 0 && powersOf(w.generals[HUMAN], w.countries[HUMAN]).some((p) => whyNotLearn(w, HUMAN, p) === '');
-    const key = own.join() + (kind ?? '') + free;
+    const ramps = w.buildings.filter((b) => b.team === HUMAN && b.type === 'rampe' && b.done && !b.dead);
+    const key = own.join() + (kind ?? '') + free + (ramps.length > 0);
     if (key !== this.quickShown) {
       this.quickShown = key;
       box.innerHTML = (kind ? `<button class="super" data-q="super" title="${SUPERWEAPONS[kind].name}">${SUPER_ICONS[kind]}<i></i><b></b></button>` : '') +
+        (ramps.length ? `<button class="missile" data-q="missile" title="Rakete starten">${MISSILE_ICON}<i></i><b></b><em></em></button>` : '') +
         own.map((p) => `<button data-q="${p}" title="${POWERS[p].name}">${POWER_ICONS[p]}<i></i><b></b></button>`).join('') +
         (free ? '<button class="points" data-q="punkte" title="Generalspunkt vergeben"><b>★</b><span>Punkt frei</span></button>' : '');
       for (const b of box.querySelectorAll<HTMLElement>('button')) b.onclick = () => {
         const q = b.dataset.q!;
         if (q === 'punkte') this.showTab('g');
         else if (q === 'super') this.actions.toggleSuperweapon();
+        else if (q === 'missile') this.actions.toggleMissile();
         else this.actions.togglePower(q as PowerType);
       };
     }
@@ -304,6 +308,17 @@ export class Hud {
     for (const b of box.querySelectorAll<HTMLElement>('button[data-q]')) {
       const q = b.dataset.q!;
       if (q === 'punkte') continue;
+      if (q === 'missile') {
+        // Fertige Raketen als Zahl, solange keine da ist die Sekunden bis zur nächsten
+        const stock = ramps.reduce((n, r) => n + Math.floor(r.charge), 0);
+        const next = Math.max(0, ...ramps.map((r) => r.charge % 1));
+        setText(b.querySelector('b')!, stock ? '' : String(Math.ceil((1 - next) * RAMP.every)));
+        setText(b.querySelector('em')!, stock ? String(stock) : '');
+        b.querySelector<HTMLElement>('i')!.style.height = stock ? '0%' : `${100 * (1 - next)}%`;
+        b.classList.toggle('ready', stock > 0);
+        b.classList.toggle('act', this.session.tool === 'missile');
+        continue;
+      }
       const [left, all] = q === 'super' ? [SUPERWEAPON_CHARGE - centre!.charge, SUPERWEAPON_CHARGE] : [w.cooldowns[HUMAN][q as PowerType], POWERS[q as PowerType].cooldown];
       setText(b.querySelector('b')!, left > 0 ? String(Math.ceil(left)) : '');
       b.querySelector<HTMLElement>('i')!.style.height = `${Math.max(0, Math.min(100, (100 * left) / all))}%`;
@@ -364,7 +379,8 @@ export class Hud {
     else if (building) {
       const produces = building.done && PRODUCERS.has(building.type);
       const waiting = !building.done && !builderAt(s.world, building);
-      text = building.def.name + (produces ? ', Klick auf den Boden = Sammelpunkt' : waiting ? ' wartet auf einen Bulldozer' : '');
+      const magazine = building.done && MAGAZINES[building.type];
+      text = building.def.name + (magazine ? `, ${Math.floor(building.charge)} von ${magazine.stock} Raketen bereit` : produces ? ', Klick auf den Boden = Sammelpunkt' : waiting ? ' wartet auf einen Bulldozer' : '');
     }
     setText(byId('sel'), text);
   }

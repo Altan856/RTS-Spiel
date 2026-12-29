@@ -47,6 +47,9 @@ export const SOUNDS = {
   // Treffer
   boom: one('explosion', 0.85, { gap: 0.05, carry: 1.5 }),
   bigboom: one('grossexplosion', 1, { gap: 0.15, carry: 2.4 }),
+  /** Rakete steigt von der Startrampe, Abfangrakete, Treffer am Himmel. */
+  missileStart: { layers: [{ clip: 'start', gain: 0.85 }, { clip: 'rakete', gain: 0.6, delay: 0.1 }], gap: 0.5, carry: 2 },
+  interceptor: one('rakete', 0.5, { gap: 0.06, carry: 1.8, rate: 1.35 }),
   pop: one('granate', 0.5, { gap: 0.045 }),
   ricochet: one('querschlaeger', 0.22, { gap: 0.16 }),
   splash: one('wasser', 0.6, { gap: 0.1 }),

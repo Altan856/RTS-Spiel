@@ -54,6 +54,7 @@ import { Minimap } from '../ui/minimap';
 import { PerfPanel } from '../ui/perfPanel';
 import { Toast } from '../ui/toast';
 import { createBackdrop, directBackdrop } from './backdrop';
+import { RAMP } from '../data/missiles';
 import { BackKey } from './backKey';
 import { Benchmark, describeResult } from './benchmark';
 import { FrameStats } from './frameStats';
@@ -1018,6 +1019,17 @@ export class Game {
         }
         else this.showToast('Die feindliche Superwaffe ist bereit!');
         this.audio.play(e.team === HUMAN ? 'done' : 'alarm');
+        break;
+      case 'missileLaunch':
+        if (isVisibleAt(w, e.x, e.z)) this.audio.play('missileStart', e);
+        this.session.warnings.push({ ...e.to, radius: RAMP.splash, from: w.time, until: w.time + e.seconds });
+        if (!allied(w, e.team, HUMAN)) this.alarm(e.to, 'Raketenalarm! Feindliche Rakete im Anflug');
+        break;
+      case 'missileReady':
+        if (e.team === HUMAN && e.stock === 1) this.showToast('Startrampe: Rakete bereit', true);
+        break;
+      case 'interceptorLaunch':
+        this.audio.play('interceptor', e);
         break;
       case 'superLaunch':
         this.audio.play('launch');

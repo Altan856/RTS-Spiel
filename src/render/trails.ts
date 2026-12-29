@@ -112,14 +112,14 @@ export class Trails {
   }
 
   /** Verlängert die Spur eines Geschosses bis hierher. `size`: Breite des Strahls, `life`: Sekunden bis verweht. */
-  extend(owner: object, x: number, y: number, z: number, size: number, life: number, tint: readonly [number, number, number, number]): void {
+  extend(owner: object, x: number, y: number, z: number, size: number, life: number, tint: readonly [number, number, number, number], step: number = TRAILS.step): void {
     const h = this.heads.get(owner);
     if (!h) {
       this.heads.set(owner, { x, y, z, born: this.time, along: Math.random() * 50 });
       return;
     }
     const way = Math.hypot(x - h.x, y - h.y, z - h.z);
-    if (way < TRAILS.step) return;
+    if (way < step) return;
     const i = this.next;
     this.next = (this.next + 1) % TRAILS.most;
     this.from.setXYZW(i, h.x, h.y, h.z, h.born);

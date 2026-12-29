@@ -23,6 +23,8 @@ import { buildersOf } from '../sim/builders';
 import { onReserve } from '../sim/reserve';
 import { canPlace } from '../sim/placement';
 import { execute, whyNotResearch } from '../sim/commands';
+import { RAMP, SHIELDS } from '../data/missiles';
+import { loadedRamps } from '../sim/missiles';
 import { superweaponOf, weaponCentre } from '../sim/superweapons';
 import { isInfantry, ownerOf } from '../sim/houses';
 import { flyTroops } from './airlift';
@@ -55,6 +57,7 @@ export function think(w: World, team: Team): void {
   callAirstrike(w, team, ai, enemy);
   usePowers(w, team);
   fireSuperweapon(w, team, enemy);
+  fireMissiles(w, team, enemy);
   study(w, team);
   sendEngineers(w, team, enemy);
   sendScouts(w, team);
@@ -108,6 +111,8 @@ function nextBuilding(w: World, team: Team, ai: AiState, own: Building[]): { typ
     }
     for (const type of more) if (plan.filter((t) => t === type).length < 2) plan.splice(Math.max(plan.indexOf('labor'), plan.indexOf('raffinerie', plan.indexOf('raffinerie') + 1)) + 2, 0, type);
   }
+  // Startrampen baut nur, wer auch Superwaffen haben darf
+  if (DIFFICULTIES[w.difficulty].superweapon) plan.splice(general === 'artillerie' ? Math.min(plan.length, plan.lastIndexOf('labor') + 3) : plan.length, 0, 'rampe');
   for (const type of plan) {
     const count = (planned.get(type) ?? 0) + 1;
     planned.set(type, count);
@@ -124,6 +129,11 @@ function nextBuilding(w: World, team: Team, ai: AiState, own: Building[]): { typ
   const [rockets, guns] = (['luftabwehr', 'flak'] as const).map((t) => own.filter((b) => b.type === t).length);
   const defences = rockets! + guns!;
   if (index >= AI.alwaysSaveSteps && defences < Math.min(AI.airDefenceMax, Math.ceil(planes / AI.airDefencePer))) return { type: guns! < rockets! ? 'flak' : 'luftabwehr', index };
+  if (index >= AI.alwaysSaveSteps) for (const type of ['abfang', 'pak', 'schnellfeuer'] as const) {
+    const { per, most, against } = AI.answers[type];
+    const danger = [...w.units, ...w.buildings].filter((e) => !e.dead && !allied(w, e.team, team) && against.includes(e.type)).length;
+    if ((ai.noSite[type] ?? 0) <= w.time && own.filter((b) => b.type === type).length < Math.min(most, type === 'abfang' ? Math.ceil(danger / per) : Math.floor(danger / per))) return { type, index };
+  }
   return { type: plan[index] ?? null, index };
 }
 
@@ -554,6 +564,19 @@ function fireSuperweapon(w: World, team: Team, enemy: Building[]): void {
   execute(w, team, { type: 'superweapon', x: best.x, z: best.z });
 }
 
+/** Raketen der Startrampen gehen gemeinsam auf das wertvollste Ziel. Wo der Gegner Raketenabwehr stehen hat, lohnt es sich weniger. */
+function fireMissiles(w: World, team: Team, enemy: Building[]): void {
+  const ready = loadedRamps(w, team).reduce((n, b) => n + Math.floor(b.charge), 0);
+  if (!enemy.length || (ready < AI.missiles.salvo && !w.bombs.some((b) => b.team === team && b.kind === 'marsch'))) return;
+  const shields = enemy.filter((b) => b.type === 'abfang' && b.done);
+  const valueOf = (b: Building): number => {
+    const near = enemy.reduce((sum, o) => (Math.hypot(o.x - b.x, o.z - b.z) < RAMP.splash + o.radius * 0.5 ? sum + o.def.cost : sum), 0);
+    return shields.some((s) => Math.hypot(s.x - b.x, s.z - b.z) < SHIELDS.abfang.covers) ? near * AI.missiles.shieldCost : near;
+  };
+  const best = enemy.filter((b) => !isWall(b)).map((b) => ({ b, value: valueOf(b) })).sort((a, b) => b.value - a.value)[0]?.b;
+  if (best) execute(w, team, { type: 'missile', x: best.x, z: best.z });
+}
+
 /** Bester Bauplatz: Raffinerie ans Kupfer, Türme Richtung Gegner, der Rest nah am Hauptquartier. */
 /** Grenzt der Bauplatz an tiefes Wasser? Schnelle Vorauswahl, geprüft wird danach mit `canPlace`. */
 function atShore(x: number, z: number, size: number): boolean {
@@ -589,9 +612,9 @@ function findSite(w: World, team: Team, type: BuildingType, base: Building): [nu
         let oreDist = Infinity;
         for (const o of ore) oreDist = Math.min(oreDist, Math.hypot(o.x / CELL - mx, o.z / CELL - mz));
         if (ore.length) score = score * 0.4 + oreDist * 1.4;
-      } else if (type === 'turm' || type === 'luftabwehr' || type === 'flak' || type === 'raketen') {
+      } else if (type === 'turm' || type === 'luftabwehr' || type === 'flak' || type === 'raketen' || type === 'abfang' || type === 'pak' || type === 'schnellfeuer') {
         const forward = ((mx - hx) * towardsX + (mz - hz) * towardsZ) / length;
-        score = Math.abs(forward - (type === 'turm' ? AI.towerDistance : type === 'raketen' ? 1 : AI.towerDistance / 2)) + w.rng.next() * 5;
+        score = Math.abs(forward - (type === 'turm' || type === 'pak' || type === 'schnellfeuer' ? AI.towerDistance : type === 'raketen' || type === 'abfang' ? 1 : AI.towerDistance / 2)) + w.rng.next() * 5;
       }
       sites.push({ x: mx * CELL, z: mz * CELL, score });
     }

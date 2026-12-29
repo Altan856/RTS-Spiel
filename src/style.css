@@ -2569,6 +2569,26 @@ button:focus-visible {
 #quick .ready {
   box-shadow: inset 0 0 0 2px var(--glow);
 }
+#quick .missile em {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  min-width: 17px;
+  padding: 0 3px;
+  background: var(--cu);
+  color: #180c04;
+  font-size: 14px;
+  font-weight: 700;
+  font-style: normal;
+  line-height: 17px;
+  text-align: center;
+}
+#quick .missile em:empty {
+  display: none;
+}
+#quick .missile.ready {
+  background: linear-gradient(180deg, #8a3b1d, #2c110a);
+}
 #quick .super.ready {
   background: linear-gradient(180deg, #a5421f, #3a140b);
   box-shadow: inset 0 0 0 2px var(--cu);

@@ -9,6 +9,7 @@ import { UPGRADE_FACTORS } from '../data/upgrades';
 import { REGROW, RULES, WRECKS } from '../data/rules';
 import { stepBuilding } from './buildings';
 import { countFire, stepProjectiles } from './combat';
+import { clearShotDown, stepMissiles } from './missiles';
 import { stepPowers } from './powers';
 import { buildNeighbourhood } from './steering';
 import { stepHouses } from './houses';
@@ -61,6 +62,8 @@ export function step(w: World): void {
   for (const r of w.wrecks) r.age += dt;
   resolveCollisions(w);
   for (const u of w.units) updateHeight(u);
+  stepMissiles(w, dt);
+  clearShotDown(w);
   stepProjectiles(w, dt);
   stepSuperweapons(w, dt);
   stepHazards(w, dt);
