@@ -120,3 +120,9 @@ export function targetsOf(kind: WeaponKind): string {
   const down = Object.values(ground).some((v) => v > 0);
   return air > 0 ? (down ? 'Boden und Luft' : 'nur Luft') : 'nur Boden';
 }
+
+/** Hauptwaffe in einem Wort, für die Bilder der Auswahl. */
+export const WEAPON_NAMES: Record<WeaponKind, string> = {
+  mg: 'Sturmgewehr', cannon: 'Kanone', rocket: 'Raketen', artillery: 'Haubitze', tower: 'Geschütz', bomb: 'Bomben', salvo: 'Raketensalve', gatling: 'Schnellfeuer', sam: 'Flugabwehr', missile: 'Lenkraketen',
+  flame: 'Flammen', sniper: 'Präzision', mortar: 'Mörser', ballistic: 'Fernrakete', railgun: 'Railgun', laser: 'Laser', flak: 'Flak', torpedo: 'Torpedos',
+};

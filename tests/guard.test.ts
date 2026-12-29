@@ -55,7 +55,7 @@ describe('Bereich sichern', () => {
   it('Jets greifen dort an, laden am Flughafen nach und kommen von selbst zurück', () => {
     const w = match();
     const [jet] = withJets(w, ['sperber']);
-    const [x, z] = [120, 150];
+    const [x, z] = [153, 191];
     execute(w, 0, { type: 'guard', units: [jet!.id], x, z });
     run(w, 16);
     expect(jet!.flight!.phase).toBe('fly');
@@ -129,8 +129,8 @@ describe('Mitdenken', () => {
   it('drei Bomber werfen auf ein schwaches Ziel nicht alle ihre Bomben ab', () => {
     const w = match();
     const jets = withJets(w, ['habicht', 'habicht', 'habicht']);
-    const weak = spawnUnit(w, 'fuchs', 1, 150, 140);
-    const next = spawnUnit(w, 'sammler', 1, 163, 140);
+    const weak = spawnUnit(w, 'fuchs', 1, 191, 179);
+    const next = spawnUnit(w, 'sammler', 1, 204, 179);
     next.hp = next.maxHp = 1200;
     execute(w, 0, { type: 'attack', units: ids(jets), target: weak.id });
     let used = 0;

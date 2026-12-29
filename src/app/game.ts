@@ -38,7 +38,7 @@ import { CAMPAIGNS, CHALLENGE } from '../data/missions';
 import { createMission, missionOf } from '../sim/mission';
 import { ladder, type Ladder, missionWon, saveLadder } from './progress';
 import { freeUnused, loadFleet, hasFleet, hasTown, loadLook, loadTown, type ModelAssets } from '../render/models/assets';
-import { Pictures, renderThumbnails } from '../render/thumbnails';
+import { Pictures, renderLoads, renderThumbnails } from '../render/thumbnails';
 import { setTeamColors } from '../render/surface';
 import { GameView } from '../render/view';
 import { step } from '../sim/step';
@@ -142,6 +142,7 @@ export class Game {
       refresh: () => this.hud.update(),
     });
     this.pictures.add('', renderThumbnails(stage.renderer, models));
+    this.pictures.loads = renderLoads(stage.renderer);
     this.hud = new Hud(this.session, this.actions, this.audio, this.pictures, this.keys);
     this.minimap = new Minimap(this.session, stage, (x, z) => this.actions.moveSelectionTo(x, z));
     this.pointer = new PointerInput(byId<HTMLCanvasElement>('gl'), this.session, stage, this.actions, () => this.hud.update());
@@ -247,7 +248,7 @@ export class Game {
       const chosen = this.session.world.variety?.goal ?? 'vernichten';
       if (chosen !== 'vernichten') this.showToast(`Siegziel ${VICTORY[chosen].name}: ${VICTORY[chosen].text}`, true, 9);
       this.scoutAt = SCOUT_AFTER;
-    });
+    }, HUMAN, { sides, generals });
   }
 
   /** Kurz nach dem Start meldet die Aufklärung, wie der Gegner spielt. */
@@ -277,7 +278,7 @@ export class Game {
       this.enterWorld(createMission(campaign, index, DEFAULT_COLORS, 1));
       this.showStart(foe.country, foe.general);
       this.showToast(briefing, true, 9);
-    });
+    }, HUMAN, { generals: [null, foe.general] });
   }
 
   private startChallenge(l: Ladder): void {
@@ -293,7 +294,7 @@ export class Game {
       this.showStart(foe.country, foe.general);
       const lines = CHALLENGE.taunts[foe.general];
       this.showToast(`${COUNTRIES[foe.country].generals[foe.general]}: „${lines[l.step % lines.length]}“`, true, 6);
-    });
+    }, HUMAN, { generals: [l.general, foe.general] });
   }
 
   /** Zählt Ladevorgänge. Ein neuer oder ein Abbruch macht den alten ungültig. */
@@ -303,7 +304,7 @@ export class Game {
    * Holt, was für den Start nötig ist: das eigene Land, dazu Stadt und eigene Flotte, wenn die Karte sie braucht.
    * Dann geht es los. Die Modelle der anderen Länder kommen im Hintergrund nach, bis dahin springen eigene ein.
    */
-  private async whenLoaded(countries: CountryType[], colors: readonly TeamColor[], map: MapType, then: () => void, me: Team = HUMAN): Promise<void> {
+  private async whenLoaded(countries: CountryType[], colors: readonly TeamColor[], map: MapType, then: () => void, me: Team = HUMAN, line: { sides?: readonly number[]; generals?: readonly (GeneralType | null)[] } = {}): Promise<void> {
     const job = ++this.loading;
     const { models, view, menu } = this;
     const { look } = COUNTRIES[countries[me]!];
@@ -317,6 +318,8 @@ export class Game {
     if (sea && !hasFleet(models, look)) steps.push({ size: 3, run: (tell) => loadFleet(models, look, tell).then((f) => f && view.addFleet(look, f)) });
     const total = steps.reduce((n, s) => n + s.size, 0) / LOAD_SHARE.files;
     let done = 0;
+    const sides = line.sides ?? countries.map((_, i) => i);
+    menu.showMatch(countries.map((country, i) => ({ country, general: line.generals?.[i] ?? null, color: colors[i]!, side: sides[i]!, you: i === me })), map);
     try {
       menu.showLoading(0);
       for (const { size, run } of steps) {
@@ -339,12 +342,14 @@ export class Game {
     } catch (error) {
       if (job !== this.loading) return;
       menu.showLoading(null);
+      menu.showMatch(null);
       menu.open('result', restoreGame() !== null, 'Laden fehlgeschlagen', 'Prüfe deine Internetverbindung und versuche es noch einmal.');
       throw error;
     }
     this.pictures.look = look;
     view.setStock(look);
     menu.showLoading(null);
+    menu.showMatch(null);
     then();
     void this.loadOthers(job, others, sea);
   }
@@ -373,6 +378,7 @@ export class Game {
   private cancelLoading(): void {
     this.loading++;
     this.menu.showLoading(null);
+    this.menu.showMatch(null);
     if (!this.link) return;
     this.endNet();
     this.menu.goTo('multi');
@@ -456,7 +462,7 @@ export class Game {
       this.showToast(rules.form === 'gegen' ? `Dein Gegner: ${COUNTRIES[players[seat ? 0 : 1]!.country].name}` : `Ihr kämpft zusammen: ${COUNTRIES[players[seat ? 0 : 1]!.country].name} an deiner Seite`, true);
       this.ready[seat] = true;
       link.send({ t: 'bereit' });
-    }, me);
+    }, me, { sides, generals });
   }
 
   private netMessage(m: { t: string }): void {
@@ -558,7 +564,7 @@ export class Game {
       this.enterWorld(w);
       this.actions.showBase();
       this.play();
-    });
+    }, HUMAN, { sides: w.sides, generals: w.generals });
   }
 
   startBenchmark(preset: BenchmarkPreset): void {

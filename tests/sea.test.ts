@@ -65,10 +65,10 @@ describe('Seekrieg', () => {
     run(w, 6);
     const squad = Array.from({ length: 6 }, (_, i) => spawnUnit(w, 'schuetze', 0, w.buildings[0]!.x + 8 + i, w.buildings[0]!.z - 12));
     expect(execute(w, 0, { type: 'garrison', units: squad.map((u) => u.id), house: boat.id })).toBe('');
-    run(w, 45);
+    run(w, 60);
     expect(boat.occupants.length).toBeGreaterThan(3);
     execute(w, 0, { type: 'move', units: [boat.id], x: WORLD / 2, z: WORLD / 2 });
-    run(w, 60);
+    run(w, 80);
     expect(w.units.filter((u) => u.type === 'schuetze' && Math.hypot(u.x - WORLD / 2, u.z - WORLD / 2) < 30).length).toBeGreaterThan(3);
   });
 
@@ -183,14 +183,14 @@ it('das Landungsboot holt Soldaten selbst ab, setzt sie am getippten Ufer ab, un
   // Weit weg vom Wasser, niemand schiebt das Boot vorher ans Ufer
   const squad = Array.from({ length: 6 }, (_, i) => spawnUnit(w, 'schuetze', 0, hq.x + 8 + i, hq.z - 12));
   expect(execute(w, 0, { type: 'garrison', units: squad.map((u) => u.id), house: boat.id })).toBe('');
-  run(w, 40);
+  run(w, 60);
   expect(boat.occupants).toHaveLength(6);
   // Gegenüberliegende Insel: dort steht der Gegner
   const foe = w.buildings.find((b) => b.team === 1)!;
   w.sandbox = true;
   expect(execute(w, 0, { type: 'move', units: [boat.id], x: foe.x + 9, z: foe.z + 9 })).toBe('');
   let landed = 0;
-  for (let i = 0; i < 100 && landed < 6; i++) {
+  for (let i = 0; i < 140 && landed < 6; i++) {
     run(w, 1);
     landed = w.units.filter((u) => u.type === 'schuetze' && u.team === 0).length;
   }

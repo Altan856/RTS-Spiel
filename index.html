@@ -40,6 +40,7 @@
   <section id="menu" class="loading" data-page="main">
     <header><button id="back" hidden>Zurück</button><h1 id="mT">%GAME_NAME%</h1><p id="mP">Sichere die Vorräte und besiege die gegnerischen Generäle.</p></header>
     <div id="load" role="progressbar" aria-label="Laden"><i></i><span>Lädt …</span></div>
+    <div id="loadMatch" hidden></div>
     <nav class="page list" data-page="main">
       <button id="cont" class="first" hidden><b>Weiterspielen</b><small>Dein letztes Gefecht</small></button>
       <button id="learn" class="first"><b>Einführung</b><small>In fünf Minuten alles Wichtige lernen</small></button>
@@ -57,7 +58,7 @@
       <button id="show"><b>Animationsprobe</b><small>Alle Einheiten im Dauergefecht ansehen</small></button>
     </nav>
     <div class="page" data-page="skirmish" data-title="Gefecht" data-up="solo" hidden>
-      <div id="steps" role="tablist"><button data-step="you" aria-pressed="true">Du</button><button data-step="map">Karte</button><button data-step="foe">Gegner</button><button data-step="rules">Regeln</button></div>
+      <div id="steps" role="tablist"><button data-step="you" aria-pressed="true">Du</button><button data-step="map">Karte</button><button data-step="foe">Teams</button><button data-step="rules">Regeln</button></div>
       <div id="lobby" data-step="you">
         <section class="side" data-part="you">
           <h2>Dein Land</h2><div class="lands" id="lands"></div><p id="perk"></p><div id="landCard" hidden><img alt="" data-p="hq"><img alt="" data-p="spezial"><p><small>Spezialeinheit</small><b></b><span></span></p></div>
@@ -66,10 +67,10 @@
         </section>
         <section class="side" data-part="foe">
           <h2>Spielart</h2><div class="row" id="mode"></div><p id="modeText"></p>
-          <h2>Gegner</h2><div class="lands small" id="foeLand"></div>
+          <div id="lineup"></div>
+          <h2 id="editWho"></h2><div class="lands small" id="foeLand"></div>
           <div class="row" id="foe"></div>
-          <div id="slots"></div>
-          <h2>Farbe des Gegners</h2><div class="colors" id="foeColor"></div>
+          <div class="colors" id="foeColor" aria-label="Farbe"></div>
           <h2>Schwierigkeit</h2><div class="row" id="diff"><button data-d="0">Leicht</button><button data-d="1">Normal</button><button data-d="2">Schwer</button></div>
         </section>
         <section class="side" data-part="map">
@@ -83,7 +84,7 @@
           <h2>Spieltempo</h2><div class="row" id="speed"></div>
         </section>
       </div>
-      <div class="start"><p id="versus"></p><button id="go">Gefecht starten</button></div>
+      <div class="start"><div id="startInfo"><div id="versus"></div><small id="startMap"></small></div><button id="go">Gefecht starten</button></div>
     </div>
     <div class="page" data-page="campaign" data-title="Kampagne" hidden><div id="campaigns"></div></div>
     <div class="page" data-page="challenge" data-title="Generals-Herausforderung" hidden><div id="challenge"></div></div>

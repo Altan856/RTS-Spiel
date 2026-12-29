@@ -305,7 +305,7 @@ function flyIn(w: World, hub: Building, slot: number): void {
   const [x, z] = edge === 0 ? [-A.outside, hub.z + aside] : edge === 1 ? [WORLD + A.outside, hub.z + aside] : edge === 2 ? [hub.x + aside, -A.outside] : [hub.x + aside, WORLD + A.outside];
   const u = spawnUnit(w, 'frachter', hub.team, x, z, {
     heading: Math.atan2(hub.x - x, hub.z - z),
-    flight: { phase: 'home', base: hub.id, slot, ammo: 0, alt: A.altitude, prevAlt: A.altitude, reload: 0, away: false, loiter: 0, wing: null, calmUntil: Infinity, door: 0, admit: 0, lift: null },
+    flight: { phase: 'home', base: hub.id, slot, ammo: 0, alt: A.altitude + slot * A.stacked, prevAlt: A.altitude + slot * A.stacked, reload: 0, away: false, loiter: 0, wing: null, calmUntil: Infinity, door: 0, admit: 0, lift: null },
   });
   u.speed = u.def.speed;
   u.flares = 0;
@@ -338,6 +338,9 @@ export function stepHauler(w: World, u: Unit, dt: number): void {
   u.y = (hub && onPad(f) ? hub.y : (hub?.y ?? 0) * Math.max(0, 1 - f.alt / 8)) + f.alt;
 }
 
+/** Jeder Stellplatz hat seine eigene Flughöhe, damit sich niemand in die Quere kommt. */
+const cruise = (f: Flight): number => A.altitude + f.slot * A.stacked;
+
 /** In der Luft halten die großen Flugzeuge seitlich Abstand voneinander. */
 function keepApart(w: World, u: Unit, dt: number): void {
   for (const o of w.units) {
@@ -347,7 +350,7 @@ function keepApart(w: World, u: Unit, dt: number): void {
     if (d >= A.apart) continue;
     const [rx, rz] = [Math.cos(u.heading), -Math.sin(u.heading)];
     const across = dx * rx + dz * rz;
-    const push = (Math.abs(across) > 0.1 ? Math.sign(across) : u.id > o.id ? 1 : -1) * (A.apart - d) * 1.4 * dt;
+    const push = (Math.abs(across) > 0.1 ? Math.sign(across) : u.id > o.id ? 1 : -1) * (A.apart - d) * 2.2 * dt;
     u.x += rx * push;
     u.z += rz * push;
     // Dicht hintereinander: Der Hintere nimmt Tempo weg
@@ -371,7 +374,7 @@ const climbTo = (f: Flight, alt: number, dt: number, rate = A.climb): void => {
 function stranded(w: World, u: Unit, dt: number): void {
   const f = u.flight!;
   f.phase = 'fly';
-  climbTo(f, A.altitude, dt);
+  climbTo(f, cruise(f), dt);
   const other = hubOf(w, u.team);
   if (other) {
     const slot = A.slots.findIndex((_, i) => !planesOf(w, other).some((p) => p.flight!.slot === i));
@@ -400,12 +403,12 @@ function sortie(w: World, u: Unit, hub: Building | null, dt: number): void {
     f.phase = 'home';
     return;
   }
-  climbTo(f, A.altitude, dt);
+  climbTo(f, cruise(f), dt);
   const F = A.formation;
   const wing = wingOf(w, u);
   if (l.stage === 'gather') {
     l.waited += dt;
-    if (!hub || wing.every((o) => o.flight!.phase === 'fly' && o.flight!.alt > A.altitude * 0.6) || l.waited > A.gather.longest) {
+    if (!hub || wing.every((o) => o.flight!.phase === 'fly' && o.flight!.alt > cruise(f) * 0.6) || l.waited > A.gather.longest) {
       for (const o of wing) if (o.flight!.phase === 'fly') Object.assign(o.flight!.lift!, { stage: 'entry', waited: 0 });
       // Erst jetzt sieht der Gegner, wohin es geht
       w.emit({ type: 'airstrike', team: u.team, x: l.x, z: l.z, power: 'drop', seconds: 4 + Math.hypot(l.x - u.x, l.z - u.z) / u.def.speed });
@@ -543,11 +546,11 @@ function onRoute(w: World, u: Unit, hub: Building, dt: number): void {
       u.x += (0 - u.x) * Math.min(1, dt * 3);
       u.speed = Math.min(u.def.speed, u.speed + A.thrust * dt);
       u.z += dir * u.speed * dt;
-      if (u.speed > u.def.speed * 0.68) climbTo(f, A.altitude, dt);
+      if (u.speed > u.def.speed * 0.68) climbTo(f, cruise(f), dt);
       if (f.alt > 5) f.phase = 'fly';
       return;
     case 'home': {
-      climbTo(f, A.altitude * 0.8, dt);
+      climbTo(f, cruise(f) * 0.8, dt);
       const pz = dir * A.approach;
       const left = Math.hypot(u.x, pz - u.z);
       const free = runwayFree(w, u, hub, true);

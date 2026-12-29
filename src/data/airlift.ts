@@ -30,6 +30,8 @@ export const AIRLIFT = {
   altitude: 15.5,
   /** Mindestabstand in der Luft. */
   apart: 14,
+  /** So viel höher fliegt die nächste Maschine. */
+  stacked: 1.7,
   /** Erst wenn alle in der Luft sind, geht es los. Bis dahin kreisen sie in diesem Bogen, höchstens so lange. */
   gather: { ahead: 46, radius: 20, longest: 50 },
   /** Formation: Abstand der Flugzeuge zur Seite und nach hinten je Einheit Abstand. Anlauf auf den Absprungort. */

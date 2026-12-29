@@ -30,7 +30,7 @@ import { canMarch, inFormation } from '../sim/march';
 import { whyNotLearn } from '../sim/career';
 import { superweaponOf, weaponCentre } from '../sim/superweapons';
 import { type Building, MAX_TEAMS, type Unit } from '../sim/types';
-import { targetsOf } from '../data/weapons';
+import { targetsOf, WEAPON_NAMES } from '../data/weapons';
 import { allied, buildingDefOf, countUnits, defOf, hasBuilding, isSeen, lowPower } from '../sim/world';
 import { HUB_SEATS, hubLoad, hubOf, missingForAirborne, planesOf } from '../sim/airlift';
 import { capacityOf, loadOf } from '../sim/houses';
@@ -70,6 +70,10 @@ export class Hud {
   /** Zuletzt von Hand gewählter Reiter, und das Gebäude, dessen Karten gerade gezeigt werden. */
   private tab: Tab = 'b';
   private producer = 0;
+  /** Truppenarten der Auswahl, für die gerade Bilder gezeigt werden. */
+  private troops = '';
+  /** Trotz Auswahl von Hand einen anderen Reiter geöffnet: Dabei bleibt es, bis die Auswahl aufgehoben ist. */
+  private browsing = false;
   private squadsShown = '';
   private quickShown = '-';
   private readonly info: InfoPanel;
@@ -94,7 +98,8 @@ export class Hud {
       if (!tab) return;
       // Hochkant klappt ein zweiter Tipp auf den offenen Reiter die Karten weg, das gibt mehr Sicht
       const { classList } = byId('hud');
-      classList.toggle('folded', !classList.contains('folded') && tab === this.tab && !this.producer);
+      classList.toggle('folded', !classList.contains('folded') && tab === this.tab && !this.producer && !this.troops);
+      this.browsing = this.troops !== '';
       this.showTab(tab);
       this.audio.play('click');
     };
@@ -131,6 +136,8 @@ export class Hud {
   /** Neue Partie: alles auf Anfang. */
   reset(): void {
     this.producer = 0;
+    this.troops = '';
+    this.browsing = false;
     this.squadsShown = this.quickShown = '-';
     this.ridersShown = '';
     document.querySelector<HTMLElement>('#tabs [data-t="s"]')!.hidden = !hasSea;
@@ -176,7 +183,9 @@ export class Hud {
     const { generals, countries } = this.session.world;
     const general = generals[HUMAN];
     const building = tab === 'c' ? this.session.selectedBuildings().find((b) => b.id === this.producer) : undefined;
-    if (building?.type === 'labor') this.cards = UPGRADE_TYPES.map((t) => this.upgradeCard(box, t));
+    const units = tab === 'c' && !building ? this.session.selectedUnits() : [];
+    if (units.length) this.cards = this.selectionCards(box, units);
+    else if (building?.type === 'labor') this.cards = UPGRADE_TYPES.map((t) => this.upgradeCard(box, t));
     else if (building) {
       const own = UNIT_CARDS.filter((t) => hasUnit(general, t, countries[HUMAN]) && UNITS[t].builtAt === building.type);
       this.cards = own.flatMap((t) => [this.unitCard(box, t, building.id), ...(t === SQUADS_AFTER ? this.squadCards(box, building.id) : [])]);
@@ -190,7 +199,7 @@ export class Hud {
     box.classList.toggle('many', this.cards.length > 6);
     box.scrollLeft = box.scrollTop = 0;
     for (const b of document.querySelectorAll<HTMLElement>('#tabs button')) {
-      const own = building ? (building.type === 'flugfeld' ? 'a' : building.type === 'labor' ? 'g' : building.type === 'werft' ? 's' : 'u') : tab;
+      const own = units.length ? '' : building ? (building.type === 'flugfeld' ? 'a' : building.type === 'labor' ? 'g' : building.type === 'werft' ? 's' : 'u') : tab;
       b.setAttribute('aria-selected', String(b.dataset.t === own));
     }
     this.showKeys();
@@ -238,8 +247,19 @@ export class Hud {
     byId('app').classList.toggle('placing', building);
   }
 
-  /** Klick auf Kaserne, Fabrik, Flughafen oder Hauptquartier zeigt deren Einheiten, danach kommt der alte Reiter zurück. */
+  /** Gewählte Truppen erscheinen als Bilder in der Leiste, bei Jets dazu die Bestückung. Gebäude zeigen, was sie herstellen. Danach kommt der alte Reiter zurück. */
   private followSelection(): void {
+    const units = this.session.selectedUnits();
+    // Bulldozer bauen: Bei ihnen bleiben die Gebäudekarten offen
+    const troops = units.length && !this.session.ghost && units.some((u) => u.type !== 'bulldozer') ? [...new Set(units.map((u) => u.type))].join() : '';
+    if (troops !== this.troops) {
+      const before = this.troops;
+      this.troops = troops;
+      this.producer = 0;
+      if (!troops) this.browsing = false;
+      if ((troops || before) && !this.browsing) this.showTab(troops ? 'c' : this.tab);
+    }
+    if (troops) return;
     const building = this.session.selectedBuildings().find((b) => b.done && (PRODUCERS.has(b.type) || b.type === 'labor'));
     const id = building?.id ?? 0;
     if (id === this.producer) return;
@@ -589,11 +609,6 @@ export class Hud {
       this.showHub(box, found.hub);
       return;
     }
-    const jets = this.session.selectedJets();
-    if (jets.length) {
-      this.showLoads(box, jets);
-      return;
-    }
     const h = this.session.selectedShelter();
     box.hidden = !h;
     if (!h) {
@@ -612,27 +627,57 @@ export class Hud {
     for (const [t, n] of counts) setText(box.querySelector<HTMLElement>(`[data-who="${t}"] em`)!, String(n));
   }
 
-  /** Jets gewählt: womit sie losfliegen. Unter dem Namen steht, wie viele schon damit beladen sind. */
-  private showLoads(box: HTMLElement, jets: Unit[]): void {
-    const { type } = jets[0]!;
+  /** Karten für die Auswahl: bei Jets zuerst die Bestückung, dann jede Truppenart mit Bild, Anzahl und Zustand. */
+  private selectionCards(box: HTMLElement, units: Unit[]): Card[] {
+    const jets = this.session.selectedJets();
+    const loads = jets.length ? loadsOf(jets[0]!.type).map((l) => this.loadCard(box, jets[0]!.type, l)) : [];
+    const count = new Map<UnitType, number>();
+    for (const u of units) count.set(u.type, (count.get(u.type) ?? 0) + 1);
+    const types = [...count].sort((p, q) => q[1] - p[1]).map(([t]) => this.troopCard(box, t));
+    return [...loads, ...types];
+  }
+
+  /** Eine Truppenart der Auswahl. Ein Tipp behält nur sie. */
+  private troopCard(box: HTMLElement, type: UnitType): Card {
+    const def = defOf(this.session.world, HUMAN, type);
+    const own = (): Unit[] => this.session.selectedUnits().filter((u) => u.type === type);
+    const title = (): string => this.tipText(def.name, '', def.text, [['Leben', String(def.hp)], ...(def.weapon ? [['Trifft', targetsOf(def.weapon.kind)], ['Reichweite', String(def.weapon.range)]] as [string, string][] : [])], '');
+    const c = this.createCard(box, def.name, def.weapon ? (def.armor === 'vehicle' && def.weapon.kind === 'mg' ? 'Maschinengewehr' : WEAPON_NAMES[def.weapon.kind]) : 'unbewaffnet', title, this.thumbnail(type), () => this.actions.select(own()));
+    c.button.classList.add('troop');
+    return {
+      button: c.button,
+      update: () => {
+        const list = own();
+        c.badge.hidden = list.length < 2;
+        setText(c.badge, String(list.length));
+        const health = list.length ? list.reduce((sum, u) => sum + u.hp / u.maxHp, 0) / list.length : 0;
+        c.bar.style.width = `${health * 100}%`;
+        c.bar.style.background = health > 0.6 ? '#58d99b' : health > 0.3 ? '#ffc04d' : '#ff6b57';
+      },
+    };
+  }
+
+  /** Bestückung der gewählten Jets: Bild der Waffe, wofür sie taugt und wie weit das Umrüsten ist. */
+  private loadCard(box: HTMLElement, type: UnitType, load: LoadType): Card {
     const usual = usualLoad(type)!;
-    const key = `waffen ${type}`;
-    box.hidden = false;
-    if (key !== this.ridersShown) {
-      this.ridersShown = key;
-      box.innerHTML = loadsOf(type).map((l) => {
-        const { name, text } = LOADOUTS[type]![l] ?? USUAL[l];
-        return `<button class="arm" data-load="${l}" title="${name}: ${text}"><strong>${name}</strong><small></small></button>`;
-      }).join('');
-      for (const b of box.querySelectorAll<HTMLElement>('button')) b.onclick = () => this.actions.arm(b.dataset.load as LoadType);
-    }
-    for (const b of box.querySelectorAll<HTMLElement>('button')) {
-      const l = b.dataset.load as LoadType;
-      const wanted = jets.filter((u) => (u.load ?? usual) === l);
-      const ready = wanted.filter((u) => (u.loaded ?? usual) === l && u.flight!.ammo >= u.def.jet!.ammo).length;
-      b.classList.toggle('on', wanted.length > 0);
-      setText(b.querySelector('small')!, wanted.length ? (ready === wanted.length ? `${ready} bereit` : `${ready} / ${wanted.length} bereit`) : 'umrüsten');
-    }
+    const { name, text } = LOADOUTS[type]![load] ?? USUAL[load];
+    const c = this.createCard(box, name, '', () => this.tipText(name, '', text, [], ''), `<img alt="" src="${this.thumbnails.loads.get(load) ?? ''}">`, () => this.actions.arm(load));
+    c.button.classList.add('load');
+    c.button.dataset.load = load;
+    return {
+      button: c.button,
+      update: () => {
+        const jets = this.session.selectedJets();
+        const wanted = jets.filter((u) => (u.load ?? usual) === load);
+        const share = (u: Unit): number => ((u.loaded ?? usual) !== load ? 0 : Math.min(1, u.flight!.ammo / u.def.jet!.ammo));
+        const done = wanted.length ? wanted.reduce((sum, u) => sum + share(u), 0) / wanted.length : 0;
+        c.button.classList.toggle('act', wanted.length > 0);
+        // In der Luft wird nicht umgerüstet, das geschieht nach der Landung
+        const flying = wanted.some((u) => u.flight!.phase !== 'parked' && (u.loaded ?? usual) !== load);
+        setText(c.price, !wanted.length ? 'umrüsten' : done >= 0.999 ? 'geladen' : flying ? 'nach Landung' : 'wird geladen');
+        c.bar.style.width = `${done * 100}%`;
+      },
+    };
   }
 
   /** Transportflugplatz gewählt: je Flugzeug, wie voll es ist, dazu Einsteigen und Abspringen. */

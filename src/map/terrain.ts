@@ -177,6 +177,8 @@ export let hasBridge = false;
 export let SEA_CELLS = new Uint8Array(CELLS);
 /** So viele zusammenhängende Wasserzellen braucht ein Schiff mindestens. */
 const SMALLEST_SEA = 260;
+/** Gewässer unter diesem Anteil des größten zählen nicht. */
+const SEA_SHARE = 0.25;
 /** Gibt es auf dieser Karte Platz für Schiffe? */
 export let hasSea = false;
 /** Kommen Bodentruppen von einem Startplatz zum anderen? */
@@ -216,19 +218,24 @@ function markCells(): void {
       SEA_CELLS[c] = !bridge && lake > 0.1 && rock < -0.04 && Math.min(x, z, GRID - 1 - x, GRID - 1 - z) > 0 ? 1 : 0;
     }
   }
-  // Teiche sind kein Meer
-  hasSea = false;
+  // Teiche sind kein Meer, und abgeschnittene Buchten am Kartenrand auch nicht: Von dort käme kein Schiff je heraus
+  const seas: { part: Uint8Array; size: number }[] = [];
   const seen = new Uint8Array(CELLS);
   for (let c = 0; c < CELLS; c++) {
     if (!SEA_CELLS[c] || seen[c]) continue;
     const part = flood(c, (n) => SEA_CELLS[n] === 1);
-    const size = part.reduce((sum, v) => sum + v, 0);
-    for (let i = 0; i < CELLS; i++) {
-      if (!part[i]) continue;
+    let size = 0;
+    for (let i = 0; i < CELLS; i++) if (part[i]) {
       seen[i] = 1;
-      if (size < SMALLEST_SEA) SEA_CELLS[i] = 0;
+      size++;
     }
-    if (size >= SMALLEST_SEA) hasSea = true;
+    seas.push({ part, size });
+  }
+  const least = Math.max(SMALLEST_SEA, SEA_SHARE * Math.max(0, ...seas.map((o) => o.size)));
+  hasSea = false;
+  for (const { part, size } of seas) {
+    if (size >= least) hasSea = true;
+    else for (let i = 0; i < CELLS; i++) if (part[i]) SEA_CELLS[i] = 0;
   }
   const homes = HOMES.map(([x, z]) => flood(z * GRID + x, (n) => !ROCK_CELLS[n]));
   landConnected = HOMES.every(([x, z]) => homes[0]![z * GRID + x] === 1);

@@ -81,7 +81,7 @@ it('Einsatz: starten, in Formation fliegen, alle springen am Ziel, die Flugzeuge
   let near = Infinity;
   until(w, 90, () => {
     const air = planesOf(w, hub).filter((p) => p.flight!.alt > 8);
-    for (const a of air) for (const b of air) if (a.id < b.id) near = Math.min(near, Math.hypot(a.x - b.x, a.z - b.z));
+    for (const a of air) for (const b of air) if (a.id < b.id) near = Math.min(near, Math.hypot(a.x - b.x, a.z - b.z, a.flight!.alt - b.flight!.alt));
     falling = Math.max(falling, w.units.filter((u) => u.fall > 0).length);
     return planesOf(w, hub).every((p) => !p.occupants.length) && w.units.every((u) => u.fall <= 0);
   });

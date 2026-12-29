@@ -8,7 +8,10 @@ import type { Pictures } from '../render/thumbnails';
 import type { Ladder } from '../app/progress';
 import { CampaignPages } from './campaign';
 import { byId, press, setText } from './dom';
-import { Lobby, type MatchChoice } from './lobby';
+import { MAPS, type MapType } from '../data/map';
+import { type Fighter, lineupHtml } from './lineup';
+import { Lobby, mapPicture, type MatchChoice } from './lobby';
+import { mountFlags } from './waveFlags';
 
 /** Füllt den Ladebalken. */
 export function showProgress(share: number, text = `Lädt … ${Math.round(share * 100)} %`): void {
@@ -190,6 +193,18 @@ export class Menu {
     byId('back').hidden = share === null && this.path.length === 1;
     if (share !== null) showProgress(share, text);
   }
+  /** Wer gegen wen auf welcher Karte: steht beim Laden unter dem Balken. null = nichts zeigen. */
+  showMatch(list: readonly Fighter[] | null, map?: MapType): void {
+    const box = byId('loadMatch');
+    box.hidden = !list;
+    if (!list || !map) {
+      box.textContent = '';
+      return;
+    }
+    box.innerHTML = `${lineupHtml(list)}<figure><img alt="" src="${mapPicture(map)}"><figcaption><b>${MAPS[map].name}</b>${MAPS[map].text}</figcaption></figure>`;
+    mountFlags(box);
+  }
+
   /** Erstes Laden der Seite ist vorbei. */
   private started = false;
 
