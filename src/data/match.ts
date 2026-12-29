@@ -14,6 +14,18 @@ export const SPEEDS = [
 ] as const;
 export const DEFAULT_SPEED = 1;
 
+/** Friedenszeit in Minuten zur Auswahl. So lange kann niemand angreifen, auch kein Mensch. */
+export const TRUCES = [0, 3, 5, 10, 15] as const;
+export const DEFAULT_TRUCE = 5;
+export const TRUCE = {
+  /** So viele Sekunden vor Schluss kommt die Warnung. */
+  warnAt: 30,
+  /** Danach lassen sich die Computer noch so lange Zeit bis zur ersten Welle. */
+  grace: 35,
+  /** Jeder weitere Computer greift so viele Sekunden später an, damit nicht alle zugleich kommen. */
+  stagger: 45,
+} as const;
+
 /** Spielarten. `sides`: Bündnis je Seite, 0 ist der Mensch. Verbündete stehen auf geraden Plätzen. */
 export const MODES = {
   duell: { name: '1 gegen 1', text: 'Du gegen einen General.', sides: [0, 1] },

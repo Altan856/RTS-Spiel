@@ -6,7 +6,7 @@ import { UNITS } from '../data/units';
 import { cellAt, CELLS, cellX, cellZ, GRID, SEA_CELLS } from '../map/terrain';
 import { atShore } from './houses';
 import { orderMove, setGoal } from './orders';
-import { fieldToCell, freeCellNear, isBlocked, onWater } from './pathing';
+import { fieldToCell, freeCellNear, isBlocked, onWater, whole } from './pathing';
 import type { Unit, World } from './types';
 import { spawnUnit } from './world';
 
@@ -23,8 +23,8 @@ export const isLandingCraft = (u: Unit): boolean => u.def.armor === 'ship' && u.
  * `patience`: wie viel ein Weg auf dem Wasser gegenüber einem zu Fuß zählt.
  */
 export function beachFor(w: World, boat: Unit, x: number, z: number, patience: number): number {
-  const sea = onWater(true, () => fieldToCell(w, freeCellNear(w, cellAt(boat.x, boat.z)), true));
-  const land = fieldToCell(w, freeCellNear(w, cellAt(x, z)));
+  const sea = whole(w, onWater(true, () => fieldToCell(w, freeCellNear(w, cellAt(boat.x, boat.z)), true)));
+  const land = whole(w, fieldToCell(w, freeCellNear(w, cellAt(x, z))));
   let best = -1;
   let least = Infinity;
   for (let c = 0; c < CELLS; c++) {

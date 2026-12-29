@@ -4,7 +4,7 @@ import { INTERCEPT, type MissileKind, MISSILES, MAGAZINES, RAMP, type ShieldDef,
 import { RULES } from '../data/rules';
 import { CELL, heightAt, WORLD } from '../map/terrain';
 import type { Bomb, Building, Entity, Interceptor, Team, Threat, Unit, World } from './types';
-import { allied, lowPower, startHeading } from './world';
+import { allied, atPeace, lowPower, startHeading } from './world';
 
 /* ---------- Flug ---------- */
 
@@ -164,7 +164,8 @@ const inPosition = (u: Unit): boolean => u.type === 'kuppel' && !u.dead && u.stu
 export function stepMissiles(w: World, dt: number): void {
   for (const b of w.buildings) {
     const magazine = MAGAZINES[b.type];
-    if (magazine && b.charge < magazine.stock && working(w, b)) {
+    // Angriffsraketen entstehen erst nach der Friedenszeit
+    if (magazine && b.charge < magazine.stock && working(w, b) && !(b.type === 'rampe' && atPeace(w))) {
       const before = b.charge;
       b.charge = min(magazine.stock, b.charge + dt / magazine.every);
       if (b.type === 'rampe' && Math.floor(b.charge) > Math.floor(before)) w.emit({ type: 'missileReady', team: b.team, stock: Math.floor(b.charge) });

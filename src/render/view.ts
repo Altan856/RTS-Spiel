@@ -32,8 +32,11 @@ import { Stage } from './stage';
 import { setEnvironment, setFinish } from './surface';
 import { Streets } from './streets';
 import { TerrainMesh } from './terrainMesh';
+import { WarmUp } from './warmUp';
 
 const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Im Spiel wird nur in jedem so vielten Bild etwas Neues vorbereitet. */
+const WARM_EVERY = 3;
 const GHOST_OK = '#7fd694';
 const GHOST_BLOCKED = '#ff5a45';
 
@@ -58,6 +61,8 @@ export class GameView {
   private propsDirty = true;
   private shownDaytime: Daytime | null = null;
   private crowd: Crowd | null = null;
+  private readonly warmUp: WarmUp;
+  private frames = 0;
   private readonly lamps: Lamps;
   private readonly birds: Birds;
 
@@ -70,6 +75,7 @@ export class GameView {
     onExplosion: ExplosionListener,
   ) {
     this.stage = new Stage(canvas);
+    this.warmUp = new WarmUp(this.stage.scene);
     this.overlay = new Overlay(overlayCanvas);
     const scene = this.stage.scene;
     setEnvironment(createEnvironment(this.stage.renderer));
@@ -101,10 +107,12 @@ export class GameView {
 
   addLook(look: Look): void {
     this.entities.addLook(look);
+    this.warmUp.collect();
   }
 
   addFleet(look: Look, models: Map<string, Model>): void {
     this.entities.addFleet(look, models);
+    this.warmUp.collect();
   }
 
   /** Baut Gelände, Bewuchs und Licht für die geladene Karte neu auf. false = sie steht schon. */
@@ -180,6 +188,15 @@ export class GameView {
     }
   }
 
+  private warmAll = false;
+  /** Hinter dem Ladebild: alles einmal zeichnen, damit im Gefecht kein Bild auf Shader, Modelle oder Texturen warten muss. */
+  prepare(s: Session): void {
+    this.warmUp.collect();
+    this.warmAll = true;
+    this.draw(s, 0, 1);
+    this.warmAll = false;
+  }
+
   /** `alpha`: Anteil zwischen letztem und aktuellem Simulationsschritt (0 bis 1). */
   draw(s: Session, dt: number, alpha: number): void {
     const w = s.world;
@@ -211,7 +228,9 @@ export class GameView {
     this.lamps.draw(w, alpha, this.stage.inView, this.streets.lanterns(), this.streets.headlights());
     this.stage.updateCamera();
     setViewDistance(this.stage.distance, this.stage.pixelsPerUnit);
-    this.stage.render();
+    // Nachgeladene Länder kommen nach und nach auf die Grafikkarte, nie alles in einem Bild
+    const turn = this.warmAll || this.frames++ % WARM_EVERY === 0;
+    this.warmUp.render(this.warmAll ? Infinity : turn ? 1 : 0, () => this.stage.render(), this.warmAll);
     drawOverlay(this.overlay, this.stage, s, dt, alpha);
   }
 

@@ -3,10 +3,9 @@
  * Alle teilen sich die Eckpunkte: Im Index liegen die Stufen hintereinander.
  */
 import * as THREE from 'three';
-import { type Flags, MeshoptSimplifier } from 'meshoptimizer/simplifier';
-import { DETAIL, SUN } from '../../data/light';
+import { DETAIL } from '../../data/light';
+import { type Range, simplify, type SimplifyJob, type SimplifyResult } from './simplify';
 
-type Range = [start: number, count: number];
 interface Ranges {
   full: Range;
   far: Range;
@@ -29,8 +28,42 @@ export interface DetailOptions {
   ground?: boolean;
 }
 
+/** Eigener Thread zum Vereinfachen. Gibt es keinen, rechnet die Seite selbst. */
+let worker: Worker | null | undefined;
+let jobs = 0;
+const waiting = new Map<number, { job: SimplifyJob; done: (r: SimplifyResult | Promise<SimplifyResult>) => void }>();
+
+/** Der Thread ist ausgefallen: Alles Offene hier fertig rechnen. */
+function giveUp(): void {
+  worker?.terminate();
+  worker = null;
+  for (const { job, done } of waiting.values()) done(simplify(job));
+  waiting.clear();
+}
+
+function simplifyAside(job: SimplifyJob): Promise<SimplifyResult> {
+  if (worker === undefined) {
+    try {
+      worker = new Worker(new URL('./simplify.worker.ts', import.meta.url), { type: 'module' });
+      worker.onerror = giveUp;
+      worker.onmessage = ({ data }: MessageEvent<{ id: number; result?: SimplifyResult }>) => {
+        const entry = waiting.get(data.id);
+        waiting.delete(data.id);
+        entry?.done(data.result ?? simplify(entry.job));
+      };
+    } catch {
+      worker = null;
+    }
+  }
+  if (!worker) return simplify(job);
+  return new Promise((done) => {
+    const id = jobs++;
+    waiting.set(id, { job, done });
+    worker!.postMessage({ id, job });
+  });
+}
+
 export async function addDetailLevels(geometry: THREE.BufferGeometry, { keepEdges = false, ground = false }: DetailOptions = {}): Promise<void> {
-  await MeshoptSimplifier.ready;
   const { index } = geometry;
   const position = geometry.getAttribute('position');
   const normal = geometry.getAttribute('normal');
@@ -42,51 +75,26 @@ export async function addDetailLevels(geometry: THREE.BufferGeometry, { keepEdge
   // Normalen und Texturlage zählen mit, damit sich nichts sichtbar verzieht
   const extra = new Float32Array(n * 5);
   for (let i = 0; i < n; i++) {
-    points.set([position.getX(i), position.getY(i), position.getZ(i)], i * 3);
+    const [p, e] = [i * 3, i * 5];
+    points[p] = position.getX(i);
+    points[p + 1] = position.getY(i);
+    points[p + 2] = position.getZ(i);
     // Alle Kettenglieder liegen im Modell übereinander, erst der Shader verteilt sie. Zum Vereinfachen werden sie ausgerollt, sonst verkeilen sie sich.
-    if (gear && gear.getX(i) > 1.5) points[i * 3 + 2]! += gear.getY(i) * DETAIL.unroll;
-    if (normal) extra.set([normal.getX(i), normal.getY(i), normal.getZ(i)], i * 5);
-    if (uv) extra.set([uv.getX(i), uv.getY(i)], i * 5 + 3);
+    if (gear && gear.getX(i) > 1.5) points[p + 2]! += gear.getY(i) * DETAIL.unroll;
+    if (normal) {
+      extra[e] = normal.getX(i);
+      extra[e + 1] = normal.getY(i);
+      extra[e + 2] = normal.getZ(i);
+    }
+    if (uv) {
+      extra[e + 3] = uv.getX(i);
+      extra[e + 4] = uv.getY(i);
+    }
   }
-  const flags: Flags[] = keepEdges ? ['ErrorAbsolute', 'LockBorder'] : ['ErrorAbsolute', 'Prune', 'Permissive'];
-  const all = Uint32Array.from(index.array);
-  const target = (share: number): number => Math.floor((all.length * share) / 3) * 3;
-  // Jede gröbere Stufe entsteht aus der vorigen, das geht viel schneller als jedes Mal vom vollen Modell aus
-  const look = (from: Uint32Array, l: { share: number; tolerance: number }): Uint32Array =>
-    MeshoptSimplifier.simplifyWithAttributes(from, points, 3, extra, 5, [0.12, 0.12, 0.12, 1.2, 1.2], null, target(l.share), l.tolerance, flags)[0];
-  const shape = (from: Uint32Array, l: { share: number; tolerance: number }): Uint32Array =>
-    MeshoptSimplifier.simplify(from, points, 3, target(l.share), l.tolerance, flags)[0];
-  const far = look(all, DETAIL.far);
-  const tiny = look(far, DETAIL.tiny);
-  let shadow = shape(all, DETAIL.shadow);
-  if (ground) shadow = facingAway(shadow, points);
-  const tinyShadow = ground ? shadow : shape(shadow, DETAIL.tinyShadow);
-  const levels = ground ? [all, far, tiny, shadow] : [all, far, tiny, shadow, tinyShadow];
-  const total = levels.reduce((sum, l) => sum + l.length, 0);
-  const joined = n > 65535 ? new Uint32Array(total) : new Uint16Array(total);
-  const starts: Range[] = [];
-  let at = 0;
-  for (const l of levels) {
-    joined.set(l, at);
-    starts.push([at, l.length]);
-    at += l.length;
-  }
+  const { index: joined, ranges: r } = await simplifyAside({ index: Uint32Array.from(index.array), points, extra, keepEdges, ground });
   geometry.setIndex(new THREE.BufferAttribute(joined, 1));
-  geometry.setDrawRange(0, all.length);
-  geometry.userData.ranges = { full: starts[0]!, far: starts[1]!, tiny: starts[2]!, shadow: starts[3]!, tinyShadow: starts[4] ?? starts[3]! } satisfies Ranges;
-}
-
-/** Dreiecke, deren Rückseite die Sonne sieht. Nur sie landen bei geschlossenem Boden im Schattenbild. */
-function facingAway(index: Uint32Array, p: Float32Array): Uint32Array {
-  const [sx, sy, sz] = SUN.from;
-  const kept: number[] = [];
-  for (let i = 0; i < index.length; i += 3) {
-    const [a, b, c] = [index[i]! * 3, index[i + 1]! * 3, index[i + 2]! * 3];
-    const [ux, uy, uz] = [p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!];
-    const [vx, vy, vz] = [p[c]! - p[a]!, p[c + 1]! - p[a + 1]!, p[c + 2]! - p[a + 2]!];
-    if ((uy * vz - uz * vy) * sx + (uz * vx - ux * vz) * sy + (ux * vy - uy * vx) * sz < 0) kept.push(index[i]!, index[i + 1]!, index[i + 2]!);
-  }
-  return Uint32Array.from(kept);
+  geometry.setDrawRange(...r[0]!);
+  geometry.userData.ranges = { full: r[0]!, far: r[1]!, tiny: r[2]!, shadow: r[3]!, tinyShadow: r[4] ?? r[3]! } satisfies Ranges;
 }
 
 /** Hat das Modell in der Schattenstufe überhaupt etwas zu zeichnen? */

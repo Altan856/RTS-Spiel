@@ -6,7 +6,7 @@ import { cellAt, cellX, cellZ, GRID, MAP, ORE_AT, ROAD_CELLS, ROCK_CELLS, STREET
 import { damageEntity } from '../src/sim/combat';
 import { execute } from '../src/sim/commands';
 import { capacityOf, ownerOf } from '../src/sim/houses';
-import { fieldToCell, footprint, freeCellNear, isBlocked } from '../src/sim/pathing';
+import { fieldToCell, footprint, freeCellNear, isBlocked, whole } from '../src/sim/pathing';
 import { loadWorld, saveWorld } from '../src/sim/save';
 import type { House, Team, World } from '../src/sim/types';
 import { countUnits, createMatch, spawnUnit } from '../src/sim/world';
@@ -43,7 +43,7 @@ describe('Zivilgebäude', () => {
   it('in der Großstadt ist kein Hof zugebaut, wer dort landet, kommt wieder heraus', () => {
     const w = createMatch(1, 3, [], ['panzer', 'panzer'], ['usa', 'china'], { map: 'grossstadt' });
     const [hx, hz] = w.homes[0];
-    const field = fieldToCell(w, freeCellNear(w, hz * GRID + hx));
+    const field = whole(w, fieldToCell(w, freeCellNear(w, hz * GRID + hx)));
     let shut = 0;
     for (const h of w.houses) for (let dz = -3; dz <= h.def.size + 2; dz++) for (let dx = -3; dx <= h.def.size + 2; dx++) {
       const c = (h.cellZ + dz) * GRID + h.cellX + dx;

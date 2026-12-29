@@ -8,7 +8,7 @@ import { WORLD } from '../map/terrain';
 import { isMissile } from '../data/missiles';
 import { flightSeconds, launchMissile, launchSite } from './missiles';
 import type { Bomb, Building, SuperStrike, Team, World } from './types';
-import { allied, lowPower } from './world';
+import { allied, atPeace, lowPower } from './world';
 
 export function superweaponOf(w: World, team: Team): SuperweaponType | null {
   const general = w.generals[team];
@@ -19,7 +19,7 @@ export const weaponCentre = (w: World, team: Team): Building | undefined => w.bu
 
 /** Lädt nur mit genug Energie. */
 export function chargeSuperweapon(w: World, b: Building, dt: number): void {
-  if (!superweaponOf(w, b.team) || b.charge >= SUPERWEAPON_CHARGE || lowPower(w, b.team)) return;
+  if (atPeace(w) || !superweaponOf(w, b.team) || b.charge >= SUPERWEAPON_CHARGE || lowPower(w, b.team)) return;
   b.charge = Math.min(SUPERWEAPON_CHARGE, b.charge + dt);
   if (b.charge >= SUPERWEAPON_CHARGE) w.emit({ type: 'superReady', team: b.team });
 }

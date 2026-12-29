@@ -10,6 +10,7 @@ import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { hasBuildingType, hasUnit } from '../data/generals';
 import { UPGRADES } from '../data/upgrades';
 import { EMP, FIELD_REPAIR, powerRadius, powersOf, type PowerType } from '../data/powers';
+import { TRUCE } from '../data/match';
 import { SUPERWEAPON_CHARGE, SUPERWEAPONS } from '../data/superweapons';
 import type { UnitType } from '../data/units';
 import { MEND, RULES } from '../data/rules';
@@ -21,7 +22,7 @@ import { openSlots } from '../sim/jets';
 import { flies, swims } from '../sim/units';
 import { buildersOf } from '../sim/builders';
 import { onReserve } from '../sim/reserve';
-import { canPlace } from '../sim/placement';
+import { canPlace, roughPlaces } from '../sim/placement';
 import { execute, whyNotResearch } from '../sim/commands';
 import { RAMP, SHIELDS } from '../data/missiles';
 import { loadedRamps } from '../sim/missiles';
@@ -53,14 +54,26 @@ export function think(w: World, team: Team): void {
   fortify(w, team, ai, own, base);
   commandArmy(w, team, ai, base, enemy);
   spendPoints(w, team);
-  flyTroops(w, team, ai, enemy);
-  callAirstrike(w, team, ai, enemy);
-  usePowers(w, team);
-  fireSuperweapon(w, team, enemy);
-  fireMissiles(w, team, enemy);
   study(w, team);
-  sendEngineers(w, team, enemy);
+  if (!keepsPeace(w)) {
+    flyTroops(w, team, ai, enemy);
+    callAirstrike(w, team, ai, enemy);
+    usePowers(w, team);
+    fireSuperweapon(w, team, enemy);
+    fireMissiles(w, team, enemy);
+    sendEngineers(w, team, enemy);
+  }
   sendScouts(w, team);
+}
+
+/** Friedenszeit und die Schonfrist danach: Der Computer baut nur auf und verteidigt sich. */
+const keepsPeace = (w: World): boolean => w.truce > 0 && w.time < w.truce + TRUCE.grace;
+
+/** Die erste Welle ist begrenzt, sonst käme nach langer Aufbauzeit gleich die ganze Armee auf einmal. */
+function firstForce(w: World, ai: AiState, home: Unit[]): Unit[] {
+  if (ai.struck) return home;
+  ai.struck = true;
+  return home.slice(0, DIFFICULTIES[w.difficulty].firstMost);
 }
 
 /** Verbesserungen erforschen, wenn Geld übrig ist. */
@@ -281,8 +294,10 @@ function nearest(list: Building[], x: number, z: number, extra: (b: Building) =>
 }
 
 function commandArmy(w: World, team: Team, ai: AiState, base: Building, enemy: Building[]): void {
-  commandJets(w, team, base);
-  commandFleet(w, team, ai, enemy);
+  if (!keepsPeace(w)) {
+    commandJets(w, team, base);
+    commandFleet(w, team, ai, enemy);
+  }
   // Angeschlagene Truppen lassen sich zu Hause reparieren, statt halb kaputt wieder loszuziehen.
   const hurt = w.units.filter((u) => u.team === team && !u.inWave && u.order === 'idle' && !u.target && u.hp < u.maxHp * MEND.aiBelow && mendsAt(u));
   if (hurt.length) execute(w, team, { type: 'mend', units: ids(hurt) });
@@ -304,6 +319,10 @@ function commandArmy(w: World, team: Team, ai: AiState, base: Building, enemy: B
     ai.alarm = null;
   }
   if (!enemy.length) return;
+  if (keepsPeace(w)) {
+    if (landConnected) garrison(w, team, base, home);
+    return;
+  }
   const worth = (b: Building): number => -AI.targetValue[b.type];
   if (ai.tactics && landConnected) {
     // Zieht ein Verbündeter los, geht man mit, auch wenn die eigene Welle noch nicht voll ist
@@ -313,7 +332,7 @@ function commandArmy(w: World, team: Team, ai: AiState, base: Building, enemy: B
     if ((moment > 0 && w.time > DIFFICULTIES[w.difficulty].firstWave * STYLES[ai.style].first || moment === 0 && enough) && (moment > 0 || w.time > ai.nextWave || (mates && w.time > ai.nextWave - DIFFICULTIES[w.difficulty].waveGap * 0.6)) && !ai.groups.some((g) => g.stage === 'anmarsch')) {
       const foe = mainFoe(w, team);
       const theirs = enemy.filter((b) => b.team === foe);
-      launch(w, team, ai, base, theirs.length ? theirs : enemy, home);
+      launch(w, team, ai, base, theirs.length ? theirs : enemy, firstForce(w, ai, home));
       ai.waveSize = Math.min(AI.waveMax, ai.waveSize + AI.waveGrowth * STYLES[ai.style].growth);
       ai.nextWave = w.time + DIFFICULTIES[w.difficulty].waveGap * STYLES[ai.style].gap;
     }
@@ -324,8 +343,9 @@ function commandArmy(w: World, team: Team, ai: AiState, base: Building, enemy: B
   }
   if (w.time > ai.nextWave && home.length >= (landConnected ? ai.waveSize : Math.max(3, ai.waveSize * 0.4))) {
     const target = nearest(enemy, base.x, base.z, (b) => worth(b) + w.rng.next() * 30);
-    for (const u of home) u.inWave = true;
-    send(home, target.x, target.z);
+    const force = firstForce(w, ai, home);
+    for (const u of force) u.inWave = true;
+    send(force, target.x, target.z);
     ai.waveSize = Math.min(AI.waveMax, ai.waveSize + AI.waveGrowth * STYLES[ai.style].growth);
     ai.nextWave = w.time + DIFFICULTIES[w.difficulty].waveGap * STYLES[ai.style].gap;
   }
@@ -600,7 +620,9 @@ function findSite(w: World, team: Team, type: BuildingType, base: Building): [nu
   const length = Math.hypot(towardsX, towardsZ);
   const ore = w.ore.filter((o) => o.amount > 0);
   const sites: { x: number; z: number; score: number }[] = [];
+  const gap = BUILDINGS[type].hub ? RULES.buildGap : RULES.aiBuildGap;
   const reach = type === 'frachthof' ? AI.airlift.search : type === 'flugfeld' ? AI.airfieldSearch : BUILDINGS[type].shore ? AI.shoreSearch : AI.buildSearch;
+  const possible = roughPlaces(w, type, base.x, base.z, reach * CELL, gap);
   for (let z = hz - reach; z < hz + reach; z++) {
     for (let x = hx - reach; x < hx + reach; x++) {
       // Ein Hafen kommt nur an der Küste infrage: Am Rand muss es Wasser geben
@@ -616,11 +638,11 @@ function findSite(w: World, team: Team, type: BuildingType, base: Building): [nu
         const forward = ((mx - hx) * towardsX + (mz - hz) * towardsZ) / length;
         score = Math.abs(forward - (type === 'turm' || type === 'pak' || type === 'schnellfeuer' ? AI.towerDistance : type === 'raketen' || type === 'abfang' ? 1 : AI.towerDistance / 2)) + w.rng.next() * 5;
       }
-      sites.push({ x: mx * CELL, z: mz * CELL, score });
+      if (possible(mx * CELL, mz * CELL)) sites.push({ x: mx * CELL, z: mz * CELL, score });
     }
   }
   // Vom besten Platz abwärts, bis einer erlaubt ist
   sites.sort((a, b) => a.score - b.score);
-  const best = sites.find((s) => !onReserve(w, team, s.x, s.z, size * CELL * 0.5) && canPlace(w, type, s.x, s.z, BUILDINGS[type].hub ? RULES.buildGap : RULES.aiBuildGap));
+  const best = sites.find((s) => !onReserve(w, team, s.x, s.z, size * CELL * 0.5) && canPlace(w, type, s.x, s.z, gap));
   return best ? [best.x, best.z] : null;
 }

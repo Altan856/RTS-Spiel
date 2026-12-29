@@ -172,7 +172,12 @@ async function fetchLook(assets: ModelAssets, look: Look, progress: Progress, ge
     fetchAll([...own.map((t) => [t, named(t)] as const), ...common.map((t) => [t, t] as const)], gentle, ([t, file]) => load(t, file)),
     fetchAll(troops, gentle, (t) => load(t, named(t))),
   ]);
-  assets.looks.set(look, { models: new Map(models), soldiers: new Map(soldiers.map(([t, m]) => [t, bakeSkeleton(m, assets.soldiers.schuetze)])) });
+  const baked = new Map<string, SoldierModel>();
+  for (const [t, m] of soldiers) {
+    baked.set(t, bakeSkeleton(m, assets.soldiers.schuetze));
+    if (gentle) await new Promise((r) => setTimeout(r, 25));
+  }
+  assets.looks.set(look, { models: new Map(models), soldiers: baked });
 }
 
 /** Häuser, die es nur in Städten gibt. Sie laden erst mit einer Karte, die eine Stadt hat. */

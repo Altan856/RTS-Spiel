@@ -1,7 +1,7 @@
 /** Kampfjets: starten vom Flughafen, fliegen Angriffe im Vorbeiflug und kehren zum Nachladen zurück. */
 import { DAMAGE_CONTROL } from '../data/ships';
 import { stepSortie } from './sorties';
-import { allied, defOf, isHuman, isSeen } from './world';
+import { allied, defOf, isHuman, isSeen, atPeace } from './world';
 import { EFFECT } from '../data/weapons';
 import { formWing, orderAttack } from './orders';
 import { FLARES } from '../data/rules';
@@ -550,6 +550,7 @@ function attackRun(w: World, u: Unit, dt: number): void {
 
 /** Eigene Jäger steigen von selbst auf und fangen feindliche Flugzeuge ab, die sich der Basis nähern. Einmal je Sekunde. */
 export function stepIntercept(w: World): void {
+  if (atPeace(w)) return;
   for (const team of w.teams) {
     const fields = airfields(w, team);
     if (!fields.length) continue;

@@ -4,7 +4,7 @@ import { COUNTRIES, COUNTRY_TYPES, type CountryType } from '../data/countries';
 import { DIFFICULTIES, type Difficulty } from '../data/difficulty';
 import { GENERAL_TYPES, GENERALS, type GeneralType } from '../data/generals';
 import { MAP_TYPES, MAPS, type MapType } from '../data/map';
-import { DEFAULT_MONEY, DEFAULT_SPEED, SPEEDS, START_MONEY } from '../data/match';
+import { DEFAULT_MONEY, DEFAULT_SPEED, DEFAULT_TRUCE, SPEEDS, START_MONEY, TRUCES } from '../data/match';
 import { NET } from '../data/net';
 import { TEAM_COLOR_TYPES, TEAM_COLORS, type TeamColor } from '../data/teamColors';
 import { type Daytime, DAYTIME_TYPES, DAYTIMES } from '../data/light';
@@ -14,7 +14,7 @@ import { byId, setText } from './dom';
 /** Was jeder für sich wählt. `start`: Platz auf der Karte, null = auslosen. */
 export interface NetPlayer { country: CountryType; general: GeneralType; color: TeamColor; start: number | null }
 /** Was der Gastgeber für beide festlegt. `form`: gegeneinander oder zusammen gegen zwei Computer. */
-export interface NetRules { form: 'gegen' | 'zusammen'; map: MapType; money: number; speed: number; difficulty: Difficulty; daytime: Daytime }
+export interface NetRules { form: 'gegen' | 'zusammen'; map: MapType; money: number; speed: number; difficulty: Difficulty; daytime: Daytime; /** Friedenszeit in Minuten. */ truce: number }
 export interface NetSetup { seed: number; rules: NetRules; players: [NetPlayer, NetPlayer]; seat: 0 | 1 }
 
 interface Hooks {
@@ -34,7 +34,7 @@ const REASONS: Record<Refusal, string> = {
   vergeben: 'Dieser Code ist gerade vergeben. Versuch es noch einmal.',
   verbindung: 'Keine Verbindung zum Server. Prüfe dein Internet.',
 };
-const RULES: NetRules = { form: 'gegen', map: 'duenen', money: DEFAULT_MONEY, speed: DEFAULT_SPEED, difficulty: 1, daytime: 'tag' };
+const RULES: NetRules = { form: 'gegen', map: 'duenen', money: DEFAULT_MONEY, speed: DEFAULT_SPEED, difficulty: 1, daytime: 'tag', truce: DEFAULT_TRUCE };
 
 export class Online {
   private link: Link | null = null;
@@ -202,6 +202,7 @@ export class Online {
       if (what === 'money') this.rules.money = Number(value);
       if (what === 'speed') this.rules.speed = Number(value);
       if (what === 'difficulty') this.rules.difficulty = Number(value) as Difficulty;
+      if (what === 'truce') this.rules.truce = Number(value);
       if (what === 'daytime') this.rules.daytime = value as Daytime;
       // Zu viert braucht es vier Startplätze
       if (this.rules.form === 'zusammen' && MAPS[this.rules.map].homes.length < 4) this.rules.map = MAP_TYPES.find((m) => MAPS[m].homes.length >= 4)!;
@@ -262,6 +263,7 @@ export class Online {
       pick('map', 'Karte', MAP_TYPES.filter((m) => rules.form === 'gegen' || MAPS[m].homes.length >= 4).map((m) => [m, MAPS[m].name]), rules.map, guest) +
       pick('money', 'Startgeld', START_MONEY.map((m) => [m, m.toLocaleString('de-DE')]), rules.money, guest) +
       pick('speed', 'Tempo', SPEEDS.map((s, i) => [i, s.name]), rules.speed, guest) +
+      pick('truce', 'Friedenszeit', TRUCES.map((t) => [t, t ? `${t} Minuten` : 'Keine']), rules.truce, guest) +
       pick('daytime', 'Tageszeit', DAYTIME_TYPES.map((d) => [d, DAYTIMES[d].name]), rules.daytime, guest) +
       (rules.form === 'zusammen' ? pick('difficulty', 'Computer', Object.entries(DIFFICULTIES).map(([d, x]) => [d, x.name]), rules.difficulty, guest) : '') +
       '</div>';

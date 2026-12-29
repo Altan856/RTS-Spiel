@@ -4,6 +4,7 @@ import { stepWarnings } from './warning';
 import { stepIntercept } from './jets';
 import { stepRaids } from './raid';
 import { think } from '../ai/ai';
+import { TRUCE } from '../data/match';
 import { POWER_TYPES } from '../data/powers';
 import { UPGRADE_FACTORS } from '../data/upgrades';
 import { REGROW, RULES, WRECKS } from '../data/rules';
@@ -31,6 +32,7 @@ const AI_BEATS = 30;
 export function step(w: World): void {
   const dt = TICK;
   w.time += dt;
+  if (w.truce) for (const left of [TRUCE.warnAt, 0]) if (w.time >= w.truce - left && w.time - dt < w.truce - left) w.emit({ type: 'truce', left });
   for (const u of w.units) {
     u.prevX = u.x;
     u.prevZ = u.z;

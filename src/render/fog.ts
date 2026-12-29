@@ -14,9 +14,9 @@ let texture = createTexture();
 
 /** Textur in der Größe der geladenen Karte. */
 function createTexture(): THREE.DataTexture {
-  pixels = new Uint8Array(CELLS * 4).fill(255);
+  pixels = new Uint8Array(CELLS).fill(255);
   shown = new Float32Array(CELLS);
-  const t = new THREE.DataTexture(pixels, GRID, GRID);
+  const t = new THREE.DataTexture(pixels, GRID, GRID, THREE.RedFormat);
   t.magFilter = t.minFilter = THREE.LinearFilter;
   t.needsUpdate = true;
   return t;
@@ -159,7 +159,7 @@ export function resetFog(): void {
     mapSize.value = WORLD;
   }
   shown.fill(KNOWN);
-  for (let i = 0; i < CELLS; i++) pixels[i * 4] = KNOWN * 255;
+  for (let i = 0; i < CELLS; i++) pixels[i] = KNOWN * 255;
   texture.needsUpdate = true;
 }
 
@@ -172,7 +172,7 @@ export function updateFog(w: World, dt: number): void {
     const now = shown[i]!;
     if (Math.abs(goal - now) < 1e-4) continue;
     shown[i] = now + clamp(goal - now, -step, step);
-    pixels[i * 4] = shown[i]! * 255;
+    pixels[i] = shown[i]! * 255;
     changed = true;
   }
   if (changed) texture.needsUpdate = true;

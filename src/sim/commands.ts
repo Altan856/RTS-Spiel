@@ -17,7 +17,7 @@ import type { BuildingType } from '../data/buildings';
 import { COUNTRIES } from '../data/countries';
 import { hasBuildingType, hasUnit } from '../data/generals';
 import { UPGRADES, type UpgradeType } from '../data/upgrades';
-import { POWERS, type PowerType } from '../data/powers';
+import { HOSTILE_POWERS, POWERS, type PowerType } from '../data/powers';
 import { RULES, type Stance } from '../data/rules';
 import { UNITS, type UnitType } from '../data/units';
 import { builderAt, buildersOf, isBuilder, startBuilding } from './builders';
@@ -34,7 +34,7 @@ import { isHurt, mendsAt, nearestWorkshop, orderMend } from './mend';
 import { formWing, orderAttack, orderGuard, orderMove, orderStop } from './orders';
 import { usePower } from './powers';
 import type { Building, Team, Unit, World } from './types';
-import { allied, buildingDefOf, countQueued, countUnits, defOf, findEntity, hasBuilding, spawnBuilding, unitCap } from './world';
+import { allied, atPeace, buildingDefOf, countQueued, countUnits, defOf, findEntity, hasBuilding, spawnBuilding, unitCap } from './world';
 
 export type Command =
   | { type: 'move' | 'attackMove'; units: number[]; x: number; z: number }
@@ -108,7 +108,38 @@ export function execute(w: World, team: Team, c: Command): string {
   }
 }
 
+/** Würde dieser Befehl jemandem schaden? In der Friedenszeit geht das nicht. */
+function isHostile(w: World, team: Team, c: Command): boolean {
+  const foreign = (id: number | undefined): boolean => {
+    if (id === undefined) return false;
+    const house = w.houses.find((h) => h.id === id);
+    if (house) return house.occupants.length > 0 && !allied(w, house.team, team);
+    const e = findEntity(w, id);
+    return e !== undefined && !allied(w, e.team, team);
+  };
+  switch (c.type) {
+    case 'attack':
+    case 'capture':
+      return foreign(c.target);
+    case 'garrison':
+      return foreign(c.house);
+    case 'strike':
+    case 'airborne':
+    case 'missile':
+    case 'superweapon':
+      return true;
+    case 'power':
+      return HOSTILE_POWERS.has(c.power);
+    default:
+      return false;
+  }
+}
+
 function carryOut(w: World, team: Team, c: Command): string {
+  if (atPeace(w) && isHostile(w, team, c)) {
+    const left = Math.ceil(w.truce - w.time);
+    return `Noch ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} Friedenszeit`;
+  }
   switch (c.type) {
     case 'arm':
       for (const u of ownUnits(w, team, c.units)) if (loadsOf(u.type).includes(c.load)) u.load = c.load;

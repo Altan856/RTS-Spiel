@@ -55,7 +55,7 @@ const inside = (x: number, z: number): boolean => x >= 0 && z >= 0 && x < GRID &
 
 /** Nach jeder Änderung an Gebäuden aufrufen. */
 export function gridChanged(w: World): void {
-  w.fields.clear();
+  forget(w);
   if (w.gates) w.gateAt.fill(0);
   w.gates = 0;
   for (const b of w.buildings) {
@@ -69,30 +69,39 @@ export function gridChanged(w: World): void {
   w.emit({ type: 'gridChanged' });
 }
 
-/** Merkt sich Zellen neben Hindernissen und Engstellen. Läuft bei jedem gesetzten Gebäude, darum erst Zeilen, dann Spalten statt jeder Umgebung einzeln. */
+/**
+ * Merkt sich Zellen neben Hindernissen und Engstellen. Läuft bei jedem gesetzten oder zerstörten Gebäude,
+ * darum wird nur die Umgebung der Zellen neu vermessen, die sich wirklich geändert haben.
+ */
 function survey(w: World, nearBlocked: Uint8Array, narrow: Uint8Array, solid: Uint8Array, reach: number): void {
-  // Mit einem Rand aus gesperrten Zellen, so braucht es keine Prüfung auf den Kartenrand
-  const row = GRID + reach * 2;
-  const closed = new Uint8Array(row * row).fill(1);
-  for (let c = 0; c < CELLS; c++) solid[c] = isWalled(w, c) ? 1 : 0;
-  for (let z = 0; z < GRID; z++) for (let x = 0; x < GRID; x++) closed[(z + reach) * row + x + reach] = solid[z * GRID + x]!;
-  const wide = new Uint8Array(row * row);
-  for (let z = 0; z < row; z++) {
-    for (let x = reach; x < GRID + reach; x++) {
-      const c = z * row + x;
-      for (let a = -reach; a <= reach; a++) if (closed[c + a]) { wide[c] = 1; break; }
-    }
+  const size = GRID;
+  let [x0, z0, x1, z1] = [size, size, -1, -1];
+  for (let z = 0, c = 0; z < size; z++) for (let x = 0; x < size; x++, c++) {
+    const now = isWalled(w, c) ? 1 : 0;
+    if (solid[c] === now) continue;
+    solid[c] = now;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (z < z0) z0 = z;
+    z1 = z;
   }
-  for (let z = 0; z < GRID; z++) {
-    for (let x = 0; x < GRID; x++) {
-      const c = (z + reach) * row + x + reach;
+  // Frisch angelegte Karte: Der Rand gilt als gesperrt und muss einmal vermessen werden
+  if (!surveyed.has(nearBlocked)) {
+    surveyed.add(nearBlocked);
+    [x0, z0, x1, z1] = [0, 0, size - 1, size - 1];
+  }
+  if (x1 < 0) return;
+  const closed = (x: number, z: number): boolean => x < 0 || z < 0 || x >= size || z >= size || solid[z * size + x] === 1;
+  for (let z = Math.max(0, z0 - reach); z <= Math.min(size - 1, z1 + reach); z++) {
+    for (let x = Math.max(0, x0 - reach); x <= Math.min(size - 1, x1 + reach); x++) {
       let near = 0;
-      for (let a = -reach; a <= reach && !near; a++) near = wide[c + a * row]!;
-      nearBlocked[z * GRID + x] = near;
-      narrow[z * GRID + x] = (closed[c - 1] && closed[c + 1]) || (closed[c - row] && closed[c + row]) ? 1 : 0;
+      for (let dz = -reach; dz <= reach && !near; dz++) for (let dx = -reach; dx <= reach; dx++) if (closed(x + dx, z + dz)) { near = 1; break; }
+      nearBlocked[z * size + x] = near;
+      narrow[z * size + x] = (closed(x - 1, z) && closed(x + 1, z)) || (closed(x, z - 1) && closed(x, z + 1)) ? 1 : 0;
     }
   }
 }
+const surveyed = new WeakSet<Uint8Array>();
 
 /** Schräge Schritte nur, wenn beide angrenzenden Zellen frei sind. Tore zählen als offen: Durch fremde schießt man sich den Weg frei. */
 function canStep(solid: Uint8Array, x: number, z: number, dx: number, dz: number): boolean {
@@ -103,19 +112,46 @@ function canStep(solid: Uint8Array, x: number, z: number, dx: number, dz: number
 }
 
 const RING = 31;
-const buckets: number[][] = Array.from({ length: RING + 1 }, () => []);
 /** Ein feindliches Tor aufzuschießen lohnt sich nur, wenn der Weg außen herum viel weiter ist. */
 const GATE_COST = 420;
 /** Abstand der acht Nachbarzellen im Feld, hängt von der Kartengröße ab. */
 const stepBy = new Int32Array(8);
-/** Zellen hinter feindlichen Toren, die erst bei dieser Entfernung an der Reihe sind. */
-const later: { at: number; cell: number }[] = [];
+
+/**
+ * Ein Feld wächst nur so weit, wie es jemand braucht: Die Welle vom Ziel aus hält an, sobald die fragende Einheit erreicht ist, und läuft später weiter.
+ * Alles, was schon ausgerechnet ist, ist endgültig. Das Ergebnis ist deshalb dasselbe wie bei der ganzen Karte.
+ */
+interface Growth {
+  buckets: number[][];
+  /** Zellen hinter feindlichen Toren, die erst bei dieser Entfernung an der Reihe sind. */
+  later: { at: number; cell: number }[];
+  /** Bis unter diese Entfernung ist alles endgültig. */
+  d: number;
+  open: number;
+  wide: boolean;
+  sea: boolean;
+  walker: Team | -1;
+}
+const growths = new WeakMap<Uint16Array, Growth>();
+/** Ausgediente Felder zum Wiederverwenden, sonst müsste ständig Speicher aufgeräumt werden, und das ruckelt. */
+const spare: { dist: Uint16Array; buckets: number[][] }[] = [];
+
+function retire(dist: Uint16Array): void {
+  const g = growths.get(dist);
+  if (!g || spare.length >= MAX_FIELDS) return;
+  growths.delete(dist);
+  for (const b of g.buckets) b.length = 0;
+  spare.push({ dist, buckets: g.buckets });
+}
+
+function forget(w: World): void {
+  for (const dist of w.fields.values()) retire(dist);
+  w.fields.clear();
+}
 
 /** `wide`: für Fahrzeuge, Engstellen gelten dann als gesperrt. */
-function field(w: World, name: string, seeds: number[], wide: boolean): Uint16Array {
+function field(w: World, name: string, seeds: readonly number[], wide: boolean): Uint16Array {
   const key = `${name}${wide ? 'w' : ''}${atSea ? 's' : ''}${w.gates && walker >= 0 ? `#${w.sides[walker]}` : ''}`;
-  const [nearBlocked, narrow, solid] = atSea ? [w.nearShore, w.straits, w.solidSea] : [w.nearBlocked, w.narrow, w.solid];
-  const { gateAt } = w;
   const cached = w.fields.get(key);
   if (cached) {
     // Zuletzt benutzte Felder ans Ende, damit die ältesten zuerst gelöscht werden.
@@ -123,19 +159,40 @@ function field(w: World, name: string, seeds: number[], wide: boolean): Uint16Ar
     w.fields.set(key, cached);
     return cached;
   }
-  const dist = new Uint16Array(CELLS).fill(UNREACHED);
-  let open = 0;
+  if (w.fields.size >= MAX_FIELDS) {
+    const oldest = w.fields.keys().next().value!;
+    retire(w.fields.get(oldest)!);
+    w.fields.delete(oldest);
+  }
+  const old = spare.pop();
+  const dist = old?.dist.length === CELLS ? old.dist : new Uint16Array(CELLS);
+  dist.fill(UNREACHED);
+  const buckets = old?.buckets ?? Array.from({ length: RING + 1 }, () => []);
   for (const s of seeds) {
     dist[s] = 0;
     buckets[0]!.push(s);
-    open++;
   }
+  growths.set(dist, { buckets, later: [], d: 0, open: seeds.length, wide, sea: atSea, walker: walker as Team | -1 });
+  w.fields.set(key, dist);
+  return dist;
+}
+
+/** Rechnet weiter, bis die Entfernung dieser Zelle feststeht. Ohne Zelle die ganze Karte. */
+function grow(w: World, dist: Uint16Array, until = -1): void {
+  const g = growths.get(dist);
+  if (!g || (until >= 0 && dist[until]! < g.d)) return;
+  const { buckets, later, wide } = g;
+  const [nearBlocked, narrow, solid] = g.sea ? [w.nearShore, w.straits, w.solidSea] : [w.nearBlocked, w.narrow, w.solid];
+  const { gateAt } = w;
   const gates = w.gates > 0;
-  const rough = preferRoads(wide) ? RULES.offRoad : 0;
+  const rough = !g.sea && wide && STREETS.roads.length > 0 ? RULES.offRoad : 0;
+  const [walkerBefore, seaBefore] = [walker, atSea];
+  [walker, atSea] = [g.walker, g.sea];
   // Millionenfach gebraucht: Kartengröße und Abstand zu den Nachbarzellen einmal nachschlagen
   const size = GRID;
   for (let i = 0; i < 8; i++) stepBy[i] = STEP_Z[i]! * size + STEP_X[i]!;
-  for (let d = 0; open > 0 || later.length; d++) {
+  let { d, open } = g;
+  for (; (open > 0 || later.length) && (until < 0 || dist[until]! >= d); d++) {
     const bucket = buckets[d & RING]!;
     if (later.length) {
       for (let i = later.length - 1; i >= 0; i--) {
@@ -174,8 +231,21 @@ function field(w: World, name: string, seeds: number[], wide: boolean): Uint16Ar
       }
     }
   }
-  if (w.fields.size >= MAX_FIELDS) w.fields.delete(w.fields.keys().next().value!);
-  w.fields.set(key, dist);
+  // Nichts mehr offen: Alles steht fest, auch dass der Rest unerreichbar ist
+  g.d = open > 0 || later.length ? d : UNREACHED + 1;
+  g.open = open;
+  [walker, atSea] = [walkerBefore, seaBefore];
+}
+
+/** Entfernung einer Zelle vom Ziel des Feldes. Nur so lesen, nie direkt: Das Feld ist vielleicht noch nicht so weit. */
+export function distAt(w: World, dist: Uint16Array, cell: number): number {
+  grow(w, dist, cell);
+  return dist[cell]!;
+}
+
+/** Rechnet das Feld für die ganze Karte aus. */
+export function whole(w: World, dist: Uint16Array): Uint16Array {
+  grow(w, dist);
   return dist;
 }
 
@@ -253,7 +323,7 @@ export function nextWaypoint(w: World, x: number, z: number, dist: Uint16Array, 
     c = freeCellNear(w, c);
     return [cellX(c), cellZ(c)];
   }
-  if (dist[c] === UNREACHED) return null;
+  if (distAt(w, dist, c) === UNREACHED) return null;
   let best: [number, number] | null = null;
   const solid = atSea ? w.solidSea : w.solid;
   // Wer schon auf der Straße ist, kürzt nicht quer durchs Gelände ab

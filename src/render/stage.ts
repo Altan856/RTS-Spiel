@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { clamp } from '../core/math';
 import type { ClimateDef } from '../data/climate';
 import { CAMERA_NEAR, CAMERA_PITCH, type DaytimeDef, SUN } from '../data/light';
-import { QUALITY, type QualityLevel } from '../data/graphics';
+import { QUALITY, SMALL_SCREEN, type QualityLevel } from '../data/graphics';
 import { WORLD } from '../map/terrain';
 import { PostProcess } from './post';
 import { shortGpuName } from './gpuName';
@@ -85,12 +85,6 @@ export class Stage {
   setQuality(level: QualityLevel, scale: number): void {
     this.level = level;
     this.scale = scale;
-    const size = QUALITY[level].shadowMapSize;
-    if (this.sun.shadow.mapSize.x !== size) {
-      this.sun.shadow.mapSize.set(size, size);
-      this.sun.shadow.map?.dispose();
-      this.sun.shadow.map = null;
-    }
     this.resize(this.width, this.height);
   }
 
@@ -104,8 +98,17 @@ export class Stage {
     this.renderer.setSize(this.width, this.height, false);
     const { width: w, height: h } = this.renderer.domElement;
     this.post.resize(w, h, { samples: q.samples, bloom: q.bloom, sharpen: q.sharpen });
+    this.sizeShadows(w * h < SMALL_SCREEN.pixels ? Math.min(q.shadowMapSize, SMALL_SCREEN.shadowMapSize) : q.shadowMapSize);
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
+  }
+
+  private sizeShadows(size: number): void {
+    const { shadow } = this.sun;
+    if (shadow.mapSize.x === size) return;
+    shadow.mapSize.set(size, size);
+    shadow.map?.dispose();
+    shadow.map = null;
   }
 
   /** Faktor von Weltgröße zu Bildpunkten in Entfernung 1, für die Partikel. */

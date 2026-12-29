@@ -516,6 +516,8 @@ export interface AiState {
   loadedAt?: number;
   /** Nächstes Auslaufen der Flotte. */
   nextFleet: number;
+  /** Schon einmal angegriffen? Die erste Welle ist kleiner. */
+  struck?: boolean;
 }
 
 /** Kiste auf der Karte: Vorräte oder zwei Panzer. */
@@ -558,6 +560,8 @@ export type GameEvent =
   /** Schiff schießt eine Rakete ab oder lenkt einen Torpedo weg. */
   /** Rakete von der Startrampe unterwegs, `seconds` bis zum Einschlag. */
   | { type: 'missileLaunch'; team: Team; x: number; y: number; z: number; kind: 'marsch'; to: { x: number; z: number }; seconds: number }
+  /** Friedenszeit: `left` Sekunden übrig, 0 = vorbei. */
+  | { type: 'truce'; left: number }
   | { type: 'missileReady'; team: Team; stock: number }
   | { type: 'interceptorLaunch'; x: number; y: number; z: number; size: number }
   | { type: 'interceptorMiss'; x: number; y: number; z: number }
@@ -632,6 +636,8 @@ export interface World {
   mission: MissionState | null;
   /** Nummer der Runde in der Generals-Herausforderung, sonst null. */
   challenge: number | null;
+  /** Friedenszeit: Bis zu diesem Zeitpunkt kann niemand angreifen. 0 = von Anfang an Krieg. */
+  truce: number;
   units: Unit[];
   buildings: Building[];
   /** Leer stehende Zivilgebäude, die Soldaten besetzen können. */

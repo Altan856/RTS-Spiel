@@ -82,6 +82,31 @@ export function launchCell(w: World, x: number, z: number, half: number): number
   return best;
 }
 
+/**
+ * Schnelle Vorauswahl für die Suche des Computers: sagt für viele Plätze in einem Gebiet sofort „hier sicher nicht“.
+ * Wer durchkommt, wird danach mit `canPlace` richtig geprüft.
+ */
+export function roughPlaces(w: World, type: BuildingType, x: number, z: number, reach: number, buildGap: number): (x: number, z: number) => boolean {
+  const def = BUILDINGS[type];
+  const half = (def.size * CELL) / 2;
+  const far = reach + half * 2 + 20;
+  // Mitte und verbotener Abstand je Gebäude in der Nähe, flach hintereinander
+  const near: number[] = [];
+  for (const list of [w.buildings, w.houses]) for (const b of list) {
+    if (b.dead || Math.abs(b.x - x) > far + b.radius || Math.abs(b.z - z) > far + b.radius) continue;
+    near.push(b.x, b.z, half + (b.def.size * CELL) / 2 + (b.type === 'mauer' ? -0.01 : buildGap * CELL - 0.01));
+  }
+  const ground = def.shore ? null : def.size;
+  return (px, pz) => {
+    for (let i = 0; i < near.length; i += 3) if (Math.abs(near[i]! - px) < near[i + 2]! && Math.abs(near[i + 1]! - pz) < near[i + 2]!) return false;
+    if (px - half < CELL || pz - half < CELL || px + half > WORLD - CELL || pz + half > WORLD - CELL) return false;
+    if (ground === null) return true;
+    const [x0, z0] = [Math.floor((px - half + 0.35) / CELL), Math.floor((pz - half + 0.35) / CELL)];
+    for (let cz = z0; cz < z0 + ground; cz++) for (let c = cz * GRID + x0, end = c + ground; c < end; c++) if (ROCK_CELLS[c] || ROAD_CELLS[c]) return false;
+    return true;
+  };
+}
+
 export const canPlace = (w: World, type: BuildingType, x: number, z: number, buildGap?: number, facing?: Facing): boolean =>
   whyNotHere(w, type, x, z, buildGap, facing) === '';
 

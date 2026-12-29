@@ -15,7 +15,7 @@ import { addHouse } from './houses';
 import { clearSite } from './reserve';
 import { buildingsChanged, createWorld, defOf, spawnBuilding, spawnUnit, updateVision } from './world';
 
-const VERSION = 32;
+const VERSION = 33;
 
 interface SavedUnit {
   type: UnitType; team: Team; x: number; z: number; heading: number; hp: number;
@@ -58,6 +58,7 @@ export interface SaveGame {
   hazards: Hazard[];
   mission: World['mission'];
   challenge: World['challenge'];
+  truce: number;
   upgrades: World['upgrades'];
   growing: number[];
   time: number;
@@ -94,6 +95,7 @@ export function saveWorld(w: World): SaveGame {
     hazards: w.hazards,
     mission: w.mission,
     challenge: w.challenge,
+    truce: w.truce,
     upgrades: w.upgrades,
     growing: w.ore.map((o) => round(o.growing)),
     time: w.time,
@@ -150,6 +152,7 @@ export function loadWorld(raw: unknown): World | null {
   w.hazards = s.hazards;
   w.mission = s.mission;
   w.challenge = s.challenge;
+  w.truce = s.truce;
   // Vor den Einheiten, sonst bekämen sie die Grundwerte.
   w.upgrades = s.upgrades;
   w.time = s.time;

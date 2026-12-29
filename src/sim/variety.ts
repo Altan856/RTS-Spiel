@@ -106,7 +106,7 @@ function stepZones(w: World): void {
       [zone.side, zone.progress] = [side, 0];
       w.emit({ type: 'zoneTaken', side, name: zone.name, x: zone.x, z: zone.z });
     }
-    if (zone.side === null || w.time < ZONES.opens) continue;
+    if (zone.side === null || w.time < Math.max(ZONES.opens, w.truce)) continue;
     v.points[zone.side] = (v.points[zone.side] ?? 0) + 1;
     if (v.points[zone.side]! >= ZONES.points) w.result = zone.side === w.sides[0] ? 1 : -1;
   }

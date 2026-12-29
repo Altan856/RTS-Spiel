@@ -17,7 +17,7 @@ import { earnCareer } from './career';
 import { evacuate, isHouse, leave } from './houses';
 import { footprint, freeCellNear, isBlocked } from './pathing';
 import type { Building, DamageSource, Entity, Projectile, Team, Unit, World, Wreck } from './types';
-import { allied, buildingsChanged, distanceTo, flaresOf, isHuman, isSeen } from './world';
+import { allied, buildingsChanged, distanceTo, flaresOf, isHuman, isSeen, atPeace } from './world';
 
 /** Geparkte und rollende Jets sind für Bodenwaffen Fahrzeuge. */
 export const isGrounded = (u: Unit): boolean => u.flight !== null && u.flight.alt < FLIGHT.groundedBelow;
@@ -30,6 +30,8 @@ export const effectOn = (kind: WeaponKind, target: Entity): number => EFFECT[kin
 export function findTarget(
   w: World, shooter: Entity, weapon: WeaponDef, radius: number, accept: (t: Entity) => boolean = () => true,
 ): Entity | null {
+  // In der Friedenszeit hat niemand ein Ziel
+  if (atPeace(w)) return null;
   let best: Entity | null = null;
   let bestScore = Infinity;
   // Nur Menschen sind durch den Nebel eingeschränkt. Einmal fragen reicht, nicht je Ziel
@@ -388,7 +390,7 @@ function patchUp(w: World, b: Building, loss: number): number {
 }
 
 export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKind, source: DamageSource): void {
-  if (t.dead) return;
+  if (t.dead || (atPeace(w) && source.team !== t.team)) return;
   const before = t.hp;
   // Eine Mauer zwischen Schütze und Soldat fängt das meiste ab
   if (t.kind === 'unit' && t.def.armor === 'infantry' && source.kind !== 'power' && kind !== 'flame' && covered(w, t, source.x, source.z)) amount *= WALLS.cover.share;

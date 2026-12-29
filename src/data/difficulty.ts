@@ -8,6 +8,8 @@ export interface DifficultyDef {
   firstWave: number;
   waveGap: number;
   waveSize: number;
+  /** So viele Einheiten schickt ein Computer beim ersten Angriff höchstens. */
+  firstMost: number;
   /** Plant Angriffe: Zangen, Umgehung, Rückzug, Hilfe für Verbündete. */
   tactics: boolean;
   /** Stört Sammler und Bulldozer mit schnellen Spähwagen. */
@@ -19,7 +21,7 @@ export interface DifficultyDef {
 }
 
 export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
-  0: { name: 'Leicht', income: 0.65, firstWave: 300, waveGap: 95, waveSize: 4, tactics: false, raids: false, airstrikeEvery: 0, superweapon: false },
-  1: { name: 'Normal', income: 1, firstWave: 200, waveGap: 75, waveSize: 6, tactics: true, raids: true, airstrikeEvery: 210, superweapon: true },
-  2: { name: 'Schwer', income: 1.5, firstWave: 130, waveGap: 55, waveSize: 8, tactics: true, raids: true, airstrikeEvery: 130, superweapon: true },
+  0: { name: 'Leicht', income: 0.65, firstWave: 300, waveGap: 95, waveSize: 4, firstMost: 5, tactics: false, raids: false, airstrikeEvery: 0, superweapon: false },
+  1: { name: 'Normal', income: 1, firstWave: 200, waveGap: 75, waveSize: 6, firstMost: 9, tactics: true, raids: true, airstrikeEvery: 210, superweapon: true },
+  2: { name: 'Schwer', income: 1.5, firstWave: 130, waveGap: 55, waveSize: 8, firstMost: 16, tactics: true, raids: true, airstrikeEvery: 130, superweapon: true },
 };

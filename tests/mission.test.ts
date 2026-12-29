@@ -7,7 +7,7 @@ import { UNITS } from '../src/data/units';
 import { CELL, cellAt, CELLS, cellX, cellZ, GRID, hasSea, SEA_CELLS, useMap } from '../src/map/terrain';
 import { destroy } from '../src/sim/combat';
 import { createMission, missionOf, zoneOf } from '../src/sim/mission';
-import { fieldToCell, footprint, freeCellNear, isBlocked } from '../src/sim/pathing';
+import { fieldToCell, footprint, freeCellNear, isBlocked, whole } from '../src/sim/pathing';
 import { loadWorld, saveWorld } from '../src/sim/save';
 import { spawnUnit } from '../src/sim/world';
 import { newLadder } from '../src/app/progress';
@@ -44,7 +44,7 @@ describe('Kampagne', () => {
       let free = 0;
       for (let c = 0; c < CELLS; c++) if (!isBlocked(w, c) && Math.hypot(cellX(c) - x, cellZ(c) - z) < g.radius * CELL) free++;
       expect(free, 'Platz im Zielgebiet').toBeGreaterThan(60);
-      if (!MAPS[def.map].islands) expect(fieldToCell(w, freeCellNear(w, cellAt(x, z)))[freeCellNear(w, cellAt(w.homes[0][0] * CELL, w.homes[0][1] * CELL))], 'Weg dorthin').toBeLessThan(65535);
+      if (!MAPS[def.map].islands) expect(whole(w, fieldToCell(w, freeCellNear(w, cellAt(x, z))))[freeCellNear(w, cellAt(w.homes[0][0] * CELL, w.homes[0][1] * CELL))], 'Weg dorthin').toBeLessThan(65535);
     }
     // Schiffe aus Ereignissen landen wirklich im Wasser
     w.time = 9999;

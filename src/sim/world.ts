@@ -15,7 +15,7 @@ import { buildingFor, type GeneralType, unitFor } from '../data/generals';
 import { AIRDROP, POWER_TYPES, POWERS, type PowerType } from '../data/powers';
 import { COUNTRIES, type CountryType } from '../data/countries';
 import type { TeamColor } from '../data/teamColors';
-import { DEFAULT_COLORS } from '../data/match';
+import { DEFAULT_COLORS, TRUCE } from '../data/match';
 import { FLARES, RULES, TRANSPORT } from '../data/rules';
 import { type MapType, SEA_LEVEL } from '../data/map';
 import type { UnitDef, UnitType } from '../data/units';
@@ -62,6 +62,7 @@ export function createWorld(difficulty: Difficulty, seed: number, map: MapType =
     sandbox: false,
     mission: null,
     challenge: null,
+    truce: 0,
     units: [],
     buildings: [],
     houses: [],
@@ -139,6 +140,20 @@ export function createAi(difficulty: Difficulty, style: StyleType = 'ausgewogen'
   };
 }
 
+/** In der Friedenszeit plant der Computer keine Angriffe, danach lässt er sich noch einen Augenblick Zeit. */
+function afterTruce(ai: AiState, truce: number, rank: number): AiState {
+  if (!truce) return ai;
+  const start = truce + TRUCE.grace + rank * TRUCE.stagger;
+  ai.nextWave = Math.max(ai.nextWave, start);
+  ai.nextAirstrike = Math.max(ai.nextAirstrike, start);
+  ai.nextRaid = Math.max(ai.nextRaid, start);
+  ai.nextFleet = Math.max(ai.nextFleet, start);
+  return ai;
+}
+
+/** Herrscht gerade Friedenszeit? */
+export const atPeace = (w: World): boolean => w.time < w.truce;
+
 /** Einstellungen vor dem Start. Ohne Angabe gelten die Vorgaben. */
 export interface MatchSetup {
   daytime?: Daytime;
@@ -155,12 +170,14 @@ export interface MatchSetup {
   /** Ereignisse auf der Karte und Siegziel. */
   events?: boolean;
   goal?: VictoryType;
+  /** Friedenszeit in Sekunden. */
+  truce?: number;
 }
 
 /** Neue Partie mit Startaufstellung. `aiTeams`: welche Seiten der Computer steuert. */
 export function createMatch(
   difficulty: Difficulty, seed: number, aiTeams: readonly Team[] = [1], generals: readonly (GeneralType | null)[] = [null, null],
-  countries: readonly CountryType[] = ['syndikat', 'syndikat'], { money = RULES.startMoney, colors = DEFAULT_COLORS, speed = 1, map = 'rotfels', daytime = 'tag', sides = countries.map((_, i) => i), varied = false, events = false, goal = 'vernichten', picks = [] }: MatchSetup = {},
+  countries: readonly CountryType[] = ['syndikat', 'syndikat'], { money = RULES.startMoney, colors = DEFAULT_COLORS, speed = 1, map = 'rotfels', daytime = 'tag', sides = countries.map((_, i) => i), varied = false, events = false, goal = 'vernichten', picks = [], truce = 0 }: MatchSetup = {},
 ): World {
   const n = countries.length;
   const w = createWorld(difficulty, seed, map, sides);
@@ -171,6 +188,7 @@ export function createMatch(
   w.colors = perTeam(n, (t) => colors[t] ?? DEFAULT_COLORS[t]!);
   w.speed = speed;
   w.daytime = daytime;
+  w.truce = truce;
   for (const team of w.teams) {
     const [x, z] = w.homes[team];
     const s = homeSide(w, team);
@@ -180,7 +198,7 @@ export function createMatch(
     }
     spawnUnit(w, 'fuchs', team, (x + s * 4) * CELL, (z - s * 4) * CELL);
     spawnUnit(w, 'bulldozer', team, (x - s * 0.5) * CELL, (z - s * 4.2) * CELL);
-    if (aiTeams.includes(team)) w.ai[team] = createAi(difficulty, varied ? drawStyle(w, team) : undefined);
+    if (aiTeams.includes(team)) w.ai[team] = afterTruce(createAi(difficulty, varied ? drawStyle(w, team) : undefined), truce, aiTeams.filter((t) => t < team && w.sides[t] === w.sides[team]).length);
   }
   placeHouses(w);
   reserveSites(w);

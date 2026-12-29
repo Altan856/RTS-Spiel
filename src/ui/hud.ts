@@ -437,7 +437,7 @@ export class Hud {
     const trouble = !buildersOf(w, HUMAN).length && hasBuilding(w, HUMAN, 'hq')
       ? `Bilde einen <b>Bulldozer</b> aus (${buildingDefOf(w, HUMAN, 'hq').name}), er errichtet deine Gebäude.`
       : lowPower(w, HUMAN) ? `Energie knapp. Baue noch einmal: <b>${buildingDefOf(w, HUMAN, 'kraftwerk').name}</b>.` : '';
-    const shown = placing ? this.placingProblem() : this.varietyLines() + (this.session.sandboxHint || this.missionGoals() || trouble);
+    const shown = placing ? this.placingProblem() : this.truceLine() + this.varietyLines() + (this.session.sandboxHint || this.missionGoals() || trouble);
     if (shown === this.goal) return;
     this.goal = shown;
     byId('goal').innerHTML = shown;
@@ -448,6 +448,13 @@ export class Hud {
     const { ghost, ghostProblem } = this.session;
     const problem = ghost?.wall ? ghost.wall.plan?.problem : ghostProblem;
     return problem ? `<em>${problem}</em>` : '';
+  }
+
+  /** Restliche Friedenszeit. */
+  private truceLine(): string {
+    const w = this.session.world;
+    const left = Math.ceil(w.truce - w.time);
+    return left > 0 ? `<span>Frieden, noch <b>${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</b></span>` : '';
   }
 
   /** Punkte und Stellungen bei „Vorherrschaft“, dazu das laufende Ereignis mit Restzeit. */
@@ -461,7 +468,7 @@ export class Hud {
       const mine = w.sides[HUMAN]!;
       const best = Math.max(...w.sides.filter((o) => o !== mine).map((o) => v.points[o] ?? 0));
       const zones = v.zones.map((z) => `<i class="${z.side === null ? '' : z.side === mine ? 'ours' : 'theirs'}">${z.name}</i>`).join('');
-      text += `<span class="zones">${zones} Du <b>${v.points[mine] ?? 0}</b> : ${best}${w.time < ZONES.opens ? `, zählt in ${Math.ceil(ZONES.opens - w.time)} s` : ` von ${ZONES.points}`}</span>`;
+      text += `<span class="zones">${zones} Du <b>${v.points[mine] ?? 0}</b> : ${best}${w.time < Math.max(ZONES.opens, w.truce) ? `, zählt in ${Math.ceil(Math.max(ZONES.opens, w.truce) - w.time)} s` : ` von ${ZONES.points}`}</span>`;
     }
     if (v.now) text += `<span>${EVENTS[v.now.kind].name}, noch <b>${Math.max(0, Math.ceil(v.now.until - w.time))} s</b></span>`;
     return text;

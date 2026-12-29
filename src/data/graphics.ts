@@ -24,6 +24,9 @@ export const QUALITY: Record<QualityLevel, QualityDef> = {
   hoch: { name: 'Hoch', maxPixelRatio: 2, maxPixels: 2560 * 1440, shadowMapSize: 4096, flames: 220, samples: 4, bloom: true, sharpen: 0.3 },
 };
 
+/** Auf kleinen Bildschirmen, also unter so vielen gezeichneten Bildpunkten, bringt eine größere Schattenkarte nichts Sichtbares mehr, kostet aber viel. */
+export const SMALL_SCREEN = { pixels: 1_300_000, shadowMapSize: 2048 };
+
 /** Stufen der automatischen Wahl, von schön nach schnell. `scale` verkleinert zusätzlich die Auflösung. */
 export const AUTO_LADDER: { level: QualityLevel; scale: number }[] = [
   { level: 'hoch', scale: 1 },

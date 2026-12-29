@@ -211,6 +211,12 @@ async function laptop(browser, watch) {
   const career = await page.evaluate(() => window.game.session.world.careers[0]);
   expect(career.levels.drop === 1 && career.points === 0, `Luftlandung freigeschaltet: ${JSON.stringify(career)}`);
 
+  // Voreingestellt ist Friedenszeit: Sie steht oben, und so lange ist die Superwaffe gesperrt.
+  expect((await page.textContent('#goal')).includes('Frieden, noch'), 'Restliche Friedenszeit wird gezeigt');
+  const refused = await page.evaluate(() => window.game.session.world.truce > window.game.session.world.time);
+  expect(refused, 'Friedenszeit läuft');
+  await page.evaluate(() => { window.game.session.world.truce = 0; });
+
   // Superwaffe laden und auslösen.
   await page.evaluate(() => {
     const w = window.game.session.world;

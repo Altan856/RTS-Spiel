@@ -121,6 +121,9 @@ export const AURAS = {
 export const RESERVE: readonly UnitType[][] = [['bulle', 'bulle'], ['bulle', 'bulle', 'bulle'], ['bulle', 'bulle', 'bulle', 'stachel', 'bulle']];
 export const SUPPLIES = [900, 1600, 2800] as const;
 
+/** Fähigkeiten, die dem Gegner schaden. In der Friedenszeit sind sie gesperrt. */
+export const HOSTILE_POWERS: ReadonlySet<PowerType> = new Set(['luft', 'drop', 'sperrfeuer', 'emp', 'napalm', 'gift', 'drohnen', 'orbital', 'atomrakete']);
+
 export const POWER_TYPES = Object.keys(POWERS) as PowerType[];
 export const MAX_LEVEL = 3;
 

@@ -240,13 +240,14 @@ export class Game {
     const colors = colorsOf(choice);
     void this.whenLoaded(countries, colors, map, () => {
       const goal = choice.victory ?? any(VICTORY_TYPES);
-      const setup = { varied: true, picks: [choice.start], events: choice.happenings, goal, colors, money, speed: SPEEDS[speed]!.factor, map, sides, daytime: choice.daytime };
+      const setup = { varied: true, picks: [choice.start], events: choice.happenings, goal, colors, money, speed: SPEEDS[speed]!.factor, map, sides, daytime: choice.daytime, truce: (choice.truce ?? 0) * 60 };
       const computers = sides.map((_, i) => i as Team).filter((t) => t !== HUMAN);
       this.enterWorld(createMatch(difficulty, Date.now() | 0, computers, generals, countries, setup));
       this.showStart(countries[1]!, generals[1]!);
       if (sides.length > 2) this.showToast(this.lineUp(), true, 7);
       const chosen = this.session.world.variety?.goal ?? 'vernichten';
       if (chosen !== 'vernichten') this.showToast(`Siegziel ${VICTORY[chosen].name}: ${VICTORY[chosen].text}`, true, 9);
+      if (choice.truce) this.showToast(`Friedenszeit: ${choice.truce} Minuten kann niemand angreifen`, true, 6);
       this.scoutAt = SCOUT_AFTER;
     }, HUMAN, { sides, generals });
   }
@@ -440,7 +441,7 @@ export class Game {
     this.ready = [false, false];
     void this.whenLoaded(chosen, colors, rules.map, () => {
       const w = createMatch(rules.difficulty, seed, computers, generals, chosen, {
-        varied: true, goal: 'vernichten', colors, money: rules.money, speed: SPEEDS[rules.speed]!.factor, map: rules.map, sides, daytime: rules.daytime, picks: seats.map((p) => p?.start ?? null),
+        varied: true, goal: 'vernichten', colors, money: rules.money, speed: SPEEDS[rules.speed]!.factor, map: rules.map, sides, daytime: rules.daytime, truce: (rules.truce ?? 0) * 60, picks: seats.map((p) => p?.start ?? null),
       });
       seatHumans(w, humans, me);
       // Erst jetzt die Seite wechseln: Bis hierher läuft im Hintergrund noch das Menü-Gefecht mit seinen zwei Seiten
@@ -755,6 +756,7 @@ export class Game {
     this.endIn = END_DELAY;
     this.applyQuality();
     this.applyStyle();
+    this.view.prepare(this.session);
   }
 
   /** Lackierung, Raketenspur und Fallschirm aus der Ausrüstungskammer anziehen. */
@@ -1025,6 +1027,13 @@ export class Game {
         }
         else this.showToast('Die feindliche Superwaffe ist bereit!');
         this.audio.play(e.team === HUMAN ? 'done' : 'alarm');
+        break;
+      case 'truce':
+        if (e.left) this.showToast(`Noch ${e.left} Sekunden Frieden`, true, 5);
+        else {
+          this.showToast('Die Friedenszeit ist vorbei!');
+          this.audio.play('alarm');
+        }
         break;
       case 'missileLaunch':
         if (isVisibleAt(w, e.x, e.z)) this.audio.play('missileStart', e);

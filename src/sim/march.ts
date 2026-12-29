@@ -6,7 +6,7 @@
 import { clamp, sq } from '../core/math';
 import { FORMATIONS, MARCH, RULES, type Shape, STEERING } from '../data/rules';
 import { CELL, cellAt, GRID, STREETS, WORLD } from '../map/terrain';
-import { fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint, onWater, walkAs } from './pathing';
+import { distAt, fieldToBuilding, fieldToCell, freeCellNear, isBlocked, lineIsFree, nextWaypoint, onWater, walkAs } from './pathing';
 import type { March, Unit, World } from './types';
 import { flies, layerOf, LAYERS, swims } from './units';
 import { distanceTo } from './world';
@@ -282,10 +282,10 @@ function remaining(w: World, u: Unit, m: March, straight: boolean, along: boolea
     const range = u.def.weapon!.range * 0.93;
     if (straight || flies(u)) return distanceTo(u, u.target) - range;
     const field = u.target.kind === 'building' && !swims(u) ? fieldToBuilding(w, u.target) : fieldToCell(w, freeCellNear(w, cellAt(u.target.x, u.target.z)));
-    return (field[cellAt(u.x, u.z)]! * CELL) / 10 - range;
+    return (distAt(w, field, cellAt(u.x, u.z)) * CELL) / 10 - range;
   }
   if (straight || flies(u)) return Math.hypot(u.goalX - u.x, u.goalZ - u.z);
-  return (fieldToCell(w, m.cell)[cellAt(u.x, u.z)]! * CELL) / 10 - u.march!.back;
+  return (distAt(w, fieldToCell(w, m.cell), cellAt(u.x, u.z)) * CELL) / 10 - u.march!.back;
 }
 
 /** Bestimmt mehrmals pro Sekunde, wie schnell jeder in seiner Formation gehen darf. */

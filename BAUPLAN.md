@@ -259,6 +259,8 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 145. Maßstab: Karten rund ein Viertel größer, Straßen und Brücken 11 bis 16 Meter breit, Fahrzeuge bevorzugen Straßen, Hauptgebäude 20 Prozent größer, Kamera näher
 - [x] 146. Teams mit Flaggen in Lobby und Ladebildschirm, Truppenbilder mit Hintergrund und Waffe, Bestückung der Jets als Karten
 - [x] 147. Neuer Schwerbomber, reparierter Tarnkappenbomber, schwer bewaffnete Hubschrauber mit Rotorscheiben, Kondensstreifen
+- [x] 148. Friedenszeit: 0, 3, 5, 10 oder 15 Minuten kann niemand angreifen, danach greifen die Computer gestaffelt und mit begrenzter erster Welle an
+- [x] 149. Ruckler: Shader und Modelle vor dem Start vorbereitet, Detailstufen in eigenem Thread, Wegfelder nur so weit wie nötig, schnellere Bauplatzsuche
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)
