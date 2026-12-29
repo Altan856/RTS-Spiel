@@ -15,7 +15,7 @@ import { COUNTRIES } from '../data/countries';
 import { CLIMATES } from '../data/climate';
 import { heightAt, MAP, mapType } from '../map/terrain';
 import { whyNotHere } from '../sim/placement';
-import type { GameEvent } from '../sim/types';
+import type { GameEvent, World } from '../sim/types';
 import { Effects, type ExplosionListener } from './effects';
 import { EntityRenderer } from './entities';
 import { ContactShadows } from './contact';
@@ -37,6 +37,10 @@ import { WarmUp } from './warmUp';
 const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Im Spiel wird nur in jedem so vielten Bild etwas Neues vorbereitet. */
 const WARM_EVERY = 3;
+/** So oft wird nachgesehen, welche Modelle dazugekommen sind, in Bildern. */
+const WANTED_EVERY = 30;
+/** Kommt in jeder Partie vor. */
+const ALWAYS = ['leben', 'vorrat', 'arbeiter', 'mauer', 'baustelle'];
 const GHOST_OK = '#7fd694';
 const GHOST_BLOCKED = '#ff5a45';
 
@@ -192,9 +196,23 @@ export class GameView {
   /** Hinter dem Ladebild: alles einmal zeichnen, damit im Gefecht kein Bild auf Shader, Modelle oder Texturen warten muss. */
   prepare(s: Session): void {
     this.warmUp.collect();
+    this.stage.compile();
     this.warmAll = true;
     this.draw(s, 0, 1);
     this.warmAll = false;
+  }
+
+  private wanted: ReadonlySet<string> = new Set();
+  /** Modelle von allem, was es gerade gibt, auch wenn man es noch nicht sieht. */
+  private modelsIn(w: World): Set<string> {
+    const names = new Set<string>(ALWAYS);
+    for (const e of [...w.units, ...w.buildings]) {
+      const { look } = COUNTRIES[w.countries[e.team]];
+      names.add(e.type);
+      if (look) names.add(`${look}-${e.type}`);
+    }
+    for (const h of w.houses) names.add(h.type);
+    return names;
   }
 
   /** `alpha`: Anteil zwischen letztem und aktuellem Simulationsschritt (0 bis 1). */
@@ -229,8 +247,9 @@ export class GameView {
     this.stage.updateCamera();
     setViewDistance(this.stage.distance, this.stage.pixelsPerUnit);
     // Nachgeladene Länder kommen nach und nach auf die Grafikkarte, nie alles in einem Bild
-    const turn = this.warmAll || this.frames++ % WARM_EVERY === 0;
-    this.warmUp.render(this.warmAll ? Infinity : turn ? 1 : 0, () => this.stage.render(), this.warmAll);
+    const turn = this.frames++ % WARM_EVERY === 0;
+    if (this.warmAll || this.frames % WANTED_EVERY === 1) this.wanted = this.modelsIn(w);
+    this.warmUp.render(this.warmAll ? Infinity : turn ? 1 : 0, this.wanted, () => this.stage.render(), this.warmAll);
     drawOverlay(this.overlay, this.stage, s, dt, alpha);
   }
 

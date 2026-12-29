@@ -11,7 +11,7 @@ import { type Facing, facingAngle, unturned } from '../core/facing';
 import * as THREE from 'three';
 import { WALLS } from '../data/walls';
 import { clamp, lerp, lerpAngle, wrapAngle } from '../core/math';
-import { CONTRAIL, HELI, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SOLDIER_MOTION, TANK_WRECK, TURRETS } from '../data/animation';
+import { BOMBER, CONTRAIL, HELI, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SOLDIER_MOTION, TANK_WRECK, TURRETS } from '../data/animation';
 import type { BuildingType } from '../data/buildings';
 import type { Look } from '../data/construction';
 import { COUNTRIES, type CountryType } from '../data/countries';
@@ -125,7 +125,7 @@ export class EntityRenderer {
   private readonly ships = new Map<string, ShipRenderer>();
   private readonly gates = new WeakMap<Building, number>();
   private turrets = new WeakMap<Building, { pitch: number; since: [number, number] }>();
-  private readonly bombers: InstanceBatch;
+  private readonly bombers = new Map<string, { batch: InstanceBatch; jets: readonly (readonly [number, number, number])[]; tips: readonly [number, number] }>();
   private readonly freighters = new Map<string, FreighterRenderer>();
   private readonly chutes: PerTeam<InstanceBatch>;
   private readonly canopies: InstanceBatch;
@@ -160,9 +160,6 @@ export class EntityRenderer {
     for (const name of ['schuetze', 'rakete'] as const) this.soldiers.set(name, { renderer: new SoldierRenderer(scene, soldiers[name]), model: soldiers[name] });
     this.buildings = new BuildingRenderer(scene, models);
     this.life = new BuildingLife(scene, assets);
-    const planes = (name: 'habicht' | 'bomber'): InstanceBatch =>
-      new InstanceBatch(scene, models[name].parts.hull!.geometry, surfaceMaterial(models[name].maps), { castShadow: true }, 6);
-    this.bombers = planes('bomber');
     this.freighters.set('frachter', new FreighterRenderer(scene, models.frachter));
     const canopy = (team: Team): InstanceBatch => new InstanceBatch(scene, parachute(true), (this.canopyPaint[team] = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide })), { castShadow: true }, 8);
     this.chutes = perTeam(MAX_TEAMS, canopy);
@@ -177,7 +174,12 @@ export class EntityRenderer {
   /** Nimmt ein Fahrzeug oder Flugzeug auf. Anderes wird übergangen. */
   private addModel(look: Look, type: string, model: Model): void {
     if (isVehicle(type)) this.vehicles.set(look + type, new VehicleRenderer(this.scene, model, type === 'sammler' ? this.assets.models.vorrat : undefined));
-    else if (type === 'frachter') this.freighters.set(look + type, new FreighterRenderer(this.scene, model));
+    else if (type === 'bomber') {
+      const hull = model.parts.hull!;
+      // Die Modelle der Länder bringen ihre Düsen und Flügelspitzen mit
+      const { jets = BOMBER.jets, tips = BOMBER.tips } = hull.extras as { jets?: readonly (readonly [number, number, number])[]; tips?: readonly [number, number] };
+      this.bombers.set(look + type, { batch: new InstanceBatch(this.scene, hull.geometry, surfaceMaterial(model.maps), { castShadow: true }, 6), jets, tips });
+    } else if (type === 'frachter') this.freighters.set(look + type, new FreighterRenderer(this.scene, model));
     else if (isHelicopter(type as UnitType)) this.helicopters.set(look + type, new SpinningModel(this.scene, model, 'hull', 'rotor', WINGED.has(type as UnitType), HELI.disc[type] ?? 0));
     else if (type in UNITS && isShip(type as UnitType)) this.ships.set(look + type, new ShipRenderer(this.scene, model));
     else if (isJet(type as UnitType)) this.fighters.set(look + type, new JetRenderer(this.scene, model));
@@ -260,7 +262,7 @@ export class EntityRenderer {
     this.climbers = w.units.filter((u) => u.onRope && u.fall > 0 && !u.dead);
     this.looks = perTeam(w.teams.length, (t) => COUNTRIES[w.countries[t]].look);
     const all = [
-      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), this.bombers, ...this.freighters.values(), ...this.chutes, this.canopies, this.rope, this.crate,
+      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), ...[...this.bombers.values()].map((b) => b.batch), ...this.freighters.values(), ...this.chutes, this.canopies, this.rope, this.crate,
     ];
     for (const r of all) r.begin();
     for (const s of this.ships.values()) s.time = this.time;
@@ -913,7 +915,7 @@ const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
     const charred = t >= 1;
     if (kind === 'bomber') {
       paintFor(r.team);
-      this.bombers.push(pose(x, y + (charred ? 0.7 : 0), z, 1, 1, 1, pitch, heading, roll));
+      this.pick(this.bombers, r.team, 'bomber')?.batch.push(pose(x, y + (charred ? 0.7 : 0), z, 1, 1, 1, pitch, heading, roll));
     } else this.pick(this.freighters, r.team, 'frachter')?.drawWreck(r.team, x, y, z, pitch, heading, roll, charred, r.age * (30 - 16 * t), charred ? 0 : t > 0.45 ? 2 : 3);
     if (dt <= 0) return;
     const [hs, hc] = [Math.sin(heading), Math.cos(heading)];
@@ -1042,11 +1044,12 @@ const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
     }
     const scale = 1;
     paintFor(u.team);
-    this.bombers.push(pose(x, y, z, scale, scale, scale, 0, heading, Math.sin(this.time * 0.8 + u.id) * 0.03));
+    const plane = this.pick(this.bombers, u.team, 'bomber')!;
+    plane.batch.push(pose(x, y, z, scale, scale, scale, 0, heading, Math.sin(this.time * 0.8 + u.id) * 0.03));
     // Vier Triebwerke mit Glut, an den Flügelspitzen lange Kondensstreifen
     if (dt > 0) {
-      for (const e of [-2.02, -1.28, 1.28, 2.02]) this.effects.jetExhaust(x + cos * e - sin * 4.3, y - 0.3, z - sin * e - cos * 4.3, dt);
-      this.contrails(u, x, y, z, sin, cos, ...CONTRAIL.tips.bomber, CONTRAIL.bomber);
+      for (const [e, up, back] of plane.jets) this.effects.jetExhaust(x + cos * e + sin * back, y + up, z - sin * e + cos * back, dt);
+      this.contrails(u, x, y, z, sin, cos, ...plane.tips, CONTRAIL.bomber);
       this.effects.strobe(x - sin * 6.5, y + 3, z - cos * 6.5, this.time + u.id * 0.37, dt);
     }
     // Angeschossen zieht er Rauch hinter sich her

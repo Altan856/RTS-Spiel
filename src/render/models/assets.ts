@@ -79,6 +79,7 @@ export async function loadModel(name: string): Promise<Model> {
     parts[o.name] = { geometry, at: o.position.clone(), extras: o.userData };
   });
   await Promise.all(Object.values(parts).map((p) => addDetailLevels(p.geometry)));
+  color.name = name;
   return { name, gltf, parts, maps: { color, relief } };
 }
 
@@ -113,13 +114,13 @@ const BUILDINGS = ['hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm',
 const VEHICLES = ['bulldozer', 'bulle', 'fuchs', 'haubitze', 'sammler', 'falke', 'koloss', 'adler', 'hagel', 'stachel', 'sperber', 'habicht'];
 
 /** Voll ausgestattetes Land mit seiner Spezialeinheit. */
-const full = (special: string): { own: string[]; shared: string[]; soldiers: SoldierName[] } => ({ own: [...BUILDINGS, ...VEHICLES, ...LATE, special], shared: [], soldiers: [...BASE_SOLDIERS, ...TROOPS] });
+const full = (special: string): { own: string[]; shared: string[]; soldiers: SoldierName[] } => ({ own: [...BUILDINGS, ...VEHICLES, ...LATE, 'bomber', special], shared: [], soldiers: [...BASE_SOLDIERS, ...TROOPS] });
 
 const LOOK_MODELS: Record<Look, { own: string[]; shared: string[]; soldiers: SoldierName[] }> = {
   '': { own: [...LATE, 'waffe', 'flugfeld'], shared: [], soldiers: TROOPS },
-  usa: { own: [...BUILDINGS, ...VEHICLES, ...LATE, 'modul'], shared: ['drohne'], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
-  china: { own: [...BUILDINGS, ...VEHICLES, ...LATE], shared: ['walze'], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
-  grf: { own: [...BUILDINGS.filter((b) => b !== 'kraftwerk'), ...VEHICLES, ...LATE, 'technical', 'sprengwagen'], shared: [], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
+  usa: { own: [...BUILDINGS, ...VEHICLES, ...LATE, 'bomber', 'modul'], shared: ['drohne'], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
+  china: { own: [...BUILDINGS, ...VEHICLES, ...LATE, 'bomber'], shared: ['walze'], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
+  grf: { own: [...BUILDINGS.filter((b) => b !== 'kraftwerk'), ...VEHICLES, ...LATE, 'bomber', 'technical', 'sprengwagen'], shared: [], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
   tuerkei: full('langdrohne'), russland: full('glutwerfer'), europa: full('lichtlanze'), arabien: full('wuestenjaeger'), indien: full('donnerkeil'),
   pakistan: full('bergpanzer'), japan: full('railpanzer'), afrika: full('kampfgespann'), suedamerika: full('jaguar'),
 };

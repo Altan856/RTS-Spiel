@@ -171,6 +171,10 @@ export class Stage {
     this.sun.shadow.camera.updateProjectionMatrix();
   }
 
+  compile(): void {
+    this.post.compile(this.scene, this.camera);
+  }
+
   render(): void {
     this.renderer.info.reset();
     this.post.render(this.scene, this.camera);

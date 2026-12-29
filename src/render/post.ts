@@ -91,6 +91,13 @@ export class PostProcess {
     });
   }
 
+  /** Übersetzt alle Shader der Szene, ohne etwas zu zeichnen oder Texturen hochzuladen. */
+  compile(scene: THREE.Scene, camera: THREE.Camera): void {
+    this.renderer.setRenderTarget(this.target);
+    this.renderer.compile(scene, camera);
+    this.renderer.setRenderTarget(null);
+  }
+
   private create(width: number, height: number, samples: number, depth: boolean): THREE.WebGLRenderTarget {
     return new THREE.WebGLRenderTarget(width, height, {
       type: this.type, format: this.type === THREE.HalfFloatType ? THREE.RGBAFormat : THREE.RGBFormat, samples, depthBuffer: depth, stencilBuffer: false,

@@ -204,4 +204,6 @@ export const HELI = {
   washBelow: 9,
 };
 /** Kondensstreifen an den Flügelspitzen: Breite, Lebensdauer, Farbe und Länge eines Stücks. Jets ziehen sie nur schnell oder in Kurven. */
-export const CONTRAIL = { bomber: { size: 0.75, life: 5.5, tint: [0.95, 0.97, 1, 0.5] }, jet: { size: 0.24, life: 1.7, tint: [0.96, 0.98, 1, 0.5] }, step: 1.8, tips: { bomber: [7.6, -3.7], sperber: [2.2, -1.3], habicht: [2.6, -0.6], frachter: [0, 0] } } as const;
+/** Düsen und Flügelspitzen des allgemeinen Schwerbombers. Die der Länder stehen im Modell. */
+export const BOMBER: { jets: readonly (readonly [number, number, number])[]; tips: readonly [number, number] } = { jets: [-2.02, -1.28, 1.28, 2.02].map((x) => [x, -0.3, -4.3] as const), tips: [7.6, -3.7] };
+export const CONTRAIL = { bomber: { size: 0.75, life: 5.5, tint: [0.95, 0.97, 1, 0.5] }, jet: { size: 0.24, life: 1.7, tint: [0.96, 0.98, 1, 0.5] }, step: 1.8, tips: { sperber: [2.2, -1.3], habicht: [2.6, -0.6], frachter: [0, 0] } } as const;

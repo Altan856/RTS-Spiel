@@ -9,6 +9,7 @@ import { Mesh, type P2, type P3 } from './mesh.ts';
 import type { ModelSource } from './model.ts';
 import { staged } from './staging.ts';
 import type { Decal, SurfaceSpec } from './surface.ts';
+import { controlHouse, pedestal } from './plans2.ts';
 
 const SIDES = [-1, 1] as const;
 const { PI, sin, cos } = Math;
@@ -30,6 +31,10 @@ function plinth(m: Mesh, s: Style, y: number, r: number): void {
       m.use('stoff', '#a58a5c', 0.85 + ((k * 3 + row) % 5) * 0.06).box(0.52, 0.2, 0.34, { at: [sin(a) * 1.62, 0.2 + row * 0.175, cos(a) * 1.62], rot: [0, a, 0], bevel: 0.08 });
     }
     m.use('holz', '#6e5333').cylinder(r * 1.1, r, y - 0.2, 10, { at: [0, 0.2, 0], bevel: 0.04 });
+    return;
+  }
+  if (pedestal(m, s, y, r)) {
+    m.use('lack', 'T', 0.95).cylinder(r * 1.17, r * 1.13, 0.12, 24, { at: [0, y - 0.16, 0], bevel: 0.02 });
     return;
   }
   if (s.look === 'usa') m.use('beton', s.wall).cylinder(r * 1.45, r * 1.15, y - 0.2, 8, { at: [0, 0.2, 0], rot: [0, PI / 8, 0], bevel: 0.07 });
@@ -239,7 +244,7 @@ function launchPad(s: Style): ModelSource {
     m.use('beton', s.wall).box(3.4, 1.35, 1.7, { at: [-1.5, 0.2, -2.35], top: [0.94, 0.9], bevel: 0.1 });
     m.use('holz', '#6e5333').box(3.7, 0.14, 2.0, { at: [-1.5, 1.55, -2.35], bevel: 0.03 });
     camoNet(m, 2.2, 2.0, -2.3, 2.3, 2.0, ['#8b7a4a', '#6d6238']);
-  } else {
+  } else if (!controlHouse(m, s)) {
     m.use('beton', s.wall).box(3.6, 1.35, 1.8, { at: [-1.5, 0.2, -2.35], top: [0.92, 0.86], bevel: 0.1 });
     m.use('beton', s.roof).box(3.5, 0.18, 1.75, { at: [-1.5, 1.55, -2.35], bevel: 0.05 });
     m.use('glas', '#2f6f8c').box(1.9, 0.26, 0.05, { at: [-1.8, 1.05, -1.5], rot: [-0.1, 0, 0], bevel: 0 });
@@ -247,13 +252,19 @@ function launchPad(s: Style): ModelSource {
   }
   m.use('metall', '#59625f').box(0.62, 0.95, 0.06, { at: [-0.35, 0.2, -1.47], rot: [-0.08, 0, 0], bevel: 0.02 });
   // Treibstofftanks mit Leitungen
-  for (const x of [1.35, 2.75]) {
+  const spheres = ['russland', 'arabien', 'suedamerika'].includes(s.look);
+  for (const x of [1.35, 2.75]) if (spheres) {
+    m.use('lack', '#d3d5cf').lathe(Array.from({ length: 11 }, (_, i): P2 => [Math.max(0.01, sin((i / 10) * PI)) * 0.62, -cos((i / 10) * PI) * 0.62]), 22, { at: [x, 1.12, -2.45] });
+    m.use('lack', s.trim).cylinder(0.635, 0.635, 0.1, 22, { at: [x, 1.07, -2.45], bevel: 0 });
+    for (let i = 0; i < 6; i++) m.use('metall', STEEL).rod([x + sin(i * 1.047) * 0.58, 0.2, -2.45 + cos(i * 1.047) * 0.58], [x + sin(i * 1.047) * 0.58, 1.12, -2.45 + cos(i * 1.047) * 0.58], 0.04, 5);
+    m.rod([x, 0.42, -1.95], [x, 0.42, -0.6], 0.06, 7);
+  } else {
     m.use('blech', '#d3d5cf').cylinder(0.52, 0.52, 1.5, 22, { at: [x, 0.35, -2.45], bevel: 0.05 }).lathe([[0.52, 0], [0.4, 0.17], [0, 0.26]], 22, { at: [x, 1.83, -2.45] });
     m.use('lack', s.trim).cylinder(0.53, 0.53, 0.16, 22, { at: [x, 1.15, -2.45], bevel: 0 });
     m.use('metall', STEEL).rod([x, 0.42, -1.95], [x, 0.42, -0.6], 0.06, 7);
   }
   flag(m, -3.35, -3.35, 0.2, 4);
-  return staged({ name: nameOf(s, 'rampe'), parts: [{ name: 'body', mesh: m }], surface: surface(s, { decals: [band('body', [-1.5, 1.42, -1.48], [2.6, 0.16])], soot: [0, 1, 2].map((i) => ({ part: 'body', at: [-2.1 + i * 2.1, 0.8, 1.5] as P3, radius: 1.2, strength: 0.7 })) }) }, 'rampe', s.look);
+  return staged({ name: nameOf(s, 'rampe'), parts: [{ name: 'body', mesh: m }], surface: surface(s, { decals: [...(['', 'usa', 'china', 'grf'].includes(s.look) ? [band('body', [-1.5, 1.42, -1.48], [2.6, 0.16])] : [])], soot: [0, 1, 2].map((i) => ({ part: 'body', at: [-2.1 + i * 2.1, 0.8, 1.5] as P3, radius: 1.2, strength: 0.7 })) }) }, 'rampe', s.look);
 }
 
 export const defenceSources = (s: Style): Record<string, () => ModelSource> => ({

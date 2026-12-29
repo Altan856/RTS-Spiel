@@ -15,6 +15,8 @@ import type { ModelSource } from './model.ts';
 import { staged } from './staging.ts';
 import type { Decal, Livery, SurfaceSpec } from './surface.ts';
 import { lamp, number, vehicleSurface, wheel } from './vehicles.ts';
+import { bomberOf } from './bombers.ts';
+import { pedestal, pillbox, ringWall } from './plans2.ts';
 
 const SIDES = [-1, 1] as const;
 const { PI } = Math;
@@ -77,7 +79,7 @@ function rocketSite(s: Style): ModelSource {
     m.use('metall', '#6b4a32').box(2.0, 0.24, 2.7, { at: [0, 0.46, 0], bevel: 0.04 }).cylinder(0.95, 0.85, 0.7, 12, { at: [0, 0.68, 0] });
     for (const x of SIDES) m.use('gummi', '#1d1b19').cylinder(0.42, 0.42, 0.3, 14, { at: [x * 1.12 - 0.15, 0.55, -0.9], rot: [0, 0, -Math.PI / 2] });
     for (const [a, b, c, d] of [[-1.7, 1.6, 1.7, 1.6], [-1.7, -1.6, -1.7, 1.4], [1.7, -1.6, 1.7, 1.4]] as const) sandbags(m, a, b, c, d, 3);
-  } else {
+  } else if (!pedestal(m, s, 1.35, 1.0)) {
     m.use('beton', s.wall).box(2.9, 1.05, 2.9, { at: [0, 0.2, 0], top: [0.8, 0.8], bevel: 0.1 });
     m.use('beton', s.stone).box(2.4, 0.16, 2.4, { at: [0, 1.2, 0], bevel: 0.05 });
   }
@@ -160,7 +162,7 @@ function flakSite(s: Style): ModelSource {
       if (Math.abs(Math.sin(a)) < 0.2) continue;
       for (let r = 0; r < 4; r++) m.use('stoff', '#a58a5c', 0.85 + ((k * 3 + r) % 5) * 0.06).box(0.5, 0.2, 0.34, { at: [Math.sin(a + r * 0.12) * 1.62, 0.2 + r * 0.17, Math.cos(a + r * 0.12) * 1.62], rot: [0, a + r * 0.12, 0], bevel: 0.08 });
     }
-  } else {
+  } else if (!ringWall(m, s)) {
     for (let k = 0; k < 10; k++) {
       const a = ((k + 0.5) / 10) * Math.PI * 2;
       if (Math.abs(Math.sin(a)) < 0.35) continue;
@@ -222,6 +224,7 @@ function bunker(s: Style): ModelSource {
     m.use('beton', s.stone).box(w + 0.24, 0.42, 0.16, { at: [x, y - 0.13, z], rot: [0, turn, 0], bevel: 0.03 });
     m.use('metall', '#0b0c0d').box(w, 0.16, 0.08, { at: [x + Math.sin(turn) * 0.06, y, z + Math.cos(turn) * 0.06], rot: [0, turn, 0], bevel: 0 });
   };
+  let roofAt = 0;
   if (s.look === 'grf') {
     // Erdbunker: Sandsackwände, Balkendecke mit Erde darauf
     for (let r = 0; r < 6; r++) {
@@ -261,6 +264,11 @@ function bunker(s: Style): ModelSource {
     for (let i = 0; i < 5; i++) for (const k of SIDES) m.use('beton', s.stone).box(0.38, 0.34, 0.24, { at: [-1.2 + i * 0.6, 1.93, k * 1.28], bevel: 0.03 }).box(0.24, 0.34, 0.38, { at: [k * 1.28, 1.93, -1.2 + i * 0.6], bevel: 0.03 });
     m.use('beton', s.stone).box(2.75, 0.12, 2.75, { at: [0, 1.88, 0], bevel: 0.03 });
     station(m, 0, 2.0, 0.3, 1.25);
+  } else if ((roofAt = pillbox(m, s, slit))) {
+    if (roofAt > 1) {
+      hatch(m, -0.3, roofAt - 0.02, -0.15, 0.3, 6);
+      m.use('metall', STEEL).cylinder(0.1, 0.1, 0.45, 9, { at: [0.45, roofAt - 0.06, -0.3] });
+    }
   } else {
     m.use('beton', s.wall).box(3.2, 1.45, 3.0, { at: [0, 0.2, 0], top: [0.82, 0.8], bevel: 0.14 });
     m.use('beton', s.stone).box(2.85, 0.24, 2.65, { at: [0, 1.6, 0], bevel: 0.08 });
@@ -275,7 +283,7 @@ function bunker(s: Style): ModelSource {
     crate(m, 1.5, 0.2, 1.55, 0.36, 0.2, '#5f5a3e');
   }
   flag(m, -1.6, -1.6, 0.2, 3.4);
-  return staged({ name: nameOf(s, 'bunker'), parts: [{ name: 'body', mesh: m }], surface: surface(s, { decals: s.look === 'grf' ? [] : [band('body', [0, 1.62, 1.3], [1.8, 0.13])] }) }, 'bunker', s.look);
+  return staged({ name: nameOf(s, 'bunker'), parts: [{ name: 'body', mesh: m }], surface: surface(s, { decals: s.look === 'grf' || roofAt ? [] : [band('body', [0, 1.62, 1.3], [1.8, 0.13])] }) }, 'bunker', s.look);
 }
 
 /* ---------- Handelsposten ---------- */
@@ -761,6 +769,7 @@ export function lateSources(s: Style): Record<string, () => ModelSource> {
   return {
     ...defenceSources(s),
     [nameOf(s, 'raketen')]: () => rocketSite(s), [nameOf(s, 'flak')]: () => flakSite(s), [nameOf(s, 'bunker')]: () => bunker(s), [nameOf(s, 'handel')]: () => tradePost(s), [nameOf(s, 'warnturm')]: () => warnTower(s),
+    ...(s.look && { [`${s.look}-bomber`]: () => bomberOf(s.look as Exclude<Look, ''>, s.livery) }),
     [nameOf(s, 'frachter')]: () => freighter(s.look), [nameOf(s, 'frachthof')]: () => cargobase(s.look, transportStyle(s)), [nameOf(s, 'transporter')]: () => carrier(s), [nameOf(s, 'taifun')]: () => longRange(s), [nameOf(s, 'kuppel')]: () => skyShield(s), [nameOf(s, 'lastenheli')]: () => liftHelicopter(s), [nameOf(s, 'spaeher')]: () => scoutDrone(s),
   };
 }

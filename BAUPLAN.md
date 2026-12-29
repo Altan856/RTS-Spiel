@@ -261,6 +261,7 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 147. Neuer Schwerbomber, reparierter Tarnkappenbomber, schwer bewaffnete Hubschrauber mit Rotorscheiben, Kondensstreifen
 - [x] 148. Friedenszeit: 0, 3, 5, 10 oder 15 Minuten kann niemand angreifen, danach greifen die Computer gestaffelt und mit begrenzter erster Welle an
 - [x] 149. Ruckler: Shader und Modelle vor dem Start vorbereitet, Detailstufen in eigenem Thread, Wegfelder nur so weit wie nötig, schnellere Bauplatzsuche
+- [x] 150. Eigene Baukörper für jedes Land: Hauptquartier, Fabrik, Kaserne, Raffinerie, Labor, Raketenzentrale, Türme, Abwehranlagen, Bunker und Startrampe, dazu ein eigener schwerer Bomber
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)
