@@ -11,7 +11,7 @@ import { type Facing, facingAngle, unturned } from '../core/facing';
 import * as THREE from 'three';
 import { WALLS } from '../data/walls';
 import { clamp, lerp, lerpAngle, wrapAngle } from '../core/math';
-import { FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SOLDIER_MOTION, TANK_WRECK, TURRETS } from '../data/animation';
+import { CONTRAIL, HELI, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SOLDIER_MOTION, TANK_WRECK, TURRETS } from '../data/animation';
 import type { BuildingType } from '../data/buildings';
 import type { Look } from '../data/construction';
 import { COUNTRIES, type CountryType } from '../data/countries';
@@ -67,7 +67,7 @@ const ROTOR_SPEED: Record<(typeof HELICOPTERS)[number], number> = { falke: 26, a
 const WINGED = new Set<UnitType>(['langdrohne', 'spaeher']);
 const JETS = ['sperber', 'habicht', 'bordjet', 'sturzdrohne'] as const;
 /** Bordjets sind kleiner als ihre Geschwister an Land, damit sechs an Deck passen. */
-const JET_SCALE: Partial<Record<UnitType, number>> = { bordjet: 0.62, sturzdrohne: 0.62 };
+const JET_SCALE: Partial<Record<UnitType, number>> = { bordjet: 0.62, sturzdrohne: 0.62, sperber: 1.14, habicht: 1.18 };
 /** Wellengang: Heben, Nicken und Rollen, große Schiffe liegen ruhiger. */
 const SWELL = { lift: 0.09, pitch: 0.035, roll: 0.06 };
 const SINK_SECONDS = 11;
@@ -140,7 +140,7 @@ export class EntityRenderer {
   private vehiclePoses = new WeakMap<Unit, VehiclePose>();
   private soldierPoses = new WeakMap<Unit, SoldierPose>();
   private wreckPoses = new WeakMap<Wreck, VehiclePose>();
-  private banks = new WeakMap<Unit, { roll: number; pitch: number; heading: number }>();
+  private banks = new WeakMap<Unit, { roll: number; pitch: number; heading: number; speed?: number }>();
   private blades = new WeakMap<Unit, number>();
   private landed = new WeakSet<Wreck>();
   private fallen: Fallen[] = [];
@@ -178,7 +178,7 @@ export class EntityRenderer {
   private addModel(look: Look, type: string, model: Model): void {
     if (isVehicle(type)) this.vehicles.set(look + type, new VehicleRenderer(this.scene, model, type === 'sammler' ? this.assets.models.vorrat : undefined));
     else if (type === 'frachter') this.freighters.set(look + type, new FreighterRenderer(this.scene, model));
-    else if (isHelicopter(type as UnitType)) this.helicopters.set(look + type, new SpinningModel(this.scene, model, 'hull', 'rotor', WINGED.has(type as UnitType)));
+    else if (isHelicopter(type as UnitType)) this.helicopters.set(look + type, new SpinningModel(this.scene, model, 'hull', 'rotor', WINGED.has(type as UnitType), HELI.disc[type] ?? 0));
     else if (type in UNITS && isShip(type as UnitType)) this.ships.set(look + type, new ShipRenderer(this.scene, model));
     else if (isJet(type as UnitType)) this.fighters.set(look + type, new JetRenderer(this.scene, model));
   }
@@ -485,22 +485,27 @@ export class EntityRenderer {
   private drawHelicopter(u: Unit, type: HelicopterType, x: number, z: number, heading: number, dt: number): void {
     let b = this.banks.get(u);
     if (!b) this.banks.set(u, (b = { roll: 0, pitch: 0, heading }));
-    // Neigt sich beim Beschleunigen nach vorn und legt sich in die Kurve
+    // Senkt beim Beschleunigen kräftig die Nase, bäumt sich beim Bremsen auf und legt sich in die Kurve
+    const surge = dt > 0 ? clamp((u.speed - (b.speed ?? u.speed)) / dt, -14, 14) : 0;
+    b.speed = u.speed;
     const turn = dt > 0 ? clamp(Math.atan2(Math.sin(heading - b.heading), Math.cos(heading - b.heading)) / dt, -3, 3) : 0;
     const share = 1 - Math.exp(-dt * 4);
-    b.roll += (-turn * u.speed * 0.012 - b.roll) * share;
-    b.pitch += (u.speed * 0.024 - b.pitch) * share;
+    b.roll += (clamp(-turn * u.speed * HELI.bank, -0.6, 0.6) - b.roll) * share;
+    b.pitch += (clamp(u.speed * HELI.pitch + surge * HELI.surge, -HELI.most * 0.6, HELI.most) - b.pitch) * share;
     b.heading = heading;
     const air = u.hover;
     // Gelandet steht er auf den Rädern, in der Luft schaukelt er leicht
     const ground = heightAt(x, z);
     const ease = air * air * (3 - 2 * air);
     const y = lerp(ground + LANDED, AIR_HEIGHT, ease) + Math.sin(this.time * 1.8 + u.id) * 0.25 * ease;
-    if (air < 0.75 && dt > 0) this.effects.downwash(x, ground, z, dt);
+    // Der Abwind wirbelt Staub auf, tief und langsam am meisten
+    if (dt > 0 && !u.def.crew && y - ground < HELI.washBelow && !WINGED.has(type)) this.effects.downwash(x, ground, z, dt, air < 0.75 ? 1 : 0.34 * clamp(1 - u.speed / 14, 0.15, 1));
+    const scale = HELI.scale[type] ?? 1;
+    if (dt > 0 && air > 0.2) this.effects.strobe(x - Math.sin(heading) * 1.2, y - 0.55 * scale, z - Math.cos(heading) * 1.2, this.time + u.id * 0.37, dt);
     if (u.def.carries) this.drawRopes(u, x, y, z, heading, dt);
     // Beim Ausweichen legt er sich auf die Seite
     const dodge = u.evade > 0 ? Math.sin((u.evade / FLARES.evadeSeconds) * Math.PI) * -0.75 * u.steerSide : 0;
-    this.pick(this.helicopters, u.team, type)?.draw(u.team, x, y, z, b.pitch, heading, b.roll + dodge, this.time * ROTOR_SPEED[type] + u.id);
+    this.pick(this.helicopters, u.team, type)?.draw(u.team, x, y, z, b.pitch, heading, b.roll + dodge, this.time * ROTOR_SPEED[type] + u.id, false, scale);
   }
 
   /** Zwei Seile: fallen heraus, straffen sich, solange jemand daran hängt, und werden am Ende abgeworfen. */
@@ -726,6 +731,8 @@ export class EntityRenderer {
     if (dt <= 0 || u.speed < 4) return;
     // Nachbrenner beim Start, Kondensstreifen an den Flügelspitzen in engen Kurven
     const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    const tips = CONTRAIL.tips[type === 'habicht' ? 'habicht' : 'sperber'];
+    if (flying > 0.9 && dt > 0 && (Math.abs(turn) > 0.35 || f.flee || u.speed > u.def.speed * 0.94)) this.contrails(u, x, y, z, sin, cos, tips[0] * scale, tips[1] * scale, CONTRAIL.jet);
     for (const s of [-1, 1]) {
       const [side, back] = type === 'habicht' ? [0.52, -2.3] : [0.27 * scale, -2.9 * scale];
       this.effects.jetExhaust(x + sin * back + cos * side * s, y + (type === 'habicht' ? 0.48 : 0.05), z + cos * back - sin * side * s, dt);
@@ -1011,6 +1018,16 @@ export class EntityRenderer {
   }
   private readonly landedPlanes = new WeakSet<Unit>();
 
+  private readonly tips = new WeakMap<Unit, { ends: [object, object]; at: number }>();
+  /** Streifen an beiden Flügelspitzen. `side`, `back`: Lage der Spitze im Modell. */
+  private contrails(u: Unit, x: number, y: number, z: number, sin: number, cos: number, side: number, back: number, look: { size: number; life: number; tint: readonly [number, number, number, number] }): void {
+    let trail = this.tips.get(u);
+    // Nach einer Pause beginnt ein neuer Streifen, sonst zöge sich eine Gerade über die Lücke
+    if (!trail || this.time - trail.at > 0.2) this.tips.set(u, (trail = { ends: [{}, {}], at: 0 }));
+    trail.at = this.time;
+    for (const [i, s] of [-1, 1].entries()) this.effects.contrail(trail.ends[i]!, x + cos * side * s + sin * back, y, z - sin * side * s + cos * back, look);
+  }
+
   private drawBigPlane(u: Unit, x: number, z: number, heading: number, dt: number): void {
     const y = u.flight!.alt + Math.sin(this.time * 1.3 + u.id) * 0.15;
     const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
@@ -1023,7 +1040,12 @@ export class EntityRenderer {
     const scale = 1;
     paintFor(u.team);
     this.bombers.push(pose(x, y, z, scale, scale, scale, 0, heading, Math.sin(this.time * 0.8 + u.id) * 0.03));
-    if (dt > 0) for (const e of [-1.55, 1.55]) this.effects.jetExhaust(x + cos * e * scale - sin * 2.2, y + 0.2, z - sin * e * scale - cos * 2.2, dt);
+    // Vier Triebwerke mit Glut, an den Flügelspitzen lange Kondensstreifen
+    if (dt > 0) {
+      for (const e of [-2.02, -1.28, 1.28, 2.02]) this.effects.jetExhaust(x + cos * e - sin * 4.3, y - 0.3, z - sin * e - cos * 4.3, dt);
+      this.contrails(u, x, y, z, sin, cos, ...CONTRAIL.tips.bomber, CONTRAIL.bomber);
+      this.effects.strobe(x - sin * 6.5, y + 3, z - cos * 6.5, this.time + u.id * 0.37, dt);
+    }
     // Angeschossen zieht er Rauch hinter sich her
     if (dt > 0 && u.hp < u.maxHp * 0.6) this.effects.burningTrail(x - sin * 2, y, z - cos * 2, dt);
   }

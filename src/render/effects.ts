@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { lerp, TAU } from '../core/math';
 import { interceptorAt, missileAt } from '../sim/missiles';
 import { type MissileKind, MISSILES } from '../data/missiles';
-import { EXPLOSION, SKY_HIT, RUIN, TANK_WRECK, CLUSTER, FLAMES, FOUNTAINS, TRAILS } from '../data/animation';
+import { CONTRAIL, HELI, EXPLOSION, SKY_HIT, RUIN, TANK_WRECK, CLUSTER, FLAMES, FOUNTAINS, TRAILS } from '../data/animation';
 import { Fountains } from './earth';
 import { Trails } from './trails';
 import { Flames } from './flames';
@@ -819,11 +819,22 @@ export class Effects {
   }
 
   /** Rotorwind beim Landen: Staub läuft in einem Ring nach außen. */
-  downwash(x: number, y: number, z: number, dt: number): void {
-    if (!chance(34, dt)) return;
+  downwash(x: number, y: number, z: number, dt: number, strength = 1): void {
+    if (!chance(34 * strength, dt)) return;
     const a = rnd() * 7;
     const [c, s] = [Math.cos(a), Math.sin(a)];
     this.smoke.add(x + c * 2.6, y + 0.3, z + s * 2.6, c * 7, 0.4, s * 7, 0.9 + rnd() * 0.5, 0.8, 2.6, DUST);
+  }
+
+  /** Blinklicht: kurzer roter Blitz in festem Takt. `clock` verschiebt den Takt je Flugzeug. */
+  strobe(x: number, y: number, z: number, clock: number, dt: number): void {
+    if (clock % HELI.strobe >= dt) return;
+    this.fire.add(x, y, z, 0, 0, 0, 0.16, 1.5, 0.9, [1, 0.2, 0.14, 1], { sprite: SPRITE.soft });
+  }
+
+  /** Kondensstreifen als stehendes Band. */
+  contrail(owner: object, x: number, y: number, z: number, look: { size: number; life: number; tint: readonly [number, number, number, number] }): void {
+    this.ribbons.extend(owner, x, y, z, look.size, look.life, look.tint, CONTRAIL.step);
   }
 
   /** Nachbrenner auf der Flucht: lange helle Flamme. */
@@ -1509,7 +1520,11 @@ export class Effects {
   }
 
   jetExhaust(x: number, y: number, z: number, dt: number): void {
-    if (chance(36, dt)) this.fire.add(x, y, z, 0, 0, 0, 0.25, 1.2, 0.3, [1, 0.55, 0.2, 0.7]);
+    if (dt <= 0) return;
+    // Glut, die an der Düse sitzt, dahinter ein kurzer flackernder Strahl und ein Hauch Rauch
+    this.fire.add(x, y, z, 0, 0, 0, 0.045, 0.85 + rnd() * 0.2, 0.7, [1, 0.72, 0.36, 0.9], { sprite: SPRITE.soft });
+    if (chance(45, dt)) this.fire.add(x, y, z, mid() * 0.4, 0, mid() * 0.4, 0.09, 0.55, 0.1, [1, 0.45, 0.14, 0.6], { sprite: SPRITE.soft });
+    if (chance(7, dt)) this.smoke.add(x, y, z, mid() * 0.4, 0.2, mid() * 0.4, 0.8, 0.25, 1, [0.55, 0.55, 0.56, 0.16]);
   }
 
   private repairSparks(w: World, dt: number): void {

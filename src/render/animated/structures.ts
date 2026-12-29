@@ -11,13 +11,46 @@ const SHADOWS = { castShadow: true, receiveShadow: true };
 const base = new THREE.Matrix4();
 const top = new THREE.Matrix4();
 
+let discLook: THREE.MeshBasicMaterial | null = null;
+/** Flirrende Scheibe über den Rotorblättern: weiche Streifen, die mit den Blättern umlaufen, und ein heller Rand. */
+function discMaterial(): THREE.MeshBasicMaterial {
+  if (discLook) return discLook;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  const sweep = ctx.createConicGradient(0, 128, 128);
+  for (let i = 0; i <= 24; i++) sweep.addColorStop(i / 24, i % 6 === 0 ? 'rgba(20,24,28,.5)' : i % 6 === 1 ? 'rgba(210,220,226,.2)' : 'rgba(40,46,52,.13)');
+  ctx.fillStyle = sweep;
+  ctx.beginPath();
+  ctx.arc(128, 128, 126, 0, 7);
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(236,226,170,.34)';
+  ctx.beginPath();
+  ctx.arc(128, 128, 122, 0, 7);
+  ctx.stroke();
+  // Innen dünner, dort laufen die Blätter langsamer
+  ctx.globalCompositeOperation = 'destination-out';
+  const hole = ctx.createRadialGradient(128, 128, 0, 128, 128, 60);
+  hole.addColorStop(0, 'rgba(0,0,0,.95)');
+  hole.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = hole;
+  ctx.fillRect(0, 0, 256, 256);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return (discLook = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+}
+
 /** Rumpf mit einem Oberteil, das sich um die eigene Achse dreht. */
 export class SpinningModel {
   private readonly batches: Record<string, { body: InstanceBatch; tops: InstanceBatch[]; tail: InstanceBatch | null }> = {};
   private readonly tailAt: THREE.Vector3 | null;
   private readonly pivots: THREE.Vector3[];
+  private readonly disc: InstanceBatch | null;
 
-  constructor(scene: THREE.Scene, model: Model, bodyName: string, topName: string, private readonly propeller = false) {
+  /** `disc`: Radius der flirrenden Rotorscheibe, 0 = keine. */
+  constructor(scene: THREE.Scene, model: Model, bodyName: string, topName: string, private readonly propeller = false, private readonly radius = 0) {
+    this.disc = radius ? new InstanceBatch(scene, new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), discMaterial(), { renderOrder: 3 }, 4) : null;
     // Weitere Drehteile heißen wie das erste mit einer 2, 3 oder 4 am Ende
     const topParts = [topName, `${topName}2`, `${topName}3`, `${topName}4`].flatMap((name) => model.parts[name] ?? []);
     this.pivots = topParts.map((p) => p.at);
@@ -33,6 +66,7 @@ export class SpinningModel {
   }
 
   begin(): void {
+    this.disc?.begin();
     for (const b of Object.values(this.batches)) {
       b.body.begin();
       for (const t of b.tops) t.begin();
@@ -41,6 +75,7 @@ export class SpinningModel {
   }
 
   end(): void {
+    this.disc?.end();
     for (const b of Object.values(this.batches)) {
       b.body.end();
       for (const t of b.tops) t.end();
@@ -48,13 +83,14 @@ export class SpinningModel {
     }
   }
 
-  draw(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, angle: number, burnt = false): void {
+  draw(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, angle: number, burnt = false, scale = 1): void {
     const b = this.batches[`${burnt}`]!;
     paintFor(team);
-    pose(x, y, z, 1, 1, 1, pitch, heading, roll, base);
+    pose(x, y, z, scale, scale, scale, pitch, heading, roll, base);
     b.body.push(base);
     this.pivots.forEach((p, i) => {
       const turn = i % 2 ? -angle : angle;
+      if (this.disc && !burnt) this.disc.push(pose(p.x, p.y + 0.09, p.z, this.radius, 1, this.radius, 0, turn * 0.31, 0, top).premultiply(base));
       b.tops[i]!.push(pose(p.x, p.y, p.z, 1, 1, 1, 0, this.propeller ? 0 : turn, this.propeller ? turn : 0, top).premultiply(base));
     });
     // Der Heckrotor läuft viel schneller als der Hauptrotor

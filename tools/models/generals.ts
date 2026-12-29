@@ -273,24 +273,52 @@ export function rocketLauncher(): ModelSource {
 
 export function bomber(): ModelSource {
   const m = new Mesh();
-  // Nurflügler: gezackte Hinterkante, sanft gewölbte Mitte
-  const half: P2[] = [[0, 3.6], [6.6, -1.9], [5.7, -2.7], [3.4, -1.35], [1.75, -2.8], [0, -1.7]];
-  const outline: P2[] = [...half.slice(1, -1).map(([x, z]): P2 => [-x, z]).reverse(), half[0]!, ...half.slice(1)];
-  const inner = outline.map(([x, z]): P2 => [x * 0.93, z * 0.9 + 0.02]);
-  m.use('lack', 'D').loft(outline, 0.0, inner, 0.22, { bevel: 0.03 });
   const along = { rot: FORWARD };
-  m.use('lack', 'H').tube([[0, -1.6, -0.2, 0.7, 0.12], [0, -0.6, -0.24, 0.95, 0.36], [0, 1.0, -0.26, 0.8, 0.42], [0, 2.2, -0.2, 0.42, 0.26], [0, 3.2, -0.12, 0.08, 0.06]], 14, { ...along, boxy: 2.4 });
-  m.use('glas', GLASS).tube([[0, 1.45, -0.5, 0.36, 0.1], [0, 1.85, -0.44, 0.36, 0.17], [0, 2.3, -0.3, 0.2, 0.1]], 10, { ...along, boxy: 2.4 });
+  const side = (points: P2[], s: 1 | -1): P2[] => (s > 0 ? points : points.map(([x, z]): P2 => [-x, z]).reverse());
+  // Langer, schlanker Rumpf mit breiten Schultern, vorn die gebogene Nase
+  m.use('lack', 'H').tube(([[-6.7, 0.5, 0.12, 0.14], [-5.6, 0.42, 0.34, 0.36], [-3.6, 0.28, 0.62, 0.58], [-1.2, 0.16, 0.8, 0.68], [1.4, 0.14, 0.78, 0.7], [3.4, 0.18, 0.66, 0.68], [5.0, 0.16, 0.5, 0.52], [6.2, 0.04, 0.27, 0.28], [6.9, -0.04, 0.05, 0.06]] as const).map(([z, y, rx, ry]) => [0, z, -y, rx, ry]), 20, { ...along, boxy: 2.5 });
+  m.use('glas', GLASS).tube([[0, 4.35, -0.62, 0.3, 0.1], [0, 4.75, -0.64, 0.4, 0.2], [0, 5.2, -0.5, 0.36, 0.18], [0, 5.6, -0.34, 0.2, 0.1]], 12, { ...along, boxy: 2.8 });
+  for (const x of [-0.13, 0.13]) m.use('lack', 'D').box(0.04, 0.03, 0.85, { at: [x, 0.8, 5.0], rot: [0.3, 0, 0], bevel: 0 });
+  // Rückenwulst
+  m.use('lack', 'D').tube([[0, -4.9, -0.72, 0.1, 0.05], [0, -3.4, -0.84, 0.17, 0.12], [0, 2.6, -0.84, 0.17, 0.12], [0, 3.9, -0.82, 0.08, 0.05]], 10, { ...along, boxy: 2.6 });
   for (const s of SIDES) {
-    m.use('lack', 'H').tube([[s * 1.55, -1.5, -0.2, 0.42, 0.1], [s * 1.55, -0.6, -0.24, 0.5, 0.26], [s * 1.55, 0.6, -0.24, 0.4, 0.24]], 12, { ...along, boxy: 3 });
-    m.use('metall', '#0d0e0f').box(0.62, 0.2, 0.04, { at: [s * 1.55, 0.2, 0.6], bevel: 0 });
-    m.use('metall', '#3a3532').box(0.66, 0.05, 0.5, { at: [s * 1.55, 0.24, -1.65], bevel: 0.01 });
-    m.use('licht', '#ff9a4a', 1, 1.2).box(0.5, 0.03, 0.1, { at: [s * 1.55, 0.26, -1.95], bevel: 0 }).set({ glow: 0 });
+    // Feste Flügelwurzel, dann der lange gepfeilte Außenflügel
+    m.use('lack', 'H').loft(side([[0.6, -2.7], [2.6, -2.3], [2.6, 0.35], [0.6, 3.3]], s), -0.1, side([[0.6, -2.6], [2.55, -2.2], [2.55, 0.2], [0.6, 2.9]], s), 0.3, { bevel: 0.03 });
+    m.use('lack', 'H').loft(side([[2.5, -2.2], [7.5, -4.0], [7.75, -3.35], [2.5, 0.2]], s), 0.0, side([[2.5, -2.12], [7.45, -3.95], [7.65, -3.4], [2.5, 0.05]], s), 0.2, { bevel: 0.02 });
+    // Klappen und Vorflügel
+    m.use('lack', 'D').loft(side([[2.9, -2.62], [6.9, -4.08], [6.9, -3.86], [2.9, -2.36]], s), 0.04, side([[2.9, -2.62], [6.9, -4.08], [6.9, -3.86], [2.9, -2.36]], s), 0.16, { bevel: 0 });
+    m.use('licht', s > 0 ? '#42e07a' : '#ff4030', 1, 1.2).box(0.1, 0.09, 0.3, { at: [s * 7.72, 0.06, -3.6], bevel: 0 }).set({ glow: 0 });
+    // Zwei Triebwerke in einem gemeinsamen Kasten unter der Wurzel
+    m.use('lack', 'D').loft(side([[0.95, -3.4], [2.35, -3.4], [2.35, 0.9], [0.95, 1.15]], s), -0.72, side([[0.9, -3.2], [2.4, -3.2], [2.4, 0.5], [0.9, 0.75]], s), 0.02, { bevel: 0.06 });
+    for (const x of [1.28, 2.02]) {
+      m.use('metall', '#0c0d0e').box(0.56, 0.48, 0.04, { at: [s * x, -0.62, 1.0], rot: [0.14, 0, 0], bevel: 0 });
+      m.use('metall', '#3a3532').cylinder(0.31, 0.25, 0.75, 18, { at: [s * x, -0.33, -3.35], rot: [-Math.PI / 2, 0, 0] });
+      for (let k = 0; k < 12; k++) m.use('metall', '#55544f').box(0.07, 0.025, 0.42, { at: [s * x + Math.sin((k * Math.PI) / 6) * 0.28, -0.34 + Math.cos((k * Math.PI) / 6) * 0.28, -3.85], rot: [0, 0, (-k * Math.PI) / 6], bevel: 0 });
+      m.use('licht', '#ff8a3a', 1, 1.5).cylinder(0.19, 0.19, 0.02, 14, { at: [s * x, -0.33, -4.12], rot: [-Math.PI / 2, 0, 0], bevel: 0 }).set({ glow: 0 });
+    }
+    // Höhenleitwerk auf halber Höhe des Seitenleitwerks
+    m.use('lack', 'H').loft(side([[0.12, -6.7], [2.5, -7.3], [2.6, -6.95], [0.12, -5.3]], s), 1.35, side([[0.12, -6.65], [2.45, -7.25], [2.52, -7.0], [0.12, -5.4]], s), 1.48, { bevel: 0.015 });
+    // Offener Bombenschacht mit Klappen
+    m.use('lack', 'D').box(0.05, 0.5, 3.3, { at: [s * 0.52, -0.98, 0.6], rot: [0, 0, s * 0.25], bevel: 0.01 });
+    // Kleine Steuerflächen am Bug
+    m.use('lack', 'H').loft(side([[0.4, 4.3], [1.15, 3.9], [1.15, 4.15], [0.4, 4.85]], s), -0.12, side([[0.4, 4.3], [1.15, 3.9], [1.15, 4.15], [0.4, 4.85]], s), -0.06, { bevel: 0 });
   }
+  m.use('metall', '#0d0e0f').box(0.9, 0.06, 3.3, { at: [0, -0.6, 0.6], bevel: 0 });
+  for (let i = 0; i < 6; i++) for (const s of SIDES) m.use('lack', '#5a6246').cylinder(0.13, 0.13, 0.62, 10, { at: [s * 0.2, -0.68, -0.85 + i * 0.52], ...along }).lathe([[0.13, 0], [0.09, 0.12], [0, 0.2]], 10, { at: [s * 0.2, -0.68, -0.23 + i * 0.52], ...along });
+  // Hohes Seitenleitwerk
+  m.use('lack', 'H').box(0.2, 2.5, 2.3, { at: [0, 0.55, -5.5], top: [0.55, 0.5], shift: [0, -0.95], bevel: 0.03 });
+  m.use('lack', 'D').box(0.13, 1.7, 0.4, { at: [0, 0.95, -6.75], shift: [0, -0.35], bevel: 0.01 });
+  m.use('licht', '#ff4030', 1, 1.4).box(0.09, 0.09, 0.16, { at: [0, 3.05, -6.5], bevel: 0 }).set({ glow: 0 });
+  m.use('metall', '#3a3d3f').rod([0, -0.04, 6.85], [0, -0.04, 7.6], 0.018, 5);
   const surface: SurfaceSpec = vehicleSurface({
-    resolution: 512, dustHeight: -9, dustAmount: 0.1,
-    soot: [1, -1].map((s) => ({ part: 'hull', at: [s * 1.55, 0.25, -1.9] as P3, radius: 0.7, strength: 0.7 })),
-    decals: [1, -1].map((s): Decal => ({ part: 'hull', at: [s * 4.4, 0.22, -1.1], normal: [0, 1, 0], up: [0, 0, 1], size: [0.34, 1.6], shape: 'streifen', color: 'team' })),
+    resolution: 1024, dustHeight: -9, dustAmount: 0.1,
+    soot: SIDES.flatMap((s) => [1.28, 2.02].map((x) => ({ part: 'hull', at: [s * x, -0.33, -3.9] as P3, radius: 0.7, strength: 0.8 }))),
+    decals: [
+      ...SIDES.map((s): Decal => ({ part: 'hull', at: [s * 5.6, 0.2, -2.55], normal: [0, 1, 0], up: [0, 0, 1], size: [0.55, 2.2], shape: 'streifen', color: 'team' })),
+      ...SIDES.map((s): Decal => ({ part: 'hull', at: [s * 0.1, 2.2, -6.0], normal: [s, 0, 0], up: [0, 1, 0], size: [1.5, 0.34], shape: 'streifen', color: 'team' })),
+      number('hull', 1, [0.6, 0.35, 3.6], '09'), number('hull', -1, [-0.6, 0.35, 3.6], '09'),
+    ],
+    seams: [-4.6, -3, -1.4, 0.2, 1.8, 3.4, 4.3].map((z) => ({ part: 'hull', normal: [0, 0, 1] as P3, offset: z, min: [-2.6, -0.8, -5] as P3, max: [2.6, 1.0, 5] as P3 })),
   });
   return { name: 'bomber', parts: [{ name: 'hull', mesh: m }], surface };
 }

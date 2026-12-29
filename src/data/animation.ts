@@ -193,3 +193,15 @@ export const CLUSTER = { from: 1.3, balls: 2.6, reach: 1.35, size: 0.62, stagger
 /** Abfang am Himmel: Größe des Feuerballs je Raketengröße, glühende Trümmer und wie lange die dunkle Wolke steht. `step`: Länge eines Rauchstücks bei weit fliegenden Raketen. */
 export const SKY_HIT = { base: 0.95, each: 0.42, debris: 9, cloud: 4.6, puffs: 7, step: 2.3, thin: 1.5, life: 5.5, thinLife: 4 };
 export const EXPLOSION = { small: 1.3, large: 1.6, longer: 1.2, debris: 13, columnFrom: 1.15, columnSeconds: 6 };
+
+/** Hubschrauber: so viel größer als das Modell, Neigung nach vorn je Tempo und Beschleunigung, Schräglage in Kurven, Radius der flirrenden Rotorscheibe und Sekunden zwischen zwei Lichtblitzen. */
+export const HELI = {
+  scale: { falke: 1.18, adler: 1.2, lastenheli: 1.18, drohne: 1.1, spaeher: 1.15, langdrohne: 1.15 } as Record<string, number>,
+  pitch: 0.021, surge: 0.055, most: 0.42, bank: 0.021,
+  disc: { falke: 3.6, adler: 4.25, lastenheli: 4, drohne: 0.85 } as Partial<Record<string, number>>,
+  strobe: 1.25,
+  /** Ab dieser Höhe über Grund wirbelt der Abwind nur noch wenig Staub auf. */
+  washBelow: 9,
+};
+/** Kondensstreifen an den Flügelspitzen: Breite, Lebensdauer, Farbe und Länge eines Stücks. Jets ziehen sie nur schnell oder in Kurven. */
+export const CONTRAIL = { bomber: { size: 0.75, life: 5.5, tint: [0.95, 0.97, 1, 0.5] }, jet: { size: 0.24, life: 1.7, tint: [0.96, 0.98, 1, 0.5] }, step: 1.8, tips: { bomber: [7.6, -3.7], sperber: [2.2, -1.3], habicht: [2.6, -0.6], frachter: [0, 0] } } as const;

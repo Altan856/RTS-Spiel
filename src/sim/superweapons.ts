@@ -60,7 +60,7 @@ function sendBombers(w: World, s: SuperStrike, warning: number): void {
   const def = SUPERWEAPONS[s.kind];
   const each = Math.ceil(def.shots / SORTIE_RULES.bombers);
   const { hazard } = def;
-  const loads = Array.from({ length: SORTIE_RULES.bombers }, (_, p) => carpet(w, each, def.radius * 2, SORTIES.bomber.spacing * 0.6, (i) => ({
+  const loads = Array.from({ length: SORTIE_RULES.bombers }, (_, p) => carpet(w, each, def.radius * 2, SORTIES.bomber.spacing * 0.9, (i) => ({
     kind: def.shot, damage: def.damage, radius: def.splash,
     ...(hazard && (i * SORTIE_RULES.bombers + p) % hazard.every === 0 && { hazard: { kind: hazard.kind, radius: hazard.radius, seconds: hazard.seconds } }),
   })));

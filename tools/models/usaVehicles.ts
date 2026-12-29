@@ -460,10 +460,19 @@ function stealthFighter(): ModelSource {
 function stealthBomber(): ModelSource {
   const BLACK = '#3a3e42';
   const m = new Mesh();
-  const half: P2[] = [[0, -1.7], [0.95, -2.35], [2.55, -1.15], [3.0, -1.75], [3.05, -1.35], [0.75, 1.4], [0, 2.9]];
-  const rim = [...half.slice(1, -1).map(([x, z]): P2 => [-x, z]).reverse(), [0, 2.9] as P2, ...half.slice(1, -1).reverse(), [0, -1.7] as P2].reverse();
-  m.use('lack', BLACK).loft(rim, -0.06, rim.map(([x, z]): P2 => [x * 0.42, z * 0.5]), 0.46, { bevel: 0.01 });
-  m.use('lack', '#2c3033').loft(rim.map(([x, z]): P2 => [x * 0.5, z * 0.6]), -0.32, rim, -0.06, { bevel: 0.01 });
+  // Aus lauter einfachen Flächen: Mittelteil, zwei Außenflügel und die Zacken der Hinterkante
+  const shade = '#2c3033';
+  const centre: P2[] = [[-0.95, -1.85], [0.95, -1.85], [0.95, 1.15], [0, 2.95], [-0.95, 1.15]];
+  m.use('lack', BLACK).loft(centre, -0.05, [[-0.42, -1.25], [0.42, -1.25], [0.46, 0.45], [0, 1.5], [-0.46, 0.45]], 0.5, { bevel: 0.012 });
+  m.use('lack', shade).loft([[-0.5, -1.5], [0.5, -1.5], [0.5, 0.75], [0, 1.9], [-0.5, 0.75]], -0.34, centre, -0.05, { bevel: 0.012 });
+  m.use('lack', shade).loft([[-0.55, -1.86], [0, -2.5], [0.55, -1.86]], -0.05, [[-0.4, -1.86], [0, -2.36], [0.4, -1.86]], 0.05, { bevel: 0 });
+  for (const s of SIDES) {
+    // Der Flügel reicht bis unter die Schräge des Mittelteils, so bleibt keine Fuge
+    const heights = [0.3, 0.02, 0.02, 0.3];
+    m.use('lack', BLACK).loft(mirror([[0.5, -1.84], [3.1, -1.72], [3.2, -1.32], [0.5, 1.62]], s), -0.05, mirror([[0.5, -1.55], [3.04, -1.68], [3.1, -1.36], [0.5, 0.95]], s), s > 0 ? heights : [...heights].reverse(), { bevel: 0.008 });
+    m.use('lack', shade).loft(mirror([[0.5, -1.6], [2.7, -1.6], [2.75, -1.35], [0.5, 1.2]], s), -0.2, mirror([[0.5, -1.84], [3.1, -1.72], [3.2, -1.32], [0.5, 1.62]], s), -0.05, { bevel: 0.008 });
+    m.use('lack', shade).loft(mirror([[0.95, -1.8], [1.5, -2.42], [2.05, -1.77]], s), -0.05, mirror([[1.05, -1.8], [1.5, -2.3], [1.95, -1.77]], s), 0.05, { bevel: 0 });
+  }
   m.use('glas', '#3a3010');
   shell(m, [[0.34, 0.5], [0.3, 1.25]], [0.4, 0.28], [[0.16, 0.6], [0.12, 0.95]], [0.66, 0.58], 0.01);
   for (const s of SIDES) {
