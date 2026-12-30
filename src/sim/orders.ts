@@ -41,12 +41,12 @@ export function orderMove(w: World, units: Unit[], kind: MoveKind, x: number, z:
   for (const layer of LAYERS) {
     const left = units.filter((u) => layerOf(u) === layer).sort((a, b) => roomOf(b) - roomOf(a));
     if (left.length) onWater(layer === 'sea', () => spreadOut(w, left, kind, x, z, layer === 'air', layer === 'sea' ? STEERING.fleetSpread : 1));
-    if (layer === 'sea') keepOrder(units.filter((u) => layerOf(u) === layer));
+    keepOrder(units.filter((u) => layerOf(u) === layer));
   }
 }
 
 /**
- * Schiffe wenden langsam: Gleich große tauschen ihre Plätze so lange, bis jeder im Verband bleibt, wo er schon war.
+ * Gleich große tauschen ihre Plätze so lange, bis jeder in der Gruppe bleibt, wo er schon war.
  * Wer vorn fährt, bekommt den vorderen Platz, links bleibt links, und niemand liegt einem anderen im Weg.
  */
 function keepOrder(ships: Unit[]): void {

@@ -14,6 +14,7 @@ import type { UnitDef, UnitType } from '../data/units';
 import type { WeaponKind } from '../data/weapons';
 import type { Facing } from '../core/facing';
 import type { LoadType } from '../data/loadouts';
+import type { GunState } from './guns';
 import type { MountState } from './mounts';
 import type { Sortie } from './sorties';
 import type { MissionState } from './mission';
@@ -260,6 +261,8 @@ export interface Building extends EntityBase {
   repairing: boolean;
   /** Drehgeschwindigkeit des Geschützes. */
   turretSpeed: number;
+  /** Nebenstellungen, siehe `guns.ts`. */
+  guns?: GunState[];
   /** Sammler, der gerade ablädt oder den Platz angesteuert hat, sonst 0. */
   dock: number;
   /** Zivilgebäude, siehe `House`. */

@@ -38,7 +38,7 @@ export const STYLES: Record<StyleType, StyleDef> = {
     weights: { haubitze: 2, hagel: 2, koloss: 1.6, fuchs: 0.4 }, infantry: 0.8, aircraft: 0.5, income: 1.1,
   },
   luftmacht: {
-    name: 'Luftmacht', hint: 'Der Gegner baut auf seine Luftwaffe. Flugabwehr und Jäger helfen.', first: 1, gap: 1, size: 1, growth: 1.1, raid: 1,
+    name: 'Luftmacht', hint: 'Der Gegner baut auf seine Luftwaffe. Himmelswall, Adlerauge und Jäger helfen.', first: 1, gap: 1, size: 1, growth: 1.1, raid: 1,
     plan: [...OPENING, 'turm', 'kraftwerk', 'raffinerie', 'flugfeld', 'handel', 'fabrik', 'flugfeld', 'labor', 'kraftwerk', 'waffe', 'handel', 'flak', 'turm', 'kraftwerk', 'rampe', 'handel'],
     weights: { habicht: 1.6, sperber: 1.4 }, infantry: 1.1, aircraft: 1.6, income: 1.4,
   },

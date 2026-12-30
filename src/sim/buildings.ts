@@ -9,6 +9,7 @@ import { clamp, wrapAngle } from '../core/math';
 import { findTarget, isDoomed, reload, shoot } from './combat';
 import { CELL, cellX, cellZ } from '../map/terrain';
 import { freeSpot } from './collision';
+import { hasteOf, stepGuns } from './guns';
 import { launchCell, launchSpot } from './placement';
 import { orderMove } from './orders';
 import { freeSlot, parkedFlight, parkHeading, slotPosition } from './jets';
@@ -28,6 +29,7 @@ export function stepBuilding(w: World, b: Building, dt: number): void {
   }
   if (b.repairing) repair(w, b, dt);
   if (b.def.weapon && !lowPower(w, b.team)) defend(w, b, dt);
+  if (b.def.guns && !lowPower(w, b.team)) stepGuns(w, b, dt);
   if (b.def.hub) stepHub(w, b, dt);
   if (b.queue.length) produce(w, b, dt);
   if (b.type === 'waffe') chargeSuperweapon(w, b, dt);
@@ -98,7 +100,7 @@ function defend(w: World, b: Building, dt: number): void {
     turnBarrels(b, home + Math.sin(w.time * speed + b.id) * angle, turnRate, dt);
   } else if (turnBarrels(b, Math.atan2(b.target.x - b.x, b.target.z - b.z), RULES.towerTurnRate, dt) && b.cooldown <= 0) {
     if (weapon.burst) b.burstLeft = (b.burstLeft || weapon.burst.count) - 1;
-    reload(b, weapon.burst && b.burstLeft ? weapon.burst.interval : weapon.cooldown, dt);
+    reload(b, weapon.burst && b.burstLeft ? weapon.burst.interval : weapon.cooldown / hasteOf(w, b), dt);
     shoot(w, b, b.target, weapon);
   }
 }

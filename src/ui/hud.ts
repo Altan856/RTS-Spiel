@@ -872,7 +872,7 @@ export class Hud {
 
   private superCard(box: HTMLElement, kind: SuperweaponType): Card {
     const price = superPrice(this.session.world, HUMAN, kind);
-    const c = this.createCard(box, SUPERWEAPONS[kind].name, '', () => this.tipText(SUPERWEAPONS[kind].name, price || 'Superwaffe', SUPERWEAPONS[kind].text, [['Radius', String(SUPERWEAPONS[kind].radius)], ['Vorwarnung', `${SUPERWEAPONS[kind].warning} s`]], ''), SUPER_ICONS[kind], () => this.actions.toggleSuperweapon(kind));
+    const c = this.createCard(box, SUPERWEAPONS[kind].name, '', () => this.tipText(SUPERWEAPONS[kind].name, price || 'Superwaffe', SUPERWEAPONS[kind].text, [['Radius', String(SUPERWEAPONS[kind].radius)], ['Vorwarnung', `${SUPERWEAPONS[kind].warning} s`]], weaponCentre(this.session.world, HUMAN) ? '' : `Braucht: ${buildingDefOf(this.session.world, HUMAN, 'waffe').name}`), SUPER_ICONS[kind], () => this.actions.toggleSuperweapon(kind));
     c.button.classList.add('super');
     c.button.dataset.card = kind;
     return {
@@ -881,7 +881,7 @@ export class Hud {
         const centre = weaponCentre(this.session.world, HUMAN);
         const charge = centre?.charge ?? 0;
         const left = SUPERWEAPON_CHARGE - charge;
-        setText(c.price, !centre ? 'Waffenzentrale' : left > 0 ? `${Math.ceil(left)} s` : price ? String(price) : 'bereit');
+        setText(c.price, !centre ? 'gesperrt' : left > 0 ? `${Math.ceil(left)} s` : price ? String(price) : 'bereit');
         c.button.classList.toggle('off', left > 0);
         c.button.classList.toggle('poor', left <= 0 && this.session.world.money[HUMAN] < price);
         c.button.classList.toggle('act', this.session.tool === 'super' && this.session.superKind === kind);

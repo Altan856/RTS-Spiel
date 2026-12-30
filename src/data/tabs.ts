@@ -6,7 +6,7 @@ import { isAircraft, isShip, type UnitType, UNITS } from './units';
 export type Tab = 'b' | 'd' | 'i' | 'u' | 'a' | 's' | 'g';
 
 /** Reihenfolge der Abwehranlagen im Reiter. Alles andere steht unter „Gebäude“. */
-export const DEFENCES: readonly BuildingType[] = ['turm', 'pak', 'flak', 'abfang', 'bunker', 'mauer', 'rampe'];
+export const DEFENCES: readonly BuildingType[] = ['turm', 'pak', 'flak', 'abfang', 'warnturm', 'bunker', 'mauer', 'rampe'];
 
 /** Soldaten in dieser Reihenfolge, die fertigen Trupps danach. */
 export const SOLDIERS: readonly UnitType[] = ['schuetze', 'rakete', 'offizier', 'moerser', 'sanitaeter', 'scharfschuetze'];

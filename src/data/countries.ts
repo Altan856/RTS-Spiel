@@ -84,7 +84,6 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
         name: 'Raketennest', text: 'Schützen mit Raketenwerfern hinter Sandsäcken. Trifft Boden und Luft.', cost: 500,
         weapon: { kind: 'rocket', damage: 34, cooldown: 0.95, range: 18, muzzle: { forward: 1.1, height: 3.2, side: 0.6 } },
       },
-      flak: { name: 'Flakstellung', cost: 720 },
       handel: { name: 'Schwarzmarkt', text: 'Dauerhaftes Einkommen aus dunklen Geschäften, auch ohne Vorräte auf der Karte.' },
     },
   },

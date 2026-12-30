@@ -79,6 +79,12 @@ export const CRASH = { helicopter: 1.5, jet: 2.3, giant: 4.8, glide: 0.46, escap
 export const SAILING = { every: 0.4, seconds: 5.6, margin: 2.4, patience: 2.5, ghost: 5, drift: 0.3, steady: 0.9, overtake: 0.75 };
 
 export const STEERING = {
+  /** Nur wer deutlich langsamer ist (Anteil des eigenen Tempos), wird im eigenen Trupp überholt. */
+  overtake: 0.75,
+  /** So kurz vor dem eigenen Platz zählt der Vordermann nicht mehr. */
+  parkFrom: 5,
+  /** Kommt jemand so nah am Ziel so lange nicht weiter, bleibt er stehen, statt um die Geparkten zu kreisen. */
+  settle: { within: 26, after: 2.6, /** So nah müssen Geparkte aus dem eigenen Trupp stehen. */ mates: 12 },
 
   /** Platz eines Schiffs in der Gruppe, als Anteil seiner Länge: so weit, dass es sich drehen kann. */
   berthRoom: 0.46,

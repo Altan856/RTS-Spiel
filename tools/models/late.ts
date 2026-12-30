@@ -9,7 +9,7 @@ import { freighter } from './freighter.ts';
 import type { Look } from '../../src/data/construction.ts';
 import { DARK, FORWARD, GLASS, hatch, shell, sight, smoke, station, STEEL } from './armour.ts';
 import { scoutDrone } from './drones.ts';
-import { barrel, cooler, crate, dish, flag, floodlight, pipe, radarBar, sandbags, slab, warningStripes, windowPane } from './buildings.ts';
+import { barrel, cooler, crate, dish, flag, floodlight, pipe, sandbags, slab, warningStripes, windowPane } from './buildings.ts';
 import { Mesh, type P2, type P3 } from './mesh.ts';
 import type { ModelSource } from './model.ts';
 import { staged } from './staging.ts';
@@ -679,6 +679,28 @@ const TOWERS: Partial<Record<Style['look'], 'gitter' | 'beton' | 'holz' | 'rund'
   usa: 'gitter', russland: 'gitter', pakistan: 'gitter', china: 'beton', europa: 'beton', japan: 'beton', indien: 'beton', grf: 'holz', afrika: 'holz', tuerkei: 'rund', arabien: 'rund', suedamerika: 'rund',
 };
 
+/** Großes Suchradar: gewölbtes Gitter auf Rippen, davor das Speisehorn, hinten das Gegengewicht. */
+function searchRadar(): Mesh {
+  const m = new Mesh();
+  const bend = (x: number): number => 0.3 - 0.105 * x * x;
+  m.use('metall', '#7b8487').cylinder(0.24, 0.17, 0.5, 12, { bevel: 0.02 }).box(0.34, 0.3, 0.9, { at: [0, 0.42, -0.1], bevel: 0.03 });
+  for (let i = -6; i <= 6; i++) {
+    const x = i * 0.3;
+    const h = 0.62 - Math.abs(i) * 0.03;
+    m.use('metall', '#c9cfcf').rod([x, 0.75 - h * 0.62, bend(x) - 0.62], [x, 0.75 + h, bend(x) - 0.52], 0.024, 4);
+  }
+  for (let k = 0; k < 7; k++) for (let i = -6; i < 6; i++) {
+    const [x0, x1] = [i * 0.3, (i + 1) * 0.3];
+    const y = 0.4 + k * 0.15;
+    m.use('metall', '#dfe3e2').rod([x0, y, bend(x0) - 0.6 + k * 0.012], [x1, y, bend(x1) - 0.6 + k * 0.012], 0.017, 4);
+  }
+  m.use('lack', '#c8402c').box(0.12, 0.95, 0.05, { at: [-1.83, 0.4, bend(1.83) - 0.58], bevel: 0 }).box(0.12, 0.95, 0.05, { at: [1.83, 0.4, bend(1.83) - 0.58], bevel: 0 });
+  m.use('metall', '#7b8487').rod([0, 0.55, 0.2], [0, 0.78, 0.95], 0.035, 5).box(0.22, 0.2, 0.26, { at: [0, 0.7, 0.9], bevel: 0.03 });
+  for (const k of [-1, 1]) m.rod([k * 0.12, 0.5, -0.2], [k * 1.2, 0.6, bend(1.2) - 0.62], 0.03, 5);
+  m.use('metall', '#4a5154').box(0.6, 0.34, 0.3, { at: [0, 0.42, -0.72], bevel: 0.03 });
+  return m;
+}
+
 /** Warnturm: Beobachterkanzel auf hohem Schaft, vier große Sirenentrichter, drehendes Radar und rotes Blinklicht. */
 function warnTower(s: Style): ModelSource {
   const m = new Mesh();
@@ -749,12 +771,28 @@ function warnTower(s: Style): ModelSource {
     return m;
   });
   m.use('metall', '#878d8f').rod([0.62, top + 1.5, -0.5], [0.62, top + 3.2, -0.5], 0.022, 5).rod([-0.6, top + 1.5, -0.55], [-0.6, top + 2.7, -0.55], 0.018, 5);
+  // Halbe Höhe: Arbeitsbühne mit zwei Richtfunkschüsseln und Kabelstrang nach oben
+  const deck = 4.2;
+  m.use('metall', '#6b7276').box(2.7, 0.1, 2.7, { at: [0, deck, 0], bevel: 0.01 });
+  for (const x of [-1, 1]) for (const z of [-1, 1]) {
+    m.use('metall', '#878d8f').rod([x * 1.3, deck + 0.1, z * 1.3], [x * 1.3, deck + 0.62, z * 1.3], 0.022, 4).rod([x * 1.3, deck + 0.62, z * 1.3], [-x * 1.3, deck + 0.62, z * 1.3], 0.016, 4).rod([x * 1.3, deck + 0.62, z * 1.3], [x * 1.3, deck + 0.62, -z * 1.3], 0.016, 4);
+  }
+  for (const [x, z, a] of [[1.2, 0.75, 0.9], [-1.2, 0.9, -0.5]] as const) m.group({ at: [x, deck + 0.75, z], rot: [-0.12, a, 0] }, () => {
+    m.use('blech', '#d9dcd8').lathe([[0.02, 0], [0.28, 0.05], [0.48, 0.17], [0.52, 0.22], [0.47, 0.2], [0.27, 0.09], [0.02, 0.05]], 18, { rot: [Math.PI / 2, 0, 0] });
+    m.use('metall', '#4a5154').rod([0, 0, 0.04], [0, 0, 0.42], 0.025, 5).cylinder(0.06, 0.06, 0.09, 8, { at: [0, 0, 0.4], rot: [Math.PI / 2, 0, 0], bevel: 0 }).rod([0, -0.7, -0.05], [0, 0, -0.05], 0.045, 6);
+    return m;
+  });
+  m.use('gummi', '#1c1d1d').rod([0.4, 0.2, -1.2], [0.3, top, -0.75], 0.05, 5);
+  // Fuß: Generator, Sandsäcke, Zaunpfosten mit Warnschildern
+  m.use('lack', '#4d5a4a').box(0.9, 0.6, 0.55, { at: [-1.2, 0.15, 1.2], bevel: 0.04 });
+  m.use('metall', DARK).cylinder(0.05, 0.05, 0.5, 8, { at: [-1.45, 0.72, 1.2], bevel: 0 });
+  for (let i = 0; i < 4; i++) m.use('metall', '#2b3134').box(0.12, 0.4, 0.02, { at: [-1.5 + i * 0.2, 0.25, 1.48], bevel: 0 });
   const at: P3 = [0, top + 1.85, 0];
   const lamp = new Mesh();
   for (const k of [-1, 1]) lamp.use('licht', '#ff3826', 1, 1.8).box(0.2, 0.2, 0.1, { at: [0, 0, k * 0.1], bevel: 0 }).set({ glow: 0 });
   return staged({
-    name: nameOf(s, 'warnturm'), parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: radarBar(2.6), at }, { name: 'radar', mesh: lamp, at: [0, 0.62, 0] }],
-    surface: surface(s, { place: { top: at, radar: [0, top + 2.47, 0] }, alone: ['top', 'radar'], decals: [] }),
+    name: nameOf(s, 'warnturm'), parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: searchRadar(), at }, { name: 'radar', mesh: lamp, at: [0, 1.5, 0] }],
+    surface: surface(s, { place: { top: at, radar: [0, top + 3.35, 0] }, alone: ['top', 'radar'], decals: [] }),
   }, 'warnturm', s.look);
 }
 

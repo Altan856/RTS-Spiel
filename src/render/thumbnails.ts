@@ -1,6 +1,6 @@
 /** Vorschaubilder für die Karten, gerendert aus den echten Modellen. */
 import * as THREE from 'three';
-import { BUILDING_TYPES, type BuildingType, CIVIL_TYPES } from '../data/buildings';
+import { BUILDING_TYPES, BUILDINGS, type BuildingType, CIVIL_TYPES } from '../data/buildings';
 import { UNIT_TYPES, UNITS, type UnitType } from '../data/units';
 import type { LoadType } from '../data/loadouts';
 import { isSeaLoad, LOAD_SCENES, loadModelOf } from './ordnance';
@@ -231,6 +231,25 @@ const { clip, time, turn } = POSES[type] ?? { clip: 'stehen' as const, time: 1, 
     if (part === parts.gun && (type === 'luftabwehr' || type === 'raketen' || type === 'flak' || type === 'abfang')) mesh.rotation.x = -0.45;
     if (part === parts.rotor && type !== 'spaeher' && type !== 'langdrohne' && type !== 'habicht' && type !== 'frachter') mesh.rotation.y = 0.5;
     model.add(mesh);
+  }
+  // Abwehranlagen: die kleinen Stellungen davor gehören mit aufs Bild
+  const def = type in BUILDINGS ? BUILDINGS[type as BuildingType] : undefined;
+  for (const g of def?.guns ?? []) {
+    // Beim allerersten Laden fehlen sie noch, dann zeigt das Bild nur den Turm
+    const small = own?.models.get(g.as) ?? (assets.models as Partial<ModelAssets['models']>)[g.as as ModelName];
+    if (!small) continue;
+    const paint = surfaceMaterial(small.maps);
+    const group = new THREE.Group();
+    for (const part of [small.parts.body ?? small.parts.building!, small.parts.top, small.parts.gun, small.parts.gun2]) {
+      if (!part) continue;
+      const mesh = new THREE.Mesh(part.geometry, paint);
+      mesh.position.copy(part.at);
+      if (small.parts.top && part !== small.parts.top && part !== small.parts.body) mesh.position.add(small.parts.top.at);
+      group.add(mesh);
+    }
+    group.scale.setScalar(g.scale / (def!.scale ?? 1));
+    group.position.set(g.at[0] / (def!.scale ?? 1), 0.04, g.at[1] / (def!.scale ?? 1));
+    model.add(group);
   }
   const bounds = new THREE.Box3().setFromObject(model);
   return {

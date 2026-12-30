@@ -137,7 +137,9 @@ export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponD
   const wide = outside > 0 && w.rng.next() > lerp(1, AIR_DEFENCE.edge, outside);
   const close = sure === undefined ? 1 : 1 + AIR_DEFENCE.close * Math.max(0, 1 - away / sure);
   const damage = weapon.damage * close * (shooter.kind === 'unit' ? RANKS.damage[shooter.rank]! : 1);
-  const { forward, height, side = 0 } = weapon.muzzle;
+  // Größer gebaute Anlagen haben ihre Mündung entsprechend weiter draußen
+  const k = shooter.kind === 'building' && !barrel ? (shooter.def.scale ?? 1) : 1;
+  const [forward, height, side] = [weapon.muzzle.forward * k, weapon.muzzle.height * k, (weapon.muzzle.side ?? 0) * k];
   if (side && !barrel) shooter.side = shooter.side === 1 ? -1 : 1;
   const from = barrel ?? { x: shooter.x, y: shooter.y, z: shooter.z, angle: shooter.turret, side: tubeOf(weapon, shooter.burstLeft) ?? shooter.side };
   const sideways = side * from.side;

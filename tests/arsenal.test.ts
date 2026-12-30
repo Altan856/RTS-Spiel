@@ -187,7 +187,7 @@ describe('Wirtschaft und Forschung', () => {
   });
 });
 
-it('die Flakbatterie trifft einen ganzen Schwarm, auch neben ihrem Ziel, aber nichts am Boden', () => {
+it('der Himmelswall trifft einen ganzen Schwarm, auch neben ihrem Ziel, aber nichts am Boden', () => {
   const w = createMatch(1, 5, [], ['panzer', 'panzer'], ['usa', 'china'], { map: 'duenen' });
   w.sandbox = w.revealAll = true;
   w.units = [];
@@ -200,7 +200,7 @@ it('die Flakbatterie trifft einen ganzen Schwarm, auch neben ihrem Ziel, aber ni
   w.emit = (e) => {
     if (e.type === 'impact' && e.weapon === 'flak') bursts++;
   };
-  run(w, 8);
+  run(w, 14);
   expect(bursts).toBeGreaterThan(12);
   for (const h of helis) expect(h.hp, 'jeder im Schwarm').toBeLessThan(h.maxHp);
   expect(tank.hp).toBe(tank.maxHp);

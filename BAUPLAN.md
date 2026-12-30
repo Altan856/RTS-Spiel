@@ -267,11 +267,18 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [ ] 153. Leistungsziel auf dem Testlaptop erreichen (gemessen: rund 31 Bilder/s, langsamste 1 % 13 bis 14)
 - [x] 154. Tasten wie in klassischen Strategiespielen: Q, W, E, R, T wählen Truppen, A, S, D, F, G befehlen, Strg oder Umschalt + Zahl merkt Gruppen. Die Kamera springt beim Auswählen nicht mehr, Enter fährt weich hin
 - [x] 155. Leiste nach Gattung: Gebäude, Abwehr, Soldaten, Fahrzeuge, Luft, See, General. Größere Bilder, ein großes Bild beim Darüberfahren, die Auswahl öffnet ihre Gattung
-- [x] 156. Sechs Soldatenarten statt acht, sieben Abwehranlagen statt elf. Pionier und Kommandosoldat gibt es nur noch in Missionen
+- [x] 156. Sechs Soldatenarten statt acht, weniger Abwehranlagen. Pionier und Kommandosoldat gibt es nur noch in Missionen
 - [x] 157. Raketenabwehr abgeschwächt: 8 statt 20 Abfangraketen, kleinerer Umkreis, trifft seltener, höchstens drei je Seite
 - [x] 158. Atombombe als Superwaffe der Waffenzentrale statt als Fähigkeit
 - [x] 159. Kurze Aufklärung am Ziel von Fähigkeiten, Raketen und Superwaffen, unter schweren Raketen auch entlang der Strecke
 - [x] 160. Rangtafel des Generals: Fähigkeiten als Zeilen, Ränge als Spalten
+- [x] 161. Landungsboote: jedes mit eigenem Liegeplatz am Strand, gerades Einlaufen, Aussteigen für alle gewählten zugleich
+- [x] 162. Eigene Steuerung für Schiffe: schaut Sekunden voraus, hält im Verband die Bahn, kreist nicht mehr um das Ziel
+- [x] 163. Großer Flugzeugträger mit acht Jets: schräge Stellplätze, paarweiser Katapultstart, Landung auf dem Schrägdeck mit Fangseil. Jets bleiben am Kartenrand nicht mehr hängen
+- [x] 164. Größere Kriegsschiffe und neuer Hafen mit Trockendock, Hammerkran, Leitturm und Containerlager
+- [x] 165. Fahrzeuge fahren in Gruppen ruhiger: Kolonne statt gegenseitigem Ausweichen, jeder behält am Ziel seinen Platz in der Gruppe
+- [x] 166. Kombinierte Abwehranlagen: Bollwerk, Panzerbrecher und Himmelswall, je ein großer Turm mit zwei selbst zielenden Stellungen. Abfangschild und Radarturm Adlerauge mit Feuerleitung
+- [ ] 167. Klang überarbeiten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

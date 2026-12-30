@@ -181,14 +181,15 @@ export class BuildingRenderer {
     return this.flags.get(look + type) ?? this.flags.get(type);
   }
 
-  draw(look: Look, type: BuildingType, team: Team, x: number, y: number, z: number, facing: Facing, progress: number, motion: BuildingMotion): void {
+  /** `size`: andere Größe als im Bauplan, für die kleinen Stellungen einer Abwehranlage. Sie entstehen ohne eigenen Kran. */
+  draw(look: Look, type: BuildingType, team: Team, x: number, y: number, z: number, facing: Facing, progress: number, motion: BuildingMotion, size?: number): void {
     const lean = motion.lean ?? 0;
     // Ist das Land noch nicht geladen, hilft das allgemeine Aussehen.
     const key = this.buildings.has(look + type) ? look + type : this.buildings.has(type) ? type : this.stock + type;
     paintFor(team);
     const batch = this.buildings.get(key);
     if (!batch) return;
-    const s = BUILDINGS[type].scale ?? 1;
+    const s = size ?? BUILDINGS[type].scale ?? 1;
     pose(x, y, z, s, s * (motion.tall ?? 1), s, lean, facingAngle(facing), lean * 0.6, base);
     batch.body.push(base, progress, motion.damage ?? 0, ...(BUILDINGS[type].civil ? motion.wall ?? [1, 1, 1, 0] : []));
     const top = this.tops[key]?.top;
@@ -200,7 +201,7 @@ export class BuildingRenderer {
       batch.gate.push(pose(gate.x, gate.y, gate.z, 1, 1 - 0.93 * (motion.gate ?? 0), 1, 0, 0, 0, local).premultiply(base));
     }
     if (topIsThere) batch.spins.forEach((s, i) => s.batch.push(part.makeRotationZ((motion.spin ?? 0) * (1 - i * 0.13) + i).setPosition(s.at).premultiply(base)));
-    if (progress >= 1 || lean) return;
+    if (progress >= 1 || lean || size) return;
     batch.site.push(base, progress, 0);
     this.drawCrane(key, siteOf(type, look), batch, progress);
   }

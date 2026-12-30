@@ -207,10 +207,13 @@ function decide(w: World, u: Unit, angle: number, room: number): void {
   const { width, length } = u.def.body;
   const front = length / 2;
   const look = Math.min(vehicle ? STEERING.look + u.speed * 0.7 : STEERING.lookInfantry, room + 0.4);
-  const neighbours = around(u, Math.max(look + front + 4, vehicle && u.speed > 1.5 ? STEERING.oncomingLook : 0));
+  const all = around(u, Math.max(look + front + 4, vehicle && u.speed > 1.5 ? STEERING.oncomingLook : 0));
+  // Wer im selben Trupp in dieselbe Richtung fährt, ist kein Hindernis: Dicht hinter ihm wird nur sein Tempo gehalten
+  const follow = vehicle && u.squeezeFor <= 0 ? columnPace(u, all, angle, room) : 1;
+  const neighbours = vehicle ? all.filter((n) => !n.u || !inColumn(u, n.u, angle)) : all;
   if (!neighbours.length) {
     u.steerOffset = 0;
-    u.steerPace = 1;
+    u.steerPace = follow;
     return;
   }
   const r = width / 2 + (vehicle ? STEERING.clearance : 0.12);
@@ -233,7 +236,34 @@ function decide(w: World, u: Unit, angle: number, room: number): void {
     // Schon geradeaus frei: mehr muss nicht geprüft werden.
     if (best > 0.98 && !(traffic && !amount)) break;
   }
+  u.steerPace = Math.min(u.steerPace, follow);
   if (u.steerOffset) u.steerSide = u.steerOffset > 0 ? 1 : -1;
+}
+
+/** Fährt der andere mit demselben Auftrag ungefähr in meine Richtung? */
+const inColumn = (u: Unit, n: Unit, angle: number): boolean =>
+  n.team === u.team && n.goalCell === u.goalCell && n.order === u.order && n.def.turnRate !== undefined && n.order !== 'idle' && !n.target && n.reverseFor <= 0 &&
+  n.def.speed > u.def.speed * STEERING.overtake && (n.speed > 0.8 || u.speed < 1.5 || n.steerPace > 0.3) && Math.cos(Math.atan2(n.goalX - n.x, n.goalZ - n.z) - angle) > 0.3;
+
+/** Abstand zum Vordermann in derselben Spur. */
+function columnPace(u: Unit, list: Neighbour[], angle: number, room: number): number {
+  const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+  let pace = 1;
+  // Fast am Platz: hineinfahren, sonst steht die ganze Reihe hinter ihm
+  if (room < STEERING.parkFrom) return 1;
+  for (const { u: n } of list) {
+    if (!n || !inColumn(u, n, angle)) continue;
+    const [dx, dz] = [n.x - u.x, n.z - u.z];
+    const along = dx * sin + dz * cos;
+    if (along <= 0.5 || Math.abs(dx * cos - dz * sin) > (n.def.body.width + u.def.body.width) / 2 + 0.25) continue;
+    // Sehen sich beide als Vordermann, etwa weil sich ihre Wege kreuzen, fährt der mit der kleineren Nummer
+    const back = Math.atan2(n.goalX - n.x, n.goalZ - n.z);
+    if (u.id < n.id && -dx * Math.sin(back) - dz * Math.cos(back) > 0) continue;
+    const gapTo = along - (n.def.body.length + u.def.body.length) / 2;
+    if (gapTo > 4) continue;
+    pace = Math.min(pace, Math.max(0.1, (n.speed / u.def.speed) * 0.92 + (gapTo - 1.2) * 0.22));
+  }
+  return pace;
 }
 
 /** Vorzeichen der Abweichung nach rechts, aus Sicht des Fahrers. */

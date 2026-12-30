@@ -351,6 +351,10 @@ function relaxTurret(u: Unit, dt: number): void {
   turnTurret(u, u.heading, Math.min(2.5, u.def.aimRate ?? DEFAULT_AIM_RATE), dt);
 }
 
+/** Stehen schon welche aus demselben Auftrag vor der Nase? Nur dann ist der Platz am Ziel vergeben. */
+const matesParked = (w: World, u: Unit): boolean =>
+  w.units.some((n) => n !== u && n.team === u.team && n.order === 'idle' && !n.dead && n.goalCell === u.goalCell && Math.hypot(n.x - u.x, n.z - u.z) < STEERING.settle.mates);
+
 /** Einen Schritt auf das Ziel zu. true = angekommen (oder es geht nicht weiter). */
 export function moveTowards(
   w: World, u: Unit, tx: number, tz: number, field: (wide: boolean) => Uint16Array, dt: number, arrive = swims(u) && !u.landAt ? Math.max(1.2, u.def.body.length * RULES.shipArrive) : 0.5,
@@ -359,6 +363,11 @@ export function moveTowards(
   if (goalDist < arrive) {
     u.speed = 0;
     [u.probeX, u.probeZ, u.probeFor] = [u.x, u.z, 0];
+    return true;
+  }
+  // Der Platz ist zugeparkt und seit Sekunden kommt es nicht näher: Hier ist es gut genug
+  if (!swims(u) && !flies(u) && goalDist < STEERING.settle.within && u.noProgressFor > STEERING.settle.after && (u.order === 'move' || u.order === 'attackMove') && !u.target && matesParked(w, u)) {
+    u.speed = 0;
     return true;
   }
   if (swims(u) && !u.landAt && u.berth === undefined && goalDist < u.def.body.length && u.noProgressFor > STEERING.shipPatience) {

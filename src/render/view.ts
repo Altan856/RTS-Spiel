@@ -214,6 +214,8 @@ export class GameView {
       const { look } = COUNTRIES[w.countries[e.team]];
       names.add(e.type);
       if (look) names.add(`${look}-${e.type}`);
+      // Abwehranlagen bestehen aus mehreren Modellen
+      for (const { as } of e.kind === 'building' ? (e.def.guns ?? []) : []) names.add(as).add(`${look}-${as}`);
     }
     for (const h of w.houses) names.add(h.type);
     return names;
@@ -296,7 +298,17 @@ export class GameView {
         top.position.copy(parts.top.at);
         this.ghostModel.add(top);
       }
-      this.ghostModel.scale.setScalar(BUILDINGS[s.ghost.type].scale ?? 1);
+      const { scale = 1, guns } = BUILDINGS[s.ghost.type];
+      for (const g of guns ?? []) {
+        const own = (this.models.looks.get(look)?.models.get(g.as) ?? (this.models.models as Partial<ModelAssets['models']>)[g.as as ModelName])?.parts;
+        if (!own) continue;
+        const small = new THREE.Group().add(new THREE.Mesh((own.body ?? own.building!).geometry, this.ghostMaterial));
+        if (own.top) small.add(new THREE.Mesh(own.top.geometry, this.ghostMaterial)).children.at(-1)!.position.copy(own.top.at);
+        small.scale.setScalar(g.scale / scale);
+        small.position.set(g.at[0] / scale, 0.05, g.at[1] / scale);
+        this.ghostModel.add(small);
+      }
+      this.ghostModel.scale.setScalar(scale);
       this.ghostModel.rotation.y = facingAngle(s.ghost.facing);
       this.stage.scene.add(this.ghostModel);
     }

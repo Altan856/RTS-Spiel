@@ -22,7 +22,7 @@ export const AI = {
   /** Reihenfolge, in der gebaut wird. Verlorenes wird nachgebaut. */
   buildPlan: [
     'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'kraftwerk', 'raffinerie',
-    'flugfeld', 'handel', 'labor', 'kraftwerk', 'waffe', 'turm', 'handel', 'kraftwerk', 'flak', 'pak', 'fabrik', 'turm', 'handel', 'kraftwerk', 'rampe', 'flak', 'handel',
+    'flugfeld', 'handel', 'labor', 'kraftwerk', 'waffe', 'turm', 'handel', 'kraftwerk', 'flak', 'pak', 'warnturm', 'fabrik', 'turm', 'handel', 'kraftwerk', 'rampe', 'flak', 'handel',
   ] as BuildingType[],
   /**
    * Fachgebiet: Darauf setzt jeder General zuerst.

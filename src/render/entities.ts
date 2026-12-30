@@ -1,4 +1,5 @@
 /** Zeichnet alle Einheiten, Gebäude, Wracks und Jets. Gleiche Modelle liegen in gemeinsamen Stapeln. */
+import { gunSpot } from '../sim/guns';
 import { HUMAN } from '../core/player';
 import { footing } from '../sim/airlift';
 import { rampInUse } from '../sim/landing';
@@ -258,7 +259,7 @@ export class EntityRenderer {
         fireSoldier(soldier);
       }
     } else if (e.type === 'shot' && e.shooter.kind === 'building') {
-      this.turretOf(e.shooter).since[e.shooter.side === 1 || e.shooter.type === 'luftabwehr' ? 0 : 1] = 0;
+      if (e.mount === undefined) this.turretOf(e.shooter).since[e.shooter.side === 1 || e.shooter.type === 'luftabwehr' ? 0 : 1] = 0;
     } else if (e.type === 'killed') this.killed(e);
   }
 
@@ -628,6 +629,7 @@ export class EntityRenderer {
         angle: this.time * 0.7 + b.id, radar: this.time * 1.9, spin: b.stun > 0 ? 0 : this.time * 1.5, damage, gate: b.type === 'fabrik' ? this.gateOf(w, b, dt) : 0,
       });
     }
+    this.drawGuns(b, damage, alpha, w.time);
     if (b.alertUntil > w.time && dt > 0) this.effects.siren(b.x, b.y + b.def.height + 1.2, b.z, this.time, dt);
     this.life.draw(w, b, this.looks[b.team], this.time, dt);
     if (b.done && b.type === 'handel' && this.looks[b.team] === 'usa') this.drawSupplyDrop(b);
@@ -635,6 +637,23 @@ export class EntityRenderer {
     // Bei Abend und Nacht blinkt ein rotes Licht auf der Mastspitze
     if (flag && dt > 0 && w.daytime !== 'tag') this.effects.strobe(onSite(b, flag[0], flag[2])[0], b.y + flag[1] * scaleOf(b) + 0.35, onSite(b, flag[0], flag[2])[1], this.time + b.id * 0.41, dt);
     if (flag) this.flags.draw(this.countries[b.team], b.team, onSite(b, flag[0], flag[2])[0], b.y + flag[1] * scaleOf(b), onSite(b, flag[0], flag[2])[1], (b.type === 'hq' ? 1.45 : 1.05) * scaleOf(b));
+  }
+
+  /** Kleine Stellungen auf der Fläche einer Abwehranlage. */
+  private drawGuns(b: Building, damage: number, alpha: number, now: number): void {
+    b.def.guns?.forEach((g, i) => {
+      const s = b.guns?.[i];
+      const [x, z] = gunSpot(b, g);
+      const T = TURRETS[g.as];
+      const t = s?.target;
+      const height = b.y + g.weapon.muzzle.height * g.scale;
+      const pitch = t && !t.dead ? Math.max(T.least, Math.atan2(t.y + 1 - height, Math.hypot(t.x - x, t.z - z))) : T.rest;
+      const since = s ? now - s.fired : 99;
+      const back = since < T.back ? (since / T.back) * T.recoil : T.recoil * (1 - clamp((since - T.back) / T.forth, 0, 1));
+      const angle = (s ? lerpAngle(s.prev, s.angle, alpha) : b.turret) - facingAngle(b.facing);
+      // Einen Hauch höher als die große Platte, sonst flimmern beide ineinander
+      this.buildings.draw(this.looks[b.team], g.as, b.team, x, b.y + 0.09, z, b.facing, b.progress, { angle, pitch, recoil: s?.side === 1 ? [back, 0] : [0, back], radar: this.time * TURRETS.radar + b.id + i, damage }, g.scale);
+    });
   }
 
   /** Versorgungszentrum: Alle paar Sekunden schwebt eine Kiste am Fallschirm auf den Landekreis. */
@@ -702,7 +721,7 @@ export class EntityRenderer {
     let wanted = T.rest + Math.sin(this.time * 0.6 + b.id) * 0.05;
     if (b.target && !b.target.dead) {
       const t = b.target;
-      const height = b.y + (b.def.weapon?.muzzle.height ?? 3);
+      const height = b.y + (b.def.weapon?.muzzle.height ?? 3) * (b.def.scale ?? 1);
       wanted = Math.max(T.least, Math.atan2(t.y + (t.kind === 'building' ? 2 : 1) - height, Math.hypot(t.x - b.x, t.z - b.z)));
     }
     state.pitch += (wanted - state.pitch) * (1 - Math.exp(-dt * TURRETS.lift));
