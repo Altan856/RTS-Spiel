@@ -44,7 +44,7 @@ import { setTeamColors } from '../render/surface';
 import { GameView } from '../render/view';
 import { step } from '../sim/step';
 import { type GameEvent, type Team, type World } from '../sim/types';
-import { allied, createAi, createMatch, isVisibleAt, seatHumans, TICK, wonBy } from '../sim/world';
+import { allied, createAi, createMatch, homeSide, isVisibleAt, seatHumans, TICK, wonBy } from '../sim/world';
 import { byId } from '../ui/dom';
 import { edgeCursor, initCursors, setCursor } from '../ui/cursors';
 import { Hud } from '../ui/hud';
@@ -87,6 +87,12 @@ const painted = (): Promise<void> => new Promise((done) => {
     done();
   }));
 });
+
+/** Blick zu Beginn: Hauptquartier und die Truppen davor, ein Stück zur Kartenmitte. So verdeckt die kleine Karte auf dem Handy niemanden. */
+function openingView(w: World, team: Team): [number, number] {
+  const s = homeSide(w, team);
+  return [w.homes[team][0] * CELL + s * 4, w.homes[team][1] * CELL - s * 7 + 2];
+}
 
 export class Game {
   readonly session = new Session(createBackdrop());
@@ -408,8 +414,7 @@ export class Game {
 
   private showStart(rivalCountry: CountryType, rival: GeneralType): void {
     const { look } = this.view.stage;
-    look.x = this.session.world.homes[HUMAN][0] * CELL;
-    look.z = this.session.world.homes[HUMAN][1] * CELL + 2;
+    [look.x, look.z] = openingView(this.session.world, HUMAN);
     this.play();
     this.showToast(`Dein Gegner: ${COUNTRIES[rivalCountry].generals[rival]}, ${COUNTRIES[rivalCountry].name}`, true);
     // Kurz warten, bis die Aufnahmen da sind
@@ -461,8 +466,7 @@ export class Game {
       this.menu.setOnline(true);
       this.waitingSince = this.goneSince = 0;
       const { look } = this.view.stage;
-      look.x = w.homes[me][0] * CELL;
-      look.z = w.homes[me][1] * CELL + 2;
+      [look.x, look.z] = openingView(w, me);
       this.play();
       this.showToast(rules.form === 'gegen' ? `Dein Gegner: ${COUNTRIES[players[seat ? 0 : 1]!.country].name}` : `Ihr kämpft zusammen: ${COUNTRIES[players[seat ? 0 : 1]!.country].name} an deiner Seite`, true);
       this.ready[seat] = true;

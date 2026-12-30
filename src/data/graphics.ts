@@ -80,10 +80,10 @@ export const BENCHMARK = {
   } satisfies Record<string, BenchmarkPreset>,
   /** Mittelpunkte der beiden Armeen in Zellen. */
   armies: [
-    [9, 87],
-    [30, 87],
+    [32, 188],
+    [53, 188],
   ] as const,
-  camera: { x: 19.5, z: 88, distance: 78 },
+  camera: { x: 42.5, z: 189, distance: 78 },
 };
 
 /** Teile des Bildes, die sich zum Messen einzeln abschalten lassen. */
