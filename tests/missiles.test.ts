@@ -60,13 +60,13 @@ describe('Raketenabwehr', () => {
     for (let i = 0; i < n; i++) launchMissile(w, { team: 1, kind: 'rakete', x: target.x + (i % 4) - 2, z: target.z + (i % 3) - 1, t: 5 + i * 0.25, damage: 100, radius: 4 });
   };
 
-  it('holt eine kleine Salve fast vollständig vom Himmel, hoch über dem Boden', () => {
+  it('holt aus einer kleinen Salve einen guten Teil vom Himmel, hoch über dem Boden, aber nicht alles', () => {
     const { w, hq, near, seen } = arena();
     near('abfang', 8, 0).charge = SHIELDS.abfang.stock;
     volley(w, hq, 10);
     run(w, 12);
-    expect(count(seen, 'missileDown')).toBeGreaterThanOrEqual(8);
-    expect(count(seen, 'bombHit')).toBeLessThanOrEqual(2);
+    expect(count(seen, 'missileDown')).toBeGreaterThanOrEqual(3);
+    expect(count(seen, 'bombHit')).toBeGreaterThanOrEqual(2);
     for (const e of seen) if (e.type === 'missileDown') expect(e.y).toBeGreaterThan(INTERCEPT.lowest - 0.5);
   });
 
@@ -75,8 +75,8 @@ describe('Raketenabwehr', () => {
     near('abfang', 8, 0).charge = SHIELDS.abfang.stock;
     volley(w, hq, 60);
     run(w, 24);
-    expect(count(seen, 'missileDown')).toBeGreaterThan(12);
-    expect(count(seen, 'bombHit')).toBeGreaterThan(12);
+    expect(count(seen, 'missileDown')).toBeGreaterThan(2);
+    expect(count(seen, 'bombHit')).toBeGreaterThan(40);
   });
 
   it('ohne Strom, ohne Vorrat oder gegen eigene Raketen passiert nichts', () => {

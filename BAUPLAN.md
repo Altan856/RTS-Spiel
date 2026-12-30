@@ -265,6 +265,13 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 151. Grafik: Feuerschein auf Boden, Fahrzeugen und Häusern, echte Wellen mit schaukelnden Schiffen, Dunst und goldenes Abendlicht, Dampf über den Flügeln in engen Kurven
 - [x] 152. Genaue Analyse im Leistungstest: schaltet reihum Teile des Bildes ab und zeigt, was das Gerät bremst
 - [ ] 153. Leistungsziel auf dem Testlaptop erreichen (gemessen: rund 31 Bilder/s, langsamste 1 % 13 bis 14)
+- [x] 154. Tasten wie in klassischen Strategiespielen: Q, W, E, R, T wählen Truppen, A, S, D, F, G befehlen, Strg oder Umschalt + Zahl merkt Gruppen. Die Kamera springt beim Auswählen nicht mehr, Enter fährt weich hin
+- [x] 155. Leiste nach Gattung: Gebäude, Abwehr, Soldaten, Fahrzeuge, Luft, See, General. Größere Bilder, ein großes Bild beim Darüberfahren, die Auswahl öffnet ihre Gattung
+- [x] 156. Sechs Soldatenarten statt acht, sieben Abwehranlagen statt elf. Pionier und Kommandosoldat gibt es nur noch in Missionen
+- [x] 157. Raketenabwehr abgeschwächt: 8 statt 20 Abfangraketen, kleinerer Umkreis, trifft seltener, höchstens drei je Seite
+- [x] 158. Atombombe als Superwaffe der Waffenzentrale statt als Fähigkeit
+- [x] 159. Kurze Aufklärung am Ziel von Fähigkeiten, Raketen und Superwaffen, unter schweren Raketen auch entlang der Strecke
+- [x] 160. Rangtafel des Generals: Fähigkeiten als Zeilen, Ränge als Spalten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

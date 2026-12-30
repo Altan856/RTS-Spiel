@@ -22,7 +22,7 @@ export const AI = {
   /** Reihenfolge, in der gebaut wird. Verlorenes wird nachgebaut. */
   buildPlan: [
     'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'kraftwerk', 'raffinerie',
-    'flugfeld', 'handel', 'labor', 'kraftwerk', 'waffe', 'turm', 'handel', 'kraftwerk', 'warnturm', 'raketen', 'fabrik', 'turm', 'handel', 'kraftwerk', 'raketen', 'flak', 'handel',
+    'flugfeld', 'handel', 'labor', 'kraftwerk', 'waffe', 'turm', 'handel', 'kraftwerk', 'flak', 'pak', 'fabrik', 'turm', 'handel', 'kraftwerk', 'rampe', 'flak', 'handel',
   ] as BuildingType[],
   /**
    * Fachgebiet: Darauf setzt jeder General zuerst.
@@ -33,7 +33,7 @@ export const AI = {
   focus: {
     panzer: { early: ['labor'], more: ['fabrik'], producer: 'fabrik', units: ['bulle', 'koloss', 'bergpanzer', 'railpanzer', 'walze', 'jaguar', 'glutwerfer'], boost: 2, most: 26, escort: 4, reserve: 700 },
     luft: { early: ['flugfeld'], more: ['flugfeld'], producer: 'flugfeld', units: ['falke', 'adler', 'sperber', 'habicht', 'drohne', 'langdrohne'], boost: 2, most: 18, escort: 6, reserve: 1300 },
-    artillerie: { early: ['labor'], more: ['raketen', 'fabrik'], producer: 'fabrik', units: ['haubitze', 'hagel', 'taifun', 'donnerkeil', 'glutwerfer'], boost: 3, most: 14, escort: 7, reserve: 700 },
+    artillerie: { early: ['labor'], more: ['fabrik'], producer: 'fabrik', units: ['haubitze', 'hagel', 'taifun', 'donnerkeil', 'glutwerfer'], boost: 3, most: 14, escort: 7, reserve: 700 },
   } as Record<GeneralType, Focus>,
   /** Das Fachgebiet verliert an Gewicht, wenn der Gegner genau dagegen gerüstet ist: je Abwehreinheit so viel, höchstens bis `least`. */
   counter: {
@@ -65,6 +65,8 @@ export const AI = {
   airDefencePer: 3,
   /** Solange die ersten Gebäude fehlen, spart die KI immer darauf. */
   alwaysSaveSteps: 4,
+  /** So oft nimmt der Computer die Atombombe statt seiner eigenen Superwaffe, wenn er sie bezahlen kann. */
+  atomShare: 0.3,
   /** Ab so vielen Kampfeinheiten wird auf die Waffenzentrale gespart. */
   superweaponArmy: 7,
   saveReserve: 500,
@@ -92,9 +94,9 @@ export const AI = {
   } as Record<GeneralType | 'keiner', Partial<Record<UnitType, number>>>,
   /** Gewicht der Einheiten, die nur ein Land hat. */
   special: { drohne: 30, walze: 18, technical: 34, sprengwagen: 14, langdrohne: 30, glutwerfer: 14, lichtlanze: 9, wuestenjaeger: 26, donnerkeil: 14, bergpanzer: 40, railpanzer: 20, kampfgespann: 18, jaguar: 34 } as Partial<Record<UnitType, number>>,
-  /** Gewichte in der Kaserne. Sanitäter und Kommando höchstens in dieser Zahl. */
-  infantry: { schuetze: 46, rakete: 28, scharfschuetze: 8, moerser: 9, sanitaeter: 6, kommando: 7, pionier: 3 } as Partial<Record<UnitType, number>>,
-  infantryMost: { sanitaeter: 2, pionier: 1 } as Partial<Record<UnitType, number>>,
+  /** Gewichte in der Kaserne. Sanitäter höchstens in dieser Zahl. */
+  infantry: { schuetze: 46, rakete: 28, scharfschuetze: 8, moerser: 9, sanitaeter: 6 } as Partial<Record<UnitType, number>>,
+  infantryMost: { sanitaeter: 2 } as Partial<Record<UnitType, number>>,
   /** Schwere Raketenwerfer in der Fabrik, zusätzlich zu den übrigen Gewichten. */
   taifun: 7,
   /** Seekrieg: Gewichte im Hafen, größte Flotte, ab so vielen Schiffen läuft sie aus, und so weit weg darf der Hafen stehen. */
@@ -131,10 +133,9 @@ export const AI = {
   repairMinMoney: 600,
   /** Abwehr nach Bedarf: Wie viele Bedrohungen eine Anlage rechtfertigen und wie viele es höchstens werden. */
   answers: {
-    abfang: { per: 3, most: 3, against: ['hagel', 'taifun', 'raketen', 'rampe', 'waffe', 'donnerkeil'] },
+    abfang: { per: 3, most: 2, against: ['hagel', 'taifun', 'raketen', 'rampe', 'waffe', 'donnerkeil'] },
     pak: { per: 5, most: 3, against: ['bulle', 'koloss', 'jaguar', 'bergpanzer', 'railpanzer', 'haubitze'] },
-    schnellfeuer: { per: 11, most: 2, against: ['schuetze', 'rakete', 'scharfschuetze', 'moerser', 'kommando', 'fuchs', 'technical', 'kampfgespann'] },
-  } as Record<'abfang' | 'pak' | 'schnellfeuer', { per: number; most: number; against: string[] }>,
+  } as Record<'abfang' | 'pak', { per: number; most: number; against: string[] }>,
   /** Startrampe: So viele Raketen gehen auf einmal los, damit nicht alle abgefangen werden. `shieldCost`: Faktor für Ziele unter feindlicher Raketenabwehr. */
   missiles: { salvo: 2, shieldCost: 0.55 },
   /** Lohnende Ziele: So viele Einheiten Umweg nimmt eine Welle dafür in Kauf. Negativ = meiden. */

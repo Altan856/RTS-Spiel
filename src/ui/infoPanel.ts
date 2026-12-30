@@ -38,6 +38,7 @@ export class InfoPanel {
     private readonly session: Session,
     private readonly actions: Actions,
     private readonly thumbnails: Pictures,
+    private readonly openBoard: () => void,
   ) {}
 
   update(): void {
@@ -65,6 +66,7 @@ export class InfoPanel {
       `general ${general} ${countries[HUMAN]}`,
       `<div class="general">${GENERAL_ICONS[general]}<div class="data"><b>${names[general]}</b><p>${title}, ${country}</p><span class="stars"></span><div class="life"><i></i></div><dl><dt>Rang</dt><dd></dd><dt>Punkte</dt><dd></dd></dl></div></div>`,
     );
+    this.root.querySelector<HTMLElement>('.general')!.onclick = this.openBoard;
     const max = CAREER.thresholds.length;
     setText(this.root.querySelector('.stars')!, '★'.repeat(c.rank) + '☆'.repeat(max - c.rank));
     this.root.querySelector<HTMLElement>('.life i')!.style.width = `${rankProgress(c) * 100}%`;
@@ -85,6 +87,7 @@ export class InfoPanel {
       `${e.kind}${e.id}`,
       `<img alt="" src="${this.thumbnails.get(e.type) ?? ''}"><div class="data"><b></b><div class="life"><i></i></div><p></p><dl></dl></div>`,
     );
+    this.root.querySelector<HTMLElement>('img')!.onclick = () => this.actions.showSelection();
     // Eine Mauer zählt als Ganzes
     const all = e.type === 'mauer' ? this.session.selectedBuildings() : [e];
     const [hp, maxHp] = [all.reduce((s, b) => s + b.hp, 0), all.reduce((s, b) => s + b.maxHp, 0)];

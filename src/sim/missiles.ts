@@ -4,7 +4,7 @@ import { INTERCEPT, type MissileKind, MISSILES, MAGAZINES, RAMP, type ShieldDef,
 import { RULES } from '../data/rules';
 import { CELL, heightAt, WORLD } from '../map/terrain';
 import type { Bomb, Building, Entity, Interceptor, Team, Threat, Unit, World } from './types';
-import { allied, atPeace, lowPower, startHeading } from './world';
+import { allied, atPeace, lowPower, startHeading, watchStrike } from './world';
 
 /* ---------- Flug ---------- */
 
@@ -72,6 +72,7 @@ export function fireRamp(w: World, team: Team, x: number, z: number): string {
   b.cooldown = RAMP.interval;
   const target = { x: clamp(x, 1, WORLD - 1), z: clamp(z, 1, WORLD - 1) };
   const m = launchMissile(w, { team, kind: 'marsch', ...target, t: 0, damage: RAMP.damage, radius: RAMP.splash }, { x: b.x, y: b.y + RAMP.height, z: b.z });
+  watchStrike(w, team, target.x, target.z, RAMP.splash, m.t);
   w.emit({ type: 'missileLaunch', team, x: b.x, y: b.y + RAMP.height, z: b.z, kind: 'marsch', to: target, seconds: m.t });
   return '';
 }

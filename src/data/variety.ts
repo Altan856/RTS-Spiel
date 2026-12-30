@@ -34,12 +34,12 @@ export const STYLES: Record<StyleType, StyleDef> = {
   },
   festung: {
     name: 'Festung', hint: 'Der Gegner gräbt sich ein und baut an einer Superwaffe. Lass ihm keine Zeit!', first: 1.4, gap: 1.25, size: 1.5, growth: 1.3, raid: 1.6,
-    plan: [...OPENING, 'turm', 'kraftwerk', 'raffinerie', 'turm', 'labor', 'raketen', 'kraftwerk', 'luftabwehr', 'waffe', 'warnturm', 'turm', 'handel', 'kraftwerk', 'raketen', 'turm', 'handel', 'luftabwehr', 'flugfeld', 'kraftwerk', 'raketen'],
+    plan: [...OPENING, 'turm', 'kraftwerk', 'raffinerie', 'turm', 'labor', 'pak', 'kraftwerk', 'flak', 'waffe', 'turm', 'handel', 'kraftwerk', 'rampe', 'pak', 'turm', 'handel', 'flak', 'flugfeld', 'kraftwerk', 'turm'],
     weights: { haubitze: 2, hagel: 2, koloss: 1.6, fuchs: 0.4 }, infantry: 0.8, aircraft: 0.5, income: 1.1,
   },
   luftmacht: {
-    name: 'Luftmacht', hint: 'Der Gegner baut auf seine Luftwaffe. Warnturm und Flugabwehr helfen.', first: 1, gap: 1, size: 1, growth: 1.1, raid: 1,
-    plan: [...OPENING, 'turm', 'kraftwerk', 'raffinerie', 'flugfeld', 'handel', 'fabrik', 'flugfeld', 'labor', 'kraftwerk', 'waffe', 'handel', 'warnturm', 'turm', 'kraftwerk', 'raketen', 'handel'],
+    name: 'Luftmacht', hint: 'Der Gegner baut auf seine Luftwaffe. Flugabwehr und Jäger helfen.', first: 1, gap: 1, size: 1, growth: 1.1, raid: 1,
+    plan: [...OPENING, 'turm', 'kraftwerk', 'raffinerie', 'flugfeld', 'handel', 'fabrik', 'flugfeld', 'labor', 'kraftwerk', 'waffe', 'handel', 'flak', 'turm', 'kraftwerk', 'rampe', 'handel'],
     weights: { habicht: 1.6, sperber: 1.4 }, infantry: 1.1, aircraft: 1.6, income: 1.4,
   },
   masse: {
@@ -49,13 +49,13 @@ export const STYLES: Record<StyleType, StyleDef> = {
   },
   panzerkeil: {
     name: 'Panzerkeil', hint: 'Der Gegner rollt mit schweren Panzern an. Halte Raketentrupps bereit.', first: 1.1, gap: 1.1, size: 1.1, growth: 1.3, raid: 1.2,
-    plan: [...OPENING, 'kraftwerk', 'raffinerie', 'fabrik', 'labor', 'turm', 'handel', 'kraftwerk', 'handel', 'flugfeld', 'waffe', 'kraftwerk', 'turm', 'raketen', 'fabrik'],
+    plan: [...OPENING, 'kraftwerk', 'raffinerie', 'fabrik', 'labor', 'turm', 'handel', 'kraftwerk', 'handel', 'flugfeld', 'waffe', 'kraftwerk', 'turm', 'pak', 'fabrik'],
     weights: { koloss: 2.4, bulle: 1.5, bergpanzer: 2, railpanzer: 2, fuchs: 0.4 }, infantry: 0.6, aircraft: 0.6, income: 1.1,
   },
   technik: {
     name: 'Spezialkräfte', hint: 'Der Gegner setzt auf Technik, Störtrupps und Spezialeinheiten.', first: 1.25, gap: 1.15, size: 0.85, growth: 0.95, raid: 0.55,
-    plan: [...OPENING, 'kraftwerk', 'labor', 'raffinerie', 'flugfeld', 'turm', 'waffe', 'kraftwerk', 'handel', 'raketen', 'handel', 'warnturm', 'turm', 'kraftwerk', 'raketen'],
-    weights: { kommando: 2.2, scharfschuetze: 2, taifun: 1.4, drohne: 1.4, langdrohne: 1.4, lichtlanze: 1.4, glutwerfer: 1.3, donnerkeil: 1.3 }, infantry: 1, aircraft: 1.1, income: 0.98,
+    plan: [...OPENING, 'kraftwerk', 'labor', 'raffinerie', 'flugfeld', 'turm', 'waffe', 'kraftwerk', 'handel', 'rampe', 'handel', 'flak', 'turm', 'kraftwerk', 'pak'],
+    weights: { scharfschuetze: 2.6, taifun: 1.4, drohne: 1.4, langdrohne: 1.4, lichtlanze: 1.4, glutwerfer: 1.3, donnerkeil: 1.3 }, infantry: 1, aircraft: 1.1, income: 0.98,
   },
 };
 export const STYLE_TYPES = Object.keys(STYLES) as StyleType[];

@@ -11,7 +11,7 @@ import { hasBuildingType, hasUnit } from '../data/generals';
 import { UPGRADES } from '../data/upgrades';
 import { EMP, FIELD_REPAIR, powerRadius, powersOf, type PowerType } from '../data/powers';
 import { TRUCE } from '../data/match';
-import { SUPERWEAPON_CHARGE, SUPERWEAPONS } from '../data/superweapons';
+import { ATOM_PRICE, SUPERWEAPON_CHARGE, SUPERWEAPONS } from '../data/superweapons';
 import type { UnitType } from '../data/units';
 import { MEND, RULES } from '../data/rules';
 import { mendsAt } from '../sim/mend';
@@ -139,10 +139,9 @@ function nextBuilding(w: World, team: Team, ai: AiState, own: Building[]): { typ
   if (lowPower(w, team) && hasBuilding(w, team, 'kraftwerk')) return { type: 'kraftwerk', index };
   // Gegen feindliche Flugzeuge braucht es Flugabwehr, die übrigen Türme treffen nur am Boden.
   const planes = enemyAircraft(w, team);
-  const [rockets, guns] = (['luftabwehr', 'flak'] as const).map((t) => own.filter((b) => b.type === t).length);
-  const defences = rockets! + guns!;
-  if (index >= AI.alwaysSaveSteps && defences < Math.min(AI.airDefenceMax, Math.ceil(planes / AI.airDefencePer))) return { type: guns! < rockets! ? 'flak' : 'luftabwehr', index };
-  if (index >= AI.alwaysSaveSteps) for (const type of ['abfang', 'pak', 'schnellfeuer'] as const) {
+  const guns = own.filter((b) => b.type === 'flak').length;
+  if (index >= AI.alwaysSaveSteps && guns < Math.min(AI.airDefenceMax, Math.ceil(planes / AI.airDefencePer))) return { type: 'flak', index };
+  if (index >= AI.alwaysSaveSteps) for (const type of ['abfang', 'pak'] as const) {
     const { per, most, against } = AI.answers[type];
     const danger = [...w.units, ...w.buildings].filter((e) => !e.dead && !allied(w, e.team, team) && against.includes(e.type)).length;
     if ((ai.noSite[type] ?? 0) <= w.time && own.filter((b) => b.type === type).length < Math.min(most, type === 'abfang' ? Math.ceil(danger / per) : Math.floor(danger / per))) return { type, index };
@@ -528,14 +527,14 @@ function callAirstrike(w: World, team: Team, ai: AiState, enemy: Building[]): vo
   const target = picks.map((t) => ({ t, v: value(t) })).sort((a, b) => b.v - a.v)[0]!.t;
   if (execute(w, team, { type: 'power', power, x: target.x, z: target.z }) === '') ai.nextAirstrike = w.time + every;
 }
-const ATTACK_POWERS: PowerType[] = ['luft', 'sperrfeuer', 'napalm', 'gift', 'drohnen', 'orbital', 'atomrakete'];
+const ATTACK_POWERS: PowerType[] = ['luft', 'sperrfeuer', 'napalm', 'gift', 'drohnen', 'orbital'];
 
-/** Gibt Generalspunkte reihum für die Fähigkeiten seines Generals aus, die Atomrakete, sobald der Rang reicht. */
+/** Gibt Generalspunkte reihum für die Fähigkeiten seines Generals aus. */
 function spendPoints(w: World, team: Team): void {
   if (!w.careers[team].points) return;
   const { levels } = w.careers[team];
   const own = powersOf(w.generals[team], w.countries[team]);
-  for (const power of [...own].sort((a, b) => levels[a] - levels[b] || Number(b === 'atomrakete') - Number(a === 'atomrakete'))) if (execute(w, team, { type: 'learn', power }) === '') return;
+  for (const power of [...own].sort((a, b) => levels[a] - levels[b])) if (execute(w, team, { type: 'learn', power }) === '') return;
 }
 
 const centreOf = (list: { x: number; z: number }[]): { x: number; z: number } => ({
@@ -574,14 +573,15 @@ function usePowers(w: World, team: Team): void {
 
 /** Superwaffe auf die Stelle, an der am meisten Wert steht. */
 function fireSuperweapon(w: World, team: Team, enemy: Building[]): void {
-  const kind = superweaponOf(w, team);
-  if (!kind || (weaponCentre(w, team)?.charge ?? 0) < SUPERWEAPON_CHARGE || !enemy.length) return;
+  const own = superweaponOf(w, team);
+  if (!own || (weaponCentre(w, team)?.charge ?? 0) < SUPERWEAPON_CHARGE || !enemy.length) return;
+  const kind = w.money[team] > ATOM_PRICE && w.rng.next() < AI.atomShare ? 'atom' : own;
   const { radius } = SUPERWEAPONS[kind];
   const targets = [...enemy, ...w.units.filter((u) => !allied(w, u.team, team) && u.def.armor !== 'air')];
   const valueAt = (at: Building): number =>
     targets.reduce((sum, t) => sum + t.def.cost * Math.max(0, 1 - Math.hypot(t.x - at.x, t.z - at.z) / radius), 0);
   const best = enemy.map((b) => ({ b, value: valueAt(b) })).sort((a, b) => b.value - a.value)[0]!.b;
-  execute(w, team, { type: 'superweapon', x: best.x, z: best.z });
+  execute(w, team, { type: 'superweapon', x: best.x, z: best.z, kind });
 }
 
 /** Raketen der Startrampen gehen gemeinsam auf das wertvollste Ziel. Wo der Gegner Raketenabwehr stehen hat, lohnt es sich weniger. */
@@ -634,9 +634,9 @@ function findSite(w: World, team: Team, type: BuildingType, base: Building): [nu
         let oreDist = Infinity;
         for (const o of ore) oreDist = Math.min(oreDist, Math.hypot(o.x / CELL - mx, o.z / CELL - mz));
         if (ore.length) score = score * 0.4 + oreDist * 1.4;
-      } else if (type === 'turm' || type === 'luftabwehr' || type === 'flak' || type === 'raketen' || type === 'abfang' || type === 'pak' || type === 'schnellfeuer') {
+      } else if (type === 'turm' || type === 'flak' || type === 'abfang' || type === 'pak') {
         const forward = ((mx - hx) * towardsX + (mz - hz) * towardsZ) / length;
-        score = Math.abs(forward - (type === 'turm' || type === 'pak' || type === 'schnellfeuer' ? AI.towerDistance : type === 'raketen' || type === 'abfang' ? 1 : AI.towerDistance / 2)) + w.rng.next() * 5;
+        score = Math.abs(forward - (type === 'turm' || type === 'pak' ? AI.towerDistance : type === 'abfang' ? 1 : AI.towerDistance / 2)) + w.rng.next() * 5;
       }
       if (possible(mx * CELL, mz * CELL)) sites.push({ x: mx * CELL, z: mz * CELL, score });
     }

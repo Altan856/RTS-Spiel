@@ -3,12 +3,12 @@
  * Den Namen bekommt er von seinem Land, siehe `countries.ts`. Reine Daten. Die Spiellogik fragt immer `unitFor` und `buildingFor`, nie die Grundwerte.
  */
 import { type LoadType, LOADOUTS } from './loadouts';
-import { BUILDINGS, type BuildingDef, type BuildingType } from './buildings';
+import { BUILDINGS, type BuildingDef, type BuildingType, RETIRED_BUILDINGS } from './buildings';
 import { NAMES, ROLES } from './names';
 import { COUNTRIES, type CountryType } from './countries';
 import type { SuperweaponType } from './superweapons';
 import { UPGRADE_FACTORS, type UpgradeType } from './upgrades';
-import { UNITS, type UnitDef, type UnitType } from './units';
+import { RETIRED_UNITS, UNITS, type UnitDef, type UnitType } from './units';
 
 export type GeneralType = 'panzer' | 'luft' | 'artillerie';
 
@@ -59,7 +59,7 @@ export const GENERALS: Record<GeneralType, GeneralDef> = {
       haubitze: { cost: 0.85, range: 1.2 },
       bulle: { speed: 0.86, damage: 0.94 }, fuchs: { speed: 0.88, damage: 0.88 }, stachel: { range: 1.12 }, schuetze: { damage: 0.9 },
     },
-    buildings: { luftabwehr: { range: 1.12 }, turm: { cost: 0.9, hp: 1.2, damage: 1.1, range: 1.15 } },
+    buildings: { flak: { range: 1.12 }, turm: { cost: 0.9, hp: 1.2, damage: 1.1, range: 1.15 } },
   },
 };
 
@@ -132,10 +132,10 @@ export function buildingFor(general: GeneralType | null, type: BuildingType, cou
 }
 
 /** Wer keinen Strom braucht, baut auch keine Kraftwerke. */
-export const hasBuildingType = (type: BuildingType, country: CountryType): boolean => !(type === 'kraftwerk' && COUNTRIES[country].noPower);
+export const hasBuildingType = (type: BuildingType, country: CountryType): boolean => !RETIRED_BUILDINGS.has(type) && !(type === 'kraftwerk' && COUNTRIES[country].noPower);
 
 export const superweaponFor = (general: GeneralType, country: CountryType): SuperweaponType => COUNTRIES[country].superweapons[general];
 
 /** Eigene Einheiten anderer Generäle und Länder gibt es nicht. */
 export const hasUnit = (general: GeneralType | null, type: UnitType, country: CountryType = 'syndikat'): boolean =>
-  !UNITS[type].special || (general !== null && GENERALS[general].unit === type) || COUNTRIES[country].special === type || (COUNTRIES[country].extra?.includes(type) ?? false);
+  !RETIRED_UNITS.has(type) && (!UNITS[type].special || (general !== null && GENERALS[general].unit === type) || COUNTRIES[country].special === type || (COUNTRIES[country].extra?.includes(type) ?? false));

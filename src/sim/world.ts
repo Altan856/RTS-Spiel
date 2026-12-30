@@ -23,6 +23,9 @@ import { CELL, cellAt, CELLS, cellX, cellZ, GRID, heightAt, ORE_SPOTS, useMap } 
 import { homesFor } from '../map/homes';
 import { newCareer } from './career';
 import { placeHouses } from './houses';
+import { STRIKE_VIEW } from '../data/powers';
+import { type MissileKind, MISSILES } from '../data/missiles';
+import { missileAt } from './missiles';
 import { footprint, gridChanged } from './pathing';
 import { reserveSites } from './reserve';
 import type { AiState, Building, Entity, PerTeam, Team, Unit, World } from './types';
@@ -372,6 +375,12 @@ export const distanceTo = (from: { x: number; z: number }, to: Entity): number =
     ? Math.hypot(Math.max(0, Math.abs(from.x - to.x) - to.radius), Math.max(0, Math.abs(from.z - to.z) - to.radius))
     : Math.hypot(from.x - to.x, from.z - to.z) - to.radius * 0.5;
 
+/** Wer zuschlägt, sieht das Ziel kurz vor bis kurz nach dem Einschlag. `seconds`: bis zum ersten Treffer, `lasts`: bis zum letzten. */
+export function watchStrike(w: World, team: Team, x: number, z: number, radius: number, seconds: number, lasts = 0): void {
+  const wait = Math.max(0, seconds - STRIKE_VIEW.before);
+  w.scans.push({ team, x, z, radius: radius + STRIKE_VIEW.margin, wait, t: seconds - wait + lasts + STRIKE_VIEW.after, strike: true });
+}
+
 /** Sichtfelder der Menschen neu berechnen. */
 export function updateVision(w: World): void {
   w.humans.forEach((team, i) => look(w, team, w.visions[i]!));
@@ -396,7 +405,13 @@ function look(w: World, team: Team, v: Uint8Array): void {
   for (const h of w.houses) if (allied(w, h.team, team) && h.occupants.length) reveal(h, h.def.sight);
   for (const b of w.buildings) if (!(b.known & (1 << team)) && footprint(b).some((c) => v[c] === 2)) b.known |= 1 << team;
   // Satellit und Aufklärung zeigen nur für kurze Zeit, gemerkt wird davon nichts
-  for (const s of w.scans) if (allied(w, s.team, team)) reveal(s, s.radius / CELL);
+  for (const s of w.scans) if (!s.wait && allied(w, s.team, team)) reveal(s, s.radius / CELL);
+  // Unter schweren eigenen Raketen sieht man die Strecke
+  for (const b of w.bombs) {
+    if (!b.path || b.t > b.path.seconds || MISSILES[b.kind as MissileKind].size < 2.4 || !allied(w, b.team, team)) continue;
+    const [x, , z] = missileAt(b, b.t);
+    reveal({ x, z }, STRIKE_VIEW.rider / CELL);
+  }
 }
 
 export const findEntity = (w: World, id: number): Entity | undefined =>

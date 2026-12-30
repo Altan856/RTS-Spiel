@@ -335,4 +335,6 @@ export const isShip = (type: UnitType): boolean => UNITS[type].armor === 'ship';
 export const firepower = ({ weapon, mounts = [] }: { weapon?: WeaponDef; mounts?: readonly MountDef[] }): number => (weapon ? damagePerSecond(weapon) : 0) + mounts.reduce((n, m) => n + damagePerSecond(m.weapon), 0);
 
 /** Reihenfolge der Baukarten. Einheiten, die nur manche Länder haben, stehen neben ihren Verwandten. */
+/** Nicht mehr ausbildbar, nur noch in Missionen dabei. */
+export const RETIRED_UNITS: ReadonlySet<UnitType> = new Set(['pionier', 'kommando']);
 export const UNIT_CARDS: UnitType[] = UNIT_TYPES.filter((t) => !UNITS[t].special && !UNITS[t].crew && !UNITS[t].hauler).flatMap((t) => (t === 'bulle' ? [t, ...UNIT_TYPES.filter((u) => UNITS[u].special && !isAircraft(u))] : t === 'falke' ? [t, 'adler' as const, ...UNIT_TYPES.filter((u) => UNITS[u].special && isAircraft(u) && u !== 'adler')] : [t]));

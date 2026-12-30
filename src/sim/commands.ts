@@ -15,6 +15,7 @@ import { land, orderStrike, recallJets } from './carrier';
 import { type Facing, isFacing } from '../core/facing';
 import type { BuildingType } from '../data/buildings';
 import { COUNTRIES } from '../data/countries';
+import type { SuperweaponType } from '../data/superweapons';
 import { hasBuildingType, hasUnit } from '../data/generals';
 import { UPGRADES, type UpgradeType } from '../data/upgrades';
 import { HOSTILE_POWERS, POWERS, type PowerType } from '../data/powers';
@@ -86,7 +87,8 @@ export type Command =
   | { type: 'power'; power: PowerType; x: number; z: number }
   /** Nächste Stufe einer Fähigkeit mit einem Generalspunkt freischalten. */
   | { type: 'learn'; power: PowerType }
-  | { type: 'superweapon'; x: number; z: number }
+  /** `kind`: Atombombe statt der eigenen Superwaffe. */
+  | { type: 'superweapon'; x: number; z: number; kind?: SuperweaponType }
   /** Rakete von der Startrampe. */
   | { type: 'missile'; x: number; z: number };
 
@@ -371,7 +373,7 @@ function carryOut(w: World, team: Team, c: Command): string {
     case 'missile':
       return fireRamp(w, team, c.x, c.z);
     case 'superweapon':
-      return launchSuperweapon(w, team, c.x, c.z);
+      return launchSuperweapon(w, team, c.x, c.z, c.kind);
     case 'airborne':
       return launchAirlift(w, team, c.x, c.z, c.units && ownPlanes(w, team, c.units));
     case 'power':

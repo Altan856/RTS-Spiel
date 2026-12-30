@@ -126,10 +126,10 @@ async function laptop(browser, watch) {
     await page.mouse.move(x, y);
     await page.waitForTimeout(600);
     const before = await cursor();
-    await page.keyboard.press('d');
+    await page.keyboard.press('q');
     await page.waitForTimeout(900);
     s = await state(page);
-    expect(s.selected >= 5, `Taste D wählt die Armee, ausgewählt: ${s.selected}`);
+    expect(s.selected >= 5, `Taste Q wählt die Armee, ausgewählt: ${s.selected}`);
     changed = (await cursor()) !== before;
     if (changed) break;
   }
@@ -144,7 +144,7 @@ async function laptop(browser, watch) {
   await shot(page, 'laptop-2b-bereich');
 
   // Kraftwerk über die Karte bauen. Solange Truppen gewählt sind, zeigt die Leiste deren Bilder
-  expect(await page.locator('.card.troop').count(), 'Gewählte Truppen stehen als Bilder in der Leiste');
+  expect(await page.locator('.card.mine').count(), 'Die Leiste zeigt die Gattung der gewählten Truppen und hebt sie hervor');
   await page.click('[data-t="b"]');
   await page.click('[data-card="kraftwerk"]');
   await page.waitForTimeout(500);
@@ -204,9 +204,13 @@ async function laptop(browser, watch) {
   await shot(page, 'laptop-5-truppen');
   await page.click('[data-t="g"]');
   await page.waitForTimeout(300);
-  // Ein Generalspunkt schaltet die Luftlandung frei.
-  await page.click('.card:nth-child(2)');
+  // Auf der Rangtafel schaltet ein Generalspunkt die Luftlandung frei, Escape schließt nur die Tafel.
+  await page.click('[data-card="rangtafel"]');
+  await page.click('#skills .step.open[data-p="drop"]');
   await page.waitForTimeout(300);
+  await shot(page, 'laptop-6b-rangtafel');
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => document.getElementById('skills').hidden && !window.game.session.paused), 'Escape schließt die Rangtafel, ohne zu pausieren');
   await shot(page, 'laptop-6-general');
   const career = await page.evaluate(() => window.game.session.world.careers[0]);
   expect(career.levels.drop === 1 && career.points === 0, `Luftlandung freigeschaltet: ${JSON.stringify(career)}`);
@@ -367,7 +371,7 @@ async function phone(browser, watch, name, device) {
   expect(s.orders[0] === 'move', `Antippen schickt los, Auftrag ist ${s.orders[0]}`);
   await page.waitForTimeout(500);
   await shot(page, `${name}-2-spiel`);
-  expect(await page.locator('.card.troop').count(), 'Gewählte Truppen stehen als Bilder in der Leiste');
+  expect(await page.locator('.card.mine').count(), 'Die Leiste zeigt die Gattung der gewählten Truppen und hebt sie hervor');
   await page.tap('[data-t="b"]');
   await page.tap('[data-card="kraftwerk"]');
   await page.waitForTimeout(500);

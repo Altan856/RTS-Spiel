@@ -12,7 +12,7 @@ import type { GameAudio } from '../audio/audio';
 import type { BuildingType } from '../data/buildings';
 import { STANCE_TYPES, STANCES } from '../data/rules';
 import { POWERS, type PowerType } from '../data/powers';
-import { SUPERWEAPON_CHARGE } from '../data/superweapons';
+import { SUPERWEAPON_CHARGE, type SuperweaponType, SUPERWEAPONS } from '../data/superweapons';
 import type { UnitType } from '../data/units';
 import type { UpgradeType } from '../data/upgrades';
 import { cellAt, ROCK_CELLS, SEA_CELLS } from '../map/terrain';
@@ -32,13 +32,15 @@ import { nextFacing } from '../core/facing';
 import { } from '../sim/march';
 import { isHurt, mendsAt } from '../sim/mend';
 import type { Building, Entity, House, Unit } from '../sim/types';
-import { weaponCentre } from '../sim/superweapons';
+import { superPrice, weaponCentre } from '../sim/superweapons';
 import { allied, isSeen } from '../sim/world';
 
 const MOVE_MARK = '#9ff0b0';
 const ATTACK_MARK = '#ff7a5c';
 const TARGET_MARK = '#ffe2a6';
 const DOUBLE_CLICK_MS = 380;
+/** Wie schnell die Kamera zur Auswahl gleitet, höher = schneller. */
+const CAMERA_GLIDE = 6;
 
 export interface TapOptions {
   touch?: boolean;
@@ -63,7 +65,9 @@ export class Actions {
   /** Gespeicherte Gruppen, Nummer 1 bis 9. */
   readonly groups = new Map<number, Unit[]>();
   private lastRecall = { n: 0, time: 0 };
-  private lastKind: { kind: Kind | null; time: number } = { kind: null, time: 0 };
+  private lastKind = { kind: '', time: 0 };
+  /** Ziel einer Kamerafahrt und wo sie zuletzt stand. */
+  private glide: { x: number; z: number; atX: number; atZ: number } | null = null;
   private lastTap = { type: '', time: 0 };
 
   constructor(
@@ -74,6 +78,7 @@ export class Actions {
   ) {}
 
   reset(): void {
+    this.glide = null;
     this.groups.clear();
   }
 
@@ -115,16 +120,42 @@ export class Actions {
     this.ui.refresh();
   }
 
-  /** Schnellwahl nach Art: zuerst nur, was im Bild ist. Gleich noch einmal: alle auf der Karte. Ist im Bild keiner, sofort alle und hinspringen. */
+  /** Schnellwahl nach Art: alle auf der Karte, gleich noch einmal nur die im Bild. Die Kamera bleibt stehen. */
   selectKind(kind: Kind): void {
     this.cancelPlacing();
     const all = this.session.world.units.filter((u) => u.team === HUMAN && !u.dead && KINDS[kind].has(u));
+    if (!all.length) {
+      this.ui.toast(`Keine Truppen dieser Art: ${KINDS[kind].label}`);
+      return;
+    }
     const near = all.filter((u) => this.onScreen(u));
+    this.select(this.pressedAgain(kind) && near.length ? near : all);
+  }
+
+  /** Alle von der Art der Auswahl: zuerst im Bild, gleich noch einmal auf der ganzen Karte. */
+  selectSame(): void {
+    const types = new Set(this.session.selectedUnits().map((u) => u.type));
+    if (!types.size) {
+      this.ui.toast('Wähle zuerst eine Einheit');
+      return;
+    }
+    const all = this.session.world.units.filter((u) => u.team === HUMAN && !u.dead && types.has(u.type));
+    const near = all.filter((u) => this.onScreen(u));
+    this.select(this.pressedAgain('gleiche') || !near.length ? all : near);
+  }
+
+  /** Dieselbe Schnellwahl kurz hintereinander? Danach zählt der nächste Druck wieder als erster. */
+  private pressedAgain(kind: string): boolean {
     const now = performance.now();
-    const again = this.lastKind.kind === kind && now - this.lastKind.time < DOUBLE_CLICK_MS * 3;
-    this.lastKind = { kind, time: now };
-    this.select(again || !near.length ? all : near);
-    if (all.length && !near.length) this.lookAt(all);
+    const again = this.lastKind.kind === kind && now - this.lastKind.time < DOUBLE_CLICK_MS * 2;
+    this.lastKind = { kind: again ? '' : kind, time: now };
+    return again;
+  }
+
+  /** Kamera zur Auswahl gleiten lassen, nur auf ausdrücklichen Wunsch. */
+  showSelection(): void {
+    const list = [...this.session.selection];
+    if (list.length) this.lookAt(list);
   }
 
   private onScreen(u: Unit): boolean {
@@ -132,9 +163,25 @@ export class Actions {
     return x > 0 && x < this.stage.width && y > 0 && y < this.stage.height;
   }
 
-  private lookAt(units: Unit[]): void {
-    this.stage.look.x = units.reduce((sum, u) => sum + u.x, 0) / units.length;
-    this.stage.look.z = units.reduce((sum, u) => sum + u.z, 0) / units.length;
+  private lookAt(list: { x: number; z: number }[]): void {
+    const { look } = this.stage;
+    const x = list.reduce((sum, u) => sum + u.x, 0) / list.length;
+    const z = list.reduce((sum, u) => sum + u.z, 0) / list.length;
+    this.glide = { x, z, atX: look.x, atZ: look.z };
+  }
+
+  /** Weiche Kamerafahrt. Wer die Karte selbst bewegt, beendet sie. */
+  stepCamera(dt: number): void {
+    const { glide: g } = this;
+    if (!g) return;
+    const { look } = this.stage;
+    if (look.x !== g.atX || look.z !== g.atZ || Math.hypot(g.x - look.x, g.z - look.z) < 0.2) {
+      this.glide = null;
+      return;
+    }
+    const k = 1 - Math.exp(-dt * CAMERA_GLIDE);
+    g.atX = look.x += (g.x - look.x) * k;
+    g.atZ = look.z += (g.z - look.z) * k;
   }
 
   /** Fertiger Trupp bekommt von selbst einen Gruppenknopf, solange einer frei ist. */
@@ -296,7 +343,7 @@ export class Actions {
     }
     if (s.tool === 'super') {
       s.tool = 'none';
-      if (this.command({ type: 'superweapon', x: ground.x, z: ground.z })) s.mark(ground.x, ground.z, ATTACK_MARK);
+      if (this.command({ type: 'superweapon', x: ground.x, z: ground.z, ...(s.superKind && { kind: s.superKind }) })) s.mark(ground.x, ground.z, ATTACK_MARK);
       return;
     }
     if (s.tool === 'missile') {
@@ -611,16 +658,25 @@ export class Actions {
     this.audio.play('rank');
   }
 
-  toggleSuperweapon(): void {
-    const centre = weaponCentre(this.session.world, HUMAN);
+  /** `kind`: Die Waffenzentrale kann außer der eigenen Superwaffe auch eine Atombombe starten. */
+  toggleSuperweapon(kind: SuperweaponType): void {
+    const w = this.session.world;
+    const centre = weaponCentre(w, HUMAN);
     if (!centre || centre.charge < SUPERWEAPON_CHARGE) {
       this.ui.toast(centre ? 'Der Countdown läuft noch' : 'Dafür brauchst du eine Waffenzentrale');
       this.audio.play('error');
       return;
     }
+    const price = superPrice(w, HUMAN, kind);
+    if (w.money[HUMAN] < price) {
+      this.ui.toast(`${SUPERWEAPONS[kind].name} kostet ${price} Vorräte`);
+      this.audio.play('error');
+      return;
+    }
     this.cancelPlacing();
-    this.session.tool = this.session.tool === 'super' ? 'none' : 'super';
-    if (this.session.tool === 'super') this.ui.toast('Ziel der Superwaffe antippen', true);
+    this.session.tool = this.session.tool === 'super' && this.session.superKind === kind ? 'none' : 'super';
+    this.session.superKind = kind;
+    if (this.session.tool === 'super') this.ui.toast(`${SUPERWEAPONS[kind].name}: Ziel antippen`, true);
     this.ui.refresh();
   }
 
@@ -664,13 +720,11 @@ export class Actions {
     this.audio.play('order');
   }
 
-  /** Ein Flugzeug aus der Leiste des Platzes wählen und hinschauen. */
+  /** Ein Flugzeug aus der Leiste des Platzes wählen. */
   pickPlane(id: number): void {
     const plane = this.session.world.units.find((u) => u.id === id && !u.dead);
     if (!plane) return;
     this.select([plane]);
-    this.stage.look.x = plane.x;
-    this.stage.look.z = plane.z;
   }
 
   /** Luftlandung: erst prüfen, dann den Absprungort antippen lassen. */
@@ -779,7 +833,7 @@ export class Actions {
     this.stage.look.z = ping.z;
   }
 
-  /** Reihum durch die Bulldozer schalten, freie zuerst. */
+  /** Reihum durch die Bulldozer schalten, freie zuerst. Gibt es nur einen, fährt die Kamera beim zweiten Mal hin. */
   nextBuilder(): void {
     const all = buildersOf(this.session.world, HUMAN).sort((a, b) => Number(a.order === 'build') - Number(b.order === 'build') || a.id - b.id);
     if (!all.length) {
@@ -788,9 +842,9 @@ export class Actions {
     }
     const now = all.findIndex((u) => this.session.selection.has(u));
     const next = all[(now + 1) % all.length]!;
+    const again = now >= 0 && next === all[now];
     this.select([next]);
-    this.stage.look.x = next.x;
-    this.stage.look.z = next.z;
+    if (again) this.lookAt([next]);
   }
 
   /** Was ein Klick hier bewirken würde, für den Mauszeiger. */

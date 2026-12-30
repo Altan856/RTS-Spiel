@@ -34,7 +34,7 @@
   <button id="none" hidden aria-label="Auswahl aufheben"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg><b></b><span>Abwählen</span></button>
   <div id="quick" hidden role="group" aria-label="Fähigkeiten und Superwaffe"></div>
   <div id="shapes" hidden role="group" aria-label="Aufstellung"></div>
-  <div id="dossier" hidden></div><div id="tip" hidden></div>
+  <div id="dossier" hidden></div><div id="skills" role="dialog" aria-label="Rangtafel des Generals" hidden></div><div id="tip" hidden></div>
   <div id="toast" role="status"></div>
   <div id="place" hidden><button id="pOk" style="background:var(--cu);color:#1d0d04">Hier bauen</button><button id="pTurn">Drehen</button><button id="pNo">Abbrechen</button></div>
   <section id="menu" class="loading" data-page="main">
@@ -140,19 +140,19 @@
       <li><b>Handy:</b> Wischen bewegt die Karte, zwei Finger zoomen. Tippen wählt aus oder gibt den Befehl. Lange drücken und ziehen wählt mehrere aus.</li>
       <li><b>Bauen:</b> Gebäude wählen und frei platzieren, der nächste freie Bulldozer fährt hin. Ausfahrten und Wege müssen offen bleiben. Ruht eine Baustelle, Bulldozer wählen und sie antippen (PC: Rechtsklick).</li>
       <li><b>Drehen:</b> Beim Platzieren dreht der Knopf „Drehen“ (Taste K) das Gebäude. Der Pfeil zeigt, wo die Fahrzeuge herauskommen.</li>
-      <li><b>Auswahl:</b> Doppeltippen auf eine Einheit wählt alle gleichen im Bild. Auftrag abbrechen: Karte lange drücken, Rechtsklick oder Umschalt+Taste.</li>
+      <li><b>Auswahl:</b> Doppeltippen auf eine Einheit wählt alle gleichen im Bild. Am PC: Q alle Bodentruppen, W Luft, E alle der gleichen Art, R Soldaten, T Panzer. Die Kamera bleibt dabei stehen, Enter fährt zur Auswahl. Auftrag abbrechen: Karte lange drücken, Rechtsklick oder Umschalt+Taste.</li>
       <li><b>Luft und Boden:</b> Panzer, Schützen und Wachtürme treffen keine Flugzeuge. Dagegen helfen Raketentrupps, Stachel, Flugabwehr und der Jäger Sperber. Jets starten vom Flughafen, fliegen ihren Angriff und kommen zum Nachladen zurück.</li>
       <li><b>Gebäude anklicken:</b> Kaserne, Fabrik, Flughafen und Hauptquartier zeigen sofort, was sie bauen. Der Auftrag geht dann genau an dieses Gebäude.</li>
       <li><b>Haltung:</b> Truppen greifen Gegner in der Nähe von selbst an und helfen einander. Mit dem Fadenkreuz-Knopf bleiben sie stattdessen stehen oder schießen nur auf Befehl.</li>
-      <li><b>Gruppen:</b> Truppen wählen und auf „+ Gruppe“ tippen. Ein Tipp auf das Kärtchen wählt sie wieder, ein zweiter springt hin. Am PC auch mit Umschalt + 1 bis 9.</li>
+      <li><b>Gruppen:</b> Truppen wählen und auf „+ Gruppe“ tippen. Ein Tipp auf das Kärtchen wählt sie wieder, ein zweiter fährt hin. Am PC mit Strg oder Umschalt + 1 bis 9.</li>
       <li><b>Reparieren:</b> Beschädigte Truppen wählen und den Schraubenschlüssel drücken, oder direkt auf das Gebäude rechtsklicken. Fahrzeuge fahren zur Fabrik, Soldaten zur Kaserne, Hubschrauber zum Flughafen, Schiffe zum Hafen. Jets werden am Stellplatz repariert.</li>
-      <li><b>Formation:</b> Truppen wählen, Formations-Knopf drücken und eine Aufstellung wählen. <b>Linie:</b> Panzer als Schutz vorn, Soldaten dahinter, Artillerie hinten. <b>Kolonne:</b> schmal, für Straßen und schnelle Märsche. <b>Karree:</b> Panzer außen herum, der Rest geschützt in der Mitte. An Brücken fahren alle von selbst hintereinander. Taste L wechselt durch.</li>
-      <li><b>Schnellwahl:</b> Unten links wählst du mit einem Tipp alle, nur Panzer, nur Soldaten, Luft oder Schiffe. Zweimal tippen springt hin.</li>
+      <li><b>Formation:</b> Truppen wählen, Formations-Knopf drücken und eine Aufstellung wählen. <b>Linie:</b> Panzer als Schutz vorn, Soldaten dahinter, Artillerie hinten. <b>Kolonne:</b> schmal, für Straßen und schnelle Märsche. <b>Karree:</b> Panzer außen herum, der Rest geschützt in der Mitte. An Brücken fahren alle von selbst hintereinander. Taste F wechselt durch.</li>
+      <li><b>Schnellwahl:</b> Unten links wählst du mit einem Tipp alle, nur Panzer, nur Soldaten, Luft oder Schiffe auf der ganzen Karte. Zweimal tippen: nur die im Bild.</li>
       <li><b>Trupps:</b> Die Kaserne bildet fertige Trupps mit Commander und Sanitäter aus. Ein Tipp wählt den ganzen Trupp, ein zweiter nur den einen Soldaten. Nahe am Commander halten Soldaten mehr aus und schießen schneller.</li>
       <li><b>Verbündete:</b> Bei 2 gegen 2 und mehr seht ihr dasselbe und helft einander. Verloren ist erst, wenn das ganze Bündnis gefallen ist.</li>
       <li><b>Werte ansehen:</b> Lange auf eine Einheit oder ein Gebäude drücken zeigt Feuerkraft, Schutz, Tempo und Reichweite.</li>
       <li><b>Zeichen auf dem Hof:</b> Stern = Hauptquartier, Blitz = Energie, Kiste = Depot, Helm = Kaserne, Zahnrad = Fabrik, Atom = Techzentrum, Münzen = Handelsposten, Rakete = Waffenzentrale.</li>
-      <li><b>Flugabwehr:</b> Die Flugabwehr trifft einzelne Ziele genau, auch schnelle Jäger. Die Flakbatterie schießt weiter und füllt den Himmel mit Splittern, das hilft gegen Bomber und Schwärme. Am besten baust du beide.</li>
+      <li><b>Flugabwehr:</b> Die Flugabwehr füllt den Himmel mit Splittern und trifft alles, was in der Nähe fliegt. Ihr Radar sieht Flugzeuge früh und lässt die Sirene heulen, auch wenn deine Basis angegriffen wird.</li>
       <li><b>Gegnerische Generäle:</b> Der Computer setzt vor allem auf sein Fachgebiet. Gegen die Luftwaffe brauchst du früh Flugabwehr, gegen Panzer Raketentrupps und Bomber, gegen Artillerie schnelle Angriffe aus der Luft. Baust du viel davon, weicht er auf anderes aus.</li>
       <li><b>Aufklärungsdrohne:</b> Kommt vom Flughafen, trägt keine Waffen und sieht am weitesten. Schick sie voraus, dann treffen Haubitzen und Raketenwerfer auch weit entfernte Ziele.</li>
       <li><b>Unbemannt ins Ziel:</b> Die GRF hat ferngesteuerte Sprengwagen. Schieß sie ab, bevor sie da sind, denn sie gehen auch dann noch hoch. Japans Träger startet Sturzdrohnen, dagegen hilft Flugabwehr.</li>
@@ -160,19 +160,17 @@
       <li><b>Mauer:</b> Im Baumenü wählen und so viele Linien über den Boden ziehen, wie du willst. „Zurück“ nimmt die letzte weg, „Bauen“ setzt alle auf einmal. Mit zwei Fingern verschiebst du die Karte. Tippst du mit gewählten Soldaten auf die Mauer, gehen sie dahinter in Deckung und stecken von der anderen Seite viel weniger ein.</li>
       <li><b>Landungsboot:</b> Truppen wählen und auf das Boot tippen, es holt sie am nächsten Strand ab. Zehn Soldaten oder zwei Fahrzeuge passen hinein. Danach auf ein Ufer tippen: Es fährt hin, lässt sie aussteigen, und sie rücken vor.</li>
       <li><b>Einsteigen:</b> Soldaten wählen und auf Transporter, Hubschrauber, Landungsboot oder Bunker rechtsklicken. Der Knopf mit dem Pfeil lässt sie aussteigen, aus dem Hubschrauber seilen sie sich ab.</li>
-      <li><b>Einnehmen:</b> Pioniere übernehmen feindliche Gebäude. Einfach auf das Gebäude rechtsklicken.</li>
       <li><b>Geld im späten Spiel:</b> Vorräte werden langsam nachgeliefert. Handelsposten (je Land anders benannt) und besetzte Ölpumpen bringen dauerhaft Geld.</li>
       <li><b>Forschung:</b> Das Techzentrum anklicken: Verbesserungen für alle Truppen, zum Beispiel dickere Panzerung.</li>
       <li><b>See:</b> Auf Karten mit Meer steht der Hafen halb im Wasser. Der Flugzeugträger hat sechs eigene Jets: Träger wählen und auf einen Gegner oder an Land tippen, dann fliegen sie hin, egal wie weit. Tippen aufs Wasser fährt das Schiff. Zwei Jets kreisen immer als Schutz.</li>
       <li><b>Bereich sichern:</b> Truppen wählen, Schild-Knopf drücken und auf die Karte tippen. Sie bekämpfen jeden Gegner im Kreis und kehren danach auf ihren Platz zurück. Jets kreisen darüber, laden am Flughafen nach und kommen von selbst wieder.</li>
       <li><b>Häuser und Ölpumpen:</b> Soldaten wählen und auf ein leeres Gebäude rechtsklicken (Handy: antippen). Drinnen sind sie geschützt und schießen aus den Fenstern. Besetzte Ölpumpen bringen Vorräte.</li>
-      <li><b>General:</b> Abschüsse bringen Ränge und Punkte. Damit schaltest du im Reiter „General“ Fähigkeiten in drei Stufen frei (Umschalt+Taste = nächste Stufe). Jeder General hat je nach Land andere, die Atomrakete ist bei allen die stärkste. Luftschlag, Napalm und Luftlandung kommen mit Flugzeugen von der Kartenecke: Flugabwehr und Jäger können sie vorher abschießen.</li>
+      <li><b>General:</b> Abschüsse bringen Ränge und Punkte. Die vergibst du auf der Rangtafel im Reiter „General“: jede Zeile eine Fähigkeit, jede Spalte ein Rang. Jeder General hat je nach Land andere. Luftschlag, Napalm und Luftlandung kommen mit Flugzeugen von der Kartenecke: Flugabwehr und Jäger können sie vorher abschießen.</li>
       <li><b>Ereignisse:</b> Alle paar Minuten passiert etwas: Vorräte fallen vom Himmel, herrenlose Panzer stehen herum, oder Abschüsse bringen Kopfgeld. Kisten nimmt, wer zuerst da ist. Ausgeschaltet, bis du sie unter „Regeln“ einschaltest.</li>
       <li><b>Vorherrschaft:</b> Bei diesem Siegziel zählen die Stellungen A, B und C. Bodentruppen nehmen sie ein, jede bringt Punkte.</li>
       <li><b>Kein Truppenlimit:</b> Du darfst so viele Truppen bauen, wie du bezahlen kannst. Ab ein paar hundert wird es auf dem Handy langsamer.</li>
-      <li><b>Sicht:</b> Das Gelände kennst du von Anfang an. Gegner siehst du nur im hellen Bereich um deine Truppen und Gebäude.</li>
-      <li><b>Warnturm:</b> Er entdeckt feindliche Flugzeuge früh und lässt die Sirene heulen, auch wenn deine Basis angegriffen wird.</li>
-      <li><b>Superwaffe:</b> Die Waffenzentrale lädt sie auf, den Countdown sehen beide Seiten. Ein roter Kreis zeigt vorher, wo sie einschlägt.</li>
+      <li><b>Sicht:</b> Das Gelände kennst du von Anfang an. Gegner siehst du nur im hellen Bereich um deine Truppen und Gebäude. Greifst du mit einer Fähigkeit, Rakete oder Superwaffe an, siehst du das Ziel kurz vor bis kurz nach dem Einschlag.</li>
+      <li><b>Superwaffe:</b> Die Waffenzentrale lädt sie auf, den Countdown sehen beide Seiten. Statt der Superwaffe deines Generals kannst du gegen Vorräte eine Atombombe starten. Ein roter Kreis zeigt vorher, wo sie einschlägt.</li>
     </ul></div>
     <nav class="page list" data-page="pause" hidden>
       <button id="resume" class="first"><b>Weiterspielen</b></button>
@@ -192,7 +190,7 @@
 </div>
 <div id="hud" hidden>
   <div id="radar"><canvas id="map" width="324" height="324" aria-label="Minikarte"></canvas></div>
-  <div id="build"><div id="tabs" role="tablist"><button role="tab" data-t="b"><span>Gebäude</span></button><button role="tab" data-t="u"><span>Boden</span></button><button role="tab" data-t="a"><span>Luft</span></button><button role="tab" data-t="s" hidden><span>See</span></button><button role="tab" data-t="g"><span>General</span><b id="gPts" hidden></b></button><p id="sel"></p></div><div id="cards"></div></div>
+  <div id="build"><div id="tabs" role="tablist"><button role="tab" data-t="b"><span>Gebäude</span></button><button role="tab" data-t="d"><span>Abwehr</span></button><button role="tab" data-t="i"><span>Soldaten</span></button><button role="tab" data-t="u"><span>Fahrzeuge</span></button><button role="tab" data-t="a"><span>Luft</span></button><button role="tab" data-t="s" hidden><span>See</span></button><button role="tab" data-t="g"><span>General</span><b id="gPts" hidden></b></button><p id="sel"></p></div><div id="cards"></div></div>
   <div id="cmd">
     <button id="cDoz"><span>Bulldozer</span></button><button id="cBase"><span>Basis</span></button>
     <button id="cAm"><span>Angriffsmarsch</span></button><button id="cGuard"><span>Bereich sichern</span></button><button id="cJets"><span>Jets schicken</span></button><button id="cDeck"><span>Jets steuern</span></button><button id="cStance"><span>Angreifen</span></button><button id="cForm"><span>Formation</span></button><button id="cStop"><span>Stopp</span></button>

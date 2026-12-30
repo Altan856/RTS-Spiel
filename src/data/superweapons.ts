@@ -44,6 +44,8 @@ export const SUPERWEAPONS: Record<SuperweaponType, SuperweaponDef> = {
 
 /** Sekunden bis zum Einsatz und zwischen zwei Einsätzen. Ohne Strom steht der Countdown. */
 export const SUPERWEAPON_CHARGE = 210;
+/** Vorräte für die Atombombe, wenn der General sonst eine andere Superwaffe hat. */
+export const ATOM_PRICE = 2500;
 
 /** Superwaffen, für die Bomber über die Karte fliegen. */
 export const BY_BOMBER: ReadonlySet<SuperweaponType> = new Set(['teppich', 'feuersturm']);

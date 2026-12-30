@@ -31,7 +31,6 @@ export const POWER_ICONS: Record<PowerType, string> = {
   sturm: card('M8 20l28 30L8 80h20l28-30-28-30zM46 20l28 30-28 30h20l28-30-28-30z'),
   reserve: card('M10 34h34l8-14h26l10 14v16H10zM52 26l44-10v7L56 34zM4 54h92l-8 26H12zM22 62a6 6 0 1 0 .1 0zM42 62a6 6 0 1 0 .1 0zM62 62a6 6 0 1 0 .1 0zM80 62a6 6 0 1 0 .1 0z').replace('<path', '<path fill-rule="evenodd"'),
   nachschub: card('M50 4l42 20v46L50 94 8 70V24zM50 16L24 28l26 12 26-12zM18 38v26l26 14V50zM82 38L56 50v28l26-14z').replace('<path', '<path fill-rule="evenodd"'),
-  atomrakete: card('M50 2c12 14 16 28 16 44v20l14 14v10L62 84H38L20 90V80l14-14V46C34 30 38 16 50 2zM50 34a9 9 0 1 0 .1 0zM42 88h16l-8 12z', '#ff8a66').replace('<path', '<path fill-rule="evenodd"'),
 };
 
 const RED = '#ff8a66';
@@ -95,11 +94,15 @@ export const STANCE_ICONS = {
 
 export const TAB_ICONS = {
   b: line('<path d="M3 21V9l6 4V9l6 4V4h6v17zM7 17h2M12 17h2M17 17h1"/>'),
+  d: line('<path d="M12 2l8 3v6c0 5.500-3.500 9-8 11-4.500-2-8-5.500-8-11V5zM12 7v9M8 11.500h8"/>'),
+  i: KIND_ICONS.soldaten,
   u: KIND_ICONS.panzer,
   a: KIND_ICONS.luft,
   s: line('<path d="M3 14h18l-3 6H6zM7 14V9h7l3 5M10 9V4h2v5M2 22c2-1.5 4-1.5 6 0 2-1.5 4-1.5 6 0 2-1.5 4-1.5 6 0"/>'),
   g: line('<path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21l1.4-7L2 9.3l7-.8z"/>'),
 };
+
+export const BOARD_ICON = card('M50 4l12 26 28 4-20 20 5 28-25-14-25 14 5-28-20-20 28-4z', '#ffd27a');
 
 /** Verbesserungen im Techzentrum. */
 export const UPGRADE_ICONS: Record<UpgradeType, string> = {

@@ -387,6 +387,10 @@ export interface Scan {
   /** Restliche Sekunden. */
   t: number;
   radius: number;
+  /** Sekunden, bis die Sicht beginnt. */
+  wait?: number;
+  /** Blick auf einen eigenen Einschlag, siehe `STRIKE_VIEW`. */
+  strike?: true;
 }
 
 /** Laufbahn eines Generals. */

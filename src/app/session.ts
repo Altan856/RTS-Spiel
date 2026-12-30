@@ -6,6 +6,7 @@ import { hubOf } from '../sim/airlift';
 import type { Facing } from '../core/facing';
 import type { BuildingType } from '../data/buildings';
 import type { PowerType } from '../data/powers';
+import type { SuperweaponType } from '../data/superweapons';
 import { isHouse } from '../sim/houses';
 import type { WallLine, WallPlan } from '../sim/walls';
 import type { Building, Entity, House, Unit, World } from '../sim/types';
@@ -52,6 +53,8 @@ export class Session {
   /** Hinweis während Leistungstest oder Animationsprobe. Dann wird nichts gespeichert. Leer = normale Partie. */
   sandboxHint = '';
   tool: Tool = 'none';
+  /** Welche Superwaffe beim Werkzeug „super“ startet. */
+  superKind: SuperweaponType | null = null;
   ghost: Ghost | null = null;
   /** Zuletzt gewählte Ausrichtung, gilt auch für das nächste Gebäude. */
   facing: Facing = 0;

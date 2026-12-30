@@ -1,12 +1,13 @@
 import type { Session } from '../app/session';
 import type { KeyAction } from '../data/keys';
+import type { Tab } from '../data/tabs';
 import type { Actions } from './actions';
 import type { KeyBindings } from './keyBindings';
 
 interface KeyboardHooks {
   togglePause(): void;
   togglePerfPanel(): void;
-  showTab(tab: 'b' | 'u' | 'a' | 's' | 'g'): void;
+  showTab(tab: Tab): void;
   /** Karte in der Leiste auslösen, wie ein Klick. `cancel`: letzten Auftrag abbrechen. */
   pressCard(index: number, cancel: boolean): void;
 }
@@ -36,18 +37,20 @@ export class KeyboardInput {
     this.held.add(e.code);
     const action = this.keys.actionFor(e.code);
     if (e.code.startsWith('Arrow') || (action && !e.ctrlKey && !e.metaKey && !e.altKey && !this.session.paused)) e.preventDefault();
+    // Gruppe merken wie gewohnt mit Strg. Manche Browser behalten Strg + Zahl für sich, dort geht Umschalt.
+    const digit = /^Digit([1-9])$/.exec(e.code);
+    if (digit && !e.repeat && !e.metaKey && !e.altKey && !this.session.paused) {
+      const n = Number(digit[1]);
+      e.preventDefault();
+      if (e.shiftKey || e.ctrlKey) this.actions.saveGroup(n);
+      else this.actions.recallGroup(n);
+      return;
+    }
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (action === 'pause') return this.hooks.togglePause();
     if (action === 'perf') return this.hooks.togglePerfPanel();
     if (this.session.paused) {
       if (e.code === 'Escape') this.hooks.togglePause();
-      return;
-    }
-    const digit = /^Digit([1-9])$/.exec(e.code);
-    if (digit) {
-      const n = Number(digit[1]);
-      if (e.shiftKey) this.actions.saveGroup(n);
-      else this.actions.recallGroup(n);
       return;
     }
     if (e.code === 'Escape') {
@@ -73,12 +76,16 @@ export class KeyboardInput {
       case 'soldiers': return this.actions.selectKind('soldaten');
       case 'navy': return this.actions.selectKind('schiffe');
       case 'airforce': return this.actions.selectKind('luft');
+      case 'same': return this.actions.selectSame();
+      case 'focus': return this.actions.showSelection();
       case 'box': return this.actions.toggleTool('box');
       case 'builder': return this.actions.nextBuilder();
       case 'turn': return this.actions.turnGhost();
       case 'repair': return this.actions.toggleRepair();
       case 'sell': return this.actions.sell();
       case 'tabBuildings': return this.hooks.showTab('b');
+      case 'tabDefence': return this.hooks.showTab('d');
+      case 'tabSoldiers': return this.hooks.showTab('i');
       case 'tabUnits': return this.hooks.showTab('u');
       case 'tabAir': return this.hooks.showTab('a');
       case 'tabSea': return this.hooks.showTab('s');

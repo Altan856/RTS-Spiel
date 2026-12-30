@@ -149,7 +149,7 @@ export class Game {
     this.minimap = new Minimap(this.session, stage, (x, z) => this.actions.moveSelectionTo(x, z));
     this.pointer = new PointerInput(byId<HTMLCanvasElement>('gl'), this.session, stage, this.actions, () => this.hud.update());
     this.keyboard = new KeyboardInput(this.session, this.actions, this.keys, {
-      showTab: (tab) => this.hud.showTab(tab),
+      showTab: (tab) => this.hud.openTab(tab),
       pressCard: (index, cancel) => this.hud.pressCard(index, cancel),
       togglePause: () => (this.session.paused ? this.resume() : this.pause()),
       togglePerfPanel: () => this.perf.toggle(),
@@ -391,7 +391,7 @@ export class Game {
   /** Zurück-Taste des Geräts. false = nichts mehr offen, die Seite darf zugehen. */
   private stepBack(): boolean {
     if (this.session.mode === 'play' && !this.session.paused && !this.session.world.result) {
-      if (!this.actions.cancel()) this.pause();
+      if (!this.hud.closeBoard() && !this.actions.cancel()) this.pause();
       return true;
     }
     return this.menu.stepBack();
@@ -963,6 +963,7 @@ export class Game {
     const speed = stage.distance * 0.9 * dt;
     stage.look.x += Math.sign(kx + mx) * speed;
     stage.look.z += Math.sign(kz + mz) * speed;
+    this.actions.stepCamera(dt);
     this.updateCursor(dt, mx, mz);
   }
 
@@ -1137,7 +1138,6 @@ export class Game {
         // Beide Seiten sehen, wo es gleich einschlägt
         if (e.team === HUMAN || isVisibleAt(w, e.x, e.z)) this.session.warnings.push({ x: e.x, z: e.z, radius: e.radius, from: w.time, until: w.time + e.seconds });
         if (!allied(w, e.team, HUMAN)) this.alarm(e, `${POWERS[e.power].name}! Bring deine Truppen weg!`);
-        else if (e.power === 'atomrakete') this.audio.play('alarm');
         break;
       case 'airAlert':
         if (allied(w, e.team, HUMAN)) this.alarm(e, e.count > 1 ? `Luftalarm! ${e.count} feindliche Flugzeuge im Anflug` : 'Luftalarm! Feindliches Flugzeug im Anflug', null, 'luft');

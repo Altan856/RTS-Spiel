@@ -389,7 +389,7 @@ function drawPowerTarget(ctx: CanvasRenderingContext2D, stage: Stage, s: Session
     worldCircle(ctx, stage, stage.groundAt(s.pointer.x, s.pointer.y), RAMP.splash, '#ff6b57', 2);
     return;
   }
-  const superweapon = s.tool === 'super' ? superweaponOf(s.world, 0) : null;
+  const superweapon = s.tool === 'super' ? (s.superKind ?? superweaponOf(s.world, 0)) : null;
   if (!superweapon && !(s.tool in POWERS)) return;
   const radius = superweapon ? SUPERWEAPONS[superweapon].radius : powerRadius(s.tool as PowerType, s.world.careers[0].levels[s.tool as PowerType]);
   worldCircle(ctx, stage, stage.groundAt(s.pointer.x, s.pointer.y), radius, superweapon ? '#ff6b57' : '#ffe2a6', 2);
@@ -428,7 +428,7 @@ function drawGuards(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): vo
 /** Zielgebiet einer ausgelösten Superwaffe, für beide Seiten sichtbar, und aufgeklärte Gebiete. */
 function drawWarnings(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
   const w = s.world;
-  for (const scan of w.scans) if (scan.team === HUMAN) worldCircle(ctx, stage, scan, scan.radius, `rgba(99,226,232,${Math.min(0.7, scan.t * 0.3)})`, 1.5, [4, 8]);
+  for (const scan of w.scans) if (scan.team === HUMAN && !scan.strike) worldCircle(ctx, stage, scan, scan.radius, `rgba(99,226,232,${Math.min(0.7, scan.t * 0.3)})`, 1.5, [4, 8]);
   // Zielgebiet einer Mission
   if (w.mission) {
     missionOf(w.mission).goals.forEach((g, i) => {

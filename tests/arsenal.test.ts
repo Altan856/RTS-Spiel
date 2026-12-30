@@ -131,7 +131,7 @@ describe('Neue Truppen', () => {
     expect(w.units.includes(engineer)).toBe(false);
   });
 
-  it('der Sanitäter heilt Soldaten, der Kommandosoldat ist einmalig', () => {
+  it('der Sanitäter heilt Soldaten', () => {
     const w = match();
     const { x, z } = near(w);
     spawnUnit(w, 'sanitaeter', 0, x + 12, z + 12);
@@ -139,11 +139,6 @@ describe('Neue Truppen', () => {
     hurt.hp = 20;
     run(w, 5);
     expect(hurt.hp).toBeGreaterThan(45);
-    add(w, 'kaserne', 6, 0);
-    add(w, 'labor', -6, 0);
-    add(w, 'kraftwerk', 0, 7);
-    expect(execute(w, 0, { type: 'train', unit: 'kommando' })).toBe('');
-    expect(execute(w, 0, { type: 'train', unit: 'kommando' })).toContain('Nur ein');
   });
 
   it('Scharfschützen fällen Soldaten mit einem Schuss, Panzer spüren sie kaum', () => {

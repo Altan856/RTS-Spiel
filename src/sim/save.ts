@@ -15,7 +15,7 @@ import { addHouse } from './houses';
 import { clearSite } from './reserve';
 import { buildingsChanged, createWorld, defOf, spawnBuilding, spawnUnit, updateVision } from './world';
 
-const VERSION = 33;
+const VERSION = 34;
 
 interface SavedUnit {
   type: UnitType; team: Team; x: number; z: number; heading: number; hp: number;

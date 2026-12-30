@@ -3,17 +3,26 @@ import { SORTIE_RULES, SORTIES } from '../data/sorties';
 import { carpet, launchSortie } from './sorties';
 import { TAU } from '../core/math';
 import { superweaponFor } from '../data/generals';
-import { beamOffset, BY_BOMBER, FALL_SECONDS, SUPERWEAPON_CHARGE, type SuperweaponType, SUPERWEAPONS } from '../data/superweapons';
+import { ATOM_PRICE, beamOffset, BY_BOMBER, FALL_SECONDS, SUPERWEAPON_CHARGE, type SuperweaponType, SUPERWEAPONS } from '../data/superweapons';
 import { WORLD } from '../map/terrain';
 import { isMissile } from '../data/missiles';
 import { flightSeconds, launchMissile, launchSite } from './missiles';
 import type { Bomb, Building, SuperStrike, Team, World } from './types';
-import { allied, atPeace, lowPower } from './world';
+import { allied, atPeace, lowPower, watchStrike } from './world';
 
 export function superweaponOf(w: World, team: Team): SuperweaponType | null {
   const general = w.generals[team];
   return general && superweaponFor(general, w.countries[team]);
 }
+
+/** Was die Waffenzentrale starten kann: die eigene Superwaffe oder statt ihr die Atombombe. */
+export function choicesOf(w: World, team: Team): SuperweaponType[] {
+  const own = superweaponOf(w, team);
+  return !own ? [] : own === 'atom' ? [own] : [own, 'atom'];
+}
+
+/** Die eigene Superwaffe kostet nichts, die Atombombe statt ihr schon. */
+export const superPrice = (w: World, team: Team, kind: SuperweaponType): number => (kind === superweaponOf(w, team) ? 0 : ATOM_PRICE);
 
 export const weaponCentre = (w: World, team: Team): Building | undefined => w.buildings.find((b) => b.team === team && b.type === 'waffe' && b.done && !b.dead);
 
@@ -24,14 +33,18 @@ export function chargeSuperweapon(w: World, b: Building, dt: number): void {
   if (b.charge >= SUPERWEAPON_CHARGE) w.emit({ type: 'superReady', team: b.team });
 }
 
-export function launchSuperweapon(w: World, team: Team, x: number, z: number): string {
-  const kind = superweaponOf(w, team);
+export function launchSuperweapon(w: World, team: Team, x: number, z: number, wanted = superweaponOf(w, team)): string {
+  const kind = choicesOf(w, team).find((k) => k === wanted);
   const centre = weaponCentre(w, team);
   if (!kind || !centre) return 'Dafür brauchst du eine Waffenzentrale';
   if (centre.stun > 0) return 'Die Waffenzentrale ist lahmgelegt';
   if (centre.charge < SUPERWEAPON_CHARGE) return `${SUPERWEAPONS[kind].name} ist noch nicht bereit`;
+  const price = superPrice(w, team, kind);
+  if (w.money[team] < price) return 'Nicht genug Vorräte';
+  w.money[team] -= price;
   centre.charge = 0;
   w.superStrikes.push({ team, kind, x, z, t: -SUPERWEAPONS[kind].warning, fired: 0 });
+  watchStrike(w, team, x, z, SUPERWEAPONS[kind].radius, SUPERWEAPONS[kind].warning, SUPERWEAPONS[kind].duration);
   w.emit({ type: 'superLaunch', team, kind, x, z });
   return '';
 }

@@ -2,7 +2,8 @@
 import { loadText, saveText } from '../app/storage';
 import { KEY_ACTION_NAMES, KEY_ACTIONS, type KeyAction, RESERVED_CODES } from '../data/keys';
 
-const STORAGE_KEY = 'rts-keys';
+/** Mit der neuen Vorgabe gilt auch ein neuer Eintrag, sonst mischten sich alte und neue Tasten. */
+const STORAGE_KEY = 'rts-keys-2';
 
 /** Beschriftung ohne Hilfe des Browsers, für deutsche Tastaturen. */
 const NAMES: Record<string, string> = {

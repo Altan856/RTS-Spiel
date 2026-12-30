@@ -57,10 +57,10 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     requires: 'raffinerie', sight: 8, height: 9.9,
   },
   turm: {
-    name: 'Wachturm', text: 'Geschützturm gegen Bodentruppen.', cost: 650, size: 2, hp: 1250, power: -2, buildTime: 8,
+    name: 'Wachturm', text: 'Geschützturm gegen alles am Boden, von Soldaten bis zu leichten Fahrzeugen.', cost: 650, size: 2, hp: 1400, power: -2, buildTime: 8,
     requires: 'kaserne', sight: 12, height: 5,
     weapon: {
-      kind: 'tower', damage: 38, cooldown: 0.85, range: 19,
+      kind: 'tower', damage: 42, cooldown: 0.8, range: 20,
       muzzle: { forward: 2.85, height: 3.78, side: 0.32 },
     },
   },
@@ -77,9 +77,9 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     },
   },
   flak: {
-    name: 'Flakbatterie', text: 'Vier Rohre im Dauerfeuer. Die Granaten platzen am Himmel und treffen alles, was in der Nähe fliegt. Weite Reichweite, stark gegen Schwärme.', cost: 850, size: 2, hp: 900, power: -2, buildTime: 9,
+    name: 'Flugabwehr', text: 'Vier Rohre füllen den Himmel mit Splittern und treffen alles, was in der Nähe fliegt. Ihr Radar sieht Flugzeuge von weitem kommen und schlägt Alarm.', cost: 850, size: 2, hp: 950, warns: 85, power: -2, buildTime: 9,
     requires: 'kaserne', sight: 19, height: 4,
-    weapon: { kind: 'flak', damage: 12, cooldown: 0.17, range: 74, sure: 50, splash: 7.5, spread: 7, muzzle: { forward: 2.1, height: 3.1, side: 0.42 } },
+    weapon: { kind: 'flak', damage: 14, cooldown: 0.17, range: 74, sure: 50, splash: 7.5, spread: 7, muzzle: { forward: 2.1, height: 3.1, side: 0.42 } },
   },
   raketen: {
     name: 'Raketenstellung', text: 'Schießt Raketensalven weit ins Vorfeld. Braucht Abstand zum Ziel.', cost: 1300, size: 2, hp: 900, power: -3, buildTime: 12,
@@ -90,7 +90,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     },
   },
   abfang: {
-    name: 'Raketenabwehr', text: 'Schießt anfliegende Raketen, Drohnen und Salven am Himmel ab. Zwanzig Abfangraketen liegen bereit, der Nachschub dauert.', cost: 1100, size: 2, hp: 850, power: -3, buildTime: 10,
+    name: 'Raketenabwehr', text: 'Holt einen Teil der anfliegenden Raketen, Drohnen und Salven vom Himmel. Acht Abfangraketen liegen bereit, der Nachschub dauert. Eine allein hält keine ganze Salve auf.', cost: 1100, size: 2, hp: 850, power: -3, buildTime: 10, limit: 3,
     requires: 'kaserne', sight: 14, height: 4.6,
   },
   schnellfeuer: {
@@ -136,7 +136,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     requires: 'raffinerie', sight: 11, height: 5, limit: 1, hub: true, flanks: 2,
   },
   waffe: {
-    name: 'Waffenzentrale', text: 'Lädt die Superwaffe deines Generals auf.', cost: 3000, size: 6, scale: 1.46, hp: 2000, power: -8, buildTime: 30, limit: 1,
+    name: 'Waffenzentrale', text: 'Lädt die Superwaffe deines Generals auf. Statt ihr kannst du auch eine Atombombe starten.', cost: 3000, size: 6, scale: 1.46, hp: 2000, power: -8, buildTime: 30, limit: 1,
     requires: 'labor', sight: 9, height: 8.8,
   },
   wohnhaus: { name: 'Wohnhaus', text: 'Leeres Haus, bietet Soldaten Deckung.', cost: 0, size: 3, hp: 1300, power: 0, buildTime: 1, sight: 11, height: 5, civil: { capacity: 6 } },
@@ -156,4 +156,6 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
 
 /** Alles, was man selbst bauen kann. */
 export const BUILDING_TYPES = (Object.keys(BUILDINGS) as BuildingType[]).filter((t) => !BUILDINGS[t].civil);
+/** Nicht mehr im Baumenü: Ihre Aufgaben haben Wachturm, Panzerabwehr und Flugabwehr übernommen. In Missionen können sie noch stehen. */
+export const RETIRED_BUILDINGS: ReadonlySet<BuildingType> = new Set(['luftabwehr', 'raketen', 'schnellfeuer', 'warnturm']);
 export const CIVIL_TYPES = (Object.keys(BUILDINGS) as BuildingType[]).filter((t) => BUILDINGS[t].civil) as CivilType[];

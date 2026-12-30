@@ -1,6 +1,6 @@
 /** Kurze Erklärungen zu den Befehlsknöpfen, am PC beim Darüberfahren. */
 export const COMMAND_HELP: Record<string, { name: string; text: string }> = {
-  cDoz: { name: 'Nächster Bulldozer', text: 'Wählt einen Bulldozer aus und springt hin. Noch einmal: der nächste.' },
+  cDoz: { name: 'Nächster Bulldozer', text: 'Wählt einen Bulldozer aus, freie zuerst. Noch einmal: der nächste. Hast du nur einen, fährt die Kamera hin.' },
   cBase: { name: 'Zur Basis', text: 'Springt zu deinem Hauptquartier.' },
   cAm: { name: 'Angriffsmarsch', text: 'Danach auf die Karte klicken: Die Truppen kämpfen sich dorthin durch, statt nur zu fahren.' },
   cGuard: { name: 'Bereich sichern', text: 'Danach auf die Karte klicken: Die Truppen bekämpfen alles im Kreis und kehren immer wieder zurück.' },

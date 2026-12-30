@@ -4,7 +4,7 @@ import type { HazardKind, ShotKind } from './superweapons';
 import type { UnitType } from './units';
 
 /** Fähigkeiten des Generals. Sie werden mit Generalspunkten in bis zu drei Stufen freigeschaltet. */
-export type PowerType = 'luft' | 'drop' | 'rep' | 'spaeh' | 'emp' | 'sperrfeuer' | 'napalm' | 'gift' | 'drohnen' | 'orbital' | 'schild' | 'sturm' | 'reserve' | 'nachschub' | 'atomrakete';
+export type PowerType = 'luft' | 'drop' | 'rep' | 'spaeh' | 'emp' | 'sperrfeuer' | 'napalm' | 'gift' | 'drohnen' | 'orbital' | 'schild' | 'sturm' | 'reserve' | 'nachschub';
 
 export interface PowerDef {
   name: string;
@@ -75,20 +75,16 @@ export const POWERS: Record<PowerType, PowerDef> = {
     name: 'Nachschub', cooldown: 150, firstReady: 60, ranks: [1, 2, 4],
     levels: ['Sofort 900 Vorräte', '1.600 Vorräte', '2.800 Vorräte'],
   },
-  atomrakete: {
-    name: 'Atomrakete', cooldown: 300, firstReady: 200, ranks: [4, 5, 5],
-    levels: ['Kleine Atomrakete, das Gebiet bleibt verstrahlt', 'Größerer Sprengkopf', 'Schwerer Sprengkopf'],
-  },
 };
 
-/** Zwei Fähigkeiten bringt die Waffengattung des Generals mit, zwei sein Land. Die Atomrakete ist bei allen die letzte. */
+/** Zwei Fähigkeiten bringt die Waffengattung des Generals mit, zwei sein Land. */
 const BY_GENERAL: Record<GeneralType, readonly PowerType[]> = { panzer: ['rep', 'reserve'], luft: ['luft', 'drop'], artillerie: ['sperrfeuer', 'emp'] };
 const BY_COUNTRY: Record<CountryType, readonly PowerType[]> = {
   usa: ['spaeh', 'orbital'], china: ['nachschub', 'drohnen'], grf: ['sturm', 'gift'], syndikat: ['spaeh', 'gift'], tuerkei: ['sturm', 'drohnen'], russland: ['sturm', 'napalm'], europa: ['schild', 'orbital'],
   arabien: ['nachschub', 'napalm'], indien: ['schild', 'sturm'], pakistan: ['schild', 'drohnen'], japan: ['schild', 'spaeh'], afrika: ['nachschub', 'sturm'], suedamerika: ['nachschub', 'spaeh'],
 };
 /** Fähigkeiten eines Generals in diesem Land, in der Reihenfolge der Karten. */
-export const powersOf = (general: GeneralType | null, country: CountryType): PowerType[] => [...BY_GENERAL[general ?? 'panzer'], ...BY_COUNTRY[country], 'atomrakete'];
+export const powersOf = (general: GeneralType | null, country: CountryType): PowerType[] => [...BY_GENERAL[general ?? 'panzer'], ...BY_COUNTRY[country]];
 
 /** Fähigkeiten, die aus einer Reihe von Einschlägen bestehen. `prey`: jeder sucht sich ein Ziel im Gebiet. `delay`: Vorwarnung, `seconds`: Dauer. */
 export interface Barrage {
@@ -107,10 +103,7 @@ export const BARRAGES: Partial<Record<PowerType, Barrage>> = {
   gift: { shot: 'gift', shots: [2, 4, 6], damage: 520, splash: 8, radius: [6, 9, 12], delay: 2.4, seconds: 3, hazard: { kind: 'gift', radius: 7, seconds: 22 } },
   drohnen: { shot: 'drohne', shots: [10, 16, 24], damage: 260, splash: 3.6, radius: [13, 16, 20], delay: 1.8, seconds: 4, prey: true },
   orbital: { shot: 'orbital', shots: [6, 10, 16], damage: 480, splash: 4, radius: [12, 15, 18], delay: 1.4, seconds: 4.5, prey: true },
-  atomrakete: { shot: 'taktik', shots: [1, 1, 1], damage: 1500, splash: 17, radius: [17, 17, 17], delay: 5, seconds: 0, hazard: { kind: 'strahlung', radius: 14, seconds: 30 } },
 };
-/** Atomrakete je Stufe: Faktor auf Schaden und Radius. */
-export const WARHEAD = [1, 1.2, 1.45] as const;
 /** Napalm aus Jets: Bomben je Stufe, Feuerfläche und Brenndauer. */
 export const NAPALM = { damage: 160, radius: 5.6, levels: [{ bombs: 9, burn: 9 }, { bombs: 15, burn: 13 }, { bombs: 24, burn: 17 }], fire: 5.5 };
 /** Schutzschirm und Sturmbefehl: Faktor auf den Schaden und auf die Feuerrate, Umkreis und Dauer je Stufe. */
@@ -122,7 +115,13 @@ export const RESERVE: readonly UnitType[][] = [['bulle', 'bulle'], ['bulle', 'bu
 export const SUPPLIES = [900, 1600, 2800] as const;
 
 /** Fähigkeiten, die dem Gegner schaden. In der Friedenszeit sind sie gesperrt. */
-export const HOSTILE_POWERS: ReadonlySet<PowerType> = new Set(['luft', 'drop', 'sperrfeuer', 'emp', 'napalm', 'gift', 'drohnen', 'orbital', 'atomrakete']);
+export const HOSTILE_POWERS: ReadonlySet<PowerType> = new Set(['luft', 'drop', 'sperrfeuer', 'emp', 'napalm', 'gift', 'drohnen', 'orbital']);
+
+/**
+ * Kurze Aufklärung am Ziel: Wer zuschlägt, sieht das Gebiet ab so vielen Sekunden vor dem ersten bis so viele nach dem letzten Einschlag,
+ * um `margin` Einheiten größer als das Zielgebiet. `rider`: so weit sieht man unter schweren Raketen im Flug.
+ */
+export const STRIKE_VIEW = { before: 2.5, after: 5, margin: 9, rider: 11 };
 
 export const POWER_TYPES = Object.keys(POWERS) as PowerType[];
 export const MAX_LEVEL = 3;
@@ -174,7 +173,6 @@ export function powerRadius(power: PowerType, level: number): number {
   if (power === 'spaeh') return SCAN.levels[i]!.radius;
   if (power === 'emp') return EMP.levels[i]!.radius;
   const barrage = BARRAGES[power];
-  if (power === 'atomrakete') return barrage!.splash * WARHEAD[i]!;
   if (barrage) return barrage.radius[i]!;
   if (power === 'schild' || power === 'sturm') return AURAS[power].levels[i]!.radius;
   return power === 'luft' || power === 'napalm' ? 9 : 6;

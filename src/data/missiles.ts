@@ -55,7 +55,7 @@ export interface ShieldDef {
 
 /** Zwei Schichten wie in echt: die Raketenabwehr für Salven und Drohnen, die Fernabwehr für die großen Brocken. */
 export const SHIELDS: { abfang: ShieldDef; kuppel: ShieldDef } = {
-  abfang: { covers: 48, stock: 20, every: 1.7, interval: 0.16, light: 0.9, heavy: 0.07, power: 1, speed: 46, height: 3.4, size: 0.85 },
+  abfang: { covers: 38, stock: 8, every: 5, interval: 0.42, light: 0.62, heavy: 0.04, power: 1, speed: 46, height: 3.4, size: 0.85 },
   kuppel: { covers: 70, stock: 4, every: 5, interval: 0.7, light: 0, heavy: 0.8, power: 2, speed: 66, height: 4.6, size: 1.7 },
 };
 
