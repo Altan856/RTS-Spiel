@@ -45,7 +45,7 @@ describe('Friedenszeit', () => {
   });
 
   it('mehrere Gegner greifen nacheinander an', () => {
-    const w = createMatch(1, 6, [1, 2], ['panzer', 'panzer', 'panzer'], ['usa', 'russland', 'china'], { map: 'altstadt', sides: [0, 1, 1], truce: 300 });
+    const w = createMatch(1, 6, [1, 2], ['panzer', 'panzer', 'panzer'], ['usa', 'russland', 'china'], { map: 'grossstadt', sides: [0, 1, 1], truce: 300 });
     expect(w.ai[2]!.nextWave - w.ai[1]!.nextWave).toBe(TRUCE.stagger);
   });
 

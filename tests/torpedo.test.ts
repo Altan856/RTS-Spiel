@@ -1,5 +1,5 @@
 import { afterAll, expect, it } from 'vitest';
-import { cellAt, cellX, cellZ, useMap } from '../src/map/terrain';
+import { cellX, cellZ, SEA_ROOM, useMap } from '../src/map/terrain';
 import { shoot } from '../src/sim/combat';
 import { execute } from '../src/sim/commands';
 import { loadWorld, saveWorld } from '../src/sim/save';
@@ -15,7 +15,8 @@ function setup() {
   const hq = w.buildings[0]!;
   const field = spawnBuilding(w, 'flugfeld', 0, hq.cellX - 12, hq.cellZ, true);
   const jets = [spawnUnit(w, 'habicht', 0, field.x, field.z), spawnUnit(w, 'habicht', 0, field.x + 2, field.z)];
-  const c = cellAt(108, 108);
+  // Mitten auf dem freien Wasser
+  const c = SEA_ROOM.indexOf(Math.max(...SEA_ROOM));
   const ship = spawnUnit(w, 'zerstoerer', 1, cellX(c), cellZ(c), { stance: 'ruhe' });
   // Bis sie gelandet sind und am Stellplatz stehen
   for (let i = 0; i < 60 && jets.some((u) => u.flight!.phase !== 'parked'); i++) run(w, 1);
@@ -96,7 +97,7 @@ it('Volltreffer: Raketen von hinten zerstören Panzer oft sofort, von vorn selte
 
 it('Torpedos versenken Boote sofort, reißen großen Schiffen Lecks, und die Mannschaft dichtet sie ab', () => {
   const { w } = setup();
-  const c = cellAt(108, 108);
+  const c = SEA_ROOM.indexOf(Math.max(...SEA_ROOM));
   const [x, z] = [cellX(c), cellZ(c)];
   const shot = (type: 'patrouille' | 'schlachtschiff', n: number): ReturnType<typeof spawnUnit>[] =>
     Array.from({ length: n }, () => {

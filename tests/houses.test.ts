@@ -21,11 +21,11 @@ const find = (w: World, type: string): House => w.houses.find((h) => h.type === 
 
 describe('Zivilgebäude', () => {
   it('stehen auf freiem Grund, gespiegelt und in allen Arten', () => {
-    const w = createMatch(1, 3, [], ['panzer', 'panzer'], ['usa', 'china'], { map: 'kreuzstadt' });
+    const w = createMatch(1, 3, [], ['panzer', 'panzer'], ['usa', 'china'], { map: 'grossstadt' });
     // Für zugebaute Höfe fallen einzelne Häuser weg, immer samt Spiegelbild
     const planned = (MAP.houses.length + STREETS.plots.length) * 2;
     expect(w.houses.length).toBeLessThanOrEqual(planned);
-    expect(w.houses.length).toBeGreaterThanOrEqual(planned - 6);
+    expect(w.houses.length).toBeGreaterThanOrEqual(planned - 10);
     expect(w.houses.length % 2).toBe(0);
     for (const h of w.houses) for (const c of footprint(h)) expect(ROCK_CELLS[c] || ROAD_CELLS[c] || ORE_AT[c]! >= 0, `${h.type} ${h.cellX}/${h.cellZ}`).toBe(false);
   });
@@ -53,7 +53,7 @@ describe('Zivilgebäude', () => {
   });
 
   it('zwei Trupps kommen in einer schmalen Gasse aneinander vorbei und in ihre Häuser', () => {
-    const w = createMatch(1, 5, [], ['luft', 'panzer'], ['usa', 'russland'], { map: 'schlucht' });
+    const w = createMatch(1, 5, [], ['luft', 'panzer'], ['usa', 'russland'], { map: 'canyon' });
     w.sandbox = true;
     w.units = [];
     // Zwei Häuser Wand an Wand mitten in der Stadt

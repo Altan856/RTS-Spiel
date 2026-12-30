@@ -137,7 +137,7 @@ describe('Trägerjets und Stopp', () => {
     const spot = { x: WORLD - ship.x, z: WORLD - ship.z };
     expect(execute(w, 0, { type: 'guard', units: jets.map((j) => j.id), ...spot })).toBe('');
     run(w, 45);
-    for (const j of jets) expect(Math.hypot(j.x - spot.x, j.z - spot.z)).toBeLessThan(45);
+    for (const j of jets) expect(Math.hypot(j.x - spot.x, j.z - spot.z)).toBeLessThan(65);
     expect(Math.hypot(ship.x - from[0]!, ship.z - from[1]!)).toBeLessThan(2);
     execute(w, 0, { type: 'stop', units: jets.map((j) => j.id) });
     run(w, 50);

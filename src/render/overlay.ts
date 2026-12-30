@@ -1,4 +1,5 @@
 /** Zweite Zeichenfläche über dem 3D-Bild: Lebensbalken, Rangabzeichen, Auswahlrahmen, Zielmarken. */
+import { TOWN_HOLD } from '../data/city';
 import { missionOf, zoneOf } from '../sim/mission';
 import { HUMAN } from '../core/player';
 import { type World } from '../sim/types';
@@ -460,12 +461,31 @@ function drawWarnings(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): 
   }
 }
 
+/** Städte: Kreis in der Farbe des Besitzers, darüber der Name. Gehört sie dir, steht dabei, wann das nächste Fahrzeug kommt. */
+function drawTowns(ctx: CanvasRenderingContext2D, stage: Stage, w: World): void {
+  for (const t of w.towns) {
+    const color = t.team === null ? '#e9e2cf' : TEAM_COLORS[w.colors[t.team]].ui;
+    worldCircle(ctx, stage, t, TOWN_HOLD.radius, color, 2.5, t.team === null ? [12, 9] : []);
+    if (t.progress > 0 && t.claim !== null) worldCircle(ctx, stage, t, (TOWN_HOLD.radius * t.progress) / TOWN_HOLD.seconds, TEAM_COLORS[w.colors[t.claim]].ui, 3.5);
+    const [x, y] = stage.toScreen(t.x, 9, t.z);
+    const text = t.team === HUMAN ? `${t.name}  ${Math.max(0, Math.ceil(t.next - w.time))} s` : t.name;
+    ctx.font = '700 15px "Saira Semi Condensed", sans-serif';
+    const half = ctx.measureText(text).width / 2 + 11;
+    ctx.fillStyle = 'rgba(8,22,26,.82)';
+    ctx.fillRect(x - half, y - 12, half * 2, 24);
+    ctx.fillStyle = color;
+    ctx.fillRect(x - half, y + 10, half * 2, 2.5);
+    ctx.fillText(text, x, y);
+  }
+}
+
 /** Umkämpfte Stellungen und Kisten: Kreis am Boden, Schild mit Buchstabe oder Restzeit. */
 function drawVariety(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
   const w = s.world;
-  if (!w.variety) return;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  drawTowns(ctx, stage, w);
+  if (!w.variety) return;
   for (const z of w.variety.zones) {
     const color = sideColor(w, z.side) ?? '#e9e2cf';
     worldCircle(ctx, stage, z, ZONES.radius, color, 3, z.side === null ? [12, 9] : []);

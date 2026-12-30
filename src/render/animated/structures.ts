@@ -5,6 +5,7 @@ import { LANDING, type MountDef } from '../../data/ships';
 import type { Team } from '../../sim/types';
 import { InstanceBatch, paintFor, pose } from '../instances';
 import { type Model } from '../models/assets';
+import { ducking } from '../bridges';
 import { surfaceMaterial } from '../surface';
 
 const SHADOWS = { castShadow: true, receiveShadow: true };
@@ -216,7 +217,7 @@ export class ShipRenderer {
     this.tubes = model.parts.rohre?.at ?? null;
     this.radars = Object.entries(model.parts).filter(([name]) => name.startsWith('radar')).map(([name, part]) => [name, part!.at]);
     for (const burnt of [false, true]) {
-      const material = surfaceMaterial(model.maps, { burnt });
+      const material = surfaceMaterial(model.maps, { burnt, deform: ducking });
       this.batches[`${burnt}`] = new Map(Object.entries(model.parts).map(([name, part]) => [name, new InstanceBatch(scene, part!.geometry, material, SHADOWS, 4)]));
     }
   }

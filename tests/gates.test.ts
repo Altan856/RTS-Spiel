@@ -60,7 +60,8 @@ it('Gegner kommen nicht durch, sondern schießen sich den Weg frei', () => {
   }
   expect(through, 'vor dem Aufschießen drinnen').toBe(false);
   expect(doors.some((b) => b.dead)).toBe(true);
-  run(w, 40);
+  // Unterwegs nehmen sie noch mit, was in Schussweite steht
+  run(w, 75);
   expect(foes.some((u) => Math.max(Math.abs(u.x - x), Math.abs(u.z - z)) < r)).toBe(true);
 });
 
@@ -74,7 +75,8 @@ it('Tor nachträglich einbauen, wieder zumauern und speichern', () => {
   const loaded = loadWorld(JSON.parse(JSON.stringify(saveWorld(w))))!;
   expect(loaded.gates).toBe(6);
   expect(loaded.buildings.filter((b) => b.gate).every((b) => b.maxHp > BUILDINGS.mauer.hp * 1.5 && loaded.gateAt[cellAt(b.x, b.z)] === 1)).toBe(true);
-  expect(execute(w, 0, { type: 'gate', wall: piece.id })).toBe('');
+  const fresh = walls(w).filter((b) => b.gate).reduce((a, b) => (Math.hypot(b.x - piece.x, b.z - piece.z) < Math.hypot(a.x - piece.x, a.z - piece.z) ? b : a));
+  expect(execute(w, 0, { type: 'gate', wall: fresh.id })).toBe('');
   expect(walls(w).filter((b) => b.gate)).toHaveLength(WALLS.gate.pieces);
   // Das letzte Tor darf nicht zu, sonst wäre der Ring dicht
   expect(execute(w, 0, { type: 'gate', wall: walls(w).find((b) => b.gate)!.id })).toContain('niemand mehr durch');

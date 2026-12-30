@@ -49,12 +49,14 @@ const hasGate = (w: World, team: Team, [x, z]: [number, number]): boolean => w.b
 function plan(w: World, team: Team, ai: AiState, own: Building[], base: Building, foe: Team): Rampart | null {
   const W = AI.walls;
   const [fx, fz] = w.homes[foe];
-  const field = fieldToCell(w, freeCellNear(w, fz * GRID + fx), true);
+  const goal = freeCellNear(w, fz * GRID + fx);
+  const field = fieldToCell(w, goal, true);
   const size = W.style[ai.style] ?? 1;
   let [x, z] = [base.x, base.z];
   let best: (Rampart & { count: number }) | null = null;
   for (let i = 0; i < 40; i++) {
-    const next = nextWaypoint(w, x, z, field, 1.4);
+    // Zwischen den eigenen Gebäuden ist es oft zu eng für Panzer, dort zählt der Fußweg
+    const next = nextWaypoint(w, x, z, field, 1.4) ?? nextWaypoint(w, x, z, fieldToCell(w, goal));
     if (!next) break;
     const length = Math.hypot(next[0] - x, next[1] - z);
     if (length < 0.1) break;

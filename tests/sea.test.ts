@@ -24,7 +24,10 @@ function harbourSite(w: World): [number, number] {
   return spots.find(([x, z]) => whyNotHere(w, 'werft', x, z) === '')!;
 }
 /** Stelle mitten im Meer, möglichst weit weg vom Ufer. */
-const openSea = (): [number, number] => [cellX(cellAt(108, 108)), cellZ(cellAt(108, 108))];
+const openSea = (): [number, number] => {
+  const c = SEA_ROOM.indexOf(Math.max(...SEA_ROOM));
+  return [cellX(c), cellZ(c)];
+};
 
 afterAll(() => useMap('rotfels'));
 
@@ -50,7 +53,7 @@ describe('Seekrieg', () => {
     expect(ship).toBeDefined();
     const [sx, sz] = openSea();
     execute(w, 0, { type: 'move', units: [ship.id], x: sx, z: sz });
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 75; i++) {
       run(w, 1);
       expect(SEA_CELLS[cellAt(ship.x, ship.z)]).toBe(1);
     }
@@ -252,7 +255,7 @@ it('das Landungsboot nimmt zwei Fahrzeuge mit, aber kein drittes', () => {
 });
 
 it('der Computer findet auch eine weiter entfernte Küste für seinen Hafen', () => {
-  for (const map of ['fjord', 'meerenge'] as const) {
+  for (const map of ['fjord', 'zweistrom'] as const) {
     const w = createMatch(1, 3, [1], [null, 'panzer'], ['usa', 'russland'], { map, money: 60000 });
     const hq = w.buildings.find((b) => b.team === 1)!;
     for (const [type, x, z] of [['kraftwerk', -9, 0], ['kraftwerk', -9, 6], ['raffinerie', -9, 13], ['raffinerie', 0, 14], ['kaserne', 9, 8], ['fabrik', 9, -8], ['labor', 0, -12]] as const) spawnBuilding(w, type, 1, hq.cellX + x, hq.cellZ + z, true);

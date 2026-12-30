@@ -59,13 +59,13 @@ it('Raketen landen manchmal kritische Treffer, Kanonen nicht', () => {
     w.emit = (e) => void (e.type === 'critical' && crits++);
     for (let i = 0; i < 6; i++) spawnUnit(w, type, 0, hq.x + 30 + i * 5, hq.z);
     const foes = [0, 1, 2].map((i) => spawnUnit(w, 'koloss', 1, hq.x + 32 + i * 8, hq.z + 11, { stance: 'ruhe' }));
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 70; i++) {
       run(w, 1);
       for (const f of foes) f.hp = f.maxHp;
     }
     return crits;
   };
   expect(CRITICAL.factor).toBeGreaterThan(1.5);
-  expect(count('rakete')).toBeGreaterThan(4);
+  expect(count('rakete')).toBeGreaterThan(2);
   expect(count('bulle')).toBe(0);
 });

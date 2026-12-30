@@ -140,6 +140,16 @@ export class Minimap {
       ctx.arc(s.x * this.perUnit, s.z * this.perUnit, SUPERWEAPONS[s.kind].radius * this.perUnit, 0, 7);
       ctx.stroke();
     }
+    for (const t of w.towns) {
+      const [x, z] = [t.x * this.perUnit, t.z * this.perUnit];
+      ctx.strokeStyle = t.team === null ? '#fff' : colors[t.team]!;
+      ctx.fillStyle = t.team === null ? 'rgba(8,22,26,.7)' : colors[t.team]!;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.rect(x - 6, z - 6, 12, 12);
+      ctx.fill();
+      ctx.stroke();
+    }
     for (const z of w.variety?.zones ?? []) {
       ctx.strokeStyle = ctx.fillStyle = sideColor(w, z.side) ?? '#fff';
       ctx.lineWidth = 3;

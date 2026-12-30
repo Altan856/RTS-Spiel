@@ -15,7 +15,7 @@ import { addHouse } from './houses';
 import { clearSite } from './reserve';
 import { buildingsChanged, createWorld, defOf, spawnBuilding, spawnUnit, updateVision } from './world';
 
-const VERSION = 34;
+const VERSION = 35;
 
 interface SavedUnit {
   type: UnitType; team: Team; x: number; z: number; heading: number; hp: number;
@@ -54,6 +54,7 @@ export interface SaveGame {
   careers: World['careers'];
   scans: Scan[];
   variety: World['variety'];
+  towns: World['towns'];
   homes: World['homes'];
   hazards: Hazard[];
   mission: World['mission'];
@@ -90,7 +91,7 @@ export function saveWorld(w: World): SaveGame {
     daytime: w.daytime,
     careers: w.careers,
     scans: w.scans,
-    variety: w.variety,
+    variety: w.variety, towns: w.towns,
     homes: w.homes,
     hazards: w.hazards,
     mission: w.mission,
@@ -148,6 +149,7 @@ export function loadWorld(raw: unknown): World | null {
   w.careers = s.careers;
   w.scans = s.scans;
   w.variety = s.variety;
+  w.towns = s.towns;
   w.homes = s.homes;
   w.hazards = s.hazards;
   w.mission = s.mission;

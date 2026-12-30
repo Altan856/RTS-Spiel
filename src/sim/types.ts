@@ -188,6 +188,8 @@ export interface Unit extends EntityBase {
   refit: number;
   /** Träger: Das Deck brennt, schon gemeldet. */
   ablaze?: boolean;
+  /** Geschenk einer eroberten Stadt. */
+  gift?: boolean;
   /** Weitere Geschütze, siehe `MOUNTS`. */
   mounts: MountState[];
   /** Einsatz der Bordjets eines Trägers: Ort oder Ziel. Der Träger bleibt, wo er ist. */
@@ -592,6 +594,8 @@ export type GameEvent =
   | { type: 'supplies'; team: Team; amount: number }
   | { type: 'event'; kind: EventType; name: string; text: string; at: { x: number; z: number } | null }
   | { type: 'crateTaken'; team: Team; content: Crate['content']; amount: number; x: number; z: number }
+  | { type: 'townTaken'; team: Team; name: string; x: number; z: number }
+  | { type: 'townGift'; team: Team; unit: UnitType | null; money: number; name: string; x: number; z: number }
   | { type: 'zoneTaken'; side: number; name: string; x: number; z: number }
   /** `weapon`: womit zerstört, null beim Verkauf. `fromX`, `fromZ`: Herkunft des Schadens. */
   | { type: 'killed'; entity: Entity; weapon: WeaponKind | null; fromX: number; fromZ: number }
@@ -625,6 +629,20 @@ export type GameEvent =
   | { type: 'story'; text: string }
   | { type: 'oreChanged' }
   | { type: 'gridChanged' };
+
+/** Stadt, die man erobern kann. */
+export interface TownHold {
+  x: number;
+  z: number;
+  name: string;
+  team: Team | null;
+  /** Wer sie gerade einnimmt und wie weit, in Sekunden. */
+  claim: Team | null;
+  progress: number;
+  /** Nächste Lieferung (Spielzeit) und wie viele Fahrzeuge schon kamen. */
+  next: number;
+  sent: number;
+}
 
 export interface World {
   map: MapType;
@@ -669,6 +687,8 @@ export interface World {
   scans: Scan[];
   /** Ereignisse und Siegziel, null in Kampagne und Einführung. */
   variety: Variety | null;
+  /** Städte der Karte und wem sie gehören. */
+  towns: TownHold[];
   hazards: Hazard[];
   hazardIn: number;
   /** Erforschte Verbesserungen je Seite. */

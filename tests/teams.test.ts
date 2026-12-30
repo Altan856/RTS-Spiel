@@ -23,7 +23,7 @@ const match = (mode: keyof typeof MODES, map: World['map'], ai: Team[] = [], mon
 
 describe('Teams', () => {
   it('Verbündete starten auf derselben Hälfte und sehen dasselbe', () => {
-    const w = match('zwei', 'kreuzstadt');
+    const w = match('zwei', 'grossstadt');
     expect(w.teams).toEqual([0, 1, 2, 3]);
     const near = (a: Team, b: Team): number => Math.hypot(w.homes[a][0] - w.homes[b][0], w.homes[a][1] - w.homes[b][1]);
     expect(near(0, 2)).toBeLessThan(near(0, 1));
@@ -34,7 +34,7 @@ describe('Teams', () => {
   });
 
   it('Verbündete schießen nicht aufeinander und lassen sich nicht angreifen, Gegner schon', () => {
-    const w = match('zwei', 'kreuzstadt');
+    const w = match('zwei', 'grossstadt');
     w.units.length = 0;
     const mine = spawnUnit(w, 'bulle', 0, 40, 200);
     const friend = spawnUnit(w, 'bulle', 2, 46, 200);
@@ -48,7 +48,7 @@ describe('Teams', () => {
   });
 
   it('gewonnen ist erst, wenn das ganze gegnerische Bündnis gefallen ist', () => {
-    const w = match('zwei', 'kreuzstadt');
+    const w = match('zwei', 'grossstadt');
     const raze = (team: Team): void => {
       w.buildings = w.buildings.filter((b) => b.team !== team);
     };
@@ -63,7 +63,7 @@ describe('Teams', () => {
     expect(w.result).toBe(1);
   });
 
-  it.each([['zwei', 'zweistrom'], ['drei', 'metropole'], ['alle', 'kreuzstadt']] as const)('%s auf %s: alle Computer bauen eine Basis und Truppen', (mode, map) => {
+  it.each([['zwei', 'zweistrom'], ['drei', 'dreistaedte'], ['alle', 'grossstadt']] as const)('%s auf %s: alle Computer bauen eine Basis und Truppen', (mode, map) => {
     const w = match(mode, map, MODES[mode].sides.map((_, i) => i as Team));
     run(w, 150);
     for (const team of w.teams) {

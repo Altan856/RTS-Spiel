@@ -72,7 +72,7 @@ describe('Fähigkeiten', () => {
     expect(w.money[0]! - before).toBe(SUPPLIES[0]);
     arm(w, 'reserve', 3);
     execute(w, 0, { type: 'power', power: 'reserve', x: 100, z: 120 });
-    run(w, 40);
+    run(w, 75);
     const tanks = w.units.filter((u) => u.team === 0 && u.def.armor === 'vehicle');
     expect(tanks).toHaveLength(5);
     for (const t of tanks) expect(Math.hypot(t.x - 100, t.z - 120)).toBeLessThan(20);

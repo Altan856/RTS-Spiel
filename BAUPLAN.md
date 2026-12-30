@@ -285,6 +285,9 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 171. Schlachtschiff neu gezeichnet: schlanker Rumpf, zwei Drillingstürme mit hebbaren Rohren, Gittermast. Große Schiffe legen sich im Gefecht breitseits, damit alle Türme feuern. Träger kleiner
 - [x] 172. Träger: Bordjets so groß wie die vom Flughafen, Start mit hörbarem Nachbrenner. „Bereich sichern“ gilt, bis man Stopp drückt, auch nach Verlusten. Jeder Klick schickt die Jets, das Schiff fährt nur mit „Schiff fahren“
 - [x] 173. Computergegner kommt vor allem am Boden, Fallschirmtruppen sind seltener und kleiner
+- [x] 174. Alle Karten neu: 15 statt 28, größer und jede mit eigener Idee. Sechs Landkarten, fünf mit Meer und Brücken, vier fast nur aus Wasser
+- [x] 175. Hohe Schrägseilbrücken: oben fahren Panzer, darunter Schiffe. Sehr hohe Masten fahren beim Durchfahren ein
+- [x] 176. Städte erobern: Wer die Mitte hält, bekommt jede Minute ein Fahrzeug und Vorräte. Auch der Computer besetzt sie
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

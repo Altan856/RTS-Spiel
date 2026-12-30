@@ -1,8 +1,8 @@
 /** Straßen und Städte einer Karte. Alles in Zellen, punktsymmetrisch wie der Rest der Karte. Kennt keine Grafik. */
-import { sq } from '../core/math';
+import { smoothstep, sq } from '../core/math';
 import { MapRng } from '../core/rng';
 import { BUILDINGS, type CivilType } from '../data/buildings';
-import { type MapDef, TOWN } from '../data/map';
+import { type MapDef, SPAN, TOWN } from '../data/map';
 
 export interface Road {
   points: [number, number][];
@@ -16,6 +16,17 @@ export interface Junction { x: number; z: number; half: number; angle: number; c
 export interface HousePlot { type: CivilType; x: number; z: number }
 /** Freier Häuserblock: Platz mit Bäumen und Bänken. */
 export interface Park { x: number; z: number; size: number }
+
+/** Hohe Brücke: ein Stück einer Straße samt beiden Auffahrten. Lagen in Zellen entlang der Straße. */
+export interface Span {
+  points: [number, number][];
+  /** Weg bis zu jedem Punkt. */
+  way: number[];
+  half: number;
+  /** Beginn und Ende des Wassers, dazu Beginn und Ende samt Auffahrt. */
+  wet: [number, number];
+  all: [number, number];
+}
 
 export interface Streets { roads: Road[]; junctions: Junction[]; plots: HousePlot[]; parks: Park[]; towns: { x: number; z: number; w: number; d: number }[] }
 
@@ -231,4 +242,46 @@ export function roadRaster(roads: Road[], grid: number, fine: number, far: numbe
     }
   }
   return out;
+}
+
+/** Höhe der Fahrbahn: an beiden Enden am Boden, weich ansteigend, über dem Wasser ganz oben. */
+export function spanHeight(b: Span, s: number): number {
+  const d = Math.min(s - b.all[0], b.all[1] - s);
+  return SPAN.high * smoothstep(0, SPAN.climb, d);
+}
+
+/** Stelle auf der Brücke nach `s` Zellen Weg. */
+export function spanPoint(b: Span, s: number): { x: number; z: number; dx: number; dz: number } {
+  let i = 0;
+  while (i + 2 < b.way.length && b.way[i + 1]! < s) i++;
+  const [[ax, az], [bx, bz]] = [b.points[i]!, b.points[i + 1]!];
+  const length = b.way[i + 1]! - b.way[i]! || 1;
+  const t = (s - b.way[i]!) / length;
+  return { x: ax + (bx - ax) * t, z: az + (bz - az) * t, dx: (bx - ax) / length, dz: (bz - az) / length };
+}
+
+/** Überall, wo eine Straße breites Wasser quert, steht eine hohe Brücke. `wet`: Ist hier Wasser? */
+export function findSpans(roads: Road[], wet: (x: number, z: number) => boolean): Span[] {
+  const spans: Span[] = [];
+  for (const r of roads) {
+    const way = [0];
+    for (let i = 1; i < r.points.length; i++) way.push(way[i - 1]! + Math.hypot(r.points[i]![0] - r.points[i - 1]![0], r.points[i]![1] - r.points[i - 1]![1]));
+    const total = way.at(-1)!;
+    const probe: Span = { points: r.points, way, half: r.half, wet: [0, 0], all: [0, 0] };
+    let from = -1;
+    let last = -1;
+    const close = (): void => {
+      if (from >= 0 && last - from >= SPAN.from) spans.push({ ...probe, wet: [from, last], all: [Math.max(0, from - SPAN.ramp), Math.min(total, last + SPAN.ramp)] });
+      from = -1;
+    };
+    for (let s = 0; s <= total; s += 0.25) {
+      const { x, z } = spanPoint(probe, s);
+      if (wet(x, z)) {
+        if (from < 0) from = s;
+        last = s;
+      } else if (from >= 0 && s - last > 5) close();
+    }
+    close();
+  }
+  return spans;
 }

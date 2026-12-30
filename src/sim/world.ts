@@ -1,5 +1,6 @@
 /** Spielwelt anlegen, Einheiten und Gebäude erzeugen, Zustand abfragen. */
 import { addVariety } from './variety';
+import { foundTowns } from './towns';
 import {  STYLES, STYLE_TYPES, type StyleType, type VictoryType } from '../data/variety';
 import { clamp } from '../core/math';
 import type { Daytime } from '../data/light';
@@ -77,6 +78,7 @@ export function createWorld(difficulty: Difficulty, seed: number, map: MapType =
     superStrikes: [],
     scans: [],
     variety: null,
+    towns: [],
     hazards: [],
     hazardIn: 0,
     upgrades: each(() => []),
@@ -205,6 +207,7 @@ export function createMatch(
   }
   placeHouses(w);
   reserveSites(w);
+  foundTowns(w);
   if (events || goal !== 'vernichten') addVariety(w, events, goal);
   updateVision(w);
   return w;

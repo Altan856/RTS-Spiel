@@ -1,9 +1,9 @@
 /** Karte: Geländeform, begehbare Zellen und Kupfervorkommen. Kennt keine Grafik. */
 import { clamp, lerp, smoothstep, sq } from '../core/math';
 import { MapRng } from '../core/rng';
-import { DECK, type Ellipse, MAP_CELL, MAP_GRID, type MapDef, MAPS, type MapType } from '../data/map';
+import { DECK, SPAN, type Ellipse, MAP_CELL, MAP_GRID, type MapDef, MAPS, type MapType } from '../data/map';
 import { HILLS } from '../data/landscape';
-import { planStreets, roadRaster, type Streets } from './roads';
+import { findSpans, planStreets, roadRaster, type Span, spanHeight, spanPoint, type Streets } from './roads';
 
 export const CELL = MAP_CELL;
 /** Größe der geladenen Karte: Zellen je Seite, Spieleinheiten je Seite, alle Zellen. Ändert sich mit `useMap`. */
@@ -40,6 +40,9 @@ const mirrored = (list: readonly Ellipse[]): Ellipse[] => [...list, ...list.map(
 let rocks: Ellipse[] = [];
 let lakes: Ellipse[] = [];
 let islands: Ellipse[] = [];
+let isles: Ellipse[] = [];
+/** Inseln oder ein Meer, nicht nur Teiche. */
+let hasCoast = false;
 /** Straßen, Kreuzungen und Häuser der Städte. */
 export let STREETS: Streets = { roads: [], junctions: [], plots: [], parks: [], towns: [] };
 
@@ -54,6 +57,57 @@ export function roadDistance(cx: number, cz: number): number {
   const [i, j] = [Math.floor(x), Math.floor(z)];
   const k = j * row + i;
   return lerp(lerp(roadGrid[k]!, roadGrid[k + 1]!, x - i), lerp(roadGrid[k + row]!, roadGrid[k + row + 1]!, x - i), z - j);
+}
+
+/** Hohe Brücken der Karte, und ihre Fahrbahnhöhe in halben Zellen gerastert. −1 = hier ist keine. */
+export let SPANS: Span[] = [];
+let deckGrid = new Float32Array(0);
+/** Höhe der Fahrbahn über einer Stelle in Zellen, −1 ohne hohe Brücke. */
+function spanAt(cx: number, cz: number): number {
+  if (!deckGrid.length) return -1;
+  const row = GRID * ROAD_FINE + 1;
+  const [x, z] = [clamp(cx * ROAD_FINE, 0, row - 1.001), clamp(cz * ROAD_FINE, 0, row - 1.001)];
+  const [i, j] = [Math.floor(x), Math.floor(z)];
+  let [sum, weight] = [0, 0];
+  for (const [a, b, share] of [[0, 0, (1 - x + i) * (1 - z + j)], [1, 0, (x - i) * (1 - z + j)], [0, 1, (1 - x + i) * (z - j)], [1, 1, (x - i) * (z - j)]] as const) {
+    const h = deckGrid[(j + b) * row + i + a]!;
+    if (h >= 0) [sum, weight] = [sum + h * share, weight + share];
+  }
+  return weight > 0.02 ? sum / weight : -1;
+}
+/** Fahrbahnhöhe an einer Stelle in Spieleinheiten, ob hohe oder flache Brücke. */
+export function deckAt(x: number, z: number): number {
+  const h = spanAt(x / CELL, z / CELL);
+  return h < 0 ? DECK : Math.max(h, groundAt(x, z));
+}
+
+function layDecks(): void {
+  SPANS = findSpans(STREETS.roads, (x, z) => lakeField(x, z) > -0.1);
+  deckGrid = new Float32Array(0);
+  if (!SPANS.length) return;
+  const row = GRID * ROAD_FINE + 1;
+  deckGrid = new Float32Array(row * row).fill(-1);
+  for (const b of SPANS) for (let s = b.all[0]; s <= b.all[1]; s += 0.2) {
+    const p = spanPoint(b, s);
+    const h = spanHeight(b, s);
+    for (let o = -b.half - 1; o <= b.half + 1; o += 0.25) {
+      const [i, j] = [Math.round((p.x + p.dz * o) * ROAD_FINE), Math.round((p.z - p.dx * o) * ROAD_FINE)];
+      if (i >= 0 && j >= 0 && i < row && j < row) deckGrid[j * row + i] = h;
+    }
+  }
+}
+
+/** Liegt die Stelle in der Fahrrinne unter einer hohen Brücke, frei von Pfeilern? */
+function inChannel(cx: number, cz: number): boolean {
+  return SPANS.some((b) => {
+    const width = b.wet[1] - b.wet[0];
+    const [from, to] = [b.wet[0] + width * SPAN.tower + 1.6, b.wet[1] - width * SPAN.tower - 1.6];
+    for (let s = from; s <= to; s += 0.5) {
+      const p = spanPoint(b, s);
+      if (Math.hypot(p.x - cx, p.z - cz) < b.half + 2.4 && Math.abs((cx - p.x) * p.dx + (cz - p.z) * p.dz) < 0.6) return true;
+    }
+    return false;
+  });
 }
 
 /** 1 in der Stadt, am Rand auslaufend. Dort ist der Boden eben und frei von Felsen. */
@@ -83,9 +137,12 @@ export function rockField(cx: number, cz: number): number {
 
 /** Seefeld in Zellkoordinaten: über 0 liegt Wasser. */
 export function lakeField(cx: number, cz: number): number {
-  const noise = symmetric((x, z) => fbm(x * 0.25 + 40, z * 0.25), cx, cz) * 0.4;
+  let noise = symmetric((x, z) => fbm(x * 0.25 + 40, z * 0.25), cx, cz) * 0.4;
+  // Buchten und Landzungen, damit keine Insel rund und kein Ufer gerade ist. In Städten und an Straßen bleibt die Küste, wo sie ist
+  if (hasCoast) noise += symmetric((x, z) => fbm(x * 0.052 + 11, z * 0.052 + 70), cx, cz) * (islands.length ? 1.15 : 0.7) * smoothstep(1, ROAD_FAR, roadDistance(cx, cz));
   if (islands.length) return -inEllipses(islands, cx, cz) * 1.6 + noise;
-  return inEllipses(lakes, cx, cz) + noise;
+  const water = inEllipses(lakes, cx, cz);
+  return (isles.length ? Math.min(water, -inEllipses(isles, cx, cz) * 1.6) : water) + noise;
 }
 
 /** Stellen, die eben bleiben: Mitte x, Mitte z und Abstand, ab dem es hügelig werden darf. */
@@ -129,7 +186,7 @@ export function computeHeight(x: number, z: number): number {
   const lake = lakeField(cx, cz);
   h += hills(cx, cz, lake);
   if (lake > -0.1) h -= smoothstep(-0.1, 0.5, lake) * 2.4;
-  if (lake > -0.8 && lake < 0.05 && roadGrid.length) {
+  if (lake > -0.8 && lake < 0.05 && roadGrid.length && spanAt(cx, cz) < 0) {
     // Rampe hinauf zur Brücke
     const ramp = smoothstep(1.4, -0.2, roadDistance(cx, cz)) * smoothstep(-0.8, -0.16, lake) * smoothstep(0.05, -0.08, lake);
     h = lerp(h, DECK, ramp);
@@ -138,13 +195,13 @@ export function computeHeight(x: number, z: number): number {
 }
 
 /** Höhenraster, zugleich die Eckpunkte des Geländemodells. */
-const HEIGHTS_PER_CELL = 300 / MAP_GRID;
+const HEIGHTS_PER_CELL = 2;
 export let HEIGHT_SEGMENTS = 0;
 let HEIGHT_ROW = 0;
 let HEIGHTS = new Float32Array(0);
 
 /** Höhe, auf der jemand steht: das Gelände oder die Fahrbahn einer Brücke. */
-export const heightAt = (x: number, z: number): number => (hasBridge && BRIDGE_CELLS[cellAt(x, z)] ? DECK : groundAt(x, z));
+export const heightAt = (x: number, z: number): number => (hasBridge && BRIDGE_CELLS[cellAt(x, z)] ? deckAt(x, z) : groundAt(x, z));
 
 /** Geländehöhe an einer Stelle, zwischen den Rasterpunkten gemittelt. */
 export function groundAt(x: number, z: number): number {
@@ -213,11 +270,13 @@ function markCells(): void {
       const rock = rockField(x + 0.5, z + 0.5);
       const road = roadDistance(x + 0.5, z + 0.5);
       ROAD_CELLS[c] = road < 0.1 ? 1 : 0;
-      const bridge = road < 0.1 && lake > -0.1;
+      const high = spanAt(x + 0.5, z + 0.5);
+      const bridge = road < 0.1 && (lake > -0.1 || high > 0.3);
       if (bridge) hasBridge = true;
       BRIDGE_CELLS[c] = bridge ? 1 : 0;
-      ROCK_CELLS[c] = !bridge && (rock > -0.04 || lake > -0.02) ? 1 : 0;
-      SEA_CELLS[c] = !bridge && lake > 0.1 && rock < -0.04 && Math.min(x, z, GRID - 1 - x, GRID - 1 - z) > 0 ? 1 : 0;
+      // Neben einer Auffahrt steht die Seitenwand der Brücke im Weg
+      ROCK_CELLS[c] = !bridge && (rock > -0.04 || lake > -0.02 || high > SPAN.wall) ? 1 : 0;
+      SEA_CELLS[c] = (high >= 0 ? inChannel(x + 0.5, z + 0.5) : !bridge) && lake > 0.1 && rock < -0.04 && Math.min(x, z, GRID - 1 - x, GRID - 1 - z) > 0 ? 1 : 0;
     }
   }
   // Teiche sind kein Meer, und abgeschnittene Buchten am Kartenrand auch nicht: Von dort käme kein Schiff je heraus
@@ -320,10 +379,13 @@ export function useMap(type: MapType): void {
   rocks = mirrored(MAP.rocks);
   lakes = mirrored(MAP.lakes);
   islands = mirrored(MAP.islands ?? []);
+  isles = mirrored(MAP.isles ?? []);
+  hasCoast = Boolean(MAP.islands || MAP.naval);
   level = levelSpots(MAP);
   STREETS = planStreets(MAP, GRID);
   roadGrid = new Float32Array(0);
   if (STREETS.roads.length) roadGrid = roadRaster(STREETS.roads, GRID, ROAD_FINE, ROAD_FAR);
+  layDecks();
   for (let j = 0; j < HEIGHT_ROW; j++) {
     for (let i = 0; i < HEIGHT_ROW; i++) {
       HEIGHTS[j * HEIGHT_ROW + i] = computeHeight((i / HEIGHT_SEGMENTS) * WORLD, (j / HEIGHT_SEGMENTS) * WORLD);

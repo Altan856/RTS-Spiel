@@ -33,6 +33,7 @@ import { KeyBindings } from '../input/keyBindings';
 import { KeyboardInput } from '../input/keyboard';
 import { PointerInput } from '../input/pointer';
 import { AutoQuality } from '../render/autoQuality';
+import { UNITS } from '../data/units';
 import { MAPS, type MapType } from '../data/map';
 import { CAMPAIGNS, CHALLENGE } from '../data/missions';
 import { createMission, missionOf } from '../sim/mission';
@@ -1158,6 +1159,19 @@ export class Game {
           this.showToast(e.content === 'vorrat' ? `Kiste gesichert: +${e.amount} Vorräte` : `${e.amount} Panzer übernommen!`, true);
           this.audio.play('rank');
         } else if (!allied(w, e.team, HUMAN)) this.showToast('Der Gegner hat eine Kiste erreicht', true);
+        break;
+      case 'townTaken':
+        if (e.team === HUMAN) {
+          this.showToast(`${e.name} erobert! Jede Minute kommt von dort ein Fahrzeug, solange du sie hältst`, true);
+          this.audio.play('rank');
+        } else if (allied(w, e.team, HUMAN)) this.showToast(`Dein Verbündeter hat ${e.name} erobert`, true);
+        else this.alarm(e, `Der Gegner hat ${e.name} eingenommen`);
+        break;
+      case 'townGift':
+        if (e.team === HUMAN) {
+          this.showToast(`${e.name}: ${e.unit ? `${UNITS[e.unit].name} und ` : ''}${e.money} Vorräte`, true);
+          this.audio.play('done');
+        }
         break;
       case 'zoneTaken': {
         const ours = e.side === w.sides[HUMAN];

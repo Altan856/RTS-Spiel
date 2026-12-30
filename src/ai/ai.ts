@@ -1,6 +1,7 @@
 /** Computergegner. Er sieht die ganze Karte, spielt aber nur mit denselben Befehlen wie der Mensch. */
 import type { LoadType } from '../data/loadouts';
 import { isWall } from '../sim/walls';
+import { TOWN_HOLD } from '../data/city';
 import { EVENT_RULES, STYLES, ZONES } from '../data/variety';
 import type { Entity } from '../sim/types';
 import { AI } from '../data/ai';
@@ -305,6 +306,7 @@ function commandArmy(w: World, team: Team, ai: AiState, base: Building, enemy: B
   // Wer eine Stellung bewacht, bleibt dort
   const home = army.filter((u) => !u.inWave && u.order !== 'guard' && u.order !== 'enter' && (landConnected || flies(u)));
   if (w.variety && landConnected) useChances(w, team, base, home);
+  if (landConnected && !keepsPeace(w)) holdTowns(w, team, base, home);
   const send = (units: Unit[], x: number, z: number): void => {
     execute(w, team, { type: 'attackMove', units: ids(units), x, z });
   };
@@ -358,6 +360,21 @@ function commandArmy(w: World, team: Team, ai: AiState, base: Building, enemy: B
   if (!landConnected) return;
   raid(w, team, ai, home);
   garrison(w, team, base, home);
+}
+
+/** Die nächste Stadt besetzen und halten, sie liefert Fahrzeuge. Zieht ein Trupp dorthin, bleibt trotzdem genug für den Angriff übrig. */
+function holdTowns(w: World, team: Team, base: Building, home: Unit[]): void {
+  const free = home.filter((u) => u.order === 'idle' && !u.target && !flies(u) && !u.def.weapon!.minRange);
+  if (free.length < TOWN_HOLD.guards + 2) return;
+  const near = [...w.towns].sort((a, b) => Math.hypot(a.x - base.x, a.z - base.z) - Math.hypot(b.x - base.x, b.z - base.z));
+  for (const town of near.slice(0, 2)) {
+    if (town.team !== null && town.team !== team && allied(w, town.team, team)) continue;
+    const guards = w.units.filter((u) => u.team === team && !u.dead && u.guard && Math.hypot(u.guard.x - town.x, u.guard.z - town.z) < 3).length;
+    if (guards >= TOWN_HOLD.guards - 1) continue;
+    const squad = free.sort((a, b) => Math.hypot(a.x - town.x, a.z - town.z) - Math.hypot(b.x - town.x, b.z - town.z)).slice(0, TOWN_HOLD.guards - guards);
+    execute(w, team, { type: 'guard', units: ids(squad), x: town.x, z: town.z });
+    return;
+  }
 }
 
 /** Kisten einsammeln und Stellungen besetzen. */

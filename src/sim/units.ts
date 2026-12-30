@@ -24,7 +24,7 @@ import { stepHauler, stepInto } from './airlift';
 import { stepJet } from './jets';
 import { steer } from './steering';
 import type { Building, Entity, Team, Unit, World } from './types';
-import { AIR_HEIGHT, allied, distanceTo, flaresOf, isHuman, isSeen } from './world';
+import { AIR_HEIGHT, allied, distanceTo, flaresOf, isHuman, isSeen, TICK } from './world';
 
 const DEFAULT_AIM_RATE = 4.5;
 const DEFAULT_ACCELERATION = 5;
@@ -129,7 +129,14 @@ export function updateHeight(u: Unit): void {
     u.y = heightAt(u.x, u.z) * Math.max(0, 1 - u.flight.alt / 6) + u.flight.alt;
     return;
   }
-  u.y = flies(u) ? lerp(heightAt(u.x, u.z) + 0.2, AIR_HEIGHT, u.hover) : swims(u) ? SEA_LEVEL : Math.max(heightAt(u.x, u.z) + Math.max(0, u.fall), u.exit?.angle !== undefined ? SEA_LEVEL + LANDING.deck : -99);
+  if (flies(u)) {
+    // Über eine hohe Brücke steigen Hubschrauber sanft hinweg
+    const ground = heightAt(u.x, u.z);
+    const wanted = lerp(ground + 0.2, Math.max(AIR_HEIGHT, ground + 4.5), u.hover);
+    u.y = u.hover < 1 ? wanted : clamp(wanted, u.y - 9 * TICK, u.y + 9 * TICK);
+    return;
+  }
+  u.y = swims(u) ? SEA_LEVEL : Math.max(heightAt(u.x, u.z) + Math.max(0, u.fall), u.exit?.angle !== undefined ? SEA_LEVEL + LANDING.deck : -99);
 }
 
 /** Landet, solange Soldaten einsteigen wollen, und hebt danach wieder ab. true = steht oder schwebt gerade auf der Stelle. */

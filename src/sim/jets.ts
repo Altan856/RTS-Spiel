@@ -580,6 +580,13 @@ function inFormation(w: World, u: Unit, dt: number): boolean {
   return true;
 }
 
+/** Kommt der Jet auch mit vollem Einschlag nicht mit der Nase auf das Ziel? */
+function insideTurn(u: Unit, t: Entity): boolean {
+  const radius = Math.max(u.speed, u.def.speed * 0.8) / u.def.turnRate!;
+  const side = Math.sign(wrapAngle(Math.atan2(t.x - u.x, t.z - u.z) - u.heading)) || 1;
+  return Math.hypot(t.x - u.x - Math.cos(u.heading) * side * radius, t.z - u.z + Math.sin(u.heading) * side * radius) < radius * 0.97;
+}
+
 /** Anflug, Schuss, Durchflug und Kehre. Jets können nicht stehen bleiben. */
 function attackRun(w: World, u: Unit, dt: number): void {
   const f = u.flight!;
@@ -596,6 +603,8 @@ function attackRun(w: World, u: Unit, dt: number): void {
     const home = Math.atan2(w.homes[u.team][0] * CELL - u.x, w.homes[u.team][1] * CELL - u.z);
     f.flee = { angle: u.heading + clamp(wrapAngle(home - u.heading), -1.5, 1.5), left: FLARES.breakAway };
   }
+  // Liegt das Ziel innerhalb des eigenen Wendekreises, kreiste er endlos darum herum: erst Abstand gewinnen, dann neu anfliegen
+  if (!f.away && !u.def.oneWay && !bombs && insideTurn(u, t)) f.away = true;
   if (u.def.oneWay) {
     // Sturzflug: Die Höhe nimmt mit der Entfernung ab, am Ziel ist Schluss
     f.alt = Math.min(f.alt, 1 + distance * 0.5);

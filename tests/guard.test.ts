@@ -55,12 +55,13 @@ describe('Bereich sichern', () => {
   it('Jets greifen dort an, laden am Flughafen nach und kommen von selbst zurück', () => {
     const w = match();
     const [jet] = withJets(w, ['sperber']);
-    const [x, z] = [153, 191];
+    const [x, z] = [w.buildings[0]!.x + 85, w.buildings[0]!.z - 121];
     execute(w, 0, { type: 'guard', units: [jet!.id], x, z });
     run(w, 16);
     expect(jet!.flight!.phase).toBe('fly');
     expect(Math.hypot(jet!.x - x, jet!.z - z)).toBeLessThan(GUARD.jetRadius * 1.6);
-    const foe = spawnUnit(w, 'sammler', 1, x + 4, z);
+    // Ein liegen gebliebener Sammler dicht am Kreismittelpunkt: Der Jet muss erst Abstand gewinnen, sonst kreist er endlos darum
+    const foe = spawnUnit(w, 'sammler', 1, x + 4, z, { stun: 1e9 });
     foe.hp = foe.maxHp = 5000;
     const phases = new Set<string>();
     let sorties = 0;
@@ -129,8 +130,9 @@ describe('Mitdenken', () => {
   it('drei Bomber werfen auf ein schwaches Ziel nicht alle ihre Bomben ab', () => {
     const w = match();
     const jets = withJets(w, ['habicht', 'habicht', 'habicht']);
-    const weak = spawnUnit(w, 'fuchs', 1, 191, 179);
-    const next = spawnUnit(w, 'sammler', 1, 204, 179);
+    const [x, z] = [w.buildings[0]!.x + 100, w.buildings[0]!.z - 121];
+    const weak = spawnUnit(w, 'fuchs', 1, x, z);
+    const next = spawnUnit(w, 'bulle', 1, x + 13, z, { stance: 'ruhe' });
     next.hp = next.maxHp = 1200;
     execute(w, 0, { type: 'attack', units: ids(jets), target: weak.id });
     let used = 0;

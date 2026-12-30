@@ -92,7 +92,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         events: [{ at: 240, text: 'Der Träger ist da. Du hast das Kommando über acht Jets.', units: { team: 0, list: ['traeger'], x: 24, z: -20 } }],
       },
       {
-        title: 'Straßenkampf', map: 'kreuzstadt', general: 'panzer', foe: { country: 'grf', general: 'panzer' }, difficulty: 1, money: 13000, foeMoney: 12000,
+        title: 'Straßenkampf', map: 'grossstadt', general: 'panzer', foe: { country: 'grf', general: 'panzer' }, difficulty: 1, money: 13000, foeMoney: 12000,
         briefing: 'Der Rest der GRF hat sich in einer Großstadt verschanzt. Panzer allein kommen dort nicht weit. Besetze Häuser, sichere das Zentrum und treib sie Block für Block hinaus.',
         outcome: 'Die Stadt ist frei. Ihr Anführer ist auf eine Insel geflohen.',
         goals: [{ type: 'erreichen', at: 'mitte', radius: 12, count: 6, text: 'Bring sechs Einheiten ins Stadtzentrum' }, { type: 'vernichten', text: 'Räume die Basis auf der anderen Seite' }],
@@ -152,7 +152,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         ],
       },
       {
-        title: 'Winter in der Stadt', map: 'winterstadt', general: 'panzer', foe: { country: 'usa', general: 'luft' }, difficulty: 2, money: 20000, foeMoney: 18000,
+        title: 'Winter in der Stadt', map: 'frost', general: 'panzer', foe: { country: 'usa', general: 'luft' }, difficulty: 2, money: 20000, foeMoney: 18000,
         briefing: 'Ihre Superwaffe steht am Rand einer verschneiten Stadt und lädt. Fünfzehn Minuten, dann fällt sie auf Peking. Du weißt, was zu tun ist.',
         outcome: 'Der Countdown steht still. Der Krieg ist vorbei, und China schläft heute Nacht ruhig.',
         goals: [{ type: 'zerstoeren', building: 'waffe', text: 'Zerstöre die Waffenzentrale rechtzeitig' }],
@@ -190,7 +190,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         events: [{ at: 120, text: 'Feindliche Feuerwalzen rücken vor!', units: { team: 1, list: ['walze', 'walze', 'bulle', 'schuetze', 'schuetze'], x: -6, z: 6, attack: true } }],
       },
       {
-        title: 'Schwarze Flaggen', map: 'meerenge', general: 'panzer', foe: { country: 'europa', general: 'panzer' }, difficulty: 1, money: 12000, foeMoney: 13000,
+        title: 'Schwarze Flaggen', map: 'zweistrom', general: 'panzer', foe: { country: 'europa', general: 'panzer' }, difficulty: 1, money: 12000, foeMoney: 13000,
         briefing: 'Durch diese Meerenge fährt halb Europas Öl. Wir haben keine Flotte, aber schnelle Boote und nichts zu verlieren. Versenk, was vorbeikommt.',
         outcome: 'Die Meerenge ist dicht. Jetzt müssen sie mit uns reden, und wir haben ein paar Forderungen.',
         goals: [{ type: 'bauen', building: 'werft', count: 1, text: 'Baue einen Hafen' }, { type: 'versenken', count: 4, text: 'Versenke vier Schiffe' }],
@@ -226,7 +226,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         ],
       },
       {
-        title: 'Die belagerte Stadt', map: 'wuestenstadt', general: 'panzer', foe: { country: 'grf', general: 'artillerie' }, difficulty: 1, money: 14000, foeMoney: 14000,
+        title: 'Die belagerte Stadt', map: 'dreistaedte', general: 'panzer', foe: { country: 'grf', general: 'artillerie' }, difficulty: 1, money: 14000, foeMoney: 14000,
         briefing: 'Sechs Minuten, bis der letzte Bus die Stadt verlassen hat. Halte so lange aus. Danach darfst du zurückschlagen.',
         outcome: 'Alle sind in Sicherheit. Die Karte zeigt eine Insel ohne Namen.',
         goals: [{ type: 'halten', seconds: 360, text: 'Halte sechs Minuten, bis die Stadt geräumt ist' }, { type: 'vernichten', text: 'Schlage die Belagerer zurück' }],
@@ -239,7 +239,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         ],
       },
       {
-        title: 'Insel ohne Namen', map: 'vierecke', general: 'luft', foe: { country: 'syndikat', general: 'artillerie' }, difficulty: 2, money: 24000, foeMoney: 18000,
+        title: 'Insel ohne Namen', map: 'ozean', general: 'luft', foe: { country: 'syndikat', general: 'artillerie' }, difficulty: 2, money: 24000, foeMoney: 18000,
         briefing: 'Hier sitzt der Kopf des Syndikats. Kein Landweg, starke Flugabwehr, eine eigene Flotte. Nimm alles, was du gelernt hast.',
         outcome: 'Das Syndikat ist zerschlagen. An der Küste ist es zum ersten Mal seit Jahren still.',
         goals: [{ type: 'versenken', count: 3, text: 'Versenke drei Schiffe der Wachflotte' }, { type: 'erreichen', at: 'gegner', radius: 22, count: 8, text: 'Bring acht Einheiten auf die Insel' }, { type: 'vernichten', text: 'Schalte das Syndikat aus' }],
@@ -271,7 +271,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         ],
       },
       {
-        title: 'Feuer frei', map: 'schlucht', general: 'artillerie', foe: { country: 'europa', general: 'artillerie' }, difficulty: 1, money: 16000, foeMoney: 15000,
+        title: 'Feuer frei', map: 'canyon', general: 'artillerie', foe: { country: 'europa', general: 'artillerie' }, difficulty: 1, money: 16000, foeMoney: 15000,
         briefing: 'Eine lange Straße, eine Stadt, zwei Armeen. Wer die größeren Geschütze hat, bestimmt, wo die Front verläuft.',
         outcome: 'Die Stadt hält. Ihr letztes Ass ist eine Waffe, die sie nie hätten bauen dürfen.',
         goals: [{ type: 'ausbilden', unit: 'haubitze', count: 5, text: 'Stelle fünf Haubitzen auf' }, { type: 'zerstoeren', building: 'labor', text: 'Zerstöre ihr Techzentrum' }, { type: 'vernichten', text: 'Brich den Widerstand' }],
@@ -279,7 +279,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         events: [{ at: 220, text: 'Gegenangriff!', units: { team: 1, list: ['bulle', 'bulle', 'bulle', 'haubitze', 'rakete', 'rakete'], x: -6, z: 9, attack: true } }],
       },
       {
-        title: 'Vierzehn Minuten', map: 'winterstadt', general: 'panzer', foe: { country: 'europa', general: 'luft' }, difficulty: 2, money: 22000, foeMoney: 18000,
+        title: 'Vierzehn Minuten', map: 'frost', general: 'panzer', foe: { country: 'europa', general: 'luft' }, difficulty: 2, money: 22000, foeMoney: 18000,
         briefing: 'Der Countdown läuft. Vierzehn Minuten bis zum Start. Spring hinter ihren Linien ab oder walz mitten hindurch, aber sei schnell.',
         outcome: 'Der Himmel über dem Norden bleibt dunkel, nur das Nordlicht leuchtet. Danke, General.',
         goals: [{ type: 'zerstoeren', building: 'waffe', text: 'Zerstöre die Waffenzentrale rechtzeitig' }, { type: 'vernichten', text: 'Beende den Krieg im Norden' }],
