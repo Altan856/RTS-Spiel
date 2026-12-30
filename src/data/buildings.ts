@@ -104,7 +104,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     },
   },
   abfang: {
-    name: 'Abfangschild', text: 'Holt einen Teil der anfliegenden Raketen, Drohnen und Salven vom Himmel. Acht Abfangraketen liegen bereit, der Nachschub dauert. Eine allein hält keine ganze Salve auf.', cost: 1100, size: 2, hp: 850, power: -3, buildTime: 10, limit: 3,
+    name: 'Abfangschild', text: 'Holt einen Teil der anfliegenden Raketen, Drohnen und Salven vom Himmel. Schützt alles im Kreis, also gehört es mitten in die Basis. Acht Abfangraketen liegen bereit, der Nachschub dauert. Gegen Atom- und Hyperschallraketen hilft nur die Kuppel.', cost: 1100, size: 2, hp: 850, power: -3, buildTime: 10, limit: 3,
     requires: 'kaserne', sight: 14, height: 4.6,
   },
   schnellfeuer: {
@@ -151,7 +151,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     requires: 'raffinerie', sight: 11, height: 5, limit: 1, hub: true, flanks: 2,
   },
   waffe: {
-    name: 'Waffenzentrale', text: 'Lädt die Superwaffe deines Generals auf. Statt ihr kannst du auch eine Atombombe starten.', cost: 3000, size: 6, scale: 1.46, hp: 2000, power: -8, buildTime: 30, limit: 1,
+    name: 'Waffenzentrale', text: 'Lädt die Superwaffe deines Generals auf. Statt ihr kannst du auch eine Atombombe starten.', cost: 3000, size: 6, scale: 1.46, hp: 4200, power: -8, buildTime: 30, limit: 1,
     requires: 'labor', sight: 9, height: 8.8,
   },
   wohnhaus: { name: 'Wohnhaus', text: 'Leeres Haus, bietet Soldaten Deckung.', cost: 0, size: 3, hp: 1300, power: 0, buildTime: 1, sight: 11, height: 5, civil: { capacity: 6 } },

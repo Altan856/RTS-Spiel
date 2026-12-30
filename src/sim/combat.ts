@@ -7,7 +7,7 @@ import { soundSirens } from './warning';
 import { clamp, lerp, sq, turnTowards, wrapAngle } from '../core/math';
 import { FLIGHT } from '../data/airfield';
 import { WALLS } from '../data/walls';
-import { ALERT, CRASH, DAMAGE_STAGES, FACING, FLARES, FOCUS, GARRISON, RANKS, RULES, TRANSPORT, WRECKS } from '../data/rules';
+import { ALERT, CRASH, DAMAGE_STAGES, FACING, FLARES, FOCUS, GARRISON, RANKS, RULES, TRANSPORT, WRECKS, MARKING } from '../data/rules';
 import { AIR_DEFENCE, CRITICAL, FATAL, EFFECT, isArcing, isHoming, isInstant, PROJECTILE_SPEED, type Armor, type WeaponDef, type WeaponKind } from '../data/weapons';
 import { UNITS } from '../data/units';
 import { TORPEDO } from '../data/loadouts';
@@ -412,6 +412,7 @@ export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKi
   const before = t.hp;
   // Eine Mauer zwischen Schütze und Soldat fängt das meiste ab
   if (t.kind === 'unit' && t.def.armor === 'infantry' && source.kind !== 'power' && kind !== 'flame' && covered(w, t, source.x, source.z)) amount *= WALLS.cover.share;
+  if (t.kind === 'unit' && t.marked && w.time < t.marked.until && t.marked.side === w.sides[source.team]) amount *= MARKING.bonus;
   let loss = amount * effectOn(kind, t) * (t.kind === 'building' && !t.done ? RULES.constructionDamage : 1) * facing(t, kind, source) * (t.kind === 'unit' && t.led && w.time < t.ledUntil ? t.led.armour : 1);
   if (t.kind === 'building' && t.repairing && loss < t.hp) loss -= patchUp(w, t, loss);
   t.hp -= loss;

@@ -9,7 +9,8 @@ import { at } from '../core/facing';
 import type { Session } from '../app/session';
 import { clamp, lerp } from '../core/math';
 import { BUILDINGS } from '../data/buildings';
-import { RAMP } from '../data/missiles';
+import { RAMP, SHIELDS } from '../data/missiles';
+import { intrudersOf } from '../app/intruders';
 import { POWERS, powerRadius, type PowerType } from '../data/powers';
 import { GUARD } from '../data/rules';
 import { AIRLIFT } from '../data/airlift';
@@ -48,12 +49,15 @@ export function drawOverlay(overlay: Overlay, stage: Stage, s: Session, dt: numb
   for (const u of w.units) if (isSeen(w, u)) drawStatus(ctx, stage, s, u, alpha);
   for (const b of w.buildings) if (isSeen(w, b)) drawStatus(ctx, stage, s, b, alpha);
   for (const h of w.houses) drawHouse(ctx, stage, s, h);
+  drawIntruders(ctx, stage, s, alpha);
+  drawMarked(ctx, stage, s, alpha);
   drawVariety(ctx, stage, s);
   drawRallyPoints(ctx, stage, s);
   drawLoads(ctx, stage, s, alpha);
   drawNotes(ctx, stage, s, dt);
   drawMarkers(ctx, stage, s, dt);
   drawSite(ctx, stage, s);
+  drawShields(ctx, stage, s);
   drawBeacon(ctx, stage, s);
   drawDragBox(ctx, s);
   drawPowerTarget(ctx, stage, s);
@@ -139,6 +143,71 @@ function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: 
     ctx.lineTo(x + 5, y - 4 - i * 4);
     ctx.stroke();
   }
+}
+
+/** Roter Pfeil über jedem Feind in der eigenen Basis, bis er weg ist. Am Bildrand zeigt er in dessen Richtung. */
+function drawIntruders(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, alpha: number): void {
+  const bob = Math.abs(Math.sin(performance.now() / 260)) * 5;
+  ctx.lineWidth = 2.5;
+  ctx.lineJoin = 'round';
+  for (const u of intrudersOf(s.world)) {
+    const [x, y] = stage.toScreen(lerp(u.prevX, u.x, alpha), u.y + (u.def.armor === 'infantry' ? 3.2 : 4.4), lerp(u.prevZ, u.z, alpha));
+    if (x < -20 || x > stage.width + 20 || y < -20 || y > stage.height + 20) continue;
+    const top = y - 12 - bob;
+    ctx.beginPath();
+    ctx.moveTo(x, top + 11);
+    ctx.lineTo(x + 9, top - 3);
+    ctx.lineTo(x - 9, top - 3);
+    ctx.closePath();
+    ctx.strokeStyle = 'rgba(255,255,255,.92)';
+    ctx.fillStyle = '#ff2a1a';
+    ctx.stroke();
+    ctx.fill();
+  }
+}
+
+/** Von der eigenen Aufklärungsdrohne markierte Feinde: vier Ecken um das Ziel. */
+function drawMarked(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, alpha: number): void {
+  const w = s.world;
+  ctx.strokeStyle = 'rgba(255,196,64,.9)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (const u of w.units) {
+    if (!u.marked || u.dead || w.time > u.marked.until || u.marked.side !== w.sides[HUMAN] || !isSeen(w, u)) continue;
+    const [x, y] = stage.toScreen(lerp(u.prevX, u.x, alpha), u.y + 0.8, lerp(u.prevZ, u.z, alpha));
+    if (x < -20 || x > stage.width + 20 || y < -20 || y > stage.height + 20) continue;
+    const r = Math.max(9, u.radius * 1.3 * stage.pixelsPerUnit);
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+      ctx.moveTo(x + a * r, y + b * r * 0.5);
+      ctx.lineTo(x + a * r, y + b * r);
+      ctx.lineTo(x + a * r * 0.5, y + b * r);
+    }
+  }
+  ctx.stroke();
+}
+
+/** Schutzkreis der Raketenabwehr: beim Platzieren und bei ausgewählter Anlage, die übrigen eigenen dünn dazu, damit man Lücken sieht. */
+function drawShields(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
+  const placing = s.ghost?.type === 'abfang' ? s.ghost : null;
+  const ring = (x: number, z: number, reach: number, strong: boolean): void => {
+    ctx.beginPath();
+    for (let i = 0; i < 72; i++) ctx.lineTo(...stage.toScreen(x + Math.sin((i / 36) * Math.PI) * reach, 0.2, z + Math.cos((i / 36) * Math.PI) * reach));
+    ctx.closePath();
+    if (strong) {
+      ctx.fillStyle = 'rgba(110,205,255,.10)';
+      ctx.fill();
+    }
+    ctx.strokeStyle = strong ? 'rgba(140,220,255,.95)' : 'rgba(140,220,255,.45)';
+    ctx.lineWidth = strong ? 2.5 : 1.5;
+    ctx.setLineDash(strong ? [] : [8, 7]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  };
+  const own: Entity[] = [...s.world.buildings.filter((b) => b.type === 'abfang'), ...s.world.units.filter((u) => u.type === 'kuppel')].filter((e) => e.team === HUMAN && !e.dead);
+  const chosen = own.filter((e) => s.selection.has(e));
+  if (!placing && !chosen.length) return;
+  for (const e of own) if (placing ? e.type === 'abfang' : chosen.some((c) => c.type === e.type)) ring(e.x, e.z, SHIELDS[e.type as 'abfang' | 'kuppel'].covers, !placing && chosen.includes(e));
+  if (placing) ring(placing.x, placing.z, SHIELDS.abfang.covers, true);
 }
 
 /** Zivilgebäude: Lebensbalken bei Schaden, darüber je Soldat ein Kästchen in der Farbe der Besatzung. */

@@ -4,7 +4,7 @@ import type { UnitType } from './units';
 
 /* ---------- Spielstile ---------- */
 
-export type StyleType = 'seemacht' | 'ausgewogen' | 'blitz' | 'festung' | 'luftmacht' | 'masse' | 'panzerkeil' | 'technik';
+export type StyleType = 'seemacht' | 'guerilla' | 'drohnenkrieg' | 'raketenregen' | 'ausgewogen' | 'blitz' | 'festung' | 'luftmacht' | 'masse' | 'panzerkeil' | 'technik';
 export interface StyleDef {
   name: string;
   /** Hinweis der Aufklärung kurz nach dem Start. */
@@ -58,6 +58,20 @@ export const STYLES: Record<StyleType, StyleDef> = {
     name: 'Spezialkräfte', hint: 'Der Gegner setzt auf Technik, Störtrupps und Spezialeinheiten.', first: 1.25, gap: 1.15, size: 0.85, growth: 0.95, raid: 0.55,
     plan: [...OPENING, 'kraftwerk', 'labor', 'raffinerie', 'flugfeld', 'turm', 'waffe', 'kraftwerk', 'handel', 'rampe', 'handel', 'flak', 'turm', 'kraftwerk', 'pak'],
     weights: { scharfschuetze: 2.6, taifun: 1.4, drohne: 1.4, langdrohne: 1.4, lichtlanze: 1.4, glutwerfer: 1.3, donnerkeil: 1.3 }, infantry: 1, aircraft: 1.1, income: 0.98,
+  },
+  guerilla: {
+    name: 'Nadelstiche', hint: 'Der Gegner meidet die große Schlacht. Er kommt oft, mit kleinen schnellen Trupps, und jagt deine Sammler. Sichere deine Wege!', first: 0.75, gap: 0.6, size: 0.6, growth: 0.6, raid: 0.35,
+    weights: { fuchs: 2.4, technical: 2, jaguar: 1.8, wuestenjaeger: 1.8, bulle: 0.8, koloss: 0.3, haubitze: 0.4 }, infantry: 0.8, aircraft: 0.8, income: 1.1,
+  },
+  drohnenkrieg: {
+    name: 'Drohnenkrieg', hint: 'Der Gegner setzt auf Drohnen und Hubschrauber im Schwarm. Himmelswall und Flugabwehrpanzer sind jetzt Gold wert.', first: 1.1, gap: 1, size: 0.9, growth: 1.1, raid: 1.1,
+    plan: [...OPENING, 'kraftwerk', 'raffinerie', 'flugfeld', 'turm', 'handel', 'labor', 'flugfeld', 'kraftwerk', 'waffe', 'handel', 'flak', 'kraftwerk', 'rampe', 'turm'],
+    weights: { drohne: 3, langdrohne: 3, kamikaze: 3.4, falke: 1.8, adler: 1.8, habicht: 0.6, sperber: 0.7 }, infantry: 0.9, aircraft: 1.7, income: 1.25,
+  },
+  raketenregen: {
+    name: 'Raketenregen', hint: 'Der Gegner schießt aus der Ferne: Haubitzen, Raketenwerfer, Startrampen. Bau Abfangschilde in deine Basis und greif seine Werfer an.', first: 1.2, gap: 1.15, size: 1.1, growth: 1.1, raid: 1.3,
+    plan: [...OPENING, 'kraftwerk', 'raffinerie', 'labor', 'turm', 'rampe', 'handel', 'kraftwerk', 'fabrik', 'waffe', 'handel', 'kraftwerk', 'rampe', 'flak', 'turm'],
+    weights: { haubitze: 2.4, hagel: 2.6, moerser: 2, bulle: 0.9, donnerkeil: 1.8 }, infantry: 0.9, aircraft: 0.6, income: 1.15,
   },
   seemacht: {
     name: 'Seemacht', hint: 'Der Gegner setzt alles auf seine Flotte. Bau Häfen, Schiffe und Torpedojets, sonst liegt er bald vor deiner Küste.', first: 1.2, gap: 1.2, size: 0.9, growth: 1, raid: 1.3, navy: 1.6,

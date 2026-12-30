@@ -32,6 +32,7 @@ import { isInfantry, ownerOf } from '../sim/houses';
 import { flyTroops } from './airlift';
 import { landingCraft, landTroops } from './landing';
 import { fortify } from './fortify';
+import { attacks, mayAttack, mayJoin } from './turns';
 import { defend, direct, launch, mainFoe, strengthOf, timing } from './tactics';
 import type { AiState, Building, House, Team, Unit, World } from '../sim/types';
 import { allied, buildingDefOf, countUnits, defOf, hasBuilding, lowPower } from '../sim/world';
@@ -333,10 +334,11 @@ function commandArmy(w: World, team: Team, ai: AiState, base: Building, enemy: B
   const worth = (b: Building): number => -AI.targetValue[b.type];
   if (ai.tactics && landConnected) {
     // Zieht ein Verbündeter los, geht man mit, auch wenn die eigene Welle noch nicht voll ist
-    const mates = w.teams.some((t) => t !== team && allied(w, t, team) && w.ai[t]?.groups.some((g) => g.stage === 'anmarsch' && w.time - g.since < 12));
+    const mates = mayJoin(w) && w.teams.some((t) => t !== team && allied(w, t, team) && w.ai[t]?.groups.some((g) => g.stage === 'anmarsch' && w.time - g.since < 12));
     const enough = home.length >= ai.waveSize * (mates ? AI.tactics.joinShare : 1);
     const moment = timing(w, team, ai, home);
-    if ((moment > 0 && w.time > DIFFICULTIES[w.difficulty].firstWave * STYLES[ai.style].first || moment === 0 && enough) && (moment > 0 || w.time > ai.nextWave || (mates && w.time > ai.nextWave - DIFFICULTIES[w.difficulty].waveGap * 0.6)) && !ai.groups.some((g) => g.stage === 'anmarsch')) {
+    if ((moment > 0 && w.time > DIFFICULTIES[w.difficulty].firstWave * STYLES[ai.style].first || moment === 0 && enough) && (moment > 0 || w.time > ai.nextWave || (mates && w.time > ai.nextWave - DIFFICULTIES[w.difficulty].waveGap * 0.6)) && !ai.groups.some((g) => g.stage === 'anmarsch') && mayAttack(w, team)) {
+      attacks(w, team);
       const foe = mainFoe(w, team);
       const theirs = enemy.filter((b) => b.team === foe);
       launch(w, team, ai, base, theirs.length ? theirs : enemy, firstForce(w, ai, home));
@@ -348,9 +350,10 @@ function commandArmy(w: World, team: Team, ai: AiState, base: Building, enemy: B
     garrison(w, team, base, home.filter((u) => !u.inWave));
     return;
   }
-  if (w.time > ai.nextWave && home.length >= (landConnected ? ai.waveSize : Math.max(3, ai.waveSize * 0.4))) {
+  if (w.time > ai.nextWave && mayAttack(w, team) && home.length >= (landConnected ? ai.waveSize : Math.max(3, ai.waveSize * 0.4))) {
     const target = nearest(enemy, base.x, base.z, (b) => worth(b) + w.rng.next() * 30);
     const force = firstForce(w, ai, home);
+    attacks(w, team);
     for (const u of force) u.inWave = true;
     send(force, target.x, target.z);
     ai.waveSize = Math.min(AI.waveMax, ai.waveSize + AI.waveGrowth * STYLES[ai.style].growth);
@@ -416,8 +419,9 @@ function commandFleet(w: World, team: Team, ai: AiState, enemy: Building[]): voi
   const navy = STYLES[ai.style].navy ?? 1;
   const idle = fleet.filter((u) => u.order === 'idle' && !u.target && !u.def.squadron);
   const waiting = idle.filter((u) => !u.inWave);
-  if (w.time > ai.nextFleet && waiting.length >= Math.max(3, Math.round(AI.fleetFrom * navy * DIFFICULTIES[w.difficulty].fleet))) {
+  if (w.time > ai.nextFleet && mayAttack(w, team) && waiting.length >= Math.max(3, Math.round(AI.fleetFrom * navy * DIFFICULTIES[w.difficulty].fleet))) {
     for (const u of waiting) u.inWave = true;
+    attacks(w, team);
     ai.nextFleet = w.time + AI.fleetEvery;
   }
   const sailing = idle.filter((u) => u.inWave);

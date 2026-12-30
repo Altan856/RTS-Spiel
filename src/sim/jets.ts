@@ -11,7 +11,7 @@ import { TORPEDO, usualLoad } from '../data/loadouts';
 import { AIRFIELD, BOMB_RUN, FLIGHT } from '../data/airfield';
 import { CELL, WORLD } from '../map/terrain';
 import { destroy, findTarget, isDoomed, reload, shoot } from './combat';
-import { deckOnFire, offShip, onShip } from './carrier';
+import { deckOnFire, offShip, onShip, isNext, lastPlace, liftDepth } from './carrier';
 import type { Building, Entity, Flight, Team, Unit, World } from './types';
 
 /** Startrichtung: immer zur Kartenmitte hin. Gelandet wird aus derselben Richtung. */
@@ -244,7 +244,7 @@ function deckTaxi(u: Unit, ship: Unit, tx: number, tz: number, dt: number): bool
 /** Alles an Bord eines Trägers: mitfahren, vom Katapult über den Bug starten, schräg von achtern landen und ins Fangseil laufen. */
 function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
   const f = u.flight!;
-  const [side, forward, turn] = DECK.slots[f.slot % DECK.slots.length]!;
+  const [side, forward, turn] = DECK.slots[Math.max(0, f.slot) % DECK.slots.length]!;
   const { from, to } = DECK.strip;
   const strip = (t: number): [number, number] => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
   const along = Math.atan2(to[0] - from[0], to[1] - from[1]);
@@ -253,21 +253,45 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
     f.alt = DECK.height;
   };
   switch (f.phase) {
-    case 'parked':
-      [u.speed, f.alt, u.heading] = [0, DECK.height, wrapAngle(ship.heading + turn)];
-      [u.x, u.z] = onShip(ship, side, forward);
+    case 'hoist': {
+      // Unten aus dem Hangar auf die Plattform, mit ihr nach oben, dann hinten anstellen
+      const { x, z, inside, down, times } = DECK.hoist;
+      f.hoist = (f.hoist ?? 0) + dt;
+      const out = clamp((f.hoist - times[0]) / times[1], 0, 1);
+      f.deck = [inside + (x - inside) * out, z];
+      u.heading = wrapAngle(ship.heading + Math.PI / 2);
+      [u.x, u.z] = onShip(ship, f.deck[0], f.deck[1]);
+      f.alt = DECK.height - (out < 1 ? down : liftDepth(f.hoist));
+      if (f.hoist < times[0] + times[1] + times[2]) return;
+      delete f.hoist;
+      f.slot = lastPlace(w, ship, u);
+      f.phase = 'in';
+      return;
+    }
+    case 'parked': {
       u.hp = Math.min(u.maxHp, u.hp + u.maxHp * FLIGHT.repairRate * dt);
       if (f.ammo < u.def.jet!.ammo && (f.reload += dt) >= u.def.jet!.reloadSeconds) {
         f.reload = 0;
         f.ammo++;
       }
       if (u.target?.dead) [u.target, u.order] = [null, 'idle'];
-      if (wantsToFly(u) && f.ammo >= u.def.jet!.ammo) {
+      if (f.deck) {
+        // Aufrücken: vor auf den freien Platz, dann wieder schräg hinstellen
+        const there = deckTaxi(u, ship, side, forward, dt);
+        if (there) u.heading = turnTowards(u.heading, wrapAngle(ship.heading + turn), 2 * dt);
+        ride();
+        if (there && Math.abs(wrapAngle(ship.heading + turn - u.heading)) < 0.05) delete f.deck;
+        return;
+      }
+      [u.speed, f.alt, u.heading] = [0, DECK.height, wrapAngle(ship.heading + turn)];
+      [u.x, u.z] = onShip(ship, side, forward);
+      if (wantsToFly(u) && f.ammo >= u.def.jet!.ammo && isNext(w, ship, u)) {
         const lane = freeCatapult(w, u);
         if (lane === null) return;
-        Object.assign(f, { lane, waited: 0, phase: 'out', deck: [side, forward] });
+        Object.assign(f, { lane, waited: 0, phase: 'out', deck: [side, forward], slot: -1 });
       }
       return;
+    }
     case 'out': {
       // Aus der Lücke in die Rollgasse, daran entlang nach vorn und aufs Katapult
       const deck = f.deck!;
@@ -347,11 +371,14 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
       if (left > 0.05) [deck[0], deck[1]] = [deck[0]! + ((hx - deck[0]!) / left) * step, deck[1]! + ((hz - deck[1]!) / left) * step];
       u.speed = step / dt;
       ride();
-      if (left < 0.3) f.phase = 'in';
+      if (left < 0.3) {
+        f.slot = lastPlace(w, ship, u);
+        f.phase = 'in';
+      }
       return;
     }
     default: {
-      // In die Rollgasse, dann in die eigene Lücke
+      // In die Rollgasse, dann hinten an die Schlange
       const deck = f.deck ?? (f.deck = [...offShip(ship, u.x, u.z)]);
       const [lx] = DECK.lane;
       const beside = Math.abs(deck[1]! - forward) > 1.2 && Math.hypot(deck[0]! - side, deck[1]! - forward) > 3;
@@ -359,7 +386,11 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
       else if (beside) deckTaxi(u, ship, lx, forward, dt);
       else if (deckTaxi(u, ship, side, forward, dt)) {
         u.heading = turnTowards(u.heading, wrapAngle(ship.heading + turn), 2 * dt);
-        if (Math.abs(wrapAngle(ship.heading + turn - u.heading)) < 0.05) settle(u);
+        if (Math.abs(wrapAngle(ship.heading + turn - u.heading)) < 0.05) {
+          ride();
+          settle(u);
+          return;
+        }
       }
       ride();
     }
@@ -370,6 +401,7 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
 function settle(u: Unit): void {
   const f = u.flight!;
   f.phase = 'parked';
+  delete f.deck;
   f.wing = null;
   u.target = null;
   // Mit eigenem Bereich geht es nach dem Laden dorthin zurück

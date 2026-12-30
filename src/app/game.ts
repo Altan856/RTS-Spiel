@@ -1164,6 +1164,15 @@ export class Game {
           this.audio.play('rank');
         } else if (!allied(w, e.team, HUMAN)) this.showToast('Der Gegner hat eine Kiste erreicht', true);
         break;
+      case 'ferry':
+        if (e.ship.team === HUMAN) this.showToast(`Ersatzstaffel im Anflug: ${e.count} Jets für deinen Träger`, true);
+        break;
+      case 'jointAttack':
+        if (!allied(w, e.team, HUMAN)) {
+          this.showToast('Achtung: Deine Gegner greifen jetzt gemeinsam an!');
+          this.audio.play('alarm');
+        }
+        break;
       case 'townTaken':
         if (e.team === HUMAN) {
           this.showToast(`${e.name} erobert! Jede Minute kommt von dort ein Fahrzeug, solange du sie hältst`, true);
@@ -1206,7 +1215,7 @@ export class Game {
 
   private alarm(at: { x: number; z: number }, text: string, sound: 'alarm' | 'basisalarm' | null = 'alarm', say?: Announcement): void {
     this.session.ping = { x: at.x, z: at.z, time: this.session.world.time };
-    this.showToast(text);
+    this.showToast(text, false, say === 'angriff' ? 4.5 : 0);
     this.lastAlarm = this.session.world.time;
     // Beim Luftalarm heult schon die Sirene
     if (sound) this.audio.play(sound);

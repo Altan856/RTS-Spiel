@@ -1,5 +1,5 @@
 /** Warntürme: machen feindliche Flugzeuge früh sichtbar und heulen, solange die Gefahr anhält. */
-import { ALERT } from '../data/rules';
+import { ALERT, MARKING } from '../data/rules';
 import type { Building, Team, World } from './types';
 import { allied, lowPower } from './world';
 
@@ -7,6 +7,11 @@ const works = (w: World, b: Building): boolean => b.def.warns !== undefined && b
 
 /** Einmal je Sekunde. */
 export function stepWarnings(w: World): void {
+  // Aufklärer markieren, was sie sehen
+  for (const r of w.units) {
+    if (!r.def.marks || r.dead || r.stun > 0) continue;
+    for (const u of w.units) if (!u.dead && !allied(w, u.team, r.team) && Math.hypot(u.x - r.x, u.z - r.z) < r.def.marks) u.marked = { side: w.sides[r.team], until: w.time + MARKING.seconds };
+  }
   // Fahrbare Fernabwehr sieht mit eigenem Radar, heult aber nicht
   for (const r of w.units) {
     if (!r.def.radar || r.dead || r.stun > 0 || !allied(w, r.team, 0)) continue;

@@ -8,6 +8,9 @@ import { CLIMATES } from '../data/climate';
 import { CELL, cellAt, CELLS, computeHeight, GRID, lakeField, MAP, rockField, STREETS, WORLD } from '../map/terrain';
 import type { Stage } from '../render/stage';
 import { isSeen } from '../sim/world';
+import { MAP_DOTS } from '../data/rules';
+import { intrudersOf } from '../app/intruders';
+import { isCompact } from './compact';
 import { byId } from './dom';
 
 const SIZE = 324;
@@ -59,6 +62,8 @@ export class Minimap {
   /** Bildpunkte je Zelle und je Spieleinheit. */
   private perCell = 1;
   private perUnit = 1;
+  /** Kartenpunkte je Bildschirmpunkt: Auf dem Handy ist die Karte kleiner, die Punkte bleiben gut sichtbar. */
+  private perPixel = 1;
 
   constructor(
     private readonly session: Session,
@@ -67,6 +72,9 @@ export class Minimap {
   ) {
     this.repaint();
     this.listen(onOrder);
+    new ResizeObserver(([e]) => {
+      if (e!.contentRect.width > 0) this.perPixel = SIZE / e!.contentRect.width;
+    }).observe(this.canvas);
   }
 
   /** Nach dem Wechsel der Karte. */
@@ -128,10 +136,15 @@ export class Minimap {
       ctx.fillStyle = colors[b.team]!;
       ctx.fillRect(b.cellX * this.perCell, b.cellZ * this.perCell, b.def.size * this.perCell, b.def.size * this.perCell);
     }
+    const [dot, edge] = [(isCompact() ? MAP_DOTS.compact : MAP_DOTS.unit) * this.perPixel, 0.6 * this.perPixel];
     for (const u of w.units) {
       if (!isSeen(w, u)) continue;
-      ctx.fillStyle = this.session.selection.has(u) ? '#fff' : colors[u.team]!;
-      ctx.fillRect(u.x * this.perUnit - 2, u.z * this.perUnit - 2, 4.5, 4.5);
+      const chosen = this.session.selection.has(u);
+      // Dunkler Rand, damit der Punkt sich von Gelände und Gebäuden abhebt
+      ctx.fillStyle = 'rgba(4,14,18,.8)';
+      ctx.fillRect(u.x * this.perUnit - dot / 2 - edge, u.z * this.perUnit - dot / 2 - edge, dot + edge * 2, dot + edge * 2);
+      ctx.fillStyle = chosen ? '#fff' : colors[u.team]!;
+      ctx.fillRect(u.x * this.perUnit - dot / 2, u.z * this.perUnit - dot / 2, dot, dot);
     }
     for (const s of w.superStrikes) {
       ctx.strokeStyle = Math.sin(w.time * 9) > 0 ? '#fff' : '#ff4a35';
@@ -167,6 +180,7 @@ export class Minimap {
       ctx.fillRect(c.x * this.perUnit - r, c.z * this.perUnit - r, r * 2, r * 2);
     }
     this.drawCameraFrame();
+    this.drawIntruders(dot);
     this.drawPing();
   }
 
@@ -181,6 +195,27 @@ export class Minimap {
     }
     ctx.closePath();
     ctx.stroke();
+  }
+
+  /** Feinde in der Basis pulsieren rot, solange sie da sind, und der Kartenrand leuchtet mit. */
+  private drawIntruders(dot: number): void {
+    const { ctx } = this;
+    const list = intrudersOf(this.session.world);
+    if (!list.length) return;
+    const beat = 0.5 + Math.sin(performance.now() / 130) * 0.5;
+    const r = dot * MAP_DOTS.intruder * (0.62 + beat * 0.25);
+    ctx.lineWidth = 1.2 * this.perPixel;
+    for (const u of list) {
+      ctx.fillStyle = beat > 0.5 ? '#ff2a1a' : '#ff8a70';
+      ctx.strokeStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(u.x * this.perUnit, u.z * this.perUnit, r, 0, 7);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.strokeStyle = `rgba(255,42,26,${0.35 + beat * 0.6})`;
+    ctx.lineWidth = 5 * this.perPixel;
+    ctx.strokeRect(0, 0, SIZE, SIZE);
   }
 
   private drawPing(): void {

@@ -61,6 +61,8 @@ export interface UnitDef {
   stealth?: number;
   /** Eigenes Radar: macht feindliche Flugzeuge in diesem Umkreis sichtbar. */
   radar?: number;
+  /** Aufklärer: markiert Feinde in diesem Umkreis. */
+  marks?: number;
   carries?: { room: number; fire?: boolean; /** Plätze, die ein Fahrzeug braucht. Ohne Angabe passen nur Soldaten hinein. */ vehicles?: number };
   /** Heilt Soldaten im Umkreis: Radius und Lebenspunkte je Sekunde. */
   heals?: { radius: number; perSecond: number };
@@ -271,13 +273,13 @@ export const UNITS: Record<UnitType, UnitDef> = {
     weapon: { kind: 'ballistic', damage: 330, cooldown: 15, range: 48, minRange: 14, splash: 6.5, spread: 3, stationary: true, muzzle: { forward: 1.2, height: 3.6 } },
   },
   kuppel: {
-    name: 'Kuppel', text: 'Fahrbare Fernabwehr: holt Flugzeuge vom Himmel, lange bevor sie da sind, und sieht sie mit eigenem Radar kommen. Schießt nur im Stehen, wehrlos gegen Bodentruppen.', cost: 1700, buildTime: 20, hp: 340, speed: 5, radius: 1.9, body: { width: 3.2, length: 6.8 },
+    name: 'Kuppel', text: 'Fahrbare Fernabwehr: holt Flugzeuge, Atom- und Hyperschallraketen vom Himmel, lange bevor sie da sind, und sieht sie mit eigenem Radar kommen. Schießt nur im Stehen, wehrlos gegen Bodentruppen.', cost: 1700, buildTime: 20, hp: 340, speed: 5, radius: 1.9, body: { width: 3.2, length: 6.8 },
     armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', limit: 4, sight: 10, turnRate: 2, aimRate: 1.6, heavyTurret: { acceleration: 3, tolerance: 0.2 }, radar: 66,
     weapon: { kind: 'sam', damage: 300, cooldown: 7.5, range: 86, sure: 66, speed: 66, burst: { count: 4, interval: 0.4 }, fan: true, seeker: 0.35, stationary: true, muzzle: { forward: -2.4, height: 6.4, side: 0.5 } },
   },
   spaeher: {
-    name: 'Aufklärungsdrohne', text: 'Unbewaffnet, aber sieht weiter als alles andere. Kreist hoch über dem Feld und zeigt deiner Artillerie die Ziele. Schwer zu orten: Flugabwehr trifft sie erst aus der Nähe.', cost: 420, buildTime: 7, hp: 95, speed: 14, radius: 1.5, body: { width: 6, length: 4 },
-    armor: 'air', builtAt: 'flugfeld', sight: 27, turnRate: 2.2, limit: 4, loiter: { radius: 5.5, pace: 0.42 }, stealth: 0.5,
+    name: 'Aufklärungsdrohne', text: 'Unbewaffnet, aber sieht weiter als alles andere. Markiert Feinde unter sich: Markierte Ziele nehmen von allen deinen Truppen mehr Schaden. Schnell und schwer zu orten, Flugabwehr trifft sie erst aus der Nähe.', cost: 420, buildTime: 7, hp: 160, speed: 20, radius: 1.5, body: { width: 6, length: 4 },
+    armor: 'air', builtAt: 'flugfeld', sight: 36, turnRate: 2.4, limit: 4, loiter: { radius: 5.5, pace: 0.36 }, stealth: 0.38, marks: 26,
   },
   lastenheli: {
     name: 'Transporthubschrauber', text: 'Fliegt acht Soldaten über jedes Hindernis. Sie seilen sich am Ziel ab.', cost: 800, buildTime: 13, hp: 380, speed: 11, radius: 2.1, body: { width: 8, length: 9 },
@@ -328,9 +330,9 @@ export const UNITS: Record<UnitType, UnitDef> = {
     weapon: { kind: 'ballistic', damage: 330, cooldown: 1, range: 2.6, splash: 4.6, muzzle: { forward: 0, height: 0 } },
   },
   bordjet: {
-    name: 'Bordjet', text: 'Startet vom Flugzeugträger, wirft Raketen ab und landet wieder an Deck.', cost: 0, buildTime: 1, hp: 240, speed: 26, radius: 1.6, body: { width: 4.4, length: 5.8 },
-    armor: 'air', builtAt: 'werft', crew: true, sight: 12, turnRate: 2.2, jet: { ammo: 4, reloadSeconds: 3 },
-    weapon: { kind: 'rocket', damage: 66, cooldown: 0.24, range: 20, muzzle: { forward: 1.6, height: 0, side: 0.8 } },
+    name: 'Bordjet', text: 'Startet vom Flugzeugträger, wirft Raketen ab und landet wieder an Deck.', cost: 0, buildTime: 1, hp: 320, speed: 27, radius: 1.6, body: { width: 4.4, length: 5.8 },
+    armor: 'air', builtAt: 'werft', crew: true, sight: 12, turnRate: 2.2, jet: { ammo: 6, reloadSeconds: 2 },
+    weapon: { kind: 'rocket', damage: 78, cooldown: 0.2, range: 22, muzzle: { forward: 1.6, height: 0, side: 0.8 } },
   },
   sturzdrohne: {
     name: 'Sturzdrohne', text: 'Unbemannter Flugkörper vom Träger. Stürzt sich mit voller Fahrt auf sein Ziel.', cost: 0, buildTime: 1, hp: 80, speed: 25, radius: 1.3, body: { width: 3.4, length: 4.2 },

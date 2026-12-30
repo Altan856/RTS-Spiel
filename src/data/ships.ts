@@ -142,10 +142,12 @@ export const MOUNTS = {
  */
 export const DECK_PLAN = {
   height: 2.6,
-  /** Zwei Reihen hintereinander, die vordersten zuerst. */
+  /** Warteschlange in zwei Reihen, die vordersten starten zuerst, alle dahinter rücken auf. */
   slots: [5.9, 2.05, -1.8, -5.65].flatMap((z) => [[0.35, z, -0.92], [4.15, z - 0.4, -0.92]] as const),
   catapults: [[-1.75, 9.4], [1.85, 9.4]],
   strip: { from: [0.35, -17.6], to: [-3.75, 7] },
+  /** Aufzug an der Bordwand hinter der Schlange: Mitte, Breite und Länge der Plattform. */
+  lift: { x: 6, z: -6.6, w: 3.7, l: 4.9 },
   /** Rollgasse zwischen Landebahn und Insel. */
   lane: [2.3, 7.6],
 } as const;
@@ -162,6 +164,10 @@ export const DECK = {
   catapults: DECK_PLAN.catapults.map(([x, z]) => [x * K, z * K] as const),
   strip: { from: [DECK_PLAN.strip.from[0] * K, DECK_PLAN.strip.from[1] * K], to: [DECK_PLAN.strip.to[0] * K, DECK_PLAN.strip.to[1] * K] } as const,
   lane: [DECK_PLAN.lane[0] * K, DECK_PLAN.lane[1] * K] as const,
+  /** Aufzug: Mitte, Tiefe des Hangars unter dem Deck, Sekunden zum Absenken, Herausrollen und Hochfahren. */
+  hoist: { x: DECK_PLAN.lift.x * K, z: DECK_PLAN.lift.z * K, inside: 2.2 * K, down: 3.1, /** So weit weg müssen andere Jets sein, bevor er fährt. */ clear: 3.4 * K, times: [1.1, 0.9, 2.1] as const },
+  /** Fehlen so viele Jets auf einmal, fliegt eine Staffel von außen ein, höchstens so viele, nach so viel mal der normalen Bauzeit. */
+  ferry: { from: 4, most: 5, wait: 1.6 },
   taxi: 9.5,
   /** Am Katapult: so lange läuft das Triebwerk hoch, ehe es losgeht. Dann schießt es den Jet mit dieser Beschleunigung über den Bug. */
   spool: 0.9,

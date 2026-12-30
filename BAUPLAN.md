@@ -293,6 +293,10 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 179. Seekarten mit zwei- bis dreimal so viel Wasser, dazu „Zwei Inseln“ und „Vier Inseln“ mit riesigem Ozean
 - [x] 180. Seeschlacht in Kolonne: Flotten reihen sich auf und ziehen feuernd aneinander vorbei. Der Computer fährt nach dem Sieg vor die Küste. Neuer Spielstil „Seemacht“
 - [x] 181. Sprengboot und Kamikaze-Drohne für GRF, Russland und die Arabische Union, Torpedos deutlich sichtbar
+- [x] 182. „Normal“ fairer: Verbündete Gegner greifen anfangs abwechselnd an, später gemeinsam mit Warnung. „Schwer“ bleibt, wie es war
+- [x] 183. Neue Spielstile „Nadelstiche“, „Drohnenkrieg“ und „Raketenregen“, neuer Angriffsplan „Doppelschlag“
+- [x] 184. Trägerdeck als Warteschlange: hinten anstellen, aufrücken, vorn starten. Ersatz kommt mit dem Aufzug aus dem Hangar oder als Staffel von außen, Bordjets sind stärker
+- [x] 185. Feinde in der eigenen Basis bleiben rot markiert, im Bild und auf der Karte. Größere Punkte auf dem Handy, Schutzkreis der Raketenabwehr, stabilere Waffenzentrale, Aufklärungsdrohne markiert Ziele
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

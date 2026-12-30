@@ -4,7 +4,7 @@ import type { UnitType } from './units';
 import type { UpgradeType } from './upgrades';
 import type { StyleType } from './variety';
 
-export type TacticType = 'sturm' | 'zange' | 'ablenkung' | 'belagerung' | 'schwarm';
+export type TacticType = 'doppelschlag' | 'sturm' | 'zange' | 'ablenkung' | 'belagerung' | 'schwarm';
 
 export interface Focus {
   early: BuildingType[];
@@ -47,7 +47,7 @@ export const AI = {
   },
   /** Spielstile, die zu einem General passen, werden so viel öfter gezogen. Die übrigen bleiben möglich. */
   styleFor: {
-    panzer: { panzerkeil: 4, blitz: 2, luftmacht: 0.25 }, luft: { luftmacht: 4, technik: 2, panzerkeil: 0.25, masse: 0.5 }, artillerie: { festung: 3, technik: 2, luftmacht: 0.25, blitz: 0.5 },
+    panzer: { panzerkeil: 4, blitz: 2, guerilla: 1.5, luftmacht: 0.25, drohnenkrieg: 0.3, raketenregen: 0.4 }, luft: { luftmacht: 4, drohnenkrieg: 4, technik: 2, panzerkeil: 0.25, masse: 0.5, raketenregen: 0.3 }, artillerie: { raketenregen: 4, festung: 3, technik: 2, luftmacht: 0.25, drohnenkrieg: 0.4, blitz: 0.5 },
   } as Record<GeneralType, Partial<Record<StyleType, number>>>,
   /**
    * Mauern vor der Basis, quer zum Weg des Gegners, mit Tor in der Mitte und zurückgezogenen Flügeln.
@@ -101,6 +101,8 @@ export const AI = {
   taifun: 7,
   /** Seekrieg: Gewichte im Hafen, größte Flotte, ab so vielen Schiffen läuft sie aus, und so weit weg darf der Hafen stehen. */
   ships: { patrouille: 34, zerstoerer: 38, kreuzer: 22, schlachtschiff: 9, traeger: 10 } as Partial<Record<UnitType, number>>,
+  /** Gemeinsamer Angriff: Zwei Wellen innerhalb so vieler Sekunden zählen als einer, gewarnt wird höchstens alle `quiet` Sekunden. */
+  joint: { within: 25, quiet: 90 },
   fleetMost: 12,
   fleetFrom: 4,
   fleetEvery: 70,
@@ -170,6 +172,7 @@ export const AI = {
      * `likes` macht ihn bei passenden Generälen und Spielstilen häufiger.
      */
     plans: {
+      doppelschlag: { weight: 24, from: 8, likes: { panzer: 1.4, masse: 1.8, panzerkeil: 1.6 } },
       sturm: { weight: 24, from: 0, likes: { masse: 2, panzerkeil: 1.6 } },
       zange: { weight: 30, from: 8, likes: { panzer: 1.6, blitz: 1.8 } },
       ablenkung: { weight: 26, from: 9, likes: { technik: 1.8, blitz: 1.4 } },
@@ -178,6 +181,8 @@ export const AI = {
     } as Record<TacticType, { weight: number; from: number; likes: Partial<Record<GeneralType | StyleType, number>> }>,
     /** Zange: Die zweite Gruppe kommt aus einer Richtung, die mindestens so weit gedreht ist (Bogenmaß). */
     pincerAngle: 1.9,
+    /** Doppelschlag: Die zweite Hälfte bricht so viele Sekunden später auf, wenn die Abwehr gerade nachlädt. */
+    second: { after: 30 },
     /** Köder: so viele schnelle Einheiten, so viele Sekunden Vorsprung vor dem Hauptangriff, so lange bleibt er dran. */
     bait: { size: 3, lead: 9, stay: 26 },
     /** Belagerung: ab so vielen Geschützen, so weit bleiben sie von den Türmen weg (Anteil der Reichweite), höchstens so lange, Umkreis um das Ziel. */

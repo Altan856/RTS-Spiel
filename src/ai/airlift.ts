@@ -5,6 +5,7 @@ import { HUB_SEATS, hubLoad, hubOf, idleNear, planesOf } from '../sim/airlift';
 import { execute } from '../sim/commands';
 import { isInfantry } from '../sim/houses';
 import { landingCraft } from './landing';
+import { attacks, mayAttack } from './turns';
 import type { AiState, Building, Team, Unit, World } from '../sim/types';
 import { allied } from '../sim/world';
 
@@ -36,8 +37,11 @@ export function flyTroops(w: World, team: Team, ai: AiState, enemy: Building[]):
   ai.loadedAt ??= w.time;
   const waited = w.time - ai.loadedAt;
   if (load < full && !(load >= (landConnected ? L.few : L.least) && waited > L.patience) && !(load >= L.few && waited > L.longest)) return;
-  const target = weakSpot(w, team, enemy);
-  if (target && execute(w, team, { type: 'airborne', ...target }) === '') [ai.loadedAt, ai.nextFlight] = [undefined, w.time + L.landGap];
+  const target = mayAttack(w, team) ? weakSpot(w, team, enemy) : null;
+  if (target && execute(w, team, { type: 'airborne', ...target }) === '') {
+    [ai.loadedAt, ai.nextFlight] = [undefined, w.time + L.landGap];
+    attacks(w, team);
+  }
 }
 
 /** Lohnendes Gebäude mit wenig Abwehr ringsum, der Absprung liegt auf der abgewandten Seite. */

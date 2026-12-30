@@ -61,7 +61,7 @@ const towersNear = (w: World, team: Team, at: Spot, radius: number): Building[] 
 export function drawPlan(w: World, team: Team, ai: AiState, troops: Unit[], target: Spot): TacticType {
   const general = w.generals[team];
   const possible: Record<TacticType, boolean> = {
-    sturm: true, zange: true, ablenkung: true,
+    sturm: true, zange: true, ablenkung: true, doppelschlag: true,
     belagerung: troops.filter(isGun).length >= T.siege.guns && towersNear(w, team, target, T.siege.towers).length > 0,
     schwarm: troops.filter(flies).length >= T.swarm.from,
   };
@@ -92,6 +92,13 @@ export function launch(w: World, team: Team, ai: AiState, base: Spot, enemy: Bui
     const first = approach(w, team, target, base);
     send(left, 'haupt', first, target);
     send(right, 'zange', approach(w, team, target, base, first), target);
+  } else if (plan === 'doppelschlag') {
+    // Zwei Wellen kurz nacheinander auf dieselbe Stelle, die Panzer in der ersten
+    const sorted = [...troops].sort((a, b) => Number(b.def.armor === 'vehicle') - Number(a.def.armor === 'vehicle') || a.id - b.id);
+    const half = Math.ceil(sorted.length / 2);
+    const stage = approach(w, team, target, base);
+    send(sorted.slice(0, half), 'haupt', stage, target);
+    send(sorted.slice(half), 'nachhut', base, target);
   } else if (plan === 'ablenkung') {
     // Ein paar Schnelle locken die Verteidiger auf die falsche Seite, dann schlägt die Hauptmacht zu
     const bait = [...troops].filter((u) => !isGun(u)).sort((a, b) => b.def.speed - a.def.speed).slice(0, T.bait.size);
@@ -118,6 +125,11 @@ export function launch(w: World, team: Team, ai: AiState, base: Spot, enemy: Bui
 /** Kann die Gruppe losschlagen? Zangen warten aufeinander, die Hauptmacht auf den Köder. */
 function isReady(w: World, ai: AiState, g: AttackGroup, troops: Unit[]): boolean {
   const waited = w.time - g.since;
+  if (g.role === 'nachhut') {
+    // Erst wenn die erste Hälfte schon eine Weile kämpft
+    const first = ai.groups.find((o) => o.role === 'haupt');
+    return !first || (first.stage === 'angriff' && w.time - first.since > T.second.after) || waited > T.patience * 2;
+  }
   if (waited > T.patience) return true;
   const there = troops.filter((u) => far(u, g) < T.gatherRadius).length >= troops.length * T.gatherShare;
   if (!there) return troops.filter((u) => u.target).length > troops.length * 0.4;

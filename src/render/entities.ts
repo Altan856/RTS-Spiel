@@ -21,6 +21,7 @@ import { Vapour } from './vapour';
 import { SEA_LEVEL } from '../data/map';
 import { isShip, UNITS, type UnitType } from '../data/units';
 import { CELL, GRID, heightAt } from '../map/terrain';
+import { liftDepth } from '../sim/carrier';
 import { type Building, type Entity, type GameEvent, type House, MAX_TEAMS, type PerTeam, perTeam, type Team, type Unit, type World, type Wreck } from '../sim/types';
 import { AIR_HEIGHT, allied, fallRate, isSeen, isVisibleAt, TICK } from '../sim/world';
 import { type HouseLook, houseLook } from './houseLook';
@@ -479,7 +480,7 @@ export class EntityRenderer {
     const y = SEA_LEVEL + wave.y;
     this.pick(this.ships, u.team, u.type)?.draw(
       u.team, x, y, z, wave.pitch - u.speed * 0.0035 * calm, heading, wave.roll + b.roll, wrapAngle(turret - heading),
-      u.def.mounts, (i) => lerpAngle(u.mounts[i]!.prev, u.mounts[i]!.angle, alpha), false, (i) => list?.[i + 1] ?? 0, u.type === 'landungsboot' ? this.rampOf(w, u, dt) : 0, u.id, shipScale(u.type), (i) => lifts[i + 1] ?? 0,
+      u.def.mounts, (i) => lerpAngle(u.mounts[i]!.prev, u.mounts[i]!.angle, alpha), false, (i) => list?.[i + 1] ?? 0, u.type === 'landungsboot' ? this.rampOf(w, u, dt) : 0, u.id, shipScale(u.type), (i) => lifts[i + 1] ?? 0, u.def.squadron ? liftDepth(w.units.find((j) => j.flight?.base === u.id && j.flight.phase === 'hoist')?.flight?.hoist ?? 0) : 0,
     );
     if (u.type === 'landungsboot') this.drawPassengers(u, x, y, z, heading);
     this.effects.wake(x, z, heading, u.speed, u.def.body.width, u.def.body.length, dt);

@@ -397,6 +397,8 @@ interface Fitting {
   mounts?: Partial<Record<'geschuetz' | 'nah' | 'werfer' | 'rail' | 'mg', Mesh>>;
   /** Bugklappe des Landungsboots. */
   ramp?: Mesh;
+  /** Fahrender Aufzug des Trägers. */
+  lift?: { mesh: Mesh; at: P3 };
   half: [number, number];
   freeboard: number;
   text: string;
@@ -413,9 +415,10 @@ function ship(s: Style, p: Paint, type: string, m: Mesh, o: Fitting): ModelSourc
   const parts: Part[] = [{ name: 'hull', mesh: m }];
   if (o.turret) parts.push({ name: 'turret', mesh: o.turret.mesh, at: spread(o.turret.at) });
   if (o.barrels) parts.push({ name: 'rohre', mesh: o.barrels.mesh, at: o.barrels.at });
+  if (o.lift) parts.push({ name: 'aufzug', mesh: o.lift.mesh, at: o.lift.at });
   if (o.ramp) parts.push({ name: 'klappe', mesh: o.ramp, at: [...LANDING.ramp.at] });
   // Die weiteren Geschütze liegen beim Backen weit weg, damit sie keinen Schatten auf den Rumpf malen.
-  const place: Record<string, P3> = { ...(o.turret && { turret: [40, 0, 0] as P3 }), ...(o.ramp && { klappe: [40, 0, 0] as P3 }), ...(o.barrels && { rohre: [40, 30, 0] as P3 }) };
+  const place: Record<string, P3> = { ...(o.turret && { turret: [40, 0, 0] as P3 }), ...(o.ramp && { klappe: [40, 0, 0] as P3 }), ...(o.barrels && { rohre: [40, 30, 0] as P3 }), ...(o.lift && { aufzug: [40, 30, 0] as P3 }) };
   Object.entries(o.mounts ?? {}).forEach(([name, mesh], i) => {
     parts.push({ name, mesh, at: [0, 0, 0] });
     place[name] = [60 + i * 20, 0, 0];
@@ -854,7 +857,7 @@ function carrier(s: Style, p: Paint): ModelSource {
   catapult(-4.05, -3.2, -5.15, 5.4, false);
 
   // Vier Außenaufzüge, darunter das offene Hangartor mit Licht
-  for (const [x, z, w, l] of [[5.1, 0.6, 2.0, 3.3], [5.1, 6.2, 2.0, 3.3], [5.2, -6.2, 2.0, 3.3], [-5.3, -10.6, 1.9, 3.1]] as const) {
+  for (const [x, z, w, l] of [[5.1, 0.6, 2.0, 3.3], [5.1, 6.2, 2.0, 3.3], [-5.3, -10.6, 1.9, 3.1]] as const) {
     const k = Math.sign(x);
     m.use('lack', p.hull, 0.9).box(w, 0.24, l, { at: [x, y - 0.25, z], bevel: 0.03 });
     m.use('lack', '#454b4e').box(w - 0.1, 0.012, l - 0.12, { at: [x, y, z], bevel: 0 });
@@ -863,6 +866,16 @@ function carrier(s: Style, p: Paint): ModelSource {
     m.use('licht', '#ffd9a0', 1, 0.7).box(0.06, 0.07, l * 0.7, { at: [k * 3.69, y - 0.84, z], bevel: 0 }).set({ glow: 0 });
     for (const e of SIDES) m.use('metall', '#6b7376').rod([k * 3.7, y - 1.3, z + e * l * 0.42], [x + k * w * 0.4, y - 0.26, z + e * l * 0.42], 0.06, 5);
   }
+  // Der große Aufzug hinten rechts fährt wirklich: eigenes Teil, dahinter das offene Hangartor mit Licht
+  const { lift: L } = DECK_PLAN;
+  const platform = new Mesh();
+  platform.use('lack', p.hull, 0.9).box(L.w, 0.24, L.l, { at: [0, -0.25, 0], bevel: 0.03 });
+  platform.use('lack', '#454b4e').box(L.w - 0.1, 0.012, L.l - 0.12, { bevel: 0 });
+  for (const e of SIDES) platform.use('lack', '#e9d36a').box(L.w, 0.016, 0.09, { at: [0, 0.002, (e * L.l) / 2 - e * 0.08], bevel: 0 });
+  platform.use('lack', '#e9d36a').box(0.09, 0.016, L.l, { at: [L.w / 2 - 0.08, 0.002, 0], bevel: 0 });
+  m.use('metall', '#0c1012').box(0.12, 2.0, L.l * 0.94, { at: [3.66, y - 2.35, L.z], bevel: 0 });
+  m.use('licht', '#ffd9a0', 1, 0.8).box(0.07, 0.08, L.l * 0.86, { at: [3.75, y - 0.42, L.z], bevel: 0 }).set({ glow: 0 });
+  for (const e of SIDES) m.use('metall', '#6b7376').box(0.16, 2.3, 0.16, { at: [3.85, y - 2.45, L.z + (e * L.l) / 2 + e * 0.1], bevel: 0.02 });
   // Stellplätze: Kreis fürs Bugrad, dahinter die schräge Linie, an der die Jets ausgerichtet stehen
   for (const [sx, sz, turn] of DECK_PLAN.slots) {
     m.use('lack', '#e9d36a').lathe([[0.3, 0], [0.35, 0], [0.35, 0.012], [0.3, 0.012]], 18, { at: [sx, y, sz] });
@@ -938,7 +951,7 @@ function carrier(s: Style, p: Paint): ModelSource {
   for (const [x, z, vest, turn, signal] of crew) sailor(m, x, y, z, VESTS[vest]!, turn, signal);
 
   return ship(s, p, 'traeger', m, {
-    turret: { mesh: closeIn(p), at: [...MAIN_TURRET.traeger.at] }, mounts: { nah: closeIn(p), werfer: boxLauncher(p) }, half: [3.7, 18], freeboard: y - 0.6, text: '71', resolution: 2048,
+    turret: { mesh: closeIn(p), at: [...MAIN_TURRET.traeger.at] }, lift: { mesh: platform, at: [L.x, y, L.z] }, mounts: { nah: closeIn(p), werfer: boxLauncher(p) }, half: [3.7, 18], freeboard: y - 0.6, text: '71', resolution: 2048,
     extra: {
       decals: [
         { part: 'hull', at: [0.15, y, 15.4], normal: [0, 1, 0], up: [0, 0, 1], size: [2.3, 1.9], shape: 'zahl', text: '71', color: '#e4e2d8' },

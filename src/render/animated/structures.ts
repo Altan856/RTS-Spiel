@@ -207,6 +207,7 @@ export class ShipRenderer {
   private readonly pivot: THREE.Vector3 | null;
   /** Drehpunkt der hebbaren Rohre im Turm, nur bei schweren Türmen. */
   private readonly tubes: THREE.Vector3 | null;
+  private readonly platform: THREE.Vector3 | null;
   /** Suchradare an den Masten, sie drehen sich ständig. */
   private readonly radars: [string, THREE.Vector3][];
   /** Uhr der Darstellung, wird vor dem Zeichnen gesetzt. */
@@ -215,6 +216,7 @@ export class ShipRenderer {
   constructor(scene: THREE.Scene, model: Model) {
     this.pivot = model.parts.turret?.at ?? null;
     this.tubes = model.parts.rohre?.at ?? null;
+    this.platform = model.parts.aufzug?.at ?? null;
     this.radars = Object.entries(model.parts).filter(([name]) => name.startsWith('radar')).map(([name, part]) => [name, part!.at]);
     for (const burnt of [false, true]) {
       const material = surfaceMaterial(model.maps, { burnt, deform: ducking });
@@ -231,7 +233,7 @@ export class ShipRenderer {
   }
 
   /** `turret`: Drehung des Hauptturms gegenüber dem Rumpf, `angles`: dasselbe für jedes Geschütz aus `mounts`. `recoil`: Rücklauf je Geschütz, −1 = Hauptturm. */
-  draw(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, turret: number, mounts: readonly MountDef[] = [], angles: (i: number) => number = () => 0, burnt = false, recoil: (i: number) => number = () => 0, ramp = 0, seed = 0, scale = 1, lift: (i: number) => number = () => 0): void {
+  draw(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, turret: number, mounts: readonly MountDef[] = [], angles: (i: number) => number = () => 0, burnt = false, recoil: (i: number) => number = () => 0, ramp = 0, seed = 0, scale = 1, lift: (i: number) => number = () => 0, sunk = 0): void {
     const parts = this.batches[`${burnt}`]!;
     /** Schwerer Turm: Der Kasten bleibt, nur die Rohre heben sich und laufen zurück. */
     const heavy = (at: THREE.Matrix4, i: number): void => {
@@ -248,6 +250,8 @@ export class ShipRenderer {
       heavy(at, -1);
     }
     this.radars.forEach(([name, at], i) => parts.get(name)!.push(pose(at.x, at.y, at.z, 1, 1, 1, 0, (burnt ? 0 : this.time * (i ? -2.6 : 1.9)) + seed * 1.7, 0, top).premultiply(base)));
+    // Aufzug des Trägers, `sunk` unter dem Deck
+    if (this.platform) parts.get('aufzug')?.push(pose(this.platform.x, this.platform.y - sunk / scale, this.platform.z, 1, 1, 1, 0, 0, 0, top).premultiply(base));
     // Bugklappe: 0 = zu, 1 = liegt auf dem Strand
     const { at: [rx, ry, rz], closed, open } = LANDING.ramp;
     parts.get('klappe')?.push(pose(rx, ry, rz, 1, 1, 1, closed + (open - closed) * ramp, 0, 0, top).premultiply(base));

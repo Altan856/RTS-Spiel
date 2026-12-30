@@ -7,6 +7,7 @@ import { isLandingCraft } from '../sim/landing';
 import type { AiState, Building, Team, Unit, World } from '../sim/types';
 import { flies, swims } from '../sim/units';
 import { dangerAt } from './tactics';
+import { attacks, mayAttack } from './turns';
 
 const L = AI.landing;
 const far = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
@@ -40,10 +41,11 @@ export function landTroops(w: World, team: Team, ai: AiState, base: Building, en
   if (some.length) ai.boatsSince ??= w.time;
   else ai.boatsSince = undefined;
   const waited = ai.boatsSince !== undefined ? w.time - ai.boatsSince : 0;
-  if (w.time > (ai.nextLanding ?? 0) && some.length && (full.length >= Math.min(L.together, boats.length) || waited > L.patience)) {
+  if (w.time > (ai.nextLanding ?? 0) && mayAttack(w, team) && some.length && (full.length >= Math.min(L.together, boats.length) || waited > L.patience)) {
     // Alle auf einmal an denselben Strand, dort wo am wenigsten steht
     const goal = enemy.filter((b) => b.done).map((b) => ({ b, score: far(b, dock) * 0.4 - AI.targetValue[b.type] + dangerAt(w, team, b) * AI.tactics.fear + w.rng.next() * 15 })).sort((p, q) => p.score - q.score)[0]?.b;
     if (goal && execute(w, team, { type: 'attackMove', units: some.map((b) => b.id), x: goal.x, z: goal.z }) === '') {
+      attacks(w, team);
       ai.nextLanding = w.time + L.every;
       ai.boatsSince = undefined;
       return;

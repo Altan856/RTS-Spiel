@@ -651,7 +651,12 @@ function chooseRefinery(w: World, u: Unit): Building | null {
 
 /** Der Computergegner bekommt je nach Schwierigkeit mehr oder weniger. */
 /** Der Schwierigkeitsgrad verändert nur das Einkommen der Gegner, nicht das von Verbündeten. */
-export const incomeFactor = (w: World, team: Team): number => (allied(w, team, 0) ? 1 : DIFFICULTIES[w.difficulty].income) * STYLES[w.ai[team]?.style ?? 'ausgewogen'].income;
+/** Tritt der Computer mit mehr Generälen an als die Gegenseite? Dann verdient jeder etwas weniger. */
+const outnumbers = (w: World, team: Team): boolean => {
+  const own = w.sides.filter((s) => s === w.sides[team]).length;
+  return w.ai[team] !== null && !allied(w, team, 0) && own > w.sides.filter((s) => s === w.sides[0]).length;
+};
+export const incomeFactor = (w: World, team: Team): number => (allied(w, team, 0) ? 1 : DIFFICULTIES[w.difficulty].income * (outnumbers(w, team) ? DIFFICULTIES[w.difficulty].crowd : 1)) * STYLES[w.ai[team]?.style ?? 'ausgewogen'].income;
 
 function mine(w: World, u: Unit, dt: number): void {
   if (u.oreIndex < 0 || w.ore[u.oreIndex]!.amount <= 0) {

@@ -182,6 +182,8 @@ export interface Unit extends EntityBase {
   /** Hilft Kameraden bis zu diesem Zeitpunkt, und bis wann ihn der Mensch auch im Nebel sieht. */
   helpUntil: number;
   spotted: number;
+  /** Von einem Aufklärer markiert: für welche Seite und bis wann. */
+  marked?: { side: number; until: number };
   /** Nummer des Trupps, 0 = keiner. */
   squad: number;
   /** Flugzeugträger: Sekunden bis zum nächsten Ersatzjet. */
@@ -202,8 +204,8 @@ export interface Unit extends EntityBase {
 
 /** Zustand eines Kampfjets. */
 export interface Flight {
-  /** Geparkt, zur Bahn, Start, freier Flug, Rückflug, Landeanflug, Ausrollen, zum Stellplatz. */
-  phase: 'parked' | 'out' | 'roll' | 'fly' | 'home' | 'final' | 'rollout' | 'in';
+  /** Geparkt, mit dem Aufzug nach oben, zur Bahn, Start, freier Flug, Rückflug, Landeanflug, Ausrollen, zum Stellplatz. */
+  phase: 'parked' | 'hoist' | 'out' | 'roll' | 'fly' | 'home' | 'final' | 'rollout' | 'in';
   /** Nummer des Flughafens und Stellplatz dort. 0 und -1 = heimatlos. */
   base: number;
   slot: number;
@@ -233,6 +235,8 @@ export interface Flight {
   deck?: [number, number];
   /** Auf dem Katapult: so lange läuft das Triebwerk schon hoch. */
   spool?: number;
+  /** Sekunden auf dem Weg aus dem Hangar an Deck. */
+  hoist?: number;
   waited?: number;
   /** Bordjet mit eigenem Befehl des Spielers. Er gehört erst wieder zur Decksbereitschaft, wenn der Auftrag endet. */
   free?: boolean;
@@ -499,7 +503,7 @@ export interface AttackGroup {
   units: number[];
   stage: 'anmarsch' | 'belagerung' | 'angriff';
   /** Aufgabe im Angriffsplan: Hauptmacht, zweite Zange, Köder, Belagerer oder Hubschrauberschwarm. */
-  role: 'haupt' | 'zange' | 'koeder' | 'belagerung' | 'schwarm';
+  role: 'haupt' | 'zange' | 'koeder' | 'belagerung' | 'schwarm' | 'nachhut';
   x: number;
   z: number;
   /** Nummer des Gebäudes. */
@@ -537,6 +541,8 @@ export interface AiState {
   nextEmbark?: number;
   nextLanding?: number;
   boatsSince?: number;
+  /** Letzter eigener Angriff, egal ob zu Lande, zu Wasser oder aus der Luft. */
+  attacked?: number;
   /** Nächstes Auslaufen der Flotte. */
   nextFleet: number;
   /** Schon einmal angegriffen? Die erste Welle ist kleiner. */
@@ -585,6 +591,8 @@ export type GameEvent =
   | { type: 'missileLaunch'; team: Team; x: number; y: number; z: number; kind: 'marsch'; to: { x: number; z: number }; seconds: number }
   /** Friedenszeit: `left` Sekunden übrig, 0 = vorbei. */
   | { type: 'truce'; left: number }
+  /** Verbündete Computer greifen zugleich an. */
+  | { type: 'jointAttack'; team: Team }
   | { type: 'missileReady'; team: Team; stock: number }
   | { type: 'interceptorLaunch'; x: number; y: number; z: number; size: number }
   | { type: 'interceptorMiss'; x: number; y: number; z: number }
@@ -624,6 +632,8 @@ export type GameEvent =
   | { type: 'airAlert'; team: Team; tower: Building; x: number; z: number; count: number }
   /** Jet zündet den Nachbrenner und startet, vom Träger oder vom Flughafen. */
   | { type: 'takeoff'; unit: Unit }
+  /** Eine Ersatzstaffel ist zum Träger unterwegs. */
+  | { type: 'ferry'; ship: Unit; count: number }
   | { type: 'airstrike'; team: Team; x: number; z: number; power: PowerType; seconds: number }
   | { type: 'emp'; team: Team; x: number; z: number; radius: number }
   | { type: 'generalRank'; team: Team; rank: number }
@@ -695,6 +705,8 @@ export interface World {
   variety: Variety | null;
   /** Städte der Karte und wem sie gehören. */
   towns: TownHold[];
+  /** Letzte Warnung vor einem gemeinsamen Angriff. */
+  jointAt?: number;
   hazards: Hazard[];
   hazardIn: number;
   /** Erforschte Verbesserungen je Seite. */

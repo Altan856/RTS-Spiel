@@ -102,3 +102,47 @@ describe('Unbemannte Waffen', () => {
     expect(tank.hp).toBeLessThan(tank.maxHp * 0.6);
   });
 });
+
+describe('Warteschlange auf dem Träger', () => {
+  const setup = (): { w: World; ship: Unit; jets: () => Unit[] } => {
+    const w = sea();
+    const ship = spawnUnit(w, 'traeger', 0, WORLD / 2, WORLD / 2, { stance: 'ruhe' });
+    run(w, 1);
+    return { w, ship, jets: () => w.units.filter((u) => u.flight?.base === ship.id && !u.dead) };
+  };
+  const remove = (w: World, gone: Unit[]): void => void (w.units = w.units.filter((u) => !gone.includes(u)));
+
+  it('fällt vorn einer aus, rücken die hinteren auf, der Ersatz kommt mit dem Aufzug und stellt sich hinten an', () => {
+    const { w, ship, jets } = setup();
+    expect(jets().map((j) => j.flight!.slot).sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    const [front, second] = [0, 2].map((s) => jets().find((j) => j.flight!.slot === s)!);
+    remove(w, [front!]);
+    run(w, 6);
+    expect(second!.flight!.slot).toBe(0);
+    expect(new Set(jets().map((j) => j.flight!.slot)).size).toBe(7);
+    let hoisted: Unit | undefined;
+    for (let i = 0; i < ship.def.squadron!.every * 2 && !hoisted; i++) {
+      run(w, 0.5);
+      hoisted = jets().find((j) => j.flight!.phase === 'hoist');
+    }
+    expect(hoisted).toBeDefined();
+    run(w, 15);
+    expect(jets()).toHaveLength(8);
+    expect(hoisted!.flight!.phase).toBe('parked');
+    expect(hoisted!.flight!.slot).toBeGreaterThanOrEqual(6);
+  });
+
+  it('fehlen viele, fliegt eine Staffel von außen ein und landet', () => {
+    const { w, jets } = setup();
+    let ferry = 0;
+    w.emit = (e) => void (e.type === 'ferry' && (ferry = e.count));
+    remove(w, jets().slice(0, 6));
+    for (let i = 0; i < 40 && !ferry; i++) run(w, 1);
+    expect(ferry).toBeGreaterThanOrEqual(4);
+    run(w, 90);
+    const deck = jets();
+    expect(deck).toHaveLength(8);
+    expect(deck.filter((j) => j.flight!.phase === 'parked')).toHaveLength(8);
+    expect(new Set(deck.map((j) => j.flight!.slot)).size).toBe(8);
+  });
+});
