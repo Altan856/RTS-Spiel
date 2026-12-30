@@ -63,6 +63,8 @@ export interface UnitDef {
   radar?: number;
   /** Aufklärer: markiert Feinde in diesem Umkreis. */
   marks?: number;
+  /** Einzelkämpfer: flüstert am Funk. */
+  secret?: true;
   carries?: { room: number; fire?: boolean; /** Plätze, die ein Fahrzeug braucht. Ohne Angabe passen nur Soldaten hinein. */ vehicles?: number };
   /** Heilt Soldaten im Umkreis: Radius und Lebenspunkte je Sekunde. */
   heals?: { radius: number; perSecond: number };
@@ -236,7 +238,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
   },
   scharfschuetze: {
     name: 'Scharfschütze', text: 'Schaltet Soldaten aus großer Entfernung mit einem Schuss aus. Fast wirkungslos gegen Fahrzeuge.', cost: 360, buildTime: 9, hp: 60, speed: 4.4, radius: 0.7, body: { width: 0.85, length: 0.85 },
-    armor: 'infantry', builtAt: 'kaserne', sight: 15, aimRate: 8,
+    armor: 'infantry', secret: true, builtAt: 'kaserne', sight: 15, aimRate: 8,
     weapon: { kind: 'sniper', damage: 70, cooldown: 2.8, range: 23, muzzle: { forward: 1.5, height: 1.67 } },
   },
   moerser: {
@@ -259,7 +261,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
   },
   kommando: {
     name: 'Kommando', text: 'Elitekämpfer mit schwerem Gewehr. Stark gegen alles am Boden, nur einer erlaubt.', cost: 1200, buildTime: 20, hp: 260, speed: 6.2, radius: 0.7, body: { width: 0.85, length: 0.85 },
-    armor: 'infantry', builtAt: 'kaserne', requires: 'labor', limit: 1, sight: 14, aimRate: 14,
+    armor: 'infantry', secret: true, builtAt: 'kaserne', requires: 'labor', limit: 1, sight: 14, aimRate: 14,
     weapon: { kind: 'cannon', damage: 34, cooldown: 0.42, range: 15, muzzle: { forward: 1.4, height: 1.67 } },
   },
   transporter: {

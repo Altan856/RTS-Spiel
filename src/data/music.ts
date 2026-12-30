@@ -53,6 +53,11 @@ export const TRACKS = {
 
 export type TrackName = keyof typeof TRACKS;
 
+/** Ausgleich der Lautheit, gemessen nach EBU R 128, Ziel -16,2 LUFS. Fehlt ein Stück, passt es schon. */
+export const TRIM: Partial<Record<TrackName, number>> = {
+  armeen: 0.85, bergkaiser: 1.1, bergkoenig: 0.77, dhaka: 0.9, einsatz: 0.89, expedition: 1.08, gefallene: 0.79, ibn: 0.92, io: 0.86, jaeger: 1.2, mars: 0.84, mojo: 1.14, reaktion: 0.9, realitaet: 0.9, schwarz: 0.91, skarabaeus: 0.9, tabuk: 0.91, verfolgung: 0.89, vorstoss: 0.86, wirbel: 0.92, wucht: 1.08,
+};
+
 export const MENU_TRACK: TrackName = 'mars';
 
 /** Eigener Trommelauftakt, der jeden Kampf eröffnet. Selbst erzeugt mit `tools/sounds/drums.ts`. */

@@ -278,7 +278,7 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 164. Größere Kriegsschiffe und neuer Hafen mit Trockendock, Hammerkran, Leitturm und Containerlager
 - [x] 165. Fahrzeuge fahren in Gruppen ruhiger: Kolonne statt gegenseitigem Ausweichen, jeder behält am Ziel seinen Platz in der Gruppe
 - [x] 166. Kombinierte Abwehranlagen: Bollwerk, Panzerbrecher und Himmelswall, je ein großer Turm mit zwei selbst zielenden Stellungen. Abfangschild und Radarturm Adlerauge mit Feuerleitung
-- [ ] 167. Klang überarbeiten
+- [x] 167. Klang überarbeiten (siehe 190 und 191)
 - [x] 168. Träger startet auch mit brennendem Deck, nur langsamer. Der Brand ist zu sehen und wird gemeldet, die Besatzung flickt in ruhigen Momenten. Große Schiffe halten Abstand zum Strand
 - [x] 169. Neuer Name „Warhead Marshals“ und animierter Einstieg beim Laden, Emblem im Hauptmenü, neues App-Symbol
 - [ ] 170. Vor der Veröffentlichung: Namen auf Markenrechte prüfen lassen
@@ -302,6 +302,7 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 188. Schiffe fahren wie Schiffe: Ruder mit Schwung, das Heck schert aus, Fahrtverlust in der Kurve, Ausgleiten am Ziel, kein Schlingern mehr
 - [x] 189. Träger mit zwei Landebahnen und abgenutztem Deck, die Jets rollen abwechselnd los und heben am Bug ab
 - [x] 190. Waffen und Explosionen neu gemischt: harter Knall, Körper auch auf dem Handy, Trümmer, Nachhall. Große Kaliber, Treffer auf Stahl, Druckwelle dämpft den Rest, ferner Donner kommt später
+- [x] 191. Funksprüche mit Charakter: eigene Tonlage, Stimmung und Hintergrund je Truppe, Träger und Einzelkämpfer mit eigenen Sprüchen, Hilferufe bei schwerem Schaden. Musik gleich laut, bei Ansagen tritt sie zurück
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

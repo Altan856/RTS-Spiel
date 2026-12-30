@@ -1,6 +1,6 @@
 /** Musik: je Land ruhige und harte Stücke. Bei heftigem Gefecht eröffnen die Trommeln des Landes, dann folgt die Kriegsmusik. Jedes Stück läuft einmal, danach kommt ein anderes. */
 import type { CountryType } from '../data/countries';
-import { type CountryMusic, MENU_TRACK, MUSIC, type TrackName } from '../data/music';
+import { type CountryMusic, MENU_TRACK, MUSIC, type TrackName, TRIM } from '../data/music';
 
 const FILES = import.meta.glob<string>('../assets/musik/*.mp3', { query: '?url', import: 'default', eager: true });
 
@@ -148,7 +148,7 @@ export class Music {
       const on = deck.name === name;
       const { gain } = deck.gain;
       gain.cancelScheduledValues(ctx.currentTime);
-      gain.setTargetAtTime(on ? this.volume() * (this.fighting ? LOUDNESS.battle : LOUDNESS.calm) : 0, ctx.currentTime, seconds / 3);
+      gain.setTargetAtTime(on ? this.volume() * (this.fighting ? LOUDNESS.battle : LOUDNESS.calm) * (TRIM[deck.name] ?? 1) : 0, ctx.currentTime, seconds / 3);
       if (on) {
         if (restart) deck.element.currentTime = 0;
         void deck.element.play().catch(() => undefined);

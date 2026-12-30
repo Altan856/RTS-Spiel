@@ -43,8 +43,9 @@ import { Pictures, renderLoads, renderThumbnails } from '../render/thumbnails';
 import { setTeamColors } from '../render/surface';
 import { GameView } from '../render/view';
 import { step } from '../sim/step';
-import { type GameEvent, type Team, type World } from '../sim/types';
+import { type GameEvent, type Team, type Unit, type World } from '../sim/types';
 import { CALIBRE } from '../data/sounds';
+import { DISTRESS } from '../data/voices';
 import { allied, createAi, createMatch, homeSide, isSeen, isVisibleAt, seatHumans, TICK, wonBy } from '../sim/world';
 import { byId } from '../ui/dom';
 import { edgeCursor, initCursors, setCursor } from '../ui/cursors';
@@ -890,6 +891,19 @@ export class Game {
     return Math.min(1, n / 14);
   }
 
+  private readonly cried = new WeakSet<Unit>();
+  private nextCry = 0;
+  /** Schwer beschädigte eigene Truppen im Bild melden sich über Funk, jede nur einmal. */
+  private hearDistress(): void {
+    const w = this.session.world;
+    if (w.time < this.nextCry) return;
+    const hurt = w.units.find((u) => u.team === HUMAN && !u.dead && u.hp < u.maxHp * DISTRESS.below && w.time - u.lastHit < 2 && !u.def.oneWay && !u.def.crew && !this.cried.has(u) && isVisibleAt(w, u.x, u.z));
+    if (!hurt) return;
+    this.cried.add(hurt);
+    this.nextCry = w.time + DISTRESS.every;
+    this.audio.answer([hurt], 'treffer');
+  }
+
   /** Nieten und Hämmern auf Baustellen in der Nähe. */
   private hearBuilders(): void {
     const w = this.session.world;
@@ -925,6 +939,7 @@ export class Game {
       const { look, distance } = this.view.stage;
       this.audio.setLoops(ambience(this.session.world, { ...look, range: distance * 1.1 + 20 }, this.heat));
       this.hearBuilders();
+      this.hearDistress();
       if (this.perf.visible) this.updatePerfPanel();
     }
     this.audio.updateMusic(this.heat, dt);

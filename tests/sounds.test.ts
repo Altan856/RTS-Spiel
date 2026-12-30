@@ -1,6 +1,8 @@
 import { readdirSync, statSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import { TRACKS, TRIM } from '../src/data/music';
 import { LOOPS, type SoundDef, SOUNDS } from '../src/data/sounds';
+import { ANNOUNCER, VOICES } from '../src/data/voices';
 
 const DIR = 'src/assets/ton/';
 const files = readdirSync(DIR);
@@ -23,4 +25,20 @@ it('eine Explosion ist lauter und trägt weiter als ein Gewehr, nur schwere Schl
   expect(mg!.duck).toBeUndefined();
   expect(nuke!.duck!).toBeGreaterThan(bigboom!.duck!);
   for (const def of Object.values(SOUNDS) as SoundDef[]) expect(def.duck ?? 0).toBeLessThan(0.95);
+});
+
+it('jeder Spruch hat genau eine Aufnahme, und keine liegt ungenutzt herum', () => {
+  const wanted = [
+    ...Object.entries(VOICES).flatMap(([who, lines]) => Object.entries(lines).flatMap(([line, texts]) => texts.map((_, i) => `${who}-${line}-${i}.mp3`))),
+    ...Object.keys(ANNOUNCER).map((k) => `zentrale-${k}.mp3`),
+  ];
+  expect(readdirSync('src/assets/stimmen/').sort()).toEqual(wanted.sort());
+});
+
+it('der Lautheitsausgleich der Musik bleibt klein und nennt nur echte Stücke', () => {
+  for (const [name, trim] of Object.entries(TRIM)) {
+    expect(TRACKS).toHaveProperty(name);
+    expect(trim).toBeGreaterThan(0.7);
+    expect(trim).toBeLessThan(1.3);
+  }
 });

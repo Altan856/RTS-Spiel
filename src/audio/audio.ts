@@ -89,7 +89,10 @@ export class GameAudio {
       this.echo = ctx.createGain();
       this.echo.connect(room).connect(this.master);
       this.ctx = ctx;
-      this.voice.attach(ctx, this.master);
+      this.voice.attach(ctx, this.master, (depth, from, seconds) => {
+        this.band.gain.setTargetAtTime(1 - depth, from, 0.08);
+        this.band.gain.setTargetAtTime(1, from + seconds, 0.4);
+      });
       this.music.attach(ctx, this.band, () => (this.muted ? 0 : this.musicVolume));
       void this.load(ctx);
     } catch {
