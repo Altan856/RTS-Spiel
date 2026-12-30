@@ -17,6 +17,8 @@ export interface SoundDef {
   gap?: number;
   /** Wie weit er trägt, 1 = normal. Große Explosionen hört man über die halbe Karte. */
   carry?: number;
+  /** Druckwelle: So stark treten Motoren, Musik und kleine Waffen für einen Moment zurück, wenn es in der Nähe kracht. */
+  duck?: number;
 }
 
 const one = (clip: string, gain: number, rest: Partial<SoundDef> & { rate?: number } = {}): SoundDef => {
@@ -26,42 +28,46 @@ const one = (clip: string, gain: number, rest: Partial<SoundDef> & { rate?: numb
 
 export const SOUNDS = {
   // Waffen
-  mg: one('mg', 0.34, { gap: 0.05 }),
-  gatling: one('gatling', 0.42, { gap: 0.055 }),
-  sniper: one('sniper', 0.7, { carry: 1.4 }),
+  mg: one('mg', 0.46, { gap: 0.05 }),
+  gatling: one('gatling', 0.55, { gap: 0.055 }),
+  sniper: one('sniper', 0.95, { duck: 0.12, carry: 1.4 }),
   flame: one('flamme', 0.5, { gap: 0.22 }),
-  cannon: one('kanone', 0.8, { gap: 0.05, carry: 1.3 }),
+  cannon: one('kanone', 0.82, { gap: 0.05, carry: 1.3 }),
+  /** Großkaliber: ab der Wucht in `HEAVY_FROM`. */
+  cannonHeavy: one('grosskanone', 0.95, { gap: 0.07, carry: 1.6, duck: 0.16 }),
   tower: one('turm', 0.6, { gap: 0.06, carry: 1.1 }),
-  artillery: one('artillerie', 0.95, { gap: 0.1, carry: 1.8 }),
-  mortar: one('moerser', 0.6, { gap: 0.08 }),
+  artillery: one('artillerie', 0.85, { gap: 0.1, carry: 1.9, duck: 0.2 }),
+  mortar: one('moerser', 0.75, { gap: 0.08 }),
   rocket: one('rakete', 0.6, { gap: 0.07, carry: 1.2 }),
   missile: one('lenkrakete', 0.55, { gap: 0.08, carry: 1.2 }),
   sam: one('lenkrakete', 0.75, { gap: 0.1, carry: 1.5, rate: 0.92 }),
   salvo: one('lenkrakete', 0.5, { gap: 0.07, carry: 1.4, rate: 1.12 }),
   ballistic: { layers: [{ clip: 'lenkrakete', gain: 0.8, rate: 0.7 }, { clip: 'start', gain: 0.5, rate: 1.1 }], gap: 0.6, carry: 2 },
-  flak: one('kanone', 0.42, { gap: 0.11, carry: 1.6, rate: 1.5 }),
-  naval: one('schiffsgeschuetz', 1, { gap: 0.12, carry: 2.2 }),
+  flak: one('flak', 0.62, { gap: 0.09, carry: 1.6 }),
+  naval: one('schiffsgeschuetz', 0.9, { gap: 0.12, carry: 2.4, duck: 0.28 }),
   railgun: { layers: [{ clip: 'strom', gain: 0.8, rate: 1.25 }, { clip: 'schiffsgeschuetz', gain: 0.75, rate: 1.35, delay: 0.03 }], gap: 0.2, carry: 2 },
   torpedo: { layers: [{ clip: 'wasser', gain: 0.7, rate: 0.8, delay: 0.25 }, { clip: 'lenkrakete', gain: 0.3, rate: 0.7 }], gap: 0.12, carry: 1.3 },
   laser: one('strahl', 0.4, { gap: 0.3, rate: 1.8 }),
   // Treffer
-  boom: one('explosion', 0.85, { gap: 0.05, carry: 1.5 }),
-  bigboom: one('grossexplosion', 1, { gap: 0.15, carry: 2.4 }),
+  boom: one('explosion', 0.68, { gap: 0.05, carry: 1.7, duck: 0.2 }),
+  bigboom: one('grossexplosion', 0.85, { gap: 0.15, carry: 2.8, duck: 0.45 }),
   /** Rakete steigt von der Startrampe, Abfangrakete, Treffer am Himmel. */
   missileStart: { layers: [{ clip: 'start', gain: 0.85 }, { clip: 'rakete', gain: 0.6, delay: 0.1 }], gap: 0.5, carry: 2 },
   interceptor: one('rakete', 0.5, { gap: 0.06, carry: 1.8, rate: 1.35 }),
-  pop: one('granate', 0.5, { gap: 0.045 }),
+  pop: one('granate', 0.55, { gap: 0.045 }),
+  /** Granate schlägt auf Panzerstahl. */
+  clang: one('panzertreffer', 0.5, { gap: 0.07 }),
   ricochet: one('querschlaeger', 0.22, { gap: 0.16 }),
-  splash: one('wasser', 0.6, { gap: 0.1 }),
-  collapse: one('einsturz', 0.8, { gap: 0.4, carry: 1.6 }),
-  napalm: one('napalm', 0.8, { gap: 0.2, carry: 1.6 }),
+  splash: one('wasser', 0.5, { gap: 0.1 }),
+  collapse: one('einsturz', 0.62, { gap: 0.4, carry: 1.8, duck: 0.25 }),
+  napalm: one('napalm', 0.6, { gap: 0.2, carry: 1.8, duck: 0.25 }),
   // Großereignisse
   jet: one('jet', 0.6, { gap: 1.2, carry: 2 }),
   /** Kampfjet startet: der Nachbrenner zündet mit einem Schlag, dann reißt er an einem vorbei. */
-  burner: { layers: [{ clip: 'napalm', gain: 0.35, rate: 1.5 }, { clip: 'start', gain: 0.55, rate: 1.35 }, { clip: 'jet', gain: 0.75, rate: 0.92, delay: 0.15 }], gap: 0.5, carry: 2 },
+  burner: { layers: [{ clip: 'napalm', gain: 0.2, rate: 1.5 }, { clip: 'start', gain: 0.55, rate: 1.35 }, { clip: 'jet', gain: 0.75, rate: 0.92, delay: 0.15 }], gap: 0.5, carry: 2 },
   launch: { layers: [{ clip: 'sirene', gain: 0.5 }, { clip: 'start', gain: 0.8, delay: 0.3 }], gap: 2 },
-  mega: { layers: [{ clip: 'grossexplosion', gain: 1, rate: 0.75 }, { clip: 'einsturz', gain: 0.6, delay: 0.35 }], gap: 0.4 },
-  nuke: one('atom', 1.25, { gap: 2 }),
+  mega: { layers: [{ clip: 'grossexplosion', gain: 1, rate: 0.75 }, { clip: 'einsturz', gain: 0.5, delay: 0.35 }], gap: 0.4, carry: 3, duck: 0.65 },
+  nuke: one('atom', 1, { gap: 2, duck: 0.85 }),
   emp: { layers: [{ clip: 'strom', gain: 0.9, rate: 0.8 }], carry: 2 },
   beam: { layers: [{ clip: 'strahl', gain: 0.8 }, { clip: 'strom', gain: 0.5 }], gap: 0.5, carry: 3 },
   whistle: one('pfeifen', 0.35, { gap: 0.4, carry: 1.6 }),
@@ -75,6 +81,11 @@ export const SOUNDS = {
   place: { layers: [{ clip: 'metall', gain: 0.5, rate: 0.8 }], gap: 0.2 },
   build: one('nieten', 0.28, { gap: 1.1 }),
 } satisfies Record<string, SoundDef>;
+
+/** Ab diesem Schaden klingt eine Kanone nach Großkaliber. `reference`: Schaden, bei dem eine Waffe ihre normale Tonhöhe hat. */
+export const CALIBRE = { heavyFrom: 58, reference: { cannon: 42, tower: 34, artillery: 110, mortar: 60, rocket: 40, missile: 60 } as Partial<Record<string, number>>, least: 0.75, most: 1.6 } as const;
+/** Ferner Donner: So viele Sekunden kommt der Schall vom Rand der Hörweite später an, bei weit tragenden Klängen. */
+export const THUNDER = { near: 0.09, far: 0.5 } as const;
 
 /** Kurze Bediengeräusche, die im Code entstehen. */
 export type Beep = 'click' | 'error' | 'rank';

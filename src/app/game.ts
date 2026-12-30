@@ -44,7 +44,8 @@ import { setTeamColors } from '../render/surface';
 import { GameView } from '../render/view';
 import { step } from '../sim/step';
 import { type GameEvent, type Team, type World } from '../sim/types';
-import { allied, createAi, createMatch, homeSide, isVisibleAt, seatHumans, TICK, wonBy } from '../sim/world';
+import { CALIBRE } from '../data/sounds';
+import { allied, createAi, createMatch, homeSide, isSeen, isVisibleAt, seatHumans, TICK, wonBy } from '../sim/world';
 import { byId } from '../ui/dom';
 import { edgeCursor, initCursors, setCursor } from '../ui/cursors';
 import { Hud } from '../ui/hud';
@@ -842,6 +843,26 @@ export class Game {
     this.view.resize(e.clientWidth, e.clientHeight);
   }
 
+  /** Abschuss: Große Kaliber klingen tiefer und schwerer, Schiffsgeschütze haben ihren eigenen Donner. */
+  private hearShot(e: Extract<GameEvent, { type: 'shot' }>): void {
+    if (e.weapon === 'bomb') return;
+    const { def } = e.shooter;
+    const weapon = (e.mount !== undefined && 'mounts' in def ? def.mounts?.[e.mount]?.weapon : undefined) ?? def.weapon;
+    const damage = weapon?.damage ?? 0;
+    const usual = CALIBRE.reference[e.weapon];
+    const size = usual && damage ? Math.min(CALIBRE.most, Math.max(CALIBRE.least, Math.sqrt(damage / usual))) : 1;
+    if (e.shooter.kind === 'unit' && e.shooter.def.armor === 'ship' && (e.weapon === 'cannon' || e.weapon === 'artillery')) this.audio.play('naval', e, size);
+    else this.audio.play(e.weapon === 'cannon' && damage >= CALIBRE.heavyFrom ? 'cannonHeavy' : e.weapon, e, size);
+  }
+
+  /** Granate trifft Panzerstahl: heller Schlag über der Explosion. */
+  private hearHit(e: Extract<GameEvent, { type: 'impact' }>): void {
+    if (e.weapon !== 'cannon' && e.weapon !== 'tower' && e.weapon !== 'railgun' && e.weapon !== 'gatling') return;
+    if (e.weapon === 'gatling' && Math.random() > 0.15) return;
+    const w = this.session.world;
+    if (w.units.some((u) => !u.dead && (u.def.armor === 'vehicle' || u.def.armor === 'ship') && Math.hypot(u.x - e.x, u.z - e.z) < u.radius + 1.2 && isSeen(w, u))) this.audio.play('clang', e, e.weapon === 'gatling' ? 0.4 : 1);
+  }
+
   /** Explosion: klein, normal oder gewaltig, über Wasser mit Fontäne. */
   private hearBlast(x: number, z: number, size: number, small: boolean): void {
     const at = { x, z };
@@ -1012,8 +1033,11 @@ export class Game {
       case 'shot':
         if (e.weapon === 'bomb' || !isVisibleAt(w, e.shooter.x, e.shooter.z)) break;
         // Schiffsgeschütze sind eine Nummer größer.
-        this.audio.play(e.shooter.kind === 'unit' && e.shooter.def.armor === 'ship' && (e.weapon === 'cannon' || e.weapon === 'artillery') ? 'naval' : e.weapon, e);
+        this.hearShot(e);
         if ((e.weapon === 'mg' || e.weapon === 'gatling') && Math.random() < 0.1) this.audio.play('ricochet', e.target);
+        break;
+      case 'impact':
+        this.hearHit(e);
         break;
       case 'critical':
         if (!isVisibleAt(w, e.x, e.z)) break;

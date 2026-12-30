@@ -301,6 +301,7 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 187. Länder ähnlich stark: jedes gegen denselben Gegner gemessen, fünf Ausreißer angeglichen
 - [x] 188. Schiffe fahren wie Schiffe: Ruder mit Schwung, das Heck schert aus, Fahrtverlust in der Kurve, Ausgleiten am Ziel, kein Schlingern mehr
 - [x] 189. Träger mit zwei Landebahnen und abgenutztem Deck, die Jets rollen abwechselnd los und heben am Bug ab
+- [x] 190. Waffen und Explosionen neu gemischt: harter Knall, Körper auch auf dem Handy, Trümmer, Nachhall. Große Kaliber, Treffer auf Stahl, Druckwelle dämpft den Rest, ferner Donner kommt später
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

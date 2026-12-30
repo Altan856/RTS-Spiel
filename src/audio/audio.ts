@@ -2,7 +2,7 @@
 import { loadText, saveText } from '../app/storage';
 import { clamp } from '../core/math';
 import type { CountryType } from '../data/countries';
-import { type Beep, type Loop, LOOP_LENGTHS, LOOPS, MAX_VOICES, type Sound, type SoundDef, SOUNDS } from '../data/sounds';
+import { type Beep, type Loop, LOOP_LENGTHS, LOOPS, MAX_VOICES, type Sound, type SoundDef, SOUNDS, THUNDER } from '../data/sounds';
 import type { Announcement, Line } from '../data/voices';
 import type { Entity } from '../sim/types';
 import { Music } from './music';
@@ -18,7 +18,7 @@ interface Listener {
   range: number;
 }
 
-const LOUDEST = 0.95;
+const LOUDEST = 0.8;
 const MUTE_KEY = 'rts-mute';
 const VOLUME_KEY = 'rts-volume';
 const MUSIC_KEY = 'rts-musik';
@@ -43,6 +43,9 @@ export class GameAudio {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private echo!: GainNode;
+  /** Alles, was bei einer nahen Druckwelle kurz zurücktritt: kleine Klänge und Motoren, und die Musik. */
+  private bed!: GainNode;
+  private band!: GainNode;
   /** Aufnahmen nach Namen, jede mit mehreren Varianten. */
   private readonly clips = new Map<string, AudioBuffer[]>();
   private readonly lastPlayed = new Map<Sound, number>();
@@ -61,14 +64,25 @@ export class GameAudio {
     try {
       const ctx = new AudioContext();
       const squeeze = ctx.createDynamicsCompressor();
-      squeeze.threshold.value = -14;
-      squeeze.knee.value = 10;
-      squeeze.ratio.value = 6;
-      squeeze.attack.value = 0.004;
-      squeeze.release.value = 0.18;
+      // Sanft verdichten und den harten Einsatz durchlassen, erst ganz oben fängt der Begrenzer ab
+      squeeze.threshold.value = -12;
+      squeeze.knee.value = 12;
+      squeeze.ratio.value = 3;
+      squeeze.attack.value = 0.012;
+      squeeze.release.value = 0.16;
+      const limit = ctx.createDynamicsCompressor();
+      limit.threshold.value = -3;
+      limit.knee.value = 2;
+      limit.ratio.value = 20;
+      limit.attack.value = 0.001;
+      limit.release.value = 0.09;
       this.master = ctx.createGain();
       this.master.gain.value = this.gain;
-      this.master.connect(squeeze).connect(ctx.destination);
+      this.master.connect(squeeze).connect(limit).connect(ctx.destination);
+      this.bed = ctx.createGain();
+      this.bed.connect(this.master);
+      this.band = ctx.createGain();
+      this.band.connect(ctx.destination);
       // Nachhall einer offenen Landschaft
       const room = ctx.createConvolver();
       room.buffer = landscape(ctx);
@@ -76,7 +90,7 @@ export class GameAudio {
       this.echo.connect(room).connect(this.master);
       this.ctx = ctx;
       this.voice.attach(ctx, this.master);
-      this.music.attach(ctx, ctx.destination, () => (this.muted ? 0 : this.musicVolume));
+      this.music.attach(ctx, this.band, () => (this.muted ? 0 : this.musicVolume));
       void this.load(ctx);
     } catch {
       this.ctx = null;
@@ -194,7 +208,7 @@ export class GameAudio {
         source.loopEnd = LOOP_PAD + (LOOP_LENGTHS[name] ?? buffer.duration - LOOP_EXTRA - 0.05);
         gain = ctx.createGain();
         gain.gain.value = 0;
-        source.connect(gain).connect(this.master);
+        source.connect(gain).connect(this.bed);
         source.start(0, LOOP_PAD + Math.random() * 3);
         this.loops.set(name, gain);
       }
@@ -225,6 +239,8 @@ export class GameAudio {
     this.voices = this.voices.filter((v) => v.until > now);
     if (this.voices.length >= MAX_VOICES && level < 0.35) return;
     this.lastPlayed.set(sound, now);
+    const late = at ? (1 - near) * ((def.carry ?? 1) > 1.5 ? THUNDER.far : THUNDER.near) : 0;
+    if (def.duck && level > 0.2) this.duck(def.duck * Math.min(1, level), now + late);
     for (const layer of def.layers) {
       const takes = this.clips.get(layer.clip);
       if (!takes) continue;
@@ -243,15 +259,24 @@ export class GameAudio {
       gain.gain.value = layer.gain * level;
       const side = ctx.createStereoPanner();
       side.pan.value = pan;
-      source.connect(air).connect(gain).connect(side).connect(this.master);
+      source.connect(air).connect(gain).connect(side).connect(def.duck ? this.master : this.bed);
       if (at) {
         const send = ctx.createGain();
         send.gain.value = 0.1 + 0.3 * (1 - near);
         side.connect(send).connect(this.echo);
       }
-      const start = now + (layer.delay ?? 0) + (at ? (1 - near) * 0.09 : 0);
+      const start = now + (layer.delay ?? 0) + late;
       source.start(start);
       this.voices.push({ until: start + source.buffer.duration, level });
+    }
+  }
+
+  /** Für einen Augenblick macht alles andere der Explosion Platz. Dadurch wirkt sie groß, ohne lauter zu sein. */
+  private duck(depth: number, when: number): void {
+    for (const [node, share] of [[this.bed, 1], [this.band, 0.7]] as const) {
+      node.gain.cancelScheduledValues(when);
+      node.gain.setTargetAtTime(1 - depth * share, when, 0.012);
+      node.gain.setTargetAtTime(1, when + 0.14 + depth * 0.35, 0.22 + depth * 0.4);
     }
   }
 
