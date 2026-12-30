@@ -20,7 +20,7 @@ import { Effects, type ExplosionListener } from './effects';
 import { EntityRenderer } from './entities';
 import { ContactShadows } from './contact';
 import { Yards } from './yards';
-import { resetFog, driftClouds, updateFog } from './fog';
+import { resetFog, driftClouds, setHaze, setHazeDistance, updateFog } from './fog';
 import { InstanceBatch, pose } from './instances';
 import type { Model, ModelAssets, ModelName } from './models/assets';
 import { setViewDistance } from './models/detail';
@@ -41,6 +41,7 @@ const WARM_EVERY = 3;
 const WANTED_EVERY = 30;
 /** Kommt in jeder Partie vor. */
 const ALWAYS = ['leben', 'vorrat', 'arbeiter', 'mauer', 'baustelle'];
+const skyTone = new THREE.Color();
 const GHOST_OK = '#7fd694';
 const GHOST_BLOCKED = '#ff5a45';
 
@@ -143,6 +144,9 @@ export class GameView {
     this.shownDaytime = t;
     this.stage.setClimate(CLIMATES[MAP.climate], DAYTIMES[t]);
     this.scenery.setTint(DAYTIMES[t].plants);
+    setHaze(DAYTIMES[t].haze, DAYTIMES[t].hazeAmount);
+    this.entities.setDaylight(skyTone.set(DAYTIMES[t].plants));
+    this.terrain.setSky(skyTone.set(DAYTIMES[t].sea));
     this.lamps.setDaytime(t);
     this.effects.setDaylight(DAYTIMES[t].plants);
   }
@@ -228,6 +232,8 @@ export class GameView {
     this.grass.draw(w, dt, this.stage.distance, this.stage.inView);
 
     this.terrain.update(dt);
+    this.terrain.follow(this.stage.look, this.stage.distance, this.stage.quality !== 'niedrig');
+    setHazeDistance(this.stage.distance);
     this.entities.update(w, dt, alpha);
     this.effects.update(w, dt, alpha, this.stage.pointScale);
     if (!REDUCED_MOTION) this.stage.shake = Math.min(1, this.stage.shake + this.effects.shake);

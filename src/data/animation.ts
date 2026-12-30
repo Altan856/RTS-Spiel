@@ -203,6 +203,8 @@ export const HELI = {
   /** Ab dieser Höhe über Grund wirbelt der Abwind nur noch wenig Staub auf. */
   washBelow: 9,
 };
+/** Dampf über den Flügeln in engen Kurven: ab welcher Drehgeschwindigkeit er entsteht und voll steht, wie schnell er kommt und geht, Breite und Tiefe der Wolke je Jet, Deckkraft. */
+export const VAPOUR = { from: 0.55, full: 1.35, rise: 7, fall: 2.6, width: 5.6, depth: 3.9, back: -0.7, above: 0.28, alpha: 0.82 };
 /** Kondensstreifen an den Flügelspitzen: Breite, Lebensdauer, Farbe und Länge eines Stücks. Jets ziehen sie nur schnell oder in Kurven. */
 /** Düsen und Flügelspitzen des allgemeinen Schwerbombers. Die der Länder stehen im Modell. */
 export const BOMBER: { jets: readonly (readonly [number, number, number])[]; tips: readonly [number, number] } = { jets: [-2.02, -1.28, 1.28, 2.02].map((x) => [x, -0.3, -4.3] as const), tips: [7.6, -3.7] };

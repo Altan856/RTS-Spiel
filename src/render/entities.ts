@@ -11,11 +11,13 @@ import { type Facing, facingAngle, unturned } from '../core/facing';
 import * as THREE from 'three';
 import { WALLS } from '../data/walls';
 import { clamp, lerp, lerpAngle, wrapAngle } from '../core/math';
-import { BOMBER, CONTRAIL, HELI, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SOLDIER_MOTION, TANK_WRECK, TURRETS } from '../data/animation';
+import { BOMBER, CONTRAIL, VAPOUR, HELI, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SOLDIER_MOTION, TANK_WRECK, TURRETS } from '../data/animation';
 import type { BuildingType } from '../data/buildings';
 import type { Look } from '../data/construction';
 import { COUNTRIES, type CountryType } from '../data/countries';
 import { CRASH, FLARES, HARVEST, TRANSPORT, WRECKS } from '../data/rules';
+import { rideWaves } from './sea';
+import { Vapour } from './vapour';
 import { SEA_LEVEL } from '../data/map';
 import { isShip, UNITS, type UnitType } from '../data/units';
 import { CELL, GRID, heightAt } from '../map/terrain';
@@ -69,7 +71,6 @@ const JETS = ['sperber', 'habicht', 'bordjet', 'sturzdrohne'] as const;
 /** Bordjets sind kleiner als ihre Geschwister an Land, damit sechs an Deck passen. */
 const JET_SCALE: Partial<Record<UnitType, number>> = { bordjet: 0.62, sturzdrohne: 0.62, sperber: 1.14, habicht: 1.18 };
 /** Wellengang: Heben, Nicken und Rollen, große Schiffe liegen ruhiger. */
-const SWELL = { lift: 0.09, pitch: 0.035, roll: 0.06 };
 const SINK_SECONDS = 11;
 /** Nachschub aus der Luft: Abstand, Fallzeit und Höhe. */
 const DROP = { every: 17, falls: 6.5, height: 17 };
@@ -125,6 +126,7 @@ export class EntityRenderer {
   private readonly ships = new Map<string, ShipRenderer>();
   private readonly gates = new WeakMap<Building, number>();
   private turrets = new WeakMap<Building, { pitch: number; since: [number, number] }>();
+  private readonly vapour: Vapour;
   private readonly bombers = new Map<string, { batch: InstanceBatch; jets: readonly (readonly [number, number, number])[]; tips: readonly [number, number] }>();
   private readonly freighters = new Map<string, FreighterRenderer>();
   private readonly chutes: PerTeam<InstanceBatch>;
@@ -140,7 +142,7 @@ export class EntityRenderer {
   private vehiclePoses = new WeakMap<Unit, VehiclePose>();
   private soldierPoses = new WeakMap<Unit, SoldierPose>();
   private wreckPoses = new WeakMap<Wreck, VehiclePose>();
-  private banks = new WeakMap<Unit, { roll: number; pitch: number; heading: number; speed?: number }>();
+  private banks = new WeakMap<Unit, { roll: number; pitch: number; heading: number; speed?: number; vapour?: number }>();
   private blades = new WeakMap<Unit, number>();
   private landed = new WeakSet<Wreck>();
   private fallen: Fallen[] = [];
@@ -166,6 +168,7 @@ export class EntityRenderer {
     this.canopies = new InstanceBatch(scene, parachute(false), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }), { castShadow: true }, 8);
     this.rope = new InstanceBatch(scene, new THREE.CylinderGeometry(0.035, 0.035, 1, 5).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#2a2620', roughness: 0.9 }), { castShadow: true }, 8);
     this.crate = new InstanceBatch(scene, new THREE.BoxGeometry(0.95, 0.75, 0.8).translate(0, 0.38, 0), new THREE.MeshStandardMaterial({ color: '#8a7a4e', roughness: 0.9 }), { castShadow: true, receiveShadow: true }, 4);
+    this.vapour = new Vapour(scene);
     this.marks = new TrackMarks(scene);
     this.wakes = new Wakes(scene);
     this.flags = new FlagRenderer(scene);
@@ -195,6 +198,10 @@ export class EntityRenderer {
   private readonly added = new Set<string>();
   /** Das zuerst geladene Land. Seine Modelle springen ein, solange andere noch laden. */
   private stock: Look = '';
+  setDaylight(color: THREE.Color): void {
+    this.vapour.setDaylight(color);
+  }
+
   setStock(look: Look): void {
     this.stock = this.buildings.stock = look;
   }
@@ -262,7 +269,7 @@ export class EntityRenderer {
     this.climbers = w.units.filter((u) => u.onRope && u.fall > 0 && !u.dead);
     this.looks = perTeam(w.teams.length, (t) => COUNTRIES[w.countries[t]].look);
     const all = [
-      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), ...[...this.bombers.values()].map((b) => b.batch), ...this.freighters.values(), ...this.chutes, this.canopies, this.rope, this.crate,
+      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), ...[...this.bombers.values()].map((b) => b.batch), this.vapour.batch, ...this.freighters.values(), ...this.chutes, this.canopies, this.rope, this.crate,
     ];
     for (const r of all) r.begin();
     for (const s of this.ships.values()) s.time = this.time;
@@ -455,10 +462,10 @@ export class EntityRenderer {
     const list = this.recoils.get(u);
     list?.forEach((v, i) => (list[i] = v * Math.exp(-dt * NAVAL_RECOIL.back)));
     const calm = 6 / (4 + u.def.body.length);
-    const t = this.time + u.id * 1.7;
-    const y = SEA_LEVEL + Math.sin(t * 1.1) * SWELL.lift * calm;
+    const wave = rideWaves(x, z, heading, u.def.body.length, u.def.body.width);
+    const y = SEA_LEVEL + wave.y;
     this.pick(this.ships, u.team, u.type)?.draw(
-      u.team, x, y, z, Math.sin(t * 0.9 + 1) * SWELL.pitch * calm - u.speed * 0.0035 * calm, heading, Math.sin(t * 0.7) * SWELL.roll * calm + b.roll, wrapAngle(turret - heading),
+      u.team, x, y, z, wave.pitch - u.speed * 0.0035 * calm, heading, wave.roll + b.roll, wrapAngle(turret - heading),
       u.def.mounts, (i) => lerpAngle(u.mounts[i]!.prev, u.mounts[i]!.angle, alpha), false, (i) => list?.[i + 1] ?? 0, u.type === 'landungsboot' ? this.rampOf(w, u, dt) : 0, u.id,
     );
     if (u.type === 'landungsboot') this.drawPassengers(u, x, y, z, heading);
@@ -731,6 +738,10 @@ export class EntityRenderer {
     const spin = k * k * (3 - 2 * k) * Math.PI * -2 * u.steerSide;
     if (u.evade > 0 && dt > 0) this.effects.flareTrail(x, y, z, dt);
     this.pick(this.fighters, u.team, type)?.draw(u.team, x, y, z, b.pitch, heading, b.roll + spin, alt < 4.5, false, scale, f.phase === 'parked' ? 0 : this.time * 41 + u.id);
+    // Enge Kurven und Ausweichmanöver pressen den Dampf aus der Luft über den Flügeln
+    const pulling = flying > 0.9 ? clamp((Math.abs(turn) - VAPOUR.from) / (VAPOUR.full - VAPOUR.from), u.evade > 0 || f.flee ? 0.75 : 0, 1) : 0;
+    b.vapour = (b.vapour ?? 0) + (pulling - (b.vapour ?? 0)) * (1 - Math.exp(-dt * (pulling > (b.vapour ?? 0) ? VAPOUR.rise : VAPOUR.fall)));
+    if (b.vapour > 0.03) this.vapour.add(x, y, z, b.pitch, heading, b.roll + spin, scale, b.vapour, this.time, u.id);
     if (dt > 0 && u.def.crew && f.phase === 'roll' && alt < DECK.freeAt) this.effects.catapult(x, y - 0.8, z, heading, dt);
     if (dt <= 0 || u.speed < 4) return;
     // Nachbrenner beim Start, Kondensstreifen an den Flügelspitzen in engen Kurven

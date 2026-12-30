@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { SEA_LEVEL } from '../data/map';
 import { WAKE } from '../data/wakes';
 import { withFog } from './fog';
+import { seaHeight } from './sea';
 import { InstanceBatch, pose } from './instances';
 
 const NOISE = `
@@ -88,7 +89,7 @@ export class Wakes {
   /** Ein sichtbares Schiff in diesem Bild. */
   ship(key: object, x: number, z: number, heading: number, speed: number, width: number, length: number): void {
     const strength = Math.min(1, Math.max(0, speed) / WAKE.fullAt);
-    this.skirts.push(pose(x, SEA_LEVEL + 0.05, z, width * WAKE.skirt.width, 1, length * WAKE.skirt.length, 0, heading), strength, width / 2);
+    this.skirts.push(pose(x, SEA_LEVEL + 0.05 + seaHeight(x, z), z, width * WAKE.skirt.width, 1, length * WAKE.skirt.length, 0, heading), strength, width / 2);
     const last = this.travelled.get(key);
     if (!last || Math.hypot(x - last.x, z - last.z) > 12) {
       this.travelled.set(key, { x, z, way: 0 });
@@ -119,7 +120,7 @@ export class Wakes {
       if (k >= 1) continue;
       const out = p.age * WAKE.spread * (1 - k * 0.35);
       const size = p.size * (1 + p.age * WAKE.grow);
-      this.foam.push(pose(p.x + p.dx * out, SEA_LEVEL + 0.04, p.z + p.dz * out, size * (p.dx || p.dz ? 1 : 1.25), 1, size * 1.5, 0, p.heading), k, p.strength);
+      this.foam.push(pose(p.x + p.dx * out, SEA_LEVEL + 0.04 + seaHeight(p.x, p.z), p.z + p.dz * out, size * (p.dx || p.dz ? 1 : 1.25), 1, size * 1.5, 0, p.heading), k, p.strength);
     }
     while (this.patches[0] && this.patches[0].age > WAKE.life) this.patches.shift();
     this.skirts.end();

@@ -21,6 +21,8 @@ import { FIELD_REPAIR } from '../data/powers';
 import { HARVEST } from '../data/rules';
 import { FALL_SECONDS } from '../data/superweapons';
 import { SEA_LEVEL } from '../data/map';
+import { FIRELIGHT } from '../data/light';
+import { Firelight } from './firelight';
 import { cellAt, heightAt, MAP, ROAD_CELLS, ROCK_CELLS } from '../map/terrain';
 import { aimHeight } from '../sim/combat';
 import type { Bomb, BombKind, Building, Entity, GameEvent, Unit, World } from '../sim/types';
@@ -192,6 +194,7 @@ export class Effects {
   /** Brennende Täuschkörper in der Luft. */
   private readonly burning: { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number }[] = [];
   private readonly glowBatch: InstanceBatch;
+  private readonly firelight = new Firelight();
   private readonly droneBatch: InstanceBatch;
   private readonly doomsday: Doomsday;
   /** Raketen der Flugabwehr, die knapp vorbeigehen. */
@@ -285,6 +288,7 @@ export class Effects {
     this.craters.length = this.flak.flying.length = 0;
     this.doomsday.clear();
     this.fireballs.clear();
+    this.firelight.clear();
     this.flames.clear();
     this.ribbons.clear();
     this.fountains.clear();
@@ -940,6 +944,7 @@ export class Effects {
     // Wasser spiegelt, statt hell zu werden: dort nur ein kleiner, kurzer Schein
     const wet = size > 6 && isWaterAt(x, z) ? 0.5 : 1;
     if (this.glows.length < 64) this.glows.push({ x, z, size: size * wet, life: life * wet });
+    if (size > 4) this.firelight.add(x, z, size * FIRELIGHT.spread, life * 1.3, Math.min(0.7, 0.2 + size * 0.025));
   }
 
   /* ---------- Fahrzeuge ---------- */
@@ -1273,6 +1278,10 @@ export class Effects {
     // Blitz: sehr hell, aber nur für einen Augenblick
     this.fire.add(x, y, z, 0, 0, 0, 0.09, (small ? 3.6 : 7) * wide, (small ? 2 : 4) * wide, [1, 0.88, 0.62, 0.95]);
     this.glow(x, z, (small ? 11 : 19) * wide, small ? 0.14 : 0.4);
+    // Solange der Feuerball brennt, liegt sein Schein auf der Umgebung, und um ihn steht ein Lichthof
+    this.firelight.add(x, z, (small ? 9 : 17) * wide, life * (small ? 0.4 : 0.62), small ? 0.55 : 1);
+    const { halo } = FIRELIGHT;
+    this.fire.add(x, y + 1.2 * wide, z + 1, 0, 1.2, 0, halo.seconds * (small ? 0.4 : 1), (small ? 3.6 : 7.5) * wide * halo.size, 4 * wide, [1, 0.5, 0.17, halo.alpha * (small ? 0.7 : 1)], { sprite: SPRITE.soft });
     this.sparks(x, y, z, small ? 7 : Math.round(20 * s));
     // Bei vielen Explosionen gleichzeitig entfällt der zusätzliche Rauch, das spart Rechenzeit.
     const n = Math.round((small ? 2 : 5) * Math.min(1, this.smoke.room * 1.4));
@@ -1377,6 +1386,7 @@ export class Effects {
     this.ribbons.update(dt);
     this.fountains.update(dt);
     this.fireballs.update(dt);
+    this.firelight.update(dt, this.look);
     this.smoke.update(dt, pointScale);
     this.fire.update(dt, pointScale);
   }
@@ -1423,6 +1433,8 @@ export class Effects {
       // Viele Flächen übereinander teilen sich die Flammen
       const near = w.hazards.filter((o) => o.kind === 'feuer' && Math.hypot(o.x - h.x, o.z - h.z) < h.radius * 1.2).length;
       this.flames.field(h.x, h.z, h.radius, (h.x * 0.37 + h.z * 0.73) % 1, Math.min(1, since / FLAMES.spread), Math.min(1, h.left / FLAMES.fadeSeconds), heightAt, Math.max(0.32, 1 / Math.sqrt(near)));
+      // Ein Brandfeld glüht ständig
+      if (dt > 0 && chance(9 / near, dt)) this.firelight.add(h.x, h.z, h.radius * 2.6, 0.35, 0.75);
       if (dt > 0 && chance(1.4, dt)) this.glow(h.x + mid() * h.radius, h.z + mid() * h.radius, h.radius * 2, 0.3);
       // Glutfunken steigen auf
       if (dt > 0 && chance(5, dt)) this.fire.add(h.x + mid() * h.radius * 1.4, heightAt(h.x, h.z) + 1 + rnd() * 1.5, h.z + mid() * h.radius * 1.4, mid() * 1.4, 2.6 + rnd() * 2.6, mid() * 1.4, 1.1 + rnd() * 0.9, 0.16, 0.05, [1, 0.6, 0.2, 1], { sprite: 0 });

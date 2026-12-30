@@ -24,11 +24,16 @@ export interface DaytimeDef {
   plants: string;
   /** Laternen, Scheinwerfer und Hoflicht, 0 bis 1. */
   lamps: number;
+  /** Himmel, der sich im Wasser spiegelt. */
+  sea: string;
+  /** Dunst: Farbe und wie dicht er am fernen Bildrand steht. */
+  haze: string;
+  hazeAmount: number;
 }
 export const DAYTIMES = {
-  tag: { name: 'Tag', sun: '#ffffff', intensity: 1, sky: '#ffffff', ambient: 1, plants: '#ffffff', lamps: 0 },
-  abend: { name: 'Abend', sun: '#ffb683', intensity: 1.02, sky: '#b9c0ea', ambient: 1.12, plants: '#d3a68a', lamps: 0.13 },
-  nacht: { name: 'Nacht', sun: '#a9bcff', intensity: 0.5, sky: '#7f94d2', ambient: 0.84, plants: '#7086b8', lamps: 1 },
+  tag: { name: 'Tag', sun: '#ffffff', intensity: 1, sky: '#ffffff', ambient: 1, plants: '#ffffff', lamps: 0, sea: '#ffffff', haze: '#b9cfe0', hazeAmount: 0.1 },
+  abend: { name: 'Abend', sun: '#ffbd84', intensity: 1.3, sky: '#b7b6ea', ambient: 1.05, plants: '#e6b48e', lamps: 0.2, sea: '#ffd3ae', haze: '#ffbb8c', hazeAmount: 0.26 },
+  nacht: { name: 'Nacht', sun: '#a9bcff', intensity: 0.5, sky: '#7f94d2', ambient: 0.84, plants: '#7086b8', lamps: 1, sea: '#6a7ca6', haze: '#3d5690', hazeAmount: 0.14 },
 } satisfies Record<string, DaytimeDef>;
 export type Daytime = keyof typeof DAYTIMES;
 export const DAYTIME_TYPES = Object.keys(DAYTIMES) as Daytime[];
@@ -42,6 +47,16 @@ export const LAMPS = {
   troop: { radius: 4.2 },
   beam: { length: 9, width: 5.2, strength: 13, color: '#fff0cf' },
 };
+
+/**
+ * Feuerschein: Explosionen und Brände strahlen Boden, Fahrzeuge und Häuser ringsum an. Höchstens `most` Lichter zugleich, die stärksten zuerst.
+ * `strength`: wie viel heller, `spread`: Reichweite gegenüber dem hellen Fleck am Boden, `flicker`: Flackern, `halo`: Lichthof um den Feuerball.
+ */
+export const FIRELIGHT = { most: 5, strength: 1.55, spread: 0.82, flicker: 0.22, color: '#ff7a2a', halo: { size: 2.2, alpha: 0.2, seconds: 0.7 } };
+/** Leuchten um alles, was heller ist als `from`: Stärke, und wie weit der Schein ausläuft. */
+export const BLOOM = { from: 1.15, strength: 0.17, spread: 0.92 };
+/** Dunst: ab und bis zu welcher Entfernung von der Kamera, als Vielfaches des Kameraabstands. Zur Sonne hin wird er dichter. */
+export const HAZE = { from: 0.5, to: 1.7, sunward: 0.35 };
 
 /** Gelände, das gerade niemand einsieht: Helligkeit je Farbkanal, und Deckkraft des Schleiers auf der Minikarte von 0 bis 255. */
 export const UNSEEN = { tint: [0.56, 0.6, 0.66], minimap: 80 } as const;

@@ -77,7 +77,7 @@ export class Blasts {
           if (s.a < .004) discard;
           vec3 c = pow(s.rgb, vec3(2.2)) * 3.;
           // Der Kern glüht weit heller als der Rauch.
-          c *= 1. + smoothstep(1.2, 2.6, c.r) * 2.4;
+          c *= 1. + smoothstep(1.1, 2.5, c.r) * 2.9;
           // Feine Struktur, damit große Bälle nicht verschwimmen: Rauschen wandert mit der Zeit nach oben
           vec2 q = vUv * vec2(9., 9.) + vec2(vFrame.y * 3.7, -vFrame.x * .09);
           float n = grain(q) * .6 + grain(q * 2.3 + 5.) * .4;
