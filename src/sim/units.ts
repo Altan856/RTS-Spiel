@@ -5,7 +5,7 @@ import { isEvent } from './variety';
 import { laneAhead } from './march';
 import { clamp, lerp, sq, turnTowards, wrapAngle } from '../core/math';
 import { DIFFICULTIES } from '../data/difficulty';
-import { ALERT, BROADSIDE, FLARES, HARVEST, RANKS, RULES, SAILING, SQUEEZE, STEERING, TRANSPORT } from '../data/rules';
+import { ALERT, BROADSIDE, FLARES, HARVEST, HELM, RANKS, RULES, SAILING, SQUEEZE, STEERING, TRANSPORT } from '../data/rules';
 import { UPGRADE_FACTORS } from '../data/upgrades';
 import { cellAt, heightAt, ROAD_CELLS, STREETS, WORLD } from '../map/terrain';
 import { aimAt, damageRaw, destroy, findTarget, isDoomed, reload, shoot, turnTurret } from './combat';
@@ -24,6 +24,7 @@ import { stepMend } from './mend';
 import { stepHauler, stepInto } from './airlift';
 import { stepJet } from './jets';
 import { steer } from './steering';
+import { glide, helm, wayInTurn } from './helm';
 import type { Building, Entity, Team, Unit, World } from './types';
 import { AIR_HEIGHT, allied, distanceTo, flaresOf, isHuman, isSeen, TICK } from './world';
 
@@ -41,7 +42,11 @@ export const LAYERS: Layer[] = ['land', 'sea', 'air'];
 
 export function stepUnit(w: World, u: Unit, dt: number): void {
   walkAs(u.team);
-  onWater(swims(u), () => stepAnyUnit(w, u, dt));
+  const { x, z, heading, speed } = u;
+  onWater(swims(u), () => {
+    stepAnyUnit(w, u, dt);
+    if (swims(u) && !u.dead) glide(w, u, x, z, heading, speed, dt);
+  });
   walkAs(-1);
 }
 
@@ -276,7 +281,7 @@ function presentSide(w: World, u: Unit, t: Entity, dt: number): void {
   const side = off < 0 ? -1 : 1;
   // Ganz einschwenken, sonst kommen die hinteren Türme nicht herum. Beim Vorbeiziehen darf das Ziel bis ebenso weit hinter querab wandern
   const want = clamp(Math.abs(off), u.def.broadside!, Math.PI - u.def.broadside!);
-  u.heading = turnTowards(u.heading, u.heading + wrapAngle(off - side * want), u.def.turnRate! * dt);
+  helm(w, u, u.heading + wrapAngle(off - side * want), dt);
   const ahead = u.def.body.length / 2 + BROADSIDE.clear;
   const [sin, cos] = [Math.sin(u.heading), Math.cos(u.heading)];
   const free = u.order !== 'idle' && u.stance !== 'halten' && lineIsFree(w, u.x, u.z, u.x + sin * ahead, u.z + cos * ahead, Math.min(u.def.body.width / 2, RULES.widest))
@@ -411,6 +416,12 @@ export function moveTowards(
     u.speed = 0;
     return true;
   }
+  // Querab oder schon vorbei: Ein Schiff kurvt nicht um den letzten Meter herum, sondern gleitet aus
+  const passed = swims(u) && arrive > 1 && goalDist < u.def.body.length * HELM.goodEnough && Math.cos(wrapAngle(Math.atan2(tx - u.x, tz - u.z) - u.heading)) < 0.35;
+  if (passed && !u.landAt && u.berth === undefined) {
+    u.speed = 0;
+    return true;
+  }
   if (swims(u) && !u.landAt && u.berth === undefined && goalDist < u.def.body.length && u.noProgressFor > STEERING.shipPatience) {
     u.speed = 0;
     return true;
@@ -450,7 +461,8 @@ export function moveTowards(
       u.speed = 0;
       return true;
     }
-    [wx, wz] = u.def.turnRate && !u.march ? keepRight(w, u, u.waypoint, goalDist) : u.waypoint;
+    // Auf See gibt es keine Fahrspuren
+    [wx, wz] = u.def.turnRate && !u.march && !swims(u) ? keepRight(w, u, u.waypoint, goalDist) : u.waypoint;
     if (Math.hypot(wx - u.x, wz - u.z) < 0.35) u.repathIn = 0;
   }
   if (u.def.turnRate && u.reverseFor > 0) {
@@ -465,14 +477,15 @@ export function moveTowards(
   const oldX = u.x;
   const oldZ = u.z;
   if (u.def.turnRate) {
-    u.heading = wrapAngle(u.heading + clamp(turn, -u.def.turnRate * dt, u.def.turnRate * dt));
+    if (swims(u) && !u.landAt) helm(w, u, way.angle, dt);
+    else u.heading = wrapAngle(u.heading + clamp(turn, -u.def.turnRate * dt, u.def.turnRate * dt));
     // Fahrzeuge bremsen in Kurven und vor dem Ziel. Sie fahren dorthin, wohin sie zeigen, nie seitwärts.
     const straight = sq(Math.max(0, Math.cos(turn)));
     // Schiffe drehen in Fahrt, in einem Bogen statt auf der Stelle
     const alignment = swims(u) && goalDist > u.def.body.length * 0.7 ? Math.max(SAILING.drift, straight) : straight;
     const near = swims(u) ? u.def.body.length * RULES.shipBrake : 3;
     const braking = goalDist < near ? Math.max(0.35, goalDist / near) : 1;
-    const wanted = top * alignment * braking * way.pace;
+    const wanted = top * alignment * braking * way.pace * (swims(u) ? wayInTurn(u) : 1);
     // Bremsen geht schneller als Anfahren.
     const rate = (u.def.acceleration ?? DEFAULT_ACCELERATION) * (wanted < u.speed ? 2.2 : 1);
     u.speed += (wanted - u.speed) * Math.min(1, dt * rate);

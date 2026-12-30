@@ -33,6 +33,23 @@ export interface Soot {
   strength: number;
 }
 
+const tones = new Map<string, THREE.Color>();
+const toneOf = (hex: string): THREE.Color => tones.get(hex) ?? (tones.set(hex, new THREE.Color(hex)), tones.get(hex)!);
+
+/** Spur auf einer waagrechten Fläche, etwa Gummiabrieb oder eine ausgebesserte Platte. `soft`: Anteil der Breite, über den sie ausläuft. */
+export interface Trace {
+  part: string;
+  y: number;
+  from: [x: number, z: number];
+  to: [x: number, z: number];
+  width: number;
+  color: string;
+  strength: number;
+  soft: number;
+  /** Rechteckig statt mit runden, auslaufenden Enden. */
+  square?: true;
+}
+
 /** Aufgemaltes Zeichen: Mitte, Blickrichtung der Fläche, Oben-Richtung und Größe. */
 export interface Decal {
   part: string;
@@ -65,6 +82,7 @@ export interface SurfaceSpec {
   dustHeight: number;
   dustAmount?: number;
   soot?: Soot[];
+  traces?: Trace[];
   decals?: Decal[];
   seams?: Seam[];
   /** Anteil der Texturschärfe für unwichtige Teile, 1 = voll. */
@@ -513,9 +531,29 @@ function shade(spec: SurfaceSpec, c: Point): Texel {
     metal *= 1 - clamp(dust) * 0.9;
   }
 
+  if (spec.traces && n.y > 0.7) for (const s of spec.traces) {
+    if (s.part !== c.part || Math.abs(y - s.y) > 0.03) continue;
+    const reach = s.width / 2;
+    if (z < Math.min(s.from[1], s.to[1]) - reach || z > Math.max(s.from[1], s.to[1]) + reach) continue;
+    const [dx, dz] = [s.to[0] - s.from[0], s.to[1] - s.from[1]];
+    const t = ((x - s.from[0]) * dx + (z - s.from[1]) * dz) / (dx * dx + dz * dz || 1);
+    if (s.square && (t < 0 || t > 1)) continue;
+    const k = clamp(t);
+    const off = Math.hypot(x - s.from[0] - dx * k, z - s.from[1] - dz * k) / reach;
+    if (off > 1.4) continue;
+    const d = off + (s.square ? 0 : (noise(x * 9, 3, z * 1.6) - 0.5) * 0.7);
+    // Reifenspuren setzen ein, werden kräftig und verlieren sich wieder
+    const along = s.square ? 1 : Math.sin(clamp(0.06 + k * 0.88) * Math.PI) ** 0.5;
+    const amount = step(1, 1 - Math.max(0.02, s.soft), d) * s.strength * along * (0.75 + 0.5 * noise(x * 6, 7, z * 6));
+    const tone = toneOf(s.color);
+    all((color) => color.lerp(tone, clamp(amount)));
+    rough += (0.92 - rough) * clamp(amount) * 0.6;
+  }
+
   for (const s of spec.soot ?? []) {
     if (s.part !== c.part) continue;
-    const d = p.distanceTo(new THREE.Vector3(...s.at)) / s.radius;
+    const d = Math.hypot(x - s.at[0], y - s.at[1], z - s.at[2]) / s.radius;
+    if (d > 1.2) continue;
     const amount = step(1, 0.1, d + noise(x * 7, y * 7, z * 7) * 0.25) * s.strength;
     all((color) => color.lerp(SOOT, amount));
     rough += (0.95 - rough) * amount;
@@ -632,11 +670,14 @@ export async function bakeSurface(parts: { name: string; mesh: Mesh }[], spec: S
     const [y0, y1] = [Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]) - 1)), Math.min(rows - 1, Math.ceil(Math.max(a[1], b[1], c[1]) + 1))];
     const tree = treeFor(t);
     cache.clear();
+    // Höhen über den drei Kanten in Bildpunkten: Damit lassen sich weit entfernte Punkte sofort überspringen
+    const [ha, hb, hc] = [Math.hypot(c[0] - b[0], c[1] - b[1]), Math.hypot(c[0] - a[0], c[1] - a[1]), Math.hypot(b[0] - a[0], b[1] - a[1])].map((l) => Math.abs(area) / Math.max(l, 1e-6)) as [number, number, number];
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         let wb = ((x + 0.5 - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y + 0.5 - a[1])) / area;
         let wc = ((b[0] - a[0]) * (y + 0.5 - a[1]) - (x + 0.5 - a[0]) * (b[1] - a[1])) / area;
         let wa = 1 - wb - wc;
+        if (wa * ha < -1.4 || wb * hb < -1.4 || wc * hc < -1.4) continue;
         const inside = wa >= -1e-4 && wb >= -1e-4 && wc >= -1e-4;
         const i = y * width + x;
         if (!inside) {
@@ -707,26 +748,42 @@ export async function bakeSurface(parts: { name: string; mesh: Mesh }[], spec: S
 
 /** Leere Stellen mit den Nachbarfarben füllen, damit beim Verkleinern keine Ränder entstehen. */
 function spread(image: Uint8Array, filled: Uint8Array, width: number, rows: number): void {
-  let known = Uint8Array.from(filled, (f) => (f ? 1 : 0));
-  for (let pass = 0; pass < 24; pass++) {
-    const next = known.slice();
-    for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < width; x++) {
-        const i = y * width + x;
-        if (known[i]) continue;
-        const sum = [0, 0, 0, 0];
-        let count = 0;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-          const [u, v] = [x + dx, y + dy];
-          if (u < 0 || v < 0 || u >= width || v >= rows || !known[v * width + u]) continue;
-          for (let k = 0; k < 4; k++) sum[k]! += image[(v * width + u) * 4 + k]!;
-          count++;
-        }
-        if (!count) continue;
-        for (let k = 0; k < 4; k++) image[i * 4 + k] = sum[k]! / count;
-        next[i] = 1;
-      }
+  // `known` merkt sich, in welchem Durchgang ein Punkt gefüllt wurde: 1 = von Anfang an. Weiter geht es nur vom jeweils letzten Rand aus
+  const known = Uint8Array.from(filled, (f) => (f ? 1 : 0));
+  let rim: number[] = [];
+  for (let i = 0; i < known.length; i++) if (known[i]) rim.push(i);
+  for (let pass = 2; pass < 26 && rim.length; pass++) {
+    const fresh: number[] = [];
+    const visit = (i: number, x: number, y: number): void => {
+      if (known[i]) return;
+      let [r, g, b, a, count] = [0, 0, 0, 0, 0];
+      const add = (o: number): void => {
+        if (!known[o] || known[o]! >= pass) return;
+        r += image[o * 4]!;
+        g += image[o * 4 + 1]!;
+        b += image[o * 4 + 2]!;
+        a += image[o * 4 + 3]!;
+        count++;
+      };
+      if (x + 1 < width) add(i + 1);
+      if (x > 0) add(i - 1);
+      if (y + 1 < rows) add(i + width);
+      if (y > 0) add(i - width);
+      if (!count) return;
+      image[i * 4] = r / count;
+      image[i * 4 + 1] = g / count;
+      image[i * 4 + 2] = b / count;
+      image[i * 4 + 3] = a / count;
+      known[i] = pass;
+      fresh.push(i);
+    };
+    for (const i of rim) {
+      const [x, y] = [i % width, Math.floor(i / width)];
+      if (x + 1 < width) visit(i + 1, x + 1, y);
+      if (x > 0) visit(i - 1, x - 1, y);
+      if (y + 1 < rows) visit(i + width, x, y + 1);
+      if (y > 0) visit(i - width, x, y - 1);
     }
-    known = next;
+    rim = fresh;
   }
 }

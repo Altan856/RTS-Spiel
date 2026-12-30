@@ -2,7 +2,8 @@
  * Seeschlacht in Linie: Treffen zwei Verbände aufeinander, reiht sich jeder zu einer Kolonne quer zum Gegner auf und zieht feuernd daran vorbei.
  * Hier werden nur die Plätze vergeben, gefahren und geschossen wird in `units.ts`.
  */
-import { clamp, turnTowards, wrapAngle } from '../core/math';
+import { clamp, wrapAngle } from '../core/math';
+import { helm } from './helm';
 import { BATTLE_LINE } from '../data/rules';
 import { cellAt, SEA_ROOM } from '../map/terrain';
 import type { Unit, World } from './types';
@@ -97,7 +98,7 @@ export function keepLine(w: World, u: Unit, dt: number): boolean {
   const far = Math.hypot(dx, dz) > L.join;
   // Weit weg: geradewegs hin. Sonst auf Kurs bleiben und sanft auf die Linie einschwenken
   const wanted = far ? Math.atan2(dx, dz) : line.heading + clamp(aside * 0.05, -0.8, 0.8);
-  u.heading = turnTowards(u.heading, wanted, u.def.turnRate! * dt);
+  helm(w, u, wanted, dt);
   const aligned = Math.max(0.15, Math.cos(wrapAngle(wanted - u.heading)));
   // Wer seitlich noch weit weg ist, holt mit mehr Fahrt auf und steht dann schnell in der Linie
   const pace = far ? 1 : clamp(L.pace + ahead * 0.045 + Math.abs(aside) * 0.035, 0.06, 1);

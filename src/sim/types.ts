@@ -184,6 +184,8 @@ export interface Unit extends EntityBase {
   spotted: number;
   /** Von einem Aufklärer markiert: für welche Seite und bis wann. */
   marked?: { side: number; until: number };
+  /** Schiffe: Drehgeschwindigkeit, das Ruder hat Schwung. */
+  yaw?: number;
   /** Nummer des Trupps, 0 = keiner. */
   squad: number;
   /** Flugzeugträger: Sekunden bis zum nächsten Ersatzjet. */
@@ -235,8 +237,12 @@ export interface Flight {
   deck?: [number, number];
   /** Auf dem Katapult: so lange läuft das Triebwerk schon hoch. */
   spool?: number;
+  /** Rollt auf der Startbahn seit so vielen Sekunden. */
+  run?: number;
   /** Sekunden auf dem Weg aus dem Hangar an Deck. */
   hoist?: number;
+  /** Landebahn des Trägers, auf der er gerade landet. */
+  strip?: number;
   waited?: number;
   /** Bordjet mit eigenem Befehl des Spielers. Er gehört erst wieder zur Decksbereitschaft, wenn der Auftrag endet. */
   free?: boolean;

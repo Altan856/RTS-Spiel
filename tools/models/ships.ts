@@ -10,7 +10,7 @@ import type { Style } from './late.ts';
 import { Mesh, type P2, type P3 } from './mesh.ts';
 import type { ModelSource } from './model.ts';
 import { staged } from './staging.ts';
-import type { Decal, SurfaceSpec } from './surface.ts';
+import type { Decal, SurfaceSpec, Trace } from './surface.ts';
 import { vehicleSurface } from './vehicles.ts';
 
 const SIDES = [-1, 1] as const;
@@ -807,60 +807,67 @@ function carrier(s: Style, p: Paint): ModelSource {
   // Das Mittelstück ist eingesetzt: Was vor der Trennstelle liegt, rückt nach vorn, der Rest nach hinten
   const half = 5.2;
   const far = (z: number): number => z + (z > 3 ? half : -half);
-  const deckTone = p.form === 'frachter' ? '#6d6350' : '#363b3e';
+  const deckTone = p.form === 'frachter' ? '#6d6350' : '#4d4841';
+  // Fester Zufall, damit jedes Land dieselben Spuren bekommt
+  let dice = 71;
+  const chance = (): number => (dice = (dice * 16807) % 2147483647) / 2147483647;
   hull(m, p, { l: 18 + half, w: 3.7, d: y - 0.75, sheer: 0.1, stern: 0.88, flare: 0.9 }, { rail: [0.02, 0.03] });
   // Flugdeck: hinten breit, links ragt das Schrägdeck weit über den Rumpf hinaus
-  const plan: P2[] = [[-4.8, -18.1], [4.0, -18.1], [5.2, -14.5], [5.65, -9], [5.65, 3.1], [5.55, 8.6], [4.2, 11.6], [3.2, 18], [-2.9, 18], [-3.6, 11.4], [-6.6, 7.4], [-6.9, 3.5], [-6.9, -8.5], [-6.0, -13.5]].map(([x, z]): P2 => [x!, far(z!)]);
+  const plan: P2[] = [[-7.6, -18.1], [4.0, -18.1], [5.2, -14.5], [5.65, -9], [5.65, 3.1], [5.6, 8.6], [4.5, 11.6], [3.3, 18], [-2.9, 18], [-3.7, 12.2], [-8.1, 7.6], [-8.4, 4.5], [-8.4, -13.5], [-8.1, -16.8]].map(([x, z]): P2 => [x!, far(z!)]);
   const scaled = (k: number, l: number): P2[] => plan.map(([x, z]): P2 => [x * k, z * l]);
-  m.use('lack', p.hull, 0.84).loft(scaled(0.76, 0.95), y - 1.35, scaled(0.99, 0.995), y - 0.34, { bevel: 0 });
+  m.use('lack', p.hull, 0.84).loft(scaled(0.52, 0.94), y - 1.75, scaled(0.99, 0.995), y - 0.34, { bevel: 0 });
   m.use('lack', p.hull, 0.96).loft(plan, y - 0.34, plan, y - 0.05, { bevel: 0.02 });
   m.use('lack', deckTone).loft(scaled(0.985, 0.996), y - 0.05, scaled(0.985, 0.996), y, { bevel: 0 });
-  const line = (x0: number, z0: number, x1: number, z1: number, w: number, c = '#e4e2d8', h = 0.012): void => {
-    m.use('lack', c).box(w, h, Math.hypot(x1 - x0, z1 - z0), { at: [(x0 + x1) / 2, y, (z0 + z1) / 2], rot: [0, Math.atan2(x1 - x0, z1 - z0), 0], bevel: 0 });
-  };
-  for (let i = -10; i <= 10; i++) m.use('metall', '#2a2f32').box(11.2 - Math.abs(i) * 0.2,  0.005, 0.022, { at: [-0.4, y, i * 2.15], bevel: 0 });
+  const traces: Trace[] = [];
+  // Alle Linien sind in die Oberfläche gemalt, etwas ungleichmäßig, damit sie abgefahren aussehen
+  const line = (x0: number, z0: number, x1: number, z1: number, w: number, c = '#a9a496'): void => void traces.push({ part: 'hull', y, from: [x0, z0], to: [x1, z1], width: w * 1.25, color: c, strength: 0.88, soft: 0.25, square: true });
+  for (let i = -10; i <= 10; i++) line(-8.2, i * 2.15, 5.5, i * 2.15, 0.03, '#1f1d1b');
+  for (const x of [-4.7, 2.3]) line(x, -23, x, 22, 0.03, '#1f1d1b');
 
-  // Landebahn: von der Heckmitte schräg nach links vorn, 9 Grad gegen den Rumpf
-  const strip = (t: number, side: number): [number, number] => {
-    const [ax, az, bx, bz] = [...DECK_PLAN.strip.from, ...DECK_PLAN.strip.to];
-    const l = Math.hypot(bx - ax, bz - az);
-    return [ax + (bx - ax) * t + ((bz - az) / l) * side, az + (bz - az) * t - ((bx - ax) / l) * side];
-  };
-  const along = (t0: number, t1: number, side: number, w: number, c: string, h?: number): void => line(...strip(t0, side), ...strip(t1, side), w, c, h);
-  // Gummiabrieb beim Aufsetzen, Ränder, gestrichelte Mitte, rot-weiße Grenzlinie
-  for (const [k, w] of [[-0.55, 0.34], [0.55, 0.34], [0, 0.22]] as const) along(0.1, 0.62, k, w, '#232628', 0.007);
-  for (const k of SIDES) along(0.0, 0.99, k * 1.72, 0.12, '#e9e7dc');
-  for (let i = 0; i < 16; i++) along(0.03 + i * 0.061, 0.063 + i * 0.061, 0, 0.13, '#e9d36a', 0.014);
-  for (let i = 0; i < 30; i++) along(i / 30, (i + 0.55) / 30, 2.05, 0.07, i % 2 ? '#c23a2a' : '#e9e7dc');
-  for (let i = 0; i < 4; i++) {
-    const [[ax, az], [bx, bz]] = [strip(0.16 + i * 0.055, -1.75), strip(0.16 + i * 0.055, 1.75)];
-    m.use('metall', '#0f1213').rod([ax, y + 0.035, az], [bx, y + 0.035, bz], 0.02, 5);
-    for (const [x, z] of [[ax, az], [bx, bz]] as const) m.use('metall', '#565d60').box(0.24, 0.07, 0.24, { at: [x, y, z], bevel: 0.02 });
+  // Ausgebesserte Platten in leicht anderem Ton, dunkel gefahrene Bahnen, ausgeblichene Linien: Das Deck ist seit Jahren im Dienst
+  const [faded, worn] = ['#a9a496', '#8f8a7d'];
+  const area = (x: number, z: number, w: number, l: number, color: string, strength: number, soft = 0.04): void => void traces.push({ part: 'hull', y, from: [x, z - l / 2], to: [x, z + l / 2], width: w, color, strength, soft, square: true });
+  for (let i = 0; i < 70; i++) {
+    const [w, l, z] = [0.8 + chance() * 1.9, 1.0 + chance() * 2.6, -21.5 + chance() * 40];
+    const x = -7.2 + chance() * 11.6;
+    if (x - w / 2 < -8 || x + w / 2 > (z > 15 ? 3 : 5.2) || (z + l / 2 > 11 && x - w / 2 < -3) || z + l / 2 > 22) continue;
+    area(x, z, w, l, ['#6a6258', '#35302b', '#4c4d4b', '#6f675a', '#2f2c29'][Math.floor(chance() * 5)]!, 0.35 + chance() * 0.4);
   }
-  // Katapulte: Schiene, Dampfschlitz, Startstellung, hochgeklappter Strahlabweiser
-  const catapult = (x0: number, z0: number, x1: number, z1: number, raised = true): void => {
-    const turn = Math.atan2(x1 - x0, z1 - z0);
-    line(x0, z0, x1, z1, 0.3, '#22272a', 0.014);
-    line(x0, z0, x1, z1, 0.07, '#8d9698', 0.02);
-    m.group({ at: [x0, y, z0], rot: [0, turn, 0] }, () => {
-      m.use('lack', '#e9d36a').box(1.3, 0.012, 0.07, { at: [0, 0, 0.2], bevel: 0 });
-      // Auf der Landebahn liegt der Strahlabweiser flach im Deck
-      if (!raised) {
-        m.use('metall', '#4b5256').box(2.1, 0.012, 0.9, { at: [0, 0, -3.1], bevel: 0 });
-        return m;
-      }
-      m.use('metall', '#4b5256').box(2.1, 0.9, 0.09, { at: [0, 0, -3.1], rot: [-0.72, 0, 0], bevel: 0.02 });
-      for (let i = 0; i < 5; i++) m.use('metall', '#2b3134').box(0.05, 0.86, 0.1, { at: [-0.84 + i * 0.42, 0.01, -3.06], rot: [-0.72, 0, 0], bevel: 0 });
-      for (const k of SIDES) m.use('metall', '#70787b').rod([k * 0.7, 0.05, -3.5], [k * 0.7, 0.5, -3.3], 0.04, 5);
-      return m;
-    });
-  };
-  for (const [x, z] of DECK_PLAN.catapults) catapult(x, z, x * 0.92, 17.7 + half, false);
-  catapult(-3.2, 1.2, -4.4, 12.4, false);
-  catapult(-4.9, -0.8, -5.9, 9.8, false);
+  const streak = (x: number, z0: number, z1: number, w: number, tone = '#2c2926'): void => void traces.push({ part: 'hull', y, from: [x, z0], to: [x + (chance() - 0.5) * 0.35, z1], width: w * 1.6, color: tone, strength: 0.55 + chance() * 0.35, soft: 0.6 });
+  // Zwei Landebahnen: Gummiabrieb beim Aufsetzen, Ränder, gestrichelte Mitte, Querbalken am Anfang, Fangseile
+  for (const { from, to } of DECK_PLAN.strips) {
+    const [x, z0, z1] = [from[0], from[1] + 0.5, to[1]];
+    area(x, (z0 + z1) / 2, 2.75, z1 - z0, '#2b2825', 0.5, 0.12);
+    for (let i = 0; i < 22; i++) streak(x + (chance() - 0.5) * 1.9, z0 + 2 + chance() * 3, z0 + 12 + chance() * 12, 0.07 + chance() * 0.16);
+    for (const k of SIDES) {
+      line(x + k * 1.42, z0, x + k * 1.42, z1, 0.09, faded);
+      for (let i = 0; i < 3; i++) line(x + k * (0.35 + i * 0.36), z0 + 0.1, x + k * (0.35 + i * 0.36), z0 + 1.5, 0.17, faded);
+    }
+    for (let z = z0 + 2.4; z < z1 - 1; z += 2.2) line(x, z, x, z + 1.15 + chance() * 0.2, 0.11, chance() < 0.3 ? worn : faded);
+    for (let i = 0; i < 4; i++) {
+      const z = -17.2 + i * 1.9;
+      m.use('metall', '#0f1213').rod([x - 1.55, y + 0.035, z], [x + 1.55, y + 0.035, z], 0.02, 5);
+      for (const k of SIDES) m.use('metall', '#4c4f4e').box(0.22, 0.07, 0.24, { at: [x + k * 1.58, y, z], bevel: 0.02 });
+    }
+    for (let i = 0; i < 10; i++) line(x - 1.3 + i * 0.29, z1 + 0.05, x - 1.15 + i * 0.29, z1 + 0.45, 0.1, i % 2 ? '#8a3a2c' : faded);
+  }
+  // Sperrlinie zwischen Landebahn und Rollbereich
+  for (let i = 0; i < 44; i++) line(-1.28, -22 + i * 0.76, -1.28, -21.6 + i * 0.76, 0.09, i % 2 ? '#8a3a2c' : faded);
+  // Zwei Startbahnen zum Bug: Startlinie, Schiene, vom Feuer der Triebwerke geschwärzt, davor Streifenfelder zum Aufrücken
+  for (const { from, to } of DECK_PLAN.starts) {
+    const [[x0, z0], [x1, z1]] = [from, to];
+    traces.push({ part: 'hull', y, from: [x0, z0 - 3], to: [x1, z1], width: 2.6, color: '#1d1a18', strength: 0.75, soft: 0.7 });
+    line(x0, z0, x1, z1 - 0.3, 0.26, '#24211f');
+    line(x0, z0, x1, z1 - 0.3, 0.06, '#7f8482');
+    for (const k of SIDES) line(x0 + k * 1.15, z0 + 0.8, x1 + k * 0.95, z1 - 0.4, 0.07, worn);
+    line(x0 - 1.15, z0 + 1.9, x0 + 1.15, z0 + 1.9, 0.12, '#b09a4c');
+    for (let i = 0; i < 5; i++) line(x0 - 0.75, z0 - 0.9 + i * 0.26, x0 + 0.75, z0 - 0.9 + i * 0.26, 0.1, faded);
+    for (let i = 0; i < 10; i++) streak(x0 + (chance() - 0.5) * 1.6, z0 - 3 + chance() * 2, z0 + 3 + chance() * 3, 0.08 + chance() * 0.1, '#26231f');
+    m.use('metall', '#3f4243').cylinder(0.16, 0.16, 0.1, 10, { at: [x1, y, z1 - 0.25] });
+  }
 
   // Vier Außenaufzüge, darunter das offene Hangartor mit Licht
-  for (const [x, z, w, l] of [[5.3, -1.6, 2.0, 3.3], [5.3, 9.6, 2.0, 3.3], [-6.5, far(-9.6), 1.9, 3.1]] as const) {
+  for (const [x, z, w, l] of [[5.3, -1.6, 2.0, 3.3], [5.3, 9.6, 2.0, 3.3], [-8.1, far(-9.6), 1.6, 3.1]] as const) {
     const k = Math.sign(x);
     m.use('lack', p.hull, 0.9).box(w, 0.24, l, { at: [x, y - 0.25, z], bevel: 0.03 });
     m.use('lack', '#454b4e').box(w - 0.1, 0.012, l - 0.12, { at: [x, y, z], bevel: 0 });
@@ -881,28 +888,29 @@ function carrier(s: Style, p: Paint): ModelSource {
   for (const e of SIDES) m.use('metall', '#6b7376').box(0.16, 2.3, 0.16, { at: [3.85, y - 2.45, L.z + (e * L.l) / 2 + e * 0.1], bevel: 0.02 });
   // Stellplätze: Kreis fürs Bugrad, dahinter die schräge Linie, an der die Jets ausgerichtet stehen
   for (const [sx, sz, turn] of DECK_PLAN.slots) {
-    m.use('lack', '#e9d36a').lathe([[0.3, 0], [0.35, 0], [0.35, 0.012], [0.3, 0.012]], 18, { at: [sx, y, sz] });
-    line(sx - Math.sin(turn) * 1.6, sz - Math.cos(turn) * 1.6, sx + Math.sin(turn) * 1.6, sz + Math.cos(turn) * 1.6, 0.05, '#e9d36a');
+    line(sx - 0.45, sz + 1.6, sx + 0.45, sz + 1.6, 0.08, '#a08d48');
+    line(sx - Math.sin(turn) * 1.6, sz - Math.cos(turn) * 1.6, sx + Math.sin(turn) * 1.6, sz + Math.cos(turn) * 1.6, 0.05, '#a08d48');
+    for (const k of SIDES) streak(sx + k * 0.42, sz - 2.1, sz + 2.1, 0.09, '#322e2a');
   }
   // Trennlinie zwischen den beiden Reihen, gestrichelt
-  for (let i = 0; i < 20; i++) line(2.3, -13.2 + i * 1.3, 2.3, -12.6 + i * 1.3, 0.06, '#cfd2cb');
+  for (let i = 0; i < 20; i++) line(2.3, -13.2 + i * 1.3, 2.3, -12.6 + i * 1.3, 0.06, '#8f8c80');
 
   // Galerien mit Netzen, Rettungsinseln, umgelegte Antennen, Randbefeuerung
   for (const k of SIDES) for (let i = 0; i < 38; i++) {
     const z = far(-14) + i * 0.86;
     if (z > 7.4 + half) continue;
-    const out = k > 0 ? 5.85 : 7.0;
+    const out = k > 0 ? 5.85 : 8.55;
     m.use('metall', '#565d5d').box(0.55, 0.02, 0.8, { at: [k * out, y - 0.2, z], rot: [0, 0, -k * 0.4], bevel: 0 });
     if (i % 3 === 0) m.use('lack', '#e2e0d6').cylinder(0.14, 0.14, 0.52, 10, { at: [k * (out - 1), y - 0.72, z], rot: FORWARD, bevel: 0.03 });
     if (i % 2 === 0) m.use('licht', '#bfe0ff', 1, 0.8).box(0.07, 0.04, 0.07, { at: [k * (out - 0.28), y, z], bevel: 0 }).set({ glow: 0 });
   }
   for (let i = 0; i < 5; i++) m.use('metall', '#3b4143').rod([-3.5 + i * 0.05, y - 0.15, far(11.5) + i * 1.1], [-5.2, y + 0.3, far(11.9) + i * 1.1], 0.022, 4);
   // Landehilfe links: Linse mit grünen Richtlichtern und rotem Balken
-  m.use('metall', '#50575a').box(0.7, 0.5, 0.24, { at: [-7.0, y - 0.05, far(-3.4)], rot: [0, 0.1, 0], bevel: 0.03 });
-  m.use('licht', '#49e06a', 1, 1.3).box(0.62, 0.07, 0.05, { at: [-7.0, y + 0.12, far(-3.55)], bevel: 0 }).set({ glow: 0 });
-  m.use('licht', '#ffb02e', 1, 1.5).box(0.1, 0.3, 0.05, { at: [-7.0, y + 0.05, far(-3.56)], bevel: 0 }).set({ glow: 0 });
+  m.use('metall', '#50575a').box(0.7, 0.5, 0.24, { at: [-8.5, y - 0.05, far(-3.4)], rot: [0, 0.1, 0], bevel: 0.03 });
+  m.use('licht', '#49e06a', 1, 1.3).box(0.62, 0.07, 0.05, { at: [-8.5, y + 0.12, far(-3.55)], bevel: 0 }).set({ glow: 0 });
+  m.use('licht', '#ffb02e', 1, 1.5).box(0.1, 0.3, 0.05, { at: [-8.5, y + 0.05, far(-3.56)], bevel: 0 }).set({ glow: 0 });
   // Geschützplattformen
-  for (const [x, z] of [[-5.7, -15.2], [4.7, -16.2], [-4.7, 10.8], [4.9, 10.4]] as const) m.use('lack', p.hull, 0.9).cylinder(0.92, 0.5, 0.45, 20, { at: [x, y - 0.5, far(z)] });
+  for (const [x, z] of [[-7.1, -14.4], [4.7, -16.2], [-4.7, 10.8], [4.9, 10.4]] as const) m.use('lack', p.hull, 0.9).cylinder(0.92, 0.5, 0.45, 20, { at: [x, y - 0.5, far(z)] });
 
   // Insel hinten rechts, weit außen
   const [ix, iz] = [4.65, far(-12.6)];
@@ -937,28 +945,33 @@ function carrier(s: Style, p: Paint): ModelSource {
   }
 
   // Schlepper, Löschwagen, Waffenwagen und Kran hinter der Insel
-  for (const [x, at, c] of [[-6.1, -3.3, '#d8b52c'], [-6.15, -4.6, '#d8b52c'], [-6.1, -6.0, '#c43a2c'], [4.9, 8.35, '#d8b52c']] as const) {
+  for (const [x, at, c] of [[2.9, -15.0, '#b59a3a'], [3.3, -16.2, '#b59a3a'], [5.0, 8.35, '#a53f30']] as const) {
     const z = far(at);
     m.use('lack', c).box(0.46, 0.26, 0.8, { at: [x, y + 0.08, z], bevel: 0.04 }).box(0.36, 0.2, 0.26, { at: [x, y + 0.32, z - 0.18], bevel: 0.03 });
     for (const k of SIDES) for (const e of SIDES) m.use('gummi', '#1b1b1a').cylinder(0.1, 0.1, 0.08, 10, { at: [x + k * 0.22 - 0.04, y + 0.1, z + e * 0.25], rot: [0, 0, -PI / 2] });
   }
-  for (const [x, at] of [[2.6, -12.4], [-6.2, -1.6]] as const) {
+  for (const [x, at] of [[2.6, -12.4], [0.2, -15.6]] as const) {
     const z = far(at);
     m.use('metall', '#6a7174').box(0.62, 0.06, 0.9, { at: [x, y + 0.12, z], bevel: 0.01 });
     for (let i = 0; i < 3; i++) m.use('lack', '#d5d7d0').cylinder(0.075, 0.075, 0.8, 8, { at: [x - 0.2 + i * 0.2, y + 0.26, z - 0.4], rot: FORWARD, bevel: 0.03 });
   }
-  m.use('lack', '#d8b52c').box(0.8, 0.5, 1.5, { at: [-5.9, y + 0.12, far(-11.9)], bevel: 0.04 }).rod([-5.9, y + 0.5, far(-12.3)], [-5.9, y + 2.4, far(-11.0)], 0.08, 6);
-  deckHelicopter(m, p, 1.9, y, far(-15.6), 0.5);
+  deckHelicopter(m, p, 0.9, y, far(-15.4), 0.5);
   // Decksmannschaft: Einweiser an den Katapulten, Waffenleute, Tankwarte
   const crew: [number, number, number, number, boolean?][] = [
     [-0.1, 11.4, 1, PI, true], [0.05, 8.7, 0, 1.2], [3.4, 11.2, 1, -2.2, true], [3.45, 8.9, 0, 0.4], [2.25, 5.3, 2, 0.5], [2.3, 0.2, 2, -1.8], [2.2, -4.8, 3, 0.2], [2.7, -11.2, 4, 1.1],
-    [3.4, -13.4, 3, -1.2], [2.9, -14.0, 4, 0.8], [-6.0, -5.4, 5, 2.9], [-6.45, -7.3, 5, PI * 0.9, true], [-6.3, -8.0, 5, PI], [-6.4, -0.6, 0, 0.2], [-5.8, -9.0, 1, 0.3], [2.3, 2.8, 4, 1.6], [-6.4, 1.4, 4, 0.6], [3.2, 13.6, 0, -2.6, true], [-2.5, 13.8, 0, 2.4, true],
+    [3.4, -13.4, 3, -1.2], [2.9, -14.0, 4, 0.8], [-1.0, -9.4, 5, 2.9], [-8.0, -7.3, 5, PI * 0.9, true], [-7.95, -8.0, 5, PI], [-8.0, -0.6, 0, 0.2], [-0.9, -11.0, 1, 0.3], [2.3, 2.8, 4, 1.6], [-8.0, 1.4, 4, 0.6], [3.2, 13.6, 0, -2.6, true], [-2.5, 13.8, 0, 2.4, true],
   ];
   for (const [x, z, vest, turn, signal] of crew) sailor(m, x, y, far(z), VESTS[vest]!, turn, signal);
 
   return ship(s, p, 'traeger', m, {
     turret: { mesh: closeIn(p), at: [...MAIN_TURRET.traeger.at] }, lift: { mesh: platform, at: [L.x, y, L.z] }, mounts: { nah: closeIn(p), werfer: boxLauncher(p) }, half: [3.7, 18 + half], freeboard: y - 0.6, text: '71', resolution: 2048,
     extra: {
+      // Ölflecken, Brandspuren und Rost überall dort, wo gearbeitet wird
+      soot: Array.from({ length: 58 }, (_, i) => {
+        const z = i < 40 ? -21.5 + chance() * 33 : 11 + chance() * 11;
+        return { part: 'hull', at: [i < 40 ? -7.6 + chance() * 12.6 : -2.4 + chance() * 5.4, y, z] as P3, radius: 0.35 + chance() ** 2 * 1.7, strength: 0.2 + chance() * 0.4 };
+      }),
+      traces, rust: Math.min(0.13, Math.max(0.05, (p.rust ?? 0.1) * 0.6)), wear: 0.6, dustAmount: 0.16,
       decals: [
         { part: 'hull', at: [0.15, y, far(15.4)], normal: [0, 1, 0], up: [0, 0, 1], size: [2.3, 1.9], shape: 'zahl', text: '71', color: '#e4e2d8' },
         { part: 'hull', at: [0.3, y, far(-17.7)], normal: [0, 1, 0], up: [0, 0, 1], size: [6.4, 0.45], shape: 'streifen', color: 'team' },

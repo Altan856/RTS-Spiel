@@ -212,15 +212,43 @@ function rebase(w: World, u: Unit): Building | null {
   return free?.base ?? null;
 }
 
-/** Freies Katapult. Gelandet wird auf dem Schrägdeck, das stört den Start am Bug nicht. */
-function freeCatapult(w: World, u: Unit): number | null {
-  const wing = u.flight!.wing?.id;
-  const busy = mates(w, u).filter((o) => o.flight!.phase === 'out' || (o.flight!.phase === 'roll' && offDeck(o)));
-  if (busy.some((o) => wing === undefined || o.flight!.wing?.id !== wing)) return null;
-  const lane = DECK.catapults.findIndex((_, i) => !busy.some((o) => o.flight!.lane === i));
-  return lane < 0 ? null : lane;
+/** Beim Zurückrollen Abstand halten: Vor einem Landenden auf der inneren Bahn wird gewartet, ebenso hinter dem, der näher am Wendepunkt ist. */
+function mustWait(w: World, u: Unit, ship: Unit): boolean {
+  const deck = u.flight!.deck!;
+  if (deck[0] > DECK.offStrip) return false;
+  const away = (d: readonly number[]): number => Math.hypot(d[0]! - DECK.turn[0], d[1]! - DECK.turn[1]);
+  return mates(w, u).some((o) => {
+    const f = o.flight!;
+    if (u.flight!.strip === 1 && f.strip === 0 && (f.phase === 'rollout' || (f.phase === 'final' && Math.hypot(o.x - ship.x, o.z - ship.z) < DECK.approach))) return true;
+    return f.phase === 'in' && f.deck !== undefined && away(f.deck) < away(deck) && Math.hypot(f.deck[0] - deck[0], f.deck[1] - deck[1]) < DECK.apart;
+  });
 }
-const offDeck = (o: Unit): boolean => o.flight!.alt < DECK.freeAt;
+
+/** Freie Landebahn, die äußere zuerst: Von dort rollt man über die innere, also darf dort niemand landen. -1 = noch eine Runde. */
+function freeStrip(w: World, u: Unit, ship: Unit): number {
+  const others = mates(w, u);
+  const busy = (n: number): boolean => others.some((o) => {
+    const f = o.flight!;
+    if (f.strip !== n) return false;
+    return f.phase === 'rollout' || (f.phase === 'final' && Math.hypot(o.x - ship.x, o.z - ship.z) > DECK.spacing);
+  });
+  const crossing = others.some((o) => o.flight!.phase === 'in' && o.flight!.deck && o.flight!.deck[0] < DECK.offStrip && o.flight!.deck[1] < 0);
+  const last = others.filter((o) => o.flight!.phase === 'final');
+  // Nicht genau nebeneinander: Der Zweite kommt ein Stück versetzt
+  if (last.some((o) => Math.hypot(o.x - u.x, o.z - u.z) < DECK.stagger)) return -1;
+  if (!busy(1)) return 1;
+  return busy(0) || crossing ? -1 : 0;
+}
+
+/** Startet er jetzt? Jede Reihe hat ihre eigene Startbahn. */
+function freeStart(w: World, u: Unit): number | null {
+  const lane = u.flight!.slot % 2;
+  for (const { flight: f } of mates(w, u).map((o) => ({ flight: o.flight! }))) {
+    // Abwechselnd: Erst wenn der Nachbar rollt, geht es an die eigene Startlinie
+    if (f.phase === 'out' || (f.phase === 'roll' && f.lane === lane && f.alt < DECK.freeAt && (f.run ?? 0) < DECK.gap)) return null;
+  }
+  return lane;
+}
 
 /** An Deck zu einem Punkt rollen, das Schiff fährt dabei weiter. true = angekommen. */
 function deckTaxi(u: Unit, ship: Unit, tx: number, tz: number, dt: number): boolean {
@@ -245,7 +273,7 @@ function deckTaxi(u: Unit, ship: Unit, tx: number, tz: number, dt: number): bool
 function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
   const f = u.flight!;
   const [side, forward, turn] = DECK.slots[Math.max(0, f.slot) % DECK.slots.length]!;
-  const { from, to } = DECK.strip;
+  const { from, to } = DECK.strips[f.strip ?? 0]!;
   const strip = (t: number): [number, number] => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
   const along = Math.atan2(to[0] - from[0], to[1] - from[1]);
   const ride = (): void => {
@@ -286,7 +314,7 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
       [u.speed, f.alt, u.heading] = [0, DECK.height, wrapAngle(ship.heading + turn)];
       [u.x, u.z] = onShip(ship, side, forward);
       if (wantsToFly(u) && f.ammo >= u.def.jet!.ammo && toFront(w, ship, u)) {
-        const lane = freeCatapult(w, u);
+        const lane = freeStart(w, u);
         if (lane === null) return;
         Object.assign(f, { lane, waited: 0, phase: 'out', deck: [...DECK.slots[f.slot]!.slice(0, 2)], slot: -1 });
       }
@@ -294,16 +322,18 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
     }
     case 'out': {
       // Von der Spitze der Reihe geradewegs aufs Katapult
-      const [cx, cz] = DECK.catapults[f.lane ?? 0]!;
+      const { x: cx, z: cz, angle } = DECK.starts[f.lane ?? 0]!;
+      const track = wrapAngle(ship.heading + angle);
       if (deckTaxi(u, ship, cx, cz, dt)) {
-        u.heading = turnTowards(u.heading, ship.heading, 1.8 * dt);
-        if (Math.abs(wrapAngle(ship.heading - u.heading)) < 0.02 && partnerReady(w, u, dt)) {
+        u.heading = turnTowards(u.heading, track, 1.8 * dt);
+        if (Math.abs(wrapAngle(track - u.heading)) < 0.02) {
           // Triebwerk hochfahren, dann gibt der Einweiser frei
           f.spool = (f.spool ?? 0) + dt;
           // Auf brennendem Deck braucht die Mannschaft für jeden Start länger
           if (f.spool > DECK.spool * (deckOnFire(ship) ? DAMAGE_CONTROL.deckSlow : 1)) {
             f.phase = 'roll';
-            u.heading = ship.heading;
+            f.run = 0;
+            u.heading = track;
             delete f.spool;
             w.emit({ type: 'takeoff', unit: u });
           }
@@ -313,6 +343,7 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
       return;
     }
     case 'roll': {
+      f.run = (f.run ?? 0) + dt;
       u.speed = Math.min(u.def.speed * 1.1, u.speed + DECK.thrust * dt);
       u.x += Math.sin(u.heading) * u.speed * dt;
       u.z += Math.cos(u.heading) * u.speed * dt;
@@ -336,8 +367,8 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
       const [ax, az] = [inside(sx), inside(sz)];
       const away = Math.hypot(ax - u.x, az - u.z);
       fly(u, Math.atan2(ax - u.x, az - u.z), away > 45 ? 1 : 0.7, dt);
-      const clear = !mates(w, u).some((o) => o.flight!.phase === 'rollout' || (o.flight!.phase === 'final' && Math.hypot(o.x - ship.x, o.z - ship.z) > DECK.spacing));
-      if (away < 10 && clear) f.phase = 'final';
+      const strip = away < 14 ? freeStrip(w, u, ship) : -1;
+      if (strip >= 0) [f.phase, f.strip] = ['final', strip];
       return;
     }
     case 'final': {
@@ -377,6 +408,11 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
       // Neben der Landebahn zurück, hinten herum und ans Ende der Schlange
       const deck = f.deck ?? (f.deck = [...offShip(ship, u.x, u.z)]);
       const [tx, tz] = DECK.turn;
+      if (mustWait(w, u, ship)) {
+        u.speed = 0;
+        ride();
+        return;
+      }
       const beside = side - deck[0]!;
       if (beside > DECK.swingIn && deck[1]! > tz + 0.6 && deck[0]! < tx * 0.45) deckTaxi(u, ship, tx, tz, dt);
       else if (beside > DECK.swingIn) deckTaxi(u, ship, side - DECK.swingIn * 0.9, tz, dt);

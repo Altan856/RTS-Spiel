@@ -3,7 +3,7 @@ import { gunSpot } from '../sim/guns';
 import { HUMAN } from '../core/player';
 import { footing } from '../sim/airlift';
 import { rampInUse } from '../sim/landing';
-import { DECK, LANDING, shipScale } from '../data/ships';
+import { DECK, LANDING, shipScale, HULL } from '../data/ships';
 import { Wakes } from './wakes';
 import { onSite, scaleOf } from './site';
 import { isWall } from '../sim/walls';
@@ -470,16 +470,19 @@ export class EntityRenderer {
     // Mit Wasser im Rumpf liegt es schief, schwarzer Qualm zieht heraus
     const heel = u.leaks ? (u.id % 2 ? 1 : -1) * 0.075 * u.leaks : 0;
     if (heel) this.effects.leaking(x, z, heading, u.def.body.width, u.def.body.length, Math.sign(heel), dt);
-    b.roll += (turn * u.speed * 0.02 + heel - b.roll) * (1 - Math.exp(-dt * (heel ? 0.5 : 1.6)));
+    // In der Kurve legt sich das Schiff nach außen, kleine Boote stark, große kaum. Schnelle Boote heben den Bug
+    const { length } = u.def.body;
+    const way = u.speed / u.def.speed;
+    b.roll += (clamp(turn / u.def.turnRate!, -1, 1) * way * Math.min(HULL.lean.most, HULL.lean.small / length) + heel - b.roll) * (1 - Math.exp(-dt * (heel ? 0.5 : 1.3)));
+    b.pitch += (Math.min(HULL.lift.most, HULL.lift.small / length) * way * way - b.pitch) * (1 - Math.exp(-dt * 1.2));
     b.heading = heading;
     const list = this.recoils.get(u);
     list?.forEach((v, i) => (list[i] = v * Math.exp(-dt * NAVAL_RECOIL.back)));
     const lifts = this.elevate(u, dt);
-    const calm = 6 / (4 + u.def.body.length);
     const wave = rideWaves(x, z, heading, u.def.body.length, u.def.body.width);
     const y = SEA_LEVEL + wave.y;
     this.pick(this.ships, u.team, u.type)?.draw(
-      u.team, x, y, z, wave.pitch - u.speed * 0.0035 * calm, heading, wave.roll + b.roll, wrapAngle(turret - heading),
+      u.team, x, y, z, wave.pitch - b.pitch, heading, wave.roll + b.roll, wrapAngle(turret - heading),
       u.def.mounts, (i) => lerpAngle(u.mounts[i]!.prev, u.mounts[i]!.angle, alpha), false, (i) => list?.[i + 1] ?? 0, u.type === 'landungsboot' ? this.rampOf(w, u, dt) : 0, u.id, shipScale(u.type), (i) => lifts[i + 1] ?? 0, u.def.squadron ? liftDepth(w.units.find((j) => j.flight?.base === u.id && j.flight.phase === 'hoist')?.flight?.hoist ?? 0) : 0,
     );
     if (u.type === 'landungsboot') this.drawPassengers(u, x, y, z, heading);

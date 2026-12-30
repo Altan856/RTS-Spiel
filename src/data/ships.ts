@@ -130,7 +130,7 @@ export const MOUNTS = {
     triple([0, -7.6, 1.95], PI),
     gun([2.1, 2.5, 2.35], PI * 0.5, 1.4), gun([-2.1, 2.5, 2.35], -PI * 0.5, 1.4), gun([2.1, -2.7, 2.35], PI * 0.5, 1.4), gun([-2.1, -2.7, 2.35], -PI * 0.5, 1.4),
     close([1.55, 0.2, 3.55], PI * 0.5, 1.7), close([-1.55, 0.2, 3.55], -PI * 0.5, 1.7), rail([0, -4.0, 3.7], PI, 2.4), cells([0, -10.4, 2.0]),
-  ]),  traeger: spread('traeger', 1, [close([-5.7, -20.4, 2.55], -PI * 0.6, 2.2), launcher([4.7, -21.4, 2.55], PI * 0.7, 2.2), launcher([-4.7, 16, 2.55], -PI * 0.4, 2.2), cells([4.9, 15.6, 2.6])]),
+  ]),  traeger: spread('traeger', 1, [close([-7.1, -19.6, 2.55], -PI * 0.6, 2.2), launcher([4.7, -21.4, 2.55], PI * 0.7, 2.2), launcher([-4.7, 16, 2.55], -PI * 0.4, 2.2), cells([4.9, 15.6, 2.6])]),
   landungsboot: ([[1.76, 1.2], [-1.76, -1.2]] as const).map(([x, side]): MountDef => ({
     part: 'mg', at: [x * LANDING.scale, -1.9 * LANDING.scale * LANDING.long, 1.4 * LANDING.scale], rest: side * 0.4, arc: 2, rate: 6, weapon: { kind: 'mg', damage: 8, cooldown: 0.18, range: 13, muzzle: { forward: 0.95, height: 0.45 } },
   })),
@@ -138,18 +138,20 @@ export const MOUNTS = {
 
 /**
  * Deck des Flugzeugträgers, wie es im Modell gezeichnet ist: seitlich und nach vorn ab der Schiffsmitte.
- * `slots`: Stellplätze mit Drehung gegenüber dem Bug. `strip`: Landebahn schräg über das Deck, vom Heck nach links vorn.
+ * `slots`: Stellplätze mit Drehung gegenüber dem Bug. `strips`: Landebahnen links, vom Heck nach vorn.
  */
 export const DECK_PLAN = {
   height: 2.6,
   /** Warteschlange in zwei geraden Reihen, Nase zum Bug: Die vordersten starten zuerst, alle dahinter rücken auf. */
   slots: [9.3, 5.1, 0.9, -3.3, -7.5, -11.7].flatMap((z) => [[0.4, z, 0], [4.05, z, 0]] as const),
-  catapults: [[-1.4, 14.6], [2.0, 14.6]],
-  strip: { from: [-1.5, -23], to: [-5.0, 12] },
+  /** Je Reihe eine Startbahn: von der Startlinie schräg zum Bug. Gestartet wird abwechselnd. */
+  starts: [{ from: [0.4, 12.4], to: [-0.9, 23] }, { from: [4.05, 12.4], to: [2.1, 23] }],
+  /** Zwei Landebahnen nebeneinander, so breit wie ein Jet. */
+  strips: [{ from: [-3.0, -23], to: [-3.0, 11.5] }, { from: [-6.4, -23], to: [-6.4, 11] }],
   /** Aufzug an der Bordwand hinter der Schlange: Mitte, Breite und Länge der Plattform. */
   lift: { x: 6.1, z: -11.8, w: 3.7, l: 4.9 },
   /** Wendepunkt neben der Landebahn: Gelandete Jets rollen hinten herum ans Ende der Schlange. */
-  turn: [-2.4, -14.2],
+  turn: [-1.9, -14.2],
 } as const;
 const K = shipScale('traeger');
 
@@ -160,9 +162,10 @@ export const DECK = {
   height: DECK_PLAN.height * K + 0.9,
   /** Ab hier hebt der Jet ab, dort beginnt auch die Schanze mancher Träger. */
   lift: 19.6 * K,
-  /** Zwei Katapulte nebeneinander, von dort starten beide Jets einer Rotte zugleich. */
-  catapults: DECK_PLAN.catapults.map(([x, z]) => [x * K, z * K] as const),
-  strip: { from: [DECK_PLAN.strip.from[0] * K, DECK_PLAN.strip.from[1] * K], to: [DECK_PLAN.strip.to[0] * K, DECK_PLAN.strip.to[1] * K] } as const,
+  starts: DECK_PLAN.starts.map(({ from, to }) => ({ x: from[0] * K, z: from[1] * K, angle: Math.atan2(to[0] - from[0], to[1] - from[1]) })),
+  strips: DECK_PLAN.strips.map(({ from, to }) => ({ from: [from[0] * K, from[1] * K], to: [to[0] * K, to[1] * K] })),
+  /** Wer weiter links rollt, ist noch auf der inneren Landebahn. */
+  offStrip: -1.5 * K,
   turn: [DECK_PLAN.turn[0] * K, DECK_PLAN.turn[1] * K] as const,
   /** So weit neben ihrer Reihe schwenken sie schon ein. */
   swingIn: 1.75 * K,
@@ -171,9 +174,9 @@ export const DECK = {
   /** Fehlen so viele Jets auf einmal, fliegt eine Staffel von außen ein, höchstens so viele, nach so viel mal der normalen Bauzeit. */
   ferry: { from: 4, most: 6, wait: 1.6 },
   taxi: 9.5,
-  /** Am Katapult: so lange läuft das Triebwerk hoch, ehe es losgeht. Dann schießt es den Jet mit dieser Beschleunigung über den Bug. */
-  spool: 0.9,
-  thrust: 34,
+  /** An der Startlinie laufen die Triebwerke kurz hoch, dann rollt der Jet los und wird bis zum Bug immer schneller. */
+  spool: 0.45,
+  thrust: 12,
   /** Ab dieser Höhe fliegt der Jet frei. */
   freeAt: 8.2,
   /** So weit hinter dem Heck beginnt der Endanflug, in dieser Höhe. */
@@ -181,12 +184,20 @@ export const DECK = {
   approachAlt: 11,
   /** Aufsetzpunkt und Haltepunkt nach dem Fangseil, Anteil der Landebahn. */
   touchdown: 0.17,
-  hooked: 0.46,
+  hooked: 0.44,
   /** Der Nächste beginnt den Endanflug erst, wenn der Vordermann schon so nah am Deck ist. */
   spacing: 20,
+  /** So lange nach dem Vordermann folgt der Nächste auf derselben Startbahn, und so weit versetzt kommen zwei Landende herein. */
+  gap: 1.3,
+  stagger: 11,
+  /** Abstand beim Rollen über die Landebahnen. */
+  apart: 7.5,
   /** Abstand des Anflugpunkts vom Kartenrand. */
   edge: 14,
 };
+
+/** Lage im Wasser: Neigung in der Kurve und gehobener Bug bei voller Fahrt, je für ein kleines Boot (geteilt durch die Länge) und höchstens so viel (Bogenmaß). */
+export const HULL = { lean: { small: 1.9, most: 0.16 }, lift: { small: 0.75, most: 0.07 } } as const;
 
 /** Hafen: So viele Zellen freies Wasser braucht es davor, so weit draußen darf es liegen, und so weit reicht das Hafenbecken für neue Schiffe. */
 export const HARBOUR = { room: 5, reach: 12, basin: 26 };

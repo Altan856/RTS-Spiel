@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { angleBetween } from './helpers';
+import { angleBetween, openWater } from './helpers';
+import { step } from '../src/sim/step';
 import { hasUnit } from '../src/data/generals';
 import { cellX, cellZ, SEA_CELLS, SEA_ROOM, useMap, WORLD } from '../src/map/terrain';
 import { execute } from '../src/sim/commands';
@@ -144,5 +145,66 @@ describe('Warteschlange auf dem Träger', () => {
     expect(deck).toHaveLength(12);
     expect(deck.filter((j) => j.flight!.phase === 'parked')).toHaveLength(12);
     expect(new Set(deck.map((j) => j.flight!.slot)).size).toBe(12);
+  });
+
+  it('beim Landen und Zurückrollen kommt sich niemand auf den Bahnen zu nahe, und alle stehen bald wieder', () => {
+    const { w, ship, jets } = setup();
+    execute(w, 0, { type: 'strike', units: [ship.id], x: ship.x, z: ship.z - 80 });
+    run(w, 25);
+    execute(w, 0, { type: 'strike', units: [ship.id] });
+    let [close, seconds] = [0, 0];
+    for (; seconds < 100 && jets().some((j) => j.flight!.phase !== 'parked'); seconds += 0.2) {
+      run(w, 0.2);
+      const rolling = jets().filter((j) => j.flight!.phase === 'rollout' || (j.flight!.phase === 'in' && j.speed > 0.5));
+      for (const a of rolling) for (const b of rolling) if (a.id < b.id && Math.hypot(a.x - b.x, a.z - b.z) < 3.4) close++;
+    }
+    expect(seconds).toBeLessThan(75);
+    expect(close).toBeLessThan(6);
+  });
+});
+
+describe('Ruder und Fahrt', () => {
+  const alone = (type: 'patrouille' | 'schlachtschiff'): { w: World; ship: Unit; x: number; z: number } => {
+    const w = sea();
+    const cell = openWater();
+    const [x, z] = [cellX(cell), cellZ(cell)];
+    return { w, ship: spawnUnit(w, type, 0, x, z, { stance: 'ruhe', heading: 0 }), x, z };
+  };
+
+  it('geradeaus schlingert nichts, und nach dem Ziel gleitet das Schiff aus', () => {
+    const { w, ship, x, z } = alone('schlachtschiff');
+    execute(w, 0, { type: 'move', units: [ship.id], x, z: z + 90 });
+    let [turned, last, slow] = [0, ship.heading, 0];
+    for (let i = 0; i < 45 * 30 && !(i > 60 && ship.speed === 0); i++) {
+      step(w);
+      turned += angleBetween(ship.heading, last);
+      last = ship.heading;
+      if (ship.order === 'idle' && ship.speed > 0.1) slow++;
+    }
+    expect(turned).toBeLessThan(0.15);
+    // Mindestens eine Sekunde läuft es noch ohne Befehl
+    expect(slow).toBeGreaterThan(30);
+    expect(ship.speed).toBe(0);
+    expect(Math.hypot(ship.x - x, ship.z - z - 90)).toBeLessThan(10);
+  });
+
+  it('das Ruder greift allmählich, und das Heck schert in der Kurve nach außen aus', () => {
+    const { w, ship, x, z } = alone('patrouille');
+    execute(w, 0, { type: 'move', units: [ship.id], x, z: z + 200 });
+    run(w, 5);
+    const [startX, before] = [ship.x, ship.heading];
+    execute(w, 0, { type: 'move', units: [ship.id], x: x + 120, z: ship.z });
+    step(w);
+    const first = angleBetween(ship.heading, before);
+    let out = 0;
+    for (let i = 0; i < 25; i++) {
+      const old = ship.heading;
+      step(w);
+      if (i === 24) expect(angleBetween(ship.heading, old)).toBeGreaterThan(first * 4);
+      const half = ship.def.body.length / 2;
+      out = Math.min(out, ship.x - Math.sin(ship.heading) * half - startX);
+    }
+    // Kurve nach rechts (+x): Das Heck wandert dabei erst nach links
+    expect(out).toBeLessThan(-1);
   });
 });

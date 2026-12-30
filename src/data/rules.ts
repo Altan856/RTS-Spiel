@@ -78,6 +78,13 @@ export const CRASH = { helicopter: 1.5, jet: 2.3, giant: 4.8, glide: 0.46, escap
  */
 export const SAILING = { every: 0.4, seconds: 5.6, margin: 2.4, patience: 2.5, ghost: 5, drift: 0.3, steady: 0.9, overtake: 0.75 };
 
+/**
+ * Ruder der Schiffe. `bite`: So schnell greift es, als Vielfaches der Drehrate je Sekunde. `pivot`: Drehpunkt vor der Mitte (Anteil der Länge).
+ * `fullAt`: Ab diesem Anteil der Fahrt wirkt es voll, im Stand bleibt `thruster` (Querstrahlruder). `drag`: So viel Fahrt kostet volles Ruder.
+ * `coast`: So schnell läuft das Schiff ohne Antrieb aus, `settle`: so schnell endet die Drehung.
+ */
+export const HELM = { bite: 0.75, pivot: 0.24, fullAt: 0.5, thruster: 0.45, drag: 0.42, coast: 0.55, settle: 1.1, /** So nah am Ziel (Anteil der Länge) reicht es, wenn es querab liegt. */ goodEnough: 0.6 } as const;
+
 /** Breitseite: So weit darf ein Schiff von genau quer abweichen, so schnell zieht es dabei vorbei (Anteil), so viel Wasser braucht es vor dem Bug. */
 export const BROADSIDE = { window: 0.62, pace: 0.32, clear: 7 };
 
