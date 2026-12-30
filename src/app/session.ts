@@ -112,8 +112,11 @@ export class Session {
 
   /** Gewähltes eigenes Haus, Bunker oder Fahrzeug mit Soldaten darin. */
   selectedShelter(): Entity | null {
-    for (const e of this.selection) if (!e.dead && e.team === HUMAN && e.occupants.length) return e;
-    return null;
+    return this.selectedShelters()[0] ?? null;
+  }
+
+  selectedShelters(): Entity[] {
+    return [...this.selection].filter((e) => !e.dead && e.team === HUMAN && e.occupants.length > 0);
   }
 
   /** Gewählter Transportflugplatz oder gewählte Transportflugzeuge. */

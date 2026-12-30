@@ -162,7 +162,9 @@ function carryOut(w: World, team: Team, c: Command): string {
       setFree(units);
       // Landungsboote auf Land geschickt: an den Strand davor, Klappe auf, Truppen rücken vor
       if (!SEA_CELLS[cellAt(c.x, c.z)]) {
-        for (const boat of units.filter(isLandingCraft)) if (landAt(w, boat, c.x, c.z)) units.splice(units.indexOf(boat), 1);
+        const boats = units.filter(isLandingCraft);
+        const lost = landAt(w, boats, c.x, c.z);
+        for (const boat of boats) if (!lost.includes(boat)) units.splice(units.indexOf(boat), 1);
       }
       const workers = units.filter((u) => !u.def.weapon && !u.def.heals);
       const fighters = units.filter((u) => u.def.weapon || u.def.heals);
@@ -328,7 +330,7 @@ function carryOut(w: World, team: Team, c: Command): string {
       if (!shelter?.occupants.length) return 'Hier ist niemand, der aussteigen kann';
       if (c.who) return letOut(w, shelter, c.who);
       // Zu weit draußen: Es fährt von selbst an den nächsten Strand und setzt dort ab
-      if (shelter.kind === 'unit' && isLandingCraft(shelter) && !atShore(w, shelter)) return landAt(w, shelter, shelter.x, shelter.z, false) ? OK : 'Hier gibt es keinen Strand';
+      if (shelter.kind === 'unit' && isLandingCraft(shelter) && !atShore(w, shelter)) return !landAt(w, [shelter], shelter.x, shelter.z, false).length ? OK : 'Hier gibt es keinen Strand';
       if (shelter.kind === 'unit' && isHauler(shelter)) return unloadPlane(shelter);
       if (shelter.kind === 'unit' && shelter.def.armor === 'air') {
         startDrop(shelter);

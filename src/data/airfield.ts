@@ -71,4 +71,6 @@ export const DECK = {
   freeAt: 6.5,
   /** So weit hinter dem Heck beginnt der Endanflug. */
   approach: 27,
+  /** Abstand des Anflugpunkts vom Kartenrand. */
+  edge: 14,
 };

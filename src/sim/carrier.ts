@@ -24,9 +24,10 @@ export function stepCarrier(w: World, ship: Unit, dt: number): void {
   const jets = crewOf(w, ship);
   if (jets.length < count) {
     ship.refit -= dt;
-    if (ship.refit <= 0) {
-      ship.refit = every;
-      const slot = Array.from({ length: count }, (_, i) => i).find((i) => !jets.some((j) => j.flight!.slot === i))!;
+    while (ship.refit <= 0 && crewOf(w, ship).length < count) {
+      // Ein neuer Träger bringt seine Jets gleich mit, siehe `spawnUnit`. Verlorene kommen einer nach dem anderen
+      ship.refit += every;
+      const slot = Array.from({ length: count }, (_, i) => i).find((i) => !crewOf(w, ship).some((j) => j.flight!.slot === i))!;
       const [x, z] = deckPosition(ship, slot);
       spawnUnit(w, type, ship.team, x, z, {
         heading: ship.heading,
@@ -76,7 +77,10 @@ function sendJets(w: World, jets: Unit[], strike: { x: number; z: number }, targ
 /** Einsatzbefehl für die Bordjets, egal wie weit weg. Wer schon fliegt und noch Munition hat, dreht sofort um. */
 export function orderStrike(w: World, ship: Unit, x: number, z: number, target: Entity | null): void {
   ship.strike = { x, z, target: target?.id ?? 0 };
-  sendJets(w, crewOf(w, ship).filter((j) => j.flight!.phase === 'fly' && j.flight!.ammo > 0), ship.strike, target);
+  const jets = crewOf(w, ship);
+  // Wer noch einen alten Auftrag hat und an Deck steht, meldet sich wieder bereit
+  for (const j of jets) if (j.flight!.phase === 'parked') [j.order, j.target, j.guard, j.flight!.free] = ['idle', null, null, false];
+  sendJets(w, jets.filter((j) => (j.flight!.phase === 'fly' || j.flight!.phase === 'out' || j.flight!.phase === 'roll') && j.flight!.ammo > 0), ship.strike, target);
 }
 
 export function recallJets(w: World, ship: Unit): void {

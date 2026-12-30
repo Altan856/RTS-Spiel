@@ -6,7 +6,7 @@ import { UNITS } from '../data/units';
 import { cellAt, CELLS, cellX, cellZ, GRID, SEA_CELLS } from '../map/terrain';
 import { atShore } from './houses';
 import { orderMove, setGoal } from './orders';
-import { fieldToCell, freeCellNear, isBlocked, onWater, whole } from './pathing';
+import { fieldToCell, freeCellNear, isBlocked, lineIsFree, onWater, whole } from './pathing';
 import type { Unit, World } from './types';
 import { spawnUnit } from './world';
 
@@ -18,15 +18,56 @@ const BOW = 2;
 
 export const isLandingCraft = (u: Unit): boolean => u.def.armor === 'ship' && u.def.carries !== undefined;
 
+interface Berth {
+  cell: number;
+  x: number;
+  z: number;
+  /** Freie Stelle davor, von der das Boot gerade einläuft. null = dort ist kein Platz. */
+  from: [x: number, z: number] | null;
+}
+
+type Place = Pick<Berth, 'x' | 'z' | 'from'>;
+
+/** Plätze am Ufer, die andere Boote schon haben oder gerade ansteuern, mit dem Raum hinter ihrem Heck. */
+function takenBerths(w: World, group: readonly Unit[]): Place[] {
+  const { runIn } = LANDING.berth;
+  return w.units.filter((u) => !u.dead && isLandingCraft(u) && !group.includes(u)).map((u) => {
+    const cell = u.berth ?? (u.order === 'move' && w.nearShore[u.goalCell] ? u.goalCell : -1);
+    if (cell < 0) return { x: u.x, z: u.z, from: [u.x - Math.sin(u.heading) * runIn, u.z - Math.cos(u.heading) * runIn] };
+    const [dx, dz] = inland(cell);
+    return { x: cellX(cell), z: cellZ(cell), from: [cellX(cell) - dx * runIn, cellZ(cell) - dz * runIn] };
+  });
+}
+
+/** In engen Buchten passt Bug neben Bug, aber die Hecks stoßen aneinander. Deshalb zählt auch der Platz dahinter. */
+const tooClose = (a: Place, b: Place): boolean => {
+  const { apart } = LANDING.berth;
+  return Math.hypot(a.x - b.x, a.z - b.z) < apart || (a.from !== null && b.from !== null && Math.hypot(a.from[0] - b.from[0], a.from[1] - b.from[1]) < apart * 0.9);
+};
+
+/** Richtung vom Wasser zum Land, gemittelt über die Umgebung, damit das Boot quer zur Küste einläuft. */
+function inland(c: number): [number, number] {
+  const [cx, cz] = [c % GRID, Math.floor(c / GRID)];
+  let [dx, dz] = [0, 0];
+  for (let z = -5; z <= 5; z++) for (let x = -5; x <= 5; x++) {
+    if (cx + x < 0 || cz + z < 0 || cx + x >= GRID || cz + z >= GRID || SEA_CELLS[(cz + z) * GRID + cx + x]) continue;
+    const near = 1 / (x * x + z * z || 1);
+    dx += x * near;
+    dz += z * near;
+  }
+  const length = Math.hypot(dx, dz) || 1;
+  return [dx / length, dz / length];
+}
+
 /**
- * Bester Strand für Boot und Truppen: beide erreichen ihn, und der Weg ist insgesamt kurz.
+ * Die besten Liegeplätze nebeneinander, einer je Boot: Boote und Truppen erreichen sie, und der Weg ist insgesamt kurz.
  * `patience`: wie viel ein Weg auf dem Wasser gegenüber einem zu Fuß zählt.
  */
-export function beachFor(w: World, boat: Unit, x: number, z: number, patience: number): number {
-  const sea = whole(w, onWater(true, () => fieldToCell(w, freeCellNear(w, cellAt(boat.x, boat.z)), true)));
+function berthsFor(w: World, boats: readonly Unit[], x: number, z: number, patience: number, avoid: Place[] = []): Berth[] {
+  const lead = boats[0]!;
+  const sea = whole(w, onWater(true, () => fieldToCell(w, freeCellNear(w, cellAt(lead.x, lead.z)), true)));
   const land = whole(w, fieldToCell(w, freeCellNear(w, cellAt(x, z))));
-  let best = -1;
-  let least = Infinity;
+  const spots: [score: number, cell: number][] = [];
   for (let c = 0; c < CELLS; c++) {
     if (!SEA_CELLS[c] || !w.nearShore[c] || sea[c] === UNREACHED) continue;
     const [cx, cz] = [c % GRID, Math.floor(c / GRID)];
@@ -39,29 +80,91 @@ export function beachFor(w: World, boat: Unit, x: number, z: number, patience: n
       gap = Math.min(gap, dx * dx + dz * dz);
       walk = Math.min(walk, land[n]!);
     }
-    if (walk === UNREACHED) continue;
     // Nur der Bug soll auf den Sand, nicht der halbe Rumpf
-    const score = walk + sea[c]! * patience + (gap < BOW * BOW ? 80 : 0);
-    if (score < least) [least, best] = [score, c];
+    if (walk !== UNREACHED) spots.push([walk + sea[c]! * patience + (gap < BOW * BOW ? 80 : 0), c]);
   }
-  return best;
+  spots.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const taken = [...takenBerths(w, boats), ...avoid];
+  const found: Berth[] = [];
+  const { runIn } = LANDING.berth;
+  // Erst nur Plätze mit gerader Einfahrt, dann auch die übrigen
+  for (const strict of [true, false]) for (const [, cell] of spots) {
+    if (found.length === boats.length) return found;
+    const [px, pz] = [cellX(cell), cellZ(cell)];
+    const [dx, dz] = inland(cell);
+    const [fx, fz] = [px - dx * runIn, pz - dz * runIn];
+    const place: Place = { x: px, z: pz, from: [fx, fz] };
+    if ([...taken, ...found].some((t) => tooClose(t, place))) continue;
+    const open = onWater(true, () => !isBlocked(w, cellAt(fx, fz)) && lineIsFree(w, px, pz, fx, fz, lead.def.body.width / 2 - 0.6));
+    if (open || !strict) found.push({ cell, x: px, z: pz, from: open ? [fx, fz] : null });
+  }
+  return found;
 }
 
-/** Schickt das Boot an den Strand, der diesem Ort am nächsten liegt. Mit Truppen an Bord steigen sie dort aus und rücken dorthin vor. false = kein Weg. */
-export function landAt(w: World, boat: Unit, x: number, z: number, onward = true): boolean {
-  const beach = beachFor(w, boat, x, z, TRANSPORT.seaWay.landing);
-  if (beach < 0) return false;
-  onWater(true, () => setGoal(w, boat, cellX(beach), cellZ(beach), 'move', beach));
-  if (boat.occupants.length) boat.landAt = { x, z, onward };
+/** Verteilt die Plätze so, dass sich die Wege der Boote nicht kreuzen: der Reihe nach entlang der Küste. */
+function assign(boats: readonly Unit[], berths: Berth[]): [Unit, Berth][] {
+  if (berths.length < 2) return berths.map((b, i) => [boats[i]!, b]);
+  let [ax, az, far] = [0, 0, 0];
+  for (const p of berths) for (const q of berths) {
+    const d = Math.hypot(q.x - p.x, q.z - p.z);
+    if (d > far) [ax, az, far] = [q.x - p.x, q.z - p.z, d];
+  }
+  const along = (e: { x: number; z: number }): number => e.x * ax + e.z * az;
+  const row = [...berths].sort((p, q) => along(p) - along(q));
+  return [...boats].sort((p, q) => along(p) - along(q) || p.id - q.id).flatMap((b, i) => (row[i] ? [[b, row[i]!] as [Unit, Berth]] : []));
+}
+
+/** Erst vor den Liegeplatz, dann gerade hinein. Wer schon davor liegt oder keinen Anlauf hat, fährt gleich hin. */
+function approach(w: World, boat: Unit, berth: Berth): void {
+  onWater(true, () => {
+    const { from } = berth;
+    if (!from || Math.hypot(boat.x - berth.x, boat.z - berth.z) < LANDING.berth.runIn) setGoal(w, boat, berth.x, berth.z, 'move', berth.cell);
+    else {
+      setGoal(w, boat, from[0], from[1], 'move', cellAt(from[0], from[1]));
+      boat.berth = berth.cell;
+    }
+  });
+}
+
+/** Vor dem Liegeplatz angekommen: jetzt gerade einlaufen. true = es geht noch weiter. */
+export function runIn(w: World, boat: Unit): boolean {
+  const { berth, landAt: to } = boat;
+  if (berth === undefined) return false;
+  onWater(true, () => setGoal(w, boat, cellX(berth), cellZ(berth), 'move', berth));
+  boat.landAt = to;
   return true;
+}
+
+/**
+ * Schickt Boote an den Strand, der diesem Ort am nächsten liegt, jedes an seinen eigenen Platz. Mit Truppen an Bord steigen sie dort aus
+ * und rücken nebeneinander dorthin vor. Zurück kommen die Boote, für die es keinen Weg gibt.
+ */
+export function landAt(w: World, boats: readonly Unit[], x: number, z: number, onward = true, avoid: Place[] = []): Unit[] {
+  if (!boats.length) return [];
+  const pairs = assign(boats, berthsFor(w, boats, x, z, TRANSPORT.seaWay.landing, avoid));
+  const middle = [pairs.reduce((s, [, b]) => s + b.x, 0) / pairs.length, pairs.reduce((s, [, b]) => s + b.z, 0) / pairs.length] as const;
+  for (const [boat, berth] of pairs) {
+    approach(w, boat, berth);
+    const { share } = LANDING.berth;
+    if (boat.occupants.length) boat.landAt = { x: x + (berth.x - middle[0]) * share, z: z + (berth.z - middle[1]) * share, onward };
+  }
+  return boats.filter((b) => !pairs.some(([o]) => o === b));
+}
+
+/** Der Liegeplatz ist versperrt: einen anderen suchen, statt mit vollen Bänken davor zu warten. true = es geht dorthin. */
+export function tryElsewhere(w: World, boat: Unit): boolean {
+  const { landAt: to } = boat;
+  if (!to || !boat.occupants.length) return false;
+  const old = boat.berth ?? boat.goalCell;
+  return !landAt(w, [boat], to.x, to.z, to.onward, [{ x: cellX(old), z: cellZ(old), from: null }]).length;
 }
 
 /** Das Boot kommt den Truppen entgegen. */
 export function fetchTroops(w: World, boat: Unit, troops: Unit[]): boolean {
   const [x, z] = [troops.reduce((s, u) => s + u.x, 0) / troops.length, troops.reduce((s, u) => s + u.z, 0) / troops.length];
-  const beach = beachFor(w, boat, x, z, TRANSPORT.seaWay.boarding);
-  if (beach < 0) return false;
-  onWater(true, () => setGoal(w, boat, cellX(beach), cellZ(beach), 'move', beach));
+  const [berth] = berthsFor(w, [boat], x, z, TRANSPORT.seaWay.boarding);
+  if (!berth) return false;
+  approach(w, boat, berth);
   return true;
 }
 

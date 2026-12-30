@@ -8,7 +8,7 @@ import { type Capsule, capsuleOf, freeSpot, gapBetween, wreckCapsules } from './
 import { setGoal } from './orders';
 import { lineIsFree } from './pathing';
 import type { Unit, World } from './types';
-import { flies, layerOf, squeezes } from './units';
+import { flies, layerOf, squeezes, swims } from './units';
 
 interface Neighbour {
   c: Capsule;
@@ -134,7 +134,7 @@ function decide(w: World, u: Unit, angle: number, room: number): void {
       const a = angle + offset;
       const free = freeWay(w, u, neighbours, a, offset, look, front, r);
       // Lieber geradeaus und lieber auf der bisherigen Seite bleiben
-      const score = Math.min(1, free / look) - amount * 0.3 + (Math.abs(offset - u.steerOffset) < 0.16 ? 0.1 : 0) - (side !== u.steerSide && amount ? 0.06 : 0) + (traffic && offset === 0.3 * KEEP_RIGHT ? 0.2 : 0);
+      const score = Math.min(1, free / look) - amount * 0.3 + (Math.abs(offset - u.steerOffset) < 0.16 ? 0.1 : 0) - (side !== u.steerSide && amount ? (swims(u) ? STEERING.shipKeepsSide : 0.06) : 0) + (traffic && offset === 0.3 * KEEP_RIGHT ? 0.2 : 0);
       if (score <= best) continue;
       best = score;
       u.steerOffset = offset;
@@ -177,6 +177,7 @@ function faceToFace(u: Unit, angle: number): Unit | null {
 function freeWay(w: World, u: Unit, neighbours: Neighbour[], a: number, offset: number, look: number, front: number, r: number): number {
   const [sin, cos] = [Math.sin(a), Math.cos(a)];
   let free = look;
+  const ship = swims(u);
   const reach = look + front;
   path.x = u.x + sin * reach * 0.5;
   path.z = u.z + cos * reach * 0.5;
@@ -196,7 +197,8 @@ function freeWay(w: World, u: Unit, neighbours: Neighbour[], a: number, offset: 
     if (n.u && n.u.speed > 0.5) {
       // Fährt der andere in dieselbe Richtung, bleibt der Abstand; kommt er entgegen, schrumpft er doppelt.
       const same = (Math.sin(n.u.heading) * sin + Math.cos(n.u.heading) * cos) * n.u.speed;
-      distance += same > 0 ? same * 0.8 : same * 0.35;
+      // Schiffe sind so lang, dass sie sich sonst schon nebeneinander im Weg wären: Im Verband zählt, dass der andere gleich weg ist
+      distance += same > 0 ? same * (ship ? STEERING.convoy : 0.8) : same * 0.35;
     }
     if (distance < free) free = distance;
   }

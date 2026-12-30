@@ -3,7 +3,7 @@ import { cellAt, CELLS, cellX, cellZ, GRID, hasSea, landConnected, SEA_CELLS, us
 import { crewOf } from '../src/sim/carrier';
 import { execute } from '../src/sim/commands';
 import { whyNotHere } from '../src/sim/placement';
-import type { World } from '../src/sim/types';
+import type { Unit, World } from '../src/sim/types';
 import { createMatch, spawnBuilding, spawnUnit } from '../src/sim/world';
 import { run } from './helpers';
 
@@ -228,4 +228,57 @@ it('der Computer findet auch eine weiter entfernte Küste für seinen Hafen', ()
     while (i++ < 120 && !w.buildings.some((b) => b.team === 1 && b.type === 'werft')) run(w, 1);
     expect(w.buildings.some((b) => b.team === 1 && b.type === 'werft'), map).toBe(true);
   }
+});
+
+describe('Boote und Träger im Verband', () => {
+  const seaCell = (reach: number, from: { x: number; z: number }): [number, number] => {
+    let best = -1;
+    let least = Infinity;
+    for (let c = 0; c < CELLS; c++) {
+      const [cx, cz] = [c % GRID, Math.floor(c / GRID)];
+      if (cx < reach || cz < reach || cx >= GRID - reach || cz >= GRID - reach) continue;
+      const d = Math.hypot(cellX(c) - from.x, cellZ(c) - from.z);
+      if (d >= least) continue;
+      let open = true;
+      for (let z = -reach; z <= reach && open; z++) for (let x = -reach; x <= reach && open; x++) open = SEA_CELLS[c + z * GRID + x] !== 0;
+      if (open) [best, least] = [c, d];
+    }
+    return [cellX(best), cellZ(best)];
+  };
+
+  it('mehrere Landungsboote bekommen jedes einen eigenen Platz und setzen alle ab', () => {
+    const w = createMatch(1, 7, [], ['panzer', 'panzer'], ['usa', 'russland'], { map: 'bucht', money: 9000 });
+    const hq = w.buildings.find((b) => b.team === 0)!;
+    const [x, z] = seaCell(7, hq);
+    const boats = [0, 1, 2, 3, 4].map((i) => spawnUnit(w, 'landungsboot', 0, x + (i % 3) * 9 - 9, z + Math.floor(i / 3) * 14));
+    for (const b of boats) b.occupants = Array.from({ length: 8 }, () => ({ type: 'schuetze', hp: 60, xp: 0, rank: 0 }) as Unit['occupants'][number]);
+    expect(execute(w, 0, { type: 'move', units: boats.map((b) => b.id), x: hq.x + 14, z: hq.z + 14 })).toBe('');
+    run(w, 40);
+    for (const b of boats) expect(b.occupants.length).toBe(0);
+    for (const a of boats) for (const b of boats) if (a.id < b.id) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(6);
+  });
+
+  it('am Kartenrand landen und starten die Bordjets weiter, und ein neuer Träger hat alle an Bord', () => {
+    const w = createMatch(1, 7, [], ['panzer', 'panzer'], ['usa', 'russland'], { map: 'inseln', money: 9000, truce: 0 });
+    const foe = w.buildings.find((b) => b.team === 1)!;
+    foe.hp = foe.maxHp = 1e6;
+    const ship = spawnUnit(w, 'traeger', 0, 15, 15, { heading: 0 });
+    run(w, 1);
+    const jets = (): Unit[] => w.units.filter((u) => u.flight?.base === ship.id && !u.dead);
+    expect(jets().length).toBe(6);
+    const strike = (): void => void expect(execute(w, 0, { type: 'strike', units: [ship.id], target: foe.id })).toBe('');
+    strike();
+    run(w, 75);
+    // Nach dem ersten Angriff sind sie heimgekehrt, laden und fliegen wieder los
+    expect(execute(w, 0, { type: 'strike', units: [ship.id] })).toBe('');
+    run(w, 40);
+    expect(jets().filter((j) => j.flight!.phase === 'final' || j.flight!.phase === 'home').length).toBe(0);
+    strike();
+    const flew = new Set<number>();
+    for (let i = 0; i < 40; i++) {
+      run(w, 1);
+      for (const j of jets()) if (j.flight!.phase === 'fly') flew.add(j.id);
+    }
+    expect(flew.size).toBe(6);
+  });
 });

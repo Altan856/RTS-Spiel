@@ -441,10 +441,12 @@ export class Actions {
 
   /** Alle verlassen das gewählte Haus oder Fahrzeug. Ist ein gewählter Transporter leer, ruft derselbe Knopf Truppen herbei. */
   evacuate(): void {
-    const h = this.session.selectedShelter();
-    if (h) {
-      const far = h.kind === 'unit' && isLandingCraft(h) && !atShore(this.session.world, h);
-      if (this.command({ type: 'evacuate', house: h.id }) && far) this.ui.toast('Fährt an den nächsten Strand und setzt sie dort ab', true);
+    // Mehrere Fahrzeuge oder Boote gewählt: Bei allen steigen sie aus
+    const full = this.session.selectedShelters();
+    if (full.length) {
+      const far = full.some((h) => h.kind === 'unit' && isLandingCraft(h) && !atShore(this.session.world, h));
+      const done = full.filter((h) => this.command({ type: 'evacuate', house: h.id }));
+      if (done.length && far) this.ui.toast(done.length > 1 ? 'Fahren an den nächsten Strand und setzen sie dort ab' : 'Fährt an den nächsten Strand und setzt sie dort ab', true);
       return;
     }
     const carrier = this.session.selectedUnits().find((u) => u.def.carries);

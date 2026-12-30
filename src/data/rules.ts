@@ -1,5 +1,9 @@
 /** Allgemeine Spielregeln. */
 export const RULES = {
+  /** Schiffe drehen langsam: Auf diesen Anteil ihrer Länge heran gilt der Platz als erreicht, sonst kreisen sie um den Punkt. */
+  shipArrive: 0.14,
+  /** Und so viele Längen davor nehmen sie Fahrt weg. */
+  shipBrake: 0.8,
   /** Fahrzeuge auf Straßen: Faktor auf die Geschwindigkeit. */
   roadPace: 1.3,
   /** Fahrzeuge meiden offenes Gelände, wenn eine Straße in die Richtung führt: Aufschlag je Zelle (ein gerader Schritt kostet 10). Kürzer als `roadsFrom` fahren sie einfach geradeaus. */
@@ -66,6 +70,14 @@ export const CRASH = { helicopter: 1.5, jet: 2.3, giant: 4.8, glide: 0.46, escap
 
 /** Ausweichen und Abstand halten beim Fahren. */
 export const STEERING = {
+  /** Schiffe im Verband: So viele Sekunden Fahrt des Vorausfahrenden zählen als freier Weg. */
+  convoy: 2.6,
+  /** So ungern wechselt ein Schiff beim Ausweichen die Seite, sonst pendelt es vor dem Hindernis hin und her. */
+  shipKeepsSide: 0.4,
+  /** Platz eines Schiffs in der Gruppe, als Anteil seiner Länge: so weit, dass es sich drehen kann. */
+  berthRoom: 0.46,
+  /** Kommt ein Schiff dicht am Ziel so viele Sekunden nicht näher, bleibt es dort liegen. */
+  shipPatience: 1.6,
   /** Sekunden zwischen zwei Entscheidungen. */
   every: 0.14,
   /** So weit schauen Fahrzeuge voraus, dazu kommt ein Anteil je Tempo. */

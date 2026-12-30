@@ -20,6 +20,7 @@ export function setGoal(w: World, u: Unit, x: number, z: number, kind: MoveKind,
   u.order = kind;
   u.guard = null;
   u.landAt = null;
+  delete u.berth;
   u.goalX = x;
   u.goalZ = z;
   u.goalCell = goalCell ?? freeCellNear(w, cellAt(x, z));
@@ -32,7 +33,7 @@ export function setGoal(w: World, u: Unit, x: number, z: number, kind: MoveKind,
 }
 
 /** Halber Platzbedarf einer Einheit in einer Aufstellung. */
-const roomOf = (u: Unit): number => (u.def.body.width + u.def.body.length) / 4 + (u.def.turnRate ? STEERING.parkingRoom : 0.3);
+const roomOf = (u: Unit): number => u.def.armor === 'ship' ? u.def.body.length * STEERING.berthRoom + 1 : (u.def.body.width + u.def.body.length) / 4 + (u.def.turnRate ? STEERING.parkingRoom : 0.3);
 
 /** Schickt eine Gruppe los. Jede Einheit bekommt einen Platz, auf den sie mit ihrer Größe passt. */
 export function orderMove(w: World, units: Unit[], kind: MoveKind, x: number, z: number): void {
@@ -40,6 +41,30 @@ export function orderMove(w: World, units: Unit[], kind: MoveKind, x: number, z:
   for (const layer of LAYERS) {
     const left = units.filter((u) => layerOf(u) === layer).sort((a, b) => roomOf(b) - roomOf(a));
     if (left.length) onWater(layer === 'sea', () => spreadOut(w, left, kind, x, z, layer === 'air'));
+    if (layer === 'sea') keepOrder(units.filter((u) => layerOf(u) === layer));
+  }
+}
+
+/**
+ * Schiffe wenden langsam: Gleich große tauschen ihre Plätze so lange, bis jeder im Verband bleibt, wo er schon war.
+ * Wer vorn fährt, bekommt den vorderen Platz, links bleibt links, und niemand liegt einem anderen im Weg.
+ */
+function keepOrder(ships: Unit[]): void {
+  const middle = (at: (u: Unit) => [number, number]): [number, number] => {
+    const all = ships.map(at);
+    return [all.reduce((s, p) => s + p[0], 0) / all.length, all.reduce((s, p) => s + p[1], 0) / all.length];
+  };
+  if (ships.length < 2) return;
+  const [mx, mz] = middle((u) => [u.x, u.z]);
+  const [gx, gz] = middle((u) => [u.goalX, u.goalZ]);
+  const off = (u: Unit, g: Unit): number => sq(u.x - mx - g.goalX + gx) + sq(u.z - mz - g.goalZ + gz);
+  for (let round = 0, better = true; better && round < 12; round++) {
+    better = false;
+    for (const a of ships) for (const b of ships) {
+      if (a.id >= b.id || roomOf(a) !== roomOf(b) || off(a, b) + off(b, a) >= off(a, a) + off(b, b) - 0.01) continue;
+      [a.goalX, a.goalZ, b.goalX, b.goalZ] = [b.goalX, b.goalZ, a.goalX, a.goalZ];
+      better = true;
+    }
   }
 }
 
@@ -131,6 +156,7 @@ export function orderStop(units: Unit[]): void {
 export function standHere(u: Unit): void {
   u.order = 'idle';
   u.landAt = null;
+  delete u.berth;
   u.guard = null;
   u.march = null;
   u.target = null;

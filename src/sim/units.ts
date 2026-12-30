@@ -13,11 +13,11 @@ import { setGoal, standHere } from './orders';
 import { SEA_LEVEL } from '../data/map';
 import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, gateOnWay, isBlocked, lineIsFree, nextWaypoint, onWater, walkAs } from './pathing';
 import { isBuilder, stepBuilder } from './builders';
-import { stepAboard, stepCapture, stepEnter } from './houses';
+import { atShore, stepAboard, stepCapture, stepEnter } from './houses';
 import { type Facing, turned } from '../core/facing';
 import { stepCarrier } from './carrier';
 import { stepMounts } from './mounts';
-import { holdAtBeach, isLandingCraft, openRamp } from './landing';
+import { holdAtBeach, isLandingCraft, openRamp, runIn, tryElsewhere } from './landing';
 import { LANDING } from '../data/ships';
 import { stepMend } from './mend';
 import { stepHauler, stepInto } from './airlift';
@@ -153,9 +153,12 @@ function stepUnarmed(w: World, u: Unit, dt: number): void {
     if (moveTowards(w, u, x, z, (wide) => fieldToCell(w, cell, wide), dt, 0.6)) u.speed = 0;
     return;
   }
+  if (u.landAt && u.noProgressFor > LANDING.berth.patience && onWater(false, () => tryElsewhere(w, u))) return;
   if (u.order === 'move' || u.order === 'attackMove') {
     if ((!u.dropping || u.jumping) && moveTowards(w, u, u.goalX, u.goalZ, (wide) => fieldToCell(w, u.goalCell, wide), dt)) {
+      if (runIn(w, u)) return;
       const { landAt } = u;
+      if (landAt && !onWater(false, () => atShore(w, u)) && onWater(false, () => tryElsewhere(w, u))) return;
       if (landAt) openRamp(w, u);
       standHere(u);
       if (u.dropping) u.landAt = landAt;
@@ -350,12 +353,16 @@ function relaxTurret(u: Unit, dt: number): void {
 
 /** Einen Schritt auf das Ziel zu. true = angekommen (oder es geht nicht weiter). */
 export function moveTowards(
-  w: World, u: Unit, tx: number, tz: number, field: (wide: boolean) => Uint16Array, dt: number, arrive = 0.5,
+  w: World, u: Unit, tx: number, tz: number, field: (wide: boolean) => Uint16Array, dt: number, arrive = swims(u) && !u.landAt ? Math.max(1.2, u.def.body.length * RULES.shipArrive) : 0.5,
 ): boolean {
   const goalDist = Math.hypot(tx - u.x, tz - u.z);
   if (goalDist < arrive) {
     u.speed = 0;
     [u.probeX, u.probeZ, u.probeFor] = [u.x, u.z, 0];
+    return true;
+  }
+  if (swims(u) && !u.landAt && u.berth === undefined && goalDist < u.def.body.length && u.noProgressFor > STEERING.shipPatience) {
+    u.speed = 0;
     return true;
   }
   // In Formation gilt das Tempo der Gruppe.
@@ -411,7 +418,8 @@ export function moveTowards(
     u.heading = wrapAngle(u.heading + clamp(turn, -u.def.turnRate * dt, u.def.turnRate * dt));
     // Fahrzeuge bremsen in Kurven und vor dem Ziel. Sie fahren dorthin, wohin sie zeigen, nie seitwärts.
     const alignment = sq(Math.max(0, Math.cos(turn)));
-    const braking = goalDist < 3 ? Math.max(0.35, goalDist / 3) : 1;
+    const near = swims(u) ? u.def.body.length * RULES.shipBrake : 3;
+    const braking = goalDist < near ? Math.max(0.35, goalDist / near) : 1;
     const wanted = top * alignment * braking * way.pace;
     // Bremsen geht schneller als Anfahren.
     const rate = (u.def.acceleration ?? DEFAULT_ACCELERATION) * (wanted < u.speed ? 2.2 : 1);

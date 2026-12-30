@@ -128,6 +128,8 @@ export function stepJet(w: World, u: Unit, dt: number): void {
   }
   moveJet(w, u, dt);
   if (cruising(u)) keepClear(w, u, dt);
+  // An Deck gilt nur das Schiff. Ragt sein Heck über den Kartenrand, käme der Jet sonst nie auf seinen Platz und sperrte das ganze Deck
+  if (u.def.crew && u.flight!.phase !== 'fly' && u.flight!.phase !== 'home') return;
   u.x = clamp(u.x, 1, WORLD - 1);
   u.z = clamp(u.z, 1, WORLD - 1);
 }
@@ -263,7 +265,9 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
       }
       climbTo(f, 9, dt);
       // Erst hinter das Heck, dann geradeaus aufs Deck
-      const [ax, az] = [ship.x - sin * DECK.approach, ship.z - cos * DECK.approach];
+      // Liegt das Heck am Kartenrand, beginnt der Anflug noch auf der Karte. Weiter draußen kämen sie nie an.
+      const inside = (v: number): number => clamp(v, DECK.edge, WORLD - DECK.edge);
+      const [ax, az] = [inside(ship.x - sin * DECK.approach), inside(ship.z - cos * DECK.approach)];
       fly(u, Math.atan2(ax - u.x, az - u.z), 0.75, dt);
       if (Math.hypot(ax - u.x, az - u.z) < 9) f.phase = 'final';
       return;

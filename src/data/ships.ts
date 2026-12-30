@@ -75,6 +75,8 @@ export const LANDING = {
   ramp: { at: [0, 0.3, 6.45] as [number, number, number], length: 2.7, closed: 0.28, open: 1.5, seconds: 0.85 },
   /** Hinausstürmen: Sekunden bis zum ersten, zwischen zwei Soldaten und nach einem Fahrzeug, Tempo gegenüber dem normalen. */
   storm: { first: 0.95, every: 0.24, vehicle: 1.5, pace: 1.25 },
+  /** Liegeplätze: Abstand der Boote am Strand, gerader Anlauf davor, und wie weit sich die Trupps mehrerer Boote am Ziel verteilen. */
+  berth: { apart: 8.4, runIn: 15, share: 0.7, /** Kommt es so viele Sekunden nicht näher, sucht es einen anderen Platz. */ patience: 5 },
   /** An Land fächern sie sich in diesem Umkreis auf. */
   fan: { ahead: 9, angle: 1.9, gap: 1.35 },
 } as const;

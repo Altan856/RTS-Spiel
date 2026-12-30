@@ -169,6 +169,8 @@ export interface Unit extends EntityBase {
   dropOnly?: number;
   /** Landungsboot: Hierher sollen die Truppen, sobald es am Strand liegt. */
   landAt: { x: number; z: number; onward: boolean } | null;
+  /** Landungsboot: Liegeplatz am Strand, in den es gleich gerade einläuft. */
+  berth?: number;
   /** Wann zuletzt ein Sanitäter geholfen hat. */
   healedAt: number;
   /** Commander in der Nähe bis zu diesem Zeitpunkt, und wie stark er wirkt. */
