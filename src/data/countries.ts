@@ -113,7 +113,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     name: 'Europa', look: 'europa', perk: 'Laserabwehr gegen Flugzeuge und sauberer Windstrom. Einheiten sind gut geschützt.',
     generals: { panzer: 'General Brandt', luft: 'General Moreau', artillerie: 'General Lindqvist' },
     superweapons: { panzer: 'partikel', luft: 'feuersturm', artillerie: 'einschlag' },
-    special: 'lichtlanze', sight: 1.08, cost: 0.98, hp: 1.2, pace: 1, flares: 1,
+    special: 'lichtlanze', sight: 1.08, cost: 0.98, hp: 1.12, pace: 1, flares: 1,
     buildings: {
       kraftwerk: { name: 'Windpark', text: 'Drei Windräder mit Speicher liefern sauberen Strom.', power: 11, cost: 500 },
       turm: { name: 'Laserturm', text: 'Bündelt Licht auf ein Ziel. Trifft auch Flugzeuge.', cost: 650, power: -2, weapon: { kind: 'laser', damage: 7.2, cooldown: 0.1, range: 20.5, muzzle: { forward: 0.95, height: 3.92 } } },
@@ -121,10 +121,10 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     },
   },
   arabien: {
-    name: 'Arabische Union', look: 'arabien', perk: 'Reiche Kassen: Handelsposten verdienen mehr. Schnelle Wüstenjäger, aber dünne Panzerung.',
+    name: 'Arabische Union', look: 'arabien', perk: 'Reiche Kassen: Handelsposten verdienen mehr, Truppen sind günstig. Dazu schnelle Wüstenjäger.',
     generals: { panzer: 'General Al-Nasir', luft: 'General Haddad', artillerie: 'General Qasim' },
     superweapons: { panzer: 'einschlag', luft: 'feuersturm', artillerie: 'raketenhagel' },
-    special: 'wuestenjaeger', extra: ['sprengboot', 'kamikaze'], sight: 1.05, cost: 0.98, hp: 0.96, pace: 0.96, flares: 0,
+    special: 'wuestenjaeger', extra: ['sprengboot', 'kamikaze'], sight: 1.05, cost: 0.93, hp: 1, pace: 0.96, flares: 0,
     buildings: {
       kraftwerk: { name: 'Solarturm', text: 'Spiegel bündeln die Sonne auf einen Turm.', power: 11, cost: 540 },
       turm: { name: 'Wüstenfestung', text: 'Zwillingskanone auf einem Lehmziegelturm.', cost: 640, weapon: { kind: 'tower', damage: 35, cooldown: 0.85, range: 19.5, muzzle: { forward: 2.85, height: 3.78, side: 0.32 } } },
@@ -135,7 +135,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     name: 'Indien', look: 'indien', perk: 'Günstige, große Armee und der Donnerkeil mit Überschallraketen.',
     generals: { panzer: 'General Rathore', luft: 'General Iyer', artillerie: 'General Khanna' },
     superweapons: { panzer: 'atom', luft: 'teppich', artillerie: 'einschlag' },
-    special: 'donnerkeil', sight: 1, cost: 0.96, hp: 0.98, pace: 0.96, flares: 0,
+    special: 'donnerkeil', sight: 1, cost: 0.93, hp: 1.03, pace: 0.96, flares: 0,
     buildings: {
       kraftwerk: { name: 'Solarpark', text: 'Große Solarfelder mit Umspannwerk.', power: 9, cost: 460 },
       turm: { name: 'Sandsteinfestung', text: 'Schnelle Zwillingskanone hinter rotem Sandstein.', cost: 640, weapon: { kind: 'tower', damage: 30, cooldown: 0.72, range: 19, muzzle: { forward: 2.85, height: 3.78, side: 0.32 } } },
@@ -146,7 +146,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     name: 'Pakistan', look: 'pakistan', perk: 'Der flinke Bergpanzer schießt doppelt so schnell. Raketentruppen und Abwehr sind günstig.',
     generals: { panzer: 'General Durrani', luft: 'General Rehman', artillerie: 'General Baloch' },
     superweapons: { panzer: 'atom', luft: 'drohnenschwarm', artillerie: 'raketenhagel' },
-    special: 'bergpanzer', sight: 1, cost: 0.95, hp: 0.99, pace: 0.97, flares: 1,
+    special: 'bergpanzer', sight: 1, cost: 0.98, hp: 0.98, pace: 0.97, flares: 1,
     buildings: {
       kraftwerk: { name: 'Wasserkraftwerk', text: 'Ein Staudamm mit zwei Turbinen.', power: 10, cost: 500 },
       turm: { name: 'Raketenturm', text: 'Lenkraketen gegen Boden und Luft.', cost: 640, weapon: { kind: 'rocket', damage: 38, cooldown: 0.98, range: 19, muzzle: { forward: 1.4, height: 3.95, side: 0.72 } } },
@@ -166,10 +166,10 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     },
   },
   afrika: {
-    name: 'Afrikanische Union', look: 'afrika', perk: 'Schwärme schneller Kampfgespanne. Alles ist billig und schnell gebaut, aber leicht.',
+    name: 'Afrikanische Union', look: 'afrika', perk: 'Schwärme schneller Kampfgespanne. Alles ist billig und schnell gebaut.',
     generals: { panzer: 'General Okoye', luft: 'General Diallo', artillerie: 'General Tesfaye' },
     superweapons: { panzer: 'raketenhagel', luft: 'feuersturm', artillerie: 'giftsturm' },
-    special: 'kampfgespann', sight: 1.05, cost: 0.86, hp: 0.95, pace: 0.86, flares: 0,
+    special: 'kampfgespann', sight: 1.05, cost: 0.86, hp: 1.03, pace: 0.86, flares: 0,
     buildings: {
       kraftwerk: { name: 'Sonnenkraftwerk', text: 'Solarfelder über Lehmbauten.', power: 8, cost: 420 },
       turm: { name: 'Lehmfestung', text: 'Zwillingskanone auf einem dicken Lehmturm.', cost: 560, weapon: { kind: 'tower', damage: 31, cooldown: 0.86, range: 18.5, muzzle: { forward: 2.85, height: 3.78, side: 0.32 } } },
