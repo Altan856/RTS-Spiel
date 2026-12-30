@@ -279,6 +279,9 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 165. Fahrzeuge fahren in Gruppen ruhiger: Kolonne statt gegenseitigem Ausweichen, jeder behält am Ziel seinen Platz in der Gruppe
 - [x] 166. Kombinierte Abwehranlagen: Bollwerk, Panzerbrecher und Himmelswall, je ein großer Turm mit zwei selbst zielenden Stellungen. Abfangschild und Radarturm Adlerauge mit Feuerleitung
 - [ ] 167. Klang überarbeiten
+- [x] 168. Träger startet auch mit brennendem Deck, nur langsamer. Der Brand ist zu sehen und wird gemeldet, die Besatzung flickt in ruhigen Momenten. Große Schiffe halten Abstand zum Strand
+- [x] 169. Neuer Name „Warhead Marshals“ und animierter Einstieg beim Laden, Emblem im Hauptmenü, neues App-Symbol
+- [ ] 170. Vor der Veröffentlichung: Namen auf Markenrechte prüfen lassen und Herkunft des Titelbilds klären
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

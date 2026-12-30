@@ -342,6 +342,350 @@ button:focus-visible {
 #menu.sub h1 {
   font-size: clamp(34px, 5vw, 56px);
 }
+/* Hauptseite: Emblem statt Schriftzug, der Name bleibt für Vorleseprogramme stehen */
+#menu.brand h1 {
+  width: min(560px, 100%);
+  aspect-ratio: 1652 / 578;
+  overflow: hidden;
+  text-indent: 200%;
+  white-space: nowrap;
+  text-shadow: none;
+  background: url('./assets/marke/emblem.webp') 0 50% / contain no-repeat;
+  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.7));
+}
+#menu.brand #mP {
+  margin: 10px 0 0 4px;
+  font-size: clamp(13px, 1.5vw, 17px);
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #ffc88a;
+}
+/* Laden einer Partie: die Szene aus dem Einstieg, stark abgedunkelt */
+#menu.loading {
+  background: linear-gradient(90deg, rgba(8, 7, 6, 0.94) 0, rgba(8, 7, 6, 0.78) 60%, rgba(8, 7, 6, 0.5)), url('./assets/marke/szene.webp') 50% 0 / cover no-repeat #0b0908;
+}
+/* ---------- Einstieg ---------- */
+#intro {
+  --feuer: #ff9a3c;
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  justify-items: center;
+  align-items: center;
+  background: radial-gradient(90% 60% at 50% 34%, #3a2414 0, #17100b 55%, #070605 100%);
+  user-select: none;
+}
+/* Dieselbe Szene weichgezeichnet füllt den ganzen Bildschirm, so hat das Bild keinen Rand */
+#intro::before {
+  content: '';
+  position: absolute;
+  inset: -12%;
+  background: url('./assets/marke/szene.webp') 50% 0 / cover;
+  filter: blur(34px) brightness(0.6) saturate(1.15);
+  animation: aufblenden 1.4s ease-out both;
+}
+#intro::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(80% 75% at 50% 40%, transparent 40%, rgba(5, 4, 3, 0.75)), linear-gradient(transparent 60%, rgba(6, 5, 4, 0.9) 88%);
+}
+#intro > * {
+  z-index: 1;
+}
+#intro .world {
+  position: absolute;
+  inset: 0;
+}
+#intro .stage {
+  /* Das ganze Bild bleibt sichtbar. Hochkant darf die Szene seitlich über den Rand ragen, das Emblem nicht. */
+  --breit: min(100vw, 134vh);
+  position: relative;
+  width: var(--breit);
+  aspect-ratio: 1672 / 941;
+  animation: beben 0.55s 1.02s linear;
+}
+#intro .scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform-origin: 50% 42%;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 9%, #000 91%, transparent), linear-gradient(transparent 0, #000 12%, #000 72%, transparent);
+  mask-image: linear-gradient(90deg, transparent 0, #000 9%, #000 91%, transparent), linear-gradient(transparent 0, #000 12%, #000 72%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  animation: szene 9s cubic-bezier(0.1, 0.7, 0.3, 1) both;
+}
+#intro .fire {
+  position: absolute;
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  background: radial-gradient(circle, rgba(255, 176, 74, 0.85), rgba(255, 110, 24, 0.3) 45%, transparent 70%);
+  animation: flackern 1.7s ease-in-out infinite alternate;
+}
+#intro .fire.a {
+  left: 3%;
+  top: 28%;
+  width: 17%;
+  aspect-ratio: 1;
+}
+#intro .fire.b {
+  left: 77%;
+  top: 28%;
+  width: 16%;
+  aspect-ratio: 1;
+  animation-delay: -0.7s;
+  animation-duration: 1.3s;
+}
+#intro .fire.c {
+  left: 34%;
+  top: 6%;
+  width: 32%;
+  aspect-ratio: 1;
+  opacity: 0.7;
+  animation-duration: 2.6s;
+}
+#intro .emblem {
+  position: absolute;
+  left: -0.4%;
+  top: 36.6%;
+  width: 100.8%;
+  filter: drop-shadow(0 1.4vh 2.4vh rgba(0, 0, 0, 0.85));
+  animation: einschlag 0.62s 0.45s cubic-bezier(0.55, 0, 0.9, 0.5) both;
+}
+#intro .emblem img {
+  display: block;
+  width: 100%;
+}
+#intro .shine {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  -webkit-mask: url('./assets/marke/emblem.webp') 0 0 / 100% 100%;
+  mask: url('./assets/marke/emblem.webp') 0 0 / 100% 100%;
+}
+#intro .shine::after {
+  content: '';
+  position: absolute;
+  inset: -20% auto -20% 0;
+  width: 26%;
+  background: linear-gradient(100deg, transparent, rgba(255, 244, 220, 0.75), transparent);
+  mix-blend-mode: overlay;
+  transform: translateX(-140%);
+  animation: glanz 3.4s 1.5s ease-in-out infinite;
+}
+#intro .flash {
+  position: absolute;
+  inset: -30%;
+  background: radial-gradient(closest-side, rgba(255, 236, 200, 0.95), rgba(255, 150, 50, 0.45) 40%, transparent 72%);
+  opacity: 0;
+  animation: blitz 0.7s 1.02s ease-out;
+}
+#intro .embers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#intro .embers i {
+  position: absolute;
+  bottom: -2vh;
+  border-radius: 50%;
+  background: #ffcf8a;
+  box-shadow: 0 0 8px 2px rgba(255, 130, 30, 0.8);
+  animation: funken linear infinite;
+}
+#intro .foot {
+  position: relative;
+  width: min(560px, 86vw);
+  padding: 0 0 max(4.5vh, env(safe-area-inset-bottom));
+  text-align: center;
+}
+#intro p {
+  margin: 0;
+  text-transform: uppercase;
+  animation: heben 0.7s 1.35s ease-out both;
+}
+#intro .genre {
+  font-size: clamp(13px, 1.8vw, 21px);
+  font-weight: 600;
+  letter-spacing: 0.34em;
+  text-indent: 0.34em;
+  color: #e9e4db;
+}
+#intro .slogan {
+  margin-top: 0.4em;
+  font-size: clamp(12px, 1.4vw, 16px);
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  color: var(--feuer);
+  animation-delay: 1.6s;
+}
+#intro .bar {
+  position: relative;
+  height: 9px;
+  margin: 20px 0 9px;
+  background: #1a130d;
+  box-shadow: inset 0 0 0 1px #6b5a45;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+#intro .bar i {
+  position: absolute;
+  inset: 2px;
+  background: linear-gradient(90deg, #a8480f, #ff9a3c 70%, #ffe3b0);
+  transform: scaleX(var(--anteil, 0));
+  transform-origin: 0 50%;
+  transition: transform 0.25s;
+}
+#intro small {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: #b8aa97;
+}
+#intro.failed small {
+  font-size: 16px;
+  color: #ff8a6b;
+}
+#intro.leave {
+  pointer-events: none;
+  animation: abblenden 0.9s ease-in forwards;
+}
+#intro.leave .stage {
+  animation: vorstoss 0.9s ease-in forwards;
+}
+@media (orientation: portrait) {
+  #intro .stage {
+    --breit: 100vw;
+    margin-top: 12vh;
+  }
+  /* Die Szene ragt links und rechts über den Rand, das Emblem füllt die Breite und überdeckt wie im Original die Panzerketten */
+  #intro .world {
+    inset: auto;
+    left: -44%;
+    top: -31%;
+    width: 188%;
+    aspect-ratio: 1672 / 941;
+  }
+  #intro .emblem {
+    top: 43%;
+  }
+}
+@keyframes aufblenden {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes szene {
+  from {
+    opacity: 0;
+    transform: scale(1.14);
+  }
+  12% {
+    opacity: 1;
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes einschlag {
+  from {
+    opacity: 0;
+    transform: scale(3.1) translateY(-6%);
+  }
+  40% {
+    opacity: 1;
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes beben {
+  0%,
+  100% {
+    transform: none;
+  }
+  12% {
+    transform: translate(-1.1%, 0.9%) rotate(-0.35deg);
+  }
+  28% {
+    transform: translate(0.9%, -0.7%) rotate(0.28deg);
+  }
+  46% {
+    transform: translate(-0.6%, 0.4%);
+  }
+  68% {
+    transform: translate(0.3%, -0.2%);
+  }
+}
+@keyframes blitz {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes flackern {
+  from {
+    opacity: 0.35;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 0.9;
+    transform: scale(1.08);
+  }
+}
+@keyframes glanz {
+  55%,
+  100% {
+    transform: translateX(420%);
+  }
+}
+@keyframes funken {
+  from {
+    opacity: 0;
+    transform: none;
+  }
+  12% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--weg), -96vh) scale(0.3);
+  }
+}
+@keyframes heben {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes abblenden {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vorstoss {
+  to {
+    transform: scale(1.35);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #intro *,
+  #intro.leave .stage {
+    animation: none !important;
+  }
+  #intro .flash,
+  #intro .embers {
+    display: none;
+  }
+}
 #menu.sub header {
   margin-bottom: clamp(12px, 2.5vh, 24px);
 }

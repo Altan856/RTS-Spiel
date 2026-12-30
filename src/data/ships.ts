@@ -54,8 +54,11 @@ export const DAMAGE_CONTROL = {
   leak: { perSecond: 0.007, seconds: 18, most: 3, pace: 0.78 },
   /** Schwer angeschlagen (Anteil am Leben): Ein schwerer Treffer kann die Munitionskammer zünden. */
   magazine: { below: 0.45, chance: 0.16, from: 90, kinds: ['torpedo', 'railgun', 'missile', 'ballistic', 'artillery', 'bomb'] as readonly WeaponKind[] },
-  /** Unter diesem Anteil brennt das Flugdeck eines Trägers, dann startet nichts mehr. */
+  /** Unter diesem Anteil brennt das Flugdeck eines Trägers. Gestartet wird trotzdem, nur dauert jeder Start so viel länger. */
   deckBurns: 0.35,
+  deckSlow: 2.4,
+  /** Löschtrupp: Nach so vielen ruhigen Sekunden flickt die Besatzung den Träger selbst bis zu diesem Anteil. */
+  crew: { calm: 10, upTo: 0.5, perSecond: 0.005 },
   /** Nahbereichsabwehr gegen anfliegende Raketen: Umkreis und Chance je Geschütz, einmal je Rakete. */
   intercept: { distance: 11, perGun: 0.24, most: 0.6 },
   /** Schleppköder gegen Torpedos, nur größere Schiffe. */

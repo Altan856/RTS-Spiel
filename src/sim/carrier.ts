@@ -1,5 +1,5 @@
 /** Flugzeugträger: hält eigene Jets bereit, zwei kreisen als Schutz, schickt sie auf Ziele in Reichweite und ersetzt verlorene. */
-import { DECK } from '../data/ships';
+import { DAMAGE_CONTROL, DECK } from '../data/ships';
 import { formWing } from './orders';
 import { findTarget, isDoomed } from './combat';
 import type { Building, Entity, Unit, World } from './types';
@@ -30,7 +30,15 @@ export function offShip(ship: Unit, x: number, z: number): [side: number, forwar
 
 export const crewOf = (w: World, ship: Unit): Unit[] => w.units.filter((u) => u.flight?.base === ship.id && !u.dead);
 
+export const deckOnFire = (ship: Unit): boolean => ship.hp < ship.maxHp * DAMAGE_CONTROL.deckBurns;
+
 export function stepCarrier(w: World, ship: Unit, dt: number): void {
+  const { calm, upTo, perSecond } = DAMAGE_CONTROL.crew;
+  if (w.time - ship.lastHit > calm && ship.hp < ship.maxHp * upTo) ship.hp += ship.maxHp * perSecond * dt;
+  if (deckOnFire(ship) !== (ship.ablaze ?? false)) {
+    ship.ablaze = deckOnFire(ship);
+    w.emit({ type: 'deckFire', ship, burns: ship.ablaze });
+  }
   const { type, count, range, every, patrol } = ship.def.squadron!;
   const jets = crewOf(w, ship);
   if (jets.length < count) {

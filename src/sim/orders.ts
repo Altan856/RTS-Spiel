@@ -2,7 +2,7 @@
 import { AIRFIELD } from '../data/airfield';
 import { sq, TAU } from '../core/math';
 import { GUARD, STEERING } from '../data/rules';
-import { cellAt, cellX, cellZ, WORLD } from '../map/terrain';
+import { CELL, cellAt, cellX, cellZ, GRID, SEA_ROOM, WORLD } from '../map/terrain';
 import { freeCellNear, isBlocked, lineIsFree, onWater } from './pathing';
 import type { Entity, Unit, World } from './types';
 import { layerOf, LAYERS } from './units';
@@ -68,16 +68,37 @@ function keepOrder(ships: Unit[]): void {
   }
 }
 
+/** So viele Zellen freies Wasser braucht ein Schiff rundum. Kleine Boote dürfen bis ans Ufer. */
+const depthOf = (u: Unit): number => (u.def.carries ? 1 : Math.ceil(u.def.body.width / 2 / CELL) + 1);
+
+/** Nächste Zelle mit genug Wasser rundum. Gibt es in der Nähe keine, bleibt es beim gewünschten Ort. */
+function deepCell(cell: number, depth: number): number {
+  if (SEA_ROOM[cell]! >= depth) return cell;
+  const [cx, cz] = [cell % GRID, Math.floor(cell / GRID)];
+  let best = cell;
+  let least = Infinity;
+  for (let dz = -DEEP_REACH; dz <= DEEP_REACH; dz++) for (let dx = -DEEP_REACH; dx <= DEEP_REACH; dx++) {
+    const [px, pz] = [cx + dx, cz + dz];
+    const d = dx * dx + dz * dz;
+    if (d >= least || px < 0 || pz < 0 || px >= GRID || pz >= GRID || SEA_ROOM[pz * GRID + px]! < depth) continue;
+    [best, least] = [pz * GRID + px, d];
+  }
+  return best;
+}
+const DEEP_REACH = 22;
+
 function spreadOut(w: World, left: Unit[], kind: MoveKind, x: number, z: number, air: boolean, stretch: number): void {
-  const wanted = cellAt(x, z);
+  // Große Schiffe brauchen Wasser unter dem ganzen Rumpf, sonst lägen sie mit dem Heck auf dem Strand
+  const sea = left[0]!.def.armor === 'ship';
+  const wanted = sea ? deepCell(cellAt(x, z), depthOf(left[0]!)) : cellAt(x, z);
   const goalCell = freeCellNear(w, wanted);
   // Über Fels und Dächern darf nur geflogen werden.
-  const [gx, gz] = isBlocked(w, wanted) && !air ? [cellX(goalCell), cellZ(goalCell)] : [x, z];
+  const [gx, gz] = (isBlocked(w, wanted) || wanted !== cellAt(x, z)) && !air ? [cellX(goalCell), cellZ(goalCell)] : [x, z];
   const taken: { x: number; z: number; room: number }[] = [];
   let from = 0;
   while (left.length) {
     const room = roomOf(left[0]!);
-    const spot = findSpot(w, gx, gz, room, air, taken, from, stretch);
+    const spot = findSpot(w, gx, gz, room, air, taken, from, stretch, sea ? depthOf(left[0]!) : 0);
     if (!spot) {
       for (const u of left) setGoal(w, u, gx, gz, kind, goalCell);
       break;
@@ -97,13 +118,14 @@ function spreadOut(w: World, left: Unit[], kind: MoveKind, x: number, z: number,
 }
 
 function findSpot(
-  w: World, gx: number, gz: number, room: number, air: boolean, taken: { x: number; z: number; room: number }[], from: number, stretch: number,
+  w: World, gx: number, gz: number, room: number, air: boolean, taken: { x: number; z: number; room: number }[], from: number, stretch: number, depth: number,
 ): { x: number; z: number; index: number } | null {
   for (let index = from; index < SPOTS.length; index++) {
     const x = gx + SPOTS[index]![0] * stretch;
     const z = gz + SPOTS[index]![1] * stretch;
     if (x < 2 || z < 2 || x > WORLD - 2 || z > WORLD - 2) continue;
     if (taken.some((t) => sq(t.x - x) + sq(t.z - z) < sq(t.room + room))) continue;
+    if (depth && SEA_ROOM[cellAt(x, z)]! < Math.min(depth, SEA_ROOM[cellAt(gx, gz)]!)) continue;
     if (!air && index > 0 && (isBlocked(w, cellAt(x, z)) || !lineIsFree(w, gx, gz, x, z, 0.3))) continue;
     return { x, z, index };
   }

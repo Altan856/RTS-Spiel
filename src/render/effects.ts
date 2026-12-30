@@ -1,4 +1,5 @@
 /** Kurzlebige Effekte: Mündungsfeuer, Geschosse, Explosionen, Trümmer, Brandflecken, Rauch. */
+import { DECK } from '../data/ships';
 import { HUMAN } from '../core/player';
 import { QUALITY, type QualityLevel } from '../data/graphics';
 import { FLAK } from '../data/flak';
@@ -1466,6 +1467,19 @@ export class Effects {
     }
     if (u.def.armor !== 'infantry' && u.hp < u.maxHp * 0.45 && chance(9, dt)) {
       this.smoke.add(x, u.y + 1.6, z, mid(), 2, mid(), 1.3, 0.6, 2.2, [0.16, 0.14, 0.13, 0.55]);
+    }
+    // Brennendes Flugdeck: mehrere Brandherde, schwarze Säulen und Glut
+    if (u.ablaze) {
+      const [sin, cos] = [Math.sin(u.heading), Math.cos(u.heading)];
+      const { width, length } = u.def.body;
+      for (const [k, side, ahead] of [[0, 0.16, -0.36], [1, -0.2, -0.12], [2, 0.24, 0.14], [3, -0.1, 0.33]] as const) {
+        const [dx, dz] = [side * width, ahead * length];
+        const [fx, fz] = [x + cos * dx + sin * dz, z - sin * dx + cos * dz];
+        const y = u.y + DECK.height - 0.7;
+        if (chance(16, dt)) this.fire.add(fx + mid() * 1.6, y, fz + mid() * 1.6, mid() * 0.5, 2.2 + rnd() * 1.6, mid() * 0.5, 0.5 + rnd() * 0.3, 1.5, 0.3, [1, 0.5 + rnd() * 0.15, 0.14, 0.9]);
+        if (chance(5, dt)) this.smoke.add(fx + mid(), y + 1.4, fz + mid(), 0.7 + mid() * 0.5, 2.6 + rnd(), mid() * 0.5, 2.6 + rnd(), 1, 4.4, [0.09, 0.08, 0.08, 0.5]);
+        if (k === Math.floor(this.time * 3) % 4) this.glow(fx, fz, 7, 0.08);
+      }
     }
     // Schweißfunken oder grünes Leuchten, während die Einheit versorgt wird
     if (u.boost && w.time < u.ledUntil && chance(5, dt)) {

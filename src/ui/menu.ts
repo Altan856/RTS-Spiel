@@ -178,6 +178,7 @@ export class Menu {
     const start = path.length === 1;
     this.root.dataset.page = name;
     this.root.classList.toggle('sub', !start);
+    this.root.classList.toggle('brand', name === 'main');
     setText(byId('mT'), start ? this.title : page.dataset.title!);
     setText(byId('mP'), start ? this.text : '');
     byId('back').hidden = start;

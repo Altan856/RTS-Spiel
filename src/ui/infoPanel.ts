@@ -130,6 +130,7 @@ export class InfoPanel {
   private unitState(u: Unit): string {
     if (u.stun > 0) return `Lahmgelegt, noch ${Math.ceil(u.stun)} s`;
     if (u.def.hauler) return u.flight!.phase === 'parked' ? (u.flight!.lift ? 'Schließt die Klappe' : 'Klappe offen, wartet auf Truppen') : u.flight!.phase === 'fly' ? (u.flight!.lift?.stage === 'gather' ? 'Sammelt sich in der Luft' : 'Im Anflug auf das Ziel') : FLIGHT_STATES[u.flight!.phase] ?? 'Auf dem Heimflug';
+    if (u.ablaze) return 'Deck brennt, Starts dauern länger';
     if (u.flight && FLIGHT_STATES[u.flight.phase]) return FLIGHT_STATES[u.flight.phase]!;
     if (u.target && u.order !== 'harvest') return 'Im Gefecht';
     return ORDERS[u.order];

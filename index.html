@@ -15,6 +15,16 @@
 </head>
 <body>
 <div id="app">
+<div id="intro" aria-label="%GAME_NAME% wird geladen">
+  <div class="stage">
+    <div class="world"><img class="scene" src="/src/assets/marke/szene.webp" alt="" fetchpriority="high">
+    <i class="fire a"></i><i class="fire b"></i><i class="fire c"></i></div>
+    <div class="emblem"><img src="/src/assets/marke/emblem.webp" alt="%GAME_NAME%" fetchpriority="high"><i class="shine"></i></div>
+    <i class="flash"></i>
+  </div>
+  <div class="embers" aria-hidden="true"></div>
+  <div class="foot"><p class="genre">%GAME_GENRE%</p><p class="slogan">%GAME_SLOGAN%</p><div class="bar"><i></i></div><small>Lädt …</small></div>
+</div>
 <div id="view">
   <canvas id="gl"></canvas><canvas id="ov"></canvas><div id="siren" hidden></div>
   <div id="top" hidden>
@@ -37,8 +47,8 @@
   <div id="dossier" hidden></div><div id="skills" role="dialog" aria-label="Rangtafel des Generals" hidden></div><div id="tip" hidden></div>
   <div id="toast" role="status"></div>
   <div id="place" hidden><button id="pOk" style="background:var(--cu);color:#1d0d04">Hier bauen</button><button id="pTurn">Drehen</button><button id="pNo">Abbrechen</button></div>
-  <section id="menu" class="loading" data-page="main">
-    <header><button id="back" hidden>Zurück</button><h1 id="mT">%GAME_NAME%</h1><p id="mP">Sichere die Vorräte und besiege die gegnerischen Generäle.</p></header>
+  <section id="menu" class="loading brand" data-page="main">
+    <header><button id="back" hidden>Zurück</button><h1 id="mT">%GAME_NAME%</h1><p id="mP">%GAME_GENRE%</p></header>
     <div id="load" role="progressbar" aria-label="Laden"><i></i><span>Lädt …</span></div>
     <div id="loadMatch" hidden></div>
     <nav class="page list" data-page="main">

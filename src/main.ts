@@ -6,8 +6,7 @@ import '@fontsource/saira-semi-condensed/latin-700.css';
 import './style.css';
 import { Game } from './app/game';
 import { loadModels } from './render/models/assets';
-import { byId } from './ui/dom';
-import { showProgress } from './ui/menu';
+import { Intro } from './ui/intro';
 
 declare global {
   interface Window {
@@ -16,11 +15,14 @@ declare global {
   }
 }
 
+const intro = new Intro();
+
 try {
-  window.game = new Game(await loadModels(showProgress));
+  window.game = new Game(await loadModels((share) => intro.progress(share)));
   window.game.run();
+  await intro.finish();
 } catch (error) {
   // Kein WebGL oder Modelle nicht geladen. Ohne Meldung bliebe die Anzeige ewig auf „Lädt …“.
-  byId('load').querySelector('span')!.textContent = 'Laden fehlgeschlagen';
+  intro.fail();
   throw error;
 }

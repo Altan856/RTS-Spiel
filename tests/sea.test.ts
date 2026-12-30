@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { cellAt, CELLS, cellX, cellZ, GRID, hasSea, landConnected, SEA_CELLS, useMap, WORLD } from '../src/map/terrain';
+import { cellAt, CELLS, cellX, cellZ, GRID, hasSea, landConnected, SEA_CELLS, SEA_ROOM, useMap, WORLD } from '../src/map/terrain';
 import { crewOf } from '../src/sim/carrier';
 import { execute } from '../src/sim/commands';
 import { whyNotHere } from '../src/sim/placement';
@@ -281,5 +281,39 @@ describe('Boote und Träger im Verband', () => {
       for (const j of jets()) if (j.flight!.phase === 'fly') flew.add(j.id);
     }
     expect(flew.size).toBe(8);
+  });
+
+  it('auch mit brennendem Deck starten alle Jets, nur langsamer, und der Brand wird gemeldet', () => {
+    const w = createMatch(1, 7, [], ['panzer', 'panzer'], ['usa', 'russland'], { map: 'bucht', money: 9000, truce: 0 });
+    const foe = w.buildings.find((b) => b.team === 1)!;
+    foe.hp = foe.maxHp = 1e6;
+    const [x, z] = seaCell(9, w.buildings.find((b) => b.team === 0)!);
+    const ship = spawnUnit(w, 'traeger', 0, x, z);
+    run(w, 1);
+    const seen: boolean[] = [];
+    w.emit = (e) => void (e.type === 'deckFire' && seen.push(e.burns));
+    ship.hp = ship.maxHp * 0.2;
+    ship.lastHit = w.time;
+    expect(execute(w, 0, { type: 'strike', units: [ship.id], target: foe.id })).toBe('');
+    const flew = new Set<number>();
+    for (let i = 0; i < 60; i++) {
+      run(w, 1);
+      for (const u of w.units) if (u.flight?.base === ship.id && u.flight.phase === 'fly') flew.add(u.id);
+    }
+    expect(flew.size).toBe(8);
+    expect(seen[0]).toBe(true);
+    // Die Besatzung löscht und flickt, sobald es ruhig ist
+    run(w, 60);
+    expect(ship.hp).toBeGreaterThan(ship.maxHp * 0.35);
+    expect(seen.at(-1)).toBe(false);
+  });
+
+  it('große Schiffe halten Abstand zum Strand, auch wenn man direkt ans Ufer tippt', () => {
+    const w = createMatch(1, 7, [], ['panzer', 'panzer'], ['usa', 'russland'], { map: 'bucht', money: 9000 });
+    const [x, z] = seaCell(9, w.buildings.find((b) => b.team === 0)!);
+    const ship = spawnUnit(w, 'traeger', 0, x, z);
+    const shore = Array.from({ length: CELLS }, (_, c) => c).filter((c) => SEA_ROOM[c] === 1).sort((a, b) => Math.hypot(cellX(a) - x, cellZ(a) - z) - Math.hypot(cellX(b) - x, cellZ(b) - z))[0]!;
+    execute(w, 0, { type: 'move', units: [ship.id], x: cellX(shore), z: cellZ(shore) });
+    expect(SEA_ROOM[cellAt(ship.goalX, ship.goalZ)]).toBeGreaterThanOrEqual(4);
   });
 });

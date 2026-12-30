@@ -1109,6 +1109,12 @@ export class Game {
         this.showToast(e.text, true, 6);
         this.audio.play('ready');
         break;
+      case 'deckFire':
+        if (e.ship.team === HUMAN) {
+          if (e.burns) this.alarm(e.ship, 'Dein Träger brennt! Starts dauern jetzt länger. Zieh ihn zurück oder repariere ihn am Hafen');
+          else this.showToast('Das Feuer auf deinem Träger ist gelöscht', true);
+        }
+        break;
       case 'captured':
         if (e.team === HUMAN) {
           this.showToast(`${e.building.def.name} eingenommen!`, true);

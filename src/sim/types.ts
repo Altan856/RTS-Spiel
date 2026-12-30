@@ -186,6 +186,8 @@ export interface Unit extends EntityBase {
   squad: number;
   /** Flugzeugträger: Sekunden bis zum nächsten Ersatzjet. */
   refit: number;
+  /** Träger: Das Deck brennt, schon gemeldet. */
+  ablaze?: boolean;
   /** Weitere Geschütze, siehe `MOUNTS`. */
   mounts: MountState[];
   /** Einsatz der Bordjets eines Trägers: Ort oder Ziel. Der Träger bleibt, wo er ist. */
@@ -594,6 +596,7 @@ export type GameEvent =
   /** `dodge`: Manöver ohne Täuschkörper. */
   | { type: 'flare'; unit: Unit; dodge: boolean }
   | { type: 'garrison'; shelter: Entity; team: Team; inside: boolean }
+  | { type: 'deckFire'; ship: Unit; burns: boolean }
   | { type: 'captured'; building: Building; team: Team }
   | { type: 'researched'; team: Team; upgrade: UpgradeType }
   /** Ein Gebäude ist auf Stufe 1 (beschädigt) oder 2 (schwer beschädigt) gefallen. */

@@ -11,7 +11,7 @@ import { TORPEDO, usualLoad } from '../data/loadouts';
 import { AIRFIELD, BOMB_RUN, FLIGHT } from '../data/airfield';
 import { CELL, WORLD } from '../map/terrain';
 import { destroy, findTarget, isDoomed, reload, shoot } from './combat';
-import { offShip, onShip } from './carrier';
+import { deckOnFire, offShip, onShip } from './carrier';
 import type { Building, Entity, Flight, Team, Unit, World } from './types';
 
 /** Startrichtung: immer zur Kartenmitte hin. Gelandet wird aus derselben Richtung. */
@@ -262,8 +262,7 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
         f.ammo++;
       }
       if (u.target?.dead) [u.target, u.order] = [null, 'idle'];
-      // Brennt das Deck, startet nichts mehr
-      if (wantsToFly(u) && f.ammo >= u.def.jet!.ammo && ship.hp > ship.maxHp * DAMAGE_CONTROL.deckBurns) {
+      if (wantsToFly(u) && f.ammo >= u.def.jet!.ammo) {
         const lane = freeCatapult(w, u);
         if (lane === null) return;
         Object.assign(f, { lane, waited: 0, phase: 'out', deck: [side, forward] });
@@ -281,7 +280,8 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
         if (Math.abs(wrapAngle(ship.heading - u.heading)) < 0.02 && partnerReady(w, u, dt)) {
           // Triebwerk hochfahren, dann gibt der Einweiser frei
           f.spool = (f.spool ?? 0) + dt;
-          if (f.spool > DECK.spool) {
+          // Auf brennendem Deck braucht die Mannschaft für jeden Start länger
+          if (f.spool > DECK.spool * (deckOnFire(ship) ? DAMAGE_CONTROL.deckSlow : 1)) {
             f.phase = 'roll';
             u.heading = ship.heading;
             delete f.spool;
