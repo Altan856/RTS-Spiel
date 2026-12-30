@@ -1,5 +1,5 @@
 import { AIRLIFT } from './airlift';
-import { type MountDef, MOUNTS } from './ships';
+import { type MountDef, MOUNTS, shipBody, shipScale, shipWeapon } from './ships';
 import { type Armor, damagePerSecond, type WeaponDef } from './weapons';
 
 export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke' | 'koloss' | 'adler' | 'hagel' | 'stachel' | 'sperber' | 'habicht' | 'drohne' | 'walze' | 'technical'
@@ -284,34 +284,34 @@ export const UNITS: Record<UnitType, UnitDef> = {
     armor: 'air', builtAt: 'flugfeld', sight: 12, turnRate: 0.85, hauler: true, carries: { room: AIRLIFT.room, vehicles: AIRLIFT.vehicles },
   },
   patrouille: {
-    name: 'Patrouillenboot', text: 'Schnelles Boot mit Schnellfeuerkanone und Lenkraketen.', cost: 560, buildTime: 9, hp: 520, speed: 10.5, radius: 2.1, body: { width: 2.9, length: 10.3 }, mounts: MOUNTS.patrouille,
+    name: 'Patrouillenboot', text: 'Schnelles Boot mit Schnellfeuerkanone und Lenkraketen.', cost: 560, buildTime: 9, hp: 520, speed: 10.5, radius: 2.1 * shipScale('patrouille'), body: shipBody('patrouille', 2.9, 10.3), mounts: MOUNTS.patrouille,
     armor: 'ship', builtAt: 'werft', sight: 13, turnRate: 1.9, acceleration: 2, aimRate: 5,
-    weapon: { kind: 'gatling', damage: 9, cooldown: 0.11, range: 17, muzzle: { forward: 1.55, height: 1.85, side: 0.1 } },
+    weapon: shipWeapon('patrouille', { kind: 'gatling', damage: 9, cooldown: 0.11, range: 17, muzzle: { forward: 1.55, height: 1.85, side: 0.1 } }),
   },
   zerstoerer: {
-    name: 'Zerstörer', text: 'Zwei Geschütztürme, Flugabwehrraketen aus dem Deck und Nahbereichsabwehr.', cost: 1520, buildTime: 18, hp: 1420, speed: 7.6, radius: 3.4, body: { width: 4.4, length: 22.2 }, mounts: MOUNTS.zerstoerer,
+    name: 'Zerstörer', text: 'Zwei Geschütztürme, Flugabwehrraketen aus dem Deck und Nahbereichsabwehr.', cost: 1520, buildTime: 18, hp: 1420, speed: 7.6, radius: 3.4 * shipScale('zerstoerer'), body: shipBody('zerstoerer', 4.4, 22.2), mounts: MOUNTS.zerstoerer,
     armor: 'ship', builtAt: 'werft', sight: 14, turnRate: 1.05, acceleration: 1.3, aimRate: 2, heavyTurret: { acceleration: 6, tolerance: 0.1 },
-    weapon: { kind: 'cannon', damage: 60, cooldown: 1.9, range: 28, splash: 1.6, burst: { count: 2, interval: 0.28 }, tubes: [-1, 1], muzzle: { forward: 2.35, height: 2.3, side: 0.17 } }, fightAt: 22,
+    weapon: shipWeapon('zerstoerer', { kind: 'cannon', damage: 60, cooldown: 1.9, range: 28, splash: 1.6, burst: { count: 2, interval: 0.28 }, tubes: [-1, 1], muzzle: { forward: 2.35, height: 2.3, side: 0.17 } }), fightAt: 22,
   },
   kreuzer: {
-    name: 'Raketenkreuzer', text: 'Raketensalven weit ins Land und eine Railgun, die auch Flugzeuge vom Himmel holt.', cost: 2400, buildTime: 24, hp: 1520, speed: 6.2, radius: 4, body: { width: 5.2, length: 26 }, mounts: MOUNTS.kreuzer,
+    name: 'Raketenkreuzer', text: 'Raketensalven weit ins Land und eine Railgun, die auch Flugzeuge vom Himmel holt.', cost: 2400, buildTime: 24, hp: 1520, speed: 6.2, radius: 4 * shipScale('kreuzer'), body: shipBody('kreuzer', 5.2, 26), mounts: MOUNTS.kreuzer,
     armor: 'ship', builtAt: 'werft', requires: 'labor', sight: 13, turnRate: 0.85, acceleration: 1, aimRate: 1.6, heavyTurret: { acceleration: 4, tolerance: 0.1 },
-    weapon: { kind: 'salvo', damage: 50, cooldown: 7.5, range: 42, minRange: 9, splash: 3.4, spread: 4.5, burst: { count: 10, interval: 0.2 }, muzzle: { forward: 0.7, height: 3.5, side: 0.55 } }, fightAt: 25,
+    weapon: shipWeapon('kreuzer', { kind: 'salvo', damage: 50, cooldown: 7.5, range: 42, minRange: 9, splash: 3.4, spread: 4.5, burst: { count: 10, interval: 0.2 }, muzzle: { forward: 0.7, height: 3.5, side: 0.55 } }), fightAt: 25,
   },
   schlachtschiff: {
-    name: 'Schlachtschiff', text: 'Neun schwere Rohre, vier Geschütztürme, Railgun, Raketen und Nahbereichsabwehr. Die größte Feuerkraft auf See.', cost: 4160, buildTime: 40, hp: 3700, speed: 4.6, radius: 5, body: { width: 6.6, length: 31.8 }, mounts: MOUNTS.schlachtschiff,
+    name: 'Schlachtschiff', text: 'Neun schwere Rohre, vier Geschütztürme, Railgun, Raketen und Nahbereichsabwehr. Die größte Feuerkraft auf See.', cost: 4160, buildTime: 40, hp: 3700, speed: 4.6, radius: 5 * shipScale('schlachtschiff'), body: shipBody('schlachtschiff', 6.6, 31.8), mounts: MOUNTS.schlachtschiff,
     armor: 'ship', builtAt: 'werft', requires: 'labor', limit: 1, sight: 16, turnRate: 0.5, acceleration: 0.6, aimRate: 0.9, heavyTurret: { acceleration: 2.5, tolerance: 0.09 },
-    weapon: { kind: 'artillery', damage: 125, cooldown: 8.4, range: 36, minRange: 7, splash: 3.4, spread: 2.4, burst: { count: 3, interval: 0.42 }, tubes: [-1, 0, 1], muzzle: { forward: 4, height: 2.7, side: 0.5 } }, fightAt: 24,
+    weapon: shipWeapon('schlachtschiff', { kind: 'artillery', damage: 125, cooldown: 8.4, range: 36, minRange: 7, splash: 3.4, spread: 2.4, burst: { count: 3, interval: 0.42 }, tubes: [-1, 0, 1], muzzle: { forward: 4, height: 2.7, side: 0.5 } }), fightAt: 24,
   },
   landungsboot: {
     name: 'Landungsboot', text: 'Bringt zehn Soldaten oder zwei Fahrzeuge an jede Küste. Tippe auf Land, und es setzt sie dort ab.', cost: 600, buildTime: 9, hp: 560, speed: 8.4, radius: 3.2, body: { width: 5.2, length: 14 }, mounts: MOUNTS.landungsboot,
     armor: 'ship', builtAt: 'werft', sight: 11, turnRate: 2.3, acceleration: 2.8, carries: { room: 10, vehicles: 5 },
   },
   traeger: {
-    name: 'Flugzeugträger', text: 'Schwimmender Flughafen mit sechs eigenen Jets. Tippe auf einen Gegner oder an Land, und sie fliegen hin. Mit „Jets steuern“ befehligst du sie selbst. Zwei kreisen immer als Schutz.', cost: 3680, buildTime: 36, hp: 4600, speed: 5, radius: 5.8, body: { width: 11, length: 36.4 }, mounts: MOUNTS.traeger,
+    name: 'Flugzeugträger', text: 'Schwimmender Flughafen mit acht eigenen Jets. Tippe auf einen Gegner oder an Land, und sie fliegen hin. Mit „Jets steuern“ befehligst du sie selbst. Zwei kreisen immer als Schutz.', cost: 3680, buildTime: 36, hp: 4600, speed: 5, radius: 5.8 * shipScale('traeger'), body: shipBody('traeger', 11, 36.4), mounts: MOUNTS.traeger,
     armor: 'ship', builtAt: 'werft', requires: 'labor', limit: 2, sight: 16, turnRate: 0.5, acceleration: 0.7, aimRate: 4,
-    weapon: { kind: 'gatling', damage: 10, cooldown: 0.11, range: 17, muzzle: { forward: 1.1, height: 3.9, side: 0.05 } },
-    squadron: { type: 'bordjet', count: 6, range: 56, every: 16, patrol: 2 },
+    weapon: shipWeapon('traeger', { kind: 'gatling', damage: 10, cooldown: 0.11, range: 17, muzzle: { forward: 1.1, height: 3.9, side: 0.05 } }),
+    squadron: { type: 'bordjet', count: 8, range: 56, every: 16, patrol: 2 },
   },
   bordjet: {
     name: 'Bordjet', text: 'Startet vom Flugzeugträger, wirft Raketen ab und landet wieder an Deck.', cost: 0, buildTime: 1, hp: 165, speed: 23, radius: 1.5, body: { width: 4, length: 5 },

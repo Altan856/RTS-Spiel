@@ -2,7 +2,7 @@
  * Vorausschauendes Fahren: Jede Einheit prüft einige Richtungen vor sich und nimmt die beste freie.
  * Ist alles zu, wartet sie, bittet parkende Kameraden um Platz oder setzt ein Stück zurück.
  */
-import { STEERING } from '../data/rules';
+import { SAILING, STEERING } from '../data/rules';
 import { WORLD } from '../map/terrain';
 import { type Capsule, capsuleOf, freeSpot, gapBetween, wreckCapsules } from './collision';
 import { setGoal } from './orders';
@@ -68,6 +68,7 @@ const result: Steering = { angle: 0, pace: 1 };
 
 /** Beste Richtung zum Wegpunkt. `room`: Entfernung bis zum Ziel, dahinter ist egal, was steht. */
 export function steer(w: World, u: Unit, angle: number, room: number, dt: number): Steering {
+  if (swims(u)) return sail(w, u, angle, room, dt);
   u.steerIn -= dt;
   if (u.steerIn <= 0) {
     u.steerIn = STEERING.every * (0.8 + w.rng.next() * 0.4);
@@ -112,6 +113,95 @@ export function steer(w: World, u: Unit, angle: number, room: number, dt: number
   return result;
 }
 
+/** Wohin fährt der andere? Wer einen Auftrag hat, ist gleich auf seinem Kurs, auch wenn er gerade erst wendet oder Fahrt aufnimmt. */
+function courseOf(n: Unit, c: Capsule): [vx: number, vz: number, hx: number, hz: number] {
+  const under = (n.order === 'move' || n.order === 'attackMove') && n.waypoint;
+  if (!under) return [Math.sin(n.heading) * n.speed, Math.cos(n.heading) * n.speed, c.hx, c.hz];
+  const [dx, dz] = [under[0] - n.x, under[1] - n.z];
+  const far = Math.hypot(dx, dz);
+  if (far < 2) return [0, 0, c.hx, c.hz];
+  const pace = Math.max(n.speed, n.def.speed * 0.7);
+  const half = Math.hypot(c.hx, c.hz);
+  return [(dx / far) * pace, (dz / far) * pace, (dx / far) * half, (dz / far) * half];
+}
+
+/** Im selben Verband unterwegs und etwa gleich schnell: Jeder hat seine Bahn, niemand muss ausweichen. */
+const inConvoy = (u: Unit, n: Unit): boolean =>
+  n.team === u.team && (n.goalCell === u.goalCell || (n.landAt !== null && u.landAt !== null)) && n.order === u.order && n.order !== 'idle' && n.def.speed > u.def.speed * SAILING.overtake;
+
+/** Liegt einer aus dem Verband dicht vor dem Bug, wird sein Tempo gehalten. */
+function convoyPace(u: Unit, angle: number): number {
+  const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+  let pace = 1;
+  for (const { u: n } of around(u, u.def.body.length + 20)) {
+    if (!n || !inConvoy(u, n)) continue;
+    const [dx, dz] = [n.x - u.x, n.z - u.z];
+    const along = dx * sin + dz * cos;
+    const room = along - (n.def.body.length + u.def.body.length) / 2;
+    if (along <= 0 || room > 6 || Math.abs(dx * cos - dz * sin) > (n.def.body.width + u.def.body.width) / 2 + 1) continue;
+    pace = Math.min(pace, Math.max(0.12, ((n.speed / u.def.speed) * Math.max(0, room + 2)) / 6));
+  }
+  return pace;
+}
+
+/** Kurse, die ein Schiff abwägt, als Abweichung vom geraden Weg. */
+const COURSES = Array.from({ length: 13 }, (_, i) => (i - 6) * 0.2);
+const ahead: Capsule = { x: 0, z: 0, hx: 0, hz: 0, r: 0 };
+const other: Capsule = { x: 0, z: 0, hx: 0, hz: 0, r: 0 };
+
+/**
+ * Schiffe wenden langsam und sind lang, deshalb schauen sie einige Sekunden voraus: Sie rechnen für mehrere Kurse durch,
+ * wo sie und die anderen dann sind, und nehmen den, der niemandem zu nahe kommt und am wenigsten vom Weg und vom bisherigen Kurs abweicht.
+ */
+function sail(w: World, u: Unit, angle: number, room: number, dt: number): Steering {
+  const { every, seconds, margin, patience, ghost } = SAILING;
+  if (room < u.closest - 0.8 || room > u.closest + 12) {
+    u.closest = room;
+    u.noProgressFor = 0;
+  } else u.noProgressFor += dt;
+  u.blockedFor = u.reverseFor = 0;
+  u.steerIn -= dt;
+  if (u.steerIn <= 0) {
+    u.steerIn = every * (0.8 + w.rng.next() * 0.4);
+    const { width, length } = u.def.body;
+    const pace = Math.max(u.speed, u.def.speed * 0.7);
+    const horizon = Math.min(seconds, room / pace);
+    // Steckt es zwischen anderen fest, schieben sie sich langsam aneinander vorbei
+    if (u.noProgressFor > patience && u.squeezeFor <= 0 && room > length) [u.squeezeFor, u.noProgressFor] = [ghost, 0];
+    const near = u.squeezeFor > 0 ? [] : around(u, pace * seconds + length + 30).filter((n) => n.u && !inConvoy(u, n.u));
+    const follow = u.squeezeFor > 0 ? 1 : convoyPace(u, angle);
+    let least = Infinity;
+    for (const offset of COURSES) {
+      const [sin, cos] = [Math.sin(angle + offset), Math.cos(angle + offset)];
+      let cost = Math.abs(offset) * 0.55 + Math.abs(offset - u.steerOffset) * SAILING.steady;
+      let slow = follow;
+      const half = (length - width) / 2;
+      [ahead.hx, ahead.hz, ahead.r] = [sin * half, cos * half, width / 2];
+      for (const { c, u: n } of near) {
+        const [vx, vz, hx, hz] = courseOf(n!, c);
+        [other.hx, other.hz, other.r] = [hx, hz, c.r];
+        for (let t = 0.8; t <= horizon; t += 0.8) {
+          [ahead.x, ahead.z] = [u.x + sin * pace * t, u.z + cos * pace * t];
+          [other.x, other.z] = [c.x + vx * t, c.z + vz * t];
+          const { distance } = gapBetween(ahead, other, gap);
+          if (distance >= margin) continue;
+          cost += ((margin - distance) / margin) * (1.6 / (1 + t * 0.5));
+          // Dicht vor dem Bug wird Fahrt weggenommen, statt aufzulaufen
+          const before = (c.x - u.x) * sin + (c.z - u.z) * cos;
+          if (distance < 1 && t < 3.3 && before > 0) slow = Math.min(slow, Math.max(0.15, (n!.speed / u.def.speed) * 0.8));
+        }
+      }
+      const probe = Math.min(room, length * 0.5 + pace * 2.5);
+      if (offset && !lineIsFree(w, u.x, u.z, u.x + sin * probe, u.z + cos * probe, Math.min(width / 2, 4))) cost += 2.5;
+      if (cost >= least) continue;
+      [least, u.steerOffset, u.steerPace] = [cost, offset, slow];
+    }
+  }
+  result.angle = angle + u.steerOffset;
+  result.pace = u.steerPace;
+  return result;
+}
+
 function decide(w: World, u: Unit, angle: number, room: number): void {
   const vehicle = Boolean(u.def.turnRate);
   const { width, length } = u.def.body;
@@ -134,7 +224,7 @@ function decide(w: World, u: Unit, angle: number, room: number): void {
       const a = angle + offset;
       const free = freeWay(w, u, neighbours, a, offset, look, front, r);
       // Lieber geradeaus und lieber auf der bisherigen Seite bleiben
-      const score = Math.min(1, free / look) - amount * 0.3 + (Math.abs(offset - u.steerOffset) < 0.16 ? 0.1 : 0) - (side !== u.steerSide && amount ? (swims(u) ? STEERING.shipKeepsSide : 0.06) : 0) + (traffic && offset === 0.3 * KEEP_RIGHT ? 0.2 : 0);
+      const score = Math.min(1, free / look) - amount * 0.3 + (Math.abs(offset - u.steerOffset) < 0.16 ? 0.1 : 0) - (side !== u.steerSide && amount ? 0.06 : 0) + (traffic && offset === 0.3 * KEEP_RIGHT ? 0.2 : 0);
       if (score <= best) continue;
       best = score;
       u.steerOffset = offset;
@@ -177,7 +267,6 @@ function faceToFace(u: Unit, angle: number): Unit | null {
 function freeWay(w: World, u: Unit, neighbours: Neighbour[], a: number, offset: number, look: number, front: number, r: number): number {
   const [sin, cos] = [Math.sin(a), Math.cos(a)];
   let free = look;
-  const ship = swims(u);
   const reach = look + front;
   path.x = u.x + sin * reach * 0.5;
   path.z = u.z + cos * reach * 0.5;
@@ -197,8 +286,7 @@ function freeWay(w: World, u: Unit, neighbours: Neighbour[], a: number, offset: 
     if (n.u && n.u.speed > 0.5) {
       // Fährt der andere in dieselbe Richtung, bleibt der Abstand; kommt er entgegen, schrumpft er doppelt.
       const same = (Math.sin(n.u.heading) * sin + Math.cos(n.u.heading) * cos) * n.u.speed;
-      // Schiffe sind so lang, dass sie sich sonst schon nebeneinander im Weg wären: Im Verband zählt, dass der andere gleich weg ist
-      distance += same > 0 ? same * (ship ? STEERING.convoy : 0.8) : same * 0.35;
+      distance += same > 0 ? same * 0.8 : same * 0.35;
     }
     if (distance < free) free = distance;
   }

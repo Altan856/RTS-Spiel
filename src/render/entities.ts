@@ -2,11 +2,10 @@
 import { HUMAN } from '../core/player';
 import { footing } from '../sim/airlift';
 import { rampInUse } from '../sim/landing';
-import { LANDING } from '../data/ships';
+import { DECK, LANDING, shipScale } from '../data/ships';
 import { Wakes } from './wakes';
 import { onSite, scaleOf } from './site';
 import { isWall } from '../sim/walls';
-import { DECK } from '../data/airfield';
 import { type Facing, facingAngle, unturned } from '../core/facing';
 import * as THREE from 'three';
 import { WALLS } from '../data/walls';
@@ -466,7 +465,7 @@ export class EntityRenderer {
     const y = SEA_LEVEL + wave.y;
     this.pick(this.ships, u.team, u.type)?.draw(
       u.team, x, y, z, wave.pitch - u.speed * 0.0035 * calm, heading, wave.roll + b.roll, wrapAngle(turret - heading),
-      u.def.mounts, (i) => lerpAngle(u.mounts[i]!.prev, u.mounts[i]!.angle, alpha), false, (i) => list?.[i + 1] ?? 0, u.type === 'landungsboot' ? this.rampOf(w, u, dt) : 0, u.id,
+      u.def.mounts, (i) => lerpAngle(u.mounts[i]!.prev, u.mounts[i]!.angle, alpha), false, (i) => list?.[i + 1] ?? 0, u.type === 'landungsboot' ? this.rampOf(w, u, dt) : 0, u.id, shipScale(u.type),
     );
     if (u.type === 'landungsboot') this.drawPassengers(u, x, y, z, heading);
     this.effects.wake(x, z, heading, u.speed, u.def.body.width, u.def.body.length, dt);
@@ -479,7 +478,7 @@ export class EntityRenderer {
     if (t >= 1) return;
     const side = r.id % 2 ? 1 : -1;
     const { length } = UNITS[r.type].body;
-    this.pick(this.ships, r.team, r.type)?.draw(r.team, r.x, SEA_LEVEL - t * t * (3 + length * 0.42), r.z, t * t * 0.55, r.heading, side * Math.min(1, t * 1.6) * 0.42, r.turretAngle, UNITS[r.type].mounts, (i) => UNITS[r.type].mounts![i]!.rest, true);
+    this.pick(this.ships, r.team, r.type)?.draw(r.team, r.x, SEA_LEVEL - t * t * (3 + length * 0.42), r.z, t * t * 0.55, r.heading, side * Math.min(1, t * 1.6) * 0.42, r.turretAngle, UNITS[r.type].mounts, (i) => UNITS[r.type].mounts![i]!.rest, true, () => 0, 0, 0, shipScale(r.type));
     if (dt > 0) this.effects.sinking(r.x, r.z, r.heading, length, t, dt);
   }
 
@@ -743,6 +742,9 @@ export class EntityRenderer {
     b.vapour = (b.vapour ?? 0) + (pulling - (b.vapour ?? 0)) * (1 - Math.exp(-dt * (pulling > (b.vapour ?? 0) ? VAPOUR.rise : VAPOUR.fall)));
     if (b.vapour > 0.03) this.vapour.add(x, y, z, b.pitch, heading, b.roll + spin, scale, b.vapour, this.time, u.id);
     if (dt > 0 && u.def.crew && f.phase === 'roll' && alt < DECK.freeAt) this.effects.catapult(x, y - 0.8, z, heading, dt);
+    // Vor dem Start läuft das Triebwerk gegen den Strahlabweiser hoch, bei der Landung raucht der Gummi
+    if (dt > 0 && u.def.crew && f.spool) this.effects.spoolUp(x, y - 0.8, z, heading, f.spool / DECK.spool, dt);
+    if (dt > 0 && u.def.crew && f.phase === 'rollout' && u.speed > 7) this.effects.hookSmoke(x, y - 0.8, z, heading, dt);
     if (dt <= 0 || u.speed < 4) return;
     // Nachbrenner beim Start, Kondensstreifen an den Flügelspitzen in engen Kurven
     const [sin, cos] = [Math.sin(heading), Math.cos(heading)];

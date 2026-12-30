@@ -40,7 +40,7 @@ export function orderMove(w: World, units: Unit[], kind: MoveKind, x: number, z:
   // Fahrzeuge zuerst in die Mitte, Infanterie füllt den Rand. Hubschrauber und Schiffe haben ihre eigene Ebene.
   for (const layer of LAYERS) {
     const left = units.filter((u) => layerOf(u) === layer).sort((a, b) => roomOf(b) - roomOf(a));
-    if (left.length) onWater(layer === 'sea', () => spreadOut(w, left, kind, x, z, layer === 'air'));
+    if (left.length) onWater(layer === 'sea', () => spreadOut(w, left, kind, x, z, layer === 'air', layer === 'sea' ? STEERING.fleetSpread : 1));
     if (layer === 'sea') keepOrder(units.filter((u) => layerOf(u) === layer));
   }
 }
@@ -68,7 +68,7 @@ function keepOrder(ships: Unit[]): void {
   }
 }
 
-function spreadOut(w: World, left: Unit[], kind: MoveKind, x: number, z: number, air: boolean): void {
+function spreadOut(w: World, left: Unit[], kind: MoveKind, x: number, z: number, air: boolean, stretch: number): void {
   const wanted = cellAt(x, z);
   const goalCell = freeCellNear(w, wanted);
   // Über Fels und Dächern darf nur geflogen werden.
@@ -77,7 +77,7 @@ function spreadOut(w: World, left: Unit[], kind: MoveKind, x: number, z: number,
   let from = 0;
   while (left.length) {
     const room = roomOf(left[0]!);
-    const spot = findSpot(w, gx, gz, room, air, taken, from);
+    const spot = findSpot(w, gx, gz, room, air, taken, from, stretch);
     if (!spot) {
       for (const u of left) setGoal(w, u, gx, gz, kind, goalCell);
       break;
@@ -97,11 +97,11 @@ function spreadOut(w: World, left: Unit[], kind: MoveKind, x: number, z: number,
 }
 
 function findSpot(
-  w: World, gx: number, gz: number, room: number, air: boolean, taken: { x: number; z: number; room: number }[], from: number,
+  w: World, gx: number, gz: number, room: number, air: boolean, taken: { x: number; z: number; room: number }[], from: number, stretch: number,
 ): { x: number; z: number; index: number } | null {
   for (let index = from; index < SPOTS.length; index++) {
-    const x = gx + SPOTS[index]![0];
-    const z = gz + SPOTS[index]![1];
+    const x = gx + SPOTS[index]![0] * stretch;
+    const z = gz + SPOTS[index]![1] * stretch;
     if (x < 2 || z < 2 || x > WORLD - 2 || z > WORLD - 2) continue;
     if (taken.some((t) => sq(t.x - x) + sq(t.z - z) < sq(t.room + room))) continue;
     if (!air && index > 0 && (isBlocked(w, cellAt(x, z)) || !lineIsFree(w, gx, gz, x, z, 0.3))) continue;

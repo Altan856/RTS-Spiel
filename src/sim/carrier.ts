@@ -1,6 +1,6 @@
 /** Flugzeugträger: hält eigene Jets bereit, zwei kreisen als Schutz, schickt sie auf Ziele in Reichweite und ersetzt verlorene. */
+import { DECK } from '../data/ships';
 import { formWing } from './orders';
-import { DECK } from '../data/airfield';
 import { findTarget, isDoomed } from './combat';
 import type { Building, Entity, Unit, World } from './types';
 import { GUARD } from '../data/rules';
@@ -13,8 +13,19 @@ export const isCarrier = (home: Building | Unit | undefined): home is Unit => ho
 /** Stellplatz an Deck, dreht mit dem Schiff. */
 export function deckPosition(ship: Unit, slot: number): [x: number, z: number] {
   const [side, forward] = DECK.slots[slot % DECK.slots.length]!;
+  return onShip(ship, side, forward);
+}
+
+/** Stelle an Deck in Kartenlage, sie fährt und dreht mit dem Schiff. */
+export function onShip(ship: Unit, side: number, forward: number): [x: number, z: number] {
   const [sin, cos] = [Math.sin(ship.heading), Math.cos(ship.heading)];
   return [ship.x + cos * side + sin * forward, ship.z - sin * side + cos * forward];
+}
+/** Und zurück: Kartenlage in Lage an Deck. */
+export function offShip(ship: Unit, x: number, z: number): [side: number, forward: number] {
+  const [sin, cos] = [Math.sin(ship.heading), Math.cos(ship.heading)];
+  const [dx, dz] = [x - ship.x, z - ship.z];
+  return [cos * dx - sin * dz, sin * dx + cos * dz];
 }
 
 export const crewOf = (w: World, ship: Unit): Unit[] => w.units.filter((u) => u.flight?.base === ship.id && !u.dead);
@@ -30,7 +41,7 @@ export function stepCarrier(w: World, ship: Unit, dt: number): void {
       const slot = Array.from({ length: count }, (_, i) => i).find((i) => !crewOf(w, ship).some((j) => j.flight!.slot === i))!;
       const [x, z] = deckPosition(ship, slot);
       spawnUnit(w, type, ship.team, x, z, {
-        heading: ship.heading,
+        heading: ship.heading + DECK.slots[slot % DECK.slots.length]![2],
         flight: { phase: 'parked', base: ship.id, slot, ammo: UNITS[type].jet!.ammo, alt: DECK.height, prevAlt: DECK.height, reload: 0, away: false, loiter: 0, wing: null },
       });
     }

@@ -796,6 +796,22 @@ export class Effects {
     }
   }
 
+  /** Jet auf dem Katapult: Nachbrenner wächst, der Strahlabweiser lenkt die Hitze nach oben, Dampf quillt aus der Schiene. */
+  spoolUp(x: number, y: number, z: number, heading: number, power: number, dt: number): void {
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    if (power > 0.35) this.afterburner(x - sin * 2.6, y + 0.8, z - cos * 2.6, dt * power);
+    if (!chance(30 + 40 * power, dt)) return;
+    this.smoke.add(x - sin * 4.6 + mid() * 1.4, y + 0.6 + rnd(), z - cos * 4.6 + mid() * 1.4, mid() * 0.6 - sin * 0.8, 2.2 + rnd() * 1.6, mid() * 0.6 - cos * 0.8, 1.1 + rnd() * 0.5, 0.5, 2.1, [0.8, 0.79, 0.77, 0.24 * power]);
+    this.smoke.add(x + sin * rnd() * 5, y, z + cos * rnd() * 5, mid() * 0.4, 0.5 + rnd() * 0.5, mid() * 0.4, 1.3 + rnd() * 0.6, 0.3, 1.5, [0.94, 0.96, 0.98, 0.42]);
+  }
+
+  /** Aufsetzen an Deck: kurze Wolken von den Reifen. */
+  hookSmoke(x: number, y: number, z: number, heading: number, dt: number): void {
+    if (!chance(46, dt)) return;
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    for (const k of [-0.8, 0.8]) this.smoke.add(x - sin * 0.8 + cos * k, y, z - cos * 0.8 - sin * k, mid() * 0.5, 0.35, mid() * 0.5, 0.8 + rnd() * 0.4, 0.25, 1.1, [0.82, 0.82, 0.82, 0.34]);
+  }
+
   /** Heulender Warnturm: Rundumlicht, zwei Suchscheinwerfer streichen über den Boden, Schallwellen gehen von den Trichtern aus. */
   siren(x: number, y: number, z: number, time: number, dt: number): void {
     const blink = Math.sin(time * 9) > 0 ? 1 : 0.35;

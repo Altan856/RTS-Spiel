@@ -224,10 +224,10 @@ export class ShipRenderer {
   }
 
   /** `turret`: Drehung des Hauptturms gegenüber dem Rumpf, `angles`: dasselbe für jedes Geschütz aus `mounts`. `recoil`: Rücklauf je Geschütz, −1 = Hauptturm. */
-  draw(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, turret: number, mounts: readonly MountDef[] = [], angles: (i: number) => number = () => 0, burnt = false, recoil: (i: number) => number = () => 0, ramp = 0, seed = 0): void {
+  draw(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, turret: number, mounts: readonly MountDef[] = [], angles: (i: number) => number = () => 0, burnt = false, recoil: (i: number) => number = () => 0, ramp = 0, seed = 0, scale = 1): void {
     const parts = this.batches[`${burnt}`]!;
     paintFor(team);
-    pose(x, y, z, 1, 1, 1, pitch, heading, roll, base);
+    pose(x, y, z, scale, scale, scale, pitch, heading, roll, base);
     parts.get('hull')!.push(base);
     if (this.pivot) parts.get('turret')?.push(pose(this.pivot.x - Math.sin(turret) * recoil(-1), this.pivot.y, this.pivot.z - Math.cos(turret) * recoil(-1), 1, 1, 1, 0, turret, 0, top).premultiply(base));
     this.radars.forEach(([name, at], i) => parts.get(name)!.push(pose(at.x, at.y, at.z, 1, 1, 1, 0, (burnt ? 0 : this.time * (i ? -2.6 : 1.9)) + seed * 1.7, 0, top).premultiply(base)));
@@ -237,7 +237,7 @@ export class ShipRenderer {
     mounts.forEach(({ part, at }, i) => {
       if (!part) return;
       const [a, back] = [angles(i), recoil(i)];
-      parts.get(part === 'turm' ? 'turret' : part)?.push(pose(at[0] - Math.sin(a) * back, at[2], at[1] - Math.cos(a) * back, 1, 1, 1, 0, a, 0, top).premultiply(base));
+      parts.get(part === 'turm' ? 'turret' : part)?.push(pose(at[0] / scale - Math.sin(a) * back, at[2] / scale, at[1] / scale - Math.cos(a) * back, 1, 1, 1, 0, a, 0, top).premultiply(base));
     });
   }
 }

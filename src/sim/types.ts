@@ -224,6 +224,8 @@ export interface Flight {
   lift?: { id: number; x: number; z: number; angle: number; index: number; count: number; stage: 'gather' | 'entry' | 'run'; waited: number; next: number } | null;
   /** Rollt auf dem Träger: Lage ab der Schiffsmitte, seitlich und nach vorn. */
   deck?: [number, number];
+  /** Auf dem Katapult: so lange läuft das Triebwerk schon hoch. */
+  spool?: number;
   waited?: number;
   /** Bordjet mit eigenem Befehl des Spielers. Er gehört erst wieder zur Decksbereitschaft, wenn der Auftrag endet. */
   free?: boolean;

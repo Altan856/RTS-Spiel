@@ -124,8 +124,8 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     requires: 'raffinerie', sight: 8, height: 7.2, income: 13, limit: 5,
   },
   werft: {
-    name: 'Hafen', text: 'Baut Schiffe. Muss an tiefem Wasser stehen, halb an Land und halb im Meer.', cost: 1400, size: 7, scale: 1.42, hp: 1600, power: -4, buildTime: 16,
-    requires: 'raffinerie', sight: 11, height: 7.1, shore: true,
+    name: 'Hafen', text: 'Baut Schiffe. Muss an tiefem Wasser stehen, halb an Land und halb im Meer.', cost: 1400, size: 10, scale: 2.03, hp: 1900, power: -4, buildTime: 16,
+    requires: 'raffinerie', sight: 13, height: 10.2, shore: true,
   },
   flugfeld: {
     name: 'Flughafen', text: 'Baut Jets, Hubschrauber und Drohnen. Zwei Startbahnen und Platz für sechs Jets. Jäger steigen von selbst auf, wenn feindliche Flugzeuge kommen.', cost: 1200, size: 11, hp: 2200, power: -4, buildTime: 17,

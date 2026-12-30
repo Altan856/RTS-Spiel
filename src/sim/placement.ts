@@ -3,7 +3,9 @@ import { HILLS } from '../data/landscape';
 import { type Facing, turned, unturned } from '../core/facing';
 import { type BuildingDef, BUILDINGS, type BuildingType } from '../data/buildings';
 import { RULES } from '../data/rules';
-import { CELL, cellAt, GRID, groundAt, lakeField, ORE_AT, ROAD_CELLS, ROCK_CELLS, SEA_CELLS, WORLD } from '../map/terrain';
+import { CELL, cellAt, GRID, groundAt, lakeField, ORE_AT, ROAD_CELLS, ROCK_CELLS, SEA_CELLS, SEA_ROOM, WORLD } from '../map/terrain';
+import { HARBOUR } from '../data/ships';
+import { UNITS, type UnitType } from '../data/units';
 import { cellsUnder, doorOf, isWalled } from './pathing';
 import type { Building, World } from './types';
 
@@ -29,7 +31,7 @@ export function whyNotHere(w: World, type: BuildingType, x: number, z: number, b
   }
   if (def.shore) {
     if (wet < cells * 0.35 || dry < cells * 0.15) return 'Der Hafen muss halb an Land und halb im Wasser stehen';
-    if (launchCell(w, x, z, half) < 0) return 'Hier ist das Wasser zu flach für Schiffe';
+    if (launchCell(w, x, z, half) < 0) return 'Hier ist das Wasser zu flach oder zu eng für Schiffe';
   }
   if (!def.shore && slopeUnder(x, z, half) > (def.hub ? HILLS.platform : HILLS.buildable)) return 'Das Gelände ist hier zu steil';
   // Fahrzeuge brauchen vor dem Tor Platz zum Rangieren.
@@ -72,12 +74,36 @@ const isWater = (c: number): boolean => lakeField((c % GRID) + 0.5, Math.floor(c
 export function launchCell(w: World, x: number, z: number, half: number): number {
   let best = -1;
   let nearest = Infinity;
-  for (const c of cellsInside(x - half - 7, z - half - 7, x + half + 7, z + half + 7)) {
+  const { reach } = HARBOUR;
+  for (const c of cellsInside(x - half - reach, z - half - reach, x + half + reach, z + half + reach)) {
     const [cx, cz] = [((c % GRID) + 0.5) * CELL, (Math.floor(c / GRID) + 0.5) * CELL];
     const out = Math.max(Math.abs(cx - x), Math.abs(cz - z)) - half;
-    if (!SEA_CELLS[c] || w.occupied[c] || out < 1.5) continue;
+    if (SEA_ROOM[c]! < HARBOUR.room || w.occupied[c] || out < 1.5) continue;
     const d = Math.abs(out - 5);
     if (d < nearest) [nearest, best] = [d, c];
+  }
+  return best;
+}
+
+/** Liegeplatz für ein neues Schiff: nah am Hafen, mit Wasser unter dem ganzen Rumpf und Abstand zu allen anderen. */
+export function launchSpot(w: World, type: UnitType, b: Building): [x: number, z: number] | null {
+  const { length, width } = UNITS[type].body;
+  const half = (b.def.size * CELL) / 2;
+  const reach = half + HARBOUR.basin + length;
+  const room = Math.max(3, Math.min(HARBOUR.room, Math.ceil(width / CELL)));
+  const ships = w.units.filter((u) => u.def.armor === 'ship' && !u.dead);
+  let best: [number, number] | null = null;
+  let least = Infinity;
+  for (const c of cellsInside(b.x - reach, b.z - reach, b.x + reach, b.z + reach)) {
+    if (SEA_ROOM[c]! < room || w.occupied[c]) continue;
+    const [cx, cz] = [((c % GRID) + 0.5) * CELL, (Math.floor(c / GRID) + 0.5) * CELL];
+    const out = Math.max(Math.abs(cx - b.x), Math.abs(cz - b.z)) - half;
+    // Der Bug zeigt vom Hafen weg, das Heck darf nicht in den Kai ragen
+    if (out < length * 0.5 + 1 || out >= least) continue;
+    if (ships.some((u) => Math.hypot(u.x - cx, u.z - cz) < (u.def.body.length + length) * 0.42)) continue;
+    const stern = cellAt(cx - ((cx - b.x) / Math.hypot(cx - b.x, cz - b.z)) * length * 0.4, cz - ((cz - b.z) / Math.hypot(cx - b.x, cz - b.z)) * length * 0.4);
+    if (!SEA_CELLS[stern]) continue;
+    [best, least] = [[cx, cz], out];
   }
   return best;
 }

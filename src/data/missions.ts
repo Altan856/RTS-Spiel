@@ -89,7 +89,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         outcome: 'Die Nachschubstraße ist frei. Gute Arbeit, General.',
         goals: [{ type: 'bauen', building: 'werft', count: 1, text: 'Baue einen Hafen' }, { type: 'zerstoeren', building: 'werft', text: 'Zerstöre den feindlichen Hafen' }, { type: 'vernichten', text: 'Zerschlage die GRF an der Küste' }],
         start: [{ team: 0, building: 'kraftwerk', x: 6, z: -1 }],
-        events: [{ at: 240, text: 'Der Träger ist da. Du hast das Kommando über sechs Jets.', units: { team: 0, list: ['traeger'], x: 24, z: -20 } }],
+        events: [{ at: 240, text: 'Der Träger ist da. Du hast das Kommando über acht Jets.', units: { team: 0, list: ['traeger'], x: 24, z: -20 } }],
       },
       {
         title: 'Straßenkampf', map: 'kreuzstadt', general: 'panzer', foe: { country: 'grf', general: 'panzer' }, difficulty: 1, money: 13000, foeMoney: 12000,

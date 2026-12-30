@@ -165,12 +165,13 @@ it('ohne Auftrag kreisen zwei Jets als Schutz über dem Träger, mit Auftrag fli
   run(w, 120);
   const jets = w.units.filter((u) => u.flight?.base === ship.id);
   const flying = (): number => jets.filter((u) => u.flight!.phase !== 'parked').length;
-  expect(jets).toHaveLength(6);
+  expect(jets).toHaveLength(8);
   expect(flying()).toBe(2);
   for (const j of jets.filter((u) => u.flight!.phase === 'fly')) expect(Math.hypot(j.x - ship.x, j.z - ship.z)).toBeLessThan(45);
   expect(execute(w, 0, { type: 'strike', units: [ship.id], x: 100, z: 100 })).toBe('');
-  run(w, 6);
-  expect(flying()).toBe(6);
+  // Paarweise vom Katapult, das dauert eine halbe Minute
+  run(w, 40);
+  expect(flying()).toBe(8);
 });
 
 it('das Landungsboot holt Soldaten selbst ab, setzt sie am getippten Ufer ab, und sie rücken vor', () => {
@@ -265,7 +266,7 @@ describe('Boote und Träger im Verband', () => {
     const ship = spawnUnit(w, 'traeger', 0, 15, 15, { heading: 0 });
     run(w, 1);
     const jets = (): Unit[] => w.units.filter((u) => u.flight?.base === ship.id && !u.dead);
-    expect(jets().length).toBe(6);
+    expect(jets().length).toBe(8);
     const strike = (): void => void expect(execute(w, 0, { type: 'strike', units: [ship.id], target: foe.id })).toBe('');
     strike();
     run(w, 75);
@@ -279,6 +280,6 @@ describe('Boote und Träger im Verband', () => {
       run(w, 1);
       for (const j of jets()) if (j.flight!.phase === 'fly') flew.add(j.id);
     }
-    expect(flew.size).toBe(6);
+    expect(flew.size).toBe(8);
   });
 });

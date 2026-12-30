@@ -2,6 +2,7 @@
  * Bewaffnung der Schiffe außer dem Hauptturm: weitere Geschütze, Nahbereichsabwehr, Flugabwehrraketen und Railgun.
  * Jedes sucht sich sein Ziel selbst. Modell-Skript und Spiel benutzen dieselben Lagen.
  */
+import type { UnitType } from './units';
 import type { WeaponDef, WeaponKind } from './weapons';
 
 /** Drehbare Teile im Schiffsmodell. */
@@ -80,20 +81,81 @@ export const LANDING = {
   /** An Land fächern sie sich in diesem Umkreis auf. */
   fan: { ahead: 9, angle: 1.9, gap: 1.35 },
 } as const;
-const spread = (long: number, list: readonly MountDef[]): readonly MountDef[] => list.map((m) => ({ ...m, at: [m.at[0], m.at[1] * long, m.at[2]] as const }));
+/** So viel größer als gebaut fahren die Schiffe. Neben einem Panzer soll man sehen, dass es Schiffe sind. Rümpfe, Geschütze und Mündungen wachsen gemeinsam. */
+export const SHIP_SCALE: Partial<Record<UnitType, number>> = { patrouille: 1.3, zerstoerer: 1.42, kreuzer: 1.42, schlachtschiff: 1.45, traeger: 1.5 };
+export const shipScale = (type: UnitType): number => SHIP_SCALE[type] ?? 1;
+
+const grownMuzzle = (m: WeaponDef['muzzle'], k: number): WeaponDef['muzzle'] => ({ forward: m.forward * k, height: m.height * k, ...(m.side !== undefined && { side: m.side * k }) });
+/** Hauptwaffe eines Schiffs in seiner wirklichen Größe. */
+export const shipWeapon = (type: UnitType, weapon: WeaponDef): WeaponDef => ({ ...weapon, muzzle: grownMuzzle(weapon.muzzle, shipScale(type)) });
+/** Umriss eines Schiffs in seiner wirklichen Größe. */
+export const shipBody = (type: UnitType, width: number, length: number): { width: number; length: number } => ({ width: width * shipScale(type), length: length * shipScale(type) });
+const spread = (type: UnitType, long: number, list: readonly MountDef[]): readonly MountDef[] => {
+  const k = shipScale(type);
+  return list.map((m) => ({
+    ...m, at: [m.at[0] * k, m.at[1] * long * k, m.at[2] * k] as const, weapon: { ...m.weapon, muzzle: grownMuzzle(m.weapon.muzzle, k) },
+    ...(m.air && { air: { ...m.air, muzzle: grownMuzzle(m.air.muzzle, k) } }),
+  }));
+};
 
 export const MOUNTS = {
   // Kleine Boote leben von ihren Raketen: im Schwarm gefährlich für die Großen
-  patrouille: spread(SHIP_LONG.patrouille, [{ ...launcher([0, -2.7, 1.05], PI), weapon: { ...launcher([0, 0, 0], 0).weapon, damage: 88, cooldown: 3.4, range: 26 } }, tubes([1.1, 0.6, 0.9], PI / 2, 1), tubes([-1.1, 0.6, 0.9], -PI / 2, 1)]),
-  zerstoerer: spread(SHIP_LONG.zerstoerer, [gun([0, -6.1, 1.5], PI), close([0, -3.3, 3.05], PI, 2.5), cells([0, 3.1, 1.75]), tubes([1.5, -1, 1.2], PI / 2), tubes([-1.5, -1, 1.2], -PI / 2)]),
-  kreuzer: spread(SHIP_LONG.kreuzer, [rail([0, 7.1, 1.85], 0), gun([0, -8, 1.65], PI), close([1.75, -4.4, 2.95], PI * 0.62, 1.7), close([-1.75, -4.4, 2.95], -PI * 0.62, 1.7), cells([0, 4.9, 1.85])]),
-  schlachtschiff: spread(SHIP_LONG.schlachtschiff, [
+  patrouille: spread('patrouille', SHIP_LONG.patrouille, [{ ...launcher([0, -2.7, 1.05], PI), weapon: { ...launcher([0, 0, 0], 0).weapon, damage: 88, cooldown: 3.4, range: 26 } }, tubes([1.1, 0.6, 0.9], PI / 2, 1), tubes([-1.1, 0.6, 0.9], -PI / 2, 1)]),
+  zerstoerer: spread('zerstoerer', SHIP_LONG.zerstoerer, [gun([0, -6.1, 1.5], PI), close([0, -3.3, 3.05], PI, 2.5), cells([0, 3.1, 1.75]), tubes([1.5, -1, 1.2], PI / 2), tubes([-1.5, -1, 1.2], -PI / 2)]),
+  kreuzer: spread('kreuzer', SHIP_LONG.kreuzer, [rail([0, 7.1, 1.85], 0), gun([0, -8, 1.65], PI), close([1.75, -4.4, 2.95], PI * 0.62, 1.7), close([-1.75, -4.4, 2.95], -PI * 0.62, 1.7), cells([0, 4.9, 1.85])]),
+  schlachtschiff: spread('schlachtschiff', SHIP_LONG.schlachtschiff, [
     triple([0, 5.2, 2.85], 0), triple([0, -7.3, 1.95], PI),
     gun([2.35, 1.6, 2.4], PI * 0.5, 1.35), gun([-2.35, 1.6, 2.4], -PI * 0.5, 1.35), gun([2.35, -2.4, 2.4], PI * 0.55, 1.35), gun([-2.35, -2.4, 2.4], -PI * 0.55, 1.35),
     close([1.35, 3.1, 4.5], 0.7, 1.9), close([-1.35, 3.1, 4.5], -0.7, 1.9), rail([0, -4.3, 4.35], PI, 2.5), cells([0, -10, 2.1]),
   ]),
-  traeger: [close([-4.6, -15.2, 2.55], -PI * 0.6, 2.2), launcher([4.7, -16.2, 2.55], PI * 0.7, 2.2), launcher([-4.4, 10.2, 2.55], -PI * 0.4, 2.2), cells([4.75, 10.4, 2.6])],
+  traeger: spread('traeger', 1, [close([-4.6, -15.2, 2.55], -PI * 0.6, 2.2), launcher([4.7, -16.2, 2.55], PI * 0.7, 2.2), launcher([-4.4, 10.2, 2.55], -PI * 0.4, 2.2), cells([4.75, 10.4, 2.6])]),
   landungsboot: ([[1.76, 1.2], [-1.76, -1.2]] as const).map(([x, side]): MountDef => ({
     part: 'mg', at: [x * LANDING.scale, -1.9 * LANDING.scale * LANDING.long, 1.4 * LANDING.scale], rest: side * 0.4, arc: 2, rate: 6, weapon: { kind: 'mg', damage: 8, cooldown: 0.18, range: 13, muzzle: { forward: 0.95, height: 0.45 } },
   })),
 } satisfies Record<string, readonly MountDef[]>;
+
+/**
+ * Deck des Flugzeugträgers, wie es im Modell gezeichnet ist: seitlich und nach vorn ab der Schiffsmitte.
+ * `slots`: Stellplätze mit Drehung gegenüber dem Bug. `strip`: Landebahn schräg über das Deck, vom Heck nach links vorn.
+ */
+export const DECK_PLAN = {
+  height: 2.6,
+  slots: [[3.55, -10.3, -0.75], [3.55, -13.1, -0.75], [3.55, -15.9, -0.75], [3.6, -0.9, -0.75], [3.6, 1.9, -0.75], [3.6, 4.7, -0.75], [0.75, -1.6, -0.75], [0.75, 1.2, -0.75]],
+  catapults: [[-1.75, 6.4], [1.85, 6.4]],
+  strip: { from: [0.35, -17.6], to: [-3.75, 7] },
+  /** Rollgasse zwischen Landebahn und Insel. */
+  lane: [2.05, 3.4],
+} as const;
+const K = shipScale('traeger');
+
+/** Dasselbe in Spieleinheiten, dazu die Regeln für Starts und Landungen. */
+export const DECK = {
+  slots: DECK_PLAN.slots.map(([x, z, turn]) => [x * K, z * K, turn] as const),
+  /** Höhe über dem Wasser, mit der die Jets an Deck rechnen. */
+  height: DECK_PLAN.height * K + 0.9,
+  /** Ab hier hebt der Jet ab, dort beginnt auch die Schanze mancher Träger. */
+  lift: 13.8 * K,
+  /** Zwei Katapulte nebeneinander, von dort starten beide Jets einer Rotte zugleich. */
+  catapults: DECK_PLAN.catapults.map(([x, z]) => [x * K, z * K] as const),
+  strip: { from: [DECK_PLAN.strip.from[0] * K, DECK_PLAN.strip.from[1] * K], to: [DECK_PLAN.strip.to[0] * K, DECK_PLAN.strip.to[1] * K] } as const,
+  lane: [DECK_PLAN.lane[0] * K, DECK_PLAN.lane[1] * K] as const,
+  taxi: 8.5,
+  /** Am Katapult: so lange läuft das Triebwerk hoch, ehe es losgeht. Dann schießt es den Jet mit dieser Beschleunigung über den Bug. */
+  spool: 1.3,
+  thrust: 34,
+  /** Ab dieser Höhe fliegt der Jet frei. */
+  freeAt: 8.2,
+  /** So weit hinter dem Heck beginnt der Endanflug, in dieser Höhe. */
+  approach: 42,
+  approachAlt: 11,
+  /** Aufsetzpunkt und Haltepunkt nach dem Fangseil, Anteil der Landebahn. */
+  touchdown: 0.2,
+  hooked: 0.62,
+  /** Der Nächste beginnt den Endanflug erst, wenn der Vordermann schon so nah am Deck ist. */
+  spacing: 20,
+  /** Abstand des Anflugpunkts vom Kartenrand. */
+  edge: 14,
+};
+
+/** Hafen: So viele Zellen freies Wasser braucht es davor, so weit draußen darf es liegen, und so weit reicht das Hafenbecken für neue Schiffe. */
+export const HARBOUR = { room: 5, reach: 12, basin: 26 };

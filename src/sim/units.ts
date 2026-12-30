@@ -5,7 +5,7 @@ import { isEvent } from './variety';
 import { laneAhead } from './march';
 import { clamp, lerp, sq, turnTowards, wrapAngle } from '../core/math';
 import { DIFFICULTIES } from '../data/difficulty';
-import { ALERT, FLARES, HARVEST, RANKS, RULES, SQUEEZE, STEERING, TRANSPORT } from '../data/rules';
+import { ALERT, FLARES, HARVEST, RANKS, RULES, SAILING, SQUEEZE, STEERING, TRANSPORT } from '../data/rules';
 import { UPGRADE_FACTORS } from '../data/upgrades';
 import { cellAt, heightAt, ROAD_CELLS, STREETS, WORLD } from '../map/terrain';
 import { aimAt, damageRaw, destroy, findTarget, isDoomed, reload, shoot, turnTurret } from './combat';
@@ -385,7 +385,7 @@ export function moveTowards(
       u.repathIn = 0.16 + w.rng.next() * 0.06;
       const lane = forced ? null : laneAhead(u);
       const roomy = isWide(u) && !forced;
-      const width = roomy ? u.def.body.width / 2 : 0.6;
+      const width = roomy ? Math.min(u.def.body.width / 2, RULES.widest) : 0.6;
       let point: [number, number] | null = [tx, tz];
       if (lane && lineIsFree(w, u.x, u.z, lane[0], lane[1], width)) point = lane;
       else if ((roomy && !u.march && goalDist > RULES.roadsFrom && STREETS.roads.length > 0) || !lineIsFree(w, u.x, u.z, tx, tz, width)) {
@@ -417,7 +417,9 @@ export function moveTowards(
   if (u.def.turnRate) {
     u.heading = wrapAngle(u.heading + clamp(turn, -u.def.turnRate * dt, u.def.turnRate * dt));
     // Fahrzeuge bremsen in Kurven und vor dem Ziel. Sie fahren dorthin, wohin sie zeigen, nie seitwärts.
-    const alignment = sq(Math.max(0, Math.cos(turn)));
+    const straight = sq(Math.max(0, Math.cos(turn)));
+    // Schiffe drehen in Fahrt, in einem Bogen statt auf der Stelle
+    const alignment = swims(u) && goalDist > u.def.body.length * 0.7 ? Math.max(SAILING.drift, straight) : straight;
     const near = swims(u) ? u.def.body.length * RULES.shipBrake : 3;
     const braking = goalDist < near ? Math.max(0.35, goalDist / near) : 1;
     const wanted = top * alignment * braking * way.pace;

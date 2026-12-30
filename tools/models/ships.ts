@@ -2,8 +2,7 @@
  * Schiffe und Häfen aller Länder. Die Wasserlinie liegt bei y = 0, der Bug zeigt nach +z.
  * Lagen und Schussfelder der Geschütze stehen in `src/data/ships.ts`, hier entsteht jedes Teil einmal, das Spiel setzt es an seine Plätze.
  */
-import { DECK } from '../../src/data/airfield.ts';
-import { LANDING, SHIP_LONG } from '../../src/data/ships.ts';
+import { DECK_PLAN, LANDING, SHIP_LONG } from '../../src/data/ships.ts';
 import { DARK, FORWARD, GLASS, STEEL } from './armour.ts';
 import { barrel, cooler, crate, flag, floodlight, sandbags } from './buildings.ts';
 import type { Part } from './glb.ts';
@@ -669,7 +668,7 @@ function deckHelicopter(m: Mesh, p: Paint, x: number, y: number, z: number, turn
  */
 function carrier(s: Style, p: Paint): ModelSource {
   const m = new Mesh();
-  const y = DECK.height - 0.9;
+  const y = DECK_PLAN.height;
   const deckTone = p.form === 'frachter' ? '#6d6350' : '#363b3e';
   hull(m, p, { l: 18, w: 3.7, d: y - 0.75, sheer: 0.1, stern: 0.88, flare: 0.9 }, { rail: [0.02, 0.03] });
   // Flugdeck: hinten breit, links ragt das Schrägdeck weit über den Rumpf hinaus
@@ -685,7 +684,7 @@ function carrier(s: Style, p: Paint): ModelSource {
 
   // Landebahn: von der Heckmitte schräg nach links vorn, 9 Grad gegen den Rumpf
   const strip = (t: number, side: number): [number, number] => {
-    const [ax, az, bx, bz] = [0.35, -17.6, -3.75, 7.0];
+    const [ax, az, bx, bz] = [...DECK_PLAN.strip.from, ...DECK_PLAN.strip.to];
     const l = Math.hypot(bx - ax, bz - az);
     return [ax + (bx - ax) * t + ((bz - az) / l) * side, az + (bz - az) * t - ((bx - ax) / l) * side];
   };
@@ -701,21 +700,26 @@ function carrier(s: Style, p: Paint): ModelSource {
     for (const [x, z] of [[ax, az], [bx, bz]] as const) m.use('metall', '#565d60').box(0.24, 0.07, 0.24, { at: [x, y, z], bevel: 0.02 });
   }
   // Katapulte: Schiene, Dampfschlitz, Startstellung, hochgeklappter Strahlabweiser
-  const catapult = (x0: number, z0: number, x1: number, z1: number): void => {
+  const catapult = (x0: number, z0: number, x1: number, z1: number, raised = true): void => {
     const turn = Math.atan2(x1 - x0, z1 - z0);
     line(x0, z0, x1, z1, 0.3, '#22272a', 0.014);
     line(x0, z0, x1, z1, 0.07, '#8d9698', 0.02);
     m.group({ at: [x0, y, z0], rot: [0, turn, 0] }, () => {
       m.use('lack', '#e9d36a').box(1.3, 0.012, 0.07, { at: [0, 0, 0.2], bevel: 0 });
+      // Auf der Landebahn liegt der Strahlabweiser flach im Deck
+      if (!raised) {
+        m.use('metall', '#4b5256').box(2.1, 0.012, 0.9, { at: [0, 0, -3.1], bevel: 0 });
+        return m;
+      }
       m.use('metall', '#4b5256').box(2.1, 0.9, 0.09, { at: [0, 0, -3.1], rot: [-0.72, 0, 0], bevel: 0.02 });
       for (let i = 0; i < 5; i++) m.use('metall', '#2b3134').box(0.05, 0.86, 0.1, { at: [-0.84 + i * 0.42, 0.01, -3.06], rot: [-0.72, 0, 0], bevel: 0 });
       for (const k of SIDES) m.use('metall', '#70787b').rod([k * 0.7, 0.05, -3.5], [k * 0.7, 0.5, -3.3], 0.04, 5);
       return m;
     });
   };
-  for (const [x, z] of DECK.catapults) catapult(x, z, x * 0.92, 17.6);
-  catapult(-2.55, -2.2, -4.35, 7.6);
-  catapult(-4.05, -3.2, -5.15, 5.4);
+  for (const [x, z] of DECK_PLAN.catapults) catapult(x, z, x * 0.92, 17.6);
+  catapult(-2.55, -2.2, -4.35, 7.6, false);
+  catapult(-4.05, -3.2, -5.15, 5.4, false);
 
   // Vier Außenaufzüge, darunter das offene Hangartor mit Licht
   for (const [x, z, w, l] of [[5.1, 1.4, 2.0, 3.3], [5.1, 6.2, 2.0, 3.3], [5.2, -11.4, 2.0, 3.3], [-5.3, -10.6, 1.9, 3.1]] as const) {
@@ -727,7 +731,13 @@ function carrier(s: Style, p: Paint): ModelSource {
     m.use('licht', '#ffd9a0', 1, 0.7).box(0.06, 0.07, l * 0.7, { at: [k * 3.69, y - 0.84, z], bevel: 0 }).set({ glow: 0 });
     for (const e of SIDES) m.use('metall', '#6b7376').rod([k * 3.7, y - 1.3, z + e * l * 0.42], [x + k * w * 0.4, y - 0.26, z + e * l * 0.42], 0.06, 5);
   }
-  for (const [sx, sz] of DECK.slots) m.use('lack', '#e9d36a').lathe([[0.36, 0], [0.42, 0], [0.42, 0.012], [0.36, 0.012]], 18, { at: [sx, y, sz] });
+  // Stellplätze: Kreis fürs Bugrad, dahinter die schräge Linie, an der die Jets ausgerichtet stehen
+  for (const [sx, sz, turn] of DECK_PLAN.slots) {
+    m.use('lack', '#e9d36a').lathe([[0.3, 0], [0.35, 0], [0.35, 0.012], [0.3, 0.012]], 18, { at: [sx, y, sz] });
+    line(sx - Math.sin(turn) * 1.6, sz - Math.cos(turn) * 1.6, sx + Math.sin(turn) * 1.6, sz + Math.cos(turn) * 1.6, 0.05, '#e9d36a');
+  }
+  // Rollgasse nach vorn, gestrichelt
+  for (let i = 0; i < 16; i++) line(DECK_PLAN.lane[0], -15.6 + i * 1.18, DECK_PLAN.lane[0], -15.1 + i * 1.18, 0.06, '#cfd2cb');
 
   // Galerien mit Netzen, Rettungsinseln, umgelegte Antennen, Randbefeuerung
   for (const k of SIDES) for (let i = 0; i < 26; i++) {
@@ -778,20 +788,20 @@ function carrier(s: Style, p: Paint): ModelSource {
   }
 
   // Schlepper, Löschwagen, Waffenwagen und Kran hinter der Insel
-  for (const [x, z, c] of [[1.35, -5.2, '#d8b52c'], [1.0, 2.6, '#d8b52c'], [4.6, 3.8, '#c43a2c'], [3.4, -8.4, '#d8b52c']] as const) {
+  for (const [x, z, c] of [[-4.3, -6.3, '#d8b52c'], [-4.4, -7.6, '#d8b52c'], [-4.3, -9.0, '#c43a2c'], [4.9, 6.9, '#d8b52c']] as const) {
     m.use('lack', c).box(0.46, 0.26, 0.8, { at: [x, y + 0.08, z], bevel: 0.04 }).box(0.36, 0.2, 0.26, { at: [x, y + 0.32, z - 0.18], bevel: 0.03 });
     for (const k of SIDES) for (const e of SIDES) m.use('gummi', '#1b1b1a').cylinder(0.1, 0.1, 0.08, 10, { at: [x + k * 0.22 - 0.04, y + 0.1, z + e * 0.25], rot: [0, 0, -PI / 2] });
   }
-  for (const [x, z] of [[2.5, -7.4], [2.3, 1.1]] as const) {
+  for (const [x, z] of [[4.9, -2.55], [-3.6, -6.9]] as const) {
     m.use('metall', '#6a7174').box(0.62, 0.06, 0.9, { at: [x, y + 0.12, z], bevel: 0.01 });
     for (let i = 0; i < 3; i++) m.use('lack', '#d5d7d0').cylinder(0.075, 0.075, 0.8, 8, { at: [x - 0.2 + i * 0.2, y + 0.26, z - 0.4], rot: FORWARD, bevel: 0.03 });
   }
-  m.use('lack', '#d8b52c').box(0.8, 0.5, 1.5, { at: [4.6, y + 0.12, -8.9], bevel: 0.04 }).rod([4.6, y + 0.5, -9.3], [4.6, y + 2.4, -8.0], 0.08, 6);
+  m.use('lack', '#d8b52c').box(0.8, 0.5, 1.5, { at: [-4.6, y + 0.12, -11.6], bevel: 0.04 }).rod([-4.6, y + 0.5, -12.0], [-4.6, y + 2.4, -10.7], 0.08, 6);
   deckHelicopter(m, p, -3.55, y, -14.4, 0.5);
   // Decksmannschaft: Einweiser an den Katapulten, Waffenleute, Tankwarte
   const crew: [number, number, number, number, boolean?][] = [
-    [-0.2, 8.2, 1, PI, true], [0.35, 5.2, 0, 1.2], [3.6, 7.9, 1, -2.2, true], [3.7, 4.4, 0, 0.4], [1.9, -1.9, 1, 1.6, true], [2.0, 1.8, 2, 0.5], [2.75, 1.5, 2, -1.8], [2.1, -7.0, 2, 2.4], [2.9, -7.9, 3, 0.2],
-    [1.6, -10.3, 4, 1.1], [1.7, -13.0, 3, -1.2], [-1.9, -9.8, 4, 0.8], [-1.7, -5.0, 5, 2.9], [3.8, -2.6, 5, -1.4], [3.7, -8.2, 4, 0.3], [-4.9, -4.3, 5, PI * 0.9, true], [-4.8, -5.0, 5, PI], [-3.4, -1.1, 0, 0.2], [-2.7, -3.4, 1, 0.3, true], [1.5, 6.6, 3, 2.2],
+    [-0.1, 8.4, 1, PI, true], [0.15, 5.4, 0, 1.2], [3.5, 8.3, 1, -2.2, true], [3.6, 6.9, 0, 0.4], [4.95, 0.5, 2, 0.5], [4.9, 3.3, 2, -1.8], [3.5, -7.95, 3, 0.2], [3.65, -2.6, 4, 1.1],
+    [5.0, -11.7, 3, -1.2], [5.0, -14.5, 4, 0.8], [-3.9, -5.2, 5, 2.9], [-4.9, -4.3, 5, PI * 0.9, true], [-4.8, -5.0, 5, PI], [-5.1, -1.1, 0, 0.2], [-3.7, -8.2, 1, 0.3], [0.1, 3.4, 3, 2.2], [-0.2, -3.6, 1, 1.6, true], [-4.9, 1.4, 4, 0.6], [3.4, 11.6, 0, -2.6, true], [-2.6, 12.4, 0, 2.4, true],
   ];
   for (const [x, z, vest, turn, signal] of crew) sailor(m, x, y, z, VESTS[vest]!, turn, signal);
 
@@ -806,6 +816,93 @@ function carrier(s: Style, p: Paint): ModelSource {
       ],
     },
   });
+}
+
+/** Ausbau des Hafens: Schiff auf der Helling, Hammerkran, Leitturm, Tanks und Containerlager. */
+function harbourYard(m: Mesh, s: Style, wood: boolean, half: number): void {
+  const steel = wood ? '#7a6a4a' : '#5f686b';
+  const paint = wood ? '#8a6a42' : '#c49a2e';
+  // Helling unter dem Portalkran: Schiffsrohbau auf Pallen, Mennige unten, Spanten vorn noch offen, rundum Gerüst
+  const [dx, dz] = [2.65, -2.5];
+  m.use('metall', '#3b3f40').box(2.7, 0.03, 4.5, { at: [dx, 0.2, dz], bevel: 0 });
+  for (const k of SIDES) m.use('lack', '#d8b52c').box(0.07, 0.035, 4.5, { at: [dx + k * 1.36, 0.2, dz], bevel: 0 });
+  for (let i = 0; i < 6; i++) m.use('holz', '#6e5333', 0.9 + (i % 2) * 0.15).box(1.0, 0.24, 0.2, { at: [dx, 0.22, dz - 1.8 + i * 0.72], bevel: 0 });
+  const rib = (z: number): number => 0.92 * Math.max(0.1, 1 - Math.max(0, (z + 0.4) / 2.7) ** 2.2);
+  for (let i = 0; i < 9; i++) {
+    const [z0, z1] = [-2.05 + i * 0.44, -2.05 + (i + 1) * 0.44];
+    const ring = (k: number): P2[] => [[dx - rib(z0) * k, dz + z0], [dx + rib(z0) * k, dz + z0], [dx + rib(z1) * k, dz + z1], [dx - rib(z1) * k, dz + z1]];
+    if (i < 6) {
+      m.use('lack', '#8c3a28').loft(ring(0.55), 0.46, ring(0.86), 0.86, { bevel: 0 });
+      m.use('lack', '#6f787b', 0.96 + (i % 2) * 0.05).loft(ring(0.86), 0.86, ring(1), 1.62, { bevel: 0 });
+      m.use('metall', '#7a5a42').loft(ring(0.94), 1.6, ring(0.94), 1.63, { bevel: 0 });
+    } else for (const k of SIDES) m.use('metall', '#8c4a34').rod([dx + k * rib(z0) * 0.5, 0.46, dz + z0], [dx + k * rib(z0) * 0.88, 0.9, dz + z0], 0.045, 5).rod([dx + k * rib(z0) * 0.88, 0.9, dz + z0], [dx + k * rib(z0), 1.6, dz + z0], 0.045, 5);
+  }
+  m.use('metall', '#8c4a34').box(0.1, 0.12, 4.0, { at: [dx, 0.42, dz], bevel: 0 });
+  m.use('lack', '#7f888b').box(0.95, 0.5, 1.1, { at: [dx, 1.62, dz - 0.9], bevel: 0.03 }).box(0.7, 0.36, 0.6, { at: [dx, 2.12, dz - 0.8], bevel: 0.03 });
+  for (const k of SIDES) {
+    const x = dx + k * 1.18;
+    for (let i = 0; i < 5; i++) m.use('metall', '#9aa2a3').rod([x, 0.2, dz - 1.9 + i * 0.9], [x, 1.9, dz - 1.9 + i * 0.9], 0.022, 4);
+    for (const y of [0.85, 1.5]) {
+      m.use('holz', '#a5835a').box(0.24, 0.03, 3.7, { at: [x, y, dz - 0.1], bevel: 0 });
+      m.use('metall', '#9aa2a3').rod([x + k * 0.1, y + 0.3, dz - 1.95], [x + k * 0.1, y + 0.3, dz + 1.75], 0.014, 4);
+    }
+  }
+  m.use('licht', '#cfeaff', 1, 1.8).box(0.09, 0.09, 0.09, { at: [dx + 0.75, 1.25, dz + 1.05], bevel: 0 }).set({ glow: 0 });
+
+  // Hammerkran an der Kaikante: Gittermast, Drehbühne, langer Ausleger mit Gegengewicht
+  const [cx, cz] = [3.7, 1.55];
+  for (const x of SIDES) for (const z of SIDES) m.use('lack', paint).box(0.13, 3.9, 0.13, { at: [cx + x * 0.42, 0.2, cz + z * 0.42], bevel: 0 });
+  for (let i = 0; i < 5; i++) for (const k of SIDES) {
+    const [y0, y1] = [0.3 + i * 0.75, 1.05 + i * 0.75];
+    m.use('lack', paint, 0.9).rod([cx - 0.42 * k, y0, cz + k * 0.42], [cx + 0.42 * k, y1, cz + k * 0.42], 0.03, 4).rod([cx + k * 0.42, y0, cz - 0.42 * k], [cx + k * 0.42, y1, cz + 0.42 * k], 0.03, 4);
+  }
+  m.use('metall', DARK).cylinder(0.62, 0.62, 0.2, 18, { at: [cx, 4.1, cz], bevel: 0.03 });
+  m.group({ at: [cx, 4.3, cz], rot: [0, 0.62, 0] }, () => {
+    m.use('lack', paint).box(0.9, 0.62, 1.0, { at: [0, 0, -0.1], bevel: 0.04 });
+    m.use('glas', GLASS).box(0.5, 0.36, 0.2, { at: [0.55, 0.05, 0.42], bevel: 0.02 });
+    for (const k of SIDES) {
+      m.use('lack', paint).box(0.09, 0.12, 6.0, { at: [k * 0.26, 0.66, 1.1], bevel: 0 }).box(0.06, 0.08, 4.4, { at: [k * 0.2, 1.12, 1.2], bevel: 0 });
+      for (let i = 0; i < 9; i++) m.rod([k * 0.26, 0.76, -0.9 + i * 0.5], [k * 0.2, 1.14, -0.65 + i * 0.5], 0.022, 4);
+      m.use('metall', '#2e3335').rod([k * 0.12, 1.9, -0.1], [k * 0.24, 0.8, 3.7], 0.018, 4).rod([k * 0.12, 1.9, -0.1], [k * 0.24, 0.8, -1.7], 0.018, 4);
+    }
+    m.use('lack', paint).box(0.16, 1.2, 0.16, { at: [0, 0.7, -0.1], bevel: 0 });
+    m.use('beton', '#6d6a62').box(0.8, 0.7, 0.55, { at: [0, 0.25, -1.75], bevel: 0.03 });
+    m.use('metall', DARK).box(0.5, 0.16, 0.4, { at: [0, 0.52, 3.1], bevel: 0.02 });
+    for (const k of SIDES) m.rod([k * 0.1, 0.55, 3.1], [k * 0.04, -1.9, 3.1], 0.012, 4);
+    m.use('lack', '#d8b52c').box(0.2, 0.26, 0.14, { at: [0, -2.15, 3.1], bevel: 0.02 });
+    m.use('licht', '#ff3826', 1, 1.6).box(0.08, 0.08, 0.08, { at: [0, 1.92, -0.1], bevel: 0 }).set({ glow: 0 });
+    return m;
+  });
+
+  // Leitturm mit verglaster Kanzel, Umlauf und Antennen
+  const [tx, tz] = [-4.1, 3.95];
+  m.use(wood ? 'holz' : 'beton', wood ? '#7d6244' : s.wall).box(0.95, 3.1, 0.95, { at: [tx, 0.2, tz], top: [0.8, 0.8], bevel: 0.03 });
+  for (let i = 0; i < 4; i++) m.use('glas', '#1b3038').box(0.2, 0.3, 0.03, { at: [tx, 0.6 + i * 0.68, tz + 0.46 - i * 0.02], bevel: 0 });
+  m.use('metall', steel).box(1.35, 0.08, 1.35, { at: [tx, 3.3, tz], bevel: 0.01 });
+  m.use('glas', GLASS).box(0.98, 0.5, 0.98, { at: [tx, 3.42, tz], top: [1.14, 1.14], bevel: 0 });
+  m.use('lack', s.trim).box(1.26, 0.12, 1.26, { at: [tx, 3.92, tz], bevel: 0.03 });
+  for (const k of SIDES) for (const e of SIDES) m.use('metall', steel).box(0.06, 0.52, 0.06, { at: [tx + k * 0.54, 3.4, tz + e * 0.54], bevel: 0 }).rod([tx + k * 0.64, 3.38, tz + e * 0.64], [tx + k * 0.64, 3.72, tz + e * 0.64], 0.014, 4);
+  m.use('metall', '#c9cfcf').rod([tx - 0.3, 4.0, tz], [tx - 0.3, 5.3, tz], 0.018, 4).rod([tx + 0.1, 4.0, tz], [tx + 0.1, 4.5, tz], 0.03, 5).box(0.7, 0.13, 0.08, { at: [tx + 0.1, 4.5, tz], bevel: 0.01 });
+  m.use('licht', '#ffe2a6', 1, 0.8).box(0.9, 0.05, 0.05, { at: [tx, 3.36, tz + 0.56], bevel: 0 }).set({ glow: 0 });
+
+  // Containerlager, Tanks mit Leitung, Gabelstapler
+  const colours = wood ? ['#7a4a30', '#5b6a4a', '#8a6f56'] : ['#8c4a36', '#3f5f6e', '#a9822e', '#4d6a4a', '#7c8386'];
+  for (let row = 0; row < 2; row++) for (let i = 0; i < 4; i++) for (let h = 0; h < (row ? 1 + ((i + 1) % 2) : 1 + (i % 2)); h++) {
+    const [x, z] = [-2.55 + i * 0.62, 3.05 + row * 1.35];
+    m.use('blech', colours[(i + row * 2 + h) % colours.length]!, 0.95 + ((i * 3 + h) % 3) * 0.05).box(0.54, 0.54, 1.2, { at: [x, 0.2 + h * 0.55, z], bevel: 0.012 });
+    m.use('metall', '#33383a').box(0.4, 0.42, 0.02, { at: [x, 0.26 + h * 0.55, z + 0.61], bevel: 0 });
+  }
+  for (const x of [-4.2, -3.3]) {
+    m.use('lack', wood ? '#8a7a5a' : '#c9cdca').cylinder(0.38, 0.38, 0.95, 20, { at: [x, 0.2, 2.35], bevel: 0.05 });
+    m.use('lack', s.trim).cylinder(0.385, 0.385, 0.1, 20, { at: [x, 0.8, 2.35], bevel: 0 });
+  }
+  m.use('metall', steel).rod([-3.75, 0.42, 2.35], [-2.95, 0.42, 1.95], 0.04, 6).rod([-2.95, 0.42, 1.95], [half - 0.3, 0.42, 1.95 + 0.05], 0.04, 6);
+  m.use('lack', '#d8792a').box(0.34, 0.24, 0.5, { at: [0.55, 0.3, 2.7], bevel: 0.03 }).box(0.3, 0.26, 0.2, { at: [0.55, 0.54, 2.62], bevel: 0.02 });
+  for (const k of SIDES) m.use('metall', DARK).rod([0.55 + k * 0.1, 0.25, 2.98], [0.55 + k * 0.1, 0.95, 2.98], 0.02, 4).box(0.05, 0.02, 0.32, { at: [0.55 + k * 0.1, 0.28, 3.14], bevel: 0 });
+  // Warnstreifen an der Kaikante, Kranschienen, Geländer zur Landseite
+  if (!wood) for (let i = 0; i < 24; i++) for (const k of SIDES) m.use('lack', i % 2 ? '#d8b52c' : '#26282a').box(0.1, 0.012, 0.4, { at: [k * (half - 0.07), 0.2, -half + 0.2 + i * 0.4], bevel: 0 });
+  for (let i = 0; i < 10; i++) m.use('metall', steel).rod([-half + 0.12, 0.2, -4.6 + i * 0.62], [-half + 0.12, 0.62, -4.6 + i * 0.62], 0.02, 4);
+  for (const y of [0.42, 0.62]) m.use('metall', steel).rod([-half + 0.12, y, -4.6], [-half + 0.12, y, 0.98], 0.014, 4);
 }
 
 /** Hafen: Kai mit Halle auf Pfählen, zwei offene Seiten zum Wasser, Portalkran und Slipanlage. */
@@ -859,21 +956,21 @@ function harbour(s: Style): ModelSource {
   for (const z of [-3.3, -1.5]) m.use(wood ? 'holz' : 'lack', crane).box(3.8, 0.24, 0.2, { at: [2.65, 4.95, z], bevel: 0.02 });
   m.use('lack', crane).box(0.34, 0.34, 7.2, { at: [2.65, 5.15, 0.2], bevel: 0.03 });
   m.use('metall', DARK).box(0.6, 0.35, 0.7, { at: [2.65, 4.85, 2.6], bevel: 0.03 }).rod([2.65, 4.85, 2.6], [2.65, 2.0, 2.6], 0.025, 4).box(0.24, 0.3, 0.16, { at: [2.65, 1.75, 2.6], bevel: 0.03 });
-  // Stapel und Leuchtfeuer
-  for (const [x, z, c] of [[1.6, 1.2, '#8c4a36'], [1.6, 2.2, '#3f5f6e'], [3.9, 1.6, '#a9822e']] as const) m.use('blech', c).box(1.0, 0.8, 0.9, { at: [x, 0.2, z], bevel: 0.02 });
+  harbourYard(m, s, wood, half);
+  // Leuchtfeuer
   barrel(m, 4.3, 3.4, '#8f3d2c');
   barrel(m, 4.0, 3.7, '#4f6a4a');
-  crate(m, -4.2, 0.2, 3.6, 0.5, 0.3, '#8a6a42');
   m.use('beton', '#d6d2c4').cylinder(0.42, 0.28, 2.6, 14, { at: [4.35, 0.2, 4.35], bevel: 0.03 });
   for (const y of [0.8, 1.8]) m.use('lack', '#a5342a').cylinder(0.4 - y * 0.05, 0.38 - y * 0.05, 0.36, 14, { at: [4.35, 0.2 + y, 4.35], bevel: 0 });
   m.use('licht', '#ffe08a', 1, 1.8).cylinder(0.2, 0.2, 0.32, 12, { at: [4.35, 2.85, 4.35], bevel: 0 }).set({ glow: 0 });
   m.use('lack', '#a5342a').lathe([[0.34, 0], [0.2, 0.18], [0, 0.32]], 12, { at: [4.35, 3.17, 4.35] });
   if (!wood) {
-    floodlight(m, -4.5, 4.4, 3.4);
+    floodlight(m, 0.35, 4.55, 3.4);
+    floodlight(m, -0.05, -4.5, 3.4);
     cooler(m, hx, h + 1.4, hz - 1.4, 0.9);
   }
-  flag(m, -4.5, 2.4, 0.2, 5.4);
-  return staged({ name: nameOf(s, 'werft'), parts: [{ name: 'body', mesh: m }], surface: { resolution: 1024, style: 'gebaeude', dustHeight: 0.6, dustAmount: 0.5, reach: 0.95, noBottom: ['body'], livery: s.livery, decals: [{ part: 'body', at: [hx, h + 0.2, hz + d / 2 + 0.12], normal: [0, 0, 1], up: [0, 1, 0], size: [w - 0.4, 0.2], shape: 'streifen', color: 'team' }] } }, 'werft', s.look);
+  flag(m, -4.55, 1.55, 0.2, 5.4);
+  return staged({ name: nameOf(s, 'werft'), parts: [{ name: 'body', mesh: m }], surface: { resolution: 2048, style: 'gebaeude', dustHeight: 0.6, dustAmount: 0.5, reach: 0.95, noBottom: ['body'], livery: s.livery, decals: [{ part: 'body', at: [hx, h + 0.2, hz + d / 2 + 0.12], normal: [0, 0, 1], up: [0, 1, 0], size: [w - 0.4, 0.2], shape: 'streifen', color: 'team' }] } }, 'werft', s.look);
 }
 
 const dim = (hex: string, k: number): string => `#${[1, 3, 5].map((i) => Math.round(Number.parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('')}`;

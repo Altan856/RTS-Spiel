@@ -263,6 +263,8 @@ export function resolveCollisions(w: World): void {
     let touching = false;
     for (const [a, b] of pairs) {
       if (a.u.team === b.u.team && !a.u.def.turnRate && !b.u.def.turnRate && (a.u.squeezeFor > 0 || b.u.squeezeFor > 0)) continue;
+      // Eigene Schiffe, die sich aneinander vorbeischieben, halten einander nicht fest
+      if (a.layer === 'sea' && a.u.team === b.u.team && (a.u.squeezeFor > 0 || b.u.squeezeFor > 0)) continue;
       if (!touches(a, b.c, a.reach + b.reach)) continue;
       touching = true;
       const { nx, nz } = gap;

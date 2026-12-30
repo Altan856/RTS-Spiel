@@ -175,6 +175,8 @@ export let BRIDGE_CELLS = new Uint8Array(CELLS);
 export let hasBridge = false;
 /** 1 = tiefes Wasser, auf dem Schiffe fahren. Kleine Teiche zählen nicht. */
 export let SEA_CELLS = new Uint8Array(CELLS);
+/** Freies Wasser rundum, in Zellen bis zum nächsten Ufer oder Kartenrand. Höchstens 20. */
+export let SEA_ROOM = new Uint8Array(CELLS);
 /** So viele zusammenhängende Wasserzellen braucht ein Schiff mindestens. */
 const SMALLEST_SEA = 260;
 /** Gewässer unter diesem Anteil des größten zählen nicht. */
@@ -241,6 +243,20 @@ function markCells(): void {
   landConnected = HOMES.every(([x, z]) => homes[0]![z * GRID + x] === 1);
   // Auf Inselkarten bleiben auch die übrigen Inseln offen, dorthin fliegen Hubschrauber.
   if (!islands.length) for (let i = 0; i < CELLS; i++) if (!homes[0]![i]) ROCK_CELLS[i] = 1;
+  measureSea();
+}
+
+/** Zweimal über die Karte, hin und zurück: Jede Zelle hat eine mehr als ihr knappster Nachbar. */
+function measureSea(): void {
+  const at = (x: number, z: number): number => (x < 0 || z < 0 || x >= GRID || z >= GRID ? 0 : SEA_ROOM[z * GRID + x]!);
+  for (let i = 0; i < CELLS; i++) {
+    const [x, z] = [i % GRID, Math.floor(i / GRID)];
+    SEA_ROOM[i] = SEA_CELLS[i] ? 1 + Math.min(19, at(x - 1, z), at(x, z - 1), at(x - 1, z - 1), at(x + 1, z - 1)) : 0;
+  }
+  for (let i = CELLS - 1; i >= 0; i--) {
+    const [x, z] = [i % GRID, Math.floor(i / GRID)];
+    if (SEA_ROOM[i]) SEA_ROOM[i] = Math.min(SEA_ROOM[i]!, 1 + Math.min(19, at(x + 1, z), at(x, z + 1), at(x + 1, z + 1), at(x - 1, z + 1)));
+  }
 }
 
 export interface OreSpot {
@@ -288,6 +304,7 @@ function resize(grid: number): void {
   ROAD_CELLS = new Uint8Array(CELLS);
   BRIDGE_CELLS = new Uint8Array(CELLS);
   SEA_CELLS = new Uint8Array(CELLS);
+  SEA_ROOM = new Uint8Array(CELLS);
   ORE_AT = new Int16Array(CELLS);
 }
 

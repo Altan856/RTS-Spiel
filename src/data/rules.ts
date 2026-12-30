@@ -1,5 +1,7 @@
 /** Allgemeine Spielregeln. */
 export const RULES = {
+  /** Breiter muss kein Weg sein, auch für große Schiffe nicht: Sonst fänden sie in Meerengen keinen Wegpunkt. */
+  widest: 4.5,
   /** Schiffe drehen langsam: Auf diesen Anteil ihrer Länge heran gilt der Platz als erreicht, sonst kreisen sie um den Punkt. */
   shipArrive: 0.14,
   /** Und so viele Längen davor nehmen sie Fahrt weg. */
@@ -69,13 +71,19 @@ export const WRECKS = {
 export const CRASH = { helicopter: 1.5, jet: 2.3, giant: 4.8, glide: 0.46, escapes: 3 };
 
 /** Ausweichen und Abstand halten beim Fahren. */
+/**
+ * Schiffe schauen `seconds` voraus und halten dabei `margin` Abstand zueinander. `every`: so oft wird neu entschieden.
+ * `patience`: Kommen sie so lange nicht näher, schieben sie sich `ghost` Sekunden lang langsam aneinander vorbei. `drift`: Mindestfahrt in der Wende, `steady`: wie ungern sie den Kurs wechseln,
+ * `overtake`: Nur deutlich Langsamere im eigenen Verband werden überholt.
+ */
+export const SAILING = { every: 0.4, seconds: 5.6, margin: 2.4, patience: 2.5, ghost: 5, drift: 0.3, steady: 0.9, overtake: 0.75 };
+
 export const STEERING = {
-  /** Schiffe im Verband: So viele Sekunden Fahrt des Vorausfahrenden zählen als freier Weg. */
-  convoy: 2.6,
-  /** So ungern wechselt ein Schiff beim Ausweichen die Seite, sonst pendelt es vor dem Hindernis hin und her. */
-  shipKeepsSide: 0.4,
+
   /** Platz eines Schiffs in der Gruppe, als Anteil seiner Länge: so weit, dass es sich drehen kann. */
   berthRoom: 0.46,
+  /** Plätze am Ziel liegen bei Schiffen so viel weiter auseinander, sonst reicht der Kreis für einen Verband nicht. */
+  fleetSpread: 3,
   /** Kommt ein Schiff dicht am Ziel so viele Sekunden nicht näher, bleibt es dort liegen. */
   shipPatience: 1.6,
   /** Sekunden zwischen zwei Entscheidungen. */
