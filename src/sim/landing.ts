@@ -59,6 +59,19 @@ function inland(c: number): [number, number] {
   return [dx / length, dz / length];
 }
 
+/** Nächstes begehbares Land, auch vom offenen Meer aus. */
+function landNear(w: World, x: number, z: number): number {
+  const near = freeCellNear(w, cellAt(x, z));
+  if (!isBlocked(w, near)) return near;
+  let [best, least] = [near, Infinity];
+  for (let c = 0; c < CELLS; c++) {
+    if (SEA_CELLS[c]) continue;
+    const d = (cellX(c) - x) ** 2 + (cellZ(c) - z) ** 2;
+    if (d < least && !isBlocked(w, c)) [best, least] = [c, d];
+  }
+  return best;
+}
+
 /**
  * Die besten Liegeplätze nebeneinander, einer je Boot: Boote und Truppen erreichen sie, und der Weg ist insgesamt kurz.
  * `patience`: wie viel ein Weg auf dem Wasser gegenüber einem zu Fuß zählt.
@@ -66,7 +79,7 @@ function inland(c: number): [number, number] {
 function berthsFor(w: World, boats: readonly Unit[], x: number, z: number, patience: number, avoid: Place[] = []): Berth[] {
   const lead = boats[0]!;
   const sea = whole(w, onWater(true, () => fieldToCell(w, freeCellNear(w, cellAt(lead.x, lead.z)), true)));
-  const land = whole(w, fieldToCell(w, freeCellNear(w, cellAt(x, z))));
+  const land = whole(w, fieldToCell(w, landNear(w, x, z)));
   const spots: [score: number, cell: number][] = [];
   for (let c = 0; c < CELLS; c++) {
     if (!SEA_CELLS[c] || !w.nearShore[c] || sea[c] === UNREACHED) continue;

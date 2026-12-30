@@ -229,7 +229,7 @@ const { clip, time, turn } = POSES[type] ?? { clip: 'stehen' as const, time: 1, 
     // Rohre und Radar sitzen auf dem Oberteil, bei Schiffen steht das Radar am Mast.
     if (parts.top && (part === parts.gun || part === parts.gun2 || part === parts.radar)) mesh.position.add(parts.top.at);
     if (part === parts.gun && (type === 'luftabwehr' || type === 'raketen' || type === 'flak' || type === 'abfang')) mesh.rotation.x = -0.45;
-    if (part === parts.rotor && type !== 'spaeher' && type !== 'langdrohne' && type !== 'habicht' && type !== 'frachter') mesh.rotation.y = 0.5;
+    if (part === parts.rotor && type !== 'spaeher' && type !== 'langdrohne' && type !== 'kamikaze' && type !== 'habicht' && type !== 'frachter') mesh.rotation.y = 0.5;
     model.add(mesh);
   }
   // Abwehranlagen: die kleinen Stellungen davor gehören mit aufs Bild

@@ -714,6 +714,59 @@ function landingCraft(s: Style, p: Paint): ModelSource {
 const VESTS = ['#3f9a4a', '#e8c437', '#c43a2c', '#7a4aa0', '#3565b0', '#e6e6de'] as const;
 
 /** Mann an Deck mit Helm und Weste. `signal`: hebt die Arme. */
+/** Unbemanntes Sprengboot: niedriges Schnellboot, Sprengladung im Bug, Kamerakopf und Antennen, zwei Außenborder. */
+function bombBoat(s: Style, p: Paint): ModelSource {
+  const m = new Mesh();
+  const d = 0.62;
+  const rough = p.form === 'frachter';
+  hull(m, p, { l: 3.3, w: 0.98, d, sheer: 0.3, stern: 0.94 }, { ports: false });
+  // Flacher Aufbau ohne Kanzel
+  m.use('lack', p.house).loft([[-0.62, -1.5], [0.62, -1.5], [0.62, 0.2], [0.34, 0.95], [-0.34, 0.95], [-0.62, 0.2]], d, [[-0.5, -1.4], [0.5, -1.4], [0.48, 0.05], [0.24, 0.55], [-0.24, 0.55], [-0.48, 0.05]], d + 0.42, { bevel: 0.03 });
+  m.use('lack', 'T').box(0.7, 0.04, 0.75, { at: [0, d + 0.42, -0.85], bevel: 0.01 });
+  // Sprengladung: Fässer unter Gurten, bei der GRF mit Gasflaschen und Blech
+  for (const [x, z] of [[-0.3, 1.45], [0.3, 1.45], [0, 1.95], [0, 0.98]] as const) m.use('lack', rough ? '#8f3d2c' : '#b8862c').cylinder(0.21, 0.21, 0.5, 14, { at: [x, d - 0.02, z], bevel: 0.02 });
+  for (const z of [1.2, 1.7]) m.use('stoff', '#22251f').box(0.95, 0.05, 0.09, { at: [0, d + 0.47, z], bevel: 0.01 });
+  m.use('licht', '#ff3a26', 1, 1.6).cylinder(0.07, 0.07, 0.1, 10, { at: [0, d + 0.5, 1.95], bevel: 0 }).set({ glow: 0 });
+  if (rough) m.use('blech', '#7a4a30').box(1.25, 0.5, 0.05, { at: [0, d + 0.05, 0.62], rot: [-0.3, 0, 0], bevel: 0 });
+  // Kamerakopf und Antennen
+  m.use('metall', DARK).cylinder(0.05, 0.04, 0.5, 8, { at: [0, d + 0.42, -0.2] }).box(0.3, 0.2, 0.24, { at: [0, d + 0.9, -0.2], bevel: 0.03 });
+  m.use('glas', '#2f7f9c', 1, 0.3).cylinder(0.075, 0.075, 0.03, 12, { at: [0, d + 1.0, -0.075], rot: FORWARD, bevel: 0 }).set({ glow: 0 });
+  for (const [x, h] of [[-0.4, 1.5], [0.4, 1.15]] as const) m.use('metall', '#8a9092').rod([x, d + 0.4, -1.3], [x * 1.1, d + 0.4 + h, -1.5], 0.014, 5);
+  for (const k of SIDES) {
+    m.use('metall', '#24282a').box(0.3, 0.55, 0.42, { at: [k * 0.36, d - 0.15, -3.35], bevel: 0.06 }).box(0.12, 0.6, 0.2, { at: [k * 0.36, d - 0.7, -3.4], bevel: 0.02 });
+    m.use('lack', '#c7ccc9').box(0.31, 0.1, 0.43, { at: [k * 0.36, d + 0.38, -3.35], bevel: 0.04 });
+  }
+  return ship(s, p, 'sprengboot', m, { half: [0.98, 3.3], freeboard: d, text: rough ? '13' : '9', resolution: 768 });
+}
+
+/** Kamikaze-Drohne: Dreiecksflügel mit Endscheiben, Sprengkopf in der Nase, Druckpropeller am Heck. */
+function strikeDrone(s: Style): ModelSource {
+  const m = new Mesh();
+  const coat = s.look === 'grf' ? '#9a8a63' : s.look === 'arabien' ? '#cbbb95' : '#c3c7c4';
+  m.use('lack', coat).tube([[0, -1.5, 0, 0.16, 0.16], [0, -0.7, 0, 0.27, 0.25], [0, 0.7, 0, 0.27, 0.25], [0, 1.35, 0, 0.23, 0.22]], 18, { rot: FORWARD, boxy: 2.4 });
+  m.use('lack', '#8c2f22').tube([[0, 1.35, 0, 0.23, 0.22], [0, 1.75, 0, 0.17, 0.165], [0, 2.05, 0, 0.05, 0.05]], 18, { rot: FORWARD });
+  for (const k of SIDES) {
+    const low: P2[] = [[k * 0.18, -1.45], [k * 0.18, 1.0], [k * 1.75, -1.0], [k * 1.75, -1.45]];
+    const ring = k > 0 ? low : [...low].reverse();
+    m.use('lack', coat, 0.96).loft(ring, -0.05, ring, 0.05, { bevel: 0.02 });
+    // Endscheiben und Steuerklappen
+    m.use('lack', coat, 0.9).box(0.05, 0.62, 0.62, { at: [k * 1.76, -0.22, -1.25], top: [0.7, 0.6], bevel: 0.012 });
+    m.use('metall', '#3a4043').box(1.15, 0.035, 0.05, { at: [k * 0.98, 0.04, -1.38], bevel: 0 });
+    m.use('lack', 'T').box(0.42, 0.02, 0.34, { at: [k * 1.15, 0.05, -0.95], bevel: 0 });
+  }
+  m.use('metall', DARK).cylinder(0.13, 0.1, 0.28, 12, { at: [0, 0, -1.72], rot: FORWARD });
+  const prop = new Mesh();
+  for (let i = 0; i < 2; i++) prop.use('holz', '#5d4630').box(0.09, 0.55, 0.03, { rot: [0, 0, i * PI], bevel: 0 });
+  const at: P3 = [0, 0, -1.78];
+  return {
+    name: nameOf(s, 'kamikaze'), parts: [{ name: 'hull', mesh: m }, { name: 'rotor', mesh: prop, at }],
+    surface: vehicleSurface({ resolution: 512, livery: s.livery, dustHeight: -9, dustAmount: 0.05, place: { rotor: at }, alone: ['rotor'], decals: [] }),
+  };
+}
+
+/** Unbemannte Waffen, nur für die Länder, die sie bauen. */
+export const unmannedSources = (s: Style): Record<string, () => ModelSource> => ({ [nameOf(s, 'sprengboot')]: () => bombBoat(s, paintOf(s)), [nameOf(s, 'kamikaze')]: () => strikeDrone(s) });
+
 function sailor(m: Mesh, x: number, y: number, z: number, vest: string, turn: number, signal = false): void {
   m.group({ at: [x, y, z], rot: [0, turn, 0] }, () => {
     for (const k of SIDES) m.use('stoff', '#2c3440').box(0.09, 0.34, 0.1, { at: [k * 0.065, 0, k * 0.03], bevel: 0 });

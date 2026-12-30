@@ -93,7 +93,7 @@ export const AI = {
     artillerie: { sperber: 55, habicht: 25, falke: 20 },
   } as Record<GeneralType | 'keiner', Partial<Record<UnitType, number>>>,
   /** Gewicht der Einheiten, die nur ein Land hat. */
-  special: { drohne: 30, walze: 18, technical: 34, sprengwagen: 14, langdrohne: 30, glutwerfer: 14, lichtlanze: 9, wuestenjaeger: 26, donnerkeil: 14, bergpanzer: 40, railpanzer: 20, kampfgespann: 18, jaguar: 34 } as Partial<Record<UnitType, number>>,
+  special: { drohne: 30, walze: 18, technical: 34, sprengwagen: 14, sprengboot: 15, kamikaze: 26, langdrohne: 30, glutwerfer: 14, lichtlanze: 9, wuestenjaeger: 26, donnerkeil: 14, bergpanzer: 40, railpanzer: 20, kampfgespann: 18, jaguar: 34 } as Partial<Record<UnitType, number>>,
   /** Gewichte in der Kaserne. Sanitäter höchstens in dieser Zahl. */
   infantry: { schuetze: 46, rakete: 28, scharfschuetze: 8, moerser: 9, sanitaeter: 6 } as Partial<Record<UnitType, number>>,
   infantryMost: { sanitaeter: 2 } as Partial<Record<UnitType, number>>,
@@ -104,6 +104,10 @@ export const AI = {
   fleetMost: 12,
   fleetFrom: 4,
   fleetEvery: 70,
+  /** Ist die feindliche Flotte schwächer als dieser Anteil und weiter weg als `fleetSees`, fährt er an ihr vorbei. `fleetReach`: So weit im Land beschießt er Gebäude. */
+  fleetIgnores: 0.35,
+  fleetSees: 90,
+  fleetReach: 38,
   shoreSearch: 84,
   /** Liegt das Meer näher als so viele Zellen, kommt der Hafen gleich nach der Fabrik, sonst erst nach dem Labor. */
   shoreNear: 72,

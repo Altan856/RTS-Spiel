@@ -188,6 +188,8 @@ export interface Unit extends EntityBase {
   refit: number;
   /** Träger: Das Deck brennt, schon gemeldet. */
   ablaze?: boolean;
+  /** Platz in der Schlachtlinie, solange zwei Flotten kämpfen. */
+  line?: { x: number; z: number; heading: number } | null;
   /** Geschenk einer eroberten Stadt. */
   gift?: boolean;
   /** Weitere Geschütze, siehe `MOUNTS`. */

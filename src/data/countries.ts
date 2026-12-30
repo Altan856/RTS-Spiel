@@ -70,7 +70,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     name: 'GRF', look: 'grf', perk: 'Braucht keinen Strom. Truppen sind billig, aber leichter gepanzert, Gebäude teurer. Kampfwagen, ferngesteuerte Sprengwagen und Giftraketen.',
     generals: { panzer: 'Kommandant Kobra', luft: 'Kommandant Milan', artillerie: 'Kommandant Skorpion' },
     superweapons: { panzer: 'giftsturm', luft: 'drohnenschwarm', artillerie: 'raketenhagel' },
-    special: 'technical', extra: ['sprengwagen'], sight: 1, cost: 0.95, hp: 0.86, pace: 1, flares: 0, noPower: true,
+    special: 'technical', extra: ['sprengwagen', 'sprengboot', 'kamikaze'], sight: 1, cost: 0.95, hp: 0.86, pace: 1, flares: 0, noPower: true,
     buildings: {
       hq: { name: 'Lager', text: 'Kommandozelt der Widerstandsfront. Bildet Bulldozer aus.' },
       kaserne: { name: 'Ausbildungslager', cost: 700, text: 'Zelte und Übungsplatz, hier entstehen Soldaten.' },
@@ -102,7 +102,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     name: 'Russland', look: 'russland', perk: 'Schwere Panzerung und der Glutwerfer. Dafür langsamer in der Fertigung.',
     generals: { panzer: 'General Wolkow', luft: 'General Sokolow', artillerie: 'General Morosow' },
     superweapons: { panzer: 'atom', luft: 'teppich', artillerie: 'raketenhagel' },
-    special: 'glutwerfer', sight: 0.95, cost: 1, hp: 1.12, pace: 1.12, flares: 0,
+    special: 'glutwerfer', extra: ['sprengboot', 'kamikaze'], sight: 0.95, cost: 1, hp: 1.12, pace: 1.12, flares: 0,
     buildings: {
       kraftwerk: { name: 'Gasturbinenwerk', text: 'Erdgas aus großen Tanks treibt zwei Turbinen an.', power: 11, cost: 540 },
       turm: { name: 'Festungsturm', text: 'Zwei schwere Rohre hinter dickem Beton.', cost: 720, hp: 1500, weapon: { kind: 'tower', damage: 40, cooldown: 0.95, range: 19, muzzle: { forward: 2.85, height: 3.78, side: 0.32 } } },
@@ -124,7 +124,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     name: 'Arabische Union', look: 'arabien', perk: 'Reiche Kassen: Handelsposten verdienen mehr. Schnelle Wüstenjäger, aber dünne Panzerung.',
     generals: { panzer: 'General Al-Nasir', luft: 'General Haddad', artillerie: 'General Qasim' },
     superweapons: { panzer: 'einschlag', luft: 'feuersturm', artillerie: 'raketenhagel' },
-    special: 'wuestenjaeger', sight: 1.05, cost: 0.98, hp: 0.96, pace: 0.96, flares: 0,
+    special: 'wuestenjaeger', extra: ['sprengboot', 'kamikaze'], sight: 1.05, cost: 0.98, hp: 0.96, pace: 0.96, flares: 0,
     buildings: {
       kraftwerk: { name: 'Solarturm', text: 'Spiegel bündeln die Sonne auf einen Turm.', power: 11, cost: 540 },
       turm: { name: 'Wüstenfestung', text: 'Zwillingskanone auf einem Lehmziegelturm.', cost: 640, weapon: { kind: 'tower', damage: 35, cooldown: 0.85, range: 19.5, muzzle: { forward: 2.85, height: 3.78, side: 0.32 } } },

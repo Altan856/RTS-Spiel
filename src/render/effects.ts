@@ -1670,7 +1670,10 @@ export class Effects {
             this.trails.set(p, { x, y, z });
             this.splashdown(x, z, 0.6);
           }
-          this.ribbons.extend(p, x, SEA_LEVEL + 0.12, z, 0.55, TRAILS.life.wake, [0.86, 0.96, 0.98, 0.62]);
+          this.ribbons.extend(p, x, SEA_LEVEL + 0.16, z, 1.15, TRAILS.life.wake * 1.5, [0.93, 0.99, 1, 0.9]);
+          // Der Rücken schimmert dicht unter der Oberfläche durch, vorn wirft er eine kleine Welle auf
+          this.shellBatch.push(pose(x, SEA_LEVEL + 0.14, z, 1.5, 0.7, 2.8, 0, p.yaw));
+          if (chance(34, dt)) this.smoke.add(x + Math.sin(p.yaw) * 1.1 + mid() * 0.5, SEA_LEVEL + 0.18, z + Math.cos(p.yaw) * 1.1 + mid() * 0.5, mid() * 0.8, 0.5, mid() * 0.8, 0.7, 0.4, 0.9, FOAM);
           if (chance(16, dt)) this.smoke.add(x + mid() * 0.4, SEA_LEVEL + 0.12, z + mid() * 0.4, mid() * 0.4, 0.25, mid() * 0.4, 0.8, 0.3, 1.1, FOAM);
         }
       } else {

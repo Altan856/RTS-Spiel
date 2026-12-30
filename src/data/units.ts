@@ -3,7 +3,7 @@ import { HEAVY, mainTurret, type MountDef, MOUNTS, shipBody, shipScale, shipWeap
 import { type Armor, damagePerSecond, type WeaponDef } from './weapons';
 
 export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke' | 'koloss' | 'adler' | 'hagel' | 'stachel' | 'sperber' | 'habicht' | 'drohne' | 'walze' | 'technical'
-  | 'scharfschuetze' | 'pionier' | 'sanitaeter' | 'moerser' | 'kommando' | 'offizier' | 'transporter' | 'lastenheli' | 'taifun' | 'kuppel' | 'spaeher' | 'sprengwagen' | 'sturzdrohne'
+  | 'scharfschuetze' | 'pionier' | 'sanitaeter' | 'moerser' | 'kommando' | 'offizier' | 'transporter' | 'lastenheli' | 'taifun' | 'kuppel' | 'spaeher' | 'sprengwagen' | 'sturzdrohne' | 'sprengboot' | 'kamikaze'
   | 'patrouille' | 'zerstoerer' | 'kreuzer' | 'landungsboot' | 'schlachtschiff' | 'traeger' | 'bordjet' | 'langdrohne' | 'frachter' | 'glutwerfer' | 'lichtlanze' | 'wuestenjaeger' | 'donnerkeil' | 'bergpanzer' | 'railpanzer' | 'kampfgespann' | 'jaguar';
 
 export interface UnitDef {
@@ -316,6 +316,16 @@ export const UNITS: Record<UnitType, UnitDef> = {
     armor: 'ship', builtAt: 'werft', requires: 'labor', limit: 2, sight: 16, turnRate: 0.5, acceleration: 0.7, aimRate: 4,
     weapon: shipWeapon('traeger', { kind: 'gatling', damage: 10, cooldown: 0.11, range: 17, muzzle: { forward: 1.1, height: 3.9, side: 0.05 } }),
     squadron: { type: 'bordjet', count: 8, range: 56, every: 13, patrol: 2 },
+  },
+  sprengboot: {
+    name: 'Sprengboot', text: 'Unbemanntes Schnellboot voller Sprengstoff. Rast auf feindliche Schiffe oder Häfen zu und reißt ein riesiges Loch. Wird es vorher getroffen, geht es mitten im Wasser hoch, also schick mehrere.', cost: 420, buildTime: 7, hp: 270, speed: 16, radius: 1.7, body: { width: 2.2, length: 7 },
+    armor: 'ship', builtAt: 'werft', special: true, sight: 11, turnRate: 2.6, acceleration: 3.4, aimRate: 6, oneWay: { damage: 900, splash: 9, shot: 0.35 },
+    weapon: { kind: 'ballistic', damage: 900, cooldown: 1, range: 4.6, splash: 9, muzzle: { forward: 0, height: 0.6 } },
+  },
+  kamikaze: {
+    name: 'Kamikaze-Drohne', text: 'Billige Einwegdrohne. Fliegt über alles hinweg und stürzt sich auf ihr Ziel. Flugabwehr holt sie leicht herunter, im Schwarm kommt immer eine durch.', cost: 300, buildTime: 5, hp: 75, speed: 16, radius: 1.1, body: { width: 3.4, length: 3.6 },
+    armor: 'air', builtAt: 'flugfeld', special: true, sight: 13, turnRate: 3, aimRate: 6, oneWay: { damage: 330, splash: 4.6, shot: 0 },
+    weapon: { kind: 'ballistic', damage: 330, cooldown: 1, range: 2.6, splash: 4.6, muzzle: { forward: 0, height: 0 } },
   },
   bordjet: {
     name: 'Bordjet', text: 'Startet vom Flugzeugträger, wirft Raketen ab und landet wieder an Deck.', cost: 0, buildTime: 1, hp: 240, speed: 26, radius: 1.6, body: { width: 4.4, length: 5.8 },

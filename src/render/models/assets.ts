@@ -114,14 +114,14 @@ const BUILDINGS = ['hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm',
 const VEHICLES = ['bulldozer', 'bulle', 'fuchs', 'haubitze', 'sammler', 'falke', 'koloss', 'adler', 'hagel', 'stachel', 'sperber', 'habicht'];
 
 /** Voll ausgestattetes Land mit seiner Spezialeinheit. */
-const full = (special: string): { own: string[]; shared: string[]; soldiers: SoldierName[] } => ({ own: [...BUILDINGS, ...VEHICLES, ...LATE, 'bomber', special], shared: [], soldiers: [...BASE_SOLDIERS, ...TROOPS] });
+const full = (...special: string[]): { own: string[]; shared: string[]; soldiers: SoldierName[] } => ({ own: [...BUILDINGS, ...VEHICLES, ...LATE, 'bomber', ...special], shared: [], soldiers: [...BASE_SOLDIERS, ...TROOPS] });
 
 const LOOK_MODELS: Record<Look, { own: string[]; shared: string[]; soldiers: SoldierName[] }> = {
   '': { own: [...LATE, 'waffe', 'flugfeld'], shared: [], soldiers: TROOPS },
   usa: { own: [...BUILDINGS, ...VEHICLES, ...LATE, 'bomber', 'modul'], shared: ['drohne'], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
   china: { own: [...BUILDINGS, ...VEHICLES, ...LATE, 'bomber'], shared: ['walze'], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
-  grf: { own: [...BUILDINGS.filter((b) => b !== 'kraftwerk'), ...VEHICLES, ...LATE, 'bomber', 'technical', 'sprengwagen'], shared: [], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
-  tuerkei: full('langdrohne'), russland: full('glutwerfer'), europa: full('lichtlanze'), arabien: full('wuestenjaeger'), indien: full('donnerkeil'),
+  grf: { own: [...BUILDINGS.filter((b) => b !== 'kraftwerk'), ...VEHICLES, ...LATE, 'bomber', 'technical', 'sprengwagen', 'kamikaze'], shared: [], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
+  tuerkei: full('langdrohne'), russland: full('glutwerfer', 'kamikaze'), europa: full('lichtlanze'), arabien: full('wuestenjaeger', 'kamikaze'), indien: full('donnerkeil'),
   pakistan: full('bergpanzer'), japan: full('railpanzer'), afrika: full('kampfgespann'), suedamerika: full('jaguar'),
 };
 
@@ -211,7 +211,7 @@ export const loadFleet = (assets: ModelAssets, look: Look, progress: Progress, g
 async function fetchFleet(own: LookAssets, look: Look, progress: Progress, gentle: boolean): Promise<Map<string, Model>> {
   let done = 0;
   // Japans Träger startet Sturzdrohnen statt Jets
-  const list = look === 'japan' ? [...NAVAL, 'sturzdrohne'] : NAVAL;
+  const list = [...NAVAL, ...(look === 'japan' ? ['sturzdrohne'] : []), ...(look === 'grf' || look === 'russland' || look === 'arabien' ? ['sprengboot'] : [])];
   const models = await fetchAll(list, gentle, async (t): Promise<[string, Model]> => {
     const model = await loadModel(look ? `${look}-${t}` : t);
     progress(++done / list.length);

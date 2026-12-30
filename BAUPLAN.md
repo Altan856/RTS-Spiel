@@ -290,6 +290,9 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 176. Städte erobern: Wer die Mitte hält, bekommt jede Minute ein Fahrzeug und Vorräte. Auch der Computer besetzt sie
 - [x] 177. Computergegner setzt auf Inselkarten Panzer mit Landungsbooten über, statt nur mit dem Fallschirm zu kommen
 - [x] 178. Jets kreisen nicht mehr endlos um Ziele, die dicht neben ihnen liegen, sondern holen aus und greifen an
+- [x] 179. Seekarten mit zwei- bis dreimal so viel Wasser, dazu „Zwei Inseln“ und „Vier Inseln“ mit riesigem Ozean
+- [x] 180. Seeschlacht in Kolonne: Flotten reihen sich auf und ziehen feuernd aneinander vorbei. Der Computer fährt nach dem Sieg vor die Küste. Neuer Spielstil „Seemacht“
+- [x] 181. Sprengboot und Kamikaze-Drohne für GRF, Russland und die Arabische Union, Torpedos deutlich sichtbar
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

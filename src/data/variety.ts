@@ -4,7 +4,7 @@ import type { UnitType } from './units';
 
 /* ---------- Spielstile ---------- */
 
-export type StyleType = 'ausgewogen' | 'blitz' | 'festung' | 'luftmacht' | 'masse' | 'panzerkeil' | 'technik';
+export type StyleType = 'seemacht' | 'ausgewogen' | 'blitz' | 'festung' | 'luftmacht' | 'masse' | 'panzerkeil' | 'technik';
 export interface StyleDef {
   name: string;
   /** Hinweis der Aufklärung kurz nach dem Start. */
@@ -15,6 +15,8 @@ export interface StyleDef {
   size: number;
   growth: number;
   raid: number;
+  /** Faktor auf Größe und Zahl der Schiffe. Über 1 gibt es den Stil nur auf Karten mit Meer. */
+  navy?: number;
   /** Eigener Bauplan, sonst der übliche aus `ai.ts`. */
   plan?: readonly BuildingType[];
   /** Faktoren auf die Gewichte in Kaserne, Fabrik und Flughafen, auf die Zahl der Soldaten und der Flugzeuge. */
@@ -57,7 +59,13 @@ export const STYLES: Record<StyleType, StyleDef> = {
     plan: [...OPENING, 'kraftwerk', 'labor', 'raffinerie', 'flugfeld', 'turm', 'waffe', 'kraftwerk', 'handel', 'rampe', 'handel', 'flak', 'turm', 'kraftwerk', 'pak'],
     weights: { scharfschuetze: 2.6, taifun: 1.4, drohne: 1.4, langdrohne: 1.4, lichtlanze: 1.4, glutwerfer: 1.3, donnerkeil: 1.3 }, infantry: 1, aircraft: 1.1, income: 0.98,
   },
+  seemacht: {
+    name: 'Seemacht', hint: 'Der Gegner setzt alles auf seine Flotte. Bau Häfen, Schiffe und Torpedojets, sonst liegt er bald vor deiner Küste.', first: 1.2, gap: 1.2, size: 0.9, growth: 1, raid: 1.3, navy: 1.6,
+    weights: { zerstoerer: 1.5, kreuzer: 1.4, schlachtschiff: 2, traeger: 1.6 }, infantry: 0.8, aircraft: 0.9, income: 1.05,
+  },
 };
+/** Stile, die nur mit Meer Sinn ergeben. */
+export const SEA_STYLES: readonly StyleType[] = ['seemacht'];
 export const STYLE_TYPES = Object.keys(STYLES) as StyleType[];
 
 /* ---------- Ereignisse ---------- */

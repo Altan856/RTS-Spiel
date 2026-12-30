@@ -129,20 +129,29 @@ export function rockField(cx: number, cz: number): number {
   let v = inEllipses(rocks, cx, cz);
   // Rundherum Berge, nur Inselkarten enden im offenen Meer
   if (!islands.length) v = Math.max(v, (2.6 - Math.min(cx, cz, GRID - cx, GRID - cz)) * 0.45);
+  if (v < -FAR_OUT) return v;
   v += symmetric((x, z) => fbm(x * 0.22, z * 0.22), cx, cz) * 0.55;
   // Straßen und Städte schlagen eine Schneise
   const clear = Math.max(smoothstep(3, 0.3, roadDistance(cx, cz)), STREETS.towns.length ? inTown(cx, cz) : 0);
   return clear > 0 ? Math.min(v, lerp(v, -0.6, clear)) : v;
 }
 
+/** Ab diesem Betrag ist es sicher offene See oder festes Land. */
+const FAR_OUT = 3;
 /** Seefeld in Zellkoordinaten: über 0 liegt Wasser. */
 export function lakeField(cx: number, cz: number): number {
-  let noise = symmetric((x, z) => fbm(x * 0.25 + 40, z * 0.25), cx, cz) * 0.4;
+  let field: number;
+  if (islands.length) field = -inEllipses(islands, cx, cz) * 1.6;
+  else {
+    field = inEllipses(lakes, cx, cz);
+    if (isles.length) field = Math.min(field, -inEllipses(isles, cx, cz) * 1.6);
+  }
+  // Weit draußen oder tief im Land ändert die Küstenform nichts mehr
+  if (field > FAR_OUT || field < -FAR_OUT) return field;
+  field += symmetric((x, z) => fbm(x * 0.25 + 40, z * 0.25), cx, cz) * 0.4;
   // Buchten und Landzungen, damit keine Insel rund und kein Ufer gerade ist. In Städten und an Straßen bleibt die Küste, wo sie ist
-  if (hasCoast) noise += symmetric((x, z) => fbm(x * 0.052 + 11, z * 0.052 + 70), cx, cz) * (islands.length ? 1.15 : 0.7) * smoothstep(1, ROAD_FAR, roadDistance(cx, cz));
-  if (islands.length) return -inEllipses(islands, cx, cz) * 1.6 + noise;
-  const water = inEllipses(lakes, cx, cz);
-  return (isles.length ? Math.min(water, -inEllipses(isles, cx, cz) * 1.6) : water) + noise;
+  if (hasCoast) field += symmetric((x, z) => fbm(x * 0.052 + 11, z * 0.052 + 70), cx, cz) * (islands.length ? 1.15 : 0.7) * smoothstep(1, ROAD_FAR, roadDistance(cx, cz));
+  return field;
 }
 
 /** Stellen, die eben bleiben: Mitte x, Mitte z und Abstand, ab dem es hügelig werden darf. */

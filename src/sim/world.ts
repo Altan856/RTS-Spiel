@@ -1,7 +1,7 @@
 /** Spielwelt anlegen, Einheiten und Gebäude erzeugen, Zustand abfragen. */
 import { addVariety } from './variety';
 import { foundTowns } from './towns';
-import {  STYLES, STYLE_TYPES, type StyleType, type VictoryType } from '../data/variety';
+import {  STYLES, STYLE_TYPES, SEA_STYLES, type StyleType, type VictoryType } from '../data/variety';
 import { clamp } from '../core/math';
 import type { Daytime } from '../data/light';
 import { newMounts } from './mounts';
@@ -20,7 +20,7 @@ import { DEFAULT_COLORS, TRUCE } from '../data/match';
 import { FLARES, RULES, TRANSPORT } from '../data/rules';
 import { type MapType, SEA_LEVEL } from '../data/map';
 import type { UnitDef, UnitType } from '../data/units';
-import { CELL, cellAt, CELLS, cellX, cellZ, GRID, heightAt, ORE_SPOTS, useMap } from '../map/terrain';
+import { CELL, cellAt, CELLS, cellX, cellZ, GRID, heightAt, ORE_SPOTS, useMap, hasSea, landConnected } from '../map/terrain';
 import { homesFor } from '../map/homes';
 import { newCareer } from './career';
 import { placeHouses } from './houses';
@@ -122,7 +122,8 @@ export const allied = (w: World, a: Team, b: Team): boolean => w.sides[a] === w.
 function drawStyle(w: World, team: Team): StyleType {
   const general = w.generals[team];
   const taste = (general && AI.styleFor[general]) || {};
-  const weight = (s: StyleType): number => taste[s] ?? 1;
+  // Wo es viel Wasser gibt, kommt die Seemacht besonders oft
+  const weight = (s: StyleType): number => (SEA_STYLES.includes(s) ? (hasSea ? (landConnected ? 1.5 : 4) : 0) : (taste[s] ?? 1));
   let r = w.rng.next() * STYLE_TYPES.reduce((sum, s) => sum + weight(s), 0);
   return STYLE_TYPES.find((s) => (r -= weight(s)) < 0) ?? 'ausgewogen';
 }

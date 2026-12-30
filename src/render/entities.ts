@@ -48,13 +48,13 @@ type Killed = Extract<GameEvent, { type: 'killed' }>;
 const isSoldier = (type: UnitType): type is SoldierName => UNITS[type].armor === 'infantry';
 /** So hoch über dem Boden sitzt der Rumpf, wenn die Räder stehen. */
 const LANDED = 0.25;
-const HELICOPTERS = ['falke', 'adler', 'drohne', 'lastenheli', 'langdrohne', 'spaeher'] as const;
+const HELICOPTERS = ['falke', 'adler', 'drohne', 'lastenheli', 'langdrohne', 'spaeher', 'kamikaze'] as const;
 /** Ist ein Modell noch nicht geladen, springt ein ähnliches ein. */
 /** Gebäude mit Geschütz oder Werfer, der sich dreht. */
 type TurretType = Exclude<keyof typeof TURRETS, 'lift' | 'radar'>;
 const isTurret = (type: string): type is TurretType => type in TURRETS && type !== 'lift' && type !== 'radar';
 const STAND_INS: Partial<Record<string, string>> = {
-  bordjet: 'sperber', sturzdrohne: 'sperber', sprengwagen: 'fuchs', technical: 'fuchs', transporter: 'fuchs', taifun: 'hagel', kuppel: 'hagel', lastenheli: 'falke', spaeher: 'falke', langdrohne: 'falke', glutwerfer: 'hagel', lichtlanze: 'stachel', wuestenjaeger: 'fuchs', donnerkeil: 'hagel', bergpanzer: 'bulle', railpanzer: 'bulle', kampfgespann: 'fuchs', jaguar: 'bulle', schlachtschiff: 'kreuzer',
+  bordjet: 'sperber', sturzdrohne: 'sperber', sprengboot: 'patrouille', kamikaze: 'falke', sprengwagen: 'fuchs', technical: 'fuchs', transporter: 'fuchs', taifun: 'hagel', kuppel: 'hagel', lastenheli: 'falke', spaeher: 'falke', langdrohne: 'falke', glutwerfer: 'hagel', lichtlanze: 'stachel', wuestenjaeger: 'fuchs', donnerkeil: 'hagel', bergpanzer: 'bulle', railpanzer: 'bulle', kampfgespann: 'fuchs', jaguar: 'bulle', schlachtschiff: 'kreuzer',
   scharfschuetze: 'schuetze', moerser: 'rakete', sanitaeter: 'schuetze', pionier: 'schuetze', kommando: 'schuetze', offizier: 'schuetze',
 };
 /** Nachbarfelder einer Mauer, die ersten vier zeigen nach vorn, die anderen vier genau entgegengesetzt. */
@@ -64,9 +64,9 @@ const MAGAZINES: ReadonlySet<string | undefined> = new Set(['mg', 'gatling']);
 /** Höhe des Laderaums, solange jemand über die Bugklappe läuft. */
 const onRamp = (u: Unit): number => (u.exit?.angle !== undefined && !u.exit.into ? SEA_LEVEL + LANDING.deck : -99);
 /** Drehzahl des Rotors. */
-const ROTOR_SPEED: Record<(typeof HELICOPTERS)[number], number> = { falke: 26, adler: 19, drohne: 44, lastenheli: 21, langdrohne: 34, spaeher: 34 };
+const ROTOR_SPEED: Record<(typeof HELICOPTERS)[number], number> = { falke: 26, adler: 19, drohne: 44, lastenheli: 21, langdrohne: 34, spaeher: 34, kamikaze: 46 };
 /** Drohnen mit Flügeln: Propeller drehen sich um die Längsachse. */
-const WINGED = new Set<UnitType>(['langdrohne', 'spaeher']);
+const WINGED = new Set<UnitType>(['langdrohne', 'spaeher', 'kamikaze']);
 const JETS = ['sperber', 'habicht', 'bordjet', 'sturzdrohne'] as const;
 /** Bordjets sind kleiner als ihre Geschwister an Land, damit sechs an Deck passen. */
 const JET_SCALE: Partial<Record<UnitType, number>> = { bordjet: 1.14, sturzdrohne: 0.9, sperber: 1.14, habicht: 1.18 };
@@ -142,7 +142,7 @@ export class EntityRenderer {
   private vehiclePoses = new WeakMap<Unit, VehiclePose>();
   private soldierPoses = new WeakMap<Unit, SoldierPose>();
   private wreckPoses = new WeakMap<Wreck, VehiclePose>();
-  private banks = new WeakMap<Unit, { roll: number; pitch: number; heading: number; speed?: number; vapour?: number }>();
+  private banks = new WeakMap<Unit, { roll: number; pitch: number; heading: number; speed?: number; vapour?: number; high?: number }>();
   private blades = new WeakMap<Unit, number>();
   private landed = new WeakSet<Wreck>();
   private fallen: Fallen[] = [];
@@ -519,7 +519,9 @@ export class EntityRenderer {
     // Gelandet steht er auf den Rädern, in der Luft schaukelt er leicht
     const ground = heightAt(x, z);
     const ease = air * air * (3 - 2 * air);
-    const y = lerp(ground + LANDED, AIR_HEIGHT, ease) + Math.sin(this.time * 1.8 + u.id) * 0.25 * ease;
+    // Über Brücken steigen sie, Kamikaze-Drohnen stürzen am Ende hinab: Die Höhe kommt aus der Spiellogik
+    b.high = b.high === undefined || Math.abs(b.high - u.y) > 12 ? u.y : b.high + (u.y - b.high) * (1 - Math.exp(-dt * 9));
+    const y = lerp(ground + LANDED, air >= 1 ? b.high : AIR_HEIGHT, ease) + Math.sin(this.time * 1.8 + u.id) * 0.25 * ease;
     // Der Abwind wirbelt Staub auf, tief und langsam am meisten
     if (dt > 0 && !u.def.crew && y - ground < HELI.washBelow && !WINGED.has(type)) this.effects.downwash(x, ground, z, dt, air < 0.75 ? 1 : 0.34 * clamp(1 - u.speed / 14, 0.15, 1));
     const scale = HELI.scale[type] ?? 1;

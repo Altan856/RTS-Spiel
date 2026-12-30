@@ -11,7 +11,7 @@ import { CIVILIAN_SOURCES } from './civilians.ts';
 import { CITY_HOUSE_SOURCES } from './cityhouses.ts';
 import { SUPPLY_SOURCES } from './supply.ts';
 import { lateSources, type Style } from './late.ts';
-import { shipSources } from './ships.ts';
+import { shipSources, unmannedSources } from './ships.ts';
 import type { ModelSource } from './model.ts';
 import { plant } from './plant.ts';
 import { soldier } from './soldier.ts';
@@ -77,6 +77,7 @@ const ALL: Record<string, () => ModelSource> = {
   'china-bulldozer': () => repaint(bulldozer(), 'china', CHINA_LIVERY),
   ...GRF_SOURCES,
   ...Object.assign({}, ...STYLES.map(lateSources), ...[...STYLES, GRF_STYLE].map(shipSources)),
+  ...unmannedSources(GRF_STYLE),
   ...soldiers(),
   ...NATION_SOURCES,
 };

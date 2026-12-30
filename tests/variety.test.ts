@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS } from '../src/data/map';
-import { EVENT_RULES, type EventType, STYLES, STYLE_TYPES, ZONES } from '../src/data/variety';
+import { EVENT_RULES, type EventType, STYLES, STYLE_TYPES, SEA_STYLES, ZONES } from '../src/data/variety';
 import { SEA_CELLS, cellAt, WORLD } from '../src/map/terrain';
 import { crewOf } from '../src/sim/carrier';
 import { damageEntity } from '../src/sim/combat';
@@ -28,7 +28,8 @@ describe('Jede Runde anders', () => {
       expect([w.homes[0][0] + w.homes[1][0], w.homes[0][1] + w.homes[1][1]]).toEqual([grid, grid]);
     }
     expect(starts.size).toBeGreaterThan(1);
-    expect(styles.size).toBe(STYLE_TYPES.length);
+    // Die Seemacht gibt es nur mit Meer
+    expect(styles.size).toBe(STYLE_TYPES.length - SEA_STYLES.length);
   });
 
   it('jeder Bauplan beginnt mit Strom, Vorräten und Kaserne', () => {

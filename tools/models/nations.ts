@@ -12,7 +12,7 @@ import { buildingSources, type Kit } from './kit.ts';
 import { lateSources, type Style } from './late.ts';
 import { Mesh, type P2, type P3 } from './mesh.ts';
 import type { ModelSource } from './model.ts';
-import { type Paint, shipSources } from './ships.ts';
+import { type Paint, shipSources, unmannedSources } from './ships.ts';
 import { soldier, type Weapon } from './soldier.ts';
 import { attackHelicopter, battleTank, heavyFighter, strikeBomber } from './russia.ts';
 import { DIVE_DRONE, jet, ownShapes } from './shapes.ts';
@@ -23,6 +23,8 @@ import { USA_VEHICLES } from './usaVehicles.ts';
 import { bulldozer, harvester, helicopter, howitzer, lamp, number, scoutCar, vehicleSurface, wheel } from './vehicles.ts';
 
 const { PI } = Math;
+/** Diese Länder bauen Sprengboote und Kamikaze-Drohnen. */
+const UNMANNED: ReadonlySet<string> = new Set(['russland', 'arabien']);
 type Line = '' | 'usa' | 'china';
 type Dress = 'kacheln' | 'gitter' | 'netz' | 'holz' | 'taschen' | 'keile' | 'laub';
 
@@ -523,7 +525,7 @@ function sources(n: Nation): Record<string, () => ModelSource> {
   const { look, livery } = n.kit;
   const style: Style = { look, wall: n.kit.wall, stone: n.kit.stone, roof: n.kit.roof, trim: n.kit.trim, gun: livery.camo[0], livery, ship: n.ship };
   const own: NonNullable<Nation['own']> = { ...(n.own ?? ownShapes(look)), ...SUPPORT[look] };
-  const list: Record<string, () => ModelSource> = { ...buildingSources(n.kit), ...lateSources(style), ...shipSources(style) };
+  const list: Record<string, () => ModelSource> = { ...buildingSources(n.kit), ...lateSources(style), ...shipSources(style), ...(UNMANNED.has(style.look) && unmannedSources(style)) };
   for (const type of Object.keys(BASE) as (keyof typeof BASE)[]) list[`${look}-${type}`] = () => own[type]?.(livery, `${look}-${type}`) ?? vehicle(n, type);
   list[`${look}-sammler`] = () => finish(n, 'sammler', harvester());
   list[`${look}-bulldozer`] = () => finish(n, 'bulldozer', bulldozer());

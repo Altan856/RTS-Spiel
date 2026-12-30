@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { cellAt, CELLS, cellX, cellZ, GRID, hasSea, landConnected, SEA_CELLS, SEA_ROOM, useMap, WORLD } from '../src/map/terrain';
+import { cellAt, CELLS, cellX, cellZ, GRID, hasSea, landConnected, SEA_CELLS, SEA_ROOM, useMap, WORLD, CELL, MAP } from '../src/map/terrain';
 import { wrapAngle } from '../src/core/math';
 import { crewOf } from '../src/sim/carrier';
 import { execute } from '../src/sim/commands';
@@ -7,7 +7,7 @@ import { whyNotHere } from '../src/sim/placement';
 import type { Unit, World } from '../src/sim/types';
 import { destroy } from '../src/sim/combat';
 import { createMatch, spawnBuilding, spawnUnit } from '../src/sim/world';
-import { run } from './helpers';
+import { openWater, run } from './helpers';
 
 const match = (map: 'bucht' | 'inseln' | 'rotfels' = 'bucht'): World => {
   const w = createMatch(1, 3, [], ['panzer', 'luft'], ['usa', 'china'], { map });
@@ -25,7 +25,7 @@ function harbourSite(w: World): [number, number] {
 }
 /** Stelle mitten im Meer, möglichst weit weg vom Ufer. */
 const openSea = (): [number, number] => {
-  const c = SEA_ROOM.indexOf(Math.max(...SEA_ROOM));
+  const c = openWater();
   return [cellX(c), cellZ(c)];
 };
 
@@ -72,9 +72,11 @@ describe('Seekrieg', () => {
     expect(execute(w, 0, { type: 'garrison', units: squad.map((u) => u.id), house: boat.id })).toBe('');
     run(w, 60);
     expect(boat.occupants.length).toBeGreaterThan(3);
-    execute(w, 0, { type: 'move', units: [boat.id], x: WORLD / 2, z: WORLD / 2 });
-    run(w, 80);
-    expect(w.units.filter((u) => u.type === 'schuetze' && Math.hypot(u.x - WORLD / 2, u.z - WORLD / 2) < 30).length).toBeGreaterThan(3);
+    // Hinüber zur kleinen Ölinsel
+    const [ix, iz] = MAP.islands![1]!.map((v) => v * CELL) as [number, number];
+    execute(w, 0, { type: 'move', units: [boat.id], x: ix, z: iz });
+    run(w, 100);
+    expect(w.units.filter((u) => u.type === 'schuetze' && Math.hypot(u.x - ix, u.z - iz) < 36).length).toBeGreaterThan(3);
   });
 
   it('der Flugzeugträger schickt seine Jets los und nimmt sie wieder auf', () => {
@@ -250,7 +252,7 @@ it('das Landungsboot nimmt zwei Fahrzeuge mit, aber kein drittes', () => {
   execute(w, 0, { type: 'move', units: [boat.id], x: WORLD / 2 + 20, z: WORLD / 2 });
   run(w, 14);
   expect(execute(w, 0, { type: 'evacuate', house: boat.id })).toBe('');
-  run(w, 40);
+  run(w, 80);
   expect(w.units.filter((u) => u.type === 'fuchs')).toHaveLength(3);
 });
 

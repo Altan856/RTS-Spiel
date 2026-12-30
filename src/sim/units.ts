@@ -16,6 +16,7 @@ import { isBuilder, stepBuilder } from './builders';
 import { atShore, stepAboard, stepCapture, stepEnter } from './houses';
 import { type Facing, turned } from '../core/facing';
 import { stepCarrier } from './carrier';
+import { keepLine } from './fleet';
 import { stepMounts } from './mounts';
 import { holdAtBeach, isLandingCraft, openRamp, runIn, tryElsewhere } from './landing';
 import { LANDING } from '../data/ships';
@@ -132,8 +133,11 @@ export function updateHeight(u: Unit): void {
   if (flies(u)) {
     // Über eine hohe Brücke steigen Hubschrauber sanft hinweg
     const ground = heightAt(u.x, u.z);
-    const wanted = lerp(ground + 0.2, Math.max(AIR_HEIGHT, ground + 4.5), u.hover);
-    u.y = u.hover < 1 ? wanted : clamp(wanted, u.y - 9 * TICK, u.y + 9 * TICK);
+    // Einwegdrohnen stürzen sich kurz vor dem Ziel hinab
+    const near = u.def.oneWay && u.target && !u.target.dead ? Math.hypot(u.target.x - u.x, u.target.z - u.z) : Infinity;
+    const wanted = near < 15 ? ground + 0.8 + near * 0.4 : lerp(ground + 0.2, Math.max(AIR_HEIGHT, ground + 4.5), u.hover);
+    const most = (near < 15 ? 16 : 9) * TICK;
+    u.y = u.hover < 1 ? wanted : clamp(wanted, u.y - most, u.y + most);
     return;
   }
   u.y = swims(u) ? SEA_LEVEL : Math.max(heightAt(u.x, u.z) + Math.max(0, u.fall), u.exit?.angle !== undefined ? SEA_LEVEL + LANDING.deck : -99);
@@ -220,6 +224,9 @@ function stepFighter(w: World, u: Unit, dt: number): void {
   } else if (u.target) {
     // Ein Träger jagt niemandem nach, das ist Sache seiner Jets
     engage(w, u, u.target, dt, u.def.squadron !== undefined || (u.stance === 'halten' && u.order === 'idle'));
+  } else if (u.order === 'attackMove' && u.line && keepLine(w, u, dt)) {
+    // Der Gegner ist in Sicht: schon vor dem ersten Schuss in die Linie einschwenken
+    relaxTurret(u, dt);
   } else if (u.order === 'attackMove') {
     if (moveTowards(w, u, u.goalX, u.goalZ, (wide) => fieldToCell(w, u.goalCell, wide), dt)) standHere(u);
     relaxTurret(u, dt);
@@ -285,6 +292,8 @@ function engage(w: World, u: Unit, t: Entity, dt: number, hold = false): void {
   let moving = false;
   if (weapon.minRange && d < weapon.minRange) {
     u.target = null;
+  } else if (!hold && u.line && keepLine(w, u, dt)) {
+    u.stuckFor = 0;
   } else if (hold) {
     u.speed = 0;
     if (u.def.broadside && d <= weapon.range) presentSide(w, u, t, dt);

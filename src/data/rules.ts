@@ -81,6 +81,12 @@ export const SAILING = { every: 0.4, seconds: 5.6, margin: 2.4, patience: 2.5, g
 /** Breitseite: So weit darf ein Schiff von genau quer abweichen, so schnell zieht es dabei vorbei (Anteil), so viel Wasser braucht es vor dem Bug. */
 export const BROADSIDE = { window: 0.62, pace: 0.32, clear: 7 };
 
+/**
+ * Seeschlacht in Kolonne: So nah beieinander ist es ein Verband, ab dieser Entfernung zum Gegner reiht er sich auf. `distance`: Abstand der beiden Linien,
+ * `gap`: Wasser zwischen Bug und Heck, `slide`: so weit gleitet die Linie höchstens am Gegner vorbei, `pace`: Anteil der Fahrt dabei. `join`: Weiter weg fährt ein Schiff erst direkt hin. `room`: So viel freies Wasser braucht ein Platz in Zellen.
+ */
+export const BATTLE_LINE = { together: 66, sight: 128, distance: 27, gap: 6, slide: 34, pace: 0.36, join: 40, room: 4, /** So weit dreht sich eine bestehende Linie je Neuberechnung höchstens (Bogenmaß). */ swing: 0.012 };
+
 export const STEERING = {
   /** Nur wer deutlich langsamer ist (Anteil des eigenen Tempos), wird im eigenen Trupp überholt. */
   overtake: 0.75,
