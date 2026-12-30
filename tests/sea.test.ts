@@ -122,7 +122,7 @@ it('der Träger schickt seine Jets über die ganze Karte und bleibt dabei liegen
   expect(hq.maxHp - hq.hp).toBeGreaterThan(damage * 1.4);
   expect(Math.hypot(ship.x - x, ship.z - z)).toBeLessThan(3);
   execute(w, 0, { type: 'strike', units: [ship.id] });
-  run(w, 40);
+  run(w, count * 5);
   // Bis auf die beiden, die als Schutz kreisen, sind alle wieder an Deck
   const up = crewOf(w, ship).filter((j) => j.flight!.phase !== 'parked');
   expect(up.length).toBeLessThanOrEqual(ship.def.squadron!.patrol);
@@ -337,9 +337,10 @@ describe('Boote und Träger im Verband', () => {
     expect(Math.hypot(ship.x - x, ship.z - z)).toBeLessThan(3);
     // Stopp ruft alle heim, und sie bleiben auch da
     execute(w, 0, { type: 'stop', units: jets().map((j) => j.id) });
-    run(w, 60);
+    run(w, ship.def.squadron!.count * 7);
     expect(ship.strike).toBeNull();
     for (const j of jets()) expect(Math.hypot(j.x - ship.x, j.z - ship.z)).toBeLessThan(45);
+    expect(jets().filter((j) => j.flight!.phase === 'parked').length).toBeGreaterThanOrEqual(ship.def.squadron!.count - ship.def.squadron!.patrol);
   });
 
   it('ein Träger jagt niemandem nach, seine Jets erledigen das', () => {
