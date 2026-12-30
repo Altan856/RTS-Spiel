@@ -110,7 +110,8 @@ function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: 
     const jets = crewOf(s.world, e);
     for (let i = 0; i < e.def.squadron.count; i++) {
       const j = jets.find((o) => o.flight!.slot === i);
-      const px = x - (e.def.squadron.count * 13) / 2 + i * 13 + 6.5;
+      const gap = e.def.squadron.count > 8 ? 10.5 : 13;
+      const px = x - (e.def.squadron.count * gap) / 2 + i * gap + gap / 2;
       ctx.fillStyle = !j ? 'rgba(8,22,26,.8)' : j.flight!.phase !== 'parked' ? '#ffb347' : j.flight!.ammo >= j.def.jet!.ammo ? '#7fe0a0' : '#4d6a72';
       ctx.beginPath();
       ctx.moveTo(px, y + 8);

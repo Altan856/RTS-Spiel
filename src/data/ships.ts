@@ -87,7 +87,7 @@ export const LANDING = {
   fan: { ahead: 9, angle: 1.9, gap: 1.35 },
 } as const;
 /** So viel größer als gebaut fahren die Schiffe. Neben einem Panzer soll man sehen, dass es Schiffe sind. Rümpfe, Geschütze und Mündungen wachsen gemeinsam. */
-export const SHIP_SCALE: Partial<Record<UnitType, number>> = { patrouille: 1.15, zerstoerer: 1.2, kreuzer: 1.2, schlachtschiff: 1.12, traeger: 1.4 };
+export const SHIP_SCALE: Partial<Record<UnitType, number>> = { patrouille: 1.15, zerstoerer: 1.2, kreuzer: 1.2, schlachtschiff: 1.12, traeger: 1.5 };
 export const shipScale = (type: UnitType): number => SHIP_SCALE[type] ?? 1;
 
 const grownMuzzle = (m: WeaponDef['muzzle'], k: number): WeaponDef['muzzle'] => ({ forward: m.forward * k, height: m.height * k, ...(m.side !== undefined && { side: m.side * k }) });
@@ -104,7 +104,7 @@ export const MAIN_TURRET = {
   zerstoerer: { at: [0, 1.75, 5.3], arc: 2.35 },
   kreuzer: { at: [0, 1.87, -0.9], arc: Math.PI },
   schlachtschiff: { at: [0, 2.5, 6.4], arc: 2.35 },
-  traeger: { at: [4.75, 2.54, 10.4], arc: 2.4 },
+  traeger: { at: [4.9, 2.54, 15.6], arc: 2.4 },
 } as const satisfies Partial<Record<UnitType, { at: readonly [number, number, number]; arc: number }>>;
 /** Dasselbe in Spieleinheiten. Mündungen ohne `ownHeight` sind schon ab der Wasserlinie gemessen. */
 export const mainTurret = (type: keyof typeof MAIN_TURRET, ownHeight = false): { side: number; forward: number; height: number; arc: number } => {
@@ -130,7 +130,7 @@ export const MOUNTS = {
     triple([0, -7.6, 1.95], PI),
     gun([2.1, 2.5, 2.35], PI * 0.5, 1.4), gun([-2.1, 2.5, 2.35], -PI * 0.5, 1.4), gun([2.1, -2.7, 2.35], PI * 0.5, 1.4), gun([-2.1, -2.7, 2.35], -PI * 0.5, 1.4),
     close([1.55, 0.2, 3.55], PI * 0.5, 1.7), close([-1.55, 0.2, 3.55], -PI * 0.5, 1.7), rail([0, -4.0, 3.7], PI, 2.4), cells([0, -10.4, 2.0]),
-  ]),  traeger: spread('traeger', 1, [close([-4.6, -15.2, 2.55], -PI * 0.6, 2.2), launcher([4.7, -16.2, 2.55], PI * 0.7, 2.2), launcher([-4.4, 10.2, 2.55], -PI * 0.4, 2.2), cells([4.75, 10.4, 2.6])]),
+  ]),  traeger: spread('traeger', 1, [close([-5.7, -20.4, 2.55], -PI * 0.6, 2.2), launcher([4.7, -21.4, 2.55], PI * 0.7, 2.2), launcher([-4.7, 16, 2.55], -PI * 0.4, 2.2), cells([4.9, 15.6, 2.6])]),
   landungsboot: ([[1.76, 1.2], [-1.76, -1.2]] as const).map(([x, side]): MountDef => ({
     part: 'mg', at: [x * LANDING.scale, -1.9 * LANDING.scale * LANDING.long, 1.4 * LANDING.scale], rest: side * 0.4, arc: 2, rate: 6, weapon: { kind: 'mg', damage: 8, cooldown: 0.18, range: 13, muzzle: { forward: 0.95, height: 0.45 } },
   })),
@@ -142,14 +142,14 @@ export const MOUNTS = {
  */
 export const DECK_PLAN = {
   height: 2.6,
-  /** Warteschlange in zwei Reihen, die vordersten starten zuerst, alle dahinter rücken auf. */
-  slots: [5.9, 2.05, -1.8, -5.65].flatMap((z) => [[0.35, z, -0.92], [4.15, z - 0.4, -0.92]] as const),
-  catapults: [[-1.75, 9.4], [1.85, 9.4]],
-  strip: { from: [0.35, -17.6], to: [-3.75, 7] },
+  /** Warteschlange in zwei geraden Reihen, Nase zum Bug: Die vordersten starten zuerst, alle dahinter rücken auf. */
+  slots: [9.3, 5.1, 0.9, -3.3, -7.5, -11.7].flatMap((z) => [[0.4, z, 0], [4.05, z, 0]] as const),
+  catapults: [[-1.4, 14.6], [2.0, 14.6]],
+  strip: { from: [-1.5, -23], to: [-5.0, 12] },
   /** Aufzug an der Bordwand hinter der Schlange: Mitte, Breite und Länge der Plattform. */
-  lift: { x: 6, z: -6.6, w: 3.7, l: 4.9 },
-  /** Rollgasse zwischen Landebahn und Insel. */
-  lane: [2.3, 7.6],
+  lift: { x: 6.1, z: -11.8, w: 3.7, l: 4.9 },
+  /** Wendepunkt neben der Landebahn: Gelandete Jets rollen hinten herum ans Ende der Schlange. */
+  turn: [-2.4, -14.2],
 } as const;
 const K = shipScale('traeger');
 
@@ -159,15 +159,17 @@ export const DECK = {
   /** Höhe über dem Wasser, mit der die Jets an Deck rechnen. */
   height: DECK_PLAN.height * K + 0.9,
   /** Ab hier hebt der Jet ab, dort beginnt auch die Schanze mancher Träger. */
-  lift: 14.4 * K,
+  lift: 19.6 * K,
   /** Zwei Katapulte nebeneinander, von dort starten beide Jets einer Rotte zugleich. */
   catapults: DECK_PLAN.catapults.map(([x, z]) => [x * K, z * K] as const),
   strip: { from: [DECK_PLAN.strip.from[0] * K, DECK_PLAN.strip.from[1] * K], to: [DECK_PLAN.strip.to[0] * K, DECK_PLAN.strip.to[1] * K] } as const,
-  lane: [DECK_PLAN.lane[0] * K, DECK_PLAN.lane[1] * K] as const,
+  turn: [DECK_PLAN.turn[0] * K, DECK_PLAN.turn[1] * K] as const,
+  /** So weit neben ihrer Reihe schwenken sie schon ein. */
+  swingIn: 1.75 * K,
   /** Aufzug: Mitte, Tiefe des Hangars unter dem Deck, Sekunden zum Absenken, Herausrollen und Hochfahren. */
   hoist: { x: DECK_PLAN.lift.x * K, z: DECK_PLAN.lift.z * K, inside: 2.2 * K, down: 3.1, /** So weit weg müssen andere Jets sein, bevor er fährt. */ clear: 3.4 * K, times: [1.1, 0.9, 2.1] as const },
   /** Fehlen so viele Jets auf einmal, fliegt eine Staffel von außen ein, höchstens so viele, nach so viel mal der normalen Bauzeit. */
-  ferry: { from: 4, most: 5, wait: 1.6 },
+  ferry: { from: 4, most: 6, wait: 1.6 },
   taxi: 9.5,
   /** Am Katapult: so lange läuft das Triebwerk hoch, ehe es losgeht. Dann schießt es den Jet mit dieser Beschleunigung über den Bug. */
   spool: 0.9,
@@ -178,8 +180,8 @@ export const DECK = {
   approach: 42,
   approachAlt: 11,
   /** Aufsetzpunkt und Haltepunkt nach dem Fangseil, Anteil der Landebahn. */
-  touchdown: 0.2,
-  hooked: 0.62,
+  touchdown: 0.17,
+  hooked: 0.46,
   /** Der Nächste beginnt den Endanflug erst, wenn der Vordermann schon so nah am Deck ist. */
   spacing: 20,
   /** Abstand des Anflugpunkts vom Kartenrand. */

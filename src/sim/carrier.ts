@@ -83,7 +83,7 @@ export function stepCarrier(w: World, ship: Unit, dt: number): void {
   // Der Schutz kreist über dem Schiff und fährt mit ihm mit
   const guards = ship.strike ? [] : jets.filter((j) => !j.flight!.free && j.order === 'guard' && j.guard && j.flight!.phase !== 'home');
   for (const j of guards) [j.guard!.x, j.guard!.z] = [ship.x, ship.z];
-  const ready = jets.filter((j) => j.flight!.phase === 'parked' && j.flight!.ammo >= j.def.jet!.ammo && j.order === 'idle' && !j.flight!.free);
+  const ready = jets.filter((j) => j.flight!.phase === 'parked' && j.flight!.ammo >= j.def.jet!.ammo && j.order === 'idle' && !j.flight!.free).sort((a, b) => a.flight!.slot - b.flight!.slot);
   if (!ready.length) return;
   if (ship.strike) {
     sendJets(w, ready, ship.strike, quarry);
@@ -135,9 +135,21 @@ function moveUp(jets: Unit[]): void {
   }
 }
 
-/** Startet nur, wer vorn steht. Wer noch lädt, hält die Startklaren hinter ihm nicht auf. */
-export const isNext = (w: World, ship: Unit, u: Unit): boolean =>
-  !crewOf(w, ship).some((o) => o !== u && o.flight!.phase === 'parked' && o.flight!.slot < u.flight!.slot && (u.flight!.slot - o.flight!.slot) % 2 === 0 && o.flight!.ammo >= o.def.jet!.ammo && o.order !== 'idle');
+/**
+ * Gestartet wird nur von der Spitze der Reihe. Will einer von weiter hinten los, während der Vorderste wartet oder noch lädt,
+ * tauschen die beiden baugleichen Jets den Platz. true = er steht vorn.
+ */
+export function toFront(w: World, ship: Unit, u: Unit): boolean {
+  const own = u.flight!;
+  const row = crewOf(w, ship).filter((o) => inQueue(o) && o.flight!.slot % 2 === own.slot % 2);
+  const first = row.reduce((a, b) => (b.flight!.slot < a.flight!.slot ? b : a), u);
+  if (first === u) return true;
+  const f = first.flight!;
+  if (f.phase !== 'parked' || f.deck || (first.order !== 'idle' && f.ammo >= first.def.jet!.ammo)) return false;
+  [f.slot, own.slot] = [own.slot, f.slot];
+  for (const j of [first, u]) [[j.x, j.z], j.prevX, j.prevZ] = [deckPosition(ship, j.flight!.slot), ...deckPosition(ship, j.flight!.slot)];
+  return true;
+}
 
 /** Viele Verluste auf einmal: Eine Staffel fliegt vom nächsten Kartenrand ein, landet und stellt sich an. */
 function ferryIn(w: World, ship: Unit, type: UnitType, count: number): void {

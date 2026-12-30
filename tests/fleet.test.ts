@@ -114,12 +114,12 @@ describe('Warteschlange auf dem Träger', () => {
 
   it('fällt vorn einer aus, rücken die hinteren auf, der Ersatz kommt mit dem Aufzug und stellt sich hinten an', () => {
     const { w, ship, jets } = setup();
-    expect(jets().map((j) => j.flight!.slot).sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(jets().map((j) => j.flight!.slot).sort((a, b) => a - b)).toEqual(Array.from({ length: 12 }, (_, i) => i));
     const [front, second] = [0, 2].map((s) => jets().find((j) => j.flight!.slot === s)!);
     remove(w, [front!]);
     run(w, 6);
     expect(second!.flight!.slot).toBe(0);
-    expect(new Set(jets().map((j) => j.flight!.slot)).size).toBe(7);
+    expect(new Set(jets().map((j) => j.flight!.slot)).size).toBe(11);
     let hoisted: Unit | undefined;
     for (let i = 0; i < ship.def.squadron!.every * 2 && !hoisted; i++) {
       run(w, 0.5);
@@ -127,22 +127,22 @@ describe('Warteschlange auf dem Träger', () => {
     }
     expect(hoisted).toBeDefined();
     run(w, 15);
-    expect(jets()).toHaveLength(8);
+    expect(jets()).toHaveLength(12);
     expect(hoisted!.flight!.phase).toBe('parked');
-    expect(hoisted!.flight!.slot).toBeGreaterThanOrEqual(6);
+    expect(hoisted!.flight!.slot).toBeGreaterThanOrEqual(10);
   });
 
   it('fehlen viele, fliegt eine Staffel von außen ein und landet', () => {
     const { w, jets } = setup();
     let ferry = 0;
     w.emit = (e) => void (e.type === 'ferry' && (ferry = e.count));
-    remove(w, jets().slice(0, 6));
+    remove(w, jets().slice(0, 8));
     for (let i = 0; i < 40 && !ferry; i++) run(w, 1);
     expect(ferry).toBeGreaterThanOrEqual(4);
     run(w, 90);
     const deck = jets();
-    expect(deck).toHaveLength(8);
-    expect(deck.filter((j) => j.flight!.phase === 'parked')).toHaveLength(8);
-    expect(new Set(deck.map((j) => j.flight!.slot)).size).toBe(8);
+    expect(deck).toHaveLength(12);
+    expect(deck.filter((j) => j.flight!.phase === 'parked')).toHaveLength(12);
+    expect(new Set(deck.map((j) => j.flight!.slot)).size).toBe(12);
   });
 });

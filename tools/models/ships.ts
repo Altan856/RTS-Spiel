@@ -804,10 +804,13 @@ function deckHelicopter(m: Mesh, p: Paint, x: number, y: number, z: number, turn
 function carrier(s: Style, p: Paint): ModelSource {
   const m = new Mesh();
   const y = DECK_PLAN.height;
+  // Das Mittelstück ist eingesetzt: Was vor der Trennstelle liegt, rückt nach vorn, der Rest nach hinten
+  const half = 5.2;
+  const far = (z: number): number => z + (z > 3 ? half : -half);
   const deckTone = p.form === 'frachter' ? '#6d6350' : '#363b3e';
-  hull(m, p, { l: 18, w: 3.7, d: y - 0.75, sheer: 0.1, stern: 0.88, flare: 0.9 }, { rail: [0.02, 0.03] });
+  hull(m, p, { l: 18 + half, w: 3.7, d: y - 0.75, sheer: 0.1, stern: 0.88, flare: 0.9 }, { rail: [0.02, 0.03] });
   // Flugdeck: hinten breit, links ragt das Schrägdeck weit über den Rumpf hinaus
-  const plan: P2[] = [[-3.4, -18.1], [4.0, -18.1], [5.0, -14.5], [5.5, -9], [5.5, -2], [5.0, 2], [5.0, 8.6], [3.9, 11.6], [3.0, 18], [-2.7, 18], [-3.4, 10.8], [-5.3, 7.4], [-5.6, 3.5], [-5.6, -8.5], [-4.6, -13.5]];
+  const plan: P2[] = [[-4.8, -18.1], [4.0, -18.1], [5.2, -14.5], [5.65, -9], [5.65, 3.1], [5.55, 8.6], [4.2, 11.6], [3.2, 18], [-2.9, 18], [-3.6, 11.4], [-6.6, 7.4], [-6.9, 3.5], [-6.9, -8.5], [-6.0, -13.5]].map(([x, z]): P2 => [x!, far(z!)]);
   const scaled = (k: number, l: number): P2[] => plan.map(([x, z]): P2 => [x * k, z * l]);
   m.use('lack', p.hull, 0.84).loft(scaled(0.76, 0.95), y - 1.35, scaled(0.99, 0.995), y - 0.34, { bevel: 0 });
   m.use('lack', p.hull, 0.96).loft(plan, y - 0.34, plan, y - 0.05, { bevel: 0.02 });
@@ -815,7 +818,7 @@ function carrier(s: Style, p: Paint): ModelSource {
   const line = (x0: number, z0: number, x1: number, z1: number, w: number, c = '#e4e2d8', h = 0.012): void => {
     m.use('lack', c).box(w, h, Math.hypot(x1 - x0, z1 - z0), { at: [(x0 + x1) / 2, y, (z0 + z1) / 2], rot: [0, Math.atan2(x1 - x0, z1 - z0), 0], bevel: 0 });
   };
-  for (let i = -8; i <= 8; i++) m.use('metall', '#2a2f32').box(10.2 - Math.abs(i) * 0.16, 0.005, 0.022, { at: [0, y, i * 2.1], bevel: 0 });
+  for (let i = -10; i <= 10; i++) m.use('metall', '#2a2f32').box(11.2 - Math.abs(i) * 0.2,  0.005, 0.022, { at: [-0.4, y, i * 2.15], bevel: 0 });
 
   // Landebahn: von der Heckmitte schräg nach links vorn, 9 Grad gegen den Rumpf
   const strip = (t: number, side: number): [number, number] => {
@@ -827,7 +830,7 @@ function carrier(s: Style, p: Paint): ModelSource {
   // Gummiabrieb beim Aufsetzen, Ränder, gestrichelte Mitte, rot-weiße Grenzlinie
   for (const [k, w] of [[-0.55, 0.34], [0.55, 0.34], [0, 0.22]] as const) along(0.1, 0.62, k, w, '#232628', 0.007);
   for (const k of SIDES) along(0.0, 0.99, k * 1.72, 0.12, '#e9e7dc');
-  for (let i = 0; i < 13; i++) along(0.03 + i * 0.075, 0.07 + i * 0.075, 0, 0.13, '#e9d36a', 0.014);
+  for (let i = 0; i < 16; i++) along(0.03 + i * 0.061, 0.063 + i * 0.061, 0, 0.13, '#e9d36a', 0.014);
   for (let i = 0; i < 30; i++) along(i / 30, (i + 0.55) / 30, 2.05, 0.07, i % 2 ? '#c23a2a' : '#e9e7dc');
   for (let i = 0; i < 4; i++) {
     const [[ax, az], [bx, bz]] = [strip(0.16 + i * 0.055, -1.75), strip(0.16 + i * 0.055, 1.75)];
@@ -852,12 +855,12 @@ function carrier(s: Style, p: Paint): ModelSource {
       return m;
     });
   };
-  for (const [x, z] of DECK_PLAN.catapults) catapult(x, z, x * 0.92, 17.7);
-  catapult(-2.55, -2.2, -4.35, 7.6, false);
-  catapult(-4.05, -3.2, -5.15, 5.4, false);
+  for (const [x, z] of DECK_PLAN.catapults) catapult(x, z, x * 0.92, 17.7 + half, false);
+  catapult(-3.2, 1.2, -4.4, 12.4, false);
+  catapult(-4.9, -0.8, -5.9, 9.8, false);
 
   // Vier Außenaufzüge, darunter das offene Hangartor mit Licht
-  for (const [x, z, w, l] of [[5.1, 0.6, 2.0, 3.3], [5.1, 6.2, 2.0, 3.3], [-5.3, -10.6, 1.9, 3.1]] as const) {
+  for (const [x, z, w, l] of [[5.3, -1.6, 2.0, 3.3], [5.3, 9.6, 2.0, 3.3], [-6.5, far(-9.6), 1.9, 3.1]] as const) {
     const k = Math.sign(x);
     m.use('lack', p.hull, 0.9).box(w, 0.24, l, { at: [x, y - 0.25, z], bevel: 0.03 });
     m.use('lack', '#454b4e').box(w - 0.1, 0.012, l - 0.12, { at: [x, y, z], bevel: 0 });
@@ -881,33 +884,34 @@ function carrier(s: Style, p: Paint): ModelSource {
     m.use('lack', '#e9d36a').lathe([[0.3, 0], [0.35, 0], [0.35, 0.012], [0.3, 0.012]], 18, { at: [sx, y, sz] });
     line(sx - Math.sin(turn) * 1.6, sz - Math.cos(turn) * 1.6, sx + Math.sin(turn) * 1.6, sz + Math.cos(turn) * 1.6, 0.05, '#e9d36a');
   }
-  // Rollgasse nach vorn, gestrichelt
-  for (let i = 0; i < 12; i++) line(DECK_PLAN.lane[0], -7.4 + i * 1.18, DECK_PLAN.lane[0], -6.9 + i * 1.18, 0.06, '#cfd2cb');
+  // Trennlinie zwischen den beiden Reihen, gestrichelt
+  for (let i = 0; i < 20; i++) line(2.3, -13.2 + i * 1.3, 2.3, -12.6 + i * 1.3, 0.06, '#cfd2cb');
 
   // Galerien mit Netzen, Rettungsinseln, umgelegte Antennen, Randbefeuerung
-  for (const k of SIDES) for (let i = 0; i < 26; i++) {
-    const z = -14 + i * 0.86;
-    if (z > 7.4) continue;
-    m.use('metall', '#565d5d').box(0.55, 0.02, 0.8, { at: [k * 5.7, y - 0.2, z], rot: [0, 0, -k * 0.4], bevel: 0 });
-    if (i % 3 === 0) m.use('lack', '#e2e0d6').cylinder(0.14, 0.14, 0.52, 10, { at: [k * 4.7, y - 0.72, z], rot: FORWARD, bevel: 0.03 });
-    if (i % 2 === 0) m.use('licht', '#bfe0ff', 1, 0.8).box(0.07, 0.04, 0.07, { at: [k * 5.42, y, z], bevel: 0 }).set({ glow: 0 });
+  for (const k of SIDES) for (let i = 0; i < 38; i++) {
+    const z = far(-14) + i * 0.86;
+    if (z > 7.4 + half) continue;
+    const out = k > 0 ? 5.85 : 7.0;
+    m.use('metall', '#565d5d').box(0.55, 0.02, 0.8, { at: [k * out, y - 0.2, z], rot: [0, 0, -k * 0.4], bevel: 0 });
+    if (i % 3 === 0) m.use('lack', '#e2e0d6').cylinder(0.14, 0.14, 0.52, 10, { at: [k * (out - 1), y - 0.72, z], rot: FORWARD, bevel: 0.03 });
+    if (i % 2 === 0) m.use('licht', '#bfe0ff', 1, 0.8).box(0.07, 0.04, 0.07, { at: [k * (out - 0.28), y, z], bevel: 0 }).set({ glow: 0 });
   }
-  for (let i = 0; i < 5; i++) m.use('metall', '#3b4143').rod([-3.5 + i * 0.05, y - 0.15, 11.5 + i * 1.1], [-5.2, y + 0.3, 11.9 + i * 1.1], 0.022, 4);
+  for (let i = 0; i < 5; i++) m.use('metall', '#3b4143').rod([-3.5 + i * 0.05, y - 0.15, far(11.5) + i * 1.1], [-5.2, y + 0.3, far(11.9) + i * 1.1], 0.022, 4);
   // Landehilfe links: Linse mit grünen Richtlichtern und rotem Balken
-  m.use('metall', '#50575a').box(0.7, 0.5, 0.24, { at: [-5.75, y - 0.05, -3.4], rot: [0, 0.1, 0], bevel: 0.03 });
-  m.use('licht', '#49e06a', 1, 1.3).box(0.62, 0.07, 0.05, { at: [-5.75, y + 0.12, -3.55], bevel: 0 }).set({ glow: 0 });
-  m.use('licht', '#ffb02e', 1, 1.5).box(0.1, 0.3, 0.05, { at: [-5.75, y + 0.05, -3.56], bevel: 0 }).set({ glow: 0 });
+  m.use('metall', '#50575a').box(0.7, 0.5, 0.24, { at: [-7.0, y - 0.05, far(-3.4)], rot: [0, 0.1, 0], bevel: 0.03 });
+  m.use('licht', '#49e06a', 1, 1.3).box(0.62, 0.07, 0.05, { at: [-7.0, y + 0.12, far(-3.55)], bevel: 0 }).set({ glow: 0 });
+  m.use('licht', '#ffb02e', 1, 1.5).box(0.1, 0.3, 0.05, { at: [-7.0, y + 0.05, far(-3.56)], bevel: 0 }).set({ glow: 0 });
   // Geschützplattformen
-  for (const [x, z] of [[-4.6, -15.2], [4.7, -16.2], [-4.4, 10.2], [4.75, 10.4]] as const) m.use('lack', p.hull, 0.9).cylinder(0.92, 0.5, 0.45, 20, { at: [x, y - 0.5, z] });
+  for (const [x, z] of [[-5.7, -15.2], [4.7, -16.2], [-4.7, 10.8], [4.9, 10.4]] as const) m.use('lack', p.hull, 0.9).cylinder(0.92, 0.5, 0.45, 20, { at: [x, y - 0.5, far(z)] });
 
   // Insel hinten rechts, weit außen
-  const [ix, iz] = [4.65, -11.2];
+  const [ix, iz] = [4.65, far(-12.6)];
   if (p.form === 'frachter') {
     m.use('lack', p.house).box(1.5, 1.9, 2.8, { at: [ix, y, iz + 0.6], bevel: 0.05 });
     m.use('glas', GLASS).box(1.55, 0.3, 2.85, { at: [ix, y + 1.2, iz + 0.6], bevel: 0 });
     m.group({ at: [ix, 0, 0] }, () => { funnel(m, p, iz - 1.4, y, 1.2, 1.2, 3.2); mast(m, p, iz + 0.8, y + 1.9, 2.6); return m; });
     m.use('stoff', '#8b7a4a').box(2.0, 0.05, 2.0, { at: [ix, y + 2.2, iz + 1], rot: [0.1, 0, 0.05], bevel: 0 });
-    for (const [x, z, c] of [[4.4, 9.4, '#8c4a36'], [4.5, 7.9, '#4d6a4a'], [-4.7, 6.2, '#3f5f6e'], [4.3, -17, '#7a6a3a']] as const) m.use('blech', c).box(1.1, 0.8, 1.2, { at: [x, y, z], bevel: 0.02 });
+    for (const [x, z, c] of [[4.4, 9.4, '#8c4a36'], [4.5, 7.9, '#4d6a4a'], [-4.7, 6.2, '#3f5f6e'], [4.3, -17, '#7a6a3a']] as const) m.use('blech', c).box(1.1, 0.8, 1.2, { at: [x, y, far(z)], bevel: 0.02 });
   } else {
     m.group({ at: [ix, 0, 0] }, () => {
       house(m, p, iz, y, 1.6, 4.5, 1.7);
@@ -929,35 +933,37 @@ function carrier(s: Style, p: Paint): ModelSource {
       return m;
     });
     // Sprungschanze am Bug
-    if (p.ramp) m.use('lack', deckTone).loft([[-2.7, 13.6], [3.6, 13.6], [2.95, 18], [-2.65, 18]], y - 0.02, [[-2.7, 13.6], [3.6, 13.6], [2.95, 18], [-2.65, 18]], [y + 0.02, y + 0.02, y + 1.15, y + 1.15], { bevel: 0 });
+    if (p.ramp) m.use('lack', deckTone).loft([[-2.7, far(13.6)], [3.6, far(13.6)], [2.95, far(18)], [-2.65, far(18)]], y - 0.02, [[-2.7, far(13.6)], [3.6, far(13.6)], [2.95, far(18)], [-2.65, far(18)]], [y + 0.02, y + 0.02, y + 1.15, y + 1.15], { bevel: 0 });
   }
 
   // Schlepper, Löschwagen, Waffenwagen und Kran hinter der Insel
-  for (const [x, z, c] of [[-4.3, -6.3, '#d8b52c'], [-4.4, -7.6, '#d8b52c'], [-4.3, -9.0, '#c43a2c'], [4.75, 8.35, '#d8b52c']] as const) {
+  for (const [x, at, c] of [[-6.1, -3.3, '#d8b52c'], [-6.15, -4.6, '#d8b52c'], [-6.1, -6.0, '#c43a2c'], [4.9, 8.35, '#d8b52c']] as const) {
+    const z = far(at);
     m.use('lack', c).box(0.46, 0.26, 0.8, { at: [x, y + 0.08, z], bevel: 0.04 }).box(0.36, 0.2, 0.26, { at: [x, y + 0.32, z - 0.18], bevel: 0.03 });
     for (const k of SIDES) for (const e of SIDES) m.use('gummi', '#1b1b1a').cylinder(0.1, 0.1, 0.08, 10, { at: [x + k * 0.22 - 0.04, y + 0.1, z + e * 0.25], rot: [0, 0, -PI / 2] });
   }
-  for (const [x, z] of [[2.7, -9.3], [-3.6, -6.9]] as const) {
+  for (const [x, at] of [[2.6, -12.4], [-6.2, -1.6]] as const) {
+    const z = far(at);
     m.use('metall', '#6a7174').box(0.62, 0.06, 0.9, { at: [x, y + 0.12, z], bevel: 0.01 });
     for (let i = 0; i < 3; i++) m.use('lack', '#d5d7d0').cylinder(0.075, 0.075, 0.8, 8, { at: [x - 0.2 + i * 0.2, y + 0.26, z - 0.4], rot: FORWARD, bevel: 0.03 });
   }
-  m.use('lack', '#d8b52c').box(0.8, 0.5, 1.5, { at: [-4.6, y + 0.12, -11.6], bevel: 0.04 }).rod([-4.6, y + 0.5, -12.0], [-4.6, y + 2.4, -10.7], 0.08, 6);
-  deckHelicopter(m, p, -3.55, y, -14.4, 0.5);
+  m.use('lack', '#d8b52c').box(0.8, 0.5, 1.5, { at: [-5.9, y + 0.12, far(-11.9)], bevel: 0.04 }).rod([-5.9, y + 0.5, far(-12.3)], [-5.9, y + 2.4, far(-11.0)], 0.08, 6);
+  deckHelicopter(m, p, 1.9, y, far(-15.6), 0.5);
   // Decksmannschaft: Einweiser an den Katapulten, Waffenleute, Tankwarte
   const crew: [number, number, number, number, boolean?][] = [
-    [-0.1, 11.4, 1, PI, true], [0.05, 8.7, 0, 1.2], [3.4, 11.2, 1, -2.2, true], [3.45, 8.9, 0, 0.4], [2.25, 5.3, 2, 0.5], [2.3, 0.2, 2, -1.8], [2.2, -4.8, 3, 0.2], [3.0, -8.9, 4, 1.1],
-    [3.1, -13.6, 3, -1.2], [2.6, -15.4, 4, 0.8], [-3.9, -5.2, 5, 2.9], [-4.9, -4.3, 5, PI * 0.9, true], [-4.8, -5.0, 5, PI], [-5.1, -1.1, 0, 0.2], [-3.7, -8.2, 1, 0.3], [2.3, 2.8, 4, 1.6], [-4.9, 1.4, 4, 0.6], [3.2, 13.6, 0, -2.6, true], [-2.5, 13.8, 0, 2.4, true],
+    [-0.1, 11.4, 1, PI, true], [0.05, 8.7, 0, 1.2], [3.4, 11.2, 1, -2.2, true], [3.45, 8.9, 0, 0.4], [2.25, 5.3, 2, 0.5], [2.3, 0.2, 2, -1.8], [2.2, -4.8, 3, 0.2], [2.7, -11.2, 4, 1.1],
+    [3.4, -13.4, 3, -1.2], [2.9, -14.0, 4, 0.8], [-6.0, -5.4, 5, 2.9], [-6.45, -7.3, 5, PI * 0.9, true], [-6.3, -8.0, 5, PI], [-6.4, -0.6, 0, 0.2], [-5.8, -9.0, 1, 0.3], [2.3, 2.8, 4, 1.6], [-6.4, 1.4, 4, 0.6], [3.2, 13.6, 0, -2.6, true], [-2.5, 13.8, 0, 2.4, true],
   ];
-  for (const [x, z, vest, turn, signal] of crew) sailor(m, x, y, z, VESTS[vest]!, turn, signal);
+  for (const [x, z, vest, turn, signal] of crew) sailor(m, x, y, far(z), VESTS[vest]!, turn, signal);
 
   return ship(s, p, 'traeger', m, {
-    turret: { mesh: closeIn(p), at: [...MAIN_TURRET.traeger.at] }, lift: { mesh: platform, at: [L.x, y, L.z] }, mounts: { nah: closeIn(p), werfer: boxLauncher(p) }, half: [3.7, 18], freeboard: y - 0.6, text: '71', resolution: 2048,
+    turret: { mesh: closeIn(p), at: [...MAIN_TURRET.traeger.at] }, lift: { mesh: platform, at: [L.x, y, L.z] }, mounts: { nah: closeIn(p), werfer: boxLauncher(p) }, half: [3.7, 18 + half], freeboard: y - 0.6, text: '71', resolution: 2048,
     extra: {
       decals: [
-        { part: 'hull', at: [0.15, y, 15.4], normal: [0, 1, 0], up: [0, 0, 1], size: [2.3, 1.9], shape: 'zahl', text: '71', color: '#e4e2d8' },
-        { part: 'hull', at: [0.3, y, -17.7], normal: [0, 1, 0], up: [0, 0, 1], size: [6.4, 0.45], shape: 'streifen', color: 'team' },
+        { part: 'hull', at: [0.15, y, far(15.4)], normal: [0, 1, 0], up: [0, 0, 1], size: [2.3, 1.9], shape: 'zahl', text: '71', color: '#e4e2d8' },
+        { part: 'hull', at: [0.3, y, far(-17.7)], normal: [0, 1, 0], up: [0, 0, 1], size: [6.4, 0.45], shape: 'streifen', color: 'team' },
         ...(p.form === 'frachter' ? [] : [{ part: 'hull', at: [ix - 0.81, y + 1.1, iz - 0.2], normal: [-1, 0, 0], up: [0, 1, 0], size: [1.7, 0.8], shape: 'zahl', text: '71', color: '#f0eee4' } as Decal]),
-        ...SIDES.map((k): Decal => ({ part: 'hull', at: [k * 3.5, 1.2, -4], normal: [k, 0, 0], up: [0, 1, 0], size: [5.5, 0.42], shape: 'streifen', color: 'team' })),
+        ...SIDES.map((k): Decal => ({ part: 'hull', at: [k * 3.5, 1.2, far(-4)], normal: [k, 0, 0], up: [0, 1, 0], size: [5.5, 0.42], shape: 'streifen', color: 'team' })),
       ],
     },
   });

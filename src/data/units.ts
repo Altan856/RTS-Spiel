@@ -314,10 +314,10 @@ export const UNITS: Record<UnitType, UnitDef> = {
     armor: 'ship', builtAt: 'werft', sight: 11, turnRate: 2.3, acceleration: 2.8, carries: { room: 10, vehicles: 5 },
   },
   traeger: {
-    name: 'Flugzeugträger', text: 'Schwimmender Flughafen mit acht eigenen Kampfjets, so groß und stark gebaut wie die vom Flughafen. Tippe irgendwohin, und die Jets fliegen: Gegner greifen sie an, jeden anderen Ort sichern sie, bis du Stopp drückst. Das Schiff selbst bewegst du mit „Schiff fahren“. Zwei kreisen immer als Schutz.', cost: 3680, buildTime: 36, hp: 4600, speed: 5, radius: 5.8 * shipScale('traeger'), body: shipBody('traeger', 11, 36.4), mounts: MOUNTS.traeger, pivot: mainTurret('traeger'),
+    name: 'Flugzeugträger', text: 'Schwimmender Flughafen mit zwölf eigenen Kampfjets, so groß und stark gebaut wie die vom Flughafen. Tippe irgendwohin, und die Jets fliegen: Gegner greifen sie an, jeden anderen Ort sichern sie, bis du Stopp drückst. Das Schiff selbst bewegst du mit „Schiff fahren“. Zwei kreisen immer als Schutz.', cost: 4200, buildTime: 38, hp: 5000, speed: 5, radius: 5.8 * shipScale('traeger'), body: shipBody('traeger', 12.4, 46.8), mounts: MOUNTS.traeger, pivot: mainTurret('traeger'),
     armor: 'ship', builtAt: 'werft', requires: 'labor', limit: 2, sight: 16, turnRate: 0.5, acceleration: 0.7, aimRate: 4,
     weapon: shipWeapon('traeger', { kind: 'gatling', damage: 10, cooldown: 0.11, range: 17, muzzle: { forward: 1.1, height: 3.9, side: 0.05 } }),
-    squadron: { type: 'bordjet', count: 8, range: 56, every: 13, patrol: 2 },
+    squadron: { type: 'bordjet', count: 12, range: 56, every: 11, patrol: 2 },
   },
   sprengboot: {
     name: 'Sprengboot', text: 'Unbemanntes Schnellboot voller Sprengstoff. Rast auf feindliche Schiffe oder Häfen zu und reißt ein riesiges Loch. Wird es vorher getroffen, geht es mitten im Wasser hoch, also schick mehrere.', cost: 420, buildTime: 7, hp: 270, speed: 16, radius: 1.7, body: { width: 2.2, length: 7 },

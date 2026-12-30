@@ -11,7 +11,7 @@ import { TORPEDO, usualLoad } from '../data/loadouts';
 import { AIRFIELD, BOMB_RUN, FLIGHT } from '../data/airfield';
 import { CELL, WORLD } from '../map/terrain';
 import { destroy, findTarget, isDoomed, reload, shoot } from './combat';
-import { deckOnFire, offShip, onShip, isNext, lastPlace, liftDepth } from './carrier';
+import { deckOnFire, offShip, onShip, lastPlace, liftDepth, toFront } from './carrier';
 import type { Building, Entity, Flight, Team, Unit, World } from './types';
 
 /** Startrichtung: immer zur Kartenmitte hin. Gelandet wird aus derselben Richtung. */
@@ -285,21 +285,17 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
       }
       [u.speed, f.alt, u.heading] = [0, DECK.height, wrapAngle(ship.heading + turn)];
       [u.x, u.z] = onShip(ship, side, forward);
-      if (wantsToFly(u) && f.ammo >= u.def.jet!.ammo && isNext(w, ship, u)) {
+      if (wantsToFly(u) && f.ammo >= u.def.jet!.ammo && toFront(w, ship, u)) {
         const lane = freeCatapult(w, u);
         if (lane === null) return;
-        Object.assign(f, { lane, waited: 0, phase: 'out', deck: [side, forward], slot: -1 });
+        Object.assign(f, { lane, waited: 0, phase: 'out', deck: [...DECK.slots[f.slot]!.slice(0, 2)], slot: -1 });
       }
       return;
     }
     case 'out': {
-      // Aus der Lücke in die Rollgasse, daran entlang nach vorn und aufs Katapult
-      const deck = f.deck!;
+      // Von der Spitze der Reihe geradewegs aufs Katapult
       const [cx, cz] = DECK.catapults[f.lane ?? 0]!;
-      const [lx, lz] = DECK.lane;
-      const inLane = Math.abs(deck[0]! - lx) < 0.3;
-      if (deck[1]! < lz - 0.2) deckTaxi(u, ship, lx, inLane ? lz : Math.min(lz, deck[1]! + Math.abs(lx - deck[0]!) * 0.7), dt);
-      else if (deckTaxi(u, ship, cx, cz, dt)) {
+      if (deckTaxi(u, ship, cx, cz, dt)) {
         u.heading = turnTowards(u.heading, ship.heading, 1.8 * dt);
         if (Math.abs(wrapAngle(ship.heading - u.heading)) < 0.02 && partnerReady(w, u, dt)) {
           // Triebwerk hochfahren, dann gibt der Einweiser frei
@@ -378,12 +374,12 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
       return;
     }
     default: {
-      // In die Rollgasse, dann hinten an die Schlange
+      // Neben der Landebahn zurück, hinten herum und ans Ende der Schlange
       const deck = f.deck ?? (f.deck = [...offShip(ship, u.x, u.z)]);
-      const [lx] = DECK.lane;
-      const beside = Math.abs(deck[1]! - forward) > 1.2 && Math.hypot(deck[0]! - side, deck[1]! - forward) > 3;
-      if (beside && Math.abs(deck[0]! - lx) > 0.6 && deck[0]! < lx) deckTaxi(u, ship, lx, deck[1]! + clamp(forward - deck[1]!, -4, 4), dt);
-      else if (beside) deckTaxi(u, ship, lx, forward, dt);
+      const [tx, tz] = DECK.turn;
+      const beside = side - deck[0]!;
+      if (beside > DECK.swingIn && deck[1]! > tz + 0.6 && deck[0]! < tx * 0.45) deckTaxi(u, ship, tx, tz, dt);
+      else if (beside > DECK.swingIn) deckTaxi(u, ship, side - DECK.swingIn * 0.9, tz, dt);
       else if (deckTaxi(u, ship, side, forward, dt)) {
         u.heading = turnTowards(u.heading, wrapAngle(ship.heading + turn), 2 * dt);
         if (Math.abs(wrapAngle(ship.heading + turn - u.heading)) < 0.05) {
