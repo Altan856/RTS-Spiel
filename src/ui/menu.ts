@@ -24,6 +24,7 @@ interface MenuHooks {
   start(choice: MatchChoice): void;
   resume(): void;
   startBenchmark(preset: BenchmarkPreset): void;
+  startProbe(): void;
   startShowcase(): void;
   startTraining(): void;
   /** Zurück zum Hauptmenü. */
@@ -77,6 +78,7 @@ export class Menu {
     };
     for (const id of ['cont', 'load1', 'resume']) byId(id).onclick = () => hooks.resume();
     byId('bench').onclick = () => hooks.startBenchmark(BENCHMARK.presets.gemischt);
+    byId('probe').onclick = () => hooks.startProbe();
     byId('benchTanks').onclick = () => hooks.startBenchmark(BENCHMARK.presets.panzer);
     byId('show').onclick = () => hooks.startShowcase();
     for (const id of ['learn', 'learnAgain']) byId(id).onclick = () => hooks.startTraining();

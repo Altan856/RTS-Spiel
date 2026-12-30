@@ -126,6 +126,7 @@ function createGround(arena: ArenaAssets): THREE.Mesh[] {
   return cutTiles(g).map((tile) => {
     const ground = new THREE.Mesh(tile, shaded);
     ground.receiveShadow = ground.castShadow = true;
+    ground.name = 'gelaende';
     // Zuletzt gezeichnet: Was unter Panzern liegt, muss die Grafikkarte dann gar nicht erst berechnen.
     ground.renderOrder = 0.5;
     // Aus der Höhe und für den Schatten der Berge reicht eine gröbere Form. Die Ränder bleiben, sonst klaffen Ritzen.
@@ -402,5 +403,6 @@ function createWater(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
   // Gitter in Einheitsgröße, der Shader legt es unter die Kamera
   const water = new THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>(new THREE.PlaneGeometry(SEA.grid, SEA.grid, SEA.grid, SEA.grid).rotateX(-Math.PI / 2), material);
   water.frustumCulled = false;
+  water.name = 'gelaende';
   return water;
 }

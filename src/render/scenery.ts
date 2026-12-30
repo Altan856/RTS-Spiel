@@ -84,9 +84,9 @@ export class Scenery {
     this.supplies = STACKS.map((name) => new InstanceBatch(scene, supplies.parts[name]!.geometry, paint, shadows, 16));
     const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
     this.leaf = this.pictureMaterial();
-    this.pictures = new InstanceBatch(scene, quad, this.leaf, { attributes: { iCell: 2 } }, 128);
-    this.plantShadows = new InstanceBatch(scene, quad, invisible(), { castShadow: true, attributes: { iCell: 2 }, depthMaterial: this.shadowMaterial() }, 128);
-    this.firBatch = new InstanceBatch(scene, fir(), withFog(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide })), shadows, 64);
+    this.pictures = new InstanceBatch(scene, quad, this.leaf, { name: 'pflanzen', attributes: { iCell: 2 } }, 128);
+    this.plantShadows = new InstanceBatch(scene, quad, invisible(), { name: 'pflanzen', castShadow: true, attributes: { iCell: 2 }, depthMaterial: this.shadowMaterial() }, 128);
+    this.firBatch = new InstanceBatch(scene, fir(), withFog(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide })), { ...shadows, name: 'pflanzen' }, 64);
     this.scatter(new MapRng(DECORATION_SEED));
   }
 

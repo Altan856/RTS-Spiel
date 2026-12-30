@@ -3,8 +3,9 @@ import * as THREE from 'three';
 import { clamp } from '../core/math';
 import type { ClimateDef } from '../data/climate';
 import { CAMERA_NEAR, CAMERA_PITCH, type DaytimeDef, SUN } from '../data/light';
-import { QUALITY, SMALL_SCREEN, type QualityLevel } from '../data/graphics';
+import { type DrawPart, type ProbePhase, QUALITY, SMALL_SCREEN, type QualityLevel } from '../data/graphics';
 import { WORLD } from '../map/terrain';
+import { GpuTimer } from './gpuTimer';
 import { PostProcess } from './post';
 import { shortGpuName } from './gpuName';
 
@@ -14,6 +15,14 @@ export const MIN_ZOOM = 17;
 export const MAX_ZOOM = 105;
 
 const tone = new THREE.Color();
+
+/** Zu welchem Teil des Bildes gehört ein Objekt? Modelle erkennt man am Namen ihrer Textur, Rauch und Feuer an eigenen Shadern. */
+function partOf(o: THREE.Mesh | THREE.Points): DrawPart | null {
+  if (o.name) return o.name as DrawPart;
+  if (Array.isArray(o.material)) return null;
+  if ((o.material as THREE.MeshStandardMaterial).map?.name) return 'modelle';
+  return o instanceof THREE.Points || o.material instanceof THREE.ShaderMaterial ? 'effekte' : null;
+}
 
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
@@ -43,6 +52,12 @@ export class Stage {
   private readonly pointer = new THREE.Vector2();
   private readonly vector = new THREE.Vector3();
 
+  /** Abschaltungen der genauen Analyse. */
+  private probe: ProbePhase | null = null;
+  private readonly gpu: GpuTimer;
+  /** Bekommt die Rechenzeit der Grafikkarte, solange gemessen wird. */
+  onGpuTime: (() => (ms: number) => void) | null = null;
+
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
@@ -50,6 +65,7 @@ export class Stage {
     // Die Filmkurve kommt erst in der Nachbearbeitung.
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.post = new PostProcess(this.renderer);
+    this.gpu = new GpuTimer(this.renderer.getContext() as WebGL2RenderingContext);
     // Die Zähler werden je Bild von Hand zurückgesetzt, damit der Schattendurchgang mitzählt.
     this.renderer.info.autoReset = false;
     this.scene.background = new THREE.Color('#0b2329');
@@ -93,11 +109,11 @@ export class Stage {
     this.height = Math.max(1, height);
     const q = QUALITY[this.level];
     const byArea = Math.sqrt(q.maxPixels / (this.width * this.height));
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, q.maxPixelRatio, byArea) * this.scale;
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, q.maxPixelRatio, byArea) * this.scale * (this.probe?.scale ?? 1);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(this.width, this.height, false);
     const { width: w, height: h } = this.renderer.domElement;
-    this.post.resize(w, h, { samples: q.samples, bloom: q.bloom, sharpen: q.sharpen });
+    this.post.resize(w, h, { samples: this.probe?.samples ?? q.samples, bloom: this.probe?.bloom ?? q.bloom, sharpen: q.sharpen });
     this.sizeShadows(w * h < SMALL_SCREEN.pixels ? Math.min(q.shadowMapSize, SMALL_SCREEN.shadowMapSize) : q.shadowMapSize);
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
@@ -175,9 +191,25 @@ export class Stage {
     this.post.compile(this.scene, this.camera);
   }
 
+  /** Schaltet zum Messen einen Teil des Bildes ab. null = alles wieder an. */
+  setProbe(phase: ProbePhase | null): void {
+    this.probe = phase;
+    this.renderer.shadowMap.autoUpdate = !phase?.stillShadows;
+    this.resize(this.width, this.height);
+    this.hideParts();
+  }
+
+  /** Verstecktes liegt auf einer Ebene, die weder Kamera noch Sonne sieht. */
+  private hideParts(): void {
+    for (const o of this.scene.children) if (o instanceof THREE.Mesh || o instanceof THREE.Points) o.layers.set(this.probe?.hide && partOf(o) === this.probe.hide ? 1 : 0);
+  }
+
   render(): void {
     this.renderer.info.reset();
-    this.post.render(this.scene, this.camera);
+    if (this.probe?.hide) this.hideParts();
+    const draw = (): void => this.post.render(this.scene, this.camera);
+    if (this.onGpuTime) this.gpu.measure(draw, this.onGpuTime());
+    else draw();
   }
 
   /** Bodenpunkt unter einer Bildschirmposition. */

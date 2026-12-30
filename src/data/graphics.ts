@@ -85,3 +85,45 @@ export const BENCHMARK = {
   ] as const,
   camera: { x: 19.5, z: 88, distance: 78 },
 };
+
+/** Teile des Bildes, die sich zum Messen einzeln abschalten lassen. */
+export type DrawPart = 'pflanzen' | 'modelle' | 'effekte' | 'gelaende';
+export interface ProbePhase {
+  name: string;
+  /** Faktor auf die Auflösung. */
+  scale?: number;
+  samples?: number;
+  bloom?: boolean;
+  /** Schattenkarte wird nicht neu gezeichnet. */
+  stillShadows?: boolean;
+  hide?: DrawPart;
+  /** Die Spiellogik steht still. */
+  frozen?: boolean;
+  /** Es wird gar nichts gezeichnet. */
+  blank?: boolean;
+}
+
+/**
+ * Genaue Analyse: dasselbe Gefecht läuft auf Stufe Mittel, dabei wird reihum ein Teil abgeschaltet.
+ * Was am meisten Zeit spart, bremst. Der erste Abschnitt kommt am Ende noch einmal, das zeigt, wie sehr die Werte schwanken.
+ */
+export const PROBE = {
+  /** Sekunden zum Einschwingen und zum Messen je Abschnitt. */
+  settle: 1.5, seconds: 3.5,
+  /** So viele Sekunden Gefecht werden vorab gerechnet, damit von Anfang an überall gekämpft wird. */
+  ahead: 14,
+  phases: [
+    { name: 'Alles an' },
+    { name: 'Halbe Auflösung', scale: 0.5 },
+    { name: 'Ohne Kantenglättung', samples: 0 },
+    { name: 'Ohne Leuchten', bloom: false },
+    { name: 'Ohne neue Schatten', stillShadows: true },
+    { name: 'Ohne Gras und Bäume', hide: 'pflanzen' },
+    { name: 'Ohne Truppen und Häuser', hide: 'modelle' },
+    { name: 'Ohne Rauch und Feuer', hide: 'effekte' },
+    { name: 'Ohne Boden', hide: 'gelaende' },
+    { name: 'Spiellogik steht', frozen: true },
+    { name: 'Ohne Grafik', blank: true },
+    { name: 'Alles an, noch einmal' },
+  ] as readonly ProbePhase[],
+};

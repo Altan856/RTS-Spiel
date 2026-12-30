@@ -144,6 +144,7 @@ export class Grass {
       mesh.visible = false;
       mesh.receiveShadow = true;
       mesh.renderOrder = 0.6;
+      mesh.name = 'pflanzen';
       this.scene.add(mesh);
       this.tiles.push({ mesh, x: tx + size / 2, z: tz + size / 2, count });
     }

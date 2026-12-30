@@ -26,6 +26,8 @@ export function paintFor(team: Team): void {
 }
 
 export interface InstanceOptions {
+  /** Gehört zu diesem Teil des Bildes, siehe `DrawPart`. */
+  name?: string;
   castShadow?: boolean;
   receiveShadow?: boolean;
   renderOrder?: number;
@@ -46,6 +48,7 @@ export function createInstances(
   mesh.castShadow = o.castShadow ?? false;
   mesh.receiveShadow = o.receiveShadow ?? false;
   mesh.renderOrder = o.renderOrder ?? 0;
+  mesh.name = o.name ?? '';
   if (o.depthMaterial) mesh.customDepthMaterial = o.depthMaterial;
   scene.add(mesh);
   return mesh;

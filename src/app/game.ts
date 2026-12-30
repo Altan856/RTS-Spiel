@@ -26,7 +26,7 @@ import { GENERAL_TYPES, type GeneralType } from '../data/generals';
 import { CAREER, powerRadius, POWERS } from '../data/powers';
 import { UPGRADES } from '../data/upgrades';
 import { SUPERWEAPONS } from '../data/superweapons';
-import { BENCHMARK, type BenchmarkPreset, QUALITY, type QualityLevel, type QualitySetting } from '../data/graphics';
+import { BENCHMARK, type BenchmarkPreset, QUALITY, type QualityLevel, type QualitySetting, PROBE } from '../data/graphics';
 import { CELL, cellAt, hasSea, SEA_CELLS, useMap } from '../map/terrain';
 import { Actions } from '../input/actions';
 import { KeyBindings } from '../input/keyBindings';
@@ -57,6 +57,7 @@ import { createBackdrop, directBackdrop } from './backdrop';
 import { RAMP } from '../data/missiles';
 import { BackKey } from './backKey';
 import { Benchmark, describeResult } from './benchmark';
+import { describeProbe, Probe } from './probe';
 import { FrameStats } from './frameStats';
 import { Showcase } from './showcase';
 import { SHOWCASE } from '../data/showcase';
@@ -106,6 +107,7 @@ export class Game {
   private auto: AutoQuality;
   private training: Training | null = null;
   private benchmark: Benchmark | null = null;
+  private probe: Probe | null = null;
   private showcase: Showcase | null = null;
 
   private lastTime = 0;
@@ -161,6 +163,7 @@ export class Game {
       start: (choice) => this.start(choice),
       resume: () => this.resume(),
       startBenchmark: (preset) => this.startBenchmark(preset),
+      startProbe: () => this.startProbe(),
       startShowcase: () => this.startShowcase(),
       startTraining: () => this.startTraining(),
       home: () => this.home(),
@@ -584,6 +587,34 @@ export class Game {
     this.perf.setVisible(true);
   }
 
+  /** Genaue Analyse: das Gefecht des Leistungstests, dabei wird reihum ein Teil abgeschaltet. */
+  startProbe(): void {
+    this.startBenchmark(BENCHMARK.presets.gemischt);
+    for (let i = 0; i < PROBE.ahead / TICK; i++) {
+      this.benchmark!.beforeStep();
+      step(this.session.world);
+    }
+    this.probe = new Probe();
+    this.applyQuality();
+    // Die Leistungsanzeige würde mitgemessen
+    this.perf.setVisible(false);
+    this.view.stage.onGpuTime = () => this.probe!.gpuSink();
+    this.showProbe();
+  }
+
+  private showProbe(): void {
+    this.view.stage.setProbe(this.probe!.phase);
+    this.session.sandboxHint = this.probe!.progress;
+  }
+
+  private endProbe(): void {
+    if (!this.probe) return;
+    this.probe = null;
+    this.view.stage.onGpuTime = null;
+    this.view.stage.setProbe(null);
+    this.applyQuality();
+  }
+
   /** Einführung: kleine Übung mit Anleitung. */
   startTraining(): void {
     this.audio.unlock();
@@ -716,6 +747,7 @@ export class Game {
   }
 
   private showResult(title: string, text: string): void {
+    this.endProbe();
     this.session.mode = 'end';
     if (this.session.world.result) this.audio.announce(wonBy(this.session.world, HUMAN) ? 'sieg' : 'niederlage');
     this.session.world.revealAll = true;
@@ -727,6 +759,7 @@ export class Game {
     this.hud.setVisible(false);
     this.perf.setPlaying(false);
     this.menu.open('result', restoreGame() !== null, title, text);
+    this.endProbe();
     this.benchmark = null;
     this.showcase = null;
     this.training?.end();
@@ -783,6 +816,7 @@ export class Game {
 
   /** Feste Stufe, oder null bei automatischer Wahl. Der Leistungstest misst immer eine feste Stufe. */
   private get fixedLevel(): QualityLevel | null {
+    if (this.probe) return 'mittel';
     if (this.quality !== 'auto') return this.quality;
     return this.benchmark ? 'mittel' : null;
   }
@@ -847,6 +881,7 @@ export class Game {
     if (this.session.lock) this.stepNet(this.session.lock);
     while (!this.session.lock && this.accumulator >= TICK) {
       this.accumulator -= TICK;
+      if (this.probe?.phase.frozen) continue;
       this.benchmark?.beforeStep();
       this.showcase?.beforeStep();
       step(this.session.world);
@@ -868,7 +903,18 @@ export class Game {
     }
     this.audio.updateMusic(this.heat, dt);
     // Bewegungen und Effekte laufen im selben Tempo wie die Simulation.
-    this.view.draw(this.session, dt * this.session.world.speed, this.accumulator / TICK);
+    if (!this.probe?.phase.blank) this.view.draw(this.session, dt * this.session.world.speed, this.accumulator / TICK);
+    if (this.probe) {
+      const now = this.probe.frame(elapsed, simulated - started, performance.now() - simulated);
+      if (now === 'wechsel') this.showProbe();
+      if (now === 'fertig') {
+        const { rows } = this.probe;
+        this.endProbe();
+        const { width, height } = this.view.stage.renderer.domElement;
+        this.showResult('Analyse', describeProbe(rows, `${this.gpu}, ${width} × ${height}, Stufe Mittel`));
+      }
+      return;
+    }
     this.simMs += (simulated - started - this.simMs) * 0.05;
     this.drawMs += (performance.now() - simulated - this.drawMs) * 0.05;
 

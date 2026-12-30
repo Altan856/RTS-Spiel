@@ -263,6 +263,8 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 149. Ruckler: Shader und Modelle vor dem Start vorbereitet, Detailstufen in eigenem Thread, Wegfelder nur so weit wie nötig, schnellere Bauplatzsuche
 - [x] 150. Eigene Baukörper für jedes Land: Hauptquartier, Fabrik, Kaserne, Raffinerie, Labor, Raketenzentrale, Türme, Abwehranlagen, Bunker und Startrampe, dazu ein eigener schwerer Bomber
 - [x] 151. Grafik: Feuerschein auf Boden, Fahrzeugen und Häusern, echte Wellen mit schaukelnden Schiffen, Dunst und goldenes Abendlicht, Dampf über den Flügeln in engen Kurven
+- [x] 152. Genaue Analyse im Leistungstest: schaltet reihum Teile des Bildes ab und zeigt, was das Gerät bremst
+- [ ] 153. Leistungsziel auf dem Testlaptop erreichen (gemessen: rund 31 Bilder/s, langsamste 1 % 13 bis 14)
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)
