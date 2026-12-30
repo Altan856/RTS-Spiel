@@ -366,7 +366,7 @@ async function phone(browser, watch, name, device) {
   let s = await state(page);
   expect(s.selected === 1, 'Antippen wählt aus');
   const box = await page.locator('#gl').boundingBox();
-  await page.touchscreen.tap(box.x + box.width * 0.6, box.y + box.height * 0.7);
+  await page.touchscreen.tap(box.x + box.width * 0.12, box.y + box.height * 0.5);
   s = await state(page);
   expect(s.orders[0] === 'move', `Antippen schickt los, Auftrag ist ${s.orders[0]}`);
   await page.waitForTimeout(500);
