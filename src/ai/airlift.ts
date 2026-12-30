@@ -3,7 +3,7 @@ import { AI } from '../data/ai';
 import { landConnected } from '../map/terrain';
 import { HUB_SEATS, hubLoad, hubOf, idleNear, planesOf } from '../sim/airlift';
 import { execute } from '../sim/commands';
-import { isInfantry } from '../sim/houses';
+import { isInfantry, loadOf } from '../sim/houses';
 import { landingCraft } from './landing';
 import { attacks, mayAttack } from './turns';
 import type { AiState, Building, Team, Unit, World } from '../sim/types';
@@ -16,8 +16,11 @@ export function flyTroops(w: World, team: Team, ai: AiState, enemy: Building[]):
   if (!hub || !enemy.length) return;
   const planes = planesOf(w, hub);
   const ready = planes.filter((p) => p.flight!.phase === 'parked' && !p.flight!.lift);
-  if (!ready.length) return;
-  const { load, coming } = hubLoad(w, hub);
+  // Macht sich schon ein Flug startklar, würde ein neuer Befehl ihn nur wieder von vorn anfangen lassen
+  if (!ready.length || planes.some((p) => p.flight!.phase === 'parked' && p.flight!.lift)) return;
+  const { coming } = hubLoad(w, hub);
+  // Nur wer noch am Boden sitzt: Was schon fliegt, bekommt keinen zweiten Befehl
+  const load = ready.reduce((n, p) => n + loadOf(p), 0);
   if (landConnected && !load && w.time < (ai.nextFlight ?? 0)) return;
   const full = landConnected ? L.landMost : HUB_SEATS * L.full;
   if (w.time > (ai.nextBoard ?? 0) && load < full) {
@@ -25,7 +28,7 @@ export function flyTroops(w: World, team: Team, ai: AiState, enemy: Building[]):
     // Eine Reserve bleibt zu Hause, auf Inseln darf fast jeder mit
     const home = idleNear(w, hub).filter((u) => u.def.weapon && !u.inWave && !u.target && !u.def.weapon.minRange);
     const spare = home.length - (landConnected ? Math.max(L.stayHome, Math.ceil(ai.waveSize)) : 2);
-    const pick = [...home.filter(isInfantry), ...(landConnected || landingCraft(w, team).length ? [] : home.filter((u) => !isInfantry(u)))].slice(0, Math.max(0, Math.min(spare, landConnected ? L.landMost - load : L.atOnce)));
+    const pick = [...home.filter(isInfantry), ...(landConnected || landingCraft(w, team).length ? [] : home.filter((u) => !isInfantry(u)))].slice(0, Math.max(0, Math.min(spare, landConnected ? L.landMost - load - coming : L.atOnce)));
     if (pick.length) {
       execute(w, team, { type: 'garrison', units: pick.map((u) => u.id), house: hub.id });
       return;
