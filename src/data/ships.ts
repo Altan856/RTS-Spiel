@@ -87,7 +87,7 @@ export const LANDING = {
   fan: { ahead: 9, angle: 1.9, gap: 1.35 },
 } as const;
 /** So viel größer als gebaut fahren die Schiffe. Neben einem Panzer soll man sehen, dass es Schiffe sind. Rümpfe, Geschütze und Mündungen wachsen gemeinsam. */
-export const SHIP_SCALE: Partial<Record<UnitType, number>> = { patrouille: 1.15, zerstoerer: 1.2, kreuzer: 1.2, schlachtschiff: 1.12, traeger: 1.25 };
+export const SHIP_SCALE: Partial<Record<UnitType, number>> = { patrouille: 1.15, zerstoerer: 1.2, kreuzer: 1.2, schlachtschiff: 1.12, traeger: 1.4 };
 export const shipScale = (type: UnitType): number => SHIP_SCALE[type] ?? 1;
 
 const grownMuzzle = (m: WeaponDef['muzzle'], k: number): WeaponDef['muzzle'] => ({ forward: m.forward * k, height: m.height * k, ...(m.side !== undefined && { side: m.side * k }) });
@@ -143,7 +143,7 @@ export const MOUNTS = {
 export const DECK_PLAN = {
   height: 2.6,
   /** Zwei Reihen hintereinander, die vordersten zuerst. */
-  slots: [6.6, 4.1, 1.6, -0.9, -3.4, -5.9].flatMap((z) => [[0.55, z, -0.62], [4.05, z - 0.5, -0.62]] as const),
+  slots: [5.9, 2.05, -1.8, -5.65].flatMap((z) => [[0.35, z, -0.92], [4.15, z - 0.4, -0.92]] as const),
   catapults: [[-1.75, 9.4], [1.85, 9.4]],
   strip: { from: [0.35, -17.6], to: [-3.75, 7] },
   /** Rollgasse zwischen Landebahn und Insel. */

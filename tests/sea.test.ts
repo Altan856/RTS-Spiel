@@ -5,6 +5,7 @@ import { crewOf } from '../src/sim/carrier';
 import { execute } from '../src/sim/commands';
 import { whyNotHere } from '../src/sim/placement';
 import type { Unit, World } from '../src/sim/types';
+import { destroy } from '../src/sim/combat';
 import { createMatch, spawnBuilding, spawnUnit } from '../src/sim/world';
 import { run } from './helpers';
 
@@ -311,6 +312,41 @@ describe('Boote und Träger im Verband', () => {
       for (const j of jets()) if (j.flight!.phase === 'fly') flew.add(j.id);
     }
     expect(flew.size).toBe(ship.def.squadron!.count);
+  });
+
+  it('„Bereich sichern“ über „Jets steuern“ hält auch nach Verlusten, der Träger bleibt liegen', () => {
+    const w = createMatch(1, 7, [], ['panzer', 'panzer'], ['usa', 'russland'], { map: 'bucht', money: 9000, truce: 0 });
+    const [x, z] = seaCell(9, w.buildings.find((b) => b.team === 0)!);
+    const ship = spawnUnit(w, 'traeger', 0, x, z);
+    run(w, 1);
+    const jets = (): Unit[] => crewOf(w, ship);
+    const spot = { x: WORLD - x, z: WORLD - z };
+    expect(execute(w, 0, { type: 'guard', units: jets().map((j) => j.id), ...spot })).toBe('');
+    run(w, 60);
+    // Die Hälfte der Staffel fällt, Ersatz kommt an Deck und fliegt von selbst dorthin
+    for (const j of jets().slice(0, 4)) destroy(w, j, null);
+    run(w, 150);
+    expect(jets().length).toBe(ship.def.squadron!.count);
+    const there = jets().filter((j) => Math.hypot(j.x - spot.x, j.z - spot.z) < 45).length;
+    expect(there).toBeGreaterThanOrEqual(ship.def.squadron!.count - 2);
+    expect(Math.hypot(ship.x - x, ship.z - z)).toBeLessThan(3);
+    // Stopp ruft alle heim, und sie bleiben auch da
+    execute(w, 0, { type: 'stop', units: jets().map((j) => j.id) });
+    run(w, 60);
+    expect(ship.strike).toBeNull();
+    for (const j of jets()) expect(Math.hypot(j.x - ship.x, j.z - ship.z)).toBeLessThan(45);
+  });
+
+  it('ein Träger jagt niemandem nach, seine Jets erledigen das', () => {
+    const w = createMatch(1, 7, [], ['panzer', 'panzer'], ['usa', 'russland'], { map: 'bucht', money: 9000, truce: 0 });
+    const [x, z] = seaCell(9, w.buildings.find((b) => b.team === 0)!);
+    const ship = spawnUnit(w, 'traeger', 0, x, z);
+    const foe = spawnUnit(w, 'patrouille', 1, x + 22, z);
+    foe.hp = foe.maxHp = 1e6;
+    foe.stance = 'ruhe';
+    run(w, 25);
+    expect(Math.hypot(ship.x - x, ship.z - z)).toBeLessThan(3);
+    expect(foe.hp).toBeLessThan(foe.maxHp);
   });
 
   it('auch mit brennendem Deck starten alle Jets, nur langsamer, und der Brand wird gemeldet', () => {

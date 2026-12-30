@@ -211,7 +211,8 @@ function stepFighter(w: World, u: Unit, dt: number): void {
     if (u.passingTarget && !u.passingTarget.dead) fight(w, u, u.passingTarget, dt, moving);
     else relaxTurret(u, dt);
   } else if (u.target) {
-    engage(w, u, u.target, dt, u.stance === 'halten' && u.order === 'idle');
+    // Ein Träger jagt niemandem nach, das ist Sache seiner Jets
+    engage(w, u, u.target, dt, u.def.squadron !== undefined || (u.stance === 'halten' && u.order === 'idle'));
   } else if (u.order === 'attackMove') {
     if (moveTowards(w, u, u.goalX, u.goalZ, (wide) => fieldToCell(w, u.goalCell, wide), dt)) standHere(u);
     relaxTurret(u, dt);

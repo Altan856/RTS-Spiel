@@ -218,7 +218,7 @@ function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: B
         ? (AI.infantryBase + vehicles * AI.infantryPerVehicle) * style.infantry
         : AI.infantryWithoutFactory;
       // Wer Transportflugzeuge hat, braucht Leute zum Einsteigen
-      if (infantry < limit + (hasBuilding(w, team, 'frachthof') ? AI.airlift.extra : 0)) {
+      if (infantry < limit + (hasBuilding(w, team, 'frachthof') ? (landConnected ? AI.airlift.landExtra : AI.airlift.extra) : 0)) {
         const allowed = Object.entries(AI.infantry).filter(([t]) => countUnits(w, team, t as UnitType) < (AI.infantryMost[t as UnitType] ?? Infinity));
         execute(w, team, { type: 'train', unit: pick(w, team, Object.fromEntries(allowed)) });
       }

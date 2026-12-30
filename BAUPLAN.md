@@ -282,7 +282,9 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 168. Träger startet auch mit brennendem Deck, nur langsamer. Der Brand ist zu sehen und wird gemeldet, die Besatzung flickt in ruhigen Momenten. Große Schiffe halten Abstand zum Strand
 - [x] 169. Neuer Name „Warhead Marshals“ und animierter Einstieg beim Laden, Emblem im Hauptmenü, neues App-Symbol
 - [ ] 170. Vor der Veröffentlichung: Namen auf Markenrechte prüfen lassen
-- [x] 171. Schlachtschiff neu gezeichnet: schlanker Rumpf, zwei Drillingstürme mit hebbaren Rohren, Gittermast. Große Schiffe legen sich im Gefecht breitseits, damit alle Türme feuern. Träger kleiner und mit zwölf Jets in zwei Reihen
+- [x] 171. Schlachtschiff neu gezeichnet: schlanker Rumpf, zwei Drillingstürme mit hebbaren Rohren, Gittermast. Große Schiffe legen sich im Gefecht breitseits, damit alle Türme feuern. Träger kleiner
+- [x] 172. Träger: Bordjets so groß wie die vom Flughafen, Start mit hörbarem Nachbrenner. „Bereich sichern“ gilt, bis man Stopp drückt, auch nach Verlusten. Jeder Klick schickt die Jets, das Schiff fährt nur mit „Schiff fahren“
+- [x] 173. Computergegner kommt vor allem am Boden, Fallschirmtruppen sind seltener und kleiner
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

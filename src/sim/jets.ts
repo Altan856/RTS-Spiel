@@ -285,6 +285,7 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
             f.phase = 'roll';
             u.heading = ship.heading;
             delete f.spool;
+            w.emit({ type: 'takeoff', unit: u });
           }
         }
       }
@@ -424,7 +425,10 @@ function onRoute(w: World, u: Unit, b: Building, dt: number): void {
       // Zu zweit wird versetzt gestartet, sonst berühren sich die Flügel
       if (!taxi(u, runway, -dir * (AIRFIELD.start - (f.lane ? AIRFIELD.stagger : 0)), dt)) return;
       u.heading = turnTowards(u.heading, dir > 0 ? 0 : Math.PI, 2.6 * dt);
-      if (Math.abs(wrapAngle(u.heading - (dir > 0 ? 0 : Math.PI))) < 0.02 && partnerReady(w, u, dt)) f.phase = 'roll';
+      if (Math.abs(wrapAngle(u.heading - (dir > 0 ? 0 : Math.PI))) < 0.02 && partnerReady(w, u, dt)) {
+        f.phase = 'roll';
+        w.emit({ type: 'takeoff', unit: u });
+      }
       return;
     case 'roll':
       u.speed = Math.min(u.def.speed, u.speed + FLIGHT.thrust * dt);

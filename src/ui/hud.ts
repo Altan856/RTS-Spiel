@@ -109,7 +109,7 @@ export class Hud {
     };
     byId('cBox').onclick = () => actions.toggleTool('box');
     byId('cAm').onclick = () => actions.toggleTool('attackMove');
-    byId('cJets').onclick = () => actions.toggleStrike();
+    byId('cSail').onclick = () => actions.toggleSail();
     byId('cDeck').onclick = () => actions.toggleDeck();
     byId('cGuard').onclick = () => actions.toggleTool('guard');
     byId('cStance').onclick = () => actions.cycleStance();
@@ -158,7 +158,7 @@ export class Hud {
   /** Tastenkürzel auf Knöpfen und Karten. */
   private showKeys(): void {
     const hints: [string, KeyAction][] = [
-      ['cBox', 'box'], ['cAm', 'attackMove'], ['cGuard', 'guard'], ['cJets', 'strike'], ['cDeck', 'deck'], ['cStance', 'stance'], ['cForm', 'formation'], ['cStop', 'stop'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'], ['pTurn', 'turn'],
+      ['cBox', 'box'], ['cAm', 'attackMove'], ['cGuard', 'guard'], ['cSail', 'sail'], ['cDeck', 'deck'], ['cStance', 'stance'], ['cForm', 'formation'], ['cStop', 'stop'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'], ['pTurn', 'turn'],
     ];
     for (const [id, action] of hints) {
       const b = byId(id);
@@ -410,7 +410,7 @@ export class Hud {
     const armed = units.filter((u) => u.def.weapon);
     const needed: Record<string, boolean> = {
       cDoz: true, cBase: true, cBox: true,
-      cAm: armed.length > 0, cGuard: armed.length > 0, cJets: units.some((u) => u.def.squadron), cDeck: units.some((u) => u.def.squadron || u.def.crew), cStance: armed.length > 0, cForm: units.filter(canMarch).length > 1, cStop: units.length > 0,
+      cAm: armed.length > 0, cGuard: armed.length > 0, cSail: units.some((u) => u.def.squadron), cDeck: units.some((u) => u.def.squadron || u.def.crew), cStance: armed.length > 0, cForm: units.filter(canMarch).length > 1, cStop: units.length > 0,
       cNone: s.selection.size > 0, cEvac: s.selectedShelter() !== null || units.some((u) => u.def.carries && !u.def.hauler),
       cRep: units.length ? units.some((u) => isHurt(u) && mendsAt(u) !== null) : s.selectedBuildings().some((b) => b.done && b.hp < b.maxHp),
       cGate: building !== undefined && building.done && isWall(building) && building.team === HUMAN,
@@ -421,9 +421,7 @@ export class Hud {
     setText(byId('none').querySelector('b')!, s.selection.size > 1 ? String(s.selection.size) : '');
     setText(byId('cEvac').querySelector('span')!, !s.selectedShelter() && units.some((u) => u.def.carries) ? 'Einsteigen' : 'Aussteigen');
     byId('cGuard').classList.toggle('on', s.tool === 'guard');
-    const flying = units.some((u) => u.strike);
-    byId('cJets').classList.toggle('on', s.tool === 'strike' || flying);
-    setText(byId('cJets').querySelector('span')!, flying ? 'Jets zurück' : 'Jets schicken');
+    byId('cSail').classList.toggle('on', s.tool === 'sail');
     setText(byId('cDeck').querySelector('span')!, units.some((u) => u.def.squadron) ? 'Jets steuern' : 'Zum Träger');
     byId('cForm').classList.toggle('on', inFormation(units));
     if (units.filter(canMarch).length < 2) byId('shapes').hidden = true;

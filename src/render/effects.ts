@@ -789,7 +789,7 @@ export class Effects {
   /** Dampf aus der Katapultschiene und Nachbrenner beim Start vom Deck. */
   catapult(x: number, y: number, z: number, heading: number, dt: number): void {
     const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
-    this.afterburner(x - sin * 2.6, y + 0.8, z - cos * 2.6, dt);
+    this.afterburner(x - sin * 3.7, y + 1.1, z - cos * 3.7, dt);
     if (!chance(70, dt)) return;
     for (let i = 0; i < 3; i++) {
       const back = rnd() * 5;
@@ -800,7 +800,7 @@ export class Effects {
   /** Jet auf dem Katapult: Nachbrenner wächst, der Strahlabweiser lenkt die Hitze nach oben, Dampf quillt aus der Schiene. */
   spoolUp(x: number, y: number, z: number, heading: number, power: number, dt: number): void {
     const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
-    if (power > 0.35) this.afterburner(x - sin * 2.6, y + 0.8, z - cos * 2.6, dt * power);
+    if (power > 0.35) this.afterburner(x - sin * 3.7, y + 1.1, z - cos * 3.7, dt * power);
     if (!chance(30 + 40 * power, dt)) return;
     this.smoke.add(x - sin * 4.6 + mid() * 1.4, y + 0.6 + rnd(), z - cos * 4.6 + mid() * 1.4, mid() * 0.6 - sin * 0.8, 2.2 + rnd() * 1.6, mid() * 0.6 - cos * 0.8, 1.1 + rnd() * 0.5, 0.5, 2.1, [0.8, 0.79, 0.77, 0.24 * power]);
     this.smoke.add(x + sin * rnd() * 5, y, z + cos * rnd() * 5, mid() * 0.4, 0.5 + rnd() * 0.5, mid() * 0.4, 1.3 + rnd() * 0.6, 0.3, 1.5, [0.94, 0.96, 0.98, 0.42]);

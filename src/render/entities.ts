@@ -69,7 +69,7 @@ const ROTOR_SPEED: Record<(typeof HELICOPTERS)[number], number> = { falke: 26, a
 const WINGED = new Set<UnitType>(['langdrohne', 'spaeher']);
 const JETS = ['sperber', 'habicht', 'bordjet', 'sturzdrohne'] as const;
 /** Bordjets sind kleiner als ihre Geschwister an Land, damit sechs an Deck passen. */
-const JET_SCALE: Partial<Record<UnitType, number>> = { bordjet: 0.54, sturzdrohne: 0.58, sperber: 1.14, habicht: 1.18 };
+const JET_SCALE: Partial<Record<UnitType, number>> = { bordjet: 1.14, sturzdrohne: 0.9, sperber: 1.14, habicht: 1.18 };
 /** Wellengang: Heben, Nicken und Rollen, große Schiffe liegen ruhiger. */
 const SINK_SECONDS = 11;
 /** Nachschub aus der Luft: Abstand, Fallzeit und Höhe. */

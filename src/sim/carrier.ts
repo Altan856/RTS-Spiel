@@ -48,10 +48,13 @@ export function stepCarrier(w: World, ship: Unit, dt: number): void {
       ship.refit += every;
       const slot = Array.from({ length: count }, (_, i) => i).find((i) => !crewOf(w, ship).some((j) => j.flight!.slot === i))!;
       const [x, z] = deckPosition(ship, slot);
-      spawnUnit(w, type, ship.team, x, z, {
+      // Ein Ersatzjet übernimmt den Bereich, den die Kameraden gerade sichern
+      const post = jets.find((j) => j.flight!.free && j.order === 'guard' && j.guard)?.guard;
+      const fresh = spawnUnit(w, type, ship.team, x, z, {
         heading: ship.heading + DECK.slots[slot % DECK.slots.length]![2],
         flight: { phase: 'parked', base: ship.id, slot, ammo: UNITS[type].jet!.ammo, alt: DECK.height, prevAlt: DECK.height, reload: 0, away: false, loiter: 0, wing: null },
       });
+      if (post) [fresh.order, fresh.guard, fresh.flight!.free, fresh.goalX, fresh.goalZ] = ['guard', { ...post }, true, post.x, post.z];
     }
   }
   // Wer seinen eigenen Auftrag erledigt hat, gehört wieder zur Bereitschaft
@@ -100,6 +103,20 @@ export function orderStrike(w: World, ship: Unit, x: number, z: number, target: 
   // Wer noch einen alten Auftrag hat und an Deck steht, meldet sich wieder bereit
   for (const j of jets) if (j.flight!.phase === 'parked') [j.order, j.target, j.guard, j.flight!.free] = ['idle', null, null, false];
   sendJets(w, jets.filter((j) => (j.flight!.phase === 'fly' || j.flight!.phase === 'out' || j.flight!.phase === 'roll') && j.flight!.ammo > 0), ship.strike, target);
+}
+
+/**
+ * Wer die Staffel eines Trägers ganz oder zur Hälfte befehligt, meint die Staffel: Dann bekommt der Träger den Auftrag und hält ihn,
+ * auch wenn Jets fallen oder nachladen müssen. Gibt diese Träger zurück und nimmt ihre Jets aus der Liste.
+ */
+export function squadronsOf(w: World, units: Unit[]): Unit[] {
+  const ships = w.units.filter((s) => {
+    if (!s.def.squadron || s.dead) return false;
+    const chosen = units.filter((u) => u.flight?.base === s.id).length;
+    return chosen > 0 && chosen * 2 >= crewOf(w, s).length;
+  });
+  for (let i = units.length - 1; i >= 0; i--) if (ships.some((s) => units[i]!.flight?.base === s.id)) units.splice(i, 1);
+  return ships;
 }
 
 export function recallJets(w: World, ship: Unit): void {

@@ -312,15 +312,15 @@ export const UNITS: Record<UnitType, UnitDef> = {
     armor: 'ship', builtAt: 'werft', sight: 11, turnRate: 2.3, acceleration: 2.8, carries: { room: 10, vehicles: 5 },
   },
   traeger: {
-    name: 'Flugzeugträger', text: 'Schwimmender Flughafen mit zwölf eigenen Jets. Tippe auf einen Gegner oder an Land, und sie fliegen hin. Mit „Jets steuern“ befehligst du sie selbst. Zwei kreisen immer als Schutz.', cost: 3680, buildTime: 36, hp: 4600, speed: 5, radius: 5.8 * shipScale('traeger'), body: shipBody('traeger', 11, 36.4), mounts: MOUNTS.traeger, pivot: mainTurret('traeger'),
+    name: 'Flugzeugträger', text: 'Schwimmender Flughafen mit acht eigenen Kampfjets, so groß und stark gebaut wie die vom Flughafen. Tippe irgendwohin, und die Jets fliegen: Gegner greifen sie an, jeden anderen Ort sichern sie, bis du Stopp drückst. Das Schiff selbst bewegst du mit „Schiff fahren“. Zwei kreisen immer als Schutz.', cost: 3680, buildTime: 36, hp: 4600, speed: 5, radius: 5.8 * shipScale('traeger'), body: shipBody('traeger', 11, 36.4), mounts: MOUNTS.traeger, pivot: mainTurret('traeger'),
     armor: 'ship', builtAt: 'werft', requires: 'labor', limit: 2, sight: 16, turnRate: 0.5, acceleration: 0.7, aimRate: 4,
     weapon: shipWeapon('traeger', { kind: 'gatling', damage: 10, cooldown: 0.11, range: 17, muzzle: { forward: 1.1, height: 3.9, side: 0.05 } }),
-    squadron: { type: 'bordjet', count: 12, range: 56, every: 16, patrol: 2 },
+    squadron: { type: 'bordjet', count: 8, range: 56, every: 13, patrol: 2 },
   },
   bordjet: {
-    name: 'Bordjet', text: 'Startet vom Flugzeugträger, wirft Raketen ab und landet wieder an Deck.', cost: 0, buildTime: 1, hp: 135, speed: 23, radius: 1.4, body: { width: 4, length: 5 },
-    armor: 'air', builtAt: 'werft', crew: true, sight: 12, turnRate: 2.2, jet: { ammo: 2, reloadSeconds: 5 },
-    weapon: { kind: 'rocket', damage: 60, cooldown: 0.5, range: 17, muzzle: { forward: 1.6, height: 0, side: 0.8 } },
+    name: 'Bordjet', text: 'Startet vom Flugzeugträger, wirft Raketen ab und landet wieder an Deck.', cost: 0, buildTime: 1, hp: 240, speed: 26, radius: 1.6, body: { width: 4.4, length: 5.8 },
+    armor: 'air', builtAt: 'werft', crew: true, sight: 12, turnRate: 2.2, jet: { ammo: 4, reloadSeconds: 3 },
+    weapon: { kind: 'rocket', damage: 66, cooldown: 0.24, range: 20, muzzle: { forward: 1.6, height: 0, side: 0.8 } },
   },
   sturzdrohne: {
     name: 'Sturzdrohne', text: 'Unbemannter Flugkörper vom Träger. Stürzt sich mit voller Fahrt auf sein Ziel.', cost: 0, buildTime: 1, hp: 80, speed: 25, radius: 1.3, body: { width: 3.4, length: 4.2 },

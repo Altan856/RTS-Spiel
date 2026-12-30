@@ -369,9 +369,11 @@ export class Actions {
     }
     const target = this.entityAt(px, py, o.touch ?? false);
     const units = s.selectedUnits();
-    if (s.tool === 'strike') {
+    if (s.tool === 'sail') {
       s.tool = 'none';
-      this.strike(units, target, ground);
+      this.command({ type: 'move', units: ids(units.filter((u) => u.def.squadron)), x: ground.x, z: ground.z });
+      s.mark(ground.x, ground.z, MOVE_MARK);
+      this.audio.play('order');
       return;
     }
     if (s.tool === 'attackMove') {
@@ -536,8 +538,8 @@ export class Actions {
       this.audio.answer(able, 'angriff');
       return;
     }
-    // An Land kann der Träger nicht fahren, dort sind seine Jets gemeint
-    if (units.length && units.every((u) => u.def.squadron) && !SEA_CELLS[cellAt(ground.x, ground.z)]) {
+    // Nur der Träger gewählt: Gemeint sind seine Jets, das Schiff fährt mit einem eigenen Knopf
+    if (units.length && units.every((u) => u.def.squadron)) {
       this.strike(units, target, ground);
       return;
     }
@@ -628,26 +630,18 @@ export class Actions {
     if (carriers.length) this.select(carriers);
   }
 
-  /** Knopf am Träger: Ziel wählen, oder laufenden Einsatz beenden. */
-  toggleStrike(): void {
-    const ships = this.session.selectedUnits().filter((u) => u.def.squadron);
-    if (!ships.length) return;
-    if (ships.some((u) => u.strike)) {
-      this.command({ type: 'strike', units: ids(ships) });
-      this.ui.toast('Jets kehren zurück', true);
-      this.ui.refresh();
-      return;
-    }
-    this.toggleTool('strike');
+  /** Knopf am Träger: Das Schiff selbst soll fahren. */
+  toggleSail(): void {
+    if (this.session.selectedUnits().some((u) => u.def.squadron)) this.toggleTool('sail');
   }
 
-  toggleTool(tool: 'box' | 'attackMove' | 'guard' | 'strike'): void {
+  toggleTool(tool: 'box' | 'attackMove' | 'guard' | 'sail'): void {
     if (tool !== 'box' && !this.session.selectedUnits().length) return;
     this.cancelPlacing();
     this.session.tool = this.session.tool === tool ? 'none' : tool;
     if (this.session.tool === 'box') this.ui.toast('Über die Einheiten ziehen', true);
     if (this.session.tool === 'guard') this.ui.toast(this.session.selectedUnits().every((u) => u.def.squadron) ? 'Bereich antippen, den die Jets sichern sollen' : 'Bereich antippen, den die Truppen sichern sollen', true);
-    if (this.session.tool === 'strike') this.ui.toast('Ziel oder Ort antippen. Der Träger bleibt liegen, die Jets fliegen hin.', true);
+    if (this.session.tool === 'sail') this.ui.toast('Wasser antippen, dorthin fährt der Träger', true);
     if (this.session.tool === 'attackMove') this.ui.toast('Ziel antippen: kämpft sich dorthin durch', true);
     this.ui.refresh();
   }
@@ -858,7 +852,7 @@ export class Actions {
     if (s.tool === 'box') return 'box';
     if (s.tool === 'attackMove') return 'attackMove';
     if (s.tool === 'guard') return 'guard';
-    if (s.tool === 'strike') return 'attackMove';
+    if (s.tool === 'sail') return 'move';
     const target = this.entityAt(px, py, false);
     s.hovered = target;
     const units = s.selectedUnits();

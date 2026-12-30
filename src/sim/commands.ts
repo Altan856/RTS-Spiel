@@ -11,7 +11,7 @@ import { isLandingCraft, landAt, startUnloading } from './landing';
 import { walkAs } from './pathing';
 import type { Shape } from '../data/rules';
 import { SQUAD_PRICE, type SquadDef, SQUADS, type SquadType } from '../data/squads';
-import { land, orderStrike, recallJets } from './carrier';
+import { land, orderStrike, recallJets, squadronsOf } from './carrier';
 import { type Facing, isFacing } from '../core/facing';
 import type { BuildingType } from '../data/buildings';
 import { COUNTRIES } from '../data/countries';
@@ -155,9 +155,13 @@ function carryOut(w: World, team: Team, c: Command): string {
         if (!units.length) return problem;
       }
       // Nur Träger gewählt: Beim Angriffsmarsch fliegen die Jets, das Schiff bleibt liegen
-      if (c.type === 'attackMove' && units.length && units.every((u) => u.def.squadron)) {
-        for (const ship of units) orderStrike(w, ship, c.x, c.z, null);
-        return OK;
+      if (c.type === 'attackMove') {
+        const ships = units.filter((u) => u.def.squadron);
+        for (const ship of ships) {
+          orderStrike(w, ship, c.x, c.z, null);
+          units.splice(units.indexOf(ship), 1);
+        }
+        if (ships.length && !units.length) return OK;
       }
       setFree(units);
       // Landungsboote auf Land geschickt: an den Strand davor, Klappe auf, Truppen rücken vor
@@ -183,7 +187,7 @@ function carryOut(w: World, team: Team, c: Command): string {
       if (!target || allied(w, target.team, team)) return 'Kein gültiges Ziel';
       const armed = ownUnits(w, team, c.units).filter((u) => u.def.weapon || u.def.heals);
       // Träger fahren nicht selbst hin, sie schicken ihre Jets.
-      for (const ship of armed) if (ship.def.squadron) orderStrike(w, ship, target.x, target.z, target);
+      for (const ship of [...armed.filter((u) => u.def.squadron), ...squadronsOf(w, armed)]) orderStrike(w, ship, target.x, target.z, target);
       const units = armed.filter((u) => !u.def.squadron);
       const able = units.filter((u) => u.def.weapon && effectOn(u.def.weapon.kind, target));
       setFree(able);
@@ -211,7 +215,7 @@ function carryOut(w: World, team: Team, c: Command): string {
       const armed = ownUnits(w, team, c.units).filter((u) => u.def.weapon);
       if (!armed.length) return 'Dafür brauchst du bewaffnete Truppen';
       // Der Träger selbst bleibt, seine Jets sichern den Bereich
-      for (const ship of armed) if (ship.def.squadron) orderStrike(w, ship, c.x, c.z, null);
+      for (const ship of [...armed.filter((u) => u.def.squadron), ...squadronsOf(w, armed)]) orderStrike(w, ship, c.x, c.z, null);
       const units = armed.filter((u) => !u.def.squadron);
       setFree(units);
       orderGuard(w, units, c.x, c.z);
@@ -224,7 +228,7 @@ function carryOut(w: World, team: Team, c: Command): string {
       orderStop(units.filter((u) => !u.flight));
       land(units.filter((u) => u.flight));
       recallAirlift(ownPlanes(w, team, c.units));
-      for (const ship of units) if (ship.def.squadron && ship.strike) recallJets(w, ship);
+      for (const ship of [...units.filter((u) => u.def.squadron), ...squadronsOf(w, [...units])]) if (ship.strike) recallJets(w, ship);
       for (const u of units) if (isBuilder(u)) u.stayPut = true;
       return OK;
     }

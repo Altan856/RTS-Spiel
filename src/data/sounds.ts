@@ -57,6 +57,8 @@ export const SOUNDS = {
   napalm: one('napalm', 0.8, { gap: 0.2, carry: 1.6 }),
   // Großereignisse
   jet: one('jet', 0.6, { gap: 1.2, carry: 2 }),
+  /** Kampfjet startet: der Nachbrenner zündet mit einem Schlag, dann reißt er an einem vorbei. */
+  burner: { layers: [{ clip: 'napalm', gain: 0.35, rate: 1.5 }, { clip: 'start', gain: 0.55, rate: 1.35 }, { clip: 'jet', gain: 0.75, rate: 0.92, delay: 0.15 }], gap: 0.5, carry: 2 },
   launch: { layers: [{ clip: 'sirene', gain: 0.5 }, { clip: 'start', gain: 0.8, delay: 0.3 }], gap: 2 },
   mega: { layers: [{ clip: 'grossexplosion', gain: 1, rate: 0.75 }, { clip: 'einsturz', gain: 0.6, delay: 0.35 }], gap: 0.4 },
   nuke: one('atom', 1.25, { gap: 2 }),

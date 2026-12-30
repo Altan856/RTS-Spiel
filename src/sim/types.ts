@@ -526,6 +526,8 @@ export interface AiState {
   nextMan?: number;
   /** Transportflugzeuge: nächstes Einsteigen, und seit wann genug Leute an Bord sind. */
   nextBoard?: number;
+  /** Gibt es einen Landweg: Frühestens dann startet der nächste Transportflug. */
+  nextFlight?: number;
   loadedAt?: number;
   /** Nächstes Auslaufen der Flotte. */
   nextFleet: number;
@@ -610,6 +612,8 @@ export type GameEvent =
   | { type: 'underAttack'; target: Entity }
   /** Der Warnturm meldet feindliche Flugzeuge. */
   | { type: 'airAlert'; team: Team; tower: Building; x: number; z: number; count: number }
+  /** Jet zündet den Nachbrenner und startet, vom Träger oder vom Flughafen. */
+  | { type: 'takeoff'; unit: Unit }
   | { type: 'airstrike'; team: Team; x: number; z: number; power: PowerType; seconds: number }
   | { type: 'emp'; team: Team; x: number; z: number; radius: number }
   | { type: 'generalRank'; team: Team; rank: number }

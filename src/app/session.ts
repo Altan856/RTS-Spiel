@@ -13,7 +13,7 @@ import type { Building, Entity, House, Unit, World } from '../sim/types';
 
 export type Mode = 'menu' | 'play' | 'end';
 /** Was der nächste Klick auf die Karte bewirkt. */
-export type Tool = 'none' | 'box' | 'attackMove' | 'guard' | 'strike' | 'super' | 'missile' | 'airborne' | PowerType;
+export type Tool = 'none' | 'box' | 'attackMove' | 'guard' | 'sail' | 'super' | 'missile' | 'airborne' | PowerType;
 
 export interface Ghost {
   type: BuildingType;

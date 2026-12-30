@@ -5,7 +5,7 @@ export const COMMAND_HELP: Record<string, { name: string; text: string }> = {
   cAm: { name: 'Angriffsmarsch', text: 'Danach auf die Karte klicken: Die Truppen kämpfen sich dorthin durch, statt nur zu fahren.' },
   cGuard: { name: 'Bereich sichern', text: 'Danach auf die Karte klicken: Die Truppen bekämpfen alles im Kreis und kehren immer wieder zurück.' },
   cDeck: { name: 'Jets steuern', text: 'Wählt statt des Trägers seine Jets. Du kannst sie bewegen, angreifen und Bereiche sichern lassen wie andere Flugzeuge. Stopp schickt sie zurück an Deck.' },
-  cJets: { name: 'Jets schicken', text: 'Für Flugzeugträger. Ziel anklicken, die Jets fliegen hin. Noch einmal drücken ruft sie zurück.' },
+  cSail: { name: 'Schiff fahren', text: 'Für Flugzeugträger. Danach Wasser anklicken, dorthin fährt das Schiff. Ohne diesen Knopf schickst du mit jedem Klick die Jets. Stopp ruft sie zurück.' },
   cStance: { name: 'Haltung', text: 'Wechselt zwischen Angreifen, Stellung halten und nur auf Befehl schießen.' },
   cForm: { name: 'Formation', text: 'Wähle Linie, Kolonne oder Karree. Alle marschieren zusammen, in Engstellen wird daraus von selbst eine Kolonne.' },
   cStop: { name: 'Stopp', text: 'Bricht den Befehl ab. Truppen bleiben stehen, Jets und Bomber fliegen heim.' },

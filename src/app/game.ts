@@ -1177,6 +1177,9 @@ export class Game {
       case 'boost':
         if (isVisibleAt(w, e.x, e.z)) this.audio.play('order', e);
         break;
+      case 'takeoff':
+        if (isVisibleAt(w, e.unit.x, e.unit.z)) this.audio.play('burner', e.unit);
+        break;
       case 'airdrop':
         this.audio.play('jet', e);
         break;

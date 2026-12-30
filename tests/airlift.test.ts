@@ -125,7 +125,7 @@ it('der Computer belädt seine Flugzeuge und lässt Truppen beim Gegner abspring
   crowd(w, hub, 36);
   const foe = w.buildings.find((b) => b.team === 0)!;
   let jumped = 0;
-  const took = until(w, 240, () => {
+  const took = until(w, 330, () => {
     jumped = Math.max(jumped, w.units.filter((u) => u.team === 1 && u.fall > 0 && Math.hypot(u.x - foe.x, u.z - foe.z) < 90).length);
     return jumped > 6;
   });

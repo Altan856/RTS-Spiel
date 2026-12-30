@@ -16,12 +16,14 @@ export function flyTroops(w: World, team: Team, ai: AiState, enemy: Building[]):
   const ready = planes.filter((p) => p.flight!.phase === 'parked' && !p.flight!.lift);
   if (!ready.length) return;
   const { load, coming } = hubLoad(w, hub);
-  if (w.time > (ai.nextBoard ?? 0) && load < HUB_SEATS * L.full) {
+  if (landConnected && !load && w.time < (ai.nextFlight ?? 0)) return;
+  const full = landConnected ? L.landMost : HUB_SEATS * L.full;
+  if (w.time > (ai.nextBoard ?? 0) && load < full) {
     ai.nextBoard = w.time + L.boardEvery;
     // Eine Reserve bleibt zu Hause, auf Inseln darf fast jeder mit
     const home = idleNear(w, hub).filter((u) => u.def.weapon && !u.inWave && !u.target && !u.def.weapon.minRange);
-    const spare = home.length - (landConnected ? L.stayHome : 2);
-    const pick = [...home.filter(isInfantry), ...home.filter((u) => !isInfantry(u))].slice(0, Math.max(0, Math.min(spare, L.atOnce)));
+    const spare = home.length - (landConnected ? Math.max(L.stayHome, Math.ceil(ai.waveSize)) : 2);
+    const pick = [...home.filter(isInfantry), ...(landConnected ? [] : home.filter((u) => !isInfantry(u)))].slice(0, Math.max(0, Math.min(spare, landConnected ? L.landMost - load : L.atOnce)));
     if (pick.length) {
       execute(w, team, { type: 'garrison', units: pick.map((u) => u.id), house: hub.id });
       return;
@@ -32,9 +34,9 @@ export function flyTroops(w: World, team: Team, ai: AiState, enemy: Building[]):
   // Voll genug: noch kurz auf Nachzügler warten, dann los
   ai.loadedAt ??= w.time;
   const waited = w.time - ai.loadedAt;
-  if (load < HUB_SEATS * L.full && !(load >= L.least && waited > L.patience) && !(load >= L.few && waited > L.longest)) return;
+  if (load < full && !(load >= (landConnected ? L.few : L.least) && waited > L.patience) && !(load >= L.few && waited > L.longest)) return;
   const target = weakSpot(w, team, enemy);
-  if (target && execute(w, team, { type: 'airborne', ...target }) === '') ai.loadedAt = undefined;
+  if (target && execute(w, team, { type: 'airborne', ...target }) === '') [ai.loadedAt, ai.nextFlight] = [undefined, w.time + L.landGap];
 }
 
 /** Lohnendes Gebäude mit wenig Abwehr ringsum, der Absprung liegt auf der abgewandten Seite. */
