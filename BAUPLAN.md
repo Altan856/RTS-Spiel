@@ -288,6 +288,8 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 174. Alle Karten neu: 15 statt 28, größer und jede mit eigener Idee. Sechs Landkarten, fünf mit Meer und Brücken, vier fast nur aus Wasser
 - [x] 175. Hohe Schrägseilbrücken: oben fahren Panzer, darunter Schiffe. Sehr hohe Masten fahren beim Durchfahren ein
 - [x] 176. Städte erobern: Wer die Mitte hält, bekommt jede Minute ein Fahrzeug und Vorräte. Auch der Computer besetzt sie
+- [x] 177. Computergegner setzt auf Inselkarten Panzer mit Landungsbooten über, statt nur mit dem Fallschirm zu kommen
+- [x] 178. Jets kreisen nicht mehr endlos um Ziele, die dicht neben ihnen liegen, sondern holen aus und greifen an
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

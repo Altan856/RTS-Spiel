@@ -531,6 +531,10 @@ export interface AiState {
   /** Gibt es einen Landweg: Frühestens dann startet der nächste Transportflug. */
   nextFlight?: number;
   loadedAt?: number;
+  /** Landungsboote: nächstes Einsteigen, nächstes Auslaufen, und seit wann Truppen an Bord warten. */
+  nextEmbark?: number;
+  nextLanding?: number;
+  boatsSince?: number;
   /** Nächstes Auslaufen der Flotte. */
   nextFleet: number;
   /** Schon einmal angegriffen? Die erste Welle ist kleiner. */

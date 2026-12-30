@@ -386,3 +386,19 @@ describe('Boote und Träger im Verband', () => {
     expect(SEA_ROOM[cellAt(ship.goalX, ship.goalZ)]).toBeGreaterThanOrEqual(4);
   });
 });
+
+it('auf Inseln setzt der Computer Panzer mit Landungsbooten über, und die Boote kommen leer zurück', () => {
+  const w = createMatch(1, 3, [1], ['panzer', 'panzer'], ['usa', 'russland'], { map: 'inseln', money: 15000, truce: 0 });
+  for (const b of w.buildings) if (b.team === 0) b.hp = b.maxHp = 1e6;
+  const [mine, theirs] = [w.buildings.find((b) => b.team === 0)!, w.buildings.find((b) => b.team === 1)!];
+  const near = (u: Unit, b: { x: number; z: number }): boolean => Math.hypot(u.x - b.x, u.z - b.z) < 120;
+  const landed = new Set<number>();
+  let back = false;
+  for (let i = 0; i < 420 && !(landed.size && back); i++) {
+    run(w, 1);
+    for (const u of w.units) if (u.team === 1 && u.def.armor === 'vehicle' && near(u, mine)) landed.add(u.id);
+    back ||= landed.size > 0 && w.units.some((u) => u.type === 'landungsboot' && u.team === 1 && !u.occupants.length && near(u, theirs));
+  }
+  expect(landed.size).toBeGreaterThan(0);
+  expect(back).toBe(true);
+});

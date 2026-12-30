@@ -4,6 +4,7 @@ import { landConnected } from '../map/terrain';
 import { HUB_SEATS, hubLoad, hubOf, idleNear, planesOf } from '../sim/airlift';
 import { execute } from '../sim/commands';
 import { isInfantry } from '../sim/houses';
+import { landingCraft } from './landing';
 import type { AiState, Building, Team, Unit, World } from '../sim/types';
 import { allied } from '../sim/world';
 
@@ -23,7 +24,7 @@ export function flyTroops(w: World, team: Team, ai: AiState, enemy: Building[]):
     // Eine Reserve bleibt zu Hause, auf Inseln darf fast jeder mit
     const home = idleNear(w, hub).filter((u) => u.def.weapon && !u.inWave && !u.target && !u.def.weapon.minRange);
     const spare = home.length - (landConnected ? Math.max(L.stayHome, Math.ceil(ai.waveSize)) : 2);
-    const pick = [...home.filter(isInfantry), ...(landConnected ? [] : home.filter((u) => !isInfantry(u)))].slice(0, Math.max(0, Math.min(spare, landConnected ? L.landMost - load : L.atOnce)));
+    const pick = [...home.filter(isInfantry), ...(landConnected || landingCraft(w, team).length ? [] : home.filter((u) => !isInfantry(u)))].slice(0, Math.max(0, Math.min(spare, landConnected ? L.landMost - load : L.atOnce)));
     if (pick.length) {
       execute(w, team, { type: 'garrison', units: pick.map((u) => u.id), house: hub.id });
       return;

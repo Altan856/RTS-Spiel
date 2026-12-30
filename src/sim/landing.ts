@@ -8,7 +8,7 @@ import { atShore } from './houses';
 import { orderMove, setGoal } from './orders';
 import { fieldToCell, freeCellNear, isBlocked, lineIsFree, onWater, whole } from './pathing';
 import type { Unit, World } from './types';
-import { spawnUnit } from './world';
+import { isHuman, spawnUnit } from './world';
 
 const UNREACHED = 65535;
 /** So viele Zellen darf das Land vom Boot entfernt sein. */
@@ -221,6 +221,8 @@ export function stepRamp(w: World, boat: Unit, dt: number): void {
   const angle = Math.atan2(bx - boat.x, bz - boat.z);
   const unit = spawnUnit(w, o.type, boat.team, x, z, { heading: boat.heading, xp: o.xp, rank: o.rank });
   unit.hp = Math.min(unit.maxHp, o.hp);
+  // Truppen des Computers suchen sich an Land selbst das nächste Ziel
+  if (!isHuman(w, boat.team)) unit.raid = true;
   // Bis hinter die Wasserlinie, die Hinteren laufen nicht so weit
   let left = 2;
   while (left < 18 && onWater(false, () => isBlocked(w, cellAt(x + Math.sin(angle) * left, z + Math.cos(angle) * left)))) left += 0.5;

@@ -109,6 +109,11 @@ export const AI = {
   shoreNear: 72,
   /** Auf Inselkarten zählt die Luftwaffe doppelt, Bodentruppen dienen nur der Verteidigung. */
   islandGarrison: 10,
+  /**
+   * Landungen auf Inselkarten: So viele Boote hält er, so viele laufen möglichst gemeinsam aus, Abstand der Landungen und wie lange halb volle warten (Sekunden).
+   * `spare`: so viel darf im Boot frei bleiben. `squad`: ab so vielen Soldaten steigt ein Trupp ein, `stay`: so viele Panzer bleiben zu Hause. `home`: Umkreis der eigenen Insel, Anteil der Kartenbreite.
+   */
+  landing: { boats: 3, after: 1, together: 2, every: 75, patience: 40, spare: 0.4, squad: 6, stay: 1, boardEvery: 6, home: 0.24, /** So viele Fahrzeuge baut er dafür zusätzlich. */ extra: 5 },
   /** Forschung in dieser Reihenfolge, sobald so viel Geld übrig ist. */
   research: ['nachschub', 'panzerung', 'munition', 'westen', 'antrieb'] as UpgradeType[],
   researchReserve: 900,

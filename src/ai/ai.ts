@@ -30,6 +30,7 @@ import { loadedRamps } from '../sim/missiles';
 import { superweaponOf, weaponCentre } from '../sim/superweapons';
 import { isInfantry, ownerOf } from '../sim/houses';
 import { flyTroops } from './airlift';
+import { landingCraft, landTroops } from './landing';
 import { fortify } from './fortify';
 import { defend, direct, launch, mainFoe, strengthOf, timing } from './tactics';
 import type { AiState, Building, House, Team, Unit, World } from '../sim/types';
@@ -58,6 +59,7 @@ export function think(w: World, team: Team): void {
   study(w, team);
   if (!keepsPeace(w)) {
     flyTroops(w, team, ai, enemy);
+    landTroops(w, team, ai, base, enemy);
     callAirstrike(w, team, ai, enemy);
     usePowers(w, team);
     fireSuperweapon(w, team, enemy);
@@ -227,14 +229,16 @@ function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: B
     if (b.type === 'werft') {
       const ships = w.units.filter((u) => u.team === team && u.def.armor === 'ship').length;
       const open = Object.fromEntries(Object.entries(AI.ships).filter(([t]) => countUnits(w, team, t as UnitType) < (defOf(w, team, t as UnitType).limit ?? Infinity)));
-      if (ships < AI.fleetMost) execute(w, team, { type: 'train', unit: pick(w, team, open) });
+      const boats = landingCraft(w, team).length;
+      if (!landConnected && boats < AI.landing.boats && ships - boats >= AI.landing.after * (boats + 1)) execute(w, team, { type: 'train', unit: 'landungsboot' });
+      else if (ships - boats < AI.fleetMost) execute(w, team, { type: 'train', unit: pick(w, team, open) });
       continue;
     }
     // Einheit, die nur dieses Land hat
     const { special, extra = [] } = COUNTRIES[w.countries[team]];
     const unique = Object.fromEntries([...(special ? [special] : []), ...extra].map((t) => [t, AI.special[t] ?? 20]));
     const flying = special !== undefined && isAircraft(special);
-    if (b.type === 'fabrik' && !landConnected && vehicles >= AI.islandGarrison) continue;
+    if (b.type === 'fabrik' && !landConnected && vehicles >= AI.islandGarrison + (landingCraft(w, team).length ? AI.landing.extra : 0)) continue;
     if (b.type === 'fabrik') {
       const flak = enemyAircraft(w, team) * AI.flakPerAircraft;
       execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.vehicles[general], ...(flying ? {} : unique), taifun: AI.taifun, stachel: flak, ...(countUnits(w, team, 'kuppel') < 2 && { kuppel: flak * AI.farDefenceShare }) }) });

@@ -3,7 +3,7 @@ import { AIRFIELD } from '../src/data/airfield';
 import { DAMAGE_STAGES, FACING, FLARES } from '../src/data/rules';
 import { isAircraft, UNIT_TYPES, UNITS } from '../src/data/units';
 import { EFFECT, targetsOf } from '../src/data/weapons';
-import { CELL } from '../src/map/terrain';
+import { CELL, WORLD } from '../src/map/terrain';
 import { damageEntity, effectOn } from '../src/sim/combat';
 import { execute } from '../src/sim/commands';
 import { loadWorld, saveWorld } from '../src/sim/save';
@@ -84,9 +84,9 @@ describe('Kampfjets', () => {
     const jets = w.units.filter((u) => u.flight);
     expect(jets).toHaveLength(AIRFIELD.slots.length);
     expect(new Set(jets.map((u) => u.flight!.slot)).size).toBe(AIRFIELD.slots.length);
-    const target = spawnUnit(w, 'koloss', team ? 0 : 1, 72, 60);
+    const target = spawnUnit(w, 'koloss', team ? 0 : 1, b.x + (WORLD / 2 - b.x) * 0.6, b.z + (WORLD / 2 - b.z) * 0.6, { stance: 'ruhe' });
     execute(w, team, { type: 'attack', units: [jets[0]!.id], target: target.id });
-    run(w, 15);
+    run(w, 22);
     expect(target.hp).toBeLessThan(target.maxHp);
     // Ein Auftrag gilt, bis das Ziel zerstört ist. Danach geht es heim.
     damageEntity(w, target, 1e6, 'bomb', { kind: 'power', team });
