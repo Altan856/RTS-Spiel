@@ -5,7 +5,7 @@ import { isEvent } from './variety';
 import { laneAhead } from './march';
 import { clamp, lerp, sq, turnTowards, wrapAngle } from '../core/math';
 import { DIFFICULTIES } from '../data/difficulty';
-import { ALERT, FLARES, HARVEST, RANKS, RULES, SAILING, SQUEEZE, STEERING, TRANSPORT } from '../data/rules';
+import { ALERT, BROADSIDE, FLARES, HARVEST, RANKS, RULES, SAILING, SQUEEZE, STEERING, TRANSPORT } from '../data/rules';
 import { UPGRADE_FACTORS } from '../data/upgrades';
 import { cellAt, heightAt, ROAD_CELLS, STREETS, WORLD } from '../map/terrain';
 import { aimAt, damageRaw, destroy, findTarget, isDoomed, reload, shoot, turnTurret } from './combat';
@@ -250,6 +250,26 @@ function gather(w: World, u: Unit, dt: number): void {
   else relaxTurret(u, dt);
 }
 
+/** Winkel zwischen Bug und Ziel. */
+const offBow = (u: Unit, t: Entity): number => wrapAngle(Math.atan2(t.x - u.x, t.z - u.z) - u.heading);
+/** Liegt es schon quer genug, dass vordere und hintere Türme schießen können? */
+const lying = (u: Unit, t: Entity): boolean => u.def.broadside !== undefined && Math.abs(Math.abs(offBow(u, t)) - Math.PI / 2) < BROADSIDE.window;
+
+/** Schiff im Gefecht: breitseits zum Ziel legen und langsam daran vorbeiziehen. Wer nur Wache liegt, dreht sich auf der Stelle. */
+function presentSide(w: World, u: Unit, t: Entity, dt: number): void {
+  const off = offBow(u, t);
+  const side = off < 0 ? -1 : 1;
+  // Ganz einschwenken, sonst kommen die hinteren Türme nicht herum. Beim Vorbeiziehen darf das Ziel bis ebenso weit hinter querab wandern
+  const want = clamp(Math.abs(off), u.def.broadside!, Math.PI - u.def.broadside!);
+  u.heading = turnTowards(u.heading, u.heading + wrapAngle(off - side * want), u.def.turnRate! * dt);
+  const ahead = u.def.body.length / 2 + BROADSIDE.clear;
+  const [sin, cos] = [Math.sin(u.heading), Math.cos(u.heading)];
+  const free = u.order !== 'idle' && u.stance !== 'halten' && lineIsFree(w, u.x, u.z, u.x + sin * ahead, u.z + cos * ahead, Math.min(u.def.body.width / 2, RULES.widest))
+    && !w.units.some((o) => o !== u && swims(o) && !o.dead && Math.hypot(o.x - u.x - sin * ahead, o.z - u.z - cos * ahead) < o.def.body.length / 2);
+  u.speed += ((free ? u.def.speed * BROADSIDE.pace : 0) - u.speed) * Math.min(1, dt * 0.8);
+  shift(w, u, sin * u.speed * dt, cos * u.speed * dt);
+}
+
 /** Auf Schussweite heranfahren und feuern. */
 function engage(w: World, u: Unit, t: Entity, dt: number, hold = false): void {
   const weapon = u.def.weapon!;
@@ -259,15 +279,19 @@ function engage(w: World, u: Unit, t: Entity, dt: number, hold = false): void {
     u.target = null;
   } else if (hold) {
     u.speed = 0;
+    if (u.def.broadside && d <= weapon.range) presentSide(w, u, t, dt);
     if (d > weapon.range) u.target = null;
-  } else if (d > (u.def.fightAt ?? weapon.range * 0.93)) {
+  } else if (d > (u.def.fightAt ?? weapon.range * 0.93) && !(lying(u, t) && d < weapon.range * 0.95)) {
     // In Formation bleibt jeder auf seiner Bahn, statt dass alle auf einen Punkt zulaufen.
     const [sx, sz] = u.march && d > weapon.range ? u.march.side : [0, 0];
     moving = !moveTowards(w, u, t.x + sx, t.z + sz, (wide) => fieldToEntity(w, u, t, wide), dt);
     if (!moving && d > weapon.range && u.order === 'idle') u.target = null;
+    // Näher kommt es nicht: dann eben von hier aus breitseits
+    if (!moving && u.def.broadside && d <= weapon.range) presentSide(w, u, t, dt);
   } else {
-    u.speed = 0;
     u.stuckFor = 0;
+    if (u.def.broadside) presentSide(w, u, t, dt);
+    else u.speed = 0;
   }
   fight(w, u, t, dt, moving);
 }

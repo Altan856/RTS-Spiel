@@ -128,6 +128,8 @@ export const SOLDIER_MOTION = {
 
 /** Fallschirm: Höhe über dem Soldaten, Größe, und wie weit er pendelt. */
 /** Schiffsgeschütze: So weit fährt der Turm beim Schuss zurück und so schnell wieder vor. */
+/** Erhöhung der schweren Schiffsrohre: in Ruhe, nah und auf volle Entfernung (Bogenmaß), und wie zügig sie folgen. */
+export const ELEVATION = { rest: 0.05, near: 0.08, far: 0.42, rate: 2.2 };
 export const NAVAL_RECOIL = { artillery: 0.42, cannon: 0.24, railgun: 0.3, missile: 0.1, back: 5.5 } as const;
 
 export const PARACHUTE = {

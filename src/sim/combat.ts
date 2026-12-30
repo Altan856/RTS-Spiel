@@ -103,8 +103,23 @@ export function turnTurret(u: Unit, angle: number, rate: number, dt: number): vo
 }
 
 /** Dreht die Waffe zum Ziel. true = ausgerichtet. */
+/** Mitte des Hauptturms. Bei Schiffen steht er weit vor oder hinter der Schiffsmitte. */
+export function turretSpot(e: Entity): [x: number, y: number, z: number] {
+  const pivot = e.kind === 'unit' ? e.def.pivot : undefined;
+  if (!pivot) return [e.x, e.y, e.z];
+  const { heading } = e as Unit;
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  return [e.x + cos * pivot.side + sin * pivot.forward, e.y + pivot.height, e.z - sin * pivot.side + cos * pivot.forward];
+}
+
 export function aimAt(e: Entity, target: Entity, dt: number, turnRate: number): boolean {
-  const angle = Math.atan2(target.x - e.x, target.z - e.z);
+  const [x, , z] = turretSpot(e);
+  const angle = Math.atan2(target.x - x, target.z - z);
+  // Durch die eigenen Aufbauten schießt kein Schiff: Der Turm dreht bis zum Anschlag und wartet, bis es sich quer legt
+  if (e.kind === 'unit' && e.def.pivot && Math.abs(wrapAngle(angle - e.heading)) > e.def.pivot.arc) {
+    turnTurret(e, e.heading + Math.sign(wrapAngle(angle - e.heading)) * e.def.pivot.arc, turnRate, dt);
+    return false;
+  }
   const off = Math.abs(wrapAngle(angle - e.turret));
   if (e.kind === 'unit') turnTurret(e, angle, turnRate, dt);
   else e.turret = turnTowards(e.turret, angle, turnRate * dt);
@@ -141,7 +156,8 @@ export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponD
   const k = shooter.kind === 'building' && !barrel ? (shooter.def.scale ?? 1) : 1;
   const [forward, height, side] = [weapon.muzzle.forward * k, weapon.muzzle.height * k, (weapon.muzzle.side ?? 0) * k];
   if (side && !barrel) shooter.side = shooter.side === 1 ? -1 : 1;
-  const from = barrel ?? { x: shooter.x, y: shooter.y, z: shooter.z, angle: shooter.turret, side: tubeOf(weapon, shooter.burstLeft) ?? shooter.side };
+  const [tx, ty, tz] = turretSpot(shooter);
+  const from = barrel ?? { x: tx, y: ty, z: tz, angle: shooter.turret, side: tubeOf(weapon, shooter.burstLeft) ?? shooter.side };
   const sideways = side * from.side;
   const sin = Math.sin(from.angle);
   const cos = Math.cos(from.angle);

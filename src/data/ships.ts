@@ -44,8 +44,10 @@ const rail = (at: MountDef['at'], rest: number, arc = 2.5): MountDef => ({
 const tubes = (at: MountDef['at'], rest: number, count = 3): MountDef => ({
   at, rest, arc: 1.25, rate: 99, weapon: { kind: 'torpedo', damage: 95, cooldown: 13, range: 30, burst: { count, interval: 0.5 }, muzzle: { forward: 0.9, height: -0.4, side: 0.3 } },
 });
+/** Drillingssalve der schweren Türme. Die Mündung zählt ab der Mitte des Turms. */
+export const HEAVY: WeaponDef = { kind: 'artillery', damage: 185, cooldown: 8.4, range: 36, minRange: 7, splash: 3.8, spread: 2.2, burst: { count: 3, interval: 0.3 }, tubes: [-1, 0, 1], muzzle: { forward: 6.6, height: 1.25, side: 0.66 } };
 const triple = (at: MountDef['at'], rest: number): MountDef => ({
-  part: 'turm', at, rest, arc: 2.3, rate: 0.9, weapon: { kind: 'artillery', damage: 125, cooldown: 8.4, range: 36, minRange: 7, splash: 3.4, spread: 2.4, burst: { count: 3, interval: 0.42 }, tubes: [-1, 0, 1], muzzle: { forward: 4, height: 0.75, side: 0.5 } },
+  part: 'turm', at, rest, arc: 2.35, rate: 1.1, weapon: HEAVY,
 });
 
 /** Treffer an Schiffen: Lecks, Munitionskammer, brennendes Deck und die Gegenwehr. */
@@ -66,7 +68,7 @@ export const DAMAGE_CONTROL = {
 };
 
 /** So viel länger als im Bauplan gezeichnet liegen die Rümpfe im Wasser. Echte Kriegsschiffe sind schlank, gut fünfmal so lang wie breit. */
-export const SHIP_LONG = { patrouille: 1.2, zerstoerer: 1.34, kreuzer: 1.3, schlachtschiff: 1.27 } as const;
+export const SHIP_LONG = { patrouille: 1.2, zerstoerer: 1.34, kreuzer: 1.3, schlachtschiff: 1.46 } as const;
 /** Landungsboot: Größe, Laderaum und Bugklappe. Lagen ab der Schiffsmitte. */
 export const LANDING = {
   scale: 1.25,
@@ -85,7 +87,7 @@ export const LANDING = {
   fan: { ahead: 9, angle: 1.9, gap: 1.35 },
 } as const;
 /** So viel größer als gebaut fahren die Schiffe. Neben einem Panzer soll man sehen, dass es Schiffe sind. Rümpfe, Geschütze und Mündungen wachsen gemeinsam. */
-export const SHIP_SCALE: Partial<Record<UnitType, number>> = { patrouille: 1.3, zerstoerer: 1.42, kreuzer: 1.42, schlachtschiff: 1.45, traeger: 1.5 };
+export const SHIP_SCALE: Partial<Record<UnitType, number>> = { patrouille: 1.15, zerstoerer: 1.2, kreuzer: 1.2, schlachtschiff: 1.12, traeger: 1.25 };
 export const shipScale = (type: UnitType): number => SHIP_SCALE[type] ?? 1;
 
 const grownMuzzle = (m: WeaponDef['muzzle'], k: number): WeaponDef['muzzle'] => ({ forward: m.forward * k, height: m.height * k, ...(m.side !== undefined && { side: m.side * k }) });
@@ -93,6 +95,24 @@ const grownMuzzle = (m: WeaponDef['muzzle'], k: number): WeaponDef['muzzle'] => 
 export const shipWeapon = (type: UnitType, weapon: WeaponDef): WeaponDef => ({ ...weapon, muzzle: grownMuzzle(weapon.muzzle, shipScale(type)) });
 /** Umriss eines Schiffs in seiner wirklichen Größe. */
 export const shipBody = (type: UnitType, width: number, length: number): { width: number; length: number } => ({ width: width * shipScale(type), length: length * shipScale(type) });
+/**
+ * Hauptturm: Lage ab der Schiffsmitte wie im Modell (zur Seite, Höhe, nach vorn), und wie weit er zu jeder Seite schwenken kann.
+ * Dahinter stehen die eigenen Aufbauten im Weg, deshalb legt sich ein großes Schiff im Gefecht quer.
+ */
+export const MAIN_TURRET = {
+  patrouille: { at: [0, 1.27, 2.0], arc: 2.6 },
+  zerstoerer: { at: [0, 1.75, 5.3], arc: 2.35 },
+  kreuzer: { at: [0, 1.87, -0.9], arc: Math.PI },
+  schlachtschiff: { at: [0, 2.5, 6.4], arc: 2.35 },
+  traeger: { at: [4.75, 2.54, 10.4], arc: 2.4 },
+} as const satisfies Partial<Record<UnitType, { at: readonly [number, number, number]; arc: number }>>;
+/** Dasselbe in Spieleinheiten. Mündungen ohne `ownHeight` sind schon ab der Wasserlinie gemessen. */
+export const mainTurret = (type: keyof typeof MAIN_TURRET, ownHeight = false): { side: number; forward: number; height: number; arc: number } => {
+  const { at: [side, height, forward], arc } = MAIN_TURRET[type];
+  const k = shipScale(type);
+  const long = (SHIP_LONG as Partial<Record<UnitType, number>>)[type] ?? 1;
+  return { side: side * k, forward: forward * long * k, height: ownHeight ? height * k : 0, arc };
+};
 const spread = (type: UnitType, long: number, list: readonly MountDef[]): readonly MountDef[] => {
   const k = shipScale(type);
   return list.map((m) => ({
@@ -107,11 +127,10 @@ export const MOUNTS = {
   zerstoerer: spread('zerstoerer', SHIP_LONG.zerstoerer, [gun([0, -6.1, 1.5], PI), close([0, -3.3, 3.05], PI, 2.5), cells([0, 3.1, 1.75]), tubes([1.5, -1, 1.2], PI / 2), tubes([-1.5, -1, 1.2], -PI / 2)]),
   kreuzer: spread('kreuzer', SHIP_LONG.kreuzer, [rail([0, 7.1, 1.85], 0), gun([0, -8, 1.65], PI), close([1.75, -4.4, 2.95], PI * 0.62, 1.7), close([-1.75, -4.4, 2.95], -PI * 0.62, 1.7), cells([0, 4.9, 1.85])]),
   schlachtschiff: spread('schlachtschiff', SHIP_LONG.schlachtschiff, [
-    triple([0, 5.2, 2.85], 0), triple([0, -7.3, 1.95], PI),
-    gun([2.35, 1.6, 2.4], PI * 0.5, 1.35), gun([-2.35, 1.6, 2.4], -PI * 0.5, 1.35), gun([2.35, -2.4, 2.4], PI * 0.55, 1.35), gun([-2.35, -2.4, 2.4], -PI * 0.55, 1.35),
-    close([1.35, 3.1, 4.5], 0.7, 1.9), close([-1.35, 3.1, 4.5], -0.7, 1.9), rail([0, -4.3, 4.35], PI, 2.5), cells([0, -10, 2.1]),
-  ]),
-  traeger: spread('traeger', 1, [close([-4.6, -15.2, 2.55], -PI * 0.6, 2.2), launcher([4.7, -16.2, 2.55], PI * 0.7, 2.2), launcher([-4.4, 10.2, 2.55], -PI * 0.4, 2.2), cells([4.75, 10.4, 2.6])]),
+    triple([0, -7.6, 1.95], PI),
+    gun([2.1, 2.5, 2.35], PI * 0.5, 1.4), gun([-2.1, 2.5, 2.35], -PI * 0.5, 1.4), gun([2.1, -2.7, 2.35], PI * 0.5, 1.4), gun([-2.1, -2.7, 2.35], -PI * 0.5, 1.4),
+    close([1.55, 0.2, 3.55], PI * 0.5, 1.7), close([-1.55, 0.2, 3.55], -PI * 0.5, 1.7), rail([0, -4.0, 3.7], PI, 2.4), cells([0, -10.4, 2.0]),
+  ]),  traeger: spread('traeger', 1, [close([-4.6, -15.2, 2.55], -PI * 0.6, 2.2), launcher([4.7, -16.2, 2.55], PI * 0.7, 2.2), launcher([-4.4, 10.2, 2.55], -PI * 0.4, 2.2), cells([4.75, 10.4, 2.6])]),
   landungsboot: ([[1.76, 1.2], [-1.76, -1.2]] as const).map(([x, side]): MountDef => ({
     part: 'mg', at: [x * LANDING.scale, -1.9 * LANDING.scale * LANDING.long, 1.4 * LANDING.scale], rest: side * 0.4, arc: 2, rate: 6, weapon: { kind: 'mg', damage: 8, cooldown: 0.18, range: 13, muzzle: { forward: 0.95, height: 0.45 } },
   })),
@@ -123,11 +142,12 @@ export const MOUNTS = {
  */
 export const DECK_PLAN = {
   height: 2.6,
-  slots: [[3.55, -10.3, -0.75], [3.55, -13.1, -0.75], [3.55, -15.9, -0.75], [3.6, -0.9, -0.75], [3.6, 1.9, -0.75], [3.6, 4.7, -0.75], [0.75, -1.6, -0.75], [0.75, 1.2, -0.75]],
-  catapults: [[-1.75, 6.4], [1.85, 6.4]],
+  /** Zwei Reihen hintereinander, die vordersten zuerst. */
+  slots: [6.6, 4.1, 1.6, -0.9, -3.4, -5.9].flatMap((z) => [[0.55, z, -0.62], [4.05, z - 0.5, -0.62]] as const),
+  catapults: [[-1.75, 9.4], [1.85, 9.4]],
   strip: { from: [0.35, -17.6], to: [-3.75, 7] },
   /** Rollgasse zwischen Landebahn und Insel. */
-  lane: [2.05, 3.4],
+  lane: [2.3, 7.6],
 } as const;
 const K = shipScale('traeger');
 
@@ -137,14 +157,14 @@ export const DECK = {
   /** Höhe über dem Wasser, mit der die Jets an Deck rechnen. */
   height: DECK_PLAN.height * K + 0.9,
   /** Ab hier hebt der Jet ab, dort beginnt auch die Schanze mancher Träger. */
-  lift: 13.8 * K,
+  lift: 14.4 * K,
   /** Zwei Katapulte nebeneinander, von dort starten beide Jets einer Rotte zugleich. */
   catapults: DECK_PLAN.catapults.map(([x, z]) => [x * K, z * K] as const),
   strip: { from: [DECK_PLAN.strip.from[0] * K, DECK_PLAN.strip.from[1] * K], to: [DECK_PLAN.strip.to[0] * K, DECK_PLAN.strip.to[1] * K] } as const,
   lane: [DECK_PLAN.lane[0] * K, DECK_PLAN.lane[1] * K] as const,
-  taxi: 8.5,
+  taxi: 9.5,
   /** Am Katapult: so lange läuft das Triebwerk hoch, ehe es losgeht. Dann schießt es den Jet mit dieser Beschleunigung über den Bug. */
-  spool: 1.3,
+  spool: 0.9,
   thrust: 34,
   /** Ab dieser Höhe fliegt der Jet frei. */
   freeAt: 8.2,

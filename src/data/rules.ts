@@ -78,6 +78,9 @@ export const CRASH = { helicopter: 1.5, jet: 2.3, giant: 4.8, glide: 0.46, escap
  */
 export const SAILING = { every: 0.4, seconds: 5.6, margin: 2.4, patience: 2.5, ghost: 5, drift: 0.3, steady: 0.9, overtake: 0.75 };
 
+/** Breitseite: So weit darf ein Schiff von genau quer abweichen, so schnell zieht es dabei vorbei (Anteil), so viel Wasser braucht es vor dem Bug. */
+export const BROADSIDE = { window: 0.62, pace: 0.32, clear: 7 };
+
 export const STEERING = {
   /** Nur wer deutlich langsamer ist (Anteil des eigenen Tempos), wird im eigenen Trupp überholt. */
   overtake: 0.75,

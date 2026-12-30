@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { cellAt, CELLS, cellX, cellZ, GRID, hasSea, landConnected, SEA_CELLS, SEA_ROOM, useMap, WORLD } from '../src/map/terrain';
+import { wrapAngle } from '../src/core/math';
 import { crewOf } from '../src/sim/carrier';
 import { execute } from '../src/sim/commands';
 import { whyNotHere } from '../src/sim/placement';
@@ -145,6 +146,35 @@ describe('Schiffsgeschütze', () => {
     expect(heli.hp).toBeLessThan(heli.maxHp);
   });
 
+  it('große Schiffe legen sich im Gefecht breitseits, dann feuern alle schweren Türme', () => {
+    const { w, x, z } = arena();
+    const ship = spawnUnit(w, 'schlachtschiff', 0, x, z, { heading: 0 });
+    const foe = spawnUnit(w, 'zerstoerer', 1, x, z + 26, { heading: 0 });
+    foe.stance = 'halten';
+    foe.hp = foe.maxHp = 1e6;
+    const turrets = new Set<number>();
+    w.emit = (e) => e.type === 'shot' && e.shooter === ship && e.weapon === 'artillery' && turrets.add(e.mount ?? -1);
+    execute(w, 0, { type: 'attack', units: [ship.id], target: foe.id });
+    run(w, 25);
+    const off = Math.abs(wrapAngle(Math.atan2(foe.x - ship.x, foe.z - ship.z) - ship.heading));
+    expect(off).toBeGreaterThan(0.9);
+    expect(off).toBeLessThan(2.25);
+    expect(turrets.size).toBe(2);
+  });
+
+  it('kein Hauptturm schießt über seinen Schwenkbereich hinaus durch die eigenen Aufbauten', () => {
+    const { w, x, z } = arena();
+    const ship = spawnUnit(w, 'schlachtschiff', 0, x, z, { heading: 0 });
+    ship.stance = 'halten';
+    const foe = spawnUnit(w, 'zerstoerer', 1, x, z - 26, { heading: 0 });
+    foe.stance = 'halten';
+    foe.hp = foe.maxHp = 1e6;
+    let worst = 0;
+    w.emit = (e) => { if (e.type === 'shot' && e.shooter === ship && e.mount === undefined) worst = Math.max(worst, Math.abs(wrapAngle(e.yaw - ship.heading))); };
+    run(w, 25);
+    expect(worst).toBeLessThan(ship.def.pivot!.arc + 0.25);
+  });
+
   it('der Heckturm schießt nicht durch die eigenen Aufbauten nach vorn', () => {
     const { w, x, z } = arena();
     const ship = spawnUnit(w, 'zerstoerer', 0, x, z, { heading: 0 });
@@ -165,13 +195,13 @@ it('ohne Auftrag kreisen zwei Jets als Schutz über dem Träger, mit Auftrag fli
   run(w, 120);
   const jets = w.units.filter((u) => u.flight?.base === ship.id);
   const flying = (): number => jets.filter((u) => u.flight!.phase !== 'parked').length;
-  expect(jets).toHaveLength(8);
+  expect(jets).toHaveLength(ship.def.squadron!.count);
   expect(flying()).toBe(2);
   for (const j of jets.filter((u) => u.flight!.phase === 'fly')) expect(Math.hypot(j.x - ship.x, j.z - ship.z)).toBeLessThan(45);
   expect(execute(w, 0, { type: 'strike', units: [ship.id], x: 100, z: 100 })).toBe('');
-  // Paarweise vom Katapult, das dauert eine halbe Minute
-  run(w, 40);
-  expect(flying()).toBe(8);
+  // Paarweise vom Katapult, das dauert knapp eine Minute
+  run(w, 50);
+  expect(flying()).toBe(ship.def.squadron!.count);
 });
 
 it('das Landungsboot holt Soldaten selbst ab, setzt sie am getippten Ufer ab, und sie rücken vor', () => {
@@ -266,7 +296,7 @@ describe('Boote und Träger im Verband', () => {
     const ship = spawnUnit(w, 'traeger', 0, 15, 15, { heading: 0 });
     run(w, 1);
     const jets = (): Unit[] => w.units.filter((u) => u.flight?.base === ship.id && !u.dead);
-    expect(jets().length).toBe(8);
+    expect(jets().length).toBe(ship.def.squadron!.count);
     const strike = (): void => void expect(execute(w, 0, { type: 'strike', units: [ship.id], target: foe.id })).toBe('');
     strike();
     run(w, 75);
@@ -276,11 +306,11 @@ describe('Boote und Träger im Verband', () => {
     expect(jets().filter((j) => j.flight!.phase === 'final' || j.flight!.phase === 'home').length).toBe(0);
     strike();
     const flew = new Set<number>();
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 55; i++) {
       run(w, 1);
       for (const j of jets()) if (j.flight!.phase === 'fly') flew.add(j.id);
     }
-    expect(flew.size).toBe(8);
+    expect(flew.size).toBe(ship.def.squadron!.count);
   });
 
   it('auch mit brennendem Deck starten alle Jets, nur langsamer, und der Brand wird gemeldet', () => {
@@ -296,11 +326,11 @@ describe('Boote und Träger im Verband', () => {
     ship.lastHit = w.time;
     expect(execute(w, 0, { type: 'strike', units: [ship.id], target: foe.id })).toBe('');
     const flew = new Set<number>();
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 85; i++) {
       run(w, 1);
       for (const u of w.units) if (u.flight?.base === ship.id && u.flight.phase === 'fly') flew.add(u.id);
     }
-    expect(flew.size).toBe(8);
+    expect(flew.size).toBe(ship.def.squadron!.count);
     expect(seen[0]).toBe(true);
     // Die Besatzung löscht und flickt, sobald es ruhig ist
     run(w, 60);

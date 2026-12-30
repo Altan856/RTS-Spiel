@@ -11,7 +11,7 @@ import { type Facing, facingAngle, unturned } from '../core/facing';
 import * as THREE from 'three';
 import { WALLS } from '../data/walls';
 import { clamp, lerp, lerpAngle, wrapAngle } from '../core/math';
-import { BOMBER, CONTRAIL, VAPOUR, HELI, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SOLDIER_MOTION, TANK_WRECK, TURRETS } from '../data/animation';
+import { BOMBER, CONTRAIL, ELEVATION, VAPOUR, HELI, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SOLDIER_MOTION, TANK_WRECK, TURRETS } from '../data/animation';
 import type { BuildingType } from '../data/buildings';
 import type { Look } from '../data/construction';
 import { COUNTRIES, type CountryType } from '../data/countries';
@@ -21,7 +21,7 @@ import { Vapour } from './vapour';
 import { SEA_LEVEL } from '../data/map';
 import { isShip, UNITS, type UnitType } from '../data/units';
 import { CELL, GRID, heightAt } from '../map/terrain';
-import { type Building, type GameEvent, type House, MAX_TEAMS, type PerTeam, perTeam, type Team, type Unit, type World, type Wreck } from '../sim/types';
+import { type Building, type Entity, type GameEvent, type House, MAX_TEAMS, type PerTeam, perTeam, type Team, type Unit, type World, type Wreck } from '../sim/types';
 import { AIR_HEIGHT, allied, fallRate, isSeen, isVisibleAt, TICK } from '../sim/world';
 import { type HouseLook, houseLook } from './houseLook';
 import { type BuildingMotion, BuildingRenderer } from './animated/buildings';
@@ -69,7 +69,7 @@ const ROTOR_SPEED: Record<(typeof HELICOPTERS)[number], number> = { falke: 26, a
 const WINGED = new Set<UnitType>(['langdrohne', 'spaeher']);
 const JETS = ['sperber', 'habicht', 'bordjet', 'sturzdrohne'] as const;
 /** Bordjets sind kleiner als ihre Geschwister an Land, damit sechs an Deck passen. */
-const JET_SCALE: Partial<Record<UnitType, number>> = { bordjet: 0.62, sturzdrohne: 0.62, sperber: 1.14, habicht: 1.18 };
+const JET_SCALE: Partial<Record<UnitType, number>> = { bordjet: 0.54, sturzdrohne: 0.58, sperber: 1.14, habicht: 1.18 };
 /** Wellengang: Heben, Nicken und Rollen, große Schiffe liegen ruhiger. */
 const SINK_SECONDS = 11;
 /** Nachschub aus der Luft: Abstand, Fallzeit und Höhe. */
@@ -450,6 +450,18 @@ export class EntityRenderer {
     }
   }
 
+  private readonly lifts = new WeakMap<Unit, number[]>();
+
+  /** Rohrerhöhung je Turm, an Stelle 0 der Hauptturm: je weiter das Ziel, desto steiler. */
+  private elevate(u: Unit, dt: number): number[] {
+    let list = this.lifts.get(u);
+    if (!list) this.lifts.set(u, (list = []));
+    const toward = (t: Entity | null, range: number): number => (t && !t.dead ? ELEVATION.near + (ELEVATION.far - ELEVATION.near) * Math.min(1, Math.hypot(t.x - u.x, t.z - u.z) / range) : ELEVATION.rest);
+    const share = 1 - Math.exp(-dt * ELEVATION.rate);
+    [toward(u.target, u.def.weapon?.range ?? 30), ...(u.def.mounts ?? []).map((d, i) => toward(u.mounts[i]!.target, d.weapon.range))].forEach((want, i) => (list[i] = (list[i] ?? ELEVATION.rest) + (want - (list[i] ?? ELEVATION.rest)) * share));
+    return list;
+  }
+
   private drawShip(w: World, u: Unit, x: number, z: number, heading: number, turret: number, dt: number, alpha: number): void {
     let b = this.banks.get(u);
     if (!b) this.banks.set(u, (b = { roll: 0, pitch: 0, heading }));
@@ -461,12 +473,13 @@ export class EntityRenderer {
     b.heading = heading;
     const list = this.recoils.get(u);
     list?.forEach((v, i) => (list[i] = v * Math.exp(-dt * NAVAL_RECOIL.back)));
+    const lifts = this.elevate(u, dt);
     const calm = 6 / (4 + u.def.body.length);
     const wave = rideWaves(x, z, heading, u.def.body.length, u.def.body.width);
     const y = SEA_LEVEL + wave.y;
     this.pick(this.ships, u.team, u.type)?.draw(
       u.team, x, y, z, wave.pitch - u.speed * 0.0035 * calm, heading, wave.roll + b.roll, wrapAngle(turret - heading),
-      u.def.mounts, (i) => lerpAngle(u.mounts[i]!.prev, u.mounts[i]!.angle, alpha), false, (i) => list?.[i + 1] ?? 0, u.type === 'landungsboot' ? this.rampOf(w, u, dt) : 0, u.id, shipScale(u.type),
+      u.def.mounts, (i) => lerpAngle(u.mounts[i]!.prev, u.mounts[i]!.angle, alpha), false, (i) => list?.[i + 1] ?? 0, u.type === 'landungsboot' ? this.rampOf(w, u, dt) : 0, u.id, shipScale(u.type), (i) => lifts[i + 1] ?? 0,
     );
     if (u.type === 'landungsboot') this.drawPassengers(u, x, y, z, heading);
     this.effects.wake(x, z, heading, u.speed, u.def.body.width, u.def.body.length, dt);

@@ -10,6 +10,9 @@ import { surfaceMaterial } from '../surface';
 const SHADOWS = { castShadow: true, receiveShadow: true };
 const base = new THREE.Matrix4();
 const top = new THREE.Matrix4();
+const part = new THREE.Matrix4();
+const barrel = new THREE.Matrix4();
+const hinge = new THREE.Matrix4();
 
 let discLook: THREE.MeshBasicMaterial | null = null;
 /** Flirrende Scheibe über den Rotorblättern: weiche Streifen, die mit den Blättern umlaufen, und ein heller Rand. */
@@ -201,6 +204,8 @@ export class JetRenderer {
 export class ShipRenderer {
   private readonly batches: Record<string, Map<string, InstanceBatch>> = {};
   private readonly pivot: THREE.Vector3 | null;
+  /** Drehpunkt der hebbaren Rohre im Turm, nur bei schweren Türmen. */
+  private readonly tubes: THREE.Vector3 | null;
   /** Suchradare an den Masten, sie drehen sich ständig. */
   private readonly radars: [string, THREE.Vector3][];
   /** Uhr der Darstellung, wird vor dem Zeichnen gesetzt. */
@@ -208,6 +213,7 @@ export class ShipRenderer {
 
   constructor(scene: THREE.Scene, model: Model) {
     this.pivot = model.parts.turret?.at ?? null;
+    this.tubes = model.parts.rohre?.at ?? null;
     this.radars = Object.entries(model.parts).filter(([name]) => name.startsWith('radar')).map(([name, part]) => [name, part!.at]);
     for (const burnt of [false, true]) {
       const material = surfaceMaterial(model.maps, { burnt });
@@ -224,20 +230,33 @@ export class ShipRenderer {
   }
 
   /** `turret`: Drehung des Hauptturms gegenüber dem Rumpf, `angles`: dasselbe für jedes Geschütz aus `mounts`. `recoil`: Rücklauf je Geschütz, −1 = Hauptturm. */
-  draw(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, turret: number, mounts: readonly MountDef[] = [], angles: (i: number) => number = () => 0, burnt = false, recoil: (i: number) => number = () => 0, ramp = 0, seed = 0, scale = 1): void {
+  draw(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, turret: number, mounts: readonly MountDef[] = [], angles: (i: number) => number = () => 0, burnt = false, recoil: (i: number) => number = () => 0, ramp = 0, seed = 0, scale = 1, lift: (i: number) => number = () => 0): void {
     const parts = this.batches[`${burnt}`]!;
+    /** Schwerer Turm: Der Kasten bleibt, nur die Rohre heben sich und laufen zurück. */
+    const heavy = (at: THREE.Matrix4, i: number): void => {
+      const tubes = this.tubes;
+      if (tubes) parts.get('rohre')!.push(part.makeRotationX(-lift(i)).multiply(barrel.makeTranslation(0, 0, -recoil(i) * 1.6)).premultiply(hinge.makeTranslation(tubes.x, tubes.y, tubes.z)).premultiply(at));
+    };
     paintFor(team);
     pose(x, y, z, scale, scale, scale, pitch, heading, roll, base);
     parts.get('hull')!.push(base);
-    if (this.pivot) parts.get('turret')?.push(pose(this.pivot.x - Math.sin(turret) * recoil(-1), this.pivot.y, this.pivot.z - Math.cos(turret) * recoil(-1), 1, 1, 1, 0, turret, 0, top).premultiply(base));
+    if (this.pivot) {
+      const back = this.tubes ? 0 : recoil(-1);
+      const at = pose(this.pivot.x - Math.sin(turret) * back, this.pivot.y, this.pivot.z - Math.cos(turret) * back, 1, 1, 1, 0, turret, 0, top).premultiply(base);
+      parts.get('turret')?.push(at);
+      heavy(at, -1);
+    }
     this.radars.forEach(([name, at], i) => parts.get(name)!.push(pose(at.x, at.y, at.z, 1, 1, 1, 0, (burnt ? 0 : this.time * (i ? -2.6 : 1.9)) + seed * 1.7, 0, top).premultiply(base)));
     // Bugklappe: 0 = zu, 1 = liegt auf dem Strand
     const { at: [rx, ry, rz], closed, open } = LANDING.ramp;
     parts.get('klappe')?.push(pose(rx, ry, rz, 1, 1, 1, closed + (open - closed) * ramp, 0, 0, top).premultiply(base));
     mounts.forEach(({ part, at }, i) => {
       if (!part) return;
-      const [a, back] = [angles(i), recoil(i)];
-      parts.get(part === 'turm' ? 'turret' : part)?.push(pose(at[0] / scale - Math.sin(a) * back, at[2] / scale, at[1] / scale - Math.cos(a) * back, 1, 1, 1, 0, a, 0, top).premultiply(base));
+      const big = part === 'turm' && this.tubes !== null;
+      const [a, back] = [angles(i), big ? 0 : recoil(i)];
+      const spot = pose(at[0] / scale - Math.sin(a) * back, at[2] / scale, at[1] / scale - Math.cos(a) * back, 1, 1, 1, 0, a, 0, top).premultiply(base);
+      parts.get(part === 'turm' ? 'turret' : part)?.push(spot);
+      if (big) heavy(spot, i);
     });
   }
 }

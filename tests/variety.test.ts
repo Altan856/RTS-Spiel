@@ -133,7 +133,7 @@ describe('Trägerjets und Stopp', () => {
     const { w, ship } = fleet();
     const from = [ship.x, ship.z];
     const jets = crewOf(w, ship).slice(2);
-    expect(jets).toHaveLength(6);
+    expect(jets).toHaveLength(ship.def.squadron!.count - 2);
     const spot = { x: WORLD - ship.x, z: WORLD - ship.z };
     expect(execute(w, 0, { type: 'guard', units: jets.map((j) => j.id), ...spot })).toBe('');
     run(w, 45);
