@@ -192,6 +192,8 @@ export const DECK = {
   stagger: 11,
   /** Abstand beim Rollen über die Landebahnen. */
   apart: 7.5,
+  /** So weit neben der Bahnmitte gilt sie wieder als frei. */
+  clearOf: 1.2,
   /** Abstand des Anflugpunkts vom Kartenrand. */
   edge: 14,
 };

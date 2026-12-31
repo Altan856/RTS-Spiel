@@ -232,6 +232,8 @@ function freeStrip(w: World, u: Unit, ship: Unit): number {
   const busy = (n: number): boolean => others.some((o) => {
     const f = o.flight!;
     if (f.strip !== n) return false;
+    // Nach dem Ausrollen dreht er noch auf der Bahn, erst daneben ist sie frei
+    if (f.phase === 'in' && f.deck) return f.deck[0] < DECK.strips[n]!.from[0]! + DECK.clearOf;
     return f.phase === 'rollout' || (f.phase === 'final' && Math.hypot(o.x - ship.x, o.z - ship.z) > DECK.spacing);
   });
   const crossing = others.some((o) => o.flight!.phase === 'in' && o.flight!.deck && o.flight!.deck[0] < DECK.offStrip && o.flight!.deck[1] < 0);
