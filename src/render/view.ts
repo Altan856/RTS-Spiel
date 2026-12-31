@@ -6,7 +6,9 @@ import { BUILDINGS } from '../data/buildings';
 import { type Daytime, DAYTIMES } from '../data/light';
 import { Birds } from './birds';
 import { Lamps } from './lamps';
+import { gustAt } from './animated/flags';
 import { RunwayLights } from './runwayLights';
+import { Forklifts } from './forklifts';
 import { Searchlights } from './searchlights';
 import { facingAngle } from '../core/facing';
 import { wrapAngle } from '../core/math';
@@ -73,6 +75,7 @@ export class GameView {
   private readonly lamps: Lamps;
   private readonly runways: RunwayLights;
   private readonly searchlights: Searchlights;
+  private readonly forklifts: Forklifts;
   private readonly birds: Birds;
 
   private readonly onFell = (x: number, y: number, z: number): void => this.effects.felled(x, y, z);
@@ -90,7 +93,10 @@ export class GameView {
     setEnvironment(createEnvironment(this.stage.renderer));
     this.terrain = new TerrainMesh(scene, models.arena);
     this.scenery = new Scenery(scene, models.arena, models.models.vorrat, this.onFell);
-    this.effects = new Effects(scene, models.arena.blast, models.arena.groundColor, this.stage.look, onExplosion);
+    this.effects = new Effects(scene, models.arena.blast, models.arena.groundColor, this.stage.look, (x, z, size, small) => {
+      if (!small) gustAt(x, z, size);
+      onExplosion(x, z, size, small);
+    });
     this.streets = this.createStreets();
     this.grass = new Grass(scene);
     this.entities = new EntityRenderer(scene, this.effects, models, this.stage.inView);
@@ -99,6 +105,7 @@ export class GameView {
     this.lamps = new Lamps(scene);
     this.runways = new RunwayLights(scene);
     this.searchlights = new Searchlights(scene);
+    this.forklifts = new Forklifts(scene);
     this.birds = new Birds(scene);
     this.rings = new InstanceBatch(
       scene,
@@ -262,6 +269,7 @@ export class GameView {
     this.lamps.draw(w, alpha, this.stage.inView, this.streets.lanterns(), this.streets.headlights());
     this.runways.draw(w, dt, alpha, this.stage.inView);
     this.searchlights.draw(w, dt);
+    this.forklifts.draw(w, this.stage.inView, this.stage.distance, dt);
     this.stage.updateCamera();
     setViewDistance(this.stage.distance, this.stage.pixelsPerUnit);
     // Nachgeladene Länder kommen nach und nach auf die Grafikkarte, nie alles in einem Bild

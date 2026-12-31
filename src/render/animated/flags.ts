@@ -1,5 +1,6 @@
 /** Wehende Flaggen: das Tuch des Landes, darunter ein Wimpel in der Farbe des Spielers. */
 import * as THREE from 'three';
+import { GUST } from '../../data/animation';
 import { COUNTRY_TYPES, type CountryType } from '../../data/countries';
 import type { Team } from '../../sim/types';
 import { flagCanvas } from '../flagArt';
@@ -10,17 +11,29 @@ import { TEAM_PAINT } from '../surface';
 /** Windrichtung. */
 const WIND = 0.35;
 const time = { value: 0 };
+/** Die drei letzten Druckwellen: Ort, Reichweite und Stärke, die abklingt. */
+const gusts = [0, 1, 2].map(() => new THREE.Vector4(0, 0, 1, 0));
+let turn = 0;
+export function gustAt(x: number, z: number, size: number): void {
+  gusts[turn++ % 3]!.set(x, z, GUST.reach * Math.min(1.5, 0.5 + size * 0.5), Math.min(1, size));
+}
 
 /** Zwei Wellen laufen vom Mast nach außen, das Ende hängt etwas durch. */
 const WAVE: Deform = {
-  key: 'fahne', uniforms: { flagTime: time },
+  key: 'fahne', uniforms: { flagTime: time, flagGusts: { value: gusts } },
   code: `uniform float flagTime;
+    uniform vec4 flagGusts[3];
     void deform(inout vec3 p, inout vec3 n) {
       float phase = instanceMatrix[3].x * .7 + instanceMatrix[3].z * .4;
       float a = p.x * 3.3 - flagTime * 6.2 + phase + p.y * .7;
       float b = p.x * 6.1 - flagTime * 9.1 + phase * 1.7 - p.y * 1.3;
       float grow = smoothstep(0., 1.5, p.x);
-      p.z += (sin(a) * .15 + sin(b) * .045) * grow;
+      // Druckwelle einer Explosion: Das Tuch schlägt heftig, dann beruhigt es sich
+      float gust = 0.;
+      for (int i = 0; i < 3; i++) gust = max(gust, flagGusts[i].w * smoothstep(flagGusts[i].z, 0., distance(instanceMatrix[3].xz, flagGusts[i].xy)));
+      b *= 1. + gust * .5;
+      p.z += (sin(a) * .15 + sin(b) * (.045 + gust * .2)) * grow;
+      p.y += gust * grow * .28;
       p.y -= p.x * p.x * .045 + sin(a * .5) * .03 * grow;
       p.x *= .97;
       float slope = (cos(a) * .15 * 3.3 + cos(b) * .045 * 6.1) * grow;
@@ -65,6 +78,7 @@ export class FlagRenderer {
 
   begin(dt: number): void {
     time.value += dt;
+    for (const g of gusts) g.w = Math.max(0, g.w - dt / GUST.seconds);
     for (const b of this.all()) b.begin();
   }
 

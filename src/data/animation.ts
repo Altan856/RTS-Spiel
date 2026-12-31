@@ -303,3 +303,14 @@ export const SIGNALS = {
 
 /** Matrosen auf Kriegsschiffen: nur aus der Nähe, höchstens so viele je Schiff und insgesamt. Bei Alarm rennen sie, bei schweren Schäden löschen sie. */
 export const SAILORS = { closer: 82, each: 5, most: 26, pace: 1.25, run: 3.6, rest: 3.5, alarmFor: 9, hoseBelow: 0.6, hose: 4.5 } as const;
+
+/** Kommandant in der Turmluke: nur aus der Nähe zu sehen. Unter Beschuss oder mit Ziel taucht er ab und bleibt so lange unten. `sunk`: so tief steht er im Turm. */
+export const COMMANDER = { closer: 85, types: ['bulle', 'koloss', 'bergpanzer', 'railpanzer'], down: 6, pace: 2.2, sunk: 1.18 } as const;
+/** Örtlicher Jubel, wenn ein feindliches Gebäude oder schweres Fahrzeug fällt: Umkreis, Dauer und Anteil der Soldaten. */
+export const CHEER = { radius: 20, seconds: [1.8, 3.4], share: 0.7, from: 900 } as const;
+/** Nachladetrupp an der Raketenabwehr: ab so vielen fehlenden Raketen, Lage von Wagen und Werfer. */
+export const LOADERS = { from: 1, cart: [3.3, 1.4], launcher: [1.7, 0.2], most: 4 } as const;
+/** Gabelstapler: an diesen Gebäuden, Tempo, Pause an den Enden, Abstand vor dem Gebäude, und so weit hält er vor Einheiten. */
+export const FORKLIFT = { at: ['raffinerie', 'handel', 'frachthof', 'labor'], closer: 95, pace: 2.3, rest: 2.6, before: 1.5, wait: 3.2, most: 8 } as const;
+/** Böen an Fahnen nach einer Explosion: Reichweite und Dauer. */
+export const GUST = { reach: 34, seconds: 1.9 } as const;

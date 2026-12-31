@@ -252,6 +252,32 @@ export class VehicleRenderer {
     }
   }
 
+  /** Luke des Kommandanten im Turm: höchste ebene Stelle links hinter dem Rohr. null = kein Turm. */
+  private hatch: THREE.Vector3 | null | undefined;
+
+  private findHatch(): THREE.Vector3 | null {
+    const g = this.model.parts.turret?.geometry;
+    if (!g) return null;
+    const [p, n] = [g.getAttribute('position'), g.getAttribute('normal')];
+    let best: THREE.Vector3 | null = null;
+    let score = -Infinity;
+    for (let i = 0; i < p.count; i++) {
+      const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+      if (n.getY(i) < 0.9 || Math.abs(x) < 0.12 || Math.abs(x) > 1.1 || z > 0.6 || z < -1.6) continue;
+      const s = y - Math.abs(Math.abs(x) - 0.5) * 0.5 - Math.abs(z + 0.4) * 0.25;
+      if (s > score) [score, best] = [s, new THREE.Vector3(Math.sign(x) * Math.max(0.35, Math.abs(x)), y, z)];
+    }
+    return best;
+  }
+
+  /** Wo die Luke gerade ist, gleich nach dem Zeichnen dieses Fahrzeugs abzufragen. */
+  hatchAt(out: THREE.Vector3): boolean {
+    this.hatch ??= this.findHatch();
+    if (!this.hatch) return false;
+    out.copy(this.hatch).applyMatrix4(turretMatrix);
+    return true;
+  }
+
   begin(): void {
     for (const b of Object.values(this.batches)) for (const p of Object.values(b)) p.begin();
   }

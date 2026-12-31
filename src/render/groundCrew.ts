@@ -1,7 +1,7 @@
 /** Bodenmannschaft an Flughafen und Trägerdeck: Einweiser, Startzeichen am Katapult, Waffenwagen und Raketen für leere Jets. Nur Darstellung. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { GROUND_CREW as G, JET, SAILORS } from '../data/animation';
+import { GROUND_CREW as G, JET, LOADERS, SAILORS } from '../data/animation';
 import { DECK, DECK_PLAN, shipScale } from '../data/ships';
 import { SEA_LEVEL } from '../data/map';
 import { heightAt } from '../map/terrain';
@@ -106,6 +106,13 @@ export class GroundCrew {
     for (const j of jets) if (j.flight!.phase === 'parked' && !j.flight!.deck && served < G.most && this.arm(j, { x: j.x, y: f.y, z: j.z, heading: j.heading }, G.deck.cart, dt)) served++;
   }
 
+  /** Raketenabwehr: Fehlen Abfangraketen, bringt ein Trupp neue vom Wagen zum Werfer. */
+  battery(b: Building, missing: number, heading: number, dt: number): void {
+    if (missing < LOADERS.from) return;
+    const f: Frame = { x: b.x, y: b.y + G.ground, z: b.z, heading };
+    this.haul(`a${b.id}`, b.team, f, LOADERS.cart, LOADERS.launcher, Math.min(LOADERS.most, missing), b.id, dt);
+  }
+
   /**
    * Matrosen auf einem Kriegsschiff: gehen ihre Wege ab, rennen bei Alarm zu den Geschützen und löschen, wenn es brennt.
    * `lift`: Höhe des Decks an dieser Stelle, mit Seegang. `hose` wird mit Anfang und Ziel des Wasserstrahls gerufen.
@@ -161,9 +168,14 @@ export class GroundCrew {
   private arm(j: Unit, f: Frame, at: { cart: readonly [number, number]; wing: readonly [number, number] }, dt: number): boolean {
     const missing = j.def.jet!.ammo - j.flight!.ammo;
     if (missing <= 0) return false;
-    const key = `j${j.id}`;
-    const [cx, cz] = at.cart;
-    const [wx, wz] = at.wing;
+    this.haul(`j${j.id}`, j.team, f, at.cart, at.wing, missing, j.id, dt);
+    return true;
+  }
+
+  /** Ein Mann trägt Rakete für Rakete vom Wagen `cart` nach `wing`. */
+  private haul(key: string, team: Team, f: Frame, cart: readonly [number, number], wing: readonly [number, number], missing: number, seed: number, dt: number): void {
+    const [cx, cz] = cart;
+    const [wx, wz] = wing;
     const place = (x: number, y: number, z: number): void => {
       const [px, pz] = spot(f, x, z);
       this.missile.push(pose(px, f.y + y, pz, 1, 1, 1, 0, f.heading));
@@ -173,10 +185,9 @@ export class GroundCrew {
     for (let i = 0; i < Math.min(4, missing); i++) place(cx + (i % 2 ? 0.17 : -0.17), 0.74 + Math.floor(i / 2) * 0.2, cz);
     const leg = this.men.get(key)?.leg ?? 0;
     const loaded = leg % 2 === 0;
-    const m = this.act(key, 'waffen', j.team, f, loaded ? wx : cx - Math.sign(cx) * 0.75, loaded ? wz : cz, loaded ? 0 : (Math.sign(cx) * Math.PI) / 2, 'arbeiten', dt, { from: [cx - Math.sign(cx) * 0.75, cz], walk: loaded ? 'tragen' : 'frei_gehen', pace: G.pace * (0.82 + ((j.id * 7) % 5) * 0.09) });
+    const m = this.act(key, 'waffen', team, f, loaded ? wx : cx - Math.sign(cx) * 0.75, loaded ? wz : cz, loaded ? 0 : (Math.sign(cx) * Math.PI) / 2, 'arbeiten', dt, { from: [cx - Math.sign(cx) * 0.75, cz], walk: loaded ? 'tragen' : 'frei_gehen', pace: G.pace * (0.82 + ((seed * 7) % 5) * 0.09) });
     if (loaded && !m.there) place(m.x + Math.sin(m.pose.heading) * 0.36, 1.32, m.z + Math.cos(m.pose.heading) * 0.36);
     if (m.there && (m.rest += dt) > G.mount) [m.rest, m.leg] = [0, m.leg + 1];
-    return true;
   }
 }
 

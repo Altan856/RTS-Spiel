@@ -18,7 +18,8 @@ import { BowWaves } from './bowWaves';
 import { Burners } from './burners';
 import { Signals } from './signals';
 import { BOW } from '../data/wakes';
-import { BOMBER, CONTRAIL, ELEVATION, VAPOUR, HELI, JET, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SAILORS, SHIPBREAK, SOLDIER_MOTION, ASSEMBLY, BOARDING, TANK_HIT, TANK_WRECK, TURRETS } from '../data/animation';
+import { SHIELDS } from '../data/missiles';
+import { BOMBER, CONTRAIL, ELEVATION, VAPOUR, HELI, JET, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, CHEER, COMMANDER, SAILORS, SHIPBREAK, SOLDIER_MOTION, ASSEMBLY, BOARDING, TANK_HIT, TANK_WRECK, TURRETS } from '../data/animation';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import type { Look } from '../data/construction';
 import { COUNTRIES, type CountryType } from '../data/countries';
@@ -313,6 +314,14 @@ export class EntityRenderer {
   }
 
   handle(e: GameEvent): void {
+    // Fällt etwas Großes, jubeln die Soldaten in der Nähe
+    if (e.type === 'killed' && this.shownWorld && e.entity.def.cost >= CHEER.from) {
+      for (const u of this.shownWorld.units) {
+        if (u.dead || u.def.armor !== 'infantry' || allied(this.shownWorld, u.team, e.entity.team) || Math.hypot(u.x - e.entity.x, u.z - e.entity.z) > CHEER.radius || Math.random() > CHEER.share) continue;
+        const [from, to] = CHEER.seconds;
+        this.reacts.set(u, { clip: 'jubeln', until: this.time + from + Math.random() * (to - from), next: this.time + to });
+      }
+    }
     if (e.type === 'shot' && this.inView(e.x, e.z) && this.shownWorld && isVisibleAt(this.shownWorld, e.x, e.z)) this.gunParts.shot(e);
     if (e.type === 'shot' && e.shooter.kind === 'unit') {
       const vehicle = this.vehiclePoses.get(e.shooter);
@@ -647,7 +656,10 @@ export class EntityRenderer {
     if (u.fall <= 0) this.effects.vehicleDust(p, dt, p.velocity - before);
     // Der Bulldozer senkt sein Schild nur an der Baustelle.
     const load = type === 'bulldozer' ? this.bladeOf(u, dt) : type === 'transporter' ? this.hatchOf(u, dt) : u.cargo / HARVEST.capacity;
-    this.pick(this.vehicles, u.team, type)?.draw(u.team, p, load);
+    const model = this.pick(this.vehicles, u.team, type);
+    model?.draw(u.team, p, load);
+    if (model && lost > 0) this.ducks.set(u, this.time + COMMANDER.down);
+    if (model) this.commander(u, model, turret, dt);
     const mount = FLAG_MOUNTS[type];
     if (mount) {
       // Kleine Landesflagge an der Antenne, sie weht nach hinten und dreht mit dem Turm.
@@ -655,6 +667,29 @@ export class EntityRenderer {
       const [side, height, forward] = mount;
       this.flags.draw(this.countries[u.team], u.team, x + sin * forward + cos * side, p.ground + height, z + cos * forward - sin * side, 0.52, heading + Math.PI / 2 + 0.25);
     }
+  }
+
+  /** Bis wann der Kommandant wegen eines Treffers unten bleibt, und wie weit er gerade draußen ist. */
+  private readonly ducks = new WeakMap<Unit, number>();
+  private readonly commanders = new WeakMap<Unit, { up: number; pose: SoldierPose }>();
+  private readonly hatchSpot = new THREE.Vector3();
+
+  /** Kommandant schaut aus der Luke, solange kein Gegner in der Nähe ist, und taucht bei Gefahr ab. */
+  private commander(u: Unit, model: VehicleRenderer, turret: number, dt: number): void {
+    if (this.distance > COMMANDER.closer || !(COMMANDER.types as readonly string[]).includes(u.type) || u.fall > 0 || !model.hatchAt(this.hatchSpot)) return;
+    const { x, y, z } = this.hatchSpot;
+    let c = this.commanders.get(u);
+    if (!c) this.commanders.set(u, (c = { up: 1, pose: newSoldierPose(x, z, u.id, turret) }));
+    if (u.target || u.stun > 0) this.ducks.set(u, this.time + COMMANDER.down * 0.6);
+    const down = (this.ducks.get(u) ?? 0) > this.time;
+    c.up = clamp(c.up + (down ? -dt * 2.5 : dt / COMMANDER.pace), 0, 1);
+    if (c.up < 0.05) return;
+    const { renderer, model: man } = this.soldiers.get('fahrer')!;
+    // Er sieht sich langsam um
+    const look = turret + Math.sin(this.time * 0.35 + u.id) * 0.9;
+    moveSoldier(man, c.pose, { x, z, heading: look, turret: look, speed: 0, engaged: false, doing: 'frei_stehen' }, dt);
+    const ease = c.up * c.up * (3 - 2 * c.up);
+    renderer.draw(u.team, { ...c.pose, x, z }, y - COMMANDER.sunk - (1 - ease) * 0.75, look);
   }
 
   /** Rücklauf je Geschütz, an Stelle 0 der Hauptturm. */
@@ -987,6 +1022,7 @@ export class EntityRenderer {
     this.drawGuns(b, damage, alpha, w.time);
     if (b.alertUntil > w.time && dt > 0) this.effects.siren(b.x, b.y + b.def.height + 1.2, b.z, this.time, dt);
     this.life.draw(w, b, this.looks[b.team], this.time, dt);
+    if (b.done && b.type === 'abfang' && this.distance < SAILORS.closer) this.groundCrew.battery(b, SHIELDS.abfang.stock - Math.floor(b.charge), facingAngle(b.facing), dt);
     if (b.done && b.type === 'fabrik') this.assembly(w, b, dt);
     if (b.done && b.type === 'flugfeld') this.groundCrew.airfield(b, w.units.filter((u) => u.flight?.base === b.id && !u.dead), (slot) => { const [x, z] = slotPosition(b, slot); return { x, z, heading: parkHeading(b, slot) }; }, dt);
     if (b.done && b.type === 'handel' && this.looks[b.team] === 'usa') this.drawSupplyDrop(b);
