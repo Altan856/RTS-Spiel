@@ -6,6 +6,7 @@ import type { Team } from '../../sim/types';
 import { InstanceBatch, paintFor, pose } from '../instances';
 import { type Model } from '../models/assets';
 import { ducking } from '../bridges';
+import type { Deform } from '../fog';
 import { surfaceMaterial } from '../surface';
 
 const SHADOWS = { castShadow: true, receiveShadow: true };
@@ -14,6 +15,20 @@ const top = new THREE.Matrix4();
 const part = new THREE.Matrix4();
 const barrel = new THREE.Matrix4();
 const hinge = new THREE.Matrix4();
+
+/** Halber Schiffsrumpf, der Schnitt mit gezackter Kante passiert im Shader. */
+const HALVES: Deform = {
+  key: 'rumpfhaelfte',
+  code: `
+    attribute vec4 iShard;
+    varying vec3 vLocal;
+    flat varying vec4 vShard;
+    void deform(inout vec3 p, inout vec3 n) {
+      vLocal = p;
+      vShard = iShard;
+      glowScale = 0.;
+    }`,
+};
 
 let discLook: THREE.MeshBasicMaterial | null = null;
 /** Flirrende Scheibe über den Rotorblättern: weiche Streifen, die mit den Blättern umlaufen, und ein heller Rand. */
@@ -213,7 +228,9 @@ export class ShipRenderer {
   /** Uhr der Darstellung, wird vor dem Zeichnen gesetzt. */
   time = 0;
 
-  constructor(scene: THREE.Scene, model: Model) {
+  private halves: InstanceBatch | null = null;
+
+  constructor(private readonly scene: THREE.Scene, private readonly model: Model) {
     this.pivot = model.parts.turret?.at ?? null;
     this.tubes = model.parts.rohre?.at ?? null;
     this.platform = model.parts.aufzug?.at ?? null;
@@ -226,10 +243,29 @@ export class ShipRenderer {
 
   begin(): void {
     for (const parts of Object.values(this.batches)) for (const b of parts.values()) b.begin();
+    this.halves?.begin();
   }
 
   end(): void {
     for (const parts of Object.values(this.batches)) for (const b of parts.values()) b.end();
+    this.halves?.end();
+  }
+
+  /** Auseinandergebrochenes Schiff: Heck und Bug an ihrer eigenen Lage, Türme und Masten bleiben an ihrer Hälfte. `at`: Bruchstelle in Modelleinheiten. */
+  drawBroken(team: Team, stern: THREE.Matrix4, bow: THREE.Matrix4, at: number, turret: number, mounts: readonly MountDef[], scale: number): void {
+    if (!this.halves) {
+      const material = surfaceMaterial(this.model.maps, { deform: HALVES, shards: true });
+      material.side = THREE.DoubleSide;
+      this.halves = new InstanceBatch(this.scene, this.model.parts.hull!.geometry, material, { receiveShadow: true, attributes: { iShard: 4 } }, 2);
+    }
+    paintFor(team);
+    this.halves.push(stern, -1, 0, at, -1);
+    this.halves.push(bow, 1, 0, at, -1);
+    const parts = this.batches.true!;
+    const half = (z: number): THREE.Matrix4 => (z > at ? bow : stern);
+    if (this.pivot) parts.get('turret')?.push(pose(this.pivot.x, this.pivot.y, this.pivot.z, 1, 1, 1, 0, turret, 0, top).premultiply(half(this.pivot.z)));
+    for (const [name, p] of this.radars) parts.get(name)!.push(pose(p.x, p.y, p.z, 1, 1, 1, 0, 0, 0, top).premultiply(half(p.z)));
+    for (const { part: name, at: [mx, mz, my], rest } of mounts) if (name) parts.get(name === 'turm' ? 'turret' : name)?.push(pose(mx / scale, my / scale, mz / scale, 1, 1, 1, 0, rest, 0, top).premultiply(half(mz / scale)));
   }
 
   /** `turret`: Drehung des Hauptturms gegenüber dem Rumpf, `angles`: dasselbe für jedes Geschütz aus `mounts`. `recoil`: Rücklauf je Geschütz, −1 = Hauptturm. */

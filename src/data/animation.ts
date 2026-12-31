@@ -168,6 +168,12 @@ export const RUIN = {
   shards: { from: 3, start: 0.45, gravity: 10, spread: 0.75, perFloor: 0.24, push: 1.7, tilt: 1.05, sinkAt: 5.5, sink: 0.7, until: 10, storey: 3.4, most: 3, /** Der Schutthaufen wächst erst, wenn die Brocken liegen: Beginn und Dauer. */ rubbleAt: 1.5, rubbleFor: 1.6 },
 };
 
+/**
+ * Untergang großer Schiffe, ab `from` Einheiten Länge: `breaks` Sekunden nach dem Treffer reißt der Rumpf. Dann knicken Bug und Heck hoch (`bow`, `stern`, Bogenmaß)
+ * und gehen bis `until` unter. `rafts`: Rettungsinseln je Schiff und wie lange sie treiben.
+ */
+export const SHIPBREAK = { from: 20, breaks: 1.1, folds: 5.5, bow: 0.85, stern: 1.15, until: 15.5, apart: 2.2, rafts: 4, raftsFor: 45, raftDrift: 0.35 } as const;
+
 /** Rolltor der Fabrik: ab diesem Baufortschritt geht es auf, Dauer in Sekunden, und so weit muss ein Fahrzeug draußen sein. */
 export const GATE = { opensAt: 0.9, opening: 1.1, closing: 1.6, clear: 6.4 };
 

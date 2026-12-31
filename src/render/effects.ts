@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { lerp, TAU } from '../core/math';
 import { interceptorAt, missileAt } from '../sim/missiles';
 import { type MissileKind, MISSILES } from '../data/missiles';
-import { CONTRAIL, HELI, EXPLOSION, SKY_HIT, RUIN, TANK_WRECK, CLUSTER, FLAMES, FOUNTAINS, TRAILS } from '../data/animation';
+import { CONTRAIL, HELI, EXPLOSION, SKY_HIT, RUIN, SHIPBREAK, TANK_WRECK, CLUSTER, FLAMES, FOUNTAINS, TRAILS } from '../data/animation';
 import { Fountains } from './earth';
 import { Trails } from './trails';
 import { Flames } from './flames';
@@ -1011,6 +1011,20 @@ export class Effects {
     if (t > 0.25 && t < 0.3 && chance(6, dt)) this.explode(px, SEA_LEVEL + 1, pz, 1.4, 'oelbrand');
   }
 
+  /** Der Rumpf reißt: Munition geht hoch, Wasser schießt auf beiden Seiten in die Höhe. */
+  hullBreak(x: number, z: number, length: number): void {
+    const s = Math.min(3, length / 22);
+    this.explode(x, SEA_LEVEL + 1.5, z, 0.75 + s * 0.12, 'feuerball');
+    for (let i = 0; i < 4; i++) {
+      const a = rnd() * TAU;
+      this.blasts.push({ x: x + Math.cos(a) * length * 0.14, y: SEA_LEVEL + 1.2, z: z + Math.sin(a) * length * 0.14, size: 0.6 + rnd() * 0.3, delay: 0.5 + i * 1.1 + rnd() * 0.6, small: true, kind: i % 2 ? 'feuerball' : 'oelbrand' });
+    }
+    this.splashdown(x, z, 1 + s * 0.5);
+    this.waves.push({ x, z, reach: length * 0.9, delay: 0.05 });
+    for (let i = 0; i < 14 && this.debris.length < 130; i++) this.debris.push({ x, y: SEA_LEVEL + 2, z, vx: mid() * 16, vy: 6 + rnd() * 9, vz: mid() * 16, angle: rnd() * TAU, size: 0.5 + rnd() * 0.7, life: 2.4 + rnd(), burning: i % 3 === 0 });
+    this.shake += 0.5;
+  }
+
   /** Einschlag im Wasser: eine Säule aus Gischt statt Erde. */
   private splashdown(x: number, z: number, s: number): void {
     for (let i = 0; i < 26 * s; i++) {
@@ -1118,6 +1132,13 @@ export class Effects {
       }
     } else if (e.flight && e.y > 5) {
       // Der Absturz selbst wird beim Wrack gezeichnet, unter ihm brennt noch nichts
+    } else if (e.def.armor === 'ship' && e.def.body.length >= SHIPBREAK.from) {
+      // Kleinere Schläge laufen den Rumpf entlang. Ein großer Feuerball würde verdecken, wie er zerbricht
+      const { length, width } = e.def.body;
+      for (let i = 0; i < 5; i++) {
+        const along = (i / 4 - 0.5) * length * 0.75;
+        this.blasts.push({ x: e.x + Math.sin(e.heading) * along + mid() * width * 0.5, y: SEA_LEVEL + 1.6, z: e.z + Math.cos(e.heading) * along + mid() * width * 0.5, size: 0.55 + rnd() * 0.35, delay: i * 0.17 + rnd() * 0.1, small: true, kind: i % 2 ? 'oelbrand' : 'feuerball' });
+      }
     } else {
       const size = 1 + e.def.body.length * 0.12;
       // Leichte Fahrzeuge zerreißt es, schwere brennen mit dickem Qualm aus.

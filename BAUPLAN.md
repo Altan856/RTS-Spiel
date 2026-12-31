@@ -313,7 +313,8 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 200. Flotte fährt im Ring um den Flugzeugträger, der in der Mitte liegt. Beim Angriff bleibt ein Teil als Schutz. Große Schiffe halten Abstand vom Ufer und bleiben zwischen Inseln nicht mehr hängen
 - [x] 201. Befeuerung für Landebahn und Flugdeck: Randlichter, grüne Schwelle, rotes Ende, Gleitwegfeuer, blaue Rollwege, Lauflicht bei Starts und Landungen
 - [x] 204. Gebäude stürzen in Stücken ein, Türme werden weggesprengt
-- [ ] 202. Neue Animationen: Schiffe brechen auseinander, Panzer verlieren Ketten und Besatzung, Soldaten werfen sich hin und bergen Verletzte
+- [x] 205. Große Schiffe brechen auseinander: Bug und Heck richten sich auf, Rettungsinseln treiben davon
+- [ ] 202. Neue Animationen: Panzer verlieren Ketten und Besatzung, Soldaten werfen sich hin und bergen Verletzte
 - [ ] 203. Neue Animationen: sichtbares Ein- und Aussteigen, arbeitende Fabrik und Flughafen, Deckmannschaft, Raketenluken, Nachladen und Hülsen
 - [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)

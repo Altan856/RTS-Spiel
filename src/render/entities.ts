@@ -9,9 +9,10 @@ import { onSite, scaleOf } from './site';
 import { isWall } from '../sim/walls';
 import { type Facing, facingAngle, unturned } from '../core/facing';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WALLS } from '../data/walls';
-import { clamp, lerp, lerpAngle, wrapAngle } from '../core/math';
-import { BOMBER, CONTRAIL, ELEVATION, VAPOUR, HELI, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SOLDIER_MOTION, TANK_WRECK, TURRETS } from '../data/animation';
+import { clamp, lerp, lerpAngle, smoothstep, wrapAngle } from '../core/math';
+import { BOMBER, CONTRAIL, ELEVATION, VAPOUR, HELI, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SHIPBREAK, SOLDIER_MOTION, TANK_WRECK, TURRETS } from '../data/animation';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import type { Look } from '../data/construction';
 import { COUNTRIES, type CountryType } from '../data/countries';
@@ -71,6 +72,22 @@ const WINGED = new Set<UnitType>(['langdrohne', 'spaeher', 'kamikaze']);
 const JETS = ['sperber', 'habicht', 'bordjet', 'sturzdrohne'] as const;
 /** Bordjets sind kleiner als ihre Geschwister an Land, damit sechs an Deck passen. */
 const JET_SCALE: Partial<Record<UnitType, number>> = { bordjet: 1.14, sturzdrohne: 0.9, sperber: 1.14, habicht: 1.18 };
+/** Rettungsinsel: zwei orange Schläuche mit spitzem Zeltdach. */
+function raftGeometry(): THREE.BufferGeometry {
+  const tint = (g: THREE.BufferGeometry, color: string): THREE.BufferGeometry => {
+    const c = new THREE.Color(color);
+    const n = g.attributes.position!.count;
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat()), 3));
+    return g;
+  };
+  return mergeGeometries([
+    tint(new THREE.TorusGeometry(0.85, 0.2, 7, 14).rotateX(Math.PI / 2), '#e0561c'),
+    tint(new THREE.TorusGeometry(0.82, 0.17, 7, 14).rotateX(Math.PI / 2).translate(0, 0.28, 0), '#23262a'),
+    tint(new THREE.ConeGeometry(0.86, 0.75, 8, 1, true).translate(0, 0.75, 0), '#f0731f'),
+    tint(new THREE.SphereGeometry(0.07, 6, 5).translate(0, 1.15, 0), '#f4f1e4'),
+  ]);
+}
+
 /** Wellengang: Heben, Nicken und Rollen, große Schiffe liegen ruhiger. */
 const SINK_SECONDS = 11;
 /** Nachschub aus der Luft: Abstand, Fallzeit und Höhe. */
@@ -158,6 +175,7 @@ export class EntityRenderer {
   /** Soldaten, die gerade am Seil hängen. */
   private climbers: Unit[] = [];
   private readonly crate: InstanceBatch;
+  private readonly raftBatch: InstanceBatch;
   private readonly marks: TrackMarks;
   private readonly flags: FlagRenderer;
 
@@ -190,6 +208,7 @@ export class EntityRenderer {
     this.canopies = new InstanceBatch(scene, parachute(false), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }), { castShadow: true }, 8);
     this.rope = new InstanceBatch(scene, new THREE.CylinderGeometry(0.035, 0.035, 1, 5).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#2a2620', roughness: 0.9 }), { castShadow: true }, 8);
     this.crate = new InstanceBatch(scene, new THREE.BoxGeometry(0.95, 0.75, 0.8).translate(0, 0.38, 0), new THREE.MeshStandardMaterial({ color: '#8a7a4e', roughness: 0.9 }), { castShadow: true, receiveShadow: true }, 4);
+    this.raftBatch = new InstanceBatch(scene, raftGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { castShadow: true, receiveShadow: true }, 8);
     this.vapour = new Vapour(scene);
     this.marks = new TrackMarks(scene);
     this.wakes = new Wakes(scene);
@@ -260,6 +279,7 @@ export class EntityRenderer {
     this.turrets = new WeakMap();
     this.fallen = [];
     this.ruins = [];
+    this.rafts = [];
     this.marks.clear();
   }
 
@@ -291,7 +311,7 @@ export class EntityRenderer {
     this.climbers = w.units.filter((u) => u.onRope && u.fall > 0 && !u.dead);
     this.looks = perTeam(w.teams.length, (t) => COUNTRIES[w.countries[t]].look);
     const all = [
-      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), ...[...this.bombers.values()].map((b) => b.batch), this.vapour.batch, ...this.freighters.values(), ...this.chutes, this.canopies, this.rope, this.crate,
+      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), ...[...this.bombers.values()].map((b) => b.batch), this.vapour.batch, ...this.freighters.values(), ...this.chutes, this.canopies, this.rope, this.crate, this.raftBatch,
     ];
     for (const r of all) r.begin();
     for (const s of this.ships.values()) s.time = this.time;
@@ -316,6 +336,7 @@ export class EntityRenderer {
     }
     this.drawFallen(w, dt);
     this.drawRuins(w, dt);
+    this.drawRafts(dt);
     for (const r of all) r.end();
     this.flags.end();
     this.marks.update(dt);
@@ -511,8 +532,67 @@ export class EntityRenderer {
     this.wakes.ship(u, x, z, heading, u.speed, u.def.body.width * (u.def.squadron ? 0.72 : 1), u.def.body.length);
   }
 
+  private readonly hulls = { stern: new THREE.Matrix4(), bow: new THREE.Matrix4(), fold: new THREE.Matrix4(), shift: new THREE.Matrix4() };
+
+  /** Großes Schiff: Der Rumpf reißt mittschiffs, Bug und Heck richten sich auf und gehen nacheinander unter. */
+  private drawBreaking(r: Wreck, dt: number): void {
+    const S = SHIPBREAK;
+    if (r.age >= S.until) return;
+    const { length } = UNITS[r.type].body;
+    const scale = shipScale(r.type);
+    const side = r.id % 2 ? 1 : -1;
+    // Nicht jedes bricht an derselben Stelle
+    const at = (((r.id * 7) % 5) / 4 - 0.5) * 0.18 * (length / scale);
+    const fold = smoothstep(S.breaks, S.breaks + S.folds, r.age);
+    const down = clamp((r.age - S.breaks) / (S.until - S.breaks), 0, 1);
+    const roll = side * Math.min(1, r.age / 5) * 0.2;
+    const half = (out: THREE.Matrix4, way: 1 | -1, most: number, late: number): void => {
+      // Die Bruchstelle sackt ab, das freie Ende steigt aus dem Wasser und folgt erst danach
+      const sink = down * down * (length * 0.75 + 4) * late + fold * length * 0.05;
+      pose(r.x, SEA_LEVEL - sink, r.z, 1, 1, 1, 0, r.heading, roll * (1 - fold * 0.5), out);
+      out.multiply(this.hulls.shift.makeTranslation(0, 0, at * scale + way * fold * S.apart));
+      out.multiply(this.hulls.fold.makeRotationX(-way * most * fold));
+      out.multiply(this.hulls.shift.makeScale(scale, scale, scale)).multiply(this.hulls.shift.makeTranslation(0, 0, -at));
+    };
+    half(this.hulls.stern, -1, S.stern, side > 0 ? 0.85 : 1.1);
+    half(this.hulls.bow, 1, S.bow, side > 0 ? 1.1 : 0.85);
+    this.pick(this.ships, r.team, r.type)?.drawBroken(r.team, this.hulls.stern, this.hulls.bow, at, r.turretAngle, UNITS[r.type].mounts ?? [], scale);
+    if (dt <= 0) return;
+    this.effects.sinking(r.x, r.z, r.heading, length, Math.min(0.95, down * 0.95), dt);
+    if (r.age >= S.breaks && r.age - dt < S.breaks) {
+      this.effects.hullBreak(r.x + Math.sin(r.heading) * at * scale, r.z + Math.cos(r.heading) * at * scale, length);
+      for (let i = 0; i < S.rafts; i++) {
+        const a = r.heading + (i % 2 ? 1 : -1) * (Math.PI / 2 + (Math.random() - 0.5) * 0.8);
+        const along = (Math.random() - 0.5) * length * 0.7;
+        const out = UNITS[r.type].body.width * 0.6 + 2;
+        this.rafts.push({ x: r.x + Math.sin(r.heading) * along + Math.sin(a) * out, z: r.z + Math.cos(r.heading) * along + Math.cos(a) * out, a, turn: Math.random() * 6, age: -i * 0.7 });
+      }
+    }
+  }
+
+  private rafts: { x: number; z: number; a: number; turn: number; age: number }[] = [];
+
+  /** Rettungsinseln treiben vom Wrack weg und schaukeln in den Wellen. */
+  private drawRafts(dt: number): void {
+    const S = SHIPBREAK;
+    for (const r of this.rafts) {
+      r.age += dt;
+      if (r.age < 0) continue;
+      const speed = S.raftDrift + 2.4 * Math.exp(-r.age * 0.5);
+      r.x += Math.sin(r.a) * speed * dt;
+      r.z += Math.cos(r.a) * speed * dt;
+      if (!this.inView(r.x, r.z)) continue;
+      const wave = rideWaves(r.x, r.z, r.turn, 2, 2);
+      // Sie bläst sich auf und wird am Ende von der See verschluckt
+      const size = Math.min(1, r.age * 2.2) * Math.min(1, (S.raftsFor - r.age) / 2);
+      this.raftBatch.push(pose(r.x, SEA_LEVEL + wave.y + 0.12, r.z, size, size, size, wave.pitch, r.turn + r.age * 0.12, wave.roll));
+    }
+    this.rafts = this.rafts.filter((r) => r.age < S.raftsFor);
+  }
+
   /** Getroffenes Schiff: kippt zur Seite, bricht über den Bug weg und verschwindet mit Rauch und Gischt. */
   private drawSinking(r: Wreck, dt: number): void {
+    if (UNITS[r.type].body.length >= SHIPBREAK.from) return this.drawBreaking(r, dt);
     const t = r.age / SINK_SECONDS;
     if (t >= 1) return;
     const side = r.id % 2 ? 1 : -1;

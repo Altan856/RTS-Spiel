@@ -58,7 +58,7 @@ export function surfaceMaterial(maps: SurfaceMaps, o: SurfaceOptions = {}): THRE
   });
   material.userData.teamPaint = true;
   return withFog(material, o.deform, {
-    key: o.burnt ? 'oberflaeche-verbrannt' : o.shards ? 'oberflaeche-bruch' : o.walls ? 'oberflaeche-haus' : o.damage ? 'oberflaeche-schaden' : 'oberflaeche',
+    key: o.burnt ? 'oberflaeche-verbrannt' : o.shards ? (o.walls ? 'oberflaeche-bruch-haus' : 'oberflaeche-bruch') : o.walls ? 'oberflaeche-haus' : o.damage ? 'oberflaeche-schaden' : 'oberflaeche',
     patch: (shader) => {
       shader.uniforms.teamPaints = teamPaints;
       shader.uniforms.teamFinish = teamFinish;
@@ -144,16 +144,19 @@ float noise3(vec3 p) {
 }
 `;
 
-/** `vShard`: Seite in x und z (-1 oder 1), Stockwerk und Zahl der Stockwerke (Einer und Zehner), Höhe eines Stockwerks. */
+/** Bei Schiffen (vierter Wert negativ) teilt eine Querebene den Rumpf: Hälfte (-1 Heck, 1 Bug) und Lage des Bruchs.
+ * `vShard`: Seite in x und z (-1 oder 1), Stockwerk und Zahl der Stockwerke (Einer und Zehner), Höhe eines Stockwerks. */
 const SHARD_CUT = `
   vec3 jag = vec3(noise3(vLocal * 1.6), noise3(vLocal * 1.6 + 19.), noise3(vLocal * 1.6 + 43.)) - .5;
   vec3 cut = vLocal + jag * 1.5;
   float floors = floor(vShard.z / 10. + .01);
   float level = clamp(floor(cut.y / vShard.w), 0., floors - 1.);
-  if (cut.x * vShard.x < 0. || cut.z * vShard.y < 0. || abs(level - mod(vShard.z, 10.)) > .5) discard;`;
+  bool hullCut = vShard.w < 0.;
+  if (hullCut) { if ((cut.z - vShard.z) * vShard.x < 0.) discard; }
+  else if (cut.x * vShard.x < 0. || cut.z * vShard.y < 0. || abs(level - mod(vShard.z, 10.)) > .5) discard;`;
 /** Bruchkanten und das Innere sind dunkel und staubig, der Rest ist verrußt. */
 const SHARD_EDGE = `
-  float near = min(min(abs(cut.x), abs(cut.z)), abs(fract(cut.y / vShard.w + .5) - .5) * vShard.w + step(floors, 1.5) * 9.);
+  float near = hullCut ? abs(cut.z - vShard.z) * .5 : min(min(abs(cut.x), abs(cut.z)), abs(fract(cut.y / vShard.w + .5) - .5) * vShard.w + step(floors, 1.5) * 9.);
   diffuseColor.rgb *= mix(vec3(.42, .38, .34), vec3(.95), smoothstep(.25, .7, noise3(vLocal * 1.1 + 5.)));
   diffuseColor.rgb = mix(vec3(.2, .175, .15), diffuseColor.rgb, smoothstep(.02, .16, near));
   if (!gl_FrontFacing) diffuseColor.rgb = vec3(.075, .065, .058);`;
