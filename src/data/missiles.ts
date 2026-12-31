@@ -19,6 +19,8 @@ export interface MissileDef {
   size: number;
   /** Schwere Raketen erreicht nur die Fernabwehr verlässlich. */
   heavy?: true;
+  /** Wie schwer er zu treffen ist: Anteil der üblichen Trefferchance, der übrig bleibt. */
+  agile?: number;
 }
 
 export const MISSILES: Record<MissileKind, MissileDef> = {
@@ -28,12 +30,17 @@ export const MISSILES: Record<MissileKind, MissileDef> = {
   marsch: { name: 'Langstreckenrakete', speed: 50, seconds: [3.8, 7.5], climb: { base: 15, each: 0.1, most: 36 }, toughness: 2, size: 2.5 },
   taktik: { name: 'Atomrakete', speed: 46, seconds: [5, 8], climb: { base: 18, each: 0.1, most: 40 }, toughness: 3, size: 3.3, heavy: true },
   atom: { name: 'Atombombe', speed: 44, seconds: [6, 8], climb: { base: 22, each: 0.1, most: 44 }, toughness: 5, size: 4.2, heavy: true },
-  hyper: { name: 'Hyperschallrakete', speed: 130, seconds: [1.9, 3.2], climb: { base: 20, each: 0.08, most: 40 }, toughness: 2, size: 1.9, heavy: true },
+  hyper: { name: 'Hyperschallrakete', speed: 130, seconds: [1.9, 3.2], climb: { base: 20, each: 0.08, most: 40 }, toughness: 2, size: 1.9, heavy: true, agile: 0.5 },
 };
 export const isMissile = (kind: string): kind is MissileKind => kind in MISSILES;
 
-/** Geschosse aus Rohren und Werfern, die die Abwehr ebenfalls herunterholt. */
-export const STOPPABLE: Partial<Record<WeaponKind, { toughness: number; heavy?: true }>> = { salvo: { toughness: 1 }, ballistic: { toughness: 3 } };
+/**
+ * Raketen aus Werfern, von Schiffen, Flugzeugen, Drohnen und Soldaten. Die Abwehr holt sie alle herunter, Granaten und Torpedos nicht.
+ * `flat`: fliegt niedrig und kurz, da bleibt wenig Vorwarnzeit, die Trefferchance sinkt auf diesen Anteil.
+ */
+export const STOPPABLE: Partial<Record<WeaponKind, { toughness: number; heavy?: true; agile?: number; flat?: number }>> = {
+  salvo: { toughness: 1 }, ballistic: { toughness: 2 }, rocket: { toughness: 1, flat: 0.72 }, missile: { toughness: 1, flat: 0.72 },
+};
 
 export interface ShieldDef {
   /** Umkreis, in dem Einschläge verhindert werden. */
@@ -53,10 +60,14 @@ export interface ShieldDef {
   size: number;
 }
 
-/** Zwei Schichten wie in echt: die Raketenabwehr für Salven und Drohnen, die Fernabwehr für die großen Brocken. */
+/**
+ * Zwei Schichten wie in echt, beide gegen alle Raketen. Trefferquoten nach dem, was über echte Systeme bekannt ist: gegen Kurzstreckenraketen und Drohnen
+ * rund neun von zehn, gegen ballistische Raketen die Fernabwehr etwa acht von zehn, Hyperschall nur die Hälfte davon. Schwachpunkt ist wie in echt der Vorrat:
+ * Wer mehr schickt, als Abfangraketen bereitliegen, kommt durch.
+ */
 export const SHIELDS: { abfang: ShieldDef; kuppel: ShieldDef } = {
-  abfang: { covers: 38, stock: 8, every: 5, interval: 0.42, light: 0.62, heavy: 0.04, power: 1, speed: 46, height: 3.4, size: 0.85 },
-  kuppel: { covers: 70, stock: 4, every: 5, interval: 0.7, light: 0, heavy: 0.8, power: 2, speed: 66, height: 4.6, size: 1.7 },
+  abfang: { covers: 44, stock: 20, every: 2.6, interval: 0.24, light: 0.9, heavy: 0.3, power: 1, speed: 58, height: 3.4, size: 0.85 },
+  kuppel: { covers: 74, stock: 8, every: 4, interval: 0.5, light: 0.9, heavy: 0.82, power: 2, speed: 74, height: 4.6, size: 1.7 },
 };
 
 export const INTERCEPT = {
@@ -64,6 +75,12 @@ export const INTERCEPT = {
   from: 1.2, until: 0.3,
   /** Tiefer platzt nichts, sonst sähe es aus wie ein Einschlag. */
   lowest: 6,
+  /** Flach fliegende Raketen werden dicht über dem Boden getroffen. */
+  lowestFlat: 0.9,
+  /** Kürzester Schuss, auf den die Abwehr noch reagieren kann. */
+  shortest: 9,
+  /** So viele Abfangraketen hebt sie für schwere Raketen auf, solange nur kleine kommen. */
+  reserve: 3,
   /** Wie steil Abfangraketen starten: Anteil der Flughöhe, den sie erst senkrecht steigen. */
   boost: 0.55,
   /** Schwere Ziele bekommen eine Rakete mehr, als rechnerisch nötig wäre. */

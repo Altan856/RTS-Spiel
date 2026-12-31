@@ -12,7 +12,8 @@ import { shortGpuName } from './gpuName';
 export const CAMERA_FOV = 38;
 const VIEW_MARGIN = 12;
 export const MIN_ZOOM = 17;
-export const MAX_ZOOM = 105;
+/** So weit hinaus darf der Spieler. Wie weit er wirklich geht, entscheidet er selbst. */
+export const MAX_ZOOM = 260;
 
 const tone = new THREE.Color();
 
@@ -156,6 +157,12 @@ export class Stage {
       this.look.z + back,
     );
     this.camera.lookAt(this.look.x, 0, this.look.z);
+    // Weit draußen rückt auch die Sichtgrenze hinaus, sonst schneidet sie den hinteren Kartenrand ab
+    const [close, far] = [Math.max(2, this.distance * 0.05), Math.max(400, this.distance * 3.6)];
+    if (this.camera.far !== far || this.camera.near !== close) {
+      [this.camera.near, this.camera.far] = [close, far];
+      this.camera.updateProjectionMatrix();
+    }
     this.camera.updateMatrixWorld();
     this.updateSun();
     this.updateBounds();
@@ -176,14 +183,15 @@ export class Stage {
 
   /** Der Schattenbereich folgt der Kamera in ganzen Schritten, damit die Kanten nicht flimmern. */
   private updateSun(): void {
-    const extent = clamp(this.distance * 0.95, 40, 78);
+    const extent = Math.round(clamp(this.distance * 0.95, 40, 190));
+    const lift = Math.max(1, extent / 78);
     const x = Math.round(this.look.x / 2) * 2;
     const z = Math.round((this.look.z - 6) / 2) * 2;
     this.sun.target.position.set(x, 0, z);
-    this.sun.position.set(x + SUN.from[0], SUN.from[1], z + SUN.from[2]);
+    this.sun.position.set(x + SUN.from[0] * lift, SUN.from[1] * lift, z + SUN.from[2] * lift);
     if (this.shadowExtent === extent) return;
     this.shadowExtent = extent;
-    Object.assign(this.sun.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent, near: 5, far: 190 });
+    Object.assign(this.sun.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent, near: 5, far: 190 * lift });
     this.sun.shadow.camera.updateProjectionMatrix();
   }
 

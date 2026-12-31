@@ -324,6 +324,8 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 211. Träger als eigene Gruppe, zwei Träger als gemeinsamer Verband, mehr Geld aus Basar und besetzten Häusern
 - [x] 212. Knopf „Geleit rufen“: alle Kampfschiffe kommen zum Träger
 - [x] 213. Sandbox zum Testen: alles kostenlos und sofort, auch für den Gegner. Vor der Veröffentlichung mit 193 entscheiden, ob sie bleibt (`TEST_TOOLS.sandbox`)
+- [x] 214. Zoom bis Abstand 260 statt 105
+- [x] 215. Raketenabwehr gegen alle Raketen, Trefferquoten und Vorrat nach echten Vorbildern, beliebig viele Abfangschilde
 - [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 

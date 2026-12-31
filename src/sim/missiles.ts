@@ -92,18 +92,23 @@ export function threatAt(t: Threat, left: number): [number, number, number] {
   const k = clamp(1 - (left * t.speed) / t.distance, 0, 1);
   const gone = clamp(t.travelled / t.distance, 0, 1);
   const s = gone >= 1 ? 1 : (k - gone) / (1 - gone);
+  if (isFlat(t)) return [lerp(t.x, t.targetX, s), lerp(t.startY, t.targetY, k), lerp(t.z, t.targetZ, s)];
   return [lerp(t.x, t.targetX, s), lerp(t.startY, 0.3, k) + Math.sin(k * PI) * t.distance * 0.36, lerp(t.z, t.targetZ, s)];
 }
 
 const toughnessOf = (t: Threat): number => (isBomb(t) ? MISSILES[t.kind as MissileKind].toughness : STOPPABLE[t.kind]!.toughness);
+/** Anteil der Trefferchance, der übrig bleibt: Hyperschall weicht aus, flache Raketen lassen kaum Vorwarnzeit. */
+const easeOf = (t: Threat): number => (isBomb(t) ? MISSILES[t.kind as MissileKind].agile ?? 1 : (STOPPABLE[t.kind]!.agile ?? 1) * (STOPPABLE[t.kind]!.flat ?? 1));
+const isFlat = (t: Threat): boolean => !isBomb(t) && STOPPABLE[t.kind]!.flat !== undefined;
 const isHeavy = (t: Threat): boolean => Boolean(isBomb(t) ? MISSILES[t.kind as MissileKind].heavy : STOPPABLE[t.kind]!.heavy);
 
 /** Alles, was gerade in der Luft und abfangbar ist, das Dringendste zuerst. */
 function threats(w: World): Threat[] {
   const list: Threat[] = [];
   for (const b of w.bombs) if (b.path && !b.shotDown && b.t <= INTERCEPT.from + 2.5) list.push(b);
-  for (const p of w.projectiles) if (STOPPABLE[p.kind] && !p.shotDown && !p.lost && p.distance > 12) list.push(p);
-  return list.sort((a, b) => secondsLeft(a) - secondsLeft(b));
+  for (const p of w.projectiles) if (STOPPABLE[p.kind] && !p.shotDown && !p.lost && p.distance > INTERCEPT.shortest && !(p.target.kind === 'unit' && p.target.def.armor === 'air')) list.push(p);
+  // Schwere zuerst, dann das, was am schnellsten einschlägt
+  return list.sort((a, b) => Number(isHeavy(b)) - Number(isHeavy(a)) || secondsLeft(a) - secondsLeft(b));
 }
 
 /** Träfe sie etwas dieser Seite? Fällt sie ins Leere, spart sich die Abwehr den Schuss, genau wie in echt. */
@@ -122,18 +127,19 @@ function engage(w: World, from: Entity, def: ShieldDef, t: Threat): boolean {
   const left = secondsLeft(t);
   const start: [number, number, number] = [from.x, from.y + def.height, from.z];
   // Treffpunkt: so früh wie möglich, aber dort, wo die Rakete dann wirklich ist
-  let meet = min(left - 0.5, INTERCEPT.from);
-  let point = threatAt(t, max(meet, INTERCEPT.until));
+  const until = isFlat(t) ? INTERCEPT.until * 0.4 : INTERCEPT.until;
+  let meet = min(left - (isFlat(t) ? 0.2 : 0.5), INTERCEPT.from);
+  let point = threatAt(t, max(meet, until));
   let seconds = 0;
   for (let i = 0; i < 4; i++) {
     const way = Math.sqrt(sq(point[0] - start[0]) + sq(point[1] - start[1]) + sq(point[2] - start[2]));
-    seconds = max(0.45, (way * 1.12) / def.speed);
+    seconds = max(isFlat(t) ? 0.25 : 0.45, (way * 1.12) / def.speed);
     meet = min(left - seconds, INTERCEPT.from);
-    if (meet < INTERCEPT.until) return false;
+    if (meet < until) return false;
     point = threatAt(t, meet);
   }
-  if (point[1] < INTERCEPT.lowest) return false;
-  const chance = isHeavy(t) ? def.heavy : def.light;
+  if (point[1] < (isFlat(t) ? heightAt(point[0], point[2]) + INTERCEPT.lowestFlat : INTERCEPT.lowest)) return false;
+  const chance = (isHeavy(t) ? def.heavy : def.light) * easeOf(t);
   const hit = w.rng.next() < chance;
   // Alle fliegen zum selben Augenblick, deshalb startet die Uhr mit der vollen Restzeit bis zum Treffen
   const miss = hit ? 0 : 2.6;
@@ -199,7 +205,7 @@ export function stepMissiles(w: World, dt: number): void {
     u.shield = min(def.stock, (u.shield ?? def.stock) + dt / def.every);
     u.shieldIn = max(0, (u.shieldIn ?? 0) - dt);
     if (u.shield < 1 || u.shieldIn > 0) continue;
-    if (!pickThreats(w, u, def, incoming).some((t) => engage(w, u, def, t))) continue;
+    if (!pickThreats(w, u, def, incoming).some((t) => (isHeavy(t) || u.shield! >= 1 + INTERCEPT.reserve) && engage(w, u, def, t))) continue;
     u.shield -= 1;
     u.shieldIn = def.interval;
   }

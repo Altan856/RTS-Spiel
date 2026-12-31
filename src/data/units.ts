@@ -275,8 +275,8 @@ export const UNITS: Record<UnitType, UnitDef> = {
     weapon: { kind: 'ballistic', damage: 330, cooldown: 15, range: 48, minRange: 14, splash: 6.5, spread: 3, stationary: true, muzzle: { forward: 1.2, height: 3.6 } },
   },
   kuppel: {
-    name: 'Kuppel', text: 'Fahrbare Fernabwehr: holt Flugzeuge, Atom- und Hyperschallraketen vom Himmel, lange bevor sie da sind, und sieht sie mit eigenem Radar kommen. Schießt nur im Stehen, wehrlos gegen Bodentruppen.', cost: 1700, buildTime: 20, hp: 340, speed: 5, radius: 1.9, body: { width: 3.2, length: 6.8 },
-    armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', limit: 4, sight: 10, turnRate: 2, aimRate: 1.6, heavyTurret: { acceleration: 3, tolerance: 0.2 }, radar: 66,
+    name: 'Kuppel', text: 'Fahrbare Fernabwehr: holt Flugzeuge und alle Raketen vom Himmel, auch Atom- und Hyperschallraketen, lange bevor sie da sind, und sieht sie mit eigenem Radar kommen. Schießt nur im Stehen, wehrlos gegen Bodentruppen.', cost: 1700, buildTime: 20, hp: 340, speed: 5, radius: 1.9, body: { width: 3.2, length: 6.8 },
+    armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', limit: 8, sight: 10, turnRate: 2, aimRate: 1.6, heavyTurret: { acceleration: 3, tolerance: 0.2 }, radar: 66,
     weapon: { kind: 'sam', damage: 300, cooldown: 7.5, range: 86, sure: 66, speed: 66, burst: { count: 4, interval: 0.4 }, fan: true, seeker: 0.35, stationary: true, muzzle: { forward: -2.4, height: 6.4, side: 0.5 } },
   },
   spaeher: {

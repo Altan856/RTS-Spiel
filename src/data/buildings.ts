@@ -106,7 +106,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     },
   },
   abfang: {
-    name: 'Abfangschild', text: 'Holt einen Teil der anfliegenden Raketen, Drohnen und Salven vom Himmel. Schützt alles im Kreis, also gehört es mitten in die Basis. Acht Abfangraketen liegen bereit, der Nachschub dauert. Gegen Atom- und Hyperschallraketen hilft nur die Kuppel.', cost: 1100, size: 2, hp: 850, power: -3, buildTime: 10, limit: 3,
+    name: 'Abfangschild', text: 'Holt alle Raketen vom Himmel: Salven, Lenkraketen, Drohnen und Langstreckenraketen, etwa neun von zehn. 20 Abfangraketen liegen bereit, der Nachschub dauert, eine sehr große Salve kommt deshalb durch. Gegen Atom- und Hyperschallraketen hilft die Kuppel viel besser. Granaten und Bomben hält sie nicht auf.', cost: 1100, size: 2, hp: 850, power: -3, buildTime: 10,
     requires: 'kaserne', sight: 14, height: 4.6,
   },
   schnellfeuer: {
