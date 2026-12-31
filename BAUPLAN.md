@@ -310,7 +310,7 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 197. Neue Stufe „Normal“: gleiche Truppenzahl, aber nur eine Front zur selben Zeit und danach eine Pause. Die bisherigen Stufen heißen „Hart“ und „Sehr schwer“
 - [x] 198. Einnahmen sichtbar: Der Handel zahlt alle sechs Sekunden aus, der Betrag steigt über dem Gebäude auf, oben steht das Einkommen je Minute, die Info zeigt die Summe
 - [ ] 199. Gefangene: abgesprungene Piloten und Verletzte festnehmen, Gefängnis, Geld dafür
-- [ ] 200. Flotte fährt im Ring um den Flugzeugträger
+- [x] 200. Flotte fährt im Ring um den Flugzeugträger, der in der Mitte liegt. Beim Angriff bleibt ein Teil als Schutz. Große Schiffe halten Abstand vom Ufer und bleiben zwischen Inseln nicht mehr hängen
 - [ ] 201. Landebahn mit Befeuerung und Ausstattung
 - [ ] 202. Neue Animationen: Gebäude stürzen in Stücken ein, Schiffe brechen auseinander, Panzer verlieren Ketten und Besatzung, Soldaten werfen sich hin und bergen Verletzte
 - [ ] 203. Neue Animationen: sichtbares Ein- und Aussteigen, arbeitende Fabrik und Flughafen, Deckmannschaft, Raketenluken, Nachladen und Hülsen

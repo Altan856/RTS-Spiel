@@ -197,6 +197,11 @@ export interface Unit extends EntityBase {
   ablaze?: boolean;
   /** Platz in der Schlachtlinie, solange zwei Flotten kämpfen. */
   line?: { x: number; z: number; heading: number } | null;
+  /** Platz im Geleit: welcher Träger, wie weit voraus und wie weit zur Seite. */
+  escort?: { ship: number; ahead: number; aside: number; /** Reihenfolge im Kielwasser, wenn es eng wird. */ rank: number } | null;
+  /** Nur Träger mit Geleit: Ausrichtung des Rings und Tempo, bei dem alle mitkommen. */
+  ring?: number;
+  pace?: number;
   /** Geschenk einer eroberten Stadt. */
   gift?: boolean;
   /** Weitere Geschütze, siehe `MOUNTS`. */

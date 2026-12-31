@@ -7,7 +7,7 @@ import { clamp, lerp, sq, turnTowards, wrapAngle } from '../core/math';
 import { DIFFICULTIES } from '../data/difficulty';
 import { ALERT, BROADSIDE, FLARES, GUARD, HARVEST, HELM, RANKS, RULES, SAILING, SQUEEZE, STEERING, TRANSPORT } from '../data/rules';
 import { UPGRADE_FACTORS } from '../data/upgrades';
-import { cellAt, heightAt, ROAD_CELLS, STREETS, WORLD } from '../map/terrain';
+import { CELL, cellAt, heightAt, ROAD_CELLS, STREETS, WORLD } from '../map/terrain';
 import { aimAt, damageRaw, destroy, findTarget, isDoomed, reload, rivalOf, shoot, turnTurret, withinWatch } from './combat';
 import { setGoal, standHere } from './orders';
 import { SEA_LEVEL } from '../data/map';
@@ -28,6 +28,7 @@ import { glide, helm, wayInTurn } from './helm';
 import type { Building, Entity, Team, Unit, World } from './types';
 import { AIR_HEIGHT, allied, distanceTo, flaresOf, isHuman, isSeen, TICK } from './world';
 import { earn } from './income';
+import { keepStation } from './escort';
 
 const DEFAULT_AIM_RATE = 4.5;
 const DEFAULT_ACCELERATION = 5;
@@ -47,7 +48,7 @@ export function stepUnit(w: World, u: Unit, dt: number): void {
   onWater(swims(u), () => {
     stepAnyUnit(w, u, dt);
     if (swims(u) && !u.dead) glide(w, u, x, z, heading, speed, dt);
-  });
+  }, Math.ceil(u.def.body.width / 2 / CELL) + 1);
   walkAs(-1);
 }
 
@@ -214,6 +215,12 @@ function stepFighter(w: World, u: Unit, dt: number): void {
 
   if (u.order === 'guard') {
     stepGuard(w, u, dt);
+    return;
+  }
+  if (u.escort && keepStation(w, u, dt)) {
+    const foe = u.target ?? u.passingTarget;
+    if (foe && !foe.dead) fight(w, u, foe, dt, u.speed > 0.5);
+    else relaxTurret(u, dt);
     return;
   }
   if (u.breach && breakThrough(w, u, u.breach, dt)) return;
@@ -434,7 +441,7 @@ export function moveTowards(
   // Auf der Straße rollt es sich leichter
   const road = u.def.armor === 'vehicle' && ROAD_CELLS[cellAt(u.x, u.z)] ? RULES.roadPace : 1;
   const leaking = u.leaks && w.time < u.leaksUntil! ? Math.pow(DAMAGE_CONTROL.leak.pace, u.leaks) : 1;
-  const top = (u.march ? u.march.speed : u.def.speed) * road * leaking;
+  const top = (u.march ? u.march.speed : Math.min(u.def.speed, u.pace ?? Infinity)) * road * leaking;
   if (top < 0.05) {
     u.speed *= Math.max(0, 1 - dt * 6);
     shift(w, u, Math.sin(u.heading) * u.speed * dt, Math.cos(u.heading) * u.speed * dt);
@@ -450,7 +457,7 @@ export function moveTowards(
       u.repathIn = 0.16 + w.rng.next() * 0.06;
       const lane = forced ? null : laneAhead(u);
       const roomy = isWide(u) && !forced;
-      const width = roomy ? Math.min(u.def.body.width / 2, RULES.widest) : 0.6;
+      const width = roomy ? Math.min(u.def.body.width / 2, swims(u) ? Infinity : RULES.widest) : 0.6;
       let point: [number, number] | null = [tx, tz];
       if (lane && lineIsFree(w, u.x, u.z, lane[0], lane[1], width)) point = lane;
       else if ((roomy && !u.march && goalDist > RULES.roadsFrom && STREETS.roads.length > 0) || !lineIsFree(w, u.x, u.z, tx, tz, width)) {

@@ -1,6 +1,7 @@
 import { isWall, standing } from './walls';
 import { stepVariety } from './variety';
 import { stepTowns } from './towns';
+import { stepEscorts } from './escort';
 import { stepFleets } from './fleet';
 import { stepWarnings } from './warning';
 import { stepIntercept } from './jets';
@@ -50,6 +51,7 @@ export function step(w: World): void {
 
   stepTrade(w, dt);
 
+  stepEscorts(w, dt);
   buildNeighbourhood(w);
   stepMarches(w, dt);
   countFire(w);

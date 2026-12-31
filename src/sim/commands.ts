@@ -39,6 +39,7 @@ import { formWing, orderAttack, orderGuard, orderMove, orderStop } from './order
 import { usePower } from './powers';
 import type { Building, Team, Unit, World } from './types';
 import { allied, atPeace, buildingDefOf, countQueued, countUnits, defOf, findEntity, hasBuilding, spawnBuilding, unitCap } from './world';
+import { assignEscorts, canEscort, isCarrier, keepGuard, withEscorts } from './escort';
 
 export type Command =
   | { type: 'move' | 'attackMove'; units: number[]; x: number; z: number }
@@ -153,7 +154,7 @@ function carryOut(w: World, team: Team, c: Command): string {
       return OK;
     case 'move':
     case 'attackMove': {
-      const units = ownUnits(w, team, c.units);
+      const units = c.type === 'move' ? withEscorts(w, ownUnits(w, team, c.units)) : ownUnits(w, team, c.units);
       const planes = ownPlanes(w, team, c.units);
       if (planes.length) {
         const problem = launchAirlift(w, team, c.x, c.z, planes);
@@ -166,6 +167,8 @@ function carryOut(w: World, team: Team, c: Command): string {
           orderStrike(w, ship, c.x, c.z, null);
           units.splice(units.indexOf(ship), 1);
         }
+        // Ein Teil der Schiffe bleibt als Schutz im Ring um den Träger
+        for (const u of keepGuard(ships, units)) units.splice(units.indexOf(u), 1);
         if (ships.length && !units.length) return OK;
       }
       setFree(units);
@@ -184,7 +187,8 @@ function carryOut(w: World, team: Team, c: Command): string {
         orderMove(w, workers, 'move', c.x, c.z);
       }
       for (const u of workers) u.stayPut = true;
-      formMarch(w, fighters, c.type, c.x, c.z);
+      formMarch(w, fighters.filter((u) => !units.some(isCarrier) || !canEscort(u)), c.type, c.x, c.z);
+      assignEscorts(units, c.x, c.z);
       return OK;
     }
     case 'attack': {

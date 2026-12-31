@@ -217,6 +217,9 @@ function move(w: World, b: Body, dx: number, dz: number): void {
  * Soldaten springen Fahrzeugen aus dem Weg.
  */
 function yieldShare(a: Body, b: Body): number {
+  // Der Träger hat Vorfahrt vor seinen Begleitern
+  if (a.u.escort?.ship === b.u.id) return 0.97;
+  if (b.u.escort?.ship === a.u.id) return 0.03;
   const [ca, cb] = [Boolean(a.u.def.turnRate), Boolean(b.u.def.turnRate)];
   if (ca !== cb) return ca ? 0.04 : 0.96;
   if (a.u.squeezeFor <= 0 && b.u.squeezeFor <= 0 && a.still !== b.still) return a.still ? 0.04 : 0.96;

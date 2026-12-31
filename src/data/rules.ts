@@ -98,6 +98,13 @@ export const INTRUDERS = { near: 17, every: 0.3 } as const;
 export const MAP_DOTS = { unit: 3, compact: 4, intruder: 1.9 } as const;
 /** Aufklärungsdrohne: Feinde in diesem Umkreis sind markiert und nehmen so viel mehr Schaden. */
 export const MARKING = { bonus: 1.18, seconds: 1.5 } as const;
+/**
+ * Geleit um den Flugzeugträger. `ring`: So viele Schiffe im inneren Ring, darüber hinaus ein zweiter mit `second`-fachem Abstand.
+ * `ahead`, `aside`: Abstand vor dem Bug und neben der Bordwand. `gather`: Umkreis, aus dem sich untätige Schiffe anschließen. `leash`: So nah am Träger werden Gegner bekämpft.
+ * `guardShare`: Dieser Anteil bleibt beim Angriff als Schutz zurück, ab `guardFrom` Schiffen. `late`: Ist jemand so weit zurück, fährt der Träger langsamer (`wait`).
+ */
+export const ESCORT = { ring: 8, second: 1.5, ahead: 26, aside: 20, gather: 95, leash: 90, guardFrom: 3, guardShare: 0.34, swing: 0.07, late: 48, pace: 0.9, wait: 0.55, arrive: 5, join: 46, room: 3, cut: 0.045, catchUp: 0.16, coarse: 16, slip: 12 } as const;
+
 export const BATTLE_LINE = { together: 66, sight: 128, distance: 27, gap: 6, slide: 34, pace: 0.36, join: 40, room: 4, /** So weit dreht sich eine bestehende Linie je Neuberechnung höchstens (Bogenmaß). */ swing: 0.012 };
 
 export const STEERING = {

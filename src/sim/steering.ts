@@ -168,12 +168,14 @@ function sail(w: World, u: Unit, angle: number, room: number, dt: number): Steer
     const horizon = Math.min(seconds, room / pace);
     // Steckt es zwischen anderen fest, schieben sie sich langsam aneinander vorbei
     if (u.noProgressFor > patience && u.squeezeFor <= 0 && room > length) [u.squeezeFor, u.noProgressFor] = [ghost, 0];
-    const near = u.squeezeFor > 0 ? [] : around(u, pace * seconds + length + 30).filter((n) => n.u && !inConvoy(u, n.u));
+    const near = u.squeezeFor > 0 ? [] : around(u, pace * seconds + length + 30).filter((n) => n.u && n.u.escort?.ship !== u.id && !inConvoy(u, n.u)); // Dem Träger machen seine Begleiter Platz
     const follow = u.squeezeFor > 0 ? 1 : convoyPace(u, angle);
     let least = Infinity;
+    // Der bisherige Kurs, bevor die Schleife ihn überschreibt
+    const before = u.steerOffset;
     for (const offset of COURSES) {
       const [sin, cos] = [Math.sin(angle + offset), Math.cos(angle + offset)];
-      let cost = Math.abs(offset) * 0.55 + Math.abs(offset - u.steerOffset) * SAILING.steady;
+      let cost = Math.abs(offset) * 0.55 + Math.abs(offset - before) * SAILING.steady;
       let slow = follow;
       const half = (length - width) / 2;
       [ahead.hx, ahead.hz, ahead.r] = [sin * half, cos * half, width / 2];
@@ -187,8 +189,8 @@ function sail(w: World, u: Unit, angle: number, room: number, dt: number): Steer
           if (distance >= margin) continue;
           cost += ((margin - distance) / margin) * (1.6 / (1 + t * 0.5));
           // Dicht vor dem Bug wird Fahrt weggenommen, statt aufzulaufen
-          const before = (c.x - u.x) * sin + (c.z - u.z) * cos;
-          if (distance < 1 && t < 3.3 && before > 0) slow = Math.min(slow, Math.max(0.15, (n!.speed / u.def.speed) * 0.8));
+          const inFront = (c.x - u.x) * sin + (c.z - u.z) * cos;
+          if (distance < 1 && t < 3.3 && inFront > 0) slow = Math.min(slow, Math.max(0.15, (n!.speed / u.def.speed) * 0.8));
         }
       }
       const probe = Math.min(room, length * 0.5 + pace * 2.5);

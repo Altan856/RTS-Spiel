@@ -20,6 +20,7 @@ export function setGoal(w: World, u: Unit, x: number, z: number, kind: MoveKind,
   u.order = kind;
   u.guard = null;
   u.landAt = null;
+  u.escort = null;
   delete u.berth;
   u.goalX = x;
   u.goalZ = z;
@@ -135,6 +136,7 @@ function findSpot(
 export function orderAttack(units: Unit[], target: Entity): void {
   for (const u of units) {
     u.order = 'attack';
+    u.escort = null;
     u.guard = null;
     u.march = null;
     u.target = target;
@@ -172,7 +174,10 @@ export function formWing(w: World, units: Unit[]): void {
 }
 
 export function orderStop(units: Unit[]): void {
-  for (const u of units) standHere(u);
+  for (const u of units) {
+    u.escort = null;
+    standHere(u);
+  }
 }
 
 /** Auftrag beenden und diese Stelle halten. */

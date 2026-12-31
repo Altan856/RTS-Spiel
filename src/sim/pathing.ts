@@ -1,6 +1,6 @@
 /** Wegfindung: ein Flussfeld je Ziel, das sich alle Einheiten mit diesem Ziel teilen. */
 import { at } from '../core/facing';
-import { CELL, CELLS, cellAt, cellX, cellZ, GRID, hasSea, ROAD_CELLS, ROCK_CELLS, SEA_CELLS, STREETS } from '../map/terrain';
+import { CELL, CELLS, cellAt, cellX, cellZ, GRID, hasSea, ROAD_CELLS, ROCK_CELLS, SEA_CELLS, SEA_ROOM, STREETS } from '../map/terrain';
 import { RULES } from '../data/rules';
 import type { Building, Team, World } from './types';
 
@@ -26,15 +26,24 @@ let atSea = false;
 /** Fahrzeuge an Land: Gibt es auf der Karte Straßen, lohnt sich für sie der Umweg dorthin. */
 const preferRoads = (wide: boolean): boolean => wide && !atSea && STREETS.roads.length > 0;
 
-export function onWater<T>(sea: boolean, run: () => T): T {
-  const before = atSea;
+/** Platzbedarf des Schiffs, für das gerade gesucht wird, in Zellen vom Kiel bis zum freien Wasser. 0 = kleines Boot. */
+let hull = 0;
+export function onWater<T>(sea: boolean, run: () => T, room = 0): T {
+  const before = [atSea, hull] as const;
   atSea = sea;
+  hull = sea && room >= HULL_FROM ? Math.min(room, HULL_MOST) : 0;
   try {
     return run();
   } finally {
-    atSea = before;
+    [atSea, hull] = before;
   }
 }
+const HULL_FROM = 3;
+const HULL_MOST = 7;
+/** Zuschlag je fehlender Zelle Wasser neben dem Rumpf. Große Schiffe meiden damit Ufer und Engstellen, gesperrt sind sie nicht. */
+const SHALLOW_COST = 4;
+/** Mehr passt nicht in den Ring der offenen Zellen. */
+const SHALLOW_MOST = 24;
 
 export const isBlocked = (w: World, c: number): boolean => (atSea ? !SEA_CELLS[c] : ROCK_CELLS[c] !== 0) || (w.occupied[c] !== 0 && (!w.gateAt[c] || shut(w, c)));
 
@@ -130,6 +139,7 @@ interface Growth {
   open: number;
   wide: boolean;
   sea: boolean;
+  hull: number;
   walker: Team | -1;
 }
 const growths = new WeakMap<Uint16Array, Growth>();
@@ -151,7 +161,7 @@ function forget(w: World): void {
 
 /** `wide`: für Fahrzeuge, Engstellen gelten dann als gesperrt. */
 function field(w: World, name: string, seeds: readonly number[], wide: boolean): Uint16Array {
-  const key = `${name}${wide ? 'w' : ''}${atSea ? 's' : ''}${w.gates && walker >= 0 ? `#${w.sides[walker]}` : ''}`;
+  const key = `${name}${wide ? 'w' : ''}${atSea ? `s${hull || ''}` : ''}${w.gates && walker >= 0 ? `#${w.sides[walker]}` : ''}`;
   const cached = w.fields.get(key);
   if (cached) {
     // Zuletzt benutzte Felder ans Ende, damit die ältesten zuerst gelöscht werden.
@@ -172,7 +182,7 @@ function field(w: World, name: string, seeds: readonly number[], wide: boolean):
     dist[s] = 0;
     buckets[0]!.push(s);
   }
-  growths.set(dist, { buckets, later: [], d: 0, open: seeds.length, wide, sea: atSea, walker: walker as Team | -1 });
+  growths.set(dist, { buckets, later: [], d: 0, open: seeds.length, wide, sea: atSea, hull, walker: walker as Team | -1 });
   w.fields.set(key, dist);
   return dist;
 }
@@ -211,7 +221,7 @@ function grow(w: World, dist: Uint16Array, until = -1): void {
       for (let i = 0; i < 8; i++) {
         // Erst die billige Prüfung: Schon besser erreichte Nachbarn sind der häufigste Fall.
         const n = c + stepBy[i]!;
-        let v = d + STEP_COST[i]! + nearBlocked[n]! * NEAR_BLOCKED_COST;
+        let v = d + STEP_COST[i]! + (g.hull ? Math.min(SHALLOW_MOST, Math.max(0, g.hull - SEA_ROOM[n]!) * SHALLOW_COST) : nearBlocked[n]! * NEAR_BLOCKED_COST);
         if (rough && !ROAD_CELLS[n]) v += i > 3 ? (rough * 7) / 5 : rough;
         if (v >= dist[n]! || solid[n] || (wide && narrow[n]) || n < 0 || n >= dist.length) continue;
         const nx = x + STEP_X[i]!;
@@ -325,10 +335,12 @@ export function nextWaypoint(w: World, x: number, z: number, dist: Uint16Array, 
   }
   if (distAt(w, dist, c) === UNREACHED) return null;
   let best: [number, number] | null = null;
+  // Dicht am Ufer passt der ganze Rumpf nirgends hin: Dann zählt, wohin der Kiel freie Bahn hat
+  let keel: [number, number] | null = null;
   const solid = atSea ? w.solidSea : w.solid;
   // Wer schon auf der Straße ist, kürzt nicht quer durchs Gelände ab
   const keepRoad = byRoad && preferRoads(true) && ROAD_CELLS[c] === 1;
-  for (let i = 0; i < 13; i++) {
+  for (let i = 0; i < (hull ? 26 : 13); i++) {
     const cx = c % GRID;
     const cz = (c - cx) / GRID;
     let next = -1;
@@ -349,10 +361,11 @@ export function nextWaypoint(w: World, x: number, z: number, dist: Uint16Array, 
       break;
     }
     const point: [number, number] = [cellX(c), cellZ(c)];
+    if (hull && lineIsFree(w, x, z, point[0], point[1], 2)) keel = point;
     if (!best || (lineIsFree(w, x, z, point[0], point[1], width) && (!keepRoad || !ROAD_CELLS[c] || staysOnRoad(x, z, point[0], point[1])))) best = point;
-    else if (i > 3) break;
+    else if (i > 3 && !hull) break;
   }
-  return best;
+  return keel && best && Math.hypot(best[0] - x, best[1] - z) < hull * CELL * 2 ? keel : best;
 }
 
 /** Punkt vor dem Tor: `out` ab der Vorderkante, `side` zur Seite. */
