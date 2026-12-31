@@ -9,11 +9,12 @@ import type { PowerType } from '../data/powers';
 import type { SuperweaponType } from '../data/superweapons';
 import { isHouse } from '../sim/houses';
 import type { WallLine, WallPlan } from '../sim/walls';
-import type { Building, Entity, House, Unit, World } from '../sim/types';
+import type { UnitType } from '../data/units';
+import type { Building, Entity, House, Team, Unit, World } from '../sim/types';
 
 export type Mode = 'menu' | 'play' | 'end';
 /** Was der nächste Klick auf die Karte bewirkt. */
-export type Tool = 'none' | 'box' | 'attackMove' | 'guard' | 'sail' | 'super' | 'missile' | 'airborne' | PowerType;
+export type Tool = 'none' | 'box' | 'attackMove' | 'guard' | 'sail' | 'super' | 'missile' | 'airborne' | 'conjure' | 'erase' | PowerType;
 
 export interface Ghost {
   type: BuildingType;
@@ -55,6 +56,9 @@ export class Session {
   tool: Tool = 'none';
   /** Welche Superwaffe beim Werkzeug „super“ startet. */
   superKind: SuperweaponType | null = null;
+  /** Sandbox: was der nächste Tipp hinstellt, und für welche Seite. */
+  conjuring: { card: string; put: UnitType[] } | null = null;
+  side: Team = HUMAN;
   ghost: Ghost | null = null;
   /** Zuletzt gewählte Ausrichtung, gilt auch für das nächste Gebäude. */
   facing: Facing = 0;
@@ -85,6 +89,8 @@ export class Session {
     this.selection.clear();
     this.markers.length = this.warnings.length = this.notes.length = 0;
     this.tool = 'none';
+    this.conjuring = null;
+    this.side = HUMAN;
     this.ghost = null;
     this.facing = 0;
     this.dragBox = null;

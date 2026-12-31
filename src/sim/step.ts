@@ -27,6 +27,7 @@ import { stepHazards } from './hazards';
 import { buildingsChanged, fallRate, hasBuilding, TICK, updateVision } from './world';
 import { earn, stepTrade } from './income';
 import { stepCaptives } from './captives';
+import { stepCreative } from './creative';
 
 const VISION_INTERVAL = 0.2;
 /** Schritte zwischen zwei Gedanken eines Computers, also eine Sekunde. */
@@ -50,6 +51,7 @@ export function step(w: World): void {
     for (const p of POWER_TYPES) w.cooldowns[team][p] = Math.max(0, w.cooldowns[team][p] - dt);
   }
 
+  stepCreative(w);
   stepTrade(w, dt);
   stepCaptives(w, dt);
 

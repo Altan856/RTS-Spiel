@@ -67,6 +67,7 @@ import { Showcase } from './showcase';
 import { SHOWCASE } from '../data/showcase';
 import { HUMAN, Session } from './session';
 import { deleteSavedGame, loadText, restoreGame, saveText, storeGame } from './storage';
+import { openSandbox } from '../sim/creative';
 
 /** Längere Pausen zwischen zwei Bildern werden nicht nachgeholt, das Spiel wird dann langsamer. */
 const MAX_FRAME = 0.1;
@@ -262,6 +263,14 @@ export class Game {
       const setup = { varied: true, picks: [choice.start], events: choice.happenings, goal, colors, money, speed: SPEEDS[speed]!.factor, map, sides, daytime: choice.daytime, truce: (choice.truce ?? 0) * 60 };
       const computers = sides.map((_, i) => i as Team).filter((t) => t !== HUMAN);
       this.enterWorld(createMatch(difficulty, Date.now() | 0, computers, generals, countries, setup));
+      if (choice.sandbox) {
+        openSandbox(this.session.world);
+        const { look } = this.view.stage;
+        [look.x, look.z] = openingView(this.session.world, HUMAN);
+        this.play();
+        this.showToast('Sandbox: Karte rechts wählen und auf das Feld tippen. Alles ist kostenlos und sofort da.', true, 8);
+        return;
+      }
       this.showStart(countries[1]!, generals[1]!);
       if (sides.length > 2) this.showToast(this.lineUp(), true, 7);
       const chosen = this.session.world.variety?.goal ?? 'vernichten';

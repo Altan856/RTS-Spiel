@@ -90,6 +90,22 @@ export function assignEscorts(units: readonly Unit[], x: number, z: number): voi
   formRing(lead!, units.filter(canEscort), sisters);
 }
 
+/**
+ * Ruft alle eigenen Kampfschiffe zu diesen Trägern, egal wo sie sind und was sie gerade tun. Der Ring bildet sich sofort,
+ * auch wenn der Träger liegt. Gibt zurück, wie viele kommen.
+ */
+export function callEscorts(w: World, carriers: readonly Unit[]): number {
+  const [lead, ...sisters] = carriers;
+  if (!lead) return 0;
+  const ships = w.units.filter((u) => u.team === lead.team && canEscort(u));
+  for (const u of ships) {
+    standHere(u);
+    u.apart = false;
+  }
+  formRing(lead, ships, sisters);
+  return ships.length;
+}
+
 /** Beim Angriff bleibt ein Teil der Schiffe als Schutz beim Träger. Gibt zurück, wer bleibt. */
 export function keepGuard(ships: readonly Unit[], units: readonly Unit[]): Unit[] {
   const able = units.filter(canEscort);

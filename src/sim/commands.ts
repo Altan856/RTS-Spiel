@@ -39,7 +39,9 @@ import { formWing, orderAttack, orderGuard, orderMove, orderStop } from './order
 import { usePower } from './powers';
 import type { Building, Team, Unit, World } from './types';
 import { allied, atPeace, buildingDefOf, countQueued, countUnits, defOf, findEntity, hasBuilding, spawnBuilding, unitCap } from './world';
-import { assignEscorts, canEscort, isCarrier, keepGuard, withEscorts } from './escort';
+import { applyUpgrade } from './buildings';
+import { eraseEntity, finishNow, placeBuilding, placeUnits, wakeFoes } from './creative';
+import { assignEscorts, callEscorts, canEscort, isCarrier, keepGuard, withEscorts } from './escort';
 
 export type Command =
   | { type: 'move' | 'attackMove'; units: number[]; x: number; z: number }
@@ -70,6 +72,12 @@ export type Command =
   | { type: 'man'; units: number[]; wall: number }
   /** Flugzeugträger schickt seine Jets los und bleibt selbst liegen. Ohne Ort: zurückrufen. */
   | { type: 'strike'; units: number[]; x?: number; z?: number; target?: number }
+  /** Alle eigenen Kampfschiffe kommen zu diesen Trägern und stellen sich um sie auf. */
+  | { type: 'escort'; units: number[] }
+  /** Sandbox: Einheiten oder ein Gebäude für eine Seite hinstellen, etwas entfernen, Computergegner wecken. */
+  | { type: 'conjure'; team: Team; x: number; z: number; put?: UnitType[]; building?: BuildingType; facing?: Facing }
+  | { type: 'erase'; target: number }
+  | { type: 'wake'; on: boolean }
   /** Bulldozer an einer begonnenen Baustelle weiterarbeiten lassen. */
   | { type: 'construct'; units: number[]; target: number }
   /** Soldaten besetzen ein Zivilgebäude, oder alle verlassen es wieder. */
@@ -223,6 +231,22 @@ function carryOut(w: World, team: Team, c: Command): string {
       }
       return OK;
     }
+    case 'escort': {
+      const ships = ownUnits(w, team, c.units).filter(isCarrier);
+      if (!ships.length) return 'Dafür brauchst du einen Flugzeugträger';
+      return callEscorts(w, ships) ? OK : 'Du hast keine Kampfschiffe, die ihn begleiten könnten';
+    }
+    case 'conjure':
+    case 'erase':
+    case 'wake':
+      if (!w.creative || !TEST_TOOLS.sandbox) return 'Das gibt es nur in der Sandbox';
+      if (c.type === 'erase') return eraseEntity(w, c.target);
+      if (c.type === 'wake') {
+        wakeFoes(w, c.on);
+        return OK;
+      }
+      if (!w.teams.includes(c.team)) return 'Diese Seite gibt es nicht';
+      return c.building ? placeBuilding(w, c.team, c.building, c.x, c.z, c.facing ?? 0) : placeUnits(w, c.team, c.put ?? [], c.x, c.z);
     case 'guard': {
       const armed = ownUnits(w, team, c.units).filter((u) => u.def.weapon);
       if (!armed.length) return 'Dafür brauchst du bewaffnete Truppen';
@@ -298,6 +322,10 @@ function carryOut(w: World, team: Team, c: Command): string {
       const plan = planWalls(w, team, c.lines, true, c.gate);
       if (plan.problem) return plan.problem;
       const sites = placeWall(w, team, plan);
+      if (w.creative) {
+        finishNow(w, sites);
+        return OK;
+      }
       const free = buildersOf(w, team).filter((u) => u.order !== 'build');
       const chosen = free.filter((u) => c.units?.includes(u.id));
       const away = (u: Unit, b: Building): number => Math.hypot(u.x - b.x, u.z - b.z);
@@ -440,6 +468,7 @@ export function missingForBuilding(w: World, team: Team, type: BuildingType): st
   const def = buildingDefOf(w, team, type);
   if (!hasBuildingType(type, w.countries[team])) return `${COUNTRIES[w.countries[team]].name} braucht keinen Strom`;
   if (type === 'waffe' && !w.generals[team]) return 'Dafür brauchst du einen General';
+  if (w.creative) return OK;
   if (def.limit && w.buildings.filter((b) => b.team === team && b.type === type && !b.dead).length >= def.limit) {
     return `Nur eine ${def.name} erlaubt`;
   }
@@ -519,6 +548,7 @@ function cancelTraining(w: World, team: Team, type: UnitType): string {
 /** Warum diese Forschung gerade nicht geht, sonst leer. */
 export function whyNotResearch(w: World, team: Team, upgrade: UpgradeType): string {
   if (w.upgrades[team].includes(upgrade)) return 'Schon erforscht';
+  if (w.creative) return OK;
   const labs = w.buildings.filter((b) => b.team === team && b.type === 'labor' && b.done && !b.dead);
   if (!labs.length) return `Dafür brauchst du: ${buildingDefOf(w, team, 'labor').name}`;
   if (labs.some((b) => b.research?.upgrade === upgrade)) return 'Wird schon erforscht';
@@ -529,6 +559,10 @@ export function whyNotResearch(w: World, team: Team, upgrade: UpgradeType): stri
 function research(w: World, team: Team, upgrade: UpgradeType): string {
   const problem = whyNotResearch(w, team, upgrade);
   if (problem) return problem;
+  if (w.creative) {
+    applyUpgrade(w, team, upgrade);
+    return OK;
+  }
   w.money[team] -= UPGRADES[upgrade].cost;
   w.buildings.find((b) => b.team === team && b.type === 'labor' && b.done && !b.dead && !b.research)!.research = { upgrade, left: UPGRADES[upgrade].seconds };
   return OK;

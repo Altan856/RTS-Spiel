@@ -17,7 +17,8 @@ import { freeSlot, parkedFlight, parkHeading, slotPosition } from './jets';
 import { at, facingAngle } from '../core/facing';
 import { doorOf, inFront } from './pathing';
 import { chargeSuperweapon } from './superweapons';
-import type { Building, World } from './types';
+import type { Building, World, Team } from './types';
+import type { UpgradeType } from '../data/upgrades';
 import { defOf, distanceTo, isHuman, isSeen, KNOWN_TO_ALL, lowPower, spawnUnit, startHeading, updatePower } from './world';
 
 export function stepBuilding(w: World, b: Building, dt: number): void {
@@ -42,17 +43,21 @@ function study(w: World, b: Building, dt: number): void {
   r.left -= dt * (lowPower(w, b.team) ? RULES.lowPowerFactor : 1);
   if (r.left > 0) return;
   b.research = null;
-  if (w.upgrades[b.team].includes(r.upgrade)) return;
-  w.upgrades[b.team] = [...w.upgrades[b.team], r.upgrade];
+  applyUpgrade(w, b.team, r.upgrade);
+}
+
+export function applyUpgrade(w: World, team: Team, upgrade: UpgradeType): void {
+  if (w.upgrades[team].includes(upgrade)) return;
+  w.upgrades[team] = [...w.upgrades[team], upgrade];
   // Vorhandene Einheiten werden sofort besser, ihr Schaden bleibt anteilig gleich.
   for (const u of w.units) {
-    if (u.team !== b.team) continue;
+    if (u.team !== team) continue;
     const share = u.hp / u.maxHp;
     u.def = defOf(w, u.team, u.type, u.load);
     u.maxHp = u.def.hp;
     u.hp = u.maxHp * share;
   }
-  w.emit({ type: 'researched', team: b.team, upgrade: r.upgrade });
+  w.emit({ type: 'researched', team, upgrade });
 }
 
 /** Baut `dt` Sekunden lang weiter. Ruft ein Bulldozer auf, solange er vor Ort ist. */

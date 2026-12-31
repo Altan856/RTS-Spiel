@@ -1376,6 +1376,11 @@ button:focus-visible {
   stroke-linejoin: round;
   pointer-events: none;
 }
+/* Träger gewählt: Seine Knöpfe stehen vorn, sonst muss man am Handy danach wischen */
+#cSail,
+#cEscort {
+  order: -1;
+}
 #cmd {
   grid-area: cmd;
   display: flex;

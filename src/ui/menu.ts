@@ -1,5 +1,6 @@
 /** Hauptmenü mit Unterseiten, dazu Pause und Ergebnis. Der Aufbau der Seiten steht in index.html. */
 import { trainingDone } from '../app/training';
+import { TEST_TOOLS } from '../data/testTools';
 import type { GameAudio } from '../audio/audio';
 import { SPEEDS } from '../data/match';
 import { type Track, TRACKS } from '../data/music';
@@ -83,6 +84,7 @@ export class Menu {
     byId('show').onclick = () => hooks.startShowcase();
     for (const id of ['learn', 'learnAgain']) byId(id).onclick = () => hooks.startTraining();
     byId('learn').hidden = trainingDone();
+    byId('sandbox').hidden = !TEST_TOOLS.sandbox;
     byId('quality').onclick = (e) => {
       const q = (e.target as HTMLElement).dataset.q as QualitySetting | undefined;
       if (q) hooks.setQuality(q);
@@ -148,6 +150,7 @@ export class Menu {
     if (!button) return;
     const { go, soon } = button.dataset;
     setText(byId('soon'), soon ?? '');
+    if (go === 'skirmish') this.lobby.setSandbox('sandbox' in button.dataset);
     if (go) this.show([...this.path, go]);
     else if ('home' in button.dataset) hooks.home();
   }

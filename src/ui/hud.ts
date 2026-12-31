@@ -111,6 +111,10 @@ export class Hud {
     byId('cAm').onclick = () => actions.toggleTool('attackMove');
     byId('cSail').onclick = () => actions.toggleSail();
     byId('cDeck').onclick = () => actions.toggleDeck();
+    byId('cEscort').onclick = () => actions.callEscort();
+    byId('cSide').onclick = () => actions.switchSide();
+    byId('cFoes').onclick = () => actions.toggleFoes();
+    byId('cErase').onclick = () => actions.toggleErase();
     byId('cGuard').onclick = () => actions.toggleTool('guard');
     byId('cStance').onclick = () => actions.cycleStance();
     byId('shapes').innerHTML = SHAPES.map((f) => `<button data-f="${f}">${SHAPE_ICONS[f]}<span>${FORMATIONS[f].name}</span></button>`).join('') + `<button data-f="">${SHAPE_ICONS.aus}<span>Keine</span></button>`;
@@ -427,7 +431,7 @@ export class Hud {
     const building = s.selectedBuildings()[0];
     const armed = units.filter((u) => u.def.weapon);
     const needed: Record<string, boolean> = {
-      cDoz: true, cBase: true, cBox: true,
+      cDoz: !s.world.creative, cBase: true, cBox: true, cSide: s.world.creative, cFoes: s.world.creative, cErase: s.world.creative, cEscort: units.some((u) => u.def.squadron),
       cAm: armed.length > 0, cGuard: armed.length > 0, cSail: units.some((u) => u.def.squadron), cDeck: units.some((u) => u.def.squadron || u.def.crew), cStance: armed.length > 0, cForm: units.filter(canMarch).length > 1, cStop: units.length > 0,
       cNone: s.selection.size > 0, cEvac: s.selectedShelter() !== null || units.some((u) => u.def.carries && !u.def.hauler),
       cRep: units.length ? units.some((u) => isHurt(u) && mendsAt(u) !== null) : s.selectedBuildings().some((b) => b.done && b.hp < b.maxHp),
@@ -440,6 +444,12 @@ export class Hud {
     setText(byId('cEvac').querySelector('span')!, !s.selectedShelter() && units.some((u) => u.def.carries) ? 'Einsteigen' : 'Aussteigen');
     byId('cGuard').classList.toggle('on', s.tool === 'guard');
     byId('cSail').classList.toggle('on', s.tool === 'sail');
+    byId('cErase').classList.toggle('on', s.tool === 'erase');
+    setText(byId('cSide').querySelector('span')!, s.side === HUMAN ? 'Für mich' : 'Für Gegner');
+    byId('cSide').classList.toggle('on', s.side !== HUMAN);
+    const awake = s.world.teams.some((t) => s.world.ai[t]);
+    setText(byId('cFoes').querySelector('span')!, awake ? 'Gegner: an' : 'Gegner: aus');
+    byId('cFoes').classList.toggle('on', awake);
     setText(byId('cDeck').querySelector('span')!, units.some((u) => u.def.squadron) ? 'Jets steuern' : 'Zum Träger');
     byId('cForm').classList.toggle('on', inFormation(units));
     if (units.filter(canMarch).length < 2) byId('shapes').hidden = true;
@@ -499,13 +509,23 @@ export class Hud {
     const w = this.session.world;
     const placing = this.session.ghost && isCompact();
     // Keine Bautipps: Hier steht nur, was zu dieser Partie gehört oder was gerade klemmt
-    const trouble = !buildersOf(w, HUMAN).length && hasBuilding(w, HUMAN, 'hq')
+    const trouble = w.creative ? this.conjuringLine() : !buildersOf(w, HUMAN).length && hasBuilding(w, HUMAN, 'hq')
       ? `Bilde einen <b>Bulldozer</b> aus (${buildingDefOf(w, HUMAN, 'hq').name}), er errichtet deine Gebäude.`
       : lowPower(w, HUMAN) ? `Energie knapp. Baue noch einmal: <b>${buildingDefOf(w, HUMAN, 'kraftwerk').name}</b>.` : '';
     const shown = placing ? this.placingProblem() : this.truceLine() + this.varietyLines() + (this.session.sandboxHint || this.missionGoals() || trouble);
     if (shown === this.goal) return;
     this.goal = shown;
     byId('goal').innerHTML = shown;
+  }
+
+  /** Sandbox: was der nächste Tipp hinstellt und für wen. */
+  private conjuringLine(): string {
+    const { tool, conjuring, side, world } = this.session;
+    if (tool === 'erase') return 'Tippe an, was <b>zerstört</b> werden soll';
+    const who = side === HUMAN ? 'für <b>dich</b>' : 'für den <b>Gegner</b>';
+    if (tool !== 'conjure' || !conjuring) return side === HUMAN ? '' : `Du stellst ${who} auf`;
+    const name = conjuring.card in SQUADS ? SQUADS[conjuring.card as SquadType].name : defOf(world, side, conjuring.put[0]!).name;
+    return `Jeder Tipp stellt auf: <b>${name}</b> ${who}`;
   }
 
   /** Beim Bauen steht oben nur, warum es hier nicht geht. */
@@ -642,11 +662,12 @@ export class Hud {
       button: c.button,
       update: () => {
         const w = this.session.world;
-        const available = buildersOf(w, HUMAN).length > 0 && (!def.requires || hasBuilding(w, HUMAN, def.requires)) &&
+        const available = w.creative || buildersOf(w, HUMAN).length > 0 && (!def.requires || hasBuilding(w, HUMAN, def.requires)) &&
           !(def.limit && w.buildings.filter((b) => b.team === HUMAN && b.type === type).length >= def.limit);
         c.button.classList.toggle('off', !available);
         c.button.classList.toggle('poor', available && w.money[HUMAN] < def.cost);
         c.button.classList.toggle('act', this.session.ghost?.type === type);
+        if (w.creative) setText(c.price, 'sofort');
         const sites = w.buildings.filter((b) => b.team === HUMAN && b.type === type && !b.done);
         this.setProgress(c, sites.length, sites[0]?.progress ?? 0);
       },
@@ -765,7 +786,12 @@ export class Hud {
       return {
         button: c.button,
         update: () => {
-          const available = !lacking();
+          const { creative } = this.session.world;
+          const available = creative || !lacking();
+          if (creative) {
+            c.button.classList.toggle('act', this.session.tool === 'conjure' && this.session.conjuring?.card === squad);
+            setText(c.price, 'sofort');
+          }
           c.button.classList.toggle('off', !available);
           c.button.classList.toggle('poor', available && this.session.world.money[HUMAN] < cost);
         },
@@ -798,7 +824,11 @@ export class Hud {
       cancel: () => this.actions.cancelTraining(type, def.name),
       update: () => {
         const w = this.session.world;
-        const available = hasBuilding(w, HUMAN, def.builtAt) && (!def.requires || hasBuilding(w, HUMAN, def.requires));
+        const available = w.creative || hasBuilding(w, HUMAN, def.builtAt) && (!def.requires || hasBuilding(w, HUMAN, def.requires));
+        if (w.creative) {
+          c.button.classList.toggle('act', this.session.tool === 'conjure' && this.session.conjuring?.card === type);
+          setText(c.price, 'sofort');
+        }
         c.button.classList.toggle('off', !available);
         c.button.classList.toggle('poor', available && w.money[HUMAN] < def.cost);
         // Gerade ausgewählt: heller Rahmen und Anzahl

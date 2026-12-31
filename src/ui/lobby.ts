@@ -53,6 +53,8 @@ export interface MatchChoice {
   happenings: boolean;
   /** Friedenszeit in Minuten. */
   truce: number;
+  /** Sandbox: alles kostenlos und sofort, der Gegner schläft. */
+  sandbox?: boolean;
 }
 
 const START: MatchChoice = {
@@ -95,7 +97,7 @@ export class Lobby {
     this.bind();
     byId('go').onclick = () => {
       saveText(KEY, JSON.stringify({ ...this.choice, levels: LEVELS.length }));
-      start(structuredClone(this.choice));
+      start({ ...structuredClone(this.choice), sandbox: this.sandbox });
     };
     byId('steps').onclick = (e) => {
       const step = (e.target as HTMLElement).dataset.step;
@@ -110,6 +112,13 @@ export class Lobby {
     press('steps', (b) => b.dataset.step === step);
     byId('menu').scrollTop = 0;
     startFlags();
+  }
+
+  private sandbox = false;
+  /** Dieselbe Seite dient dem Gefecht und der Sandbox. */
+  setSandbox(on: boolean): void {
+    this.sandbox = on;
+    byId('go').textContent = on ? 'Sandbox starten' : 'Gefecht starten';
   }
 
   /** Beim Öffnen der Seite. */

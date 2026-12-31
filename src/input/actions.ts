@@ -5,7 +5,7 @@ import { crewOf } from '../sim/carrier';
 import { AIRFIELD } from '../data/airfield';
 import { canMarch } from '../sim/march';
 import { FORMATIONS, type Shape, SHAPES } from '../data/rules';
-import type { SquadType } from '../data/squads';
+import { SQUADS, type SquadType } from '../data/squads';
 import { type Kind, KINDS } from './kinds';
 import { HUMAN, type Session, type Tool } from '../app/session';
 import type { GameAudio } from '../audio/audio';
@@ -33,7 +33,8 @@ import { } from '../sim/march';
 import { isHurt, mendsAt } from '../sim/mend';
 import type { Building, Entity, House, Unit } from '../sim/types';
 import { superPrice, weaponCentre } from '../sim/superweapons';
-import { allied, isSeen } from '../sim/world';
+import { allied, isSeen, defOf } from '../sim/world';
+import { canEscort } from '../sim/escort';
 
 const MOVE_MARK = '#9ff0b0';
 const ATTACK_MARK = '#ff7a5c';
@@ -367,7 +368,19 @@ export class Actions {
       this.guard(ground);
       return;
     }
+    if (s.tool === 'conjure' && s.conjuring) {
+      // Bleibt an: Jeder Tipp stellt noch eine hin
+      if (this.command({ type: 'conjure', team: s.side, put: s.conjuring.put, x: ground.x, z: ground.z })) {
+        s.mark(ground.x, ground.z, s.side === HUMAN ? MOVE_MARK : ATTACK_MARK);
+        this.audio.play('place');
+      }
+      return;
+    }
     const target = this.entityAt(px, py, o.touch ?? false);
+    if (s.tool === 'erase') {
+      if (target) this.command({ type: 'erase', target: target.id });
+      return;
+    }
     const units = s.selectedUnits();
     if (s.tool === 'sail') {
       s.tool = 'none';
@@ -770,12 +783,65 @@ export class Actions {
   }
 
   trainSquad(squad: SquadType, at?: number): void {
-    if (this.command({ type: 'trainSquad', squad, at })) this.audio.play('click');
+    if (this.session.world.creative) this.conjure(squad, [...SQUADS[squad].units]);
+    else if (this.command({ type: 'trainSquad', squad, at })) this.audio.play('click');
   }
 
   /** `at`: in genau diesem Gebäude. */
   train(unit: UnitType, at?: number): void {
-    if (this.command({ type: 'train', unit, at })) this.audio.play('click');
+    if (this.session.world.creative) this.conjure(unit, [unit]);
+    else if (this.command({ type: 'train', unit, at })) this.audio.play('click');
+  }
+
+  /** Sandbox: Diese Karte ist jetzt der Stempel. Noch einmal gedrückt legt ihn weg. */
+  private conjure(card: string, put: UnitType[]): void {
+    const s = this.session;
+    this.cancelPlacing();
+    const same = s.tool === 'conjure' && s.conjuring?.card === card;
+    s.tool = same ? 'none' : 'conjure';
+    s.conjuring = same ? null : { card, put };
+    s.selection.clear();
+    this.audio.play('click');
+    if (!same) this.ui.toast(defOf(s.world, s.side, put[0]!).jet ? 'Auf die Karte tippen: Der Jet steht dann am Flughafen' : 'Auf die Karte tippen, sooft du willst. Karte noch einmal drücken beendet es', true);
+    this.ui.refresh();
+  }
+
+  /** Sandbox: für mich oder für den Gegner hinstellen. */
+  switchSide(): void {
+    const s = this.session;
+    const foe = s.world.teams.find((t) => !allied(s.world, t, HUMAN));
+    if (!s.world.creative || foe === undefined) return;
+    s.side = s.side === HUMAN ? foe : HUMAN;
+    this.ui.toast(s.side === HUMAN ? 'Du stellst jetzt für dich auf' : 'Du stellst jetzt für den Gegner auf', true);
+    this.ui.refresh();
+  }
+
+  /** Sandbox: Der Computergegner spielt mit oder schläft. */
+  toggleFoes(): void {
+    const { world } = this.session;
+    const on = !world.teams.some((t) => world.ai[t]);
+    if (!this.command({ type: 'wake', on })) return;
+    this.ui.toast(on ? 'Der Computer spielt jetzt mit' : 'Der Computer schläft. Seine Truppen wehren sich trotzdem', true);
+    this.ui.refresh();
+  }
+
+  toggleErase(): void {
+    if (!this.session.world.creative) return;
+    this.cancelPlacing();
+    this.session.tool = this.session.tool === 'erase' ? 'none' : 'erase';
+    if (this.session.tool === 'erase') this.ui.toast('Antippen, was zerstört werden soll', true);
+    this.ui.refresh();
+  }
+
+  /** Alle Kampfschiffe stellen sich um die gewählten Träger auf. */
+  callEscort(): void {
+    const { world } = this.session;
+    const ships = this.session.selectedUnits().filter((u) => u.def.squadron);
+    if (!this.command({ type: 'escort', units: ids(ships) })) return;
+    const coming = world.units.filter((u) => !u.dead && u.escort && canEscort(u) && ships.some((s) => s.id === u.escort!.ship)).length;
+    this.ui.toast(this.session.lock ? 'Das Geleit ist unterwegs' : `Geleit gerufen: ${coming} ${coming === 1 ? 'Schiff kommt' : 'Schiffe kommen'}`, true);
+    this.audio.play('order');
+    this.ui.refresh();
   }
 
   cancelTraining(unit: UnitType, name: string): void {
@@ -850,6 +916,8 @@ export class Actions {
     if (s.ghost) return s.ghostProblem ? 'no' : 'build';
     if (isPower(s.tool) || s.tool === 'super' || s.tool === 'missile' || s.tool === 'airborne') return 'power';
     if (s.tool === 'box') return 'box';
+    if (s.tool === 'conjure') return 'build';
+    if (s.tool === 'erase') return 'attack';
     if (s.tool === 'attackMove') return 'attackMove';
     if (s.tool === 'guard') return 'guard';
     if (s.tool === 'sail') return 'move';
@@ -1016,8 +1084,12 @@ export class Actions {
     const { type, x, z, facing, builders } = ghost;
     if (type === 'mauer') {
       if (!ghost.wall?.lines.length || !this.command({ type: 'wall', lines: ghost.wall.lines, units: builders })) return;
-      this.ui.toast('Der Bulldozer baut die Mauer Stück für Stück', true);
+      if (!this.session.world.creative) this.ui.toast('Der Bulldozer baut die Mauer Stück für Stück', true);
       this.cancelPlacing();
+      return;
+    }
+    if (this.session.world.creative) {
+      if (this.command({ type: 'conjure', team: this.session.side, building: type, x, z, facing })) this.cancelPlacing();
       return;
     }
     if (!this.command({ type: 'build', building: type, x, z, facing, units: builders })) return;

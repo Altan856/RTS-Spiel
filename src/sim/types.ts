@@ -753,6 +753,8 @@ export interface World {
   result: 0 | 1 | -1;
   /** Ohne Siegbedingung, für Startbildschirm und Leistungstest. */
   sandbox: boolean;
+  /** Sandbox zum Testen: alles kostenlos und sofort, siehe `creative.ts`. */
+  creative: boolean;
   /** Laufende Mission, sonst ein freies Gefecht. */
   mission: MissionState | null;
   /** Nummer der Runde in der Generals-Herausforderung, sonst null. */

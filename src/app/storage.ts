@@ -22,6 +22,8 @@ export function saveText(key: string, value: string): void {
 }
 
 export function storeGame(w: World): void {
+  // Eine Sandbox überschreibt nie die angefangene echte Partie
+  if (w.creative) return;
   saveText(SAVE_KEY, JSON.stringify(saveWorld(w)));
 }
 

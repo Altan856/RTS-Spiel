@@ -64,6 +64,7 @@ export function createWorld(difficulty: Difficulty, seed: number, map: MapType =
     time: 0,
     result: 0,
     sandbox: false,
+    creative: false,
     mission: null,
     challenge: null,
     truce: 0,
@@ -323,7 +324,7 @@ export function updatePower(w: World): void {
 /** Truppenlimit: nur der Computer hat eins. */
 export const unitCap = (w: World, team: Team): number => (w.ai[team] ? RULES.unitCap[w.teams.length]! : Infinity);
 
-export const lowPower = (w: World, team: Team): boolean => w.power[team].used > w.power[team].made;
+export const lowPower = (w: World, team: Team): boolean => !w.creative && w.power[team].used > w.power[team].made;
 
 export const hasBuilding = (w: World, team: Team, type: BuildingType, includeUnfinished = false): boolean =>
   w.buildings.some((b) => b.team === team && b.type === type && !b.dead && (includeUnfinished || b.done));
