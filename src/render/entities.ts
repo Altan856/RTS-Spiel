@@ -42,6 +42,9 @@ import type { SoldierModel } from './models/skeletonBake';
 import { surfaceMaterial, TEAM_PAINT } from './surface';
 import { CAPTIVES } from '../data/captives';
 import { seatPath } from '../sim/captives';
+import { parkHeading, slotPosition } from '../sim/jets';
+import { GroundCrew } from './groundCrew';
+import { GunParts } from './gunParts';
 import { Workshop } from './workshop';
 
 /** Wie schießt er im Stehen? Scharfschützen liegen, jeder dritte Schütze kniet. */
@@ -180,6 +183,8 @@ export class EntityRenderer {
   private readonly crate: InstanceBatch;
   private readonly raftBatch: InstanceBatch;
   private readonly workshop: Workshop;
+  private readonly groundCrew: GroundCrew;
+  private readonly gunParts: GunParts;
   private readonly marks: TrackMarks;
   private readonly flags: FlagRenderer;
 
@@ -214,6 +219,8 @@ export class EntityRenderer {
     this.crate = new InstanceBatch(scene, new THREE.BoxGeometry(0.95, 0.75, 0.8).translate(0, 0.38, 0), new THREE.MeshStandardMaterial({ color: '#8a7a4e', roughness: 0.9 }), { castShadow: true, receiveShadow: true }, 4);
     this.raftBatch = new InstanceBatch(scene, raftGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { castShadow: true, receiveShadow: true }, 8);
     this.workshop = new Workshop(scene);
+    this.groundCrew = new GroundCrew(scene, assets);
+    this.gunParts = new GunParts(scene);
     this.vapour = new Vapour(scene);
     this.marks = new TrackMarks(scene);
     this.wakes = new Wakes(scene);
@@ -289,6 +296,7 @@ export class EntityRenderer {
   }
 
   handle(e: GameEvent): void {
+    if (e.type === 'shot' && this.inView(e.x, e.z) && this.shownWorld && isVisibleAt(this.shownWorld, e.x, e.z)) this.gunParts.shot(e);
     if (e.type === 'shot' && e.shooter.kind === 'unit') {
       const vehicle = this.vehiclePoses.get(e.shooter);
       if (vehicle) fireVehicle(vehicle, e.shooter.type === 'koloss' ? e.shooter.side : 1);
@@ -470,7 +478,7 @@ export class EntityRenderer {
     this.climbers = w.units.filter((u) => u.onRope && u.fall > 0 && !u.dead);
     this.looks = perTeam(w.teams.length, (t) => COUNTRIES[w.countries[t]].look);
     const all = [
-      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), ...[...this.bombers.values()].map((b) => b.batch), this.vapour.batch, ...this.freighters.values(), ...this.chutes, this.canopies, this.rope, this.crate, this.raftBatch, this.workshop,
+      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), ...[...this.bombers.values()].map((b) => b.batch), this.vapour.batch, ...this.freighters.values(), ...this.chutes, this.canopies, this.rope, this.crate, this.raftBatch, this.workshop, this.groundCrew, this.gunParts,
     ];
     for (const r of all) r.begin();
     for (const s of this.ships.values()) s.time = this.time;
@@ -498,6 +506,7 @@ export class EntityRenderer {
     this.drawRafts(dt);
     this.drawCaptives(w, dt, alpha);
     this.drawBoarding(w, dt);
+    this.gunParts.draw(dt, this.inView);
     for (const r of all) r.end();
     this.flags.end();
     this.marks.update(dt);
@@ -706,6 +715,7 @@ export class EntityRenderer {
       u.def.mounts, (i) => lerpAngle(u.mounts[i]!.prev, u.mounts[i]!.angle, alpha), false, (i) => list?.[i + 1] ?? 0, u.type === 'landungsboot' ? this.rampOf(w, u, dt) : 0, u.id, shipScale(u.type), (i) => lifts[i + 1] ?? 0, u.def.squadron ? liftDepth(w.units.find((j) => j.flight?.base === u.id && j.flight.phase === 'hoist')?.flight?.hoist ?? 0) : 0,
     );
     if (u.type === 'landungsboot') this.drawPassengers(u, x, y, z, heading);
+    if (u.def.squadron) this.groundCrew.deck(u, w.units.filter((j) => j.flight?.base === u.id && !j.dead), x, z, heading, dt);
     this.effects.wake(x, z, heading, u.speed, u.def.body.width, u.def.body.length, dt);
     this.wakes.ship(u, x, z, heading, u.speed, u.def.body.width * (u.def.squadron ? 0.72 : 1), u.def.body.length);
   }
@@ -931,6 +941,7 @@ export class EntityRenderer {
     if (b.alertUntil > w.time && dt > 0) this.effects.siren(b.x, b.y + b.def.height + 1.2, b.z, this.time, dt);
     this.life.draw(w, b, this.looks[b.team], this.time, dt);
     if (b.done && b.type === 'fabrik') this.assembly(w, b, dt);
+    if (b.done && b.type === 'flugfeld') this.groundCrew.airfield(b, w.units.filter((u) => u.flight?.base === b.id && !u.dead), (slot) => { const [x, z] = slotPosition(b, slot); return { x, z, heading: parkHeading(b, slot) }; }, dt);
     if (b.done && b.type === 'handel' && this.looks[b.team] === 'usa') this.drawSupplyDrop(b);
     const flag = b.done && this.buildings.flagOf(this.looks[b.team], b.type);
     // Bei Abend und Nacht blinkt ein rotes Licht auf der Mastspitze

@@ -1,0 +1,142 @@
+/** Bodenmannschaft an Flughafen und Trägerdeck: Einweiser, Startzeichen am Katapult, Waffenwagen und Raketen für leere Jets. Nur Darstellung. */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GROUND_CREW as G } from '../data/animation';
+import { DECK, DECK_PLAN, shipScale } from '../data/ships';
+import { SEA_LEVEL } from '../data/map';
+import { heightAt } from '../map/terrain';
+import type { Building, Team, Unit } from '../sim/types';
+import { type ClipName, moveSoldier, newSoldierPose, type SoldierPose, SoldierRenderer } from './animated/soldiers';
+import { InstanceBatch, pose } from './instances';
+import type { ModelAssets } from './models/assets';
+import { box, tinted } from './workshop';
+
+const K = shipScale('traeger');
+/** Ort, an dem die Leute stehen: Schiff, Jet oder Stellplatz. Alles darauf rechnet seitlich und nach vorn. */
+interface Frame { x: number; y: number; z: number; heading: number }
+interface Man { pose: SoldierPose; x: number; z: number; heading: number; rest: number; leg: number; seen: number }
+type Kind = 'deck' | 'waffen';
+
+function cartGeometry(): THREE.BufferGeometry {
+  const parts = [box(0.8, 0.12, 1.9, 0, 0.42, 0, '#6d7358'), box(0.08, 0.3, 1.5, -0.3, 0.6, 0, '#3b4144'), box(0.08, 0.3, 1.5, 0.3, 0.6, 0, '#3b4144'), box(0.06, 0.06, 0.9, 0, 0.4, 1.3, '#2b2f31')];
+  for (const x of [-0.42, 0.42]) for (const z of [-0.65, 0.65]) parts.push(tinted(new THREE.CylinderGeometry(0.2, 0.2, 0.12, 10).rotateZ(Math.PI / 2).translate(x, 0.2, z), '#17191a'));
+  return mergeGeometries(parts);
+}
+function missileGeometry(): THREE.BufferGeometry {
+  const parts = [tinted(new THREE.CylinderGeometry(0.075, 0.075, 1.25, 8).rotateX(Math.PI / 2), '#e6e4da'), tinted(new THREE.ConeGeometry(0.075, 0.25, 8).rotateX(Math.PI / 2).translate(0, 0, 0.75), '#3a3f42'), tinted(new THREE.CylinderGeometry(0.078, 0.078, 0.08, 8).rotateX(Math.PI / 2).translate(0, 0, 0.35), '#d9a31f')];
+  for (const z of [-0.5, 0.1]) parts.push(box(0.4, 0.015, 0.16, 0, 0, z, '#8d9294'), box(0.015, 0.4, 0.16, 0, 0, z, '#8d9294'));
+  return mergeGeometries(parts);
+}
+
+export class GroundCrew {
+  private readonly crews: Record<Kind, SoldierRenderer>;
+  private readonly cart: InstanceBatch;
+  private readonly missile: InstanceBatch;
+  private readonly men = new Map<string, Man>();
+  private round = 0;
+
+  constructor(scene: THREE.Scene, private readonly assets: ModelAssets) {
+    this.crews = { deck: new SoldierRenderer(scene, assets.soldiers.decksmann), waffen: new SoldierRenderer(scene, assets.soldiers.arbeiter) };
+    const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.2 });
+    this.cart = new InstanceBatch(scene, cartGeometry(), paint, { castShadow: true, receiveShadow: true }, 8);
+    this.missile = new InstanceBatch(scene, missileGeometry(), paint, { castShadow: true }, 32);
+  }
+
+  begin(): void {
+    this.round++;
+    for (const b of [this.crews.deck, this.crews.waffen, this.cart, this.missile]) b.begin();
+  }
+
+  end(): void {
+    for (const b of [this.crews.deck, this.crews.waffen, this.cart, this.missile]) b.end();
+    for (const [key, m] of this.men) if (this.round - m.seen > 30) this.men.delete(key);
+  }
+
+  /** Lässt einen Mann zu seinem Platz gehen und dort etwas tun. Gibt zurück, ob er da ist. */
+  private act(key: string, kind: Kind, team: Team, f: Frame, x: number, z: number, face: number, doing: ClipName, dt: number, o: { from?: readonly [number, number]; walk?: ClipName; pace?: number } = {}): Man & { there: boolean } {
+    let m = this.men.get(key);
+    if (!m) {
+      const [sx, sz] = o.from ?? [x, z];
+      this.men.set(key, (m = { pose: newSoldierPose(sx, sz, key.length * 7 + this.men.size, face), x: sx, z: sz, heading: face, rest: 0, leg: 0, seen: this.round }));
+    }
+    m.seen = this.round;
+    const [dx, dz] = [x - m.x, z - m.z];
+    const far = Math.hypot(dx, dz);
+    const there = far < 0.06;
+    const pace = o.pace ?? G.pace;
+    if (!there) {
+      const way = Math.min(far, pace * dt);
+      m.x += (dx / far) * way;
+      m.z += (dz / far) * way;
+    }
+    const heading = there ? face : Math.atan2(dx, dz);
+    // Bewegt sich in den Maßen des Decks, damit die Füße nicht mit dem Schiff rutschen
+    moveSoldier(this.assets.soldiers[kind === 'deck' ? 'decksmann' : 'arbeiter'], m.pose, { x: m.x, z: m.z, heading, turret: heading, speed: 0, engaged: false, doing: there ? doing : pace > 3 ? 'fliehen' : (o.walk ?? 'frei_gehen') }, dt);
+    const [wx, wz] = spot(f, m.x, m.z);
+    this.crews[kind].draw(team, { ...m.pose, x: wx, z: wz }, f.y, m.pose.heading + f.heading);
+    return Object.assign(m, { there });
+  }
+
+  /** Leben auf dem Trägerdeck. `jets`: alle, die zu diesem Schiff gehören. */
+  deck(ship: Unit, jets: readonly Unit[], x: number, z: number, heading: number, dt: number): void {
+    const f: Frame = { x, y: SEA_LEVEL + DECK_PLAN.height * K, z, heading };
+    const id = `s${ship.id}`;
+    // Startzeichen: Wer an der Linie steht oder gerade losrollt, bekommt es von seinem Mann am Katapult
+    G.deck.shooters.forEach(([sx, sz, face], lane) => {
+      const goes = jets.some((j) => (j.flight!.phase === 'roll' || (j.flight!.phase === 'out' && j.flight!.spool)) && (j.flight!.lane ?? 0) === lane && j.flight!.alt < DECK.freeAt);
+      this.act(`${id}k${lane}`, 'deck', ship.team, f, sx * K, sz * K, face, goes ? 'startzeichen' : 'frei_stehen', dt);
+    });
+    const [lx, lz] = G.deck.landing;
+    const lands = jets.some((j) => j.flight!.phase === 'final');
+    this.act(`${id}l`, 'deck', ship.team, f, lx * K, lz * K, Math.PI, lands ? 'einwinken' : 'frei_stehen', dt);
+    G.deck.walks.forEach(([ax, az, bx, bz], i) => {
+      const key = `${id}w${i}`;
+      const leg = this.men.get(key)?.leg ?? 0;
+      const m = this.act(key, i % 2 ? 'waffen' : 'deck', ship.team, f, (leg % 2 ? bx : ax) * K, (leg % 2 ? bz : az) * K, i * 2 + leg, i % 2 ? 'arbeiten' : 'frei_stehen', dt, { from: [bx * K, bz * K] });
+      if (m.there && (m.rest += dt) > G.rest + i) [m.rest, m.leg] = [0, m.leg + 1];
+    });
+    let served = 0;
+    for (const j of jets) if (j.flight!.phase === 'parked' && !j.flight!.deck && served < G.most && this.arm(j, { x: j.x, y: f.y, z: j.z, heading: j.heading }, G.deck.cart, dt)) served++;
+  }
+
+  /** Leben auf dem Flughafen: Einweiser für heimkehrende Jets, Waffenwagen an den leeren. */
+  airfield(base: Building, jets: readonly Unit[], slotOf: (slot: number) => { x: number; z: number; heading: number }, dt: number): void {
+    let served = 0;
+    for (const j of jets) {
+      const fl = j.flight!;
+      if (fl.slot < 0) continue;
+      if (fl.phase === 'in' || fl.phase === 'rollout') {
+        const s = slotOf(fl.slot);
+        const f: Frame = { ...s, y: heightAt(s.x, s.z) + G.ground };
+        this.act(`b${base.id}e${fl.slot}`, 'deck', base.team, f, G.guide.x, G.guide.z, Math.PI + 0.35, 'einwinken', dt, { from: G.guide.from, pace: 4.2 });
+      } else if (fl.phase === 'parked' && served < G.most && this.arm(j, { x: j.x, y: heightAt(j.x, j.z) + G.ground, z: j.z, heading: j.heading }, G.cart, dt)) served++;
+    }
+  }
+
+  /** Bewaffnet einen leeren Jet: Ein Mann trägt Rakete für Rakete vom Wagen unter den Flügel. */
+  private arm(j: Unit, f: Frame, at: { cart: readonly [number, number]; wing: readonly [number, number] }, dt: number): boolean {
+    const missing = j.def.jet!.ammo - j.flight!.ammo;
+    if (missing <= 0) return false;
+    const key = `j${j.id}`;
+    const [cx, cz] = at.cart;
+    const [wx, wz] = at.wing;
+    const place = (x: number, y: number, z: number): void => {
+      const [px, pz] = spot(f, x, z);
+      this.missile.push(pose(px, f.y + y, pz, 1, 1, 1, 0, f.heading));
+    };
+    const [px, pz] = spot(f, cx, cz);
+    this.cart.push(pose(px, f.y, pz, 1, 1, 1, 0, f.heading));
+    for (let i = 0; i < Math.min(4, missing); i++) place(cx + (i % 2 ? 0.17 : -0.17), 0.74 + Math.floor(i / 2) * 0.2, cz);
+    const leg = this.men.get(key)?.leg ?? 0;
+    const loaded = leg % 2 === 0;
+    const m = this.act(key, 'waffen', j.team, f, loaded ? wx : cx - Math.sign(cx) * 0.75, loaded ? wz : cz, loaded ? 0 : (Math.sign(cx) * Math.PI) / 2, 'arbeiten', dt, { from: [cx - Math.sign(cx) * 0.75, cz], walk: loaded ? 'tragen' : 'frei_gehen', pace: G.pace * (0.82 + ((j.id * 7) % 5) * 0.09) });
+    if (loaded && !m.there) place(m.x + Math.sin(m.pose.heading) * 0.36, 1.32, m.z + Math.cos(m.pose.heading) * 0.36);
+    if (m.there && (m.rest += dt) > G.mount) [m.rest, m.leg] = [0, m.leg + 1];
+    return true;
+  }
+}
+
+const spot = (f: Frame, x: number, z: number): [number, number] => {
+  const [sin, cos] = [Math.sin(f.heading), Math.cos(f.heading)];
+  return [f.x + sin * z + cos * x, f.z + cos * z - sin * x];
+};

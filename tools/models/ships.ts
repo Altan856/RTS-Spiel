@@ -713,8 +713,6 @@ function landingCraft(s: Style, p: Paint): ModelSource {
   return ship(s, p, 'landungsboot', m, { ramp, mounts: { mg: machineGun() }, half: [2.1 * LANDING.scale, 4.5 * LANDING.scale], freeboard: 1.15 * LANDING.scale, text: '23', resolution: 1024 });
 }
 
-/** Westenfarben der Decksmannschaft: Katapult, Flugzeugleiter, Waffen, Treibstoff, Schlepper, Sicherheit. */
-const VESTS = ['#3f9a4a', '#e8c437', '#c43a2c', '#7a4aa0', '#3565b0', '#e6e6de'] as const;
 
 /** Mann an Deck mit Helm und Weste. `signal`: hebt die Arme. */
 /** Unbemanntes Sprengboot: niedriges Schnellboot, Sprengladung im Bug, Kamerakopf und Antennen, zwei Außenborder. */
@@ -769,19 +767,6 @@ function strikeDrone(s: Style): ModelSource {
 
 /** Unbemannte Waffen, nur für die Länder, die sie bauen. */
 export const unmannedSources = (s: Style): Record<string, () => ModelSource> => ({ [nameOf(s, 'sprengboot')]: () => bombBoat(s, paintOf(s)), [nameOf(s, 'kamikaze')]: () => strikeDrone(s) });
-
-function sailor(m: Mesh, x: number, y: number, z: number, vest: string, turn: number, signal = false): void {
-  m.group({ at: [x, y, z], rot: [0, turn, 0] }, () => {
-    for (const k of SIDES) m.use('stoff', '#2c3440').box(0.09, 0.34, 0.1, { at: [k * 0.065, 0, k * 0.03], bevel: 0 });
-    m.use('stoff', vest).box(0.27, 0.3, 0.16, { at: [0, 0.34, 0], bevel: 0.03 });
-    for (const k of SIDES) {
-      if (signal) m.use('stoff', vest).rod([k * 0.15, 0.6, 0], [k * 0.3, 0.86, 0.06], 0.035, 5);
-      else m.use('stoff', vest).rod([k * 0.16, 0.6, 0], [k * 0.19, 0.36, 0.05], 0.035, 5);
-    }
-    m.use('lack', vest).cylinder(0.075, 0.06, 0.14, 8, { at: [0, 0.65, 0], bevel: 0.02 });
-    return m;
-  });
-}
 
 /** Bordhubschrauber mit angelegten Rotorblättern. */
 function deckHelicopter(m: Mesh, p: Paint, x: number, y: number, z: number, turn: number): void {
@@ -956,12 +941,7 @@ function carrier(s: Style, p: Paint): ModelSource {
     for (let i = 0; i < 3; i++) m.use('lack', '#d5d7d0').cylinder(0.075, 0.075, 0.8, 8, { at: [x - 0.2 + i * 0.2, y + 0.26, z - 0.4], rot: FORWARD, bevel: 0.03 });
   }
   deckHelicopter(m, p, 0.9, y, far(-15.4), 0.5);
-  // Decksmannschaft: Einweiser an den Katapulten, Waffenleute, Tankwarte
-  const crew: [number, number, number, number, boolean?][] = [
-    [-0.1, 11.4, 1, PI, true], [0.05, 8.7, 0, 1.2], [3.4, 11.2, 1, -2.2, true], [3.45, 8.9, 0, 0.4], [2.25, 5.3, 2, 0.5], [2.3, 0.2, 2, -1.8], [2.2, -4.8, 3, 0.2], [2.7, -11.2, 4, 1.1],
-    [3.4, -13.4, 3, -1.2], [2.9, -14.0, 4, 0.8], [-1.0, -9.4, 5, 2.9], [-8.0, -7.3, 5, PI * 0.9, true], [-7.95, -8.0, 5, PI], [-8.0, -0.6, 0, 0.2], [-0.9, -11.0, 1, 0.3], [2.3, 2.8, 4, 1.6], [-8.0, 1.4, 4, 0.6], [3.2, 13.6, 0, -2.6, true], [-2.5, 13.8, 0, 2.4, true],
-  ];
-  for (const [x, z, vest, turn, signal] of crew) sailor(m, x, y, far(z), VESTS[vest]!, turn, signal);
+  // Die Decksmannschaft bewegt sich, siehe `src/render/groundCrew.ts`
 
   return ship(s, p, 'traeger', m, {
     turret: { mesh: closeIn(p), at: [...MAIN_TURRET.traeger.at] }, lift: { mesh: platform, at: [L.x, y, L.z] }, mounts: { nah: closeIn(p), werfer: boxLauncher(p) }, half: [3.7, 18 + half], freeboard: y - 0.6, text: '71', resolution: 2048,

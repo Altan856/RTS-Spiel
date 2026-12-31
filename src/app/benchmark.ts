@@ -31,6 +31,8 @@ export class Benchmark {
 
   /** Vor jedem Simulationsschritt aufrufen. */
   beforeStep(): void {
+    // Gerettete Verletzte wären zusätzliche Einheiten, die Messung braucht immer gleich viele
+    this.world.captives.length = 0;
     if (this.world.units.length < this.preset.units) this.refill();
     for (const u of this.world.units) if (u.order === 'idle' && !u.target) this.attack(u.team, [u]);
   }

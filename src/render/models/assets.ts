@@ -90,7 +90,7 @@ export const MODEL_NAMES = [
 ] as const;
 const BASE_SOLDIERS = ['schuetze', 'rakete'] as const;
 /** Bauarbeiter, gehören zu keiner Seite. */
-const CIVILIANS = ['arbeiter', 'pilot', 'fahrer', 'haeftling'] as const;
+const CIVILIANS = ['arbeiter', 'pilot', 'fahrer', 'haeftling', 'decksmann'] as const;
 const PEOPLE = [...BASE_SOLDIERS, ...CIVILIANS];
 export type SoldierName = 'schuetze' | 'rakete' | 'scharfschuetze' | 'moerser' | 'sanitaeter' | 'pionier' | 'kommando' | 'offizier';
 export type ModelName = (typeof MODEL_NAMES)[number];

@@ -21,6 +21,8 @@ export interface VehicleMotion {
   /** Abstand der Ketten oder Räder von der Mitte, für das Drehen auf der Stelle. */
   trackHalfWidth: number;
   /** Abstand der Messpunkte für die Geländeneigung. */
+  /** Leere Startschiene: ab wann und bis wann nach dem Schuss die nächste Rakete hochkommt, und aus welcher Tiefe. */
+  magazine?: { from: number; to: number; depth: number };
   /** Heckrampe: so weit klappt sie herunter, im Bogenmaß. */
   ramp?: number;
   groundLength: number;
@@ -76,7 +78,7 @@ export const VEHICLE_MOTION = {
   },
   taifun: {
     ...TANK, stiffness: 40, damping: 7, pitchPerAccel: 0.007, rollPerTurn: 0.009, shotKick: 0.9, recoil: 0,
-    trackHalfWidth: 1.3, groundLength: 2.4, groundWidth: 1.2, exhaust: [1.1, 1.4, -0.6],
+    trackHalfWidth: 1.3, groundLength: 2.4, groundWidth: 1.2, exhaust: [1.1, 1.4, -0.6], magazine: { from: 8.5, to: 12, depth: 1.5 },
   },
   kuppel: {
     ...TANK, stiffness: 40, damping: 7, pitchPerAccel: 0.007, rollPerTurn: 0.009, shotKick: 0.35, recoil: 0, raise: 1.5, raiseSeconds: 1.6,
@@ -213,6 +215,23 @@ export const ASSEMBLY = {
   /** Hier wird geschweißt. */
   weld: [[0.27, 0.45], [0.63, 0.67], [0.81, 0.93]],
 } as const;
+/** Bodenmannschaft. Lagen in Deckmaßen des Trägers (`DECK_PLAN`) oder ab der Mitte eines Jets, seitlich und nach vorn. */
+export const GROUND_CREW = {
+  pace: 1.7, rest: 3.5, mount: 0.9, most: 3, ground: 0.12,
+  cart: { cart: [2.3, 5.4], wing: [1.15, 2.1] }, guide: { x: 0.6, z: 7.4, from: [6, 10] },
+  deck: {
+    shooters: [[-2.5, 14.2, 0.5], [5.05, 14.8, -0.5]], landing: [-8.05, -14.5],
+    walks: [[-8.05, -4, -8.05, 5], [3.4, -17.2, 1.0, -20.4], [1.2, -17.4, 3.0, -20.8]],
+    cart: { cart: [2.9, -2.6], wing: [1.7, -1.2] },
+  },
+} as const;
+/** Hülsen: höchstens so viele, so lange liegen sie, je Waffe Dicke und bei welchem Anteil der Schüsse man eine sieht. */
+export const CASINGS = {
+  most: 70, life: 5,
+  kinds: { cannon: { size: 0.24, share: 1 }, mg: { size: 0.07, share: 0.5 }, gatling: { size: 0.085, share: 0.6 }, tower: { size: 0.26, share: 1 }, flak: { size: 0.17, share: 0.7 }, sniper: { size: 0.08, share: 1 } },
+} as const;
+/** Deckel der Startzellen auf Schiffen: Größe, Abstand der Zellen, Öffnungswinkel, Sekunden zum Öffnen, Schließen und insgesamt. */
+export const HATCH = { size: 0.62, pitch: 0.52, angle: 1.9, opens: 0.16, closes: 0.9, stays: 3.2 };
 /** Ein- und Aussteigen zu Fuß: Tempo, Zeit in der Tür, Abstand zwischen zweien, und wie lange die Rampe braucht und danach offen bleibt. */
 export const BOARDING = {
   pace: 4.6, step: 0.5, every: 0.28, ramp: 0.55, linger: 1.1, near: 6,

@@ -134,7 +134,7 @@ export class BuildingLife {
         c.heading += wrap(Math.atan2(gx - c.x, gz - c.z) - c.heading) * Math.min(1, dt * 5);
       }
       const [x, z] = [c.x * scale, c.z * scale];
-      moveSoldier(this.assets.soldiers.haeftling, c.pose, { x, z, heading: c.heading, turret: c.heading, speed: c.rest > 0 ? 0 : JAIL_YARD.pace, engaged: false }, dt);
+      moveSoldier(this.assets.soldiers.haeftling, c.pose, { x, z, heading: c.heading, turret: c.heading, speed: 0, engaged: false, doing: c.rest > 0 ? 'frei_stehen' : 'frei_gehen' }, dt);
       this.inmates.draw(b.team, { ...c.pose, x: b.x + x * cos + z * sin, z: b.z + z * cos - x * sin }, b.y + 0.2 * scale + 0.03, c.pose.heading + spin);
     }
   }

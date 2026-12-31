@@ -57,7 +57,7 @@ function place(out: THREE.Matrix4, x: number, y: number, z: number, rx: number, 
 export function newVehiclePose(type: VehicleType, x: number, z: number, heading: number, turret: number): VehiclePose {
   const pose: VehiclePose = {
     motion: VEHICLE_MOTION[type], x, z, heading, turret, left: 0, right: 0, velocity: 0, turnSpeed: 0,
-    pitch: 0, pitchSpeed: 0, roll: 0, rollSpeed: 0, groundPitch: 0, groundRoll: 0, ground: 0, raised: 1, sinceShot: 9, sinceShot2: 9, sinceMark: 0,
+    pitch: 0, pitchSpeed: 0, roll: 0, rollSpeed: 0, groundPitch: 0, groundRoll: 0, ground: 0, raised: 1, sinceShot: 99, sinceShot2: 99, sinceMark: 0,
   };
   followGround(pose, 1);
   return pose;
@@ -320,6 +320,12 @@ export class VehicleRenderer {
     turretMatrix.multiplyMatrices(hullMatrix, local);
     batch.turret.push(turretMatrix);
     if (!batch.barrel) return;
+    const store = p.motion.magazine;
+    if (store && !wreck) {
+      const k = clamp((p.sinceShot - store.from) / (store.to - store.from), 0, 1);
+      if (k > 0) batch.barrel.push(barrelMatrix.multiplyMatrices(turretMatrix, translation(0, -store.depth * (1 - k * k * (3 - 2 * k)), 0)));
+      return;
+    }
     // Rücklauf entlang des Rohrs, das bei der Haubitze schräg nach oben zeigt
     const tilt = p.motion.barrelTilt;
     const slide = (back: number): THREE.Matrix4 => (wreck ? droop : translation(0, -back * Math.sin(tilt), -back * Math.cos(tilt)));

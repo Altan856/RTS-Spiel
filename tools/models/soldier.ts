@@ -30,7 +30,7 @@ export function soldier(name: string, weapon: Weapon, look = '', wear: keyof typ
   else if (weapon !== 'keine') vest(m, u, weapon);
   head(m, u, weapon);
   for (const s of SIDES) limbs(m, u, s, coat ?? 'H', weapon);
-  if (weapon === 'keine') ({ arbeiter: workKit, pilot: flightKit, haeftling: jailKit, fahrer: tankerKit })[wear](m);
+  if (weapon === 'keine') ({ arbeiter: workKit, pilot: flightKit, haeftling: jailKit, fahrer: tankerKit, decksmann: deckKit })[wear](m);
   ROLES[weapon]?.(m, u);
   if (weapon !== 'keine' || wear === 'arbeiter') WEAPONS[weapon](m);
   return {
@@ -242,6 +242,21 @@ function flightKit(m: Mesh): void {
     bone(m, s > 0 ? 'thighL' : 'thighR', 'stoff', '#4f5742').box(0.13, 0.2, 0.05, { at: [s * 0.12, 0.72, 0.12], bevel: 0.015 });
   }
   bone(m, 'chest', 'metall', '#b9bec0').box(0.09, 0.09, 0.025, { at: [0, 1.4, 0.19], bevel: 0.01 });
+}
+
+/** Decksmann: heller Helm mit Gehörschutz und Brille, Schwimmweste, dunkle Hose. */
+function deckKit(m: Mesh): void {
+  const y = 1.84;
+  bone(m, 'head', 'lack', '#e9e5d6').lathe([[0.142, 0.0], [0.15, 0.05], [0.138, 0.11], [0.1, 0.155], [0.05, 0.178], [0, 0.182]], 16, { at: [0, y + 0.17, -0.005] });
+  for (const s of SIDES) {
+    m.use('gummi', '#2a2d2f').cylinder(0.062, 0.055, 0.06, 10, { at: [s * 0.12, y + 0.1, 0], rot: [0, 0, -s * Math.PI / 2], bevel: 0.01 });
+    // Dunkle Hose über den Beinen der Grunduniform
+    bone(m, s > 0 ? 'thighL' : 'thighR', 'stoff', '#2c3440').tube([[s * 0.12, 0.6, 0.002, 0.108, 0.122], [s * 0.12, 0.82, 0, 0.122, 0.138], [s * 0.12, 1.06, 0, 0.125, 0.144]], 10, { open: true });
+    bone(m, s > 0 ? 'shinL' : 'shinR', 'stoff', '#2c3440').tube([[s * 0.12, 0.27, 0, 0.106, 0.114], [s * 0.12, 0.42, -0.006, 0.108, 0.117], [s * 0.12, 0.6, 0.002, 0.1, 0.112]], 10, { open: true });
+  }
+  bone(m, 'head', 'glas', '#1d2a30').box(0.21, 0.07, 0.05, { at: [0, y + 0.14, 0.118], bevel: 0.02 });
+  bone(m, 'chest', 'stoff', '#5d5a3a').tube([[0, 1.36, 0, 0.205, 0.168], [0, 1.5, 0, 0.224, 0.184], [0, 1.66, 0, 0.215, 0.175]], 14, { boxy: 2.6 });
+  bone(m, 'chest', 'stoff', '#e8dc9a').box(0.42, 0.05, 0.372, { at: [0, 1.46, 0], bevel: 0.01 });
 }
 
 /** Panzerfahrer: gepolsterte Haube mit Wülsten und Kopfhörern, Brille auf der Stirn, Kehlkopfmikrofon. */

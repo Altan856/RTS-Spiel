@@ -316,7 +316,7 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 205. Große Schiffe brechen auseinander: Bug und Heck richten sich auf, Rettungsinseln treiben davon
 - [x] 202. Neue Animationen: Panzer verlieren Ketten und Besatzung, Soldaten werfen sich hin und bergen Verletzte
 - [x] 203. Neue Animation: sichtbares Ein- und Aussteigen, Heckrampe am Truppentransporter
-- [ ] 206. Neue Animationen: arbeitende Fabrik und Flughafen, Deckmannschaft, Raketenluken, Nachladen und Hülsen
+- [x] 206. Neue Animationen: arbeitende Fabrik und Flughafen, Deckmannschaft, Raketenluken, Nachladen und Hülsen
 - [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 

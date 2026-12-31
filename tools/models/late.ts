@@ -550,20 +550,24 @@ function longRange(s: Style): ModelSource {
     // Offene Rakete auf Schiene: Rumpf, Gefechtskopf, Leitwerk
     turret.use('metall', STEEL).box(0.5, 0.18, 4.6, { at: [0, -0.02, 0.6], bevel: 0.02 });
     for (const z of [-1.2, 0.4, 1.9]) turret.use('metall', DARK).box(0.9, 0.24, 0.16, { at: [0, 0.08, z], bevel: 0.02 });
+  });
+  // Die Rakete ist ein eigenes Teil: Nach dem Schuss ist die Schiene leer, bis die nächste aus dem Magazin hochkommt
+  const rocket = new Mesh();
+  if (s.look !== 'usa') rocket.group({ at: [0, 0.95, -0.5], rot: [-tilt, 0, 0] }, () => {
     const body = s.look === 'china' ? '#5a6a3c' : s.look === 'grf' ? '#8d8468' : '#6a6c5a';
     const head = s.look === 'china' ? s.trim : s.look === 'grf' ? '#93432c' : '#c9c5b6';
-    turret.use('lack', body).cylinder(0.4, 0.4, 3.6, 20, { at: [0, 0.68, -1.55], rot: FORWARD, bevel: 0.03 });
-    turret.use('lack', head).lathe([[0.4, 0], [0.36, 0.5], [0.22, 1.05], [0.06, 1.42], [0, 1.45]], 20, { at: [0, 0.68, 2.05], rot: FORWARD });
-    turret.use('lack', 'T').cylinder(0.408, 0.408, 0.2, 20, { at: [0, 0.68, 1.5], rot: FORWARD, bevel: 0 });
-    for (const z of [-0.6, 0.6]) turret.use('metall', DARK).cylinder(0.408, 0.408, 0.05, 20, { at: [0, 0.68, z], rot: FORWARD, bevel: 0 });
-    turret.use('metall', '#17150f').cylinder(0.3, 0.34, 0.2, 16, { at: [0, 0.68, -1.74], rot: FORWARD, bevel: 0 });
-    for (let k = 0; k < 4; k++) turret.use('lack', body, 0.85).box(0.04, 0.62, 0.7, { at: [Math.sin(k * 1.571 + 0.785) * 0.36, 0.68 + Math.cos(k * 1.571 + 0.785) * 0.36, -1.25], rot: [0, 0, -(k * 1.571 + 0.785)], top: [1, 0.5], shift: [0, -0.12], bevel: 0 });
+    rocket.use('lack', body).cylinder(0.4, 0.4, 3.6, 20, { at: [0, 0.68, -1.55], rot: FORWARD, bevel: 0.03 });
+    rocket.use('lack', head).lathe([[0.4, 0], [0.36, 0.5], [0.22, 1.05], [0.06, 1.42], [0, 1.45]], 20, { at: [0, 0.68, 2.05], rot: FORWARD });
+    rocket.use('lack', 'T').cylinder(0.408, 0.408, 0.2, 20, { at: [0, 0.68, 1.5], rot: FORWARD, bevel: 0 });
+    for (const z of [-0.6, 0.6]) rocket.use('metall', DARK).cylinder(0.408, 0.408, 0.05, 20, { at: [0, 0.68, z], rot: FORWARD, bevel: 0 });
+    rocket.use('metall', '#17150f').cylinder(0.3, 0.34, 0.2, 16, { at: [0, 0.68, -1.74], rot: FORWARD, bevel: 0 });
+    for (let k = 0; k < 4; k++) rocket.use('lack', body, 0.85).box(0.04, 0.62, 0.7, { at: [Math.sin(k * 1.571 + 0.785) * 0.36, 0.68 + Math.cos(k * 1.571 + 0.785) * 0.36, -1.25], rot: [0, 0, -(k * 1.571 + 0.785)], top: [1, 0.5], shift: [0, -0.12], bevel: 0 });
   });
   const at: P3 = [0, 1.3, -1.2];
   return {
-    name: nameOf(s, 'taifun'), parts: [{ name: 'hull', mesh: m }, { name: 'turret', mesh: turret, at }, { name: 'gear', mesh: gear }],
+    name: nameOf(s, 'taifun'), parts: [{ name: 'hull', mesh: m }, { name: 'turret', mesh: turret, at }, ...(s.look === 'usa' ? [] : [{ name: 'barrel', mesh: rocket, at }]), { name: 'gear', mesh: gear }],
     surface: vehicleSurface({
-      livery: s.livery, dustHeight: 1.4, place: { turret: at }, noBottom: ['hull'], alone: ['turret'],
+      livery: s.livery, dustHeight: 1.4, place: { turret: at, ...(s.look !== 'usa' && { barrel: at }) }, noBottom: ['hull'], alone: s.look === 'usa' ? ['turret'] : ['turret', 'barrel'],
       soot: [{ part: 'turret', at: [0, 1.6, -3.3], radius: 1, strength: 0.8 }, { part: 'hull', at: [0, 1.2, -3.0], radius: 0.9, strength: 0.6 }],
       decals: [stripe('hull', [0, s.look === 'grf' ? 2.15 : 2.34, s.look === 'grf' ? 1.55 : 2.4], [1.5, 0.22]), number('hull', 1, [1.24, 1.3, 2.4], '15'), number('hull', -1, [-1.24, 1.3, 2.4], '15')],
     }),

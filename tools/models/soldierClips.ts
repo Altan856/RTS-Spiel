@@ -437,6 +437,29 @@ function flee(t: number): Pose {
   return { ...run(t, false), ...NOWHERE, handL: [0.28, 1.28 - s * 0.16, 0.08 - s * 0.36], handR: [-0.28, 1.28 + s * 0.16, 0.08 + s * 0.36] };
 }
 
+/** Startzeichen am Katapult: im Ausfallschritt tief in die Knie, ein Arm weist zum Bug, der andere hinten hoch. */
+const launchSign = sequence({ ...base, ...NOWHERE, handL: [0.32, 1.1, 0.1], handR: [-0.32, 1.1, 0.1] }, [
+  [0.3, { handR: [-0.3, 2.25, 0.1], handL: [0.3, 1.2, 0.2], hips: [0, 1.0, 0] }],
+  [0.6, { handR: [-0.24, 2.3, 0.14] }],
+  [0.95, { hips: [0, 0.62, 0.06], hipsRot: [0.45, 0, 0], spine: [0.25, 0, 0], chest: [0.1, -0.15, 0], head: [-0.5, 0, 0], footL: [0.16, 0.12, 0.62], footR: [-0.2, 0.2, -0.62], footPitchR: 1.0, handL: [0.3, 0.78, 1.18], handR: [-0.42, 1.25, -0.62] }],
+  [2.2, { hips: [0, 0.6, 0.08] }],
+  [2.8, { hips: [0, 1.04, 0], hipsRot: [0, 0, 0], spine: [0, 0, 0], chest: [0, 0, 0], head: [0, 0, 0], footL: [0.19, 0.12, 0.06], footR: [-0.2, 0.12, -0.08], footPitchR: 0, handL: [0.32, 1.1, 0.1], handR: [-0.32, 1.1, 0.1] }],
+]);
+
+/** Einweiser: Beide Arme schwingen über dem Kopf auf und zu. */
+function waveIn(t: number): Pose {
+  const s = 0.5 - 0.5 * cos((t / 1.4) * TAU);
+  return { ...idle(0), ...NOWHERE, head: [-0.12, 0, 0], handL: [mix(0.72, 0.16, s), mix(1.75, 2.42, s), 0.14], handR: [mix(-0.72, -0.16, s), mix(1.75, 2.42, s), 0.14] };
+}
+
+/** Geht oder steht mit freien Händen. */
+function empty(p: Pose, swing = 0): Pose {
+  return { ...p, ...NOWHERE, handL: [0.31, 1.02 + Math.abs(swing) * 0.05, 0.04 - swing * 0.26], handR: [-0.31, 1.02 + Math.abs(swing) * 0.05, 0.04 + swing * 0.26] };
+}
+
+/** Trägt eine Rakete vor der Brust. */
+const carry = (t: number): Pose => ({ ...walk(t), ...NOWHERE, handL: [0.26, 1.28, 0.36], handR: [-0.26, 1.28, 0.36] });
+
 /** Ergibt sich: steht mit erhobenen Händen da und schaut sich um. */
 function surrender(t: number): Pose {
   const i = idle(t);
@@ -482,6 +505,11 @@ function drag(t: number): Pose {
 export const CLIPS: Clip[] = [
   { name: 'abgefuehrt', duration: WALK_SECONDS, loop: true, pose: led },
   { name: 'fliehen', duration: RUN_SECONDS, loop: true, pose: flee },
+  { name: 'startzeichen', duration: 2.8, loop: false, pose: launchSign },
+  { name: 'einwinken', duration: 1.4, loop: true, pose: waveIn },
+  { name: 'frei_gehen', duration: WALK_SECONDS, loop: true, pose: (t) => empty(walk(t), cos((t / WALK_SECONDS) * TAU)) },
+  { name: 'frei_stehen', duration: 6, loop: true, pose: (t) => empty(idle(t)) },
+  { name: 'tragen', duration: WALK_SECONDS, loop: true, pose: carry },
   { name: 'ergeben', duration: 6, loop: true, pose: surrender },
   { name: 'verwundet', duration: 6, loop: true, pose: wounded },
   { name: 'hinwerfen', duration: 1.1, loop: false, pose: dive },
