@@ -3952,3 +3952,14 @@ button:focus-visible {
 #mon.minus {
   color: #ff7a66;
 }
+
+/* Versionsnummer, damit beim Testen klar ist, welcher Stand läuft */
+.version {
+  color: #7fe3d2;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+#menu > header .version {
+  margin: 6px 0 0;
+}

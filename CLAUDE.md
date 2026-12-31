@@ -11,6 +11,7 @@ Der Plan steht in BAUPLAN.md. Der spielbare Browser-Prototyp liegt in `prototyp/
 - Baue und starte das Spiel nach jeder Änderung selbst in einem Headless-Browser, sieh dir Screenshots an und behebe alle Fehler, bevor du „fertig“ sagst.
 - Sag mir am Ende jedes Schritts, was ich im Spiel ausprobieren soll.
 - Mach nach jedem funktionierenden Schritt einen Git-Commit, damit die Test-Webadresse den neuen Stand zeigt.
+- Erhöhe vor jedem Hochladen `GAME_VERSION` in `src/data/game.ts` um 1 und schreib mir im Chat, welche Nummer ich im Spiel sehen muss.
 - Verlange nie von mir, etwas lokal zu installieren oder im Terminal auszuführen.
 - Prüfe die installierte Three.js-Version und halte dich an deren Dokumentation, statt Befehle zu raten.
 

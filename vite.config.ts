@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import { smallTextures } from './tools/build/smallTextures.ts';
-import { GAME_GENRE, GAME_NAME, GAME_SLOGAN } from './src/data/game.ts';
+import { GAME_GENRE, GAME_NAME, GAME_SLOGAN, GAME_VERSION } from './src/data/game.ts';
 import { BENCHMARK } from './src/data/graphics.ts';
 
 /** Beschreibung für „Zum Startbildschirm hinzufügen“. Der Name kommt aus `game.ts`. */
@@ -11,7 +11,7 @@ const MANIFEST = JSON.stringify({
 });
 
 const PLACEHOLDERS: Record<string, string> = {
-  '%GAME_NAME%': GAME_NAME, '%GAME_GENRE%': GAME_GENRE, '%GAME_SLOGAN%': GAME_SLOGAN,
+  '%GAME_NAME%': GAME_NAME, '%GAME_GENRE%': GAME_GENRE, '%GAME_SLOGAN%': GAME_SLOGAN, '%GAME_VERSION%': String(GAME_VERSION),
   '%UNITS%': String(BENCHMARK.presets.gemischt.units),
   '%SECONDS%': String(BENCHMARK.seconds),
 };
