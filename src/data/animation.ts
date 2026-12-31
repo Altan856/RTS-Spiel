@@ -192,7 +192,16 @@ export const TANK_WRECK = {
   /** So lange brennt und raucht ein Wrack. */
   fireFor: 8,
   smokeFor: 13,
+  /** Anteil der Kettenfahrzeuge, denen eine Kette reißt, ab wann und wie lange sie abläuft. */
+  torn: 0.6,
+  tornAt: 0.2,
+  tornFor: 0.9,
+  /** Stichflammen aus der Luke: von wann bis wann, wenn der Turm noch sitzt. */
+  hatch: [0.35, 3.4] as const,
+  hatchAt: 2.3,
 };
+/** Treffer auf ein Fahrzeug: ab diesem Anteil seines Lebens schaukelt es, und wie stark höchstens. */
+export const TANK_HIT = { from: 0.035, full: 0.22, kick: 1.5 };
 
 /** Explosionen: Größe der Feuerbälle, bei kleinen Treffern und bei großen. Große hinterlassen eine Rauchsäule. */
 /** Flammen: Obergrenze (je Grafikstufe weniger, siehe `graphics.ts`), Stellen je Einheit Halbmesser einer brennenden Fläche, Grundgröße, Sekunden bis eine Fläche ganz lodert. */

@@ -19,7 +19,7 @@ import { footprint, freeCellNear, isBlocked } from './pathing';
 import type { Building, DamageSource, Entity, Projectile, Team, Unit, World, Wreck } from './types';
 import { allied, buildingsChanged, distanceTo, flaresOf, isHuman, isSeen, atPeace } from './world';
 import { earn } from './income';
-import { breakOut, ejectPilot, isWounded } from './captives';
+import { bailCrew, breakOut, ejectPilot, isWounded } from './captives';
 
 /** Geparkte und rollende Jets sind für Bodenwaffen Fahrzeuge. */
 export const isGrounded = (u: Unit): boolean => u.flight !== null && u.flight.alt < FLIGHT.groundedBelow;
@@ -612,6 +612,7 @@ function leaveWreck(w: World, u: Unit): void {
   w.wrecks.push({
     id: w.nextId++, type: u.type, team: u.team, x: u.x, z: u.z, heading: u.heading, turretAngle: u.turret - u.heading, age: 0, turret,
   });
+  if (u.def.heavyTurret && !turret) bailCrew(w, u);
 }
 
 function freeCells(w: World, b: Building): void {

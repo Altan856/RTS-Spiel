@@ -20,7 +20,7 @@ const ROLES: Partial<Record<Weapon, (m: Mesh, u: Uniform) => void>> = { scharf: 
 const WEAPONS: Record<Weapon, (m: Mesh) => void> = { gewehr: rifle, werfer: launcher, scharf: sniperRifle, rohr: mortarTube, koffer: medicCase, tasche: breacher, schwer: heavyGun, chef: rifle, keine: hammer };
 
 /** `look`: Uniform eines Landes, ohne Angabe die des Syndikats. */
-export function soldier(name: string, weapon: Weapon, look = '', wear: 'arbeiter' | 'pilot' | 'haeftling' = 'arbeiter'): ModelSource {
+export function soldier(name: string, weapon: Weapon, look = '', wear: keyof typeof CIVILIAN = 'arbeiter'): ModelSource {
   const m = new Mesh();
   const u = weapon === 'keine' ? CIVILIAN[wear] : UNIFORMS[look]!;
   // Der Commander trägt je nach Land statt der Weste einen Rock oder Mantel
@@ -30,7 +30,7 @@ export function soldier(name: string, weapon: Weapon, look = '', wear: 'arbeiter
   else if (weapon !== 'keine') vest(m, u, weapon);
   head(m, u, weapon);
   for (const s of SIDES) limbs(m, u, s, coat ?? 'H', weapon);
-  if (weapon === 'keine') ({ arbeiter: workKit, pilot: flightKit, haeftling: jailKit })[wear](m);
+  if (weapon === 'keine') ({ arbeiter: workKit, pilot: flightKit, haeftling: jailKit, fahrer: tankerKit })[wear](m);
   ROLES[weapon]?.(m, u);
   if (weapon !== 'keine' || wear === 'arbeiter') WEAPONS[weapon](m);
   return {
@@ -242,6 +242,17 @@ function flightKit(m: Mesh): void {
     bone(m, s > 0 ? 'thighL' : 'thighR', 'stoff', '#4f5742').box(0.13, 0.2, 0.05, { at: [s * 0.12, 0.72, 0.12], bevel: 0.015 });
   }
   bone(m, 'chest', 'metall', '#b9bec0').box(0.09, 0.09, 0.025, { at: [0, 1.4, 0.19], bevel: 0.01 });
+}
+
+/** Panzerfahrer: gepolsterte Haube mit Wülsten und Kopfhörern, Brille auf der Stirn, Kehlkopfmikrofon. */
+function tankerKit(m: Mesh): void {
+  const y = 1.84;
+  bone(m, 'head', 'stoff', '#26282a').lathe([[0.135, -0.04], [0.145, 0.02], [0.142, 0.08], [0.12, 0.13], [0.075, 0.165], [0, 0.18]], 16, { at: [0, y + 0.17, -0.005] });
+  for (const x of [-0.07, 0, 0.07]) m.use('stoff', '#34373a').box(0.032, 0.035, 0.24, { at: [x, y + 0.31 - Math.abs(x) * 0.35, -0.01], bevel: 0.012 });
+  for (const s of SIDES) m.use('gummi', '#17191a').box(0.05, 0.13, 0.11, { at: [s * 0.135, y + 0.06, -0.01], bevel: 0.02 });
+  bone(m, 'head', 'glas', '#1d2a30').box(0.2, 0.06, 0.05, { at: [0, y + 0.225, 0.12], rot: [-0.3, 0, 0], bevel: 0.02 });
+  bone(m, 'chest', 'gummi', '#1b1d1e').box(0.13, 0.04, 0.03, { at: [0, y - 0.05, 0.085], bevel: 0.01 });
+  bone(m, 'chest', 'lack', 'T').box(0.1, 0.07, 0.012, { at: [0.09, 1.56, 0.148], bevel: 0 });
 }
 
 /** Häftling: kurze Haare, Nummer auf Brust und Rücken. */

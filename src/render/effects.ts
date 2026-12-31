@@ -1069,6 +1069,14 @@ export class Effects {
     }
   }
 
+  /** Munition brennt ab: Eine Stichflamme schießt aus der Luke und wird langsam kleiner. `t` von 0 bis 1. */
+  hatchFire(x: number, y: number, z: number, t: number, dt: number): void {
+    const power = Math.sin(Math.min(1, t * 6) * Math.PI * 0.5) * (1 - t) ** 0.6 * (0.8 + 0.2 * Math.sin(t * 60));
+    for (let i = 0; i < 3; i++) if (chance(60, dt)) this.fire.add(x + mid() * 0.25, y + rnd() * 0.6, z + mid() * 0.25, mid() * 0.9, (8 + rnd() * 6) * power, mid() * 0.9, 0.28 + rnd() * 0.18, 0.7 * power + 0.2, 1.5 * power + 0.3, [1, 0.62 + rnd() * 0.25, 0.2, 0.95]);
+    if (chance(26 * power, dt)) this.sparks(x, y + 0.8, z, 3);
+    if (chance(12, dt)) this.smoke.add(x, y + 3.4 * power + 0.6, z, mid(), 3 + rnd(), mid(), 1.6 + rnd(), 0.8, 3, [0.08, 0.07, 0.065, 0.55]);
+  }
+
   /** Brennende Trümmer eines Gebäudes. */
   burningRuin(x: number, y: number, z: number, size: number, age: number, dt: number): void {
     const heat = Math.max(0, 1 - age / RUIN.burnFor);

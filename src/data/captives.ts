@@ -20,11 +20,13 @@ export const CAPTIVES = {
   /** Schritttempo auf dem Weg ins Gefängnis. */
   pace: 2.7,
   /** Geld bei der Einlieferung, und je Häftling und Sekunde. Ohne Landweg wird er für einen Teil ausgetauscht. */
-  reward: { pilot: 400, verwundet: 150 },
+  reward: { pilot: 400, besatzung: 200, verwundet: 150 },
   perSecond: 0.6,
   exchange: 0.5,
-  /** Geld für einen geretteten eigenen Piloten. Verletzte Soldaten kämpfen mit diesem Teil ihrer Leben weiter. */
-  rescued: 250,
+  /** Geld für gerettete eigene Leute. Verletzte Soldaten kämpfen mit diesem Teil ihrer Leben weiter. */
+  rescued: { pilot: 250, besatzung: 120 },
+  /** Panzer, denen der Turm nicht wegfliegt: So oft steigt noch einer aus, so weit rennt er weg, so schnell, und so lange braucht er aus der Luke. */
+  crew: { share: 0.6, run: [7, 11], pace: 5.4, climb: 0.7, delay: 0.5 },
   revived: 0.4,
   /** So viele Ausbrecher greifen höchstens wieder zur Waffe, wenn das Gefängnis fällt. */
   breakout: 6,

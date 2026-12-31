@@ -47,7 +47,7 @@ describe('Gefangene', () => {
     const before = w.money[0];
     run(w, 2);
     expect(w.captives.length).toBe(1);
-    expect(w.money[0]).toBeGreaterThanOrEqual(before + CAPTIVES.rescued);
+    expect(w.money[0]).toBeGreaterThanOrEqual(before + CAPTIVES.rescued.pilot);
     run(w, CAPTIVES.lieFor + 1);
     expect(w.captives.length).toBe(0);
   });
@@ -71,5 +71,17 @@ describe('Gefangene', () => {
     expect(w.captives.length).toBe(3);
     expect(w.captives.every((c) => c.kind === 'pilot' && c.lands > w.time + 3)).toBe(true);
     expect(loadWorld(JSON.parse(JSON.stringify(saveWorld(w))))!.captives.length).toBe(3);
+  });
+
+  it('aus manchem Panzer kommt noch jemand heraus, rennt weg und lässt sich dann festnehmen', () => {
+    const { w, at } = setup();
+    let out = 0;
+    for (let i = 0; i < 12; i++) destroy(w, spawnUnit(w, 'bulle', 1, at[0] + (i % 4) * 7, at[1] + Math.floor(i / 4) * 7), null);
+    out = w.captives.length;
+    expect(out).toBeGreaterThan(0);
+    expect(out).toBeLessThan(12);
+    expect(w.captives.every((c) => c.kind === 'besatzung' && c.flee)).toBe(true);
+    run(w, 5);
+    expect(w.captives.every((c) => !c.flee)).toBe(true);
   });
 });

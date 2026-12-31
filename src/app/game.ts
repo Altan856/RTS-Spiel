@@ -1066,7 +1066,7 @@ export class Game {
         if (e.building.team === HUMAN && e.amount >= 1) this.session.notes.push({ x: e.building.x, y: e.building.y + e.building.def.height, z: e.building.z, text: `+${Math.round(e.amount)}`, color: '#ffd35a', age: 0, calm: true });
         break;
       case 'captive': {
-        const who = e.kind === 'pilot' ? 'Pilot' : 'Verletzter';
+        const who = { pilot: 'Pilot', besatzung: 'Panzerfahrer', verwundet: 'Verletzter' }[e.kind];
         const note = (text: string, color: string): void => void this.session.notes.push({ x: e.x, y: heightAt(e.x, e.z) + 2, z: e.z, text, color, age: 0, calm: true });
         if (e.what === 'ausbruch') {
           if (e.team === HUMAN) this.alarm({ x: e.x, z: e.z }, `Ausbruch! ${e.amount} Gefangene sind frei`);
@@ -1080,7 +1080,7 @@ export class Game {
           this.showToast(`${who} eingeliefert: +${e.amount}`, true);
           this.audio.play('ready');
         } else if (e.what === 'ausgetauscht') this.showToast(`${who} gegen Geld ausgetauscht: +${e.amount}`, true);
-        else if (e.what === 'gerettet') this.showToast(e.amount ? `Eigener Pilot gerettet: +${e.amount}` : 'Verletzter gerettet, er kämpft weiter', true);
+        else if (e.what === 'gerettet') this.showToast(e.amount ? `Eigener ${who} gerettet: +${e.amount}` : 'Verletzter gerettet, er kämpft weiter', true);
         else this.showToast(`${who} gestellt. Bau ein Gefängnis, dann bringt er Geld`);
         break;
       }

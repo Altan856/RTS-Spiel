@@ -8,11 +8,11 @@ import { InstanceBatch, paintFor, pose as matrixOf } from '../instances';
 import { surfaceMaterial } from '../surface';
 import { CLIP_FPS, type SoldierModel } from '../models/skeletonBake';
 
-export type ClipName = 'stehen' | 'laufen' | 'laufen_zielen' | 'feuern' | 'sterben_hinten' | 'sterben_vorn' | 'sterben_explosion' | 'schirm' | 'seil' | 'heilen' | 'arbeiten' | 'moerser' | 'knien_feuern' | 'liegen_feuern' | 'sichern' | 'zeichen' | 'jubeln' | 'gehen' | 'nachladen' | 'ruhen' | 'deckung' | 'abgefuehrt' | 'ergeben' | 'verwundet' | 'hinwerfen' | 'taumeln' | 'ziehen';
+export type ClipName = 'stehen' | 'laufen' | 'laufen_zielen' | 'feuern' | 'sterben_hinten' | 'sterben_vorn' | 'sterben_explosion' | 'schirm' | 'seil' | 'heilen' | 'arbeiten' | 'moerser' | 'knien_feuern' | 'liegen_feuern' | 'sichern' | 'zeichen' | 'jubeln' | 'gehen' | 'nachladen' | 'ruhen' | 'deckung' | 'abgefuehrt' | 'fliehen' | 'ergeben' | 'verwundet' | 'hinwerfen' | 'taumeln' | 'ziehen';
 /** Bewegungen, die mit jedem Schuss von vorn beginnen. */
 const FIRING: ReadonlySet<ClipName> = new Set(['feuern', 'moerser', 'knien_feuern', 'liegen_feuern']);
 
-const STRIDING: ReadonlySet<ClipName> = new Set(['laufen', 'laufen_zielen', 'gehen', 'abgefuehrt', 'ziehen']);
+const STRIDING: ReadonlySet<ClipName> = new Set(['laufen', 'laufen_zielen', 'gehen', 'abgefuehrt', 'ziehen', 'fliehen']);
 
 export interface SoldierPose {
   x: number;

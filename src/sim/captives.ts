@@ -50,11 +50,39 @@ export function isWounded(w: World, u: Unit): boolean {
   return true;
 }
 
+/** Der Panzer brennt, aber der Turm ist noch drauf: Einer aus der Besatzung kommt vielleicht heraus und rennt weg. */
+export function bailCrew(w: World, u: Unit): void {
+  const { share, run, delay } = C.crew;
+  if (w.rng.next() >= share) return;
+  const before = w.captives.length;
+  addCaptive(w, 'besatzung', u.team, u.x, u.z, u.heading, delay);
+  if (w.captives.length === before) return;
+  const c = w.captives[before]!;
+  const turn = u.heading + Math.PI + w.rng.centered() * 2.4;
+  const far = run[0] + w.rng.next() * (run[1] - run[0]);
+  c.flee = [u.x + Math.sin(turn) * far, u.z + Math.cos(turn) * far];
+}
+
+/** Rennt weg, bis er weit genug ist oder etwas im Weg steht. */
+function flee(w: World, c: Captive, dt: number): void {
+  const [dx, dz] = [c.flee![0] - c.x, c.flee![1] - c.z];
+  const far = Math.hypot(dx, dz);
+  const way = C.crew.pace * dt;
+  c.heading = Math.atan2(dx, dz);
+  const [x, z] = [c.x + (dx / far) * way, c.z + (dz / far) * way];
+  if (far <= way || isBlocked(w, cellAt(x, z)) || SEA_CELLS[cellAt(x, z)]) c.flee = undefined;
+  else [c.x, c.z] = [x, z];
+}
+
 export function stepCaptives(w: World, dt: number): void {
   if (!w.captives.length) return;
   for (const c of w.captives) {
     [c.prevX, c.prevZ] = [c.x, c.z];
     if (w.time < c.lands) continue;
+    if (c.flee) {
+      flee(w, c, dt);
+      continue;
+    }
     if (c.jail !== null) walk(w, c, dt);
     if (!c.gone) meet(w, c, dt);
     if (!c.gone && c.jail === null && w.time > c.until) c.gone = true;
@@ -128,8 +156,8 @@ const gateOf = (w: World, b: Building): number => freeCellNear(w, cellAt(...inFr
 function rescue(w: World, c: Captive): void {
   c.gone = true;
   let amount = 0;
-  if (c.kind === 'pilot') {
-    amount = C.rescued;
+  if (c.kind !== 'verwundet') {
+    amount = C.rescued[c.kind];
     earn(w, c.team, amount);
   } else {
     const u = spawnUnit(w, 'schuetze', c.team, c.x, c.z, { heading: c.heading });
@@ -166,7 +194,7 @@ function walk(w: World, c: Captive, dt: number): void {
     return;
   }
   // Verletzte humpeln
-  const way = Math.min(far, C.pace * (c.kind === 'pilot' ? 1 : 0.75) * dt);
+  const way = Math.min(far, C.pace * (c.kind === 'verwundet' ? 0.75 : 1) * dt);
   c.heading = Math.atan2(dx, dz);
   const [x, z] = [c.x + (dx / far) * way, c.z + (dz / far) * way];
   if (isBlocked(w, cellAt(x, z)) && !isBlocked(w, cellAt(c.x, c.z)) && Math.hypot(gx - c.x, gz - c.z) > 3) c.repathIn = 0;

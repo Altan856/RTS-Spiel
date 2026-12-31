@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WALLS } from '../data/walls';
 import { clamp, lerp, lerpAngle, smoothstep, wrapAngle } from '../core/math';
-import { BOMBER, CONTRAIL, ELEVATION, VAPOUR, HELI, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SHIPBREAK, SOLDIER_MOTION, TANK_WRECK, TURRETS } from '../data/animation';
+import { BOMBER, CONTRAIL, ELEVATION, VAPOUR, HELI, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SHIPBREAK, SOLDIER_MOTION, TANK_HIT, TANK_WRECK, TURRETS } from '../data/animation';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import type { Look } from '../data/construction';
 import { COUNTRIES, type CountryType } from '../data/countries';
@@ -34,7 +34,7 @@ import {
 import { FreighterRenderer, JetRenderer, ShipRenderer, SpinningModel } from './animated/structures';
 import { TrackMarks } from './animated/trackMarks';
 import { BuildingLife } from './life';
-import { fireVehicle, isVehicle, moveVehicle, newVehiclePose, type TurretOffset, type VehiclePose, VehicleRenderer, type VehicleType } from './animated/vehicles';
+import { fireVehicle, isVehicle, moveVehicle, newVehiclePose, shakeVehicle, type TurretOffset, type VehiclePose, VehicleRenderer, type VehicleType } from './animated/vehicles';
 import type { Effects } from './effects';
 import { InstanceBatch, paintFor, pose } from './instances';
 import { type Model, type ModelAssets, type SoldierName } from './models/assets';
@@ -201,7 +201,7 @@ export class EntityRenderer {
   ) {
     const { models, soldiers } = assets;
     for (const [name, model] of Object.entries(models)) this.addModel('', name, model);
-    for (const name of ['schuetze', 'rakete', 'pilot'] as const) this.soldiers.set(name, { renderer: new SoldierRenderer(scene, soldiers[name]), model: soldiers[name] });
+    for (const name of ['schuetze', 'rakete', 'pilot', 'fahrer'] as const) this.soldiers.set(name, { renderer: new SoldierRenderer(scene, soldiers[name]), model: soldiers[name] });
     this.buildings = new BuildingRenderer(scene, models);
     this.life = new BuildingLife(scene, assets);
     this.freighters.set('frachter', new FreighterRenderer(scene, models.frachter));
@@ -417,6 +417,10 @@ export class EntityRenderer {
     let p = this.vehiclePoses.get(u);
     if (!p || Math.hypot(x - p.x, z - p.z) > MAX_JUMP) this.vehiclePoses.set(u, (p = newVehiclePose(type, x, z, heading, turret)));
     const before = p.velocity;
+    // Kräftiger Treffer seit dem letzten Bild: Der Panzer schaukelt
+    const lost = ((p.hp ?? u.hp) - u.hp) / u.maxHp;
+    p.hp = u.hp;
+    if (lost > TANK_HIT.from) shakeVehicle(p, clamp(lost / TANK_HIT.full, 0.25, 1));
     moveVehicle(p, x, z, heading, turret, dt);
     p.ground = Math.max(p.ground, onRamp(u));
     const step = this.shownWorld && u.exit?.into ? footing(this.shownWorld, u) : null;
@@ -934,12 +938,14 @@ const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
       if (w.time < c.lands) continue;
       const [x, z] = [lerp(c.prevX, c.x, alpha), lerp(c.prevZ, c.z, alpha)];
       if (!this.inView(x, z) || !isVisibleAt(w, x, z)) continue;
-      const { renderer, model } = c.kind === 'pilot' ? pilots : this.soldierOf(c.team, 'schuetze');
+      const { renderer, model } = c.kind === 'pilot' ? pilots : c.kind === 'besatzung' ? this.soldiers.get('fahrer')! : this.soldierOf(c.team, 'schuetze');
       let p = this.captivePoses.get(c.id);
       if (!p) this.captivePoses.set(c.id, (p = newSoldierPose(x, z, c.id, c.heading)));
       const walking = c.jail !== null;
-      moveSoldier(model, p, { x, z, heading: c.heading, turret: c.heading, speed: 0, engaged: false, doing: walking ? 'abgefuehrt' : c.kind === 'pilot' ? 'ergeben' : 'verwundet' }, dt);
-      renderer.draw(c.team, p, heightAt(x, z), p.heading);
+      moveSoldier(model, p, { x, z, heading: c.heading, turret: c.heading, speed: 0, engaged: false, doing: c.flee ? 'fliehen' : walking ? 'abgefuehrt' : c.kind === 'verwundet' ? 'verwundet' : 'ergeben' }, dt);
+      // Wer aus der Luke klettert, springt erst vom Panzer herunter
+      const out = c.flee ? clamp(1 - (w.time - c.lands) / CAPTIVES.crew.climb, 0, 1) : 0;
+      renderer.draw(c.team, p, heightAt(x, z) + 2 * Math.sqrt(out), p.heading);
     }
     for (const id of this.captivePoses.keys()) if (!seen.has(id)) this.captivePoses.delete(id);
   }
@@ -1070,8 +1076,11 @@ const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
     let p = this.wreckPoses.get(r);
     if (!p) this.wreckPoses.set(r, (p = newVehiclePose(r.type, r.x, r.z, r.heading, r.heading + r.turretAngle)));
     moveVehicle(p, r.x, r.z, r.heading, r.heading + r.turretAngle, dt);
-    this.pick(this.vehicles, r.team, r.type)?.draw(r.team, p, 0, { sink, turret: this.turretOffset(r, p) });
-    if (dt > 0) this.effects.burningWreck(r.x, p.ground, r.z, r.age, dt);
+    this.pick(this.vehicles, r.team, r.type)?.draw(r.team, p, 0, { sink, turret: this.turretOffset(r, p), torn: this.tornTrack(r) });
+    if (dt <= 0) return;
+    this.effects.burningWreck(r.x, p.ground, r.z, r.age, dt);
+    const [from, to] = TANK_WRECK.hatch;
+    if (!r.turret && UNITS[r.type].heavyTurret && r.age > from && r.age < to) this.effects.hatchFire(r.x, p.ground + TANK_WRECK.hatchAt, r.z, (r.age - from) / (to - from), dt);
   }
 
   /** Abgeschossener Jet: Treffer, Schleudersitz, dann schraubt er sich brennend zu Boden. */
@@ -1184,6 +1193,13 @@ const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
     this.effects.burningHulk(x, ground, z, hs, hc, after, dt);
   }
   private readonly broken = new WeakSet<Wreck>();
+
+  /** Welche Kette reißt und wie weit sie schon abgelaufen ist. */
+  private tornTrack(r: Wreck): number {
+    const luck = (r.id * 0.618) % 1;
+    if (luck > TANK_WRECK.torn) return 0;
+    return (r.id % 2 ? 1 : -1) * clamp((r.age - TANK_WRECK.tornAt) / TANK_WRECK.tornFor, 0, 1);
+  }
 
   /** Der abgesprengte Turm fliegt im Bogen zu der Stelle, die die Simulation festgelegt hat. */
   private turretOffset(r: Wreck, p: VehiclePose): TurretOffset {

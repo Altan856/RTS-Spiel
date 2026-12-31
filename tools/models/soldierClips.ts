@@ -431,6 +431,12 @@ function led(t: number): Pose {
   return { ...w, ...NOWHERE, head: [0.22, w.head[1] * 0.5, 0], handL: [0.15 + swing * 0.01, 1.93, 0.02], handR: [-0.15 + swing * 0.01, 1.93, 0.02] };
 }
 
+/** Rennt ohne Waffe um sein Leben: Die Arme schwingen gegen die Beine. */
+function flee(t: number): Pose {
+  const s = cos((t / RUN_SECONDS - 0.04) * TAU);
+  return { ...run(t, false), ...NOWHERE, handL: [0.28, 1.28 - s * 0.16, 0.08 - s * 0.36], handR: [-0.28, 1.28 + s * 0.16, 0.08 + s * 0.36] };
+}
+
 /** Ergibt sich: steht mit erhobenen Händen da und schaut sich um. */
 function surrender(t: number): Pose {
   const i = idle(t);
@@ -475,6 +481,7 @@ function drag(t: number): Pose {
 
 export const CLIPS: Clip[] = [
   { name: 'abgefuehrt', duration: WALK_SECONDS, loop: true, pose: led },
+  { name: 'fliehen', duration: RUN_SECONDS, loop: true, pose: flee },
   { name: 'ergeben', duration: 6, loop: true, pose: surrender },
   { name: 'verwundet', duration: 6, loop: true, pose: wounded },
   { name: 'hinwerfen', duration: 1.1, loop: false, pose: dive },

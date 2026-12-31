@@ -596,6 +596,8 @@ export interface Captive {
   repathIn: number;
   checkIn?: number;
   told?: boolean;
+  /** Panzerfahrer: rennt vom Wrack weg, bis er dort ist. */
+  flee?: [number, number];
   /** Soldat, der gerade von selbst hingeht. */
   sent?: number;
   gone?: boolean;
