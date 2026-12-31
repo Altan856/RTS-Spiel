@@ -104,6 +104,9 @@ export const MARKING = { bonus: 1.18, seconds: 1.5 } as const;
  */
 export const ESCORT = { ring: 8, second: 1.5, ahead: 26, aside: 20, gather: 95, leash: 90, guardFrom: 3, guardShare: 0.34, swing: 0.14, late: 42, pace: 0.94, wait: 0.72, arrive: 5, room: 3, catchUp: 0.12, lead: 55, slowest: 0.12, /** So nah am Platz (Anteil der Länge) reicht es beim Ankern. */ near: 0.55, /** Wasser zwischen zwei Trägern nebeneinander. */ sister: 12 } as const;
 
+/** Schiffsformation: Wasser zwischen zwei Schiffen nebeneinander und hintereinander. */
+export const FLEET = { abreast: 15, astern: 12, /** So dicht liegen die gemerkten Punkte im Kielwasser der Kolonne, und so viele höchstens. */ stride: 4, wake: 160, /** So weit voraus steuert jeder in der Kolonne. */ look: 26, /** Liegt eines daneben, versucht es nach so vielen Sekunden noch einmal. */ again: 5 } as const;
+
 export const BATTLE_LINE = { together: 66, sight: 128, distance: 27, gap: 6, slide: 34, pace: 0.36, join: 40, room: 4, /** So weit dreht sich eine bestehende Linie je Neuberechnung höchstens (Bogenmaß). */ swing: 0.012 };
 
 export const STEERING = {
@@ -197,9 +200,9 @@ export const MARCH = {
 
 /** Aufstellungen. `wide`: Breite im Verhältnis zur Tiefe, `most`: höchstens so viele Meter breit. */
 export const FORMATIONS = {
-  linie: { name: 'Linie', text: 'Breite Front: Panzer vorn, Soldaten dahinter, Artillerie hinten. Volle Feuerkraft nach vorn.', wide: 3.4, most: 36 },
-  kolonne: { name: 'Kolonne', text: 'Schmal und lang: gut für Straßen, Brücken und schnelle Märsche.', wide: 0.25, most: 9.5 },
-  karree: { name: 'Karree', text: 'Panzer außen herum, Soldaten und Artillerie geschützt in der Mitte. Gut gegen Angriffe von allen Seiten.', wide: 1, most: 40 },
+  linie: { name: 'Linie', text: 'Breite Front: Panzer vorn, Soldaten dahinter, Artillerie hinten. Volle Feuerkraft nach vorn.', sea: 'Alle Schiffe nebeneinander, das größte in der Mitte.', wide: 3.4, most: 36 },
+  kolonne: { name: 'Kolonne', text: 'Schmal und lang: gut für Straßen, Brücken und schnelle Märsche.', sea: 'Alle Schiffe hintereinander im Kielwasser, das größte vorn. Gut für enges Wasser.', wide: 0.25, most: 9.5 },
+  karree: { name: 'Karree', text: 'Panzer außen herum, Soldaten und Artillerie geschützt in der Mitte. Gut gegen Angriffe von allen Seiten.', sea: 'Ring um das größte Schiff oder den Träger. Schützt nach allen Seiten.', wide: 1, most: 40 },
 } as const;
 export type Shape = keyof typeof FORMATIONS;
 export const SHAPES = Object.keys(FORMATIONS) as Shape[];

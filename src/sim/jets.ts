@@ -114,7 +114,12 @@ function fly(u: Unit, angle: number, pace: number, dt: number): void {
     angle += split.angle;
     if ((split.left -= dt) <= 0) u.flight!.split = null;
   }
-  u.heading = wrapAngle(u.heading + clamp(wrapAngle(angle - u.heading), -u.def.turnRate! * dt, u.def.turnRate! * dt));
+  // Erst in die Kurve legen, dann drehen, und vor dem Kurs wieder aufrichten
+  const f = u.flight!;
+  const top = u.def.turnRate!;
+  const wanted = clamp(wrapAngle(angle - u.heading) * FLIGHT.ease, -top, top);
+  f.yaw = (f.yaw ?? 0) + clamp(wanted - (f.yaw ?? 0), -top * FLIGHT.rollIn * dt, top * FLIGHT.rollIn * dt);
+  u.heading = wrapAngle(u.heading + f.yaw * dt);
   u.speed += (u.def.speed * pace - u.speed) * Math.min(1, dt * 1.6);
   u.x += Math.sin(u.heading) * u.speed * dt;
   u.z += Math.cos(u.heading) * u.speed * dt;
@@ -569,11 +574,25 @@ function onRoute(w: World, u: Unit, b: Building, dt: number): void {
         f.phase = 'fly';
         return;
       }
-      climbTo(f, 8, dt);
       const pz = dir * AIRFIELD.approach;
+      const away = Math.hypot(runway - u.x, pz - u.z);
+      // Auf Reiseflughöhe nach Hause, erst vor dem Platz geht es hinunter
+      climbTo(f, away > FLIGHT.descend ? cruiseOf(u.def) + (u.id % 3) * FLIGHT.stagger : 8, dt);
+      // Weit draußen fliegen Heimkehrer nebeneinander, zum Anflug reihen sie sich ein
+      const list = w.units.filter((o) => !o.dead && o.flight?.base === f.base && o.flight.phase === 'home').sort((a, c) => a.id - c.id);
+      const rank = list.indexOf(u);
+      const wide = (rank % 2 ? 1 : -1) * Math.ceil(rank / 2) * FLIGHT.abreast * clamp((away - 45) / 40, 0, 1);
+      const course = Math.atan2(runway - u.x, pz - u.z);
+      const lead = Math.min(away, 60);
+      const [ax, az] = [u.x + Math.sin(course) * lead, u.z + Math.cos(course) * lead];
+      // Quer versetzt zum gemeinsamen Weg: gemessen an dem, der zuerst losflog
+      const first = list[0]!;
+      const [cx, cz] = [Math.cos(course), -Math.sin(course)];
+      const off = rank ? wide - ((u.x - first.x) * cx + (u.z - first.z) * cz) : 0;
+      const shift = Math.hypot(first.x - u.x, first.z - u.z) < 90 ? clamp(off, -14, 14) * clamp((away - 45) / 40, 0, 1) : 0;
       // Weit weg vom Platz mit vollem Tempo, erst zum Anflug wird gedrosselt
-      const far = Math.hypot(runway - u.x, pz - u.z) > 45;
-      fly(u, Math.atan2(runway - u.x, pz - u.z), far ? 1.15 : FLIGHT.approachPace, dt);
+      const far = away > 45;
+      fly(u, Math.atan2(ax + cx * shift - u.x, az + cz * shift - u.z), far ? 1.15 : FLIGHT.approachPace, dt);
       if (Math.hypot(runway - u.x, pz - u.z) < 9) {
         const lane = laneToLand(w, u);
         if (lane !== null) [f.lane, f.phase] = [lane, 'final'];
@@ -617,7 +636,7 @@ function airborne(w: World, u: Unit, dt: number): void {
   const weapon = u.def.weapon!;
   // Jäger steigen dem Bomber hinterher
   const prey = u.target?.kind === 'unit' && !u.target.dead ? u.target.flight : null;
-  climbTo(f, Math.max(cruiseOf(u.def), prey ? prey.alt - 1.5 : 0), dt);
+  climbTo(f, Math.max(cruiseOf(u.def) + (u.id % 3) * FLIGHT.stagger, prey ? prey.alt - 1.5 : 0), dt);
   if (weapon.kind === 'bomb' && f.ammo > 0 && f.alt > BOMBING.ceiling && u.hp < u.maxHp * BOMBING.jettison.below) {
     const one = { kind: 'jet' as const, damage: weapon.damage, radius: weapon.splash ?? 4 };
     jettison(w, u, Array.from({ length: Math.ceil(f.ammo / 2) }, () => one));

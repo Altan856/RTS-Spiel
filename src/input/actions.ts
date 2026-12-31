@@ -252,7 +252,7 @@ export class Actions {
   setFormation(shape: Shape | ''): void {
     const units = this.session.selectedUnits().filter(canMarch);
     if (!this.command({ type: 'formation', units: ids(units), on: shape !== '', ...(shape && { shape }) })) return;
-    this.ui.toast(shape ? `${FORMATIONS[shape].name}: ${FORMATIONS[shape].text}` : 'Formation aufgelöst', true);
+    this.ui.toast(shape ? `${FORMATIONS[shape].name}: ${units.every((u) => u.def.armor === 'ship') ? FORMATIONS[shape].sea : FORMATIONS[shape].text}` : 'Formation aufgelöst', true);
     this.audio.play('order');
     this.ui.refresh();
   }

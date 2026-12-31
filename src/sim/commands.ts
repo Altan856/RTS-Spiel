@@ -41,7 +41,7 @@ import type { Building, Team, Unit, World } from './types';
 import { allied, atPeace, buildingDefOf, countQueued, countUnits, defOf, findEntity, hasBuilding, spawnBuilding, unitCap } from './world';
 import { applyUpgrade } from './buildings';
 import { eraseEntity, finishNow, placeBuilding, placeUnits, wakeFoes } from './creative';
-import { assignEscorts, callEscorts, canEscort, isCarrier, keepGuard, withEscorts } from './escort';
+import { assignEscorts, breakFleet, callEscorts, canEscort, formFleet, isCarrier, keepGuard, withEscorts } from './escort';
 
 export type Command =
   | { type: 'move' | 'attackMove'; units: number[]; x: number; z: number }
@@ -108,6 +108,13 @@ export type Command =
 
 const OK = '';
 /** Bordjets hören ab jetzt auf ihren eigenen Befehl statt auf den Träger. */
+/** Formation, die ein Schiffsverband gemeinsam fährt, leer = keine. Ist ein Träger dabei, zählt seine. */
+function shapeOf(fleet: readonly Unit[]): Shape | '' {
+  if (fleet.length < 2) return '';
+  const lead = fleet.find(isCarrier) ?? fleet[0]!;
+  return isCarrier(lead) || fleet.every((u) => u.formation) ? (lead.formation as Shape | '') : '';
+}
+
 const setFree = (units: Unit[]): void => units.forEach((u) => u.def.crew && u.flight && (u.flight.free = true));
 /** Gebäude, aus denen Einheiten kommen. */
 export const PRODUCERS: ReadonlySet<BuildingType> = new Set(Object.values(UNITS).map((u) => u.builtAt));
@@ -198,8 +205,11 @@ function carryOut(w: World, team: Team, c: Command): string {
         orderMove(w, workers, 'move', c.x, c.z);
       }
       for (const u of workers) u.stayPut = true;
-      formMarch(w, fighters.filter((u) => !units.some(isCarrier) || !canEscort(u)), c.type, c.x, c.z);
-      assignEscorts(units, c.x, c.z);
+      const fleet = units.filter((u) => canEscort(u) || isCarrier(u));
+      const shape = shapeOf(fleet);
+      formMarch(w, fighters.filter((u) => !fleet.includes(u)), c.type, c.x, c.z);
+      if (shape) formFleet(fleet, shape, { x: c.x, z: c.z });
+      else assignEscorts(units, c.x, c.z);
       return OK;
     }
     case 'attack': {
@@ -216,7 +226,7 @@ function carryOut(w: World, team: Team, c: Command): string {
       // Wer das Ziel nicht treffen kann, begleitet die anderen.
       const others = units.filter((u) => !able.includes(u));
       if (others.length) orderMove(w, others, 'attackMove', target.x, target.z);
-      formMarch(w, able, 'attack', target.x, target.z);
+      formMarch(w, able.filter((u) => !canEscort(u)), 'attack', target.x, target.z);
       return OK;
     }
     case 'strike': {
@@ -284,14 +294,21 @@ function carryOut(w: World, team: Team, c: Command): string {
       return missing ? `Zur Reparatur fehlt: ${missing}` : 'Hier ist alles heil';
     }
     case 'formation': {
-      const units = ownUnits(w, team, c.units).filter(canMarch);
-      if (c.on && units.length < 2) return 'Für eine Formation brauchst du mindestens zwei bewaffnete Truppen';
-      for (const u of units) {
+      const all = ownUnits(w, team, c.units).filter(canMarch);
+      const units = all.filter((u) => u.def.armor !== 'ship');
+      const ships = all.filter((u) => canEscort(u) || isCarrier(u));
+      if (c.on && all.length < 2) return 'Für eine Formation brauchst du mindestens zwei bewaffnete Truppen';
+      for (const u of all) {
         u.formation = c.on ? (c.shape ?? 'linie') : '';
         if (!c.on) u.march = null;
       }
+      // Schiffe ordnen sich sofort, auch mitten in der Fahrt
+      if (c.on && ships.length > 1) {
+        const under = ships.find((u) => u.order === 'move' || u.order === 'attackMove');
+        formFleet(ships, c.shape ?? 'linie', under && { x: under.goalX, z: under.goalZ });
+      } else if (!c.on) breakFleet(ships);
       // Wer gerade nichts tut, stellt sich sofort auf.
-      if (c.on && units.every((u) => u.order === 'idle' && !u.target)) {
+      if (c.on && units.length > 1 && units.every((u) => u.order === 'idle' && !u.target)) {
         const x = units.reduce((sum, u) => sum + u.x, 0) / units.length;
         const z = units.reduce((sum, u) => sum + u.z, 0) / units.length;
         orderMove(w, units, 'attackMove', x, z);

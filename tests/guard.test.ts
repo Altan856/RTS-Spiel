@@ -215,7 +215,7 @@ describe('Mitdenken', () => {
       if (left < FLIGHT.breakFormation + 4 || left > 80) continue;
       closest = Math.min(closest, Math.max(...jets.flatMap((a) => jets.map((b) => Math.hypot(a.x - b.x, a.z - b.z)))));
     }
-    expect(closest).toBeLessThan(17);
+    expect(closest).toBeLessThan(20);
   });
 });
 

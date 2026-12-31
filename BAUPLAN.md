@@ -329,6 +329,8 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 216. Bomber fliegen doppelt so hoch wie Jäger, Bomben fallen sichtbar und lassen sich abschießen, Abwehr in Schichten, Notabwurf, Fliegeralarm mit Suchscheinwerfern
 - [x] 217. Flugabwehr fair: ein Treffer kostet etwa ein Drittel Leben, Volltreffer bei Bombern 25 %, Gleitbomben, Störsender, Begleitjäger, Radarraketen
 - [x] 218. Computer benutzt Radarraketen: Jäger blenden die Flugabwehr vor seinen Bombern, außer auf Leicht
+- [x] 219. Jets fliegen mit Abstand, legen sich weich in Kurven und kehren auf Reiseflughöhe heim
+- [x] 220. Eigene Schiffsformationen: Linie, Kolonne im Kielwasser und Ring um das größte Schiff, statt der Regeln für Panzer
 - [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 

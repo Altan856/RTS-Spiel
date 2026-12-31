@@ -216,6 +216,8 @@ export interface Unit extends EntityBase {
   /** Flugzeug einer Generalsfähigkeit, hört auf keine Befehle. */
   /** Bordjet, dessen Träger gesunken ist: kämpft allein weiter und nimmt keine Befehle mehr an. `sturz`: am Ende auf ein Ziel, `weg`: von der Karte. */
   stray?: 'jagt' | 'sturz' | 'weg';
+  /** Führt eine Schiffsformation an, auch ohne Träger. `slowest`: Tempo, bei dem alle mitkommen. */
+  leads?: { shape: 'linie' | 'kolonne' | 'karree'; slowest: number; /** Kielwasser der Kolonne: x und z im Wechsel, das Neueste zuletzt. */ track?: number[]; start?: number };
   /** Schiff mit eigenem Befehl des Spielers: Es schließt sich keinem Träger von selbst an. */
   apart?: boolean;
   sortie: Sortie | null;
@@ -242,6 +244,8 @@ export interface Flight {
   split?: { angle: number; left: number } | null;
   /** Flieht: Richtung und restliche Sekunden. */
   flee?: { angle: number; left: number } | null;
+  /** Augenblickliche Drehgeschwindigkeit, damit Kurven weich beginnen und enden. */
+  yaw?: number;
   calmUntil?: number;
   /** Startbahn (0 oder 1), und ob er am Start steht und auf den Partner wartet, seit so vielen Sekunden. */
   lane?: number;

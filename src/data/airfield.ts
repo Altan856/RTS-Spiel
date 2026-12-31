@@ -33,8 +33,16 @@ export const AIRFIELD = {
 
 export const FLIGHT = {
   /** Mindestabstand der Mittelpunkte in der Luft und wie zügig er hergestellt wird. */
-  clearance: 7,
-  clearRate: 6,
+  clearance: 10,
+  clearRate: 1.1,
+  /** So hoch übereinander fliegen Nachbarn versetzt. */
+  stagger: 1.2,
+  /** Querlage: so schnell baut sich eine Kurve auf und ab, und ab welcher Abweichung sie voll geflogen wird. */
+  rollIn: 3.4,
+  ease: 2.6,
+  /** Heimflug: So nah am Platz beginnt der Sinkflug, so weit außen fliegen sie nebeneinander und mit diesem Abstand. */
+  descend: 85,
+  abreast: 11,
   /** Reiseflughöhe. Die Felsen sind niedriger. */
   altitude: 12.5,
   climb: 7,
@@ -48,8 +56,8 @@ export const FLIGHT = {
   loiter: 9,
   /** Formation: So lange warten die ersten auf die anderen, Abstand der Flügelmänner, und ab hier greift jeder für sich an. */
   assembleSeconds: 8,
-  wingBack: 4.5,
-  wingSide: 5,
+  wingBack: 7.5,
+  wingSide: 9,
   breakFormation: 46,
   /** Dort schert jeder zu seiner Seite aus und greift aus einer anderen Richtung an: Winkel je Reihe und Dauer. */
   splitAngle: 0.3,
