@@ -21,6 +21,8 @@ export interface VehicleMotion {
   /** Abstand der Ketten oder Räder von der Mitte, für das Drehen auf der Stelle. */
   trackHalfWidth: number;
   /** Abstand der Messpunkte für die Geländeneigung. */
+  /** Heckrampe: so weit klappt sie herunter, im Bogenmaß. */
+  ramp?: number;
   groundLength: number;
   groundWidth: number;
   /** Alle so viele Einheiten Weg entsteht eine Spur. */
@@ -70,7 +72,7 @@ export const VEHICLE_MOTION = {
   },
   transporter: {
     ...TANK, stiffness: 50, damping: 6.5, pitchPerAccel: 0.009, rollPerTurn: 0.009, shotKick: 0.05, recoil: 0,
-    trackHalfWidth: 1.2, groundLength: 1.9, groundWidth: 1.15, exhaust: [1.2, 1.9, 0.4],
+    trackHalfWidth: 1.2, groundLength: 1.9, groundWidth: 1.15, exhaust: [1.2, 1.9, 0.4], ramp: 2.25,
   },
   taifun: {
     ...TANK, stiffness: 40, damping: 7, pitchPerAccel: 0.007, rollPerTurn: 0.009, shotKick: 0.9, recoil: 0,
@@ -204,6 +206,13 @@ export const TANK_WRECK = {
   hatch: [0.35, 3.4] as const,
   hatchAt: 2.3,
 };
+/** Ein- und Aussteigen zu Fuß: Tempo, Zeit in der Tür, Abstand zwischen zweien, und wie lange die Rampe braucht und danach offen bleibt. */
+export const BOARDING = {
+  pace: 4.6, step: 0.5, every: 0.28, ramp: 0.55, linger: 1.1, near: 6,
+  /** Türen in Fahrzeugmaßen: Schwelle draußen und Platz drinnen (seitlich, hoch, nach vorn). */
+  truck: { out: [0, 0, -3.9], in: [0, 0.95, -2.2] },
+  helicopter: { out: [2.1, 0, 0.3], in: [0.5, 1.1, 0.3] },
+} as const;
 /** Treffer auf ein Fahrzeug: ab diesem Anteil seines Lebens schaukelt es, und wie stark höchstens. */
 export const TANK_HIT = { from: 0.035, full: 0.22, kick: 1.5 };
 

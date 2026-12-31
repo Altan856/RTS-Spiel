@@ -263,6 +263,8 @@ export const TRANSPORT = {
   callFrom: 60,
   /** Hubschrauber: Erst fallen die Seile, dann kommt alle paar Zehntel einer herunter, abwechselnd links und rechts. */
   ropesFirst: 0.75,
+  /** Nach dem Letzten bleibt er noch so lange am Boden. */
+  liftAfter: 1.1,
   every: 0.5,
   ropeSide: 1.35,
   /** Im Flug springen sie mit Fallschirmen ab, in diesem Takt, sobald der Hubschrauber schneller ist als `jumpFrom`. */

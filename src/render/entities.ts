@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WALLS } from '../data/walls';
 import { clamp, lerp, lerpAngle, smoothstep, wrapAngle } from '../core/math';
-import { BOMBER, CONTRAIL, ELEVATION, VAPOUR, HELI, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SHIPBREAK, SOLDIER_MOTION, TANK_HIT, TANK_WRECK, TURRETS } from '../data/animation';
+import { BOMBER, CONTRAIL, ELEVATION, VAPOUR, HELI, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SHIPBREAK, SOLDIER_MOTION, BOARDING, TANK_HIT, TANK_WRECK, TURRETS } from '../data/animation';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import type { Look } from '../data/construction';
 import { COUNTRIES, type CountryType } from '../data/countries';
@@ -306,6 +306,123 @@ export class EntityRenderer {
       if (e.mount === undefined) this.turretOf(e.shooter).since[e.shooter.side === 1 || e.shooter.type === 'luftabwehr' ? 0 : 1] = 0;
     } else if (e.type === 'killed') this.killed(e);
     else if (e.type === 'impact') this.takeCover(e);
+    else if (e.type === 'garrison' && e.inside && e.unit) this.goesIn(e.unit, e.shelter);
+    else if (e.type === 'stepsOut') this.comesOut(e.unit, e.shelter);
+  }
+
+  /* ---------- Ein- und Aussteigen ---------- */
+
+  /** Wer gerade einsteigt, ist im Spiel schon drin und wird noch bis hinter die Tür gezeichnet. */
+  private boarding: { team: Team; type: SoldierName; pose: SoldierPose; shelter: Entity; side: number }[] = [];
+  /** Wer aussteigt, steht im Spiel schon draußen und läuft im Bild erst dorthin. */
+  private readonly leaving = new WeakMap<Unit, { shelter: Entity; start: number; from: number }>();
+  /** Wann der Nächste aus dieser Tür kommt, und bis wann die Rampe offen bleibt. */
+  private readonly doorway = new WeakMap<Entity, { next: number; open: number }>();
+  private readonly hatches = new WeakMap<Unit, number>();
+
+  /** Türschwelle draußen oder Platz drinnen, in Weltkoordinaten. Häuser und Bunker betritt man an der Seite, an der man steht. */
+  private doorOf(h: Entity, inside: boolean, x: number, z: number, side: number): [number, number, number] {
+    if (h.kind === 'building') {
+      const half = (h.def.size * CELL) / 2 - (inside ? 1.6 : 0.1);
+      return [clamp(x, h.x - half, h.x + half), h.y + (inside ? 0.3 : 0.1), clamp(z, h.z - half, h.z + half)];
+    }
+    const [across, up, ahead] = BOARDING[h.def.armor === 'air' ? 'helicopter' : 'truck'][inside ? 'in' : 'out'];
+    const [sin, cos] = [Math.sin(h.heading), Math.cos(h.heading)];
+    const [wx, wz] = [h.x + sin * ahead + cos * across * side, h.z + cos * ahead - sin * across * side];
+    return [wx, heightAt(wx, wz) + up, wz];
+  }
+
+  private goesIn(u: Unit, h: Entity): void {
+    if (!isSoldier(u.type) || (h.kind === 'unit' && h.def.armor === 'ship')) return;
+    const pose = this.soldierPoses.get(u) ?? newSoldierPose(u.x, u.z, u.id, u.heading);
+    const side = Math.sin(Math.atan2(u.x - h.x, u.z - h.z) - (h.kind === 'unit' ? h.heading : 0)) >= 0 ? 1 : -1;
+    this.boarding.push({ team: u.team, type: u.type, pose, shelter: h, side });
+  }
+
+  private comesOut(u: Unit, h: Entity): void {
+    if (!isSoldier(u.type) || (h.kind === 'unit' && h.def.armor === 'ship')) return;
+    const door = this.doorway.get(h) ?? { next: 0, open: 0 };
+    // Der Erste wartet, bis die Rampe unten ist
+    const start = Math.max(door.next, this.time + (h.kind === 'unit' && !(this.hatches.get(h)! > 0.9) ? BOARDING.ramp : 0));
+    this.doorway.set(h, { next: start + BOARDING.every, open: start + BOARDING.linger });
+    this.leaving.set(u, { shelter: h, start, from: this.time });
+  }
+
+  private drawBoarding(w: World, dt: number): void {
+    this.boarding = this.boarding.filter((b) => {
+      const { shelter: h, pose: p } = b;
+      if (h.dead) return false;
+      const door = this.doorway.get(h) ?? { next: 0, open: 0 };
+      this.doorway.set(h, { ...door, open: this.time + BOARDING.linger });
+      const [ox, , oz] = this.doorOf(h, false, p.x, p.z, b.side);
+      const [ix, iy, iz] = this.doorOf(h, true, p.x, p.z, b.side);
+      const whole = Math.hypot(ox - ix, oz - iz);
+      const left = Math.hypot(ix - p.x, iz - p.z);
+      // Erst vor die Tür, dann geradeaus hinein
+      const beside = left > whole + 0.2 && Math.hypot(ox - p.x, oz - p.z) > 0.35;
+      const [tx, tz] = beside ? [ox, oz] : [ix, iz];
+      const far = Math.hypot(tx - p.x, tz - p.z);
+      const way = BOARDING.pace * dt;
+      if (!beside && far <= way) return false;
+      const heading = Math.atan2(tx - p.x, tz - p.z);
+      const [x, z] = [p.x + Math.sin(heading) * Math.min(way, far), p.z + Math.cos(heading) * Math.min(way, far)];
+      const { model, renderer } = this.soldierOf(b.team, b.type);
+      moveSoldier(model, p, { x, z, heading, turret: heading, speed: BOARDING.pace, engaged: false }, dt);
+      const ground = heightAt(x, z);
+      if (this.inView(x, z) && isVisibleAt(w, x, z)) renderer.draw(b.team, p, beside ? ground : lerp(iy, ground, clamp(left / whole, 0, 1)), p.heading);
+      return true;
+    });
+  }
+
+  /** Lage eines Aussteigenden. `null`: noch drin. */
+  private stepOut(u: Unit, x: number, z: number): { x: number; y: number; z: number; heading: number } | null | undefined {
+    const l = this.leaving.get(u);
+    if (!l) return undefined;
+    if (l.shelter.dead) return void this.leaving.delete(u);
+    const t = this.time - l.start;
+    if (t < 0) return null;
+    const side = u.id % 2 ? 1 : -1;
+    const [ix, iy, iz] = this.doorOf(l.shelter, true, x, z, side);
+    const [ox, oy, oz] = this.doorOf(l.shelter, false, x, z, side);
+    const k = t / BOARDING.step;
+    if (k < 1) return { x: lerp(ix, ox, k), y: lerp(iy, oy, k), z: lerp(iz, oz, k), heading: Math.atan2(ox - ix, oz - iz) };
+    let way = (t - BOARDING.step) * BOARDING.pace;
+    // Wer nach vorn will, läuft außen am Fahrzeug vorbei
+    let [fx, fz] = [ox, oz];
+    for (const [tx, tz] of [...this.around(l.shelter, x, z), [x, z] as const]) {
+      const far = Math.hypot(tx - fx, tz - fz);
+      if (way < far) {
+        const [px, pz] = [lerp(fx, tx, way / far), lerp(fz, tz, way / far)];
+        return { x: px, y: heightAt(px, pz), z: pz, heading: Math.atan2(tx - fx, tz - fz) };
+      }
+      way -= far;
+      [fx, fz] = [tx, tz];
+    }
+    return void this.leaving.delete(u);
+  }
+
+  /** Ecken um das Fahrzeug herum, wenn der Weg sonst durch die Wanne ginge. */
+  private around(h: Entity, x: number, z: number): [number, number][] {
+    if (h.kind === 'building') return [];
+    const [sin, cos] = [Math.sin(h.heading), Math.cos(h.heading)];
+    const [across, ahead] = [(x - h.x) * cos - (z - h.z) * sin, (x - h.x) * sin + (z - h.z) * cos];
+    const [wide, long] = [h.def.body.width / 2 + 0.7, h.def.body.length / 2 + 0.4];
+    if (ahead < -long) return [];
+    const side = across < 0 ? -1 : 1;
+    const corner = (forward: number): [number, number] => [h.x + sin * forward + cos * wide * side, h.z + cos * forward - sin * wide * side];
+    return Math.abs(across) < wide && ahead > 0 ? [corner(-long), corner(Math.min(ahead, long))] : [corner(-long)];
+  }
+
+  /** Läuft er im Bild noch vom Fahrzeug zu seinem Platz? Dann hat er dort noch keinen Schatten. */
+  readonly stillLeaving = (u: Unit): boolean => this.leaving.has(u);
+
+  /** Heckrampe: offen, solange jemand ein- oder aussteigt oder gleich da ist. */
+  private hatchOf(u: Unit, dt: number): number {
+    const waits = this.shownWorld?.units.some((o) => o.order === 'enter' && o.houseId === u.id && !o.dead && Math.hypot(o.x - u.x, o.z - u.z) < BOARDING.near);
+    const wanted = waits || this.time < (this.doorway.get(u)?.open ?? 0);
+    const now = clamp((this.hatches.get(u) ?? 0) + ((wanted ? 1 : -1) * dt) / BOARDING.ramp, 0, 1);
+    this.hatches.set(u, now);
+    return now * now * (3 - 2 * now);
   }
 
   /** Reaktion eines Soldaten auf Einschläge und Treffer: welche Bewegung und bis wann. Nur Darstellung. */
@@ -368,6 +485,7 @@ export class EntityRenderer {
     this.drawRuins(w, dt);
     this.drawRafts(dt);
     this.drawCaptives(w, dt, alpha);
+    this.drawBoarding(w, dt);
     for (const r of all) r.end();
     this.flags.end();
     this.marks.update(dt);
@@ -384,7 +502,16 @@ export class EntityRenderer {
     if (isShip(u.type)) this.drawShip(w, u, x, z, heading, turret, dt, alpha);
     else if (isVehicle(u.type)) this.drawVehicle(u, u.type, x, z, heading, turret, dt);
     else if (isSoldier(u.type)) {
+      const out = this.stepOut(u, x, z);
+      if (out === null) return;
       let p = this.soldierPoses.get(u);
+      if (out) {
+        if (!p) this.soldierPoses.set(u, (p = newSoldierPose(out.x, out.z, u.id, out.heading)));
+        const { model, renderer } = this.soldierOf(u.team, u.type);
+        moveSoldier(model, p, { x: out.x, z: out.z, heading: out.heading, turret: out.heading, speed: BOARDING.pace, engaged: false }, dt);
+        renderer.draw(u.team, p, out.y, p.heading);
+        return;
+      }
       if (!p || Math.hypot(x - p.x, z - p.z) > MAX_JUMP) this.soldierPoses.set(u, (p = newSoldierPose(x, z, u.id, heading)));
       const { model, renderer } = this.soldierOf(u.team, u.type);
       const wall = u.speed > 0.5 || u.fall > 0 ? null : this.wallBeside(w, x, z);
@@ -480,7 +607,7 @@ export class EntityRenderer {
     }
     if (u.fall <= 0) this.effects.vehicleDust(p, dt, p.velocity - before);
     // Der Bulldozer senkt sein Schild nur an der Baustelle.
-    const load = type === 'bulldozer' ? this.bladeOf(u, dt) : u.cargo / HARVEST.capacity;
+    const load = type === 'bulldozer' ? this.bladeOf(u, dt) : type === 'transporter' ? this.hatchOf(u, dt) : u.cargo / HARVEST.capacity;
     this.pick(this.vehicles, u.team, type)?.draw(u.team, p, load);
     const mount = FLAG_MOUNTS[type];
     if (mount) {

@@ -424,6 +424,7 @@ function axles(list: number[], x: number, r: number, width: number): Mesh {
 /** Gepanzerter Truppentransporter. */
 function carrier(s: Style): ModelSource {
   const m = new Mesh();
+  const ramp = new Mesh();
   const usa = s.look === 'usa';
   const grf = s.look === 'grf';
   const wheels = s.look === 'china' ? [-1.75, 0, 1.75] : grf ? [-1.6, 1.7] : [-2.0, -0.72, 0.72, 2.0];
@@ -460,13 +461,24 @@ function carrier(s: Style): ModelSource {
       m.use('metall', DARK).cylinder(0.09, 0.09, 0.8, 9, { at: [x * 1.28, 1.72, 0.1], rot: FORWARD });
     }
     for (const x of [-0.42, 0.42]) m.use('glas', GLASS).box(0.46, 0.2, 0.05, { at: [x, 1.72, 2.12 - nose * 0.4], rot: [-0.72, 0, 0], bevel: 0 });
-    // Heckrampe, Dachluken, Gepäck
-    m.use('lack', 'D').box(1.75, 1.1, 0.08, { at: [0, 0.86, -2.75], rot: [0.08, 0, 0], bevel: 0.03 });
-    m.use('metall', STEEL).rod([-0.75, 0.95, -2.86], [-0.75, 1.85, -2.72], 0.03, 5).rod([0.75, 0.95, -2.86], [0.75, 1.85, -2.72], 0.03, 5);
+    // Heckrampe: eigenes Teil, das herunterklappt. Dahinter der dunkle Laderaum mit Sitzbänken
+    m.use('metall', '#0c0d0e').box(1.62, 1.06, 0.06, { at: [0, 0.88, -2.715], rot: [0.08, 0, 0], bevel: 0 });
+    for (const x of SIDES) m.use('stoff', '#5b5134').box(0.34, 0.1, 0.03, { at: [x * 0.58, 1.2, -2.735], rot: [0.08, 0, 0], bevel: 0 });
+    m.use('licht', '#ff5a3a', 1, 1.1).box(0.4, 0.05, 0.03, { at: [0, 1.82, -2.7], rot: [0.08, 0, 0], bevel: 0 }).set({ glow: 0 });
+    ramp.use('lack', 'D').box(1.75, 1.1, 0.08, { at: [0, 0, 0], bevel: 0.03 });
+    for (const x of SIDES) ramp.use('metall', STEEL).rod([x * 0.75, 0.09, -0.08], [x * 0.75, 0.99, -0.06], 0.03, 5);
+    for (let i = 0; i < 5; i++) ramp.use('metall', DARK).box(1.3, 0.05, 0.03, { at: [0, 0.14 + i * 0.19, 0.05], bevel: 0 });
+    m.use('lack', 'D');
     for (const x of SIDES) m.use('lack', 'D').box(0.8, 0.06, 1.3, { at: [x * 0.46, 2.12, -1.55], bevel: 0.02 });
     smoke(m, 0.95, 1.95, 1.0, 4);
     m.use('stoff', usa ? '#8b7a52' : '#5f5a40').box(0.3, 0.3, 1.8, { at: [1.28, 1.9, -1.4], bevel: 0.1 }).box(0.3, 0.3, 1.8, { at: [-1.28, 1.9, -1.4], bevel: 0.1 });
   }
+  if (grf) {
+    m.use('metall', '#0c0d0e').box(1.3, 1.1, 0.06, { at: [0, 0.92, -2.54], bevel: 0 });
+    ramp.use('blech', '#7c5a3c').box(1.42, 1.16, 0.06, { at: [0, 0, 0], bevel: 0.01 });
+    for (let i = 0; i < 4; i++) ramp.use('metall', '#59402e').box(1.36, 0.05, 0.05, { at: [0, 0.12 + i * 0.28, -0.05], bevel: 0 });
+  }
+  const hinge: P3 = grf ? [0, 0.88, -2.6] : [0, 0.86, -2.79];
   const turret = new Mesh();
   const deck = grf ? 2.28 : 2.12;
   turret.use('metall', DARK).cylinder(0.5, 0.46, 0.08, 18, { at: [0, 0, 0] });
@@ -477,9 +489,9 @@ function carrier(s: Style): ModelSource {
   if (!grf) sight(turret, -0.28, 0.38, -0.05, 0.8);
   const at: P3 = [0, deck, grf ? 1.1 : 0.35];
   return {
-    name: nameOf(s, 'transporter'), parts: [{ name: 'hull', mesh: m }, { name: 'turret', mesh: turret, at }, { name: 'gear', mesh: gear }],
+    name: nameOf(s, 'transporter'), parts: [{ name: 'hull', mesh: m }, { name: 'blade', mesh: ramp, at: hinge }, { name: 'turret', mesh: turret, at }, { name: 'gear', mesh: gear }],
     surface: vehicleSurface({
-      livery: s.livery, dustHeight: 1.3, place: { turret: at }, noBottom: ['hull'], soot: SIDES.map((x) => ({ part: 'hull', at: [x * 1.28, 1.75, -0.1] as P3, radius: 0.4, strength: 0.7 })),
+      livery: s.livery, dustHeight: 1.3, place: { turret: at, blade: hinge }, noBottom: ['hull'], alone: ['blade'], soot: SIDES.map((x) => ({ part: 'hull', at: [x * 1.28, 1.75, -0.1] as P3, radius: 0.4, strength: 0.7 })),
       decals: [stripe('hull', [0, deck, -0.65], [1.6, 0.2]), ...(grf ? [] : rhombus('hull', 1.2, 1.62, -0.2)), number('hull', 1, [grf ? 1.22 : 1.18, 1.62, grf ? 1.9 : -1.2], '62'), number('hull', -1, [grf ? -1.22 : -1.18, 1.62, grf ? 1.9 : -1.2], '62')],
     }),
   };

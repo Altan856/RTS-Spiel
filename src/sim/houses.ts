@@ -194,9 +194,10 @@ export function stepEnter(w: World, u: Unit, dt: number): void {
 function join(w: World, u: Unit, h: Entity): void {
   h.team = u.team;
   h.occupants.push({ type: u.type, hp: u.hp, xp: u.xp, rank: u.rank, cooldown: 0.4 });
+  if (h.kind === 'unit') h.boardedAt = w.time;
   // Kein Verlust, nur nicht mehr auf dem Feld
   u.dead = true;
-  w.emit({ type: 'garrison', shelter: h, team: u.team, inside: true });
+  w.emit({ type: 'garrison', shelter: h, team: u.team, inside: true, unit: u });
 }
 
 /** Über die Klappe im Boot angekommen. Ist das Boot inzwischen weg oder voll, geht es zurück an Land. */
@@ -257,6 +258,7 @@ export function leave(w: World, h: Entity, o: Occupant, atX: number, atZ: number
   const unit = spawnUnit(w, o.type, h.team, x, z, { heading, xp: o.xp, rank: o.rank, ...init });
   unit.hp = Math.max(1, Math.min(unit.maxHp, o.hp * share));
   if (init.fall && share === 1) unit.raid = true;
+  if (share === 1 && !init.fall) w.emit({ type: 'stepsOut', shelter: h, unit });
   if (share === 1 && !init.fall) orderMove(w, [unit], 'attackMove', x + Math.sin(heading) * 1.5, z + Math.cos(heading) * 1.5);
   return unit;
 }

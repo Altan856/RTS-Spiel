@@ -279,7 +279,7 @@ export class VehicleRenderer {
     }
     if (batch.blade) {
       const { at } = this.model.parts.blade!;
-      turretMatrix.copy(hullMatrix).multiply(translation(at.x, at.y, at.z)).multiply(local.makeRotationX(-BLADE_LIFT * (wreck ? 0 : cargo)));
+      turretMatrix.copy(hullMatrix).multiply(translation(at.x, at.y, at.z)).multiply(local.makeRotationX(p.motion.ramp ? -p.motion.ramp * (wreck ? 0.7 : cargo) : -BLADE_LIFT * (wreck ? 0 : cargo)));
       batch.blade.push(turretMatrix);
     }
     if (!batch.turret) return;

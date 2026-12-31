@@ -153,7 +153,7 @@ export function updateHeight(u: Unit): void {
 /** Landet, solange Soldaten einsteigen wollen, und hebt danach wieder ab. true = steht oder schwebt gerade auf der Stelle. */
 function stepLanding(w: World, u: Unit, dt: number): boolean {
   const waiting = w.units.some((o) => !o.dead && o.order === 'enter' && o.houseId === u.id && Math.hypot(o.x - u.x, o.z - u.z) < TRANSPORT.landFor);
-  const down = waiting && u.order === 'idle' && !u.dropping && !isBlocked(w, cellAt(u.x, u.z));
+  const down = (waiting || w.time < (u.boardedAt ?? -9) + TRANSPORT.liftAfter) && u.order === 'idle' && !u.dropping && !isBlocked(w, cellAt(u.x, u.z));
   u.hover = clamp(u.hover + ((down ? -1 : 1) * dt) / TRANSPORT.landSeconds, 0, 1);
   if (u.hover > 0.6 && !down) return false;
   u.speed = 0;

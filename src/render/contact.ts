@@ -36,10 +36,10 @@ export class ContactShadows {
     this.buildings = batch(0.72, 0.5);
   }
 
-  draw(w: World, alpha: number, inView: (x: number, z: number) => boolean): void {
+  draw(w: World, alpha: number, inView: (x: number, z: number) => boolean, absent: (u: Unit) => boolean): void {
     this.units.begin();
     this.buildings.begin();
-    for (const u of w.units) if (inView(u.x, u.z) && isSeen(w, u)) this.unit(u, alpha);
+    for (const u of w.units) if (inView(u.x, u.z) && isSeen(w, u) && !absent(u)) this.unit(u, alpha);
     for (const b of [...w.buildings, ...w.houses]) if (inView(b.x, b.z) && isSeen(w, b)) this.building(b);
     this.units.end();
     this.buildings.end();

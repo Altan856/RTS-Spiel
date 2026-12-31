@@ -164,6 +164,8 @@ export interface Unit extends EntityBase {
   dropping: boolean;
   /** Hubschrauber: 1 = in der Luft, 0 = gelandet. */
   hover: number;
+  /** Wann der Letzte eingestiegen ist. So lange bleibt ein Hubschrauber noch kurz am Boden. */
+  boardedAt?: number;
   dropIn: number;
   /** Springen im Flug mit Fallschirmen ab, statt sich abzuseilen. */
   jumping?: boolean;
@@ -676,7 +678,9 @@ export type GameEvent =
   | { type: 'killed'; entity: Entity; weapon: WeaponKind | null; fromX: number; fromZ: number; /** Bleibt schwer verletzt liegen, siehe `captives`. */ wounded?: boolean }
   /** `dodge`: Manöver ohne Täuschkörper. */
   | { type: 'flare'; unit: Unit; dodge: boolean }
-  | { type: 'garrison'; shelter: Entity; team: Team; inside: boolean }
+  /** `unit`: wer gerade ein- oder ausgestiegen ist, damit man es sieht. */
+  | { type: 'garrison'; shelter: Entity; team: Team; inside: boolean; unit?: Unit }
+  | { type: 'stepsOut'; shelter: Entity; unit: Unit }
   | { type: 'deckFire'; ship: Unit; burns: boolean }
   | { type: 'captured'; building: Building; team: Team }
   | { type: 'researched'; team: Team; upgrade: UpgradeType }

@@ -250,7 +250,7 @@ export class GameView {
     this.drawGhost(s);
     updateFog(w, dt);
     driftClouds(dt);
-    this.contacts.draw(w, alpha, this.stage.inView);
+    this.contacts.draw(w, alpha, this.stage.inView, this.entities.stillLeaving);
     this.yards.draw(w, w.teams.map((t) => COUNTRIES[w.countries[t]].look), this.stage.inView);
     this.birds.draw(dt, this.stage.inView);
     this.crowd?.setQuality(this.stage.quality);
