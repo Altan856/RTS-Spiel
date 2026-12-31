@@ -114,7 +114,11 @@ export const SOLDIER_MOTION = {
   sizes: 0.035,
   /** Jeder dritte Schütze feuert auf einem Knie. Um so viel tiefer sitzt dann das Mündungsfeuer. */
   kneelEvery: 3,
-  muzzleDrop: { knien_feuern: 0.37, liegen_feuern: 1.2 } as Partial<Record<string, number>>,
+  muzzleDrop: { knien_feuern: 0.37, liegen_feuern: 1.2, hinwerfen: 1.3 } as Partial<Record<string, number>>,
+  /** Einschlag in der Nähe: Wer steht, wirft sich hin. Umkreis je Wurzel des Schadens, höchstens so weit, Anteil der Soldaten, Dauer am Boden. */
+  dive: { perDamage: 0.75, most: 9, from: 22, share: 0.7, seconds: 2.1, again: 5 },
+  /** Verliert einer auf einmal so viel von seinem Leben, taumelt er. */
+  stagger: { from: 0.16, seconds: 0.95 },
   /** Nach so vielen Sekunden Warten geht jeder dritte in die Hocke und sichert. Der Commander gibt alle paar Sekunden Handzeichen. */
   guardAfter: 5,
   signalEvery: 11,

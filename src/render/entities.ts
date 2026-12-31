@@ -305,6 +305,34 @@ export class EntityRenderer {
     } else if (e.type === 'shot' && e.shooter.kind === 'building') {
       if (e.mount === undefined) this.turretOf(e.shooter).since[e.shooter.side === 1 || e.shooter.type === 'luftabwehr' ? 0 : 1] = 0;
     } else if (e.type === 'killed') this.killed(e);
+    else if (e.type === 'impact') this.takeCover(e);
+  }
+
+  /** Reaktion eines Soldaten auf Einschläge und Treffer: welche Bewegung und bis wann. Nur Darstellung. */
+  private readonly reacts = new WeakMap<Unit, { clip: ClipName; until: number; next: number }>();
+  private readonly health = new WeakMap<Unit, number>();
+
+  /** Granate, Rakete oder Bombe schlägt ein: Wer in der Nähe steht, wirft sich hin. */
+  private takeCover(e: { damage: number; x: number; y: number; z: number }): void {
+    const D = SOLDIER_MOTION.dive;
+    if (e.damage < D.from || !this.shownWorld || e.y > heightAt(e.x, e.z) + 4) return;
+    const reach = Math.min(D.most, Math.sqrt(e.damage) * D.perDamage);
+    for (const u of this.shownWorld.units) {
+      if (u.def.armor !== 'infantry' || Math.abs(u.x - e.x) > reach || Math.abs(u.z - e.z) > reach || u.dead || u.fall > 0 || u.speed > 0.5 || u.houseId) continue;
+      const old = this.reacts.get(u);
+      if ((old && this.time < old.next) || Math.random() > D.share) continue;
+      const wait = Math.random() * 0.15;
+      this.reacts.set(u, { clip: 'hinwerfen', until: this.time + wait + D.seconds + Math.random() * 0.8, next: this.time + D.again });
+    }
+  }
+
+  /** Streifschuss: Wer auf einmal viel Leben verliert und steht, taumelt. */
+  private staggers(u: Unit): void {
+    const S = SOLDIER_MOTION.stagger;
+    const lost = ((this.health.get(u) ?? u.hp) - u.hp) / u.maxHp;
+    this.health.set(u, u.hp);
+    if (lost < S.from || u.speed > 0.5 || this.time < (this.reacts.get(u)?.until ?? 0)) return;
+    this.reacts.set(u, { clip: 'taumeln', until: this.time + S.seconds, next: this.time + S.seconds });
   }
 
   update(w: World, dt: number, alpha: number): void {
@@ -362,6 +390,7 @@ export class EntityRenderer {
       const wall = u.speed > 0.5 || u.fall > 0 ? null : this.wallBeside(w, x, z);
       const waits = wall && u.order === 'idle' && !u.target && p.sinceShot > SOLDIER_MOTION.aimHold && !p.reloading;
       if (w.time - u.lastHit < 0.05 && p.lean > -0.05) jerkSoldier(p);
+      this.staggers(u);
       moveSoldier(model, p, {
         x, z, heading: waits ? Math.atan2(wall.x - x, wall.z - z) : heading, turret, speed: u.speed, engaged: u.target !== null,
         // Über die Mauer schießt er im Stehen, dahinter wartet er geduckt
@@ -381,6 +410,9 @@ export class EntityRenderer {
   private activityOf(w: World, u: Unit, p: SoldierPose): ClipName | undefined {
     if (u.fall > 0) return u.onRope ? 'seil' : 'schirm';
     if (u.speed > 0.5) return undefined;
+    const react = this.reacts.get(u);
+    if (react && this.time < react.until) return react.clip;
+    if (u.order === 'idle' && w.captives.some((c) => c.puller === u.id)) return 'ziehen';
     if (u.order === 'capture' && u.workLeft > 0) return 'arbeiten';
     if (u.def.heals && w.units.some((o) => o !== u && o.team === u.team && w.time - o.healedAt < 0.2 && Math.hypot(o.x - u.x, o.z - u.z) < u.def.heals!.radius)) return 'heilen';
     if (w.result && !u.target && allied(w, u.team, 0) === (w.result === 1)) return 'jubeln';

@@ -26,8 +26,10 @@ export const CAPTIVES = {
   /** Geld für gerettete eigene Leute. Verletzte Soldaten kämpfen mit diesem Teil ihrer Leben weiter. */
   rescued: { pilot: 250, besatzung: 120 },
   /** Panzer, denen der Turm nicht wegfliegt: So oft steigt noch einer aus, so weit rennt er weg, so schnell, und so lange braucht er aus der Luke. */
-  crew: { share: 0.6, run: [7, 11], pace: 5.4, climb: 0.7, delay: 0.5 },
+  crew: { share: 0.9, run: [7, 11], pace: 5.4, climb: 0.7, delay: 0.5 },
   revived: 0.4,
+  /** Ein Kamerad zieht den Verletzten erst aus der Schusslinie: so lange und so schnell, weg vom nächsten Gegner in dieser Nähe. */
+  drag: { seconds: 2.8, pace: 1.35, from: 45, behind: 1.15 },
   /** So viele Ausbrecher greifen höchstens wieder zur Waffe, wenn das Gefängnis fällt. */
   breakout: 6,
 } as const;

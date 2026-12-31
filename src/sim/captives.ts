@@ -83,6 +83,10 @@ export function stepCaptives(w: World, dt: number): void {
       flee(w, c, dt);
       continue;
     }
+    if (c.pull) {
+      drag(w, c, dt);
+      continue;
+    }
     if (c.jail !== null) walk(w, c, dt);
     if (!c.gone) meet(w, c, dt);
     if (!c.gone && c.jail === null && w.time > c.until) c.gone = true;
@@ -114,7 +118,7 @@ function meet(w: World, c: Captive, dt: number): void {
   if (c.by !== near.team) [c.by, c.grip] = [near.team, 0];
   c.grip += 0.2;
   if (c.grip < C.seconds) return;
-  if (allied(w, near.team, c.team)) return rescue(w, c);
+  if (allied(w, near.team, c.team)) return c.kind === 'verwundet' && near.order === 'idle' && !near.target ? startDrag(w, c, near) : rescue(w, c);
   const jail = jailFor(w, near.team, c.x, c.z);
   if (!jail) {
     // Ohne Gefängnis wird er bewacht, solange jemand danebensteht
@@ -152,6 +156,42 @@ function fetch(w: World, c: Captive): void {
 }
 
 const gateOf = (w: World, b: Building): number => freeCellNear(w, cellAt(...inFront(b, 1.2)));
+
+/** Weg vom nächsten Gegner, ohne Gegner in der Nähe dorthin, wo der Helfer herkam. */
+function startDrag(w: World, c: Captive, u: Unit): void {
+  let best: number = C.drag.from;
+  let heading = Math.atan2(u.x - c.x, u.z - c.z);
+  for (const o of w.units) {
+    if (o.dead || !o.def.weapon || allied(w, o.team, c.team)) continue;
+    const d = Math.hypot(o.x - c.x, o.z - c.z);
+    if (d < best) [best, heading] = [d, Math.atan2(c.x - o.x, c.z - o.z)];
+  }
+  c.puller = u.id;
+  c.pull = { heading, left: C.drag.seconds };
+  c.grip = 0;
+}
+
+/** Der Helfer geht gebückt voraus, der Verletzte schleift hinterher. Bekommt der Helfer etwas anderes zu tun, lässt er los. */
+function drag(w: World, c: Captive, dt: number): void {
+  const u = w.units.find((o) => o.id === c.puller);
+  const pull = c.pull!;
+  const loose = !u || u.dead || u.order !== 'idle' || u.target !== null || Math.hypot(u.x - c.x, u.z - c.z) > C.reach * 1.5;
+  if (!loose) {
+    pull.left -= dt;
+    const [sin, cos] = [Math.sin(pull.heading), Math.cos(pull.heading)];
+    const [x, z] = [u.x + sin * C.drag.pace * dt, u.z + cos * C.drag.pace * dt];
+    if (!isBlocked(w, cellAt(x, z))) {
+      [u.x, u.z, u.homeX, u.homeZ] = [x, z, x, z];
+      const [bx, bz] = [x - sin * C.drag.behind, z - cos * C.drag.behind];
+      const share = Math.min(1, dt * 4);
+      [c.x, c.z] = [c.x + (bx - c.x) * share, c.z + (bz - c.z) * share];
+    }
+    u.heading = c.heading = pull.heading;
+    if (pull.left > 0) return;
+  }
+  c.pull = c.puller = undefined;
+  if (!loose) rescue(w, c);
+}
 
 function rescue(w: World, c: Captive): void {
   c.gone = true;

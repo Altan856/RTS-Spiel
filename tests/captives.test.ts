@@ -84,4 +84,18 @@ describe('Gefangene', () => {
     run(w, 5);
     expect(w.captives.every((c) => !c.flee)).toBe(true);
   });
+
+  it('ein Kamerad zieht den Verletzten erst weg vom Gegner und hilft ihm dann auf', () => {
+    const { w, at } = setup(false);
+    addCaptive(w, 'verwundet', 0, at[0], at[1], 0);
+    const mate = spawnUnit(w, 'schuetze', 0, at[0] + 1, at[1], { stance: 'ruhe' });
+    const foe = spawnUnit(w, 'schuetze', 1, at[0] + 34, at[1], { stance: 'ruhe' });
+    const count = w.units.length;
+    run(w, 2.5);
+    expect(w.captives[0]!.puller).toBe(mate.id);
+    run(w, 3);
+    expect(w.captives.length).toBe(0);
+    expect(w.units.length).toBe(count + 1);
+    expect(Math.hypot(mate.x - foe.x, mate.z - foe.z)).toBeGreaterThan(34);
+  });
 });
