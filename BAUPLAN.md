@@ -305,6 +305,7 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 191. Funksprüche mit Charakter: eigene Tonlage, Stimmung und Hintergrund je Truppe, Träger und Einzelkämpfer mit eigenen Sprüchen, Hilferufe bei schwerem Schaden. Musik gleich laut, bei Ansagen tritt sie zurück
 - [x] 192. Testhilfe: Basis je Karte speichern und von den Bulldozern aufbauen lassen (Pausemenü)
 - [x] 194. Bereich sichern: größerer Kreis, Gegner dicht außerhalb werden angegriffen, wer von draußen schießt auch weiter weg, Jets laden in Ruhephasen nach
+- [ ] 195. Gemalte Kartenbilder der Soldaten je Land. Fertig für alle 13 Länder: Schütze, Raketentrupp, Scharfschütze, Mörsertrupp, Commander. Es fehlt der Sanitäter
 - [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 

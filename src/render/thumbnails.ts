@@ -24,6 +24,10 @@ const BACKDROPS: Record<Backdrop, { sky: [string, string]; far: string; ground: 
 const WIDTH = 240;
 const HEIGHT = 200;
 
+/** Gemalte Bilder der Soldaten je Land. Sie gehen vor, wo keins ist, bleibt das Bild aus dem Modell. */
+const PORTRAITS = import.meta.glob<string>('../assets/soldaten/*.webp', { query: '?url', import: 'default', eager: true });
+const portraitOf = (look: Look, type: EntityType): string | undefined => PORTRAITS[`../assets/soldaten/${look || 'syndikat'}-${type}.webp`];
+
 /** Vorschaubilder aller Länder. Gezeigt werden die des eigenen Landes. */
 export class Pictures {
   look: Look = '';
@@ -48,7 +52,7 @@ export class Pictures {
 
   /** Bild aus einem bestimmten Land, sonst das allgemeine. */
   of(look: Look, type: EntityType): string | undefined {
-    return this.images.get(look + type) ?? this.images.get(type);
+    return portraitOf(look, type) ?? this.images.get(look + type) ?? this.images.get(type);
   }
 }
 
