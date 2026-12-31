@@ -17,6 +17,29 @@ export interface Livery {
   building: string;
 }
 
+/** Tarnmuster einer Uniform: Grundton und drei Fleckenfarben. */
+export interface Camo {
+  /** `wald`: große weiche Flecken, `fleck`: viele kleine, `pixel`: gerastert, `welle`: liegende Streifen, `punkt`: Tupfen, `glatt`: fast einfarbig. */
+  pattern: 'wald' | 'fleck' | 'pixel' | 'welle' | 'punkt' | 'glatt';
+  colors: [string, string, string, string];
+}
+
+/** Farbe der Uniform an einer Stelle. Die Muster sind gröber als in echt, sonst verschwimmen sie aus der Spielkamera. */
+function uniformAt({ pattern, colors }: Camo, p: THREE.Vector3): THREE.Color {
+  let { x, y, z } = p;
+  if (pattern === 'pixel') [x, y, z] = [x, y, z].map((v) => Math.round(v / 0.026) * 0.026) as [number, number, number];
+  const [fx, fy] = { wald: [6, 5], fleck: [11, 11], pixel: [8, 7], welle: [4, 10], punkt: [15, 15], glatt: [5, 5] }[pattern] as [number, number];
+  const octaves = pattern === 'pixel' ? 4 : 2;
+  const at = (k: number): number => fbm(x * fx + 13.1 * k, y * fy + 5.7 * k, z * fx + 9.2 * k, octaves);
+  const blur = pattern === 'glatt' ? 0.2 : pattern === 'pixel' ? 0.001 : 0.015;
+  const color = linear(colors[0]);
+  const spot = (k: number, over: number): number => step(over - blur, over + blur, at(k));
+  color.lerp(linear(colors[3]), spot(1, 0.09));
+  color.lerp(linear(colors[2]), spot(2, 0.1));
+  color.lerp(linear(colors[1]), spot(3, 0.1));
+  return color;
+}
+
 /** Syndikat: graues Oliv. */
 export const LIVERY: Livery = { camo: ['#5c5b4c', '#33342d', '#7b7560'], building: '#787a6c' };
 
@@ -76,6 +99,8 @@ export interface SurfaceSpec {
   resolution: number;
   /** Eigene Farben eines Landes, sonst die des Syndikats. */
   livery?: Livery;
+  /** Uniform eines Soldaten, geht der Tarnung des Landes vor. */
+  uniform?: Camo;
   /** `fahrzeug`: Tarnung und Kampfspuren, `mensch`: feine Tarnung, `gebaeude`: einfarbig mit Witterung. */
   style: 'fahrzeug' | 'mensch' | 'gebaeude';
   /** Bis zu dieser Höhe liegt Staub. */
@@ -382,6 +407,7 @@ function shade(spec: SurfaceSpec, c: Point): Texel {
     if (v.paint === 'T') return TEAM_KEY.clone();
     if (v.paint !== 'H' && v.paint !== 'D') return linear(v.paint);
     if (spec.style === 'gebaeude') return linear(l.building).multiplyScalar(v.paint === 'D' ? 0.42 : 1);
+    if (spec.uniform) return uniformAt(spec.uniform, p).multiplyScalar(v.paint === 'D' ? 0.8 : 1);
     // Tarnung: weiche Flecken im Raum, beim Soldaten kleiner und mit harten Rändern
     const f = person ? 5.2 : 0.62;
     const a = fbm(x * f + 3.1, y * f * 0.8 + 1.7, z * f + 9.2, person ? 3 : 2);

@@ -3,7 +3,7 @@ import { BUILDING_SOURCES } from './buildings.ts';
 import { bomber, gunship, heavyTank, rocketLauncher } from './generals.ts';
 import { CHINA_LIVERY, CHINA_SOURCES } from './china.ts';
 import { CHINA_VEHICLES } from './chinaVehicles.ts';
-import { GRF_LIVERY, GRF_SOURCES, GRF_STYLE } from './grf.ts';
+import { GRF_SOURCES, GRF_STYLE } from './grf.ts';
 import { NATION_SOURCES } from './nations.ts';
 import { HOUSE_SOURCES } from './houses.ts';
 import { CITY_SOURCES } from './city.ts';
@@ -36,11 +36,10 @@ const STYLES: Style[] = [
 /** Alle Truppengattungen in der Ausrüstung aller Länder. */
 function soldiers(): Record<string, () => ModelSource> {
   const troops = { schuetze: 'gewehr', rakete: 'werfer', scharfschuetze: 'scharf', moerser: 'rohr', sanitaeter: 'koffer', pionier: 'tasche', kommando: 'schwer', offizier: 'chef' } as const;
-  const kits = { usa: USA_LIVERY, china: CHINA_LIVERY, grf: GRF_LIVERY };
   const list: Record<string, () => ModelSource> = {};
   for (const [type, weapon] of Object.entries(troops)) {
     list[type] = () => soldier(type, weapon);
-    for (const [kit, livery] of Object.entries(kits)) list[`${kit}-${type}`] = () => soldier(`${kit}-${type}`, weapon, { kit: kit as keyof typeof kits, livery });
+    for (const look of ['usa', 'china', 'grf']) list[`${look}-${type}`] = () => soldier(`${look}-${type}`, weapon, look);
   }
   return list;
 }
@@ -50,7 +49,7 @@ const ALL: Record<string, () => ModelSource> = {
   baustelle: rubbleAndBeams,
   leben: livingParts,
   mauer: wall,
-  arbeiter: () => soldier('arbeiter', 'keine', { kit: 'bau', livery: { camo: ['#44546a', '#2c3745', '#4f5f74'], building: '#888888' } }),
+  arbeiter: () => soldier('arbeiter', 'keine'),
   bulle: tank,
   fuchs: scoutCar,
   haubitze: howitzer,

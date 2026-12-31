@@ -1,41 +1,44 @@
-/** Soldaten mit Skelett: Schütze mit Gewehr, Raketentrupp mit Werfer. Höhe rund 2,25 Einheiten, Blick nach +z. */
+/** Soldaten mit Skelett. Aussehen nach den Kartenbildern in `src/assets/soldaten`. Höhe rund 2,25 Einheiten, Blick nach +z. */
 import * as THREE from 'three';
 import type { Rig } from './glb.ts';
-import { type Kind, Mesh, type P2, type Paint } from './mesh.ts';
+import { type Kind, Mesh, type P2, type P3, type Paint } from './mesh.ts';
 import type { ModelSource } from './model.ts';
-import type { Livery } from './surface.ts';
 import { type Bone, boneIndex, restOf, rigBones, solve } from './skeleton.ts';
 import { CLIPS, RUN_STRIDE } from './soldierClips.ts';
+import { type Uniform, UNIFORMS, WORKER } from './uniforms.ts';
 
 const SIDES = [1, -1] as const;
 const FPS = 30;
-const GEAR = '#4a4634';
-const BLACK = '#232323';
+const BLACK = '#26272a';
+const GLOVE = '#33322c';
+const GOLD = '#d0ab4a';
 
 export type Weapon = 'gewehr' | 'werfer' | 'scharf' | 'rohr' | 'koffer' | 'tasche' | 'schwer' | 'chef' | 'keine';
 
-/** Ausrüstung je Land. */
-const KITS = { usa: modernKit, china: fieldKit, grf: rebelKit, bau: workKit } satisfies Record<string, (m: Mesh, weapon: Weapon, cloth?: string) => void>;
 /** Besonderheiten einer Truppengattung, zusätzlich zur Waffe. */
-const ROLES: Partial<Record<Weapon, (m: Mesh, kit?: keyof typeof KITS) => void>> = { scharf: ghillie, koffer: medic, tasche: engineer, schwer: commando, chef: officer, rohr: shellPack };
+const ROLES: Partial<Record<Weapon, (m: Mesh, u: Uniform) => void>> = { scharf: ghillie, koffer: medic, tasche: engineer, schwer: commando, chef: officer, rohr: shellPack };
 const WEAPONS: Record<Weapon, (m: Mesh) => void> = { gewehr: rifle, werfer: launcher, scharf: sniperRifle, rohr: mortarTube, koffer: medicCase, tasche: breacher, schwer: heavyGun, chef: rifle, keine: hammer };
 
-/** `country`: Ausrüstung und Farben eines Landes. */
-export function soldier(name: string, weapon: Weapon, country?: { kit: keyof typeof KITS; livery: Livery; cloth?: string; wrapped?: boolean }): ModelSource {
+/** `look`: Uniform eines Landes, ohne Angabe die des Syndikats. */
+export function soldier(name: string, weapon: Weapon, look = ''): ModelSource {
   const m = new Mesh();
-  torso(m, weapon);
-  if (country?.wrapped ?? country?.kit === 'grf') wrappedHead(m, weapon);
-  else head(m, weapon);
-  for (const s of SIDES) limbs(m, s);
-  if (country) KITS[country.kit](m, weapon, country.cloth);
-  ROLES[weapon]?.(m, country?.kit);
+  const u = weapon === 'keine' ? WORKER : UNIFORMS[look]!;
+  // Der Commander trägt je nach Land statt der Weste einen Rock oder Mantel
+  const coat = weapon === 'chef' && u.chief.coat !== 'feld' ? u.chief.cloth! : null;
+  body(m, coat ?? 'H');
+  if (coat) dress(m, u, coat);
+  else if (weapon !== 'keine') vest(m, u, weapon);
+  head(m, u, weapon);
+  for (const s of SIDES) limbs(m, u, s, coat ?? 'H', weapon);
+  if (weapon === 'keine') workKit(m);
+  ROLES[weapon]?.(m, u);
   WEAPONS[weapon](m);
   return {
     name,
     parts: [{ name: 'soldier', mesh: m, extras: { stride: RUN_STRIDE } }],
     // Nur der Schütze des Syndikats bringt die Animationen mit, alle anderen benutzen dieselben.
     rig: { bones: rigBones, clips: name === 'schuetze' ? bakeClips() : [] },
-    surface: { resolution: 512, style: 'mensch', dustHeight: 0.75, dustAmount: 0.8, reach: 0.3, livery: country?.livery },
+    surface: { resolution: 512, style: 'mensch', dustHeight: 0.6, dustAmount: 0.5, reach: 0.3, uniform: u.camo },
   };
 }
 
@@ -51,127 +54,167 @@ export const bendAt = (bones: Bone[], joints: number[], soft: number) => (p: THR
   };
 };
 
-function torso(m: Mesh, weapon: Weapon): void {
-  // Körper als ein Stück Stoff, das sich an Hüfte und Brust biegt
-  m.set({ kind: 'stoff', paint: 'H', shade: 1, skin: bendAt(['hips', 'spine', 'chest'], [1.26, 1.46], 0.09) });
+/** Saum, der den Beinen folgt: je tiefer und je weiter außen, desto mehr. Sonst stoßen die Knie beim Laufen durch den Mantel. */
+const swing = (p: THREE.Vector3): { joints: P2; weight: number } => ({
+  joints: [boneIndex(p.x > 0 ? 'thighL' : 'thighR'), boneIndex('hips')],
+  weight: Math.min(0.85, Math.max(0, (1.12 - p.y) * 1.9)) * Math.min(1, 0.25 + Math.abs(p.x) * 5),
+});
+
+/** Kampfjacke als ein Stück Stoff, das sich an Hüfte und Brust biegt, mit weitem Saum über der Hose. */
+function body(m: Mesh, cloth: Paint): void {
+  m.set({ kind: 'stoff', paint: cloth, shade: 1, skin: bendAt(['hips', 'spine', 'chest'], [1.26, 1.46], 0.09) });
   m.tube([
-    [0, 0.97, 0, 0.13, 0.11], [0, 1.03, 0, 0.19, 0.135], [0, 1.12, 0, 0.195, 0.14], [0, 1.22, 0, 0.17, 0.125], [0, 1.34, 0, 0.175, 0.125],
-    [0, 1.48, 0, 0.2, 0.135], [0, 1.62, 0, 0.225, 0.135], [0, 1.72, 0, 0.215, 0.115], [0, 1.79, 0, 0.13, 0.09], [0, 1.83, 0.005, 0.085, 0.08],
+    [0, 1.02, 0, 0.2, 0.15], [0, 1.12, 0, 0.205, 0.15], [0, 1.2, 0, 0.185, 0.14], [0, 1.34, 0, 0.195, 0.14],
+    [0, 1.48, 0, 0.215, 0.145], [0, 1.62, 0, 0.24, 0.145], [0, 1.72, 0, 0.225, 0.125], [0, 1.79, 0, 0.14, 0.1], [0, 1.84, 0.005, 0.09, 0.085],
   ], 14, { boxy: 2.4 });
-  // Koppel mit Taschen
-  bone(m, 'hips', 'stoff', GEAR, 0.75).tube([[0, 1.13, 0, 0.205, 0.15], [0, 1.19, 0, 0.2, 0.147]], 14, { boxy: 2.4 });
-  for (const s of SIDES) m.box(0.07, 0.14, 0.12, { at: [s * 0.215, 1.04, 0.02], bevel: 0.025 });
-  m.box(0.17, 0.12, 0.07, { at: [0, 1.06, -0.165], bevel: 0.025 });
-  bone(m, 'hips', 'metall', BLACK).box(0.05, 0.045, 0.02, { at: [0, 1.14, 0.15], bevel: 0.006 });
-  // Plattenträger mit Magazintaschen
-  bone(m, 'chest', 'stoff', 'D', 0.9).tube([
-    [0, 1.33, 0, 0.19, 0.15], [0, 1.37, 0, 0.21, 0.172], [0, 1.6, 0, 0.225, 0.175], [0, 1.69, 0, 0.18, 0.16], [0, 1.72, 0, 0.15, 0.14],
-  ], 14, { boxy: 3.4 });
-  bone(m, 'chest', 'stoff', GEAR);
-  for (const x of [-0.105, 0, 0.105]) {
-    m.set({ shade: 0.9 }).box(0.092, 0.15, 0.055, { at: [x, 1.38, 0.185], bevel: 0.018 });
-    m.set({ shade: 0.75 }).box(0.096, 0.05, 0.062, { at: [x, 1.49, 0.185], bevel: 0.015 });
-  }
-  m.set({ shade: 0.85 }).box(0.11, 0.1, 0.05, { at: [0.09, 1.57, 0.178], bevel: 0.018 });
-  for (const s of SIDES) m.set({ shade: 0.8 }).box(0.065, 0.035, 0.3, { at: [s * 0.13, 1.735, 0], rot: [0, 0, -s * 0.25], bevel: 0.012 });
-  // Funkgerät mit Antenne
-  bone(m, 'chest', 'metall', BLACK).box(0.06, 0.13, 0.05, { at: [-0.13, 1.58, 0.17], bevel: 0.012 }).rod([-0.15, 1.7, 0.17], [-0.17, 1.98, 0.13], 0.006, 4);
-  if (weapon !== 'werfer') {
-    bone(m, 'chest', 'stoff', 'H', 0.88).box(0.3, 0.34, 0.15, { at: [0, 1.36, -0.235], top: [0.9, 0.75], bevel: 0.055 });
-    m.set({ paint: GEAR }).box(0.2, 0.13, 0.06, { at: [0, 1.39, -0.33], bevel: 0.028 });
-    m.tube([[-0.17, 0, 0, 0.055, 0.055], [-0.17, 0.34, 0, 0.055, 0.055]], 8, { at: [0.17, 1.735, -0.225], rot: [0, 0, Math.PI / 2] });
-  } else {
-    // Köcher mit drei Raketen
-    bone(m, 'chest', 'stoff', GEAR, 0.85).box(0.34, 0.4, 0.13, { at: [0, 1.3, -0.24], bevel: 0.035 });
-    for (const x of [-0.105, 0, 0.105]) {
-      bone(m, 'chest', 'lack', '#4b4f38').cylinder(0.042, 0.042, 0.5, 8, { at: [x, 1.34, -0.25] });
-      bone(m, 'chest', 'lack', '#4b4f38').cylinder(0.055, 0.012, 0.16, 8, { at: [x, 1.84, -0.25] });
-      bone(m, 'chest', 'metall', '#8a7a3c').cylinder(0.043, 0.043, 0.025, 8, { at: [x, 1.8, -0.25], bevel: 0 });
+  // Unter Rock und Mantel gibt es keinen zweiten Saum
+  if (cloth !== 'H') return;
+  bone(m, 'hips', 'stoff', cloth, 0.95).set({ skin: swing }).tube([[0, 0.93, 0, 0.245, 0.185], [0, 1.0, 0, 0.236, 0.176], [0, 1.1, 0, 0.212, 0.158], [0, 1.17, 0, 0.198, 0.148]], 14, { boxy: 2.4 });
+  bone(m, 'hips', 'stoff', '#35332a').tube([[0, 1.135, 0, 0.212, 0.16], [0, 1.195, 0, 0.206, 0.157]], 14, { boxy: 2.4, open: true });
+  bone(m, 'hips', 'metall', BLACK).box(0.06, 0.05, 0.02, { at: [0, 1.14, 0.158], bevel: 0.006 });
+}
+
+/** Weste mit Taschenreihe am Bauch, Schulterriemen, Funkgerät und Rückenpack. */
+function vest(m: Mesh, u: Uniform, weapon: Weapon): void {
+  const paint = u.vest === 'H' ? 'D' : u.vest;
+  bone(m, 'chest', 'stoff', paint, 0.94).tube([
+    [0, 1.31, 0, 0.205, 0.165], [0, 1.36, 0, 0.226, 0.186], [0, 1.6, 0, 0.236, 0.19], [0, 1.69, 0, 0.19, 0.17], [0, 1.735, 0, 0.15, 0.145],
+  ], 14, { boxy: 3.2 });
+  if (weapon !== 'scharf') {
+    // Brusttafel mit Schlaufen, darunter vier dicke Taschen mit Klappen
+    m.set({ shade: 0.84 }).box(0.24, 0.15, 0.03, { at: [0, 1.53, 0.186], bevel: 0.011 });
+    m.set({ shade: 0.66 }).box(0.245, 0.018, 0.034, { at: [0, 1.555, 0.187], bevel: 0 }).box(0.245, 0.018, 0.034, { at: [0, 1.61, 0.187], bevel: 0 });
+    for (const [i, x] of [-0.165, -0.056, 0.056, 0.165].entries()) {
+      const outer = i % 3 === 0;
+      const o = { at: [x, 1.3, outer ? 0.175 : 0.2] as P3, rot: [0, x * 2.6, 0] as P3 };
+      m.set({ shade: 0.98 }).box(0.1, 0.17, 0.075, { ...o, bevel: 0.02 });
+      m.set({ shade: 0.76 }).box(0.106, 0.055, 0.084, { ...o, at: [x, 1.42, o.at[2]], bevel: 0.011 });
     }
+    for (const s of SIDES) m.set({ shade: 0.88 }).box(0.08, 0.17, 0.13, { at: [s * 0.245, 1.27, 0], bevel: 0.024 });
   }
+  for (const s of SIDES) m.set({ shade: 0.78 }).box(0.075, 0.035, 0.33, { at: [s * 0.135, 1.75, 0], rot: [0, 0, -s * 0.25], bevel: 0.011 });
+  bone(m, 'chest', 'metall', BLACK).box(0.055, 0.13, 0.05, { at: [0.15, 1.56, 0.19], bevel: 0.011 }).rod([0.165, 1.68, 0.19], [0.18, 1.86, 0.17], 0.007, 4);
+  if (weapon === 'scharf' || weapon === 'tasche' || weapon === 'schwer') return;
+  const big = weapon === 'koffer' || weapon === 'rohr';
+  backpack(m, paint, big);
 }
 
-function head(m: Mesh, weapon: Weapon): void {
+/** Rucksack. Der große hat Deckelrolle und Seitentaschen. Das Feld in Teamfarbe ist von oben gut zu sehen. */
+function backpack(m: Mesh, paint: Paint, big: boolean): void {
+  if (!big) {
+    bone(m, 'chest', 'stoff', paint, 0.92).box(0.32, 0.36, 0.14, { at: [0, 1.36, -0.25], top: [0.88, 0.75], bevel: 0.05 });
+    m.set({ shade: 0.78 }).box(0.22, 0.15, 0.06, { at: [0, 1.38, -0.335], bevel: 0.025 });
+    m.set({ paint: 'T', shade: 1 }).box(0.2, 0.085, 0.012, { at: [0, 1.57, -0.314], rot: [0.12, 0, 0], bevel: 0 });
+    return;
+  }
+  bone(m, 'chest', 'stoff', paint, 0.94).box(0.42, 0.6, 0.24, { at: [0, 1.2, -0.31], top: [0.9, 0.88], bevel: 0.06 });
+  m.set({ shade: 0.8 }).box(0.28, 0.24, 0.08, { at: [0, 1.24, -0.45], bevel: 0.03 });
+  for (const s of SIDES) m.set({ shade: 0.85 }).box(0.09, 0.27, 0.17, { at: [s * 0.24, 1.25, -0.31], bevel: 0.03 });
+  for (const x of [-0.11, 0.11]) m.set({ paint: '#35332a', shade: 1 }).box(0.03, 0.56, 0.012, { at: [x, 1.24, -0.437], bevel: 0 });
+  m.set({ paint, shade: 0.86 }).tube([[0, -0.21, 0, 0.085, 0.085], [0, 0.21, 0, 0.085, 0.085]], 10, { at: [0, 1.86, -0.31], rot: [0, 0, Math.PI / 2] });
+  m.set({ paint: 'T', shade: 1 }).tube([[0, -0.07, 0, 0.09, 0.09], [0, 0.07, 0, 0.09, 0.09]], 10, { at: [0, 1.86, -0.31], rot: [0, 0, Math.PI / 2], open: true });
+}
+
+/** Kopf mit Sturmhaube und Helm, Barett oder Kapuze. Vom Gesicht ist nur der Streifen um die Augen zu sehen. */
+function head(m: Mesh, u: Uniform, weapon: Weapon): void {
   const y = 1.84;
-  bone(m, 'chest', 'stoff', GEAR, 0.8).tube([[0, 1.76, 0.005, 0.12, 0.11], [0, 1.81, 0.01, 0.105, 0.1], [0, 1.86, 0.01, 0.075, 0.075]], 10);
-  bone(m, 'head', 'haut', '#b58563').tube([
-    [0, y, 0.015, 0.06, 0.065], [0, y + 0.05, 0.03, 0.075, 0.09], [0, y + 0.11, 0.03, 0.092, 0.108], [0, y + 0.19, 0.02, 0.1, 0.115], [0, y + 0.26, 0.01, 0.095, 0.11],
+  const chief = weapon === 'chef';
+  const masked = !chief && weapon !== 'keine';
+  bone(m, 'head', 'haut', u.skin).tube([
+    [0, y, 0.015, 0.06, 0.065], [0, y + 0.05, 0.03, 0.078, 0.092], [0, y + 0.11, 0.03, 0.095, 0.11], [0, y + 0.19, 0.02, 0.102, 0.116], [0, y + 0.26, 0.01, 0.096, 0.11],
   ], 12);
-  m.box(0.03, 0.05, 0.03, { at: [0, y + 0.115, 0.13], bevel: 0.01 });
-  for (const s of SIDES) m.box(0.02, 0.055, 0.035, { at: [s * 0.1, y + 0.12, 0.01], bevel: 0.008 });
-  // Schutzbrille
-  bone(m, 'head', 'glas', '#14181a').box(0.165, 0.055, 0.035, { at: [0, y + 0.155, 0.112], bevel: 0.016 });
-  // Kinnriemen
-  bone(m, 'head', 'stoff', BLACK).tube([[0, y + 0.035, 0.03, 0.082, 0.098], [0, y + 0.055, 0.03, 0.088, 0.104]], 12);
-  if (weapon === 'schwer') {
-    beret(m);
+  if (masked) {
+    bone(m, 'head', 'stoff', u.mask).tube([[0, y - 0.04, 0.012, 0.085, 0.086], [0, y + 0.03, 0.03, 0.09, 0.104], [0, y + 0.1, 0.034, 0.103, 0.12], [0, y + 0.138, 0.032, 0.102, 0.12]], 12);
+  } else {
+    m.box(0.03, 0.05, 0.03, { at: [0, y + 0.115, 0.132], bevel: 0.01 });
+    for (const s of SIDES) m.box(0.02, 0.055, 0.035, { at: [s * 0.102, y + 0.12, 0.01], bevel: 0 });
+    bone(m, 'head', 'haut', '#3a2a20').tube([[0, y + 0.1, -0.03, 0.09, 0.09], [0, y + 0.17, -0.022, 0.104, 0.108], [0, y + 0.255, -0.014, 0.104, 0.112]], 12, { open: true });
+  }
+  // Kragen, darüber je nach Land ein dickes Halstuch
+  bone(m, 'chest', 'stoff', chief && u.chief.cloth ? u.chief.cloth : 'H', 0.88).tube([[0, 1.75, 0.0, 0.155, 0.135], [0, 1.82, 0.01, 0.13, 0.122], [0, 1.88, 0.012, 0.11, 0.108]], 12);
+  if (u.scarf && weapon !== 'scharf' && !(chief && u.chief.coat === 'feld')) {
+    bone(m, 'chest', 'stoff', u.scarf).tube([[0, 1.72, 0.02, 0.15, 0.14], [0, 1.77, 0.025, 0.178, 0.17], [0, 1.815, 0.02, 0.165, 0.158], [0, 1.84, 0.02, 0.09, 0.09]], 12, { rot: [0.03, 0, 0.04] });
+    m.set({ shade: 0.88 }).tube([[0, 1.8, 0.02, 0.13, 0.125], [0, 1.85, 0.022, 0.15, 0.148], [0, 1.885, 0.02, 0.125, 0.128], [0, 1.9, 0.02, 0.07, 0.07]], 12, { rot: [0.02, 0, -0.04] });
+  }
+  if (weapon === 'keine') return;
+  if (chief) {
+    if (u.chief.hat === 'schirm') peakedCap(m, u.chief.color, u.chief.band ?? GOLD);
+    else beret(m, u.chief.color);
+    if (u.chief.shades) glasses(m);
     return;
   }
-  if (weapon === 'chef') {
-    peakedCap(m);
-    return;
-  }
+  if (weapon === 'rohr' || u.goggles === 'augen') glasses(m);
+  else for (const s of SIDES) bone(m, 'head', 'lack', '#1d1a17').box(0.03, 0.014, 0.012, { at: [s * 0.04, y + 0.162, 0.124], bevel: 0 });
   if (weapon === 'scharf') return;
-  // Helm mit Tarnbezug, Nachtsichthalter und schmalem Streifen in Teamfarbe
-  const shell: P2[] = [[0.135, 0], [0.148, 0.02], [0.15, 0.06], [0.137, 0.115], [0.1, 0.16], [0.05, 0.182], [0, 0.187]];
-  bone(m, 'head', 'stoff', 'H', 1.02).lathe(shell, 16, { at: [0, y + 0.185, 0.0] });
-  bone(m, 'head', 'stoff', 'D', 0.8).lathe([[0.13, 0.004], [0.152, 0.002], [0.15, 0.02]], 16, { at: [0, y + 0.18, 0.0] });
-  for (const s of SIDES) bone(m, 'head', 'lack', GEAR, 0.8).box(0.03, 0.09, 0.1, { at: [s * 0.13, y + 0.12, -0.02], bevel: 0.014 });
-  bone(m, 'head', 'stoff', 'D', 0.8).box(0.18, 0.08, 0.04, { at: [0, y + 0.12, -0.115], bevel: 0.018 });
-  bone(m, 'head', 'metall', BLACK).box(0.05, 0.045, 0.025, { at: [0, y + 0.25, 0.142], bevel: 0.008 });
-  bone(m, 'head', 'lack', 'T').lathe([[0.1515, 0], [0.1475, 0.024]], 16, { at: [0, y + 0.232, 0] });
+  if (weapon === 'schwer' || (weapon === 'gewehr' && u.beret)) {
+    beret(m, weapon === 'schwer' ? 'T' : u.beret!);
+    return;
+  }
+  // Helm mit Tarnbezug, Ohrenschalen, Halterung vorn und schmalem Band in Teamfarbe
+  const shell: P2[] = [[0.138, 0], [0.153, 0.02], [0.156, 0.065], [0.143, 0.12], [0.104, 0.168], [0.052, 0.19], [0, 0.195]];
+  bone(m, 'head', 'stoff', 'H', 1.04).lathe(shell, 16, { at: [0, y + 0.18, 0] });
+  bone(m, 'head', 'stoff', 'D', 0.85).lathe([[0.132, 0.004], [0.158, 0.0], [0.156, 0.022]], 16, { at: [0, y + 0.178, 0] });
+  m.box(0.2, 0.1, 0.05, { at: [0, y + 0.1, -0.115], bevel: 0.02 });
+  for (const s of SIDES) {
+    bone(m, 'head', 'stoff', 'D', 0.9).box(0.035, 0.12, 0.13, { at: [s * 0.134, y + 0.08, -0.01], bevel: 0.015 });
+    bone(m, 'head', 'metall', BLACK).box(0.014, 0.03, 0.14, { at: [s * 0.154, y + 0.215, 0], bevel: 0 });
+    bone(m, 'head', 'stoff', '#2b2a25').rod([s * 0.12, y + 0.1, 0.05], [s * 0.05, y - 0.005, 0.1], 0.009, 4);
+  }
+  bone(m, 'head', 'metall', BLACK).box(0.062, 0.075, 0.022, { at: [0, y + 0.232, 0.142], rot: [-0.3, 0, 0], bevel: 0 });
+  bone(m, 'head', 'lack', 'T').lathe([[0.159, 0], [0.15, 0.045]], 16, { at: [0, y + 0.238, 0] });
+  if (u.goggles === 'helm') {
+    bone(m, 'head', 'gummi', '#1b1d1a').box(0.21, 0.075, 0.05, { at: [0, y + 0.225, 0.135], rot: [-0.28, 0, 0], bevel: 0.018 });
+    bone(m, 'head', 'glas', '#2c2a28').box(0.175, 0.052, 0.016, { at: [0, y + 0.238, 0.165], rot: [-0.28, 0, 0], bevel: 0 });
+  }
 }
 
-function limbs(m: Mesh, s: 1 | -1): void {
+function glasses(m: Mesh): void {
+  bone(m, 'head', 'glas', '#14181a').box(0.19, 0.056, 0.035, { at: [0, 1.973, 0.116], bevel: 0.016 });
+  bone(m, 'head', 'gummi', '#1c1c1b').tube([[0, 1.985, 0.01, 0.107, 0.12], [0, 2.01, 0.01, 0.107, 0.12]], 12, { open: true });
+}
+
+function limbs(m: Mesh, u: Uniform, s: 1 | -1, cloth: Paint, weapon: Weapon): void {
   const side = s > 0 ? 'L' : 'R';
   const leg = s * 0.12;
-  m.set({ kind: 'stoff', paint: 'H', shade: 0.96, skin: bendAt([`shin${side}`, `thigh${side}`], [0.6], 0.09) });
+  // Weite Hose mit Falten am Knie, über dem Stiefel gerafft
+  m.set({ kind: 'stoff', paint: cloth, shade: 0.94, skin: bendAt([`shin${side}`, `thigh${side}`], [0.6], 0.09) });
   m.tube([
-    [leg, 0.2, 0, 0.066, 0.072], [leg, 0.27, 0, 0.082, 0.088], [leg, 0.4, -0.01, 0.084, 0.094], [leg, 0.53, 0, 0.074, 0.084], [leg, 0.6, 0.005, 0.077, 0.088],
-    [leg, 0.67, 0.005, 0.08, 0.092], [leg, 0.82, 0, 0.096, 0.108], [leg, 1.0, 0, 0.108, 0.122], [leg, 1.12, 0, 0.1, 0.115],
+    [leg, 0.23, 0, 0.074, 0.08], [leg, 0.27, 0, 0.1, 0.108], [leg, 0.34, -0.006, 0.106, 0.114], [leg, 0.45, -0.006, 0.096, 0.106], [leg, 0.54, 0.002, 0.092, 0.103], [leg, 0.6, 0.006, 0.098, 0.11],
+    [leg, 0.68, 0.004, 0.102, 0.116], [leg, 0.82, 0, 0.114, 0.13], [leg, 0.98, 0, 0.118, 0.138], [leg, 1.1, 0, 0.1, 0.12],
   ], 10);
-  bone(m, `shin${side}`, 'lack', GEAR, 0.7).box(0.115, 0.15, 0.05, { at: [leg, 0.53, 0.085], top: [0.85, 0.7], bevel: 0.024 });
-  bone(m, `thigh${side}`, 'stoff', GEAR, 0.85).box(0.05, 0.17, 0.13, { at: [leg + s * 0.105, 0.76, 0], bevel: 0.02 });
-  // Stiefel
-  bone(m, `shin${side}`, 'leder', '#3a2e22').tube([[leg, 0.09, -0.01, 0.07, 0.085], [leg, 0.2, -0.005, 0.072, 0.082], [leg, 0.29, 0, 0.078, 0.086]], 10);
-  bone(m, `foot${side}`, 'leder', '#3a2e22').box(0.135, 0.105, 0.31, { at: [leg, 0.015, 0.055], top: [0.8, 0.72], shift: [0, -0.03], bevel: 0.035 });
-  bone(m, `foot${side}`, 'gummi', '#1b1917').box(0.145, 0.03, 0.325, { at: [leg, 0, 0.055], bevel: 0.01 });
-  // Arm
-  const arm = s * 0.265;
-  m.set({ kind: 'stoff', paint: 'H', shade: 1, skin: bendAt([`lowerArm${side}`, `upperArm${side}`], [1.39], 0.07) });
-  m.tube([
-    [arm, 1.1, 0, 0.042, 0.045], [arm, 1.15, 0, 0.052, 0.055], [arm, 1.26, 0, 0.06, 0.064], [arm, 1.36, 0, 0.058, 0.063], [arm, 1.42, 0, 0.06, 0.064],
-    [arm, 1.54, 0, 0.067, 0.072], [arm, 1.66, 0, 0.076, 0.082], [arm - s * 0.01, 1.74, 0, 0.07, 0.078], [arm - s * 0.04, 1.785, 0, 0.035, 0.045],
-  ], 10);
-  bone(m, `lowerArm${side}`, 'lack', GEAR, 0.7).box(0.1, 0.085, 0.05, { at: [arm, 1.34, -0.06], bevel: 0.02 });
-  bone(m, `hand${side}`, 'leder', '#2f2c26').tube([[arm, 0.94, 0.012, 0.03, 0.04], [arm, 0.98, 0.012, 0.042, 0.052], [arm, 1.05, 0.005, 0.042, 0.05], [arm, 1.12, 0, 0.046, 0.049]], 8, { boxy: 3 });
-  // Armbinde in Teamfarbe
-  bone(m, `upperArm${side}`, 'stoff', 'T').tube([[arm, 1.555, 0, 0.075, 0.08], [arm, 1.63, 0, 0.08, 0.086]], 10, { open: true });
-}
-
-/** Zusätzliche Ausrüstung der US-Soldaten: Nachtsichtgerät, Gehörschutz mit Mikrofon, Schulterplatten, Tablet, Knieschoner, Rückenpack mit Antenne. */
-function modernKit(m: Mesh, weapon: Weapon, TAN = '#9a8560'): void {
-  const y = 1.84;
-  const helmet = weapon !== 'schwer' && weapon !== 'scharf' && weapon !== 'chef';
-  // Hochgeklapptes Nachtsichtgerät mit vier Röhren
-  if (helmet) bone(m, 'head', 'metall', '#1c1f21').box(0.07, 0.05, 0.06, { at: [0, y + 0.3, 0.15], bevel: 0.01 });
-  if (helmet) for (const x of [-0.06, -0.022, 0.022, 0.06]) bone(m, 'head', 'metall', '#1c1f21').cylinder(0.019, 0.022, 0.1, 9, { at: [x, y + 0.345, 0.13], rot: [0.9, 0, 0] });
-  for (const s of SIDES) {
-    bone(m, 'head', 'lack', '#4d4a3c').lathe([[0.052, 0], [0.05, 0.03], [0.03, 0.04]], 12, { at: [s * 0.128, y + 0.13, 0], rot: [0, 0, (-s * Math.PI) / 2] });
-    // Schienen am Helm, Schulterplatten mit Landesstreifen
-    if (helmet) bone(m, 'head', 'metall', '#1c1f21').box(0.018, 0.03, 0.13, { at: [s * 0.146, y + 0.215, 0], bevel: 0.004 });
-    const [side, arm] = [s > 0 ? 'L' : 'R', s * 0.285] as const;
-    bone(m, `upperArm${side}`, 'stoff', TAN).box(0.09, 0.17, 0.19, { at: [arm, 1.63, 0], rot: [0, 0, -s * 0.18], bevel: 0.035 });
-    bone(m, `upperArm${side}`, 'stoff', 'T').box(0.02, 0.07, 0.11, { at: [arm + s * 0.045, 1.68, 0], rot: [0, 0, -s * 0.18], bevel: 0.006 });
-    bone(m, `shin${side}`, 'lack', '#3b3a34').box(0.125, 0.16, 0.06, { at: [s * 0.12, 0.525, 0.092], top: [0.8, 0.65], bevel: 0.03 });
-    bone(m, `thigh${side}`, 'stoff', TAN, 0.9).box(0.06, 0.2, 0.16, { at: [s * 0.23, 0.8, 0.01], bevel: 0.025 });
+  const plain = weapon === 'keine' || cloth !== 'H';
+  const pouch = u.vest === 'H' ? 'D' : u.vest;
+  if (!plain) {
+    bone(m, `shin${side}`, 'stoff', pouch, 0.78).box(0.14, 0.17, 0.055, { at: [leg, 0.52, 0.088], top: [0.85, 0.7], bevel: 0.026 });
+    // Beintasche mit zwei Riemen, rechts ein Holster mit Pistole
+    const t = `thigh${side}` as const;
+    bone(m, t, 'stoff', pouch, 0.9).box(0.075, 0.21, 0.16, { at: [leg + s * 0.125, 0.74, 0], bevel: 0.024 });
+    m.set({ shade: 0.7 }).box(0.082, 0.06, 0.168, { at: [leg + s * 0.126, 0.895, 0], bevel: 0 });
+    bone(m, t, 'stoff', '#2f2d26').tube([[leg, 0.79, 0, 0.12, 0.136], [leg, 0.82, 0, 0.121, 0.137]], 10, { open: true });
+    if (s < 0) bone(m, t, 'metall', BLACK).box(0.035, 0.09, 0.05, { at: [leg - 0.13, 0.955, -0.02], rot: [0.2, 0, 0], bevel: 0 });
   }
-  bone(m, 'head', 'metall', '#1c1f21').rod([-0.13, y + 0.1, 0.03], [-0.05, y + 0.05, 0.135], 0.007, 4);
-  // Tablet auf der Brust, Rückenpack mit Trinkschlauch und zwei Antennen
-  bone(m, 'chest', 'metall', '#1c1f21').box(0.13, 0.09, 0.02, { at: [-0.02, 1.6, 0.185], rot: [-0.5, 0, 0], bevel: 0.006 });
-  bone(m, 'chest', 'licht', '#7fdcff').set({ glow: 0.6 }).box(0.11, 0.07, 0.005, { at: [-0.02, 1.612, 0.197], rot: [-0.5, 0, 0], bevel: 0 }).set({ glow: 0 });
-  bone(m, 'chest', 'stoff', TAN, 0.92).box(0.3, 0.42, 0.13, { at: [0, 1.36, -0.26], top: [0.88, 0.8], bevel: 0.045 });
-  bone(m, 'chest', 'metall', '#1c1f21').rod([0.1, 1.74, -0.27], [0.13, 2.2, -0.3], 0.007, 4).rod([-0.1, 1.74, -0.27], [-0.12, 1.98, -0.29], 0.007, 4);
+  // Stiefel
+  const boot = u.vest === '#a88a60' || u.vest === '#93815c' ? '#8a6c46' : '#2d2722';
+  bone(m, `shin${side}`, 'leder', boot).tube([[leg, 0.09, -0.01, 0.072, 0.088], [leg, 0.2, -0.005, 0.074, 0.084], [leg, 0.27, 0, 0.08, 0.088]], 10);
+  bone(m, `foot${side}`, 'leder', boot).box(0.142, 0.11, 0.32, { at: [leg, 0.015, 0.058], top: [0.8, 0.72], shift: [0, -0.03], bevel: 0.035 });
+  bone(m, `foot${side}`, 'gummi', '#1b1917').box(0.15, 0.03, 0.335, { at: [leg, 0, 0.058], bevel: 0 });
+  // Ärmel mit Falten in der Armbeuge
+  const arm = s * 0.27;
+  m.set({ kind: 'stoff', paint: cloth, shade: 1, skin: bendAt([`lowerArm${side}`, `upperArm${side}`], [1.39], 0.07) });
+  m.tube([
+    [arm, 1.1, 0, 0.05, 0.054], [arm, 1.14, 0, 0.066, 0.07], [arm, 1.25, 0, 0.074, 0.08], [arm, 1.33, 0, 0.07, 0.077], [arm, 1.39, 0, 0.076, 0.083], [arm, 1.45, 0, 0.075, 0.081],
+    [arm, 1.56, 0, 0.083, 0.09], [arm, 1.67, 0, 0.09, 0.097], [arm - s * 0.01, 1.745, 0, 0.08, 0.088], [arm - s * 0.045, 1.795, 0, 0.04, 0.05],
+  ], 10);
+  if (!plain) {
+    bone(m, `lowerArm${side}`, 'stoff', pouch, 0.8).box(0.11, 0.1, 0.05, { at: [arm, 1.32, -0.072], bevel: 0.022 });
+    bone(m, `upperArm${side}`, 'stoff', 'D', 0.92).box(0.03, 0.12, 0.11, { at: [arm + s * 0.082, 1.62, 0], bevel: 0.011 });
+  }
+  // Handschuh mit Daumen
+  bone(m, `hand${side}`, 'leder', GLOVE).tube([[arm, 0.93, 0.014, 0.034, 0.044], [arm, 0.98, 0.012, 0.047, 0.058], [arm, 1.05, 0.005, 0.047, 0.055], [arm, 1.13, 0, 0.055, 0.058]], 8, { boxy: 3 });
+  m.rod([arm - s * 0.02, 1.05, 0.045], [arm - s * 0.035, 0.98, 0.075], 0.018, 5);
+  // Armbinde und Schulterstück in Teamfarbe: Von oben ist vor allem die Schulter zu sehen
+  bone(m, `upperArm${side}`, 'stoff', 'T').tube([[arm, 1.485, 0, 0.088, 0.094], [arm, 1.595, 0, 0.095, 0.102]], 10, { open: true });
+  if (weapon !== 'keine') m.box(0.1, 0.03, 0.13, { at: [arm - s * 0.005, 1.765, 0], rot: [0, 0, -s * 0.35], bevel: 0 });
 }
 
 /** Bauarbeiter: gelber Helm, Warnweste mit Leuchtstreifen, Handschuhe. */
@@ -190,153 +233,139 @@ function hammer(m: Mesh): void {
   bone(m, 'handR', 'metall', '#5b6063').box(0.05, 0.05, 0.13, { at: [-0.33, 1.08, 0.38], rot: [0.4, 0, 0], bevel: 0.01 });
 }
 
-/** Zusätzliche Ausrüstung der chinesischen Soldaten: Schutzbrille auf dem Helm, breite Brusttaschen, Schlafrolle, Feldspaten, Armbinde. */
-function fieldKit(m: Mesh, weapon: Weapon, GREEN = '#59633c'): void {
-  const y = 1.84;
-  if (weapon !== 'schwer' && weapon !== 'scharf' && weapon !== 'chef') {
-  bone(m, 'head', 'gummi', '#1b1d1a').box(0.2, 0.06, 0.05, { at: [0, y + 0.24, 0.135], rot: [-0.35, 0, 0], bevel: 0.015 });
-  bone(m, 'head', 'glas', '#3a2c14').box(0.17, 0.042, 0.02, { at: [0, y + 0.25, 0.165], rot: [-0.35, 0, 0], bevel: 0.006 });
-  // Umlaufender Helmrand mit Tarnband
-  bone(m, 'head', 'stoff', GREEN, 0.8).tube([[0, y + 0.165, -0.005, 0.158, 0.178], [0, y + 0.2, -0.005, 0.152, 0.172]], 16, {});
-  }
-  for (const s of SIDES) {
-    const [side, arm] = [s > 0 ? 'L' : 'R', s * 0.285] as const;
-    bone(m, `upperArm${side}`, 'stoff', 'T').box(0.135, 0.08, 0.15, { at: [arm - s * 0.012, 1.55, 0], rot: [0, 0, -s * 0.18], bevel: 0.03 });
-    bone(m, `shin${side}`, 'stoff', GREEN, 0.85).box(0.13, 0.17, 0.05, { at: [s * 0.12, 0.525, 0.09], top: [0.85, 0.7], bevel: 0.025 });
-    bone(m, 'chest', 'stoff', GREEN, 0.92).box(0.1, 0.17, 0.08, { at: [s * 0.13, 1.38, 0.2], bevel: 0.025 });
-    bone(m, `thigh${side}`, 'stoff', GREEN, 0.8).box(0.06, 0.18, 0.15, { at: [s * 0.23, 0.8, 0.01], bevel: 0.025 });
-  }
-  bone(m, 'chest', 'stoff', '#6d6a47').tube([[-0.25, 0, 0, 0.075, 0.075], [0.25, 0, 0, 0.075, 0.075]], 10, { at: [0.0, 1.76, -0.27], rot: [0, 0, 0] });
-  bone(m, 'chest', 'stoff', GREEN, 0.95).box(0.34, 0.36, 0.17, { at: [0, 1.36, -0.27], top: [0.9, 0.82], bevel: 0.05 });
-  bone(m, 'chest', 'holz', '#6b5232').box(0.035, 0.34, 0.035, { at: [0.2, 1.34, -0.3], bevel: 0.008 });
-  bone(m, 'chest', 'metall', '#2c2f2c').box(0.12, 0.15, 0.02, { at: [0.2, 1.22, -0.31], bevel: 0.01 });
-}
-
 /** Sturmgewehr. Der Waffenknochen sitzt am Pistolengriff, der Lauf zeigt nach +z. */
 function rifle(m: Mesh): void {
-  const along = { rot: [Math.PI / 2, 0, 0] as const, bevel: 0 };
   weaponSpace(m, () => {
-    bone(m, 'weapon', 'metall', BLACK).box(0.045, 0.085, 0.36, { at: [0, 0, 0.1], bevel: 0.01 });
-    m.box(0.036, 0.11, 0.045, { at: [0, -0.11, 0], rot: [0.3, 0, 0], bevel: 0.01 }).box(0.032, 0.16, 0.06, { at: [0, -0.15, 0.16], rot: [-0.22, 0, 0], bevel: 0.008 });
-    m.cylinder(0.018, 0.018, 0.17, 7, { at: [0, 0.045, -0.22], ...along }).box(0.04, 0.12, 0.05, { at: [0, -0.03, -0.25], bevel: 0.012 });
-    bone(m, 'weapon', 'lack', '#45443a').box(0.056, 0.066, 0.27, { at: [0, 0.01, 0.42], bevel: 0.016 });
-    bone(m, 'weapon', 'metall', BLACK).cylinder(0.013, 0.013, 0.3, 6, { at: [0, 0.045, 0.55], ...along }).cylinder(0.021, 0.021, 0.08, 7, { at: [0, 0.045, 0.83], ...along });
-    m.box(0.03, 0.014, 0.5, { at: [0, 0.084, 0.24], bevel: 0 }).cylinder(0.024, 0.024, 0.15, 8, { at: [0, 0.125, 0.05], ...along }).box(0.022, 0.04, 0.06, { at: [0, 0.09, 0.12], bevel: 0 });
-    bone(m, 'weapon', 'glas', '#1d3b48').cylinder(0.02, 0.02, 0.006, 8, { at: [0, 0.125, 0.2], ...along });
+    bone(m, 'weapon', 'metall', BLACK).box(0.05, 0.09, 0.34, { at: [0, 0, 0.09], bevel: 0.011 });
+    m.box(0.038, 0.12, 0.05, { at: [0, -0.115, 0], rot: [0.3, 0, 0], bevel: 0 }).box(0.034, 0.11, 0.075, { at: [0, -0.1, 0.17], rot: [-0.12, 0, 0], bevel: 0 }).box(0.034, 0.1, 0.075, { at: [0, -0.185, 0.2], rot: [-0.32, 0, 0], bevel: 0 });
+    // Schulterstütze
+    m.cylinder(0.02, 0.02, 0.2, 7, { at: [0, 0.045, -0.26], ...ALONG }).box(0.044, 0.13, 0.13, { at: [0, -0.045, -0.24], top: [1, 0.8], bevel: 0.012 });
+    // Handschutz mit Schienen, Lauf und Mündungsbremse
+    bone(m, 'weapon', 'lack', '#34353a').box(0.062, 0.072, 0.31, { at: [0, 0.008, 0.41], bevel: 0.014 });
+    bone(m, 'weapon', 'metall', BLACK).box(0.03, 0.016, 0.5, { at: [0, 0.084, 0.28], bevel: 0 }).box(0.034, 0.075, 0.034, { at: [0, -0.065, 0.45], bevel: 0 });
+    m.cylinder(0.015, 0.015, 0.24, 6, { at: [0, 0.045, 0.56], ...ALONG }).cylinder(0.025, 0.025, 0.12, 7, { at: [0, 0.045, 0.78], ...ALONG });
+    // Zielfernrohr
+    m.cylinder(0.026, 0.026, 0.17, 8, { at: [0, 0.135, 0.04], ...ALONG }).cylinder(0.034, 0.034, 0.05, 8, { at: [0, 0.135, 0.19], ...ALONG }).box(0.026, 0.045, 0.08, { at: [0, 0.09, 0.1], bevel: 0 });
+    bone(m, 'weapon', 'glas', '#1d3b48').cylinder(0.028, 0.028, 0.006, 8, { at: [0, 0.135, 0.242], ...ALONG });
   });
 }
 
-/** Raketenwerfer auf der rechten Schulter, am selben Griffpunkt wie das Gewehr. */
+/** Dickes Raketenrohr auf der rechten Schulter, an beiden Enden ein breiter Ring, am selben Griffpunkt wie das Gewehr. */
 function launcher(m: Mesh): void {
-  const along = { rot: [Math.PI / 2, 0, 0] as const, bevel: 0 };
-  const y = 0.17;
+  const [x, y] = [-0.045, 0.19];
   weaponSpace(m, () => {
-    bone(m, 'weapon', 'lack', '#4a4e36').cylinder(0.062, 0.062, 1.15, 12, { at: [-0.03, y, -0.6], ...along });
-    bone(m, 'weapon', 'metall', BLACK).cylinder(0.1, 0.066, 0.17, 12, { at: [-0.03, y, -0.76], ...along }).cylinder(0.072, 0.072, 0.05, 12, { at: [-0.03, y, 0.5], ...along });
-    m.cylinder(0.068, 0.068, 0.04, 12, { at: [-0.03, y, -0.1], ...along }).cylinder(0.055, 0.055, 0.01, 12, { at: [-0.03, y, -0.77], ...along });
-    m.box(0.036, 0.13, 0.05, { at: [0, -0.1, 0], rot: [0.25, 0, 0], bevel: 0.01 }).box(0.04, 0.05, 0.16, { at: [0, 0.05, 0.02], bevel: 0.01 }).box(0.036, 0.15, 0.045, { at: [0, -0.04, 0.44], bevel: 0.01 });
-    m.box(0.06, 0.1, 0.13, { at: [0.06, y + 0.01, 0.12], bevel: 0.016 });
-    bone(m, 'weapon', 'glas', '#1d3b48').box(0.04, 0.05, 0.008, { at: [0.06, y + 0.035, 0.19], bevel: 0 });
-    // Rakete im Rohr
-    bone(m, 'weapon', 'lack', '#5a5b3c').cylinder(0.082, 0.02, 0.24, 10, { at: [-0.03, y, 0.6], ...along }).cylinder(0.04, 0.082, 0.07, 10, { at: [-0.03, y, 0.53], ...along });
+    bone(m, 'weapon', 'lack', '#5d643e').cylinder(0.088, 0.088, 1.3, 14, { at: [x, y, -0.68], ...ALONG });
+    m.set({ shade: 0.86 }).cylinder(0.099, 0.099, 0.3, 14, { at: [x, y, -0.2], ...ALONG, bevel: 0.008 });
+    bone(m, 'weapon', 'lack', '#33352c').cylinder(0.094, 0.094, 0.035, 14, { at: [x, y, 0.36], ...ALONG }).cylinder(0.094, 0.094, 0.035, 14, { at: [x, y, -0.48], ...ALONG });
+    // Mündung und Heck: Ringe, dahinter das dunkle Rohr
+    m.lathe([[0.088, 0], [0.122, 0.05], [0.124, 0.11], [0.1, 0.115]], 14, { at: [x, y, 0.58], ...ALONG }).lathe([[0.1, 0], [0.124, 0.005], [0.122, 0.07], [0.088, 0.12]], 14, { at: [x, y, -0.76], ...ALONG });
+    bone(m, 'weapon', 'gummi', '#0e0e0d').cylinder(0.102, 0.102, 0.008, 14, { at: [x, y, 0.684], ...ALONG }).cylinder(0.102, 0.102, 0.008, 14, { at: [x, y, -0.762], ...ALONG });
+    bone(m, 'weapon', 'metall', BLACK).box(0.038, 0.14, 0.05, { at: [0, -0.11, 0], rot: [0.25, 0, 0], bevel: 0 }).box(0.045, 0.07, 0.2, { at: [0, 0.03, 0.03], bevel: 0 }).box(0.038, 0.15, 0.045, { at: [0, -0.05, 0.44], bevel: 0 });
+    m.box(0.07, 0.11, 0.15, { at: [0.085, y + 0.02, 0.12], bevel: 0.016 });
+    bone(m, 'weapon', 'glas', '#1d3b48').box(0.045, 0.055, 0.008, { at: [0.085, y + 0.05, 0.197], bevel: 0 });
   });
 }
 
-/** Barett in Teamfarbe, dazu ein Kopfhörer: Elitekämpfer tragen keinen Helm. */
-function beret(m: Mesh): void {
+/** Barett, zur Seite gezogen, mit schlichtem Punkt als Abzeichen. */
+function beret(m: Mesh, color: Paint): void {
   const y = 1.84;
-  bone(m, 'head', 'stoff', '#2c2620').tube([[0, y + 0.17, -0.02, 0.105, 0.115], [0, y + 0.25, -0.02, 0.102, 0.115]], 12);
-  bone(m, 'head', 'stoff', 'T').tube([[0, y + 0.235, 0.0, 0.112, 0.124], [0.02, y + 0.275, -0.005, 0.15, 0.15], [0.03, y + 0.3, -0.01, 0.12, 0.12], [0.03, y + 0.315, -0.01, 0.03, 0.03]], 14);
-  bone(m, 'head', 'metall', '#c9b25a').box(0.03, 0.035, 0.01, { at: [-0.05, y + 0.27, 0.13], bevel: 0.004 });
-  for (const s of SIDES) bone(m, 'head', 'lack', '#26282a').lathe([[0.05, 0], [0.048, 0.03], [0.03, 0.04]], 12, { at: [s * 0.1, y + 0.13, 0], rot: [0, 0, (-s * Math.PI) / 2] });
+  bone(m, 'head', 'leder', '#221f1c').tube([[0, y + 0.225, 0.002, 0.116, 0.128], [0, y + 0.25, 0.002, 0.117, 0.129]], 14, { open: true });
+  bone(m, 'head', 'stoff', color).tube([[0, y + 0.245, 0.0, 0.116, 0.128], [-0.03, y + 0.285, -0.005, 0.166, 0.158], [-0.045, y + 0.31, -0.01, 0.15, 0.142], [-0.04, y + 0.332, -0.01, 0.06, 0.06], [-0.04, y + 0.334, -0.01, 0.01, 0.01]], 14, { rot: [0, 0, 0] });
+  bone(m, 'head', 'metall', GOLD).box(0.032, 0.036, 0.012, { at: [0.055, y + 0.262, 0.128], bevel: 0 });
 }
 
-/** Schirmmütze des Commanders in Teamfarbe mit goldenem Rand, dazu Kopfhörer mit Mikrofon. */
-function peakedCap(m: Mesh): void {
+/** Schirmmütze mit Band und erfundenem Abzeichen: schlichte Raute. */
+function peakedCap(m: Mesh, color: Paint, band: Paint): void {
   const y = 1.84;
-  bone(m, 'head', 'stoff', '#2c2620').tube([[0, y + 0.17, -0.02, 0.105, 0.115], [0, y + 0.23, -0.02, 0.102, 0.115]], 12);
-  bone(m, 'head', 'leder', BLACK).tube([[0, y + 0.215, 0, 0.122, 0.132], [0, y + 0.255, 0, 0.124, 0.134]], 16);
-  bone(m, 'head', 'metall', '#d0ab4a').tube([[0, y + 0.252, 0, 0.127, 0.137], [0, y + 0.264, 0, 0.127, 0.137]], 16);
-  bone(m, 'head', 'stoff', 'T').tube([[0, y + 0.262, 0, 0.126, 0.136], [0, y + 0.31, 0.008, 0.176, 0.182], [0, y + 0.328, 0.006, 0.168, 0.174], [0, y + 0.34, 0, 0.05, 0.05]], 18);
-  // Schirm und erfundenes Abzeichen: schlichte Raute
-  bone(m, 'head', 'lack', BLACK).box(0.2, 0.014, 0.1, { at: [0, y + 0.212, 0.165], rot: [0.35, 0, 0], top: [0.96, 0.9], bevel: 0.005 });
-  bone(m, 'head', 'metall', '#d0ab4a').box(0.045, 0.045, 0.012, { at: [0, y + 0.292, 0.168], rot: [0, 0, Math.PI / 4], bevel: 0.004 });
-  bone(m, 'head', 'lack', '#26282a').lathe([[0.045, 0], [0.043, 0.03], [0.028, 0.04]], 12, { at: [-0.1, y + 0.13, 0], rot: [0, 0, Math.PI / 2] });
-  bone(m, 'head', 'metall', BLACK).rod([-0.12, y + 0.11, 0.02], [-0.045, y + 0.06, 0.15], 0.006, 5);
+  bone(m, 'head', 'stoff', band).tube([[0, y + 0.21, 0, 0.122, 0.132], [0, y + 0.255, 0, 0.124, 0.134]], 16);
+  bone(m, 'head', 'metall', GOLD).tube([[0, y + 0.21, 0.004, 0.126, 0.136], [0, y + 0.222, 0.004, 0.126, 0.136]], 16, { open: true });
+  bone(m, 'head', 'stoff', color).tube([[0, y + 0.252, 0, 0.126, 0.136], [0, y + 0.312, 0.012, 0.19, 0.196], [0, y + 0.332, 0.008, 0.182, 0.186], [0, y + 0.348, 0, 0.05, 0.05]], 18);
+  bone(m, 'head', 'lack', '#191a1c').box(0.21, 0.014, 0.105, { at: [0, y + 0.205, 0.168], rot: [0.35, 0, 0], top: [0.96, 0.9], bevel: 0 });
+  bone(m, 'head', 'metall', GOLD).box(0.045, 0.045, 0.012, { at: [0, y + 0.268, 0.158], rot: [0.25, 0, Math.PI / 4], bevel: 0 });
 }
 
-/** Umgewickeltes Kopftuch in Teamfarbe mit Gesichtsschutz und herabhängendem Ende. */
-function wrappedHead(m: Mesh, weapon: Weapon): void {
-  const y = 1.84;
-  bone(m, 'chest', 'stoff', '#b09a72', 0.9).tube([[0, 1.74, 0.01, 0.17, 0.15], [0, 1.8, 0.02, 0.165, 0.15], [0, 1.86, 0.015, 0.12, 0.12], [0, 1.9, 0.01, 0.09, 0.09]], 12);
-  bone(m, 'head', 'haut', '#a4744f').tube([
-    [0, y, 0.015, 0.06, 0.065], [0, y + 0.05, 0.03, 0.075, 0.09], [0, y + 0.11, 0.03, 0.092, 0.108], [0, y + 0.19, 0.02, 0.1, 0.115], [0, y + 0.26, 0.01, 0.095, 0.11],
-  ], 12);
-  // Tuch vor Mund und Nase
-  bone(m, 'head', 'stoff', '#b09a72').tube([[0, y - 0.01, 0.02, 0.09, 0.09], [0, y + 0.05, 0.035, 0.095, 0.11], [0, y + 0.125, 0.04, 0.105, 0.116]], 12);
-  if (weapon === 'schwer') bone(m, 'head', 'glas', '#14181a').box(0.17, 0.055, 0.035, { at: [0, y + 0.165, 0.112], bevel: 0.016 });
-  // Drei versetzte Wickel
-  for (const [dy, r, tilt, paint] of [[0.18, 0.128, 0.12, 'T'], [0.225, 0.136, -0.1, '#b09a72'], [0.265, 0.124, 0.08, 'T']] as const) {
-    bone(m, 'head', 'stoff', paint).tube([[-0.0, -0.028, 0, r - 0.02, r - 0.008], [0, 0, 0, r, r + 0.012], [0, 0.03, 0, r - 0.022, r - 0.01]], 14, { at: [0, y + dy, 0.005], rot: [tilt, 0, tilt * 0.6] });
-  }
-  bone(m, 'head', 'stoff', 'T').tube([[0, y + 0.27, 0.005, 0.1, 0.11], [0, y + 0.31, 0, 0.05, 0.06], [0, y + 0.318, 0, 0.01, 0.01]], 12);
-  bone(m, 'chest', 'stoff', '#b09a72', 0.85).box(0.12, 0.34, 0.03, { at: [0.09, 1.52, -0.2], rot: [-0.12, 0, 0.14], bevel: 0.012 });
-}
-
-/** Zusätzliche Ausrüstung der GRF: Patronengurte über Kreuz, hochgekrempelte Ärmel, Decke, Feldflasche. */
-function rebelKit(m: Mesh, weapon: Weapon): void {
-  const LEATHER = '#5b4028';
-  if (weapon !== 'scharf') {
+/** Rock, kurzer Mantel mit Pelzkragen oder langer offener Mantel des Commanders. */
+function dress(m: Mesh, u: Uniform, cloth: Paint): void {
+  const { coat } = u.chief;
+  const hem = { rock: 0.84, jacke: 0.74, mantel: 0.5, feld: 1 }[coat];
+  bone(m, 'chest', 'stoff', cloth, 1.04).tube([[0, 1.3, 0, 0.206, 0.158], [0, 1.45, 0, 0.226, 0.168], [0, 1.62, 0, 0.25, 0.166], [0, 1.735, 0, 0.226, 0.145]], 14, { boxy: 2.4 });
+  const at = (k: number): [number, number, number, number, number] => [0, hem + (1.16 - hem) * k, 0, 0.27 + (1 - hem) * 0.06 - k * (0.06 + (1 - hem) * 0.06), 0.215 + (1 - hem) * 0.1 - k * (0.057 + (1 - hem) * 0.1)];
+  bone(m, 'hips', 'stoff', cloth, 0.97).set({ skin: swing }).tube([at(0), at(0.25), at(0.5), at(0.75), at(1)], 14, { boxy: 2.3 });
+  bone(m, 'hips', 'leder', '#1c1b1a').tube([[0, 1.15, 0, 0.218, 0.168], [0, 1.215, 0, 0.214, 0.164]], 14, { boxy: 2.4 });
+  bone(m, 'hips', 'metall', GOLD).box(0.06, 0.055, 0.014, { at: [0, 1.155, 0.166], bevel: 0 });
+  if (coat === 'mantel') {
+    // Offen getragen: darunter ist die Weste zu sehen
+    bone(m, 'chest', 'stoff', u.vest).box(0.17, 0.42, 0.03, { at: [0, 1.29, 0.158], bevel: 0.011 });
+    m.set({ shade: 0.75 }).box(0.075, 0.13, 0.045, { at: [-0.043, 1.29, 0.172], bevel: 0 }).box(0.075, 0.13, 0.045, { at: [0.043, 1.29, 0.172], bevel: 0 });
+    bone(m, 'hips', 'stoff', '#1d1d1e').set({ skin: swing }).box(0.1, 1.1 - hem, 0.02, { at: [0, hem + 0.01, 0.268], rot: [-0.19, 0, 0], bevel: 0 });
+    for (const s of SIDES) bone(m, 'chest', 'stoff', cloth, 0.84).box(0.1, 0.34, 0.03, { at: [s * 0.12, 1.42, 0.168], rot: [-0.06, 0, s * 0.2], bevel: 0.011 });
+  } else {
     for (const s of SIDES) {
-      for (let i = 0; i < 9; i++) {
-        const t = i / 8;
-        const [x, y] = [s * (0.17 - t * 0.33), 1.7 - t * 0.42];
-        const z = 0.2 - Math.abs(x) * 0.22;
-        bone(m, 'chest', 'leder', LEATHER).box(0.05, 0.055, 0.02, { at: [x, y, z], rot: [0, 0, s * 0.65], bevel: 0.006 });
-        bone(m, 'chest', 'metall', '#b08a3a').cylinder(0.011, 0.007, 0.075, 6, { at: [x, y - 0.012, z + 0.018], rot: [0, 0, s * 0.65] });
-      }
+      bone(m, 'chest', 'stoff', cloth, 0.84).box(0.085, 0.07, 0.02, { at: [s * 0.115, 1.5, 0.168], bevel: 0 });
+      bone(m, 'hips', 'stoff', cloth, 0.84).box(0.1, 0.06, 0.02, { at: [s * 0.13, 1.03, 0.18], bevel: 0 });
+    }
+    for (const h of [1.27, 1.38, 1.49]) bone(m, 'chest', 'metall', GOLD).box(0.02, 0.02, 0.01, { at: [0, h, 0.172], bevel: 0 });
+    if (coat === 'rock') {
+      // Hemd und Krawatte im Ausschnitt
+      bone(m, 'chest', 'stoff', '#cfcbb8').box(0.09, 0.15, 0.02, { at: [0, 1.61, 0.152], rot: [-0.12, 0, 0], top: [1.6, 1], bevel: 0 });
+      bone(m, 'chest', 'stoff', '#1f211e').box(0.034, 0.17, 0.02, { at: [0, 1.6, 0.16], rot: [-0.12, 0, 0], bevel: 0 });
     }
   }
-  for (const s of SIDES) {
-    const [side, arm] = [s > 0 ? 'L' : 'R', s * 0.265] as const;
-    bone(m, `lowerArm${side}`, 'stoff', '#c3ad84').tube([[arm, 1.33, 0, 0.066, 0.07], [arm, 1.38, 0, 0.07, 0.075]], 10, { open: true });
-    bone(m, `thigh${side}`, 'stoff', '#8a7450', 0.9).box(0.055, 0.2, 0.15, { at: [s * 0.225, 0.8, 0.01], bevel: 0.025 });
-  }
-  // Zusammengerollte Decke quer über dem Rücken und Feldflasche
-  bone(m, 'chest', 'stoff', '#7b4a38').tube([[0, -0.3, 0, 0.07, 0.07], [0, 0.3, 0, 0.07, 0.07]], 10, { at: [0, 1.5, -0.27], rot: [0, 0, 0.75] });
-  bone(m, 'hips', 'metall', '#6b6a55').tube([[0, 0.94, 0, 0.05, 0.03], [0, 1.0, 0, 0.065, 0.035], [0, 1.06, 0, 0.055, 0.03], [0, 1.09, 0, 0.018, 0.018]], 10, { at: [0.2, 0, -0.12] });
+  if (coat === 'jacke') bone(m, 'chest', 'stoff', '#6f6c68', 1.1).tube([[0, 1.7, 0.02, 0.2, 0.178], [0, 1.755, 0.02, 0.225, 0.2], [0, 1.82, 0.0, 0.18, 0.17], [0, 1.85, 0, 0.125, 0.125]], 14, { open: true });
 }
 
-/** Tarnumhang mit Zotteln für den Scharfschützen. */
-function ghillie(m: Mesh, kit?: keyof typeof KITS): void {
+/** Zottelanzug: Kapuze, Umhang bis über die Knie und mehrere hundert herabhängende Streifen. */
+function ghillie(m: Mesh, u: Uniform): void {
   const y = 1.84;
-  const tones = kit === 'usa' || kit === 'grf' ? ['#8f7b52', '#75653f', '#a48f63'] : ['#5c6238', '#4a4f2c', '#77753f'];
-  if (kit !== 'grf') bone(m, 'head', 'stoff', tones[0]!).tube([[0, y + 0.02, -0.02, 0.125, 0.13], [0, y + 0.16, -0.015, 0.14, 0.15], [0, y + 0.27, -0.01, 0.125, 0.14], [0, y + 0.33, -0.01, 0.06, 0.07], [0, y + 0.34, -0.01, 0.01, 0.01]], 12);
-  bone(m, 'chest', 'stoff', tones[1]!).tube([[0, 1.2, -0.05, 0.26, 0.2], [0, 1.5, -0.04, 0.275, 0.21], [0, 1.72, -0.02, 0.26, 0.18], [0, 1.84, 0, 0.13, 0.12]], 14, { boxy: 2.6 });
-  for (let i = 0; i < 46; i++) {
-    const a = i * 2.399;
-    const onHead = i % 4 === 0 && kit !== 'grf';
-    const h = onHead ? y + 0.1 + ((i * 0.37) % 1) * 0.2 : 1.2 + ((i * 0.618) % 1) * 0.56;
-    const [rx, rz] = onHead ? [0.14, 0.15] : [0.28, 0.21];
-    // Vorn bleibt das Gesicht frei
-    if (onHead && Math.cos(a) > 0.5) continue;
-    bone(m, onHead ? 'head' : 'chest', 'stoff', tones[i % 3]!).box(0.05 + (i % 3) * 0.012, 0.13 + (i % 5) * 0.02, 0.02, { at: [Math.sin(a) * rx, h - 0.05, Math.cos(a) * rz - 0.03], rot: [-Math.cos(a) * 0.4, a, Math.sin(i) * 0.4], top: [0.4, 0.6], bevel: 0.004 });
+  const tones = u.ghillie;
+  bone(m, 'head', 'stoff', tones[1]).tube([[0, y - 0.03, -0.03, 0.15, 0.13], [0, y + 0.1, -0.03, 0.145, 0.135], [0, y + 0.21, -0.005, 0.142, 0.155], [0, y + 0.29, -0.005, 0.115, 0.13], [0, y + 0.34, -0.01, 0.05, 0.06], [0, y + 0.35, -0.01, 0.01, 0.01]], 12);
+  // Öffnung der Kapuze: das Gesicht mit der Maske schaut heraus
+  bone(m, 'head', 'stoff', u.mask).box(0.17, 0.15, 0.06, { at: [0, y - 0.01, 0.085], bevel: 0.025 });
+  bone(m, 'head', 'haut', u.skin, 0.8).box(0.165, 0.05, 0.05, { at: [0, y + 0.14, 0.1], bevel: 0.012 });
+  for (const s of SIDES) bone(m, 'head', 'lack', '#14110f').box(0.034, 0.016, 0.01, { at: [s * 0.042, y + 0.157, 0.148], bevel: 0 });
+  bone(m, 'chest', 'stoff', tones[1]).tube([[0, 1.2, -0.03, 0.27, 0.215], [0, 1.5, -0.03, 0.29, 0.225], [0, 1.7, -0.02, 0.27, 0.195], [0, 1.82, 0, 0.16, 0.15]], 12, { boxy: 2.6 });
+  bone(m, 'hips', 'stoff', tones[1], 0.9).set({ skin: swing }).tube([[0, 0.66, 0, 0.3, 0.25], [0, 0.8, 0, 0.29, 0.237], [0, 0.95, 0, 0.275, 0.22], [0, 1.24, 0, 0.25, 0.2]], 12, { boxy: 2.4 });
+  let i = 0;
+  const strand = (b: Bone, at: P3, angle: number, flare: number, long: number): void => {
+    const kind = i++ % 9;
+    bone(m, b, 'stoff', tones[kind % 3]!, 0.86 + (kind % 4) * 0.09).set({ skin: b === 'hips' ? swing : null });
+    m.group({ at, rot: [0, angle, 0] }, () => m.share(`zottel${kind}`, () => m.lathe([[0, -long], [0.026 + (kind % 3) * 0.006, 0]], 3, { rot: [-flare, kind * 0.7, (kind % 5) * 0.11 - 0.22] })));
+  };
+  const ring = (b: Bone, x: number, h: number, z: number, rx: number, rz: number, count: number, flare: number, long: number, skip: (a: number) => boolean = () => false): void => {
+    for (let k = 0; k < count; k++) {
+      const a = ((k + (h * 7.3) % 1) / count) * Math.PI * 2;
+      if (skip(a)) continue;
+      strand(b, [x + Math.sin(a) * rx, h + ((k * 0.618) % 1) * 0.05, z + Math.cos(a) * rz], a, flare, long * (0.8 + ((k * 0.37) % 1) * 0.5));
+    }
+  };
+  for (const h of [1.76, 1.64, 1.52, 1.4, 1.28]) ring('chest', 0, h, -0.02, h > 1.7 ? 0.21 : 0.275, h > 1.7 ? 0.17 : 0.21, 20, 0.2, 0.25);
+  for (const h of [1.18, 1.04, 0.9, 0.78]) ring('hips', 0, h, 0, 0.275, 0.22, 19, 0.14, 0.26);
+  for (const [h, r] of [[0.33, 0.06], [0.27, 0.11], [0.18, 0.143], [0.08, 0.145]] as const) ring('head', 0, y + h, -0.012, r, r * 1.02, h > 0.3 ? 9 : 15, 0.24, 0.17, (a) => Math.cos(a) > 0.62 && h < 0.25);
+  for (const s of SIDES) {
+    const side = s > 0 ? 'L' : 'R';
+    for (const h of [1.72, 1.6, 1.48]) ring(`upperArm${side}`, s * 0.275, h, 0, 0.085, 0.093, 11, 0.24, 0.22);
+    for (const h of [1.36, 1.25]) ring(`lowerArm${side}`, s * 0.27, h, 0, 0.073, 0.079, 9, 0.24, 0.18);
+    for (const h of [0.62, 0.46]) ring(`shin${side}`, s * 0.12, h, 0, 0.094, 0.102, 8, 0.16, 0.2);
+    // Die Armbinde bleibt frei, sonst ist die Seite nicht zu erkennen
+    bone(m, `upperArm${side}`, 'stoff', 'T').tube([[s * 0.275, 1.52, 0, 0.115, 0.122], [s * 0.275, 1.62, 0, 0.115, 0.122]], 10, { open: true });
   }
+  bone(m, 'chest', 'stoff', 'T').box(0.18, 0.1, 0.012, { at: [0, 1.56, -0.29], bevel: 0 });
 }
 
-/** Rotes Kreuz ist geschützt, deshalb weißes Kreuz auf grünem Grund. */
+/** Weißes Kreuz auf grünem Grund: Das rote ist gesetzlich geschützt. */
+function cross(m: Mesh, b: Bone, at: P3, angle: number, size: number): void {
+  m.group({ at, rot: [0, angle, 0] }, () => {
+    bone(m, b, 'stoff', '#1c6b43').box(size, size, 0.012, { at: [0, -size / 2, 0], bevel: 0 });
+    bone(m, b, 'lack', '#f2f2ea').box(size * 0.66, size * 0.22, 0.008, { at: [0, -size * 0.11, 0.008], bevel: 0 }).box(size * 0.22, size * 0.66, 0.008, { at: [0, -size * 0.33, 0.008], bevel: 0 });
+  });
+}
+
 function medic(m: Mesh): void {
-  const cross = (b: Bone, at: readonly [number, number, number], rot: readonly [number, number, number], s: number): void => {
-    bone(m, b, 'stoff', '#1f7a46').box(0.17 * s, 0.17 * s, 0.012, { at: [...at], rot: [...rot], bevel: 0.004 });
-    const n = [Math.sin(rot[1]) * 0.012, 0, Math.cos(rot[1]) * 0.012] as const;
-    const p = [at[0] + n[0], at[1], at[2] + n[2]] as [number, number, number];
-    bone(m, b, 'lack', '#f2f2ea').box(0.12 * s, 0.04 * s, 0.008, { at: [p[0], p[1] + 0.065 * s, p[2]], rot: [...rot], bevel: 0 }).box(0.04 * s, 0.12 * s, 0.008, { at: [p[0], p[1] + 0.025 * s, p[2]], rot: [...rot], bevel: 0 });
-  };
-  bone(m, 'chest', 'stoff', '#e4e0d2').box(0.36, 0.42, 0.19, { at: [0, 1.32, -0.3], top: [0.94, 0.86], bevel: 0.05 });
-  cross('chest', [0, 1.42, -0.402], [0, Math.PI, 0], 1.3);
+  cross(m, 'chest', [0, 1.5, -0.496], Math.PI, 0.25);
   for (const s of SIDES) {
-    bone(m, s > 0 ? 'upperArmL' : 'upperArmR', 'stoff', '#e9e6da').tube([[s * 0.265, 1.5, 0, 0.082, 0.086], [s * 0.265, 1.6, 0, 0.086, 0.09]], 10, { open: true });
-    cross(s > 0 ? 'upperArmL' : 'upperArmR', [s * 0.355, 1.5, 0], [0, (s * Math.PI) / 2, 0], 0.62);
+    const b = s > 0 ? 'upperArmL' : 'upperArmR';
+    bone(m, b, 'stoff', '#1c6b43').tube([[s * 0.27, 1.6, 0, 0.096, 0.103], [s * 0.27, 1.71, 0, 0.094, 0.102]], 10, { open: true });
+    cross(m, b, [s * 0.374, 1.655, 0], (s * Math.PI) / 2, 0.14);
   }
 }
 
@@ -358,63 +387,71 @@ function commando(m: Mesh): void {
   for (const s of SIDES) bone(m, s > 0 ? 'shinL' : 'shinR', 'lack', '#26282a').box(0.13, 0.2, 0.06, { at: [s * 0.12, 0.48, 0.09], top: [0.85, 0.7], bevel: 0.025 });
 }
 
-/** Commander: Funkgerät mit langer Antenne, Fernglas, Schulterklappen, Kartentasche und Pistole. */
-function officer(m: Mesh): void {
-  bone(m, 'chest', 'lack', '#3b4034').box(0.32, 0.4, 0.17, { at: [0, 1.32, -0.29], bevel: 0.025 });
-  bone(m, 'chest', 'metall', BLACK).box(0.26, 0.07, 0.12, { at: [0, 1.545, -0.29], bevel: 0.01 }).rod([0.12, 1.5, -0.33], [0.17, 2.75, -0.42], 0.009, 5).rod([-0.11, 1.5, -0.3], [-0.13, 1.92, -0.33], 0.012, 5);
-  bone(m, 'chest', 'stoff', 'T').box(0.2, 0.1, 0.01, { at: [0, 1.36, -0.382], bevel: 0.003 }).box(0.05, 0.09, 0.008, { at: [0.173, 2.68, -0.45], bevel: 0 });
-  bone(m, 'chest', 'gummi', '#1b1c1b').cylinder(0.034, 0.028, 0.11, 10, { at: [0.045, 1.37, 0.24], ...ALONG }).cylinder(0.034, 0.028, 0.11, 10, { at: [-0.045, 1.37, 0.24], ...ALONG });
-  bone(m, 'chest', 'leder', '#4b3524').box(0.17, 0.2, 0.05, { at: [0.24, 1.06, 0.02], rot: [0, Math.PI / 2, 0], bevel: 0.012 });
+/** Commander: Fernglas vor der Brust, Schulterklappen und Funkgerät mit Wimpel in Teamfarbe. */
+function officer(m: Mesh, u: Uniform): void {
+  const front = u.chief.coat === 'feld' ? 0.29 : 0.24;
+  bone(m, 'chest', 'gummi', '#17181a');
+  for (const s of SIDES) m.cylinder(0.044, 0.036, 0.13, 10, { at: [s * 0.05, 1.47, front - 0.06], ...ALONG }).rod([s * 0.045, 1.5, front - 0.04], [s * 0.1, 1.78, 0.12], 0.007, 4);
+  m.box(0.05, 0.03, 0.07, { at: [0, 1.46, front - 0.03], bevel: 0 });
+  bone(m, 'chest', 'lack', '#3a3f35').box(0.24, 0.27, 0.11, { at: [0, 1.36, u.chief.coat === 'feld' ? -0.4 : -0.24], bevel: 0.022 });
+  const back = u.chief.coat === 'feld' ? -0.42 : -0.25;
+  bone(m, 'chest', 'metall', BLACK).rod([0.09, 1.6, back], [0.13, 2.62, back - 0.06], 0.009, 5);
+  bone(m, 'chest', 'stoff', 'T').box(0.16, 0.12, 0.01, { at: [0.045, 2.48, back - 0.055], bevel: 0 });
   for (const s of SIDES) {
-    bone(m, 'chest', 'stoff', 'T').box(0.12, 0.02, 0.07, { at: [s * 0.2, 1.735, 0], rot: [0, 0, -s * 0.22], bevel: 0.006 });
-    bone(m, 'chest', 'metall', '#d0ab4a').box(0.02, 0.012, 0.05, { at: [s * 0.215, 1.747, 0], rot: [0, 0, -s * 0.22], bevel: 0.002 });
+    bone(m, 'chest', 'stoff', 'T').box(0.13, 0.024, 0.085, { at: [s * 0.2, 1.768, 0], rot: [0, 0, -s * 0.24], bevel: 0 });
+    bone(m, 'chest', 'metall', GOLD).box(0.022, 0.012, 0.06, { at: [s * 0.225, 1.785, 0], rot: [0, 0, -s * 0.24], bevel: 0 });
   }
-  bone(m, 'thighR', 'leder', BLACK).box(0.05, 0.17, 0.09, { at: [-0.23, 0.8, 0.02], bevel: 0.015 });
 }
 
+/** Zwei Granaten griffbereit am großen Rucksack. */
 function shellPack(m: Mesh): void {
-  bone(m, 'chest', 'holz', '#6b5a36').box(0.36, 0.34, 0.12, { at: [0, 1.26, -0.26], bevel: 0.015 });
-  for (const x of [-0.11, 0, 0.11]) {
-    bone(m, 'chest', 'lack', '#4c5230').lathe([[0.012, 0], [0.03, 0.02], [0.02, 0.12], [0.046, 0.2], [0.044, 0.3], [0.012, 0.38]], 9, { at: [x, 1.42, -0.27] });
-    bone(m, 'chest', 'metall', '#c2a045').cylinder(0.02, 0.008, 0.05, 7, { at: [x, 1.79, -0.27] });
+  for (const x of [-0.1, 0.1]) {
+    bone(m, 'chest', 'lack', '#59603a').lathe([[0.014, 0], [0.036, 0.02], [0.024, 0.12], [0.054, 0.2], [0.052, 0.3], [0.014, 0.39]], 9, { at: [x, 1.5, -0.5] });
+    bone(m, 'chest', 'metall', '#c2a045').cylinder(0.022, 0.009, 0.05, 7, { at: [x, 1.88, -0.5] });
   }
 }
 
 const ALONG = { rot: [Math.PI / 2, 0, 0] as const, bevel: 0 };
 
-/** Langes Gewehr mit großem Zielfernrohr, Zweibein und Tarnband. */
+/** Langes Gewehr mit großem Zielfernrohr, Schalldämpfer, Zweibein und Tarnband. */
 function sniperRifle(m: Mesh): void {
   weaponSpace(m, () => {
-    bone(m, 'weapon', 'lack', '#59553c').box(0.05, 0.08, 0.62, { at: [0, -0.005, 0.12], bevel: 0.014 }).box(0.045, 0.13, 0.24, { at: [0, -0.04, -0.28], top: [1, 0.8], bevel: 0.016 });
-    bone(m, 'weapon', 'metall', BLACK).box(0.036, 0.11, 0.045, { at: [0, -0.11, 0], rot: [0.3, 0, 0], bevel: 0.01 }).box(0.03, 0.09, 0.08, { at: [0, -0.09, 0.16], bevel: 0.008 });
-    m.cylinder(0.017, 0.015, 0.78, 8, { at: [0, 0.05, 0.4], ...ALONG }).cylinder(0.028, 0.028, 0.12, 8, { at: [0, 0.05, 1.16], ...ALONG });
-    m.cylinder(0.026, 0.026, 0.3, 10, { at: [0, 0.135, -0.02], ...ALONG }).cylinder(0.026, 0.04, 0.1, 10, { at: [0, 0.135, 0.28], ...ALONG }).cylinder(0.034, 0.028, 0.06, 10, { at: [0, 0.135, -0.08], ...ALONG });
-    for (const z of [0.02, 0.2]) m.box(0.03, 0.05, 0.03, { at: [0, 0.085, z], bevel: 0.004 });
-    bone(m, 'weapon', 'glas', '#1d3b48').cylinder(0.036, 0.036, 0.006, 10, { at: [0, 0.135, 0.382], ...ALONG });
-    for (const s of SIDES) bone(m, 'weapon', 'metall', BLACK).rod([s * 0.02, 0.0, 0.5], [s * 0.05, -0.02, 0.8], 0.009, 5);
-    for (const z of [0.34, 0.62, 0.8]) bone(m, 'weapon', 'stoff', '#6d6a42').cylinder(0.026, 0.026, 0.07, 7, { at: [0, 0.05, z], ...ALONG });
+    bone(m, 'weapon', 'lack', '#5d583e').box(0.056, 0.085, 0.62, { at: [0, -0.005, 0.12], bevel: 0.014 }).box(0.05, 0.14, 0.26, { at: [0, -0.045, -0.28], top: [1, 0.8], bevel: 0.016 });
+    bone(m, 'weapon', 'metall', BLACK).box(0.038, 0.12, 0.05, { at: [0, -0.115, 0], rot: [0.3, 0, 0], bevel: 0 }).box(0.034, 0.12, 0.085, { at: [0, -0.12, 0.17], bevel: 0 });
+    m.cylinder(0.019, 0.017, 0.7, 8, { at: [0, 0.05, 0.4], ...ALONG }).cylinder(0.034, 0.034, 0.24, 9, { at: [0, 0.05, 1.05], ...ALONG });
+    m.cylinder(0.03, 0.03, 0.3, 10, { at: [0, 0.15, -0.02], ...ALONG }).cylinder(0.03, 0.048, 0.1, 10, { at: [0, 0.15, 0.28], ...ALONG }).cylinder(0.04, 0.032, 0.07, 10, { at: [0, 0.15, -0.09], ...ALONG }).box(0.03, 0.04, 0.05, { at: [0, 0.175, 0.1], bevel: 0 });
+    for (const z of [0.02, 0.2]) m.box(0.032, 0.06, 0.03, { at: [0, 0.085, z], bevel: 0 });
+    bone(m, 'weapon', 'glas', '#1d3b48').cylinder(0.043, 0.043, 0.006, 10, { at: [0, 0.15, 0.382], ...ALONG });
+    for (const s of SIDES) bone(m, 'weapon', 'metall', BLACK).rod([s * 0.02, 0.0, 0.5], [s * 0.05, -0.03, 0.82], 0.01, 5);
+    for (const z of [0.34, 0.62, 0.8]) bone(m, 'weapon', 'stoff', '#77734a').cylinder(0.029, 0.029, 0.07, 7, { at: [0, 0.05, z], ...ALONG });
   });
 }
 
-/** Mörserrohr mit Zweibein und Bodenplatte, zeigt nach +z. */
+/** Dickes Mörserrohr mit Dreibein und Bodenplatte, zeigt nach +z. */
 function mortarTube(m: Mesh): void {
   weaponSpace(m, () => {
-    bone(m, 'weapon', 'metall', '#33372c').cylinder(0.062, 0.058, 1.05, 14, { at: [0, 0.02, -0.34], ...ALONG }).cylinder(0.072, 0.072, 0.05, 14, { at: [0, 0.02, 0.66], ...ALONG }).cylinder(0.07, 0.07, 0.08, 14, { at: [0, 0.02, 0.2], ...ALONG });
-    bone(m, 'weapon', 'metall', '#111').cylinder(0.05, 0.05, 0.01, 14, { at: [0, 0.02, 0.705], ...ALONG });
-    bone(m, 'weapon', 'metall', '#4a4d3e').cylinder(0.24, 0.24, 0.035, 14, { at: [0, 0.0, -0.4], ...ALONG });
-    for (const s of SIDES) m.rod([0, 0.02, 0.24], [s * 0.3, -0.62, 0.34], 0.017, 6);
-    m.rod([-0.15, -0.3, 0.29], [0.15, -0.3, 0.29], 0.01, 5);
-    bone(m, 'weapon', 'metall', BLACK).box(0.05, 0.07, 0.06, { at: [0.1, 0.02, 0.24], bevel: 0.01 });
+    bone(m, 'weapon', 'metall', '#3b3e3a').cylinder(0.082, 0.078, 1.15, 14, { at: [0, 0.02, -0.38], ...ALONG }).cylinder(0.094, 0.094, 0.06, 14, { at: [0, 0.02, 0.73], ...ALONG }).cylinder(0.092, 0.092, 0.09, 14, { at: [0, 0.02, 0.2], ...ALONG }).cylinder(0.086, 0.086, 0.03, 14, { at: [0, 0.02, 0.5], ...ALONG });
+    bone(m, 'weapon', 'gummi', '#0e0e0d').cylinder(0.072, 0.072, 0.008, 14, { at: [0, 0.02, 0.787], ...ALONG });
+    bone(m, 'weapon', 'metall', '#4a4d46').cylinder(0.25, 0.25, 0.035, 14, { at: [0, 0.0, -0.42], ...ALONG });
+    for (const s of SIDES) m.rod([s * 0.05, 0.0, 0.25], [s * 0.32, -0.62, 0.34], 0.024, 6).cylinder(0.05, 0.05, 0.02, 8, { at: [s * 0.32, -0.63, 0.34] });
+    m.rod([-0.17, -0.3, 0.295], [0.17, -0.3, 0.295], 0.014, 5).rod([0, -0.3, 0.295], [0, -0.04, 0.25], 0.02, 6);
+    bone(m, 'weapon', 'metall', BLACK).box(0.06, 0.09, 0.07, { at: [0.115, 0.04, 0.24], bevel: 0.011 }).cylinder(0.022, 0.022, 0.12, 8, { at: [0.115, 0.15, 0.2], ...ALONG });
   });
 }
 
-/** Sanitätskoffer, mit beiden Händen vor dem Körper getragen. */
+/** Offene Arzttasche mit Verbandszeug, mit beiden Händen vor dem Körper getragen. */
 function medicCase(m: Mesh): void {
   weaponSpace(m, () => {
-    bone(m, 'weapon', 'lack', '#e8e5da').box(0.14, 0.26, 0.4, { at: [0, -0.3, 0.22], bevel: 0.025 });
-    bone(m, 'weapon', 'lack', '#1f7a46').box(0.145, 0.05, 0.405, { at: [0, -0.2, 0.22], bevel: 0.01 });
-    bone(m, 'weapon', 'metall', BLACK).box(0.03, 0.025, 0.2, { at: [0, -0.005, 0.22], bevel: 0.008 });
-    for (const s of SIDES) bone(m, 'weapon', 'lack', '#1f7a46').box(0.006, 0.13, 0.04, { at: [s * 0.072, -0.28, 0.22], bevel: 0 }).box(0.006, 0.04, 0.13, { at: [s * 0.072, -0.235, 0.22], bevel: 0 });
+    // Quer vor dem Bauch, die offene Seite zeigt nach vorn rechts
+    bone(m, 'weapon', 'stoff', '#3d4a35').box(0.17, 0.3, 0.44, { at: [0, -0.33, 0.22], bevel: 0.035 });
+    bone(m, 'weapon', 'stoff', '#23291f').box(0.03, 0.03, 0.24, { at: [0, -0.02, 0.22], bevel: 0 });
+    for (const s of SIDES) {
+      bone(m, 'weapon', 'stoff', '#1c211a').box(0.006, 0.22, 0.36, { at: [s * 0.087, -0.29, 0.22], bevel: 0 });
+      for (const [k, z] of [0.09, 0.18, 0.27, 0.35].entries()) {
+        bone(m, 'weapon', 'stoff', k % 2 ? '#e9e8e0' : '#cfd8dc').box(0.03, 0.085, 0.066, { at: [s * 0.09, -0.28, z], bevel: 0 });
+        bone(m, 'weapon', 'stoff', k % 3 ? '#e9e8e0' : '#5f93a8').box(0.03, 0.075, 0.062, { at: [s * 0.09, -0.17, z], bevel: 0 });
+      }
+    }
   });
 }
 

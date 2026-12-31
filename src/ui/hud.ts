@@ -592,7 +592,9 @@ export class Hud {
   }
 
   private thumbnail(type: EntityType): string {
-    return `<img alt="" src="${this.thumbnails.get(type) ?? ''}">`;
+    // Bei Soldaten sitzt der Kopf ganz oben im Bild, auf breiten Karten darf er nicht abgeschnitten werden
+    const soldier = type in UNITS && UNITS[type as UnitType].armor === 'infantry';
+    return `<img alt=""${soldier ? ' class="soldier"' : ''} src="${this.thumbnails.get(type) ?? ''}">`;
   }
 
   private setProgress(c: CardParts, count: number, progress: number): void {
