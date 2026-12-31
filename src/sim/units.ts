@@ -5,10 +5,10 @@ import { isEvent } from './variety';
 import { laneAhead } from './march';
 import { clamp, lerp, sq, turnTowards, wrapAngle } from '../core/math';
 import { DIFFICULTIES } from '../data/difficulty';
-import { ALERT, BROADSIDE, FLARES, HARVEST, HELM, RANKS, RULES, SAILING, SQUEEZE, STEERING, TRANSPORT } from '../data/rules';
+import { ALERT, BROADSIDE, FLARES, GUARD, HARVEST, HELM, RANKS, RULES, SAILING, SQUEEZE, STEERING, TRANSPORT } from '../data/rules';
 import { UPGRADE_FACTORS } from '../data/upgrades';
 import { cellAt, heightAt, ROAD_CELLS, STREETS, WORLD } from '../map/terrain';
-import { aimAt, damageRaw, destroy, findTarget, isDoomed, reload, shoot, turnTurret } from './combat';
+import { aimAt, damageRaw, destroy, findTarget, isDoomed, reload, rivalOf, shoot, turnTurret, withinWatch } from './combat';
 import { setGoal, standHere } from './orders';
 import { SEA_LEVEL } from '../data/map';
 import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, gateOnWay, isBlocked, lineIsFree, nextWaypoint, onWater, walkAs } from './pathing';
@@ -318,16 +318,19 @@ function engage(w: World, u: Unit, t: Entity, dt: number, hold = false): void {
   fight(w, u, t, dt, moving);
 }
 
-/** Bereich sichern: Gegner im Kreis bekämpfen, nicht weiter verfolgen, danach zurück auf den eigenen Platz. */
+/** Bereich sichern: Gegner im Kreis und dicht davor bekämpfen, wer schießt auch weiter draußen, danach zurück auf den eigenen Platz. */
 function stepGuard(w: World, u: Unit, dt: number): void {
   const g = u.guard!;
   const weapon = u.def.weapon!;
   // Wer schon in Schussweite steht, wird auch vom Rand aus bekämpft.
-  const inside = (t: Entity): boolean => Math.hypot(t.x - g.x, t.z - g.z) < g.r + 2 || distanceTo(u, t) < weapon.range * 0.93;
+  const inside = (t: Entity): boolean => withinWatch(w, u, t, t === u.target) || distanceTo(u, t) < weapon.range * 0.93;
   if (u.target && !inside(u.target)) u.target = null;
+  // Wer die Wache beschießt, geht vor, sobald sie gerade nichts in Schussweite hat
+  const rival = rivalOf(w, u);
+  if (rival && u.stance === 'frei' && u.target !== rival && (!u.target || distanceTo(u, u.target) > weapon.range)) u.target = rival;
   if (u.scanIn <= 0 && u.stance !== 'ruhe') {
     u.scanIn = 0.25 + w.rng.next() * 0.12;
-    const found = findTarget(w, u, weapon, Math.hypot(u.x - g.x, u.z - g.z) + g.r + 2, inside);
+    const found = findTarget(w, u, weapon, Math.hypot(u.x - g.x, u.z - g.z) + g.r + GUARD.ground.rim, inside);
     if (found && (!u.target || distanceTo(u, u.target) > weapon.range)) u.target = found;
   }
   if (u.target) {

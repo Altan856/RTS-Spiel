@@ -182,6 +182,9 @@ export interface Unit extends EntityBase {
   /** Hilft Kameraden bis zu diesem Zeitpunkt, und bis wann ihn der Mensch auch im Nebel sieht. */
   helpUntil: number;
   spotted: number;
+  /** Sichert einen Bereich und wurde beschossen: von wem, und wie lange er sich das merkt. */
+  alertedAt?: number;
+  rival?: { by: Entity; until: number } | null;
   /** Von einem Aufklärer markiert: für welche Seite und bis wann. */
   marked?: { side: number; until: number };
   /** Schiffe: Drehgeschwindigkeit, das Ruder hat Schwung. */

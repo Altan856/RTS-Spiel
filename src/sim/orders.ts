@@ -149,6 +149,7 @@ export function orderGuard(w: World, units: Unit[], x: number, z: number): void 
   for (const u of units) {
     u.order = 'guard';
     u.guard = { x, z, r: u.flight ? GUARD.jetRadius : GUARD.radius };
+    u.rival = null;
     [u.homeX, u.homeZ] = [u.goalX, u.goalZ];
   }
 }

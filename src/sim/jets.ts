@@ -4,13 +4,13 @@ import { stepSortie } from './sorties';
 import { allied, defOf, isHuman, isSeen, atPeace } from './world';
 import { EFFECT } from '../data/weapons';
 import { formWing, orderAttack } from './orders';
-import { FLARES } from '../data/rules';
+import { FLARES, GUARD } from '../data/rules';
 import { clamp, turnTowards, wrapAngle } from '../core/math';
 import { at, facingAngle, type Facing, unturned } from '../core/facing';
 import { TORPEDO, usualLoad } from '../data/loadouts';
 import { AIRFIELD, BOMB_RUN, FLIGHT } from '../data/airfield';
 import { CELL, WORLD } from '../map/terrain';
-import { destroy, findTarget, isDoomed, reload, shoot } from './combat';
+import { destroy, findTarget, isDoomed, reload, rivalOf, shoot, withinWatch } from './combat';
 import { deckOnFire, offShip, onShip, lastPlace, liftDepth, toFront } from './carrier';
 import type { Building, Entity, Flight, Team, Unit, World } from './types';
 
@@ -50,6 +50,8 @@ const noseIn = (slot: number): number => (AIRFIELD.slots[slot]![1] < 0 ? 0 : Mat
 
 const wantsToFly = (u: Unit): boolean =>
   (u.order === 'attack' && u.target !== null && !u.target.dead) || u.order === 'move' || u.order === 'attackMove' || u.order === 'guard';
+/** Kehrt er auf dem Heimweg um? Eine Wache mit wenig Munition lädt erst nach. */
+const turnsBack = (u: Unit): boolean => wantsToFly(u) && u.flight!.ammo > (u.order === 'guard' ? u.def.jet!.ammo * GUARD.refillBelow : 0);
 
 const mates = (w: World, u: Unit): Unit[] => w.units.filter((o) => o !== u && !o.dead && o.flight?.base === u.flight!.base);
 const ON_RUNWAY = new Set(['out', 'final', 'rollout']);
@@ -356,7 +358,7 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
       return;
     }
     case 'home': {
-      if (f.free && wantsToFly(u) && f.ammo > 0) {
+      if (f.free && turnsBack(u)) {
         f.phase = 'fly';
         return;
       }
@@ -504,7 +506,7 @@ function onRoute(w: World, u: Unit, b: Building, dt: number): void {
       }
       return;
     case 'home': {
-      if (wantsToFly(u) && f.ammo > 0) {
+      if (turnsBack(u)) {
         f.phase = 'fly';
         return;
       }
@@ -571,22 +573,30 @@ function airborne(w: World, u: Unit, dt: number): void {
     return;
   }
   const g = u.guard;
-  const inside = (t: Entity): boolean => !g || Math.hypot(t.x - g.x, t.z - g.z) < g.r;
+  const inside = (t: Entity): boolean => !g || withinWatch(w, u, t, t === u.target);
   if (u.target && g && !inside(u.target)) u.target = null;
   if (!u.target && u.scanIn <= 0 && u.order !== 'move' && u.stance !== 'ruhe') {
     u.scanIn = 0.3;
-    u.target = findTarget(w, u, weapon, g ? Math.hypot(u.x - g.x, u.z - g.z) + g.r : weapon.range + 8, inside);
+    u.target = findTarget(w, u, weapon, g ? Math.hypot(u.x - g.x, u.z - g.z) + g.r + GUARD.jets.rim : weapon.range + 8, inside);
   }
+  // Beschossen: nicht weiter im Kreis fliegen, sondern den Schützen angreifen
+  const rival = g && u.stance !== 'ruhe' && !f.away ? rivalOf(w, u) : null;
+  if (rival && u.target !== rival && (!u.target || !u.target.def.weapon)) u.target = rival;
   if (f.wing && inFormation(w, u, dt)) return;
   if (u.target && f.ammo > 0) {
     attackRun(w, u, dt);
     return;
   }
   if (g) {
+    if (f.base && !u.def.oneWay && f.ammo <= u.def.jet!.ammo * GUARD.refillBelow) {
+      f.phase = 'home';
+      f.away = false;
+      return;
+    }
     // Über dem Bereich kreisen, bis ein Gegner auftaucht oder die Munition ausgeht
     const away = Math.hypot(g.x - u.x, g.z - u.z);
     const angle = Math.atan2(g.x - u.x, g.z - u.z);
-    fly(u, away > g.r * 0.75 ? angle : angle + Math.PI / 2, away > g.r * 1.5 ? 1 : 0.75, dt);
+    fly(u, away > g.r * 0.62 ? angle : angle + Math.PI / 2, away > g.r * 1.5 ? 1 : 0.75, dt);
     return;
   }
   const distance = Math.hypot(u.goalX - u.x, u.goalZ - u.z);

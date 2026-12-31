@@ -7,7 +7,7 @@ import { soundSirens } from './warning';
 import { clamp, lerp, sq, turnTowards, wrapAngle } from '../core/math';
 import { FLIGHT } from '../data/airfield';
 import { WALLS } from '../data/walls';
-import { ALERT, CRASH, DAMAGE_STAGES, FACING, FLARES, FOCUS, GARRISON, RANKS, RULES, TRANSPORT, WRECKS, MARKING } from '../data/rules';
+import { ALERT, CRASH, DAMAGE_STAGES, FACING, FLARES, FOCUS, GARRISON, GUARD, RANKS, RULES, TRANSPORT, WRECKS, MARKING } from '../data/rules';
 import { AIR_DEFENCE, CRITICAL, FATAL, EFFECT, isArcing, isHoming, isInstant, PROJECTILE_SPEED, type Armor, type WeaponDef, type WeaponKind } from '../data/weapons';
 import { UNITS } from '../data/units';
 import { TORPEDO } from '../data/loadouts';
@@ -449,7 +449,10 @@ export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKi
     const from = source.kind === 'power' ? t : source;
     ai.alarm = { x: from.x, z: from.z, time: w.time };
   }
-  if (source.kind !== 'power' && !source.dead) callForHelp(w, t, source);
+  if (source.kind !== 'power' && !source.dead) {
+    alertGuards(w, t, source);
+    callForHelp(w, t, source);
+  }
   if (t.hp <= 0) destroy(w, t, source, kind);
 }
 
@@ -459,6 +462,42 @@ export function damageRaw(w: World, t: Entity, amount: number, team: Team): void
   t.hp -= amount;
   if (t.kind === 'unit') t.lastHit = w.time;
   if (t.hp <= 0) destroy(w, t, team === t.team ? null : powerSource(team), 'flame');
+}
+
+/** Wer einen Bereich sichert, merkt sich, wer ihn, einen Kameraden derselben Wache oder etwas Eigenes im Kreis beschießt. */
+function alertGuards(w: World, t: Entity, source: Entity): void {
+  if (t.kind === 'unit' && w.time - (t.alertedAt ?? -9) < 0.5) return;
+  if (t.kind === 'unit') t.alertedAt = w.time;
+  for (const u of w.units) {
+    const g = u.guard;
+    if (!g || u.order !== 'guard' || u.dead || u.stance === 'ruhe' || !u.def.weapon || !allied(w, u.team, t.team)) continue;
+    const mate = t.kind === 'unit' && t.guard && t.guard.x === g.x && t.guard.z === g.z;
+    if (u !== t && !mate && Math.hypot(t.x - g.x, t.z - g.z) > g.r) continue;
+    if (!effectOn(u.def.weapon.kind, source)) continue;
+    // Der erste Angreifer bleibt es, bis er erledigt ist, sonst springt die Wache hin und her
+    if (u.rival && !u.rival.by.dead && u.rival.by !== source && w.time < u.rival.until) continue;
+    u.rival = { by: source, until: w.time + GUARD.remember };
+  }
+}
+
+/** Angreifer, den die Wache noch verfolgen darf und den sie sieht. */
+export function rivalOf(w: World, u: Unit): Entity | null {
+  const { rival } = u;
+  if (!rival) return null;
+  if (rival.by.dead || w.time > rival.until) {
+    u.rival = null;
+    return null;
+  }
+  return withinWatch(w, u, rival.by, false) && !isDoomed(w, rival.by) && (!isHuman(w, u.team) || w.revealAll || isSeen(w, rival.by, u.team)) ? rival.by : null;
+}
+
+/** Darf eine Wache dieses Ziel angreifen? `keeps`: Sie bekämpft es schon und darf ihm ein Stück nach. */
+export function withinWatch(w: World, u: Unit, t: Entity, keeps: boolean): boolean {
+  const g = u.guard!;
+  const { rim, chase, answer } = u.flight ? GUARD.jets : GUARD.ground;
+  const out = Math.hypot(t.x - g.x, t.z - g.z) - g.r;
+  if (out < (keeps ? chase : rim)) return true;
+  return u.rival?.by === t && w.time < u.rival.until && out < answer;
 }
 
 /** Getroffene Einheiten wehren sich, und die ganze Gruppe kämpft mit: Nachbarn, der eigene Trupp und alle aus derselben Formation. */

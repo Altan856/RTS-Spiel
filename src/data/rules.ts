@@ -335,8 +335,19 @@ export const ALERT = {
   spottedFor: 4,
 };
 
-/** Bereich sichern: Radius für Bodentruppen und Hubschrauber, und für Jets, die darüber kreisen. */
-export const GUARD = { radius: 17, jetRadius: 27 };
+/**
+ * Bereich sichern: Radius für Bodentruppen und Hubschrauber, und für Jets, die darüber kreisen.
+ * `rim`: So weit außerhalb des Kreises greifen sie noch von selbst an. `chase`: So weit verfolgen sie ein Ziel, das sie schon haben.
+ * `answer`: So weit draußen darf stehen, wer sie beschießt, und wird trotzdem bekämpft, `remember` Sekunden lang nach dem letzten Treffer.
+ */
+export const GUARD = {
+  radius: 21, jetRadius: 40,
+  ground: { rim: 7, chase: 13, answer: 24 },
+  jets: { rim: 14, chase: 26, answer: 60 },
+  remember: 10,
+  /** Jets ohne Ziel nutzen die Ruhe zum Nachladen, sobald nur noch dieser Anteil der Munition übrig ist. */
+  refillBelow: 0.5,
+} as const;
 
 /** Truppen denken mit und verschwenden keine Schüsse. */
 export const FOCUS = {
