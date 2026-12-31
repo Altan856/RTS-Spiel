@@ -1,5 +1,5 @@
 /** Computergegner. Er sieht die ganze Karte, spielt aber nur mit denselben Befehlen wie der Mensch. */
-import type { LoadType } from '../data/loadouts';
+import { loadsOf, type LoadType } from '../data/loadouts';
 import { isWall } from '../sim/walls';
 import { TOWN_HOLD } from '../data/city';
 import { EVENT_RULES, STYLES, ZONES } from '../data/variety';
@@ -479,10 +479,22 @@ function commandJets(w: World, team: Team, base: Building): void {
     const load: LoadType = i < divers ? 'torpedos' : 'bomben';
     if ((u.load ?? 'bomben') !== load) execute(w, team, { type: 'arm', units: [u.id], load });
   });
-  const full = parked.filter((u) => u.flight!.ammo >= u.def.jet!.ammo);
+  // Hat der Gegner Flugabwehr, tragen ein bis zwei Jäger Radarraketen. Sie fliegen vor den Bombern her
+  const radars = w.buildings.filter((b) => !allied(w, b.team, team) && b.done && !b.dead && (b.type === 'luftabwehr' || b.type === 'flak' || b.type === 'abfang'));
+  const pilots = w.units.filter((u) => u.team === team && u.type === 'sperber' && u.flight && !u.def.crew).sort((a, b) => a.id - b.id);
+  const R = AI.radarHunters;
+  const raiders = w.units.some((u) => u.team === team && u.type === 'habicht' && !u.def.crew && !u.dead);
+  const wanted = DIFFICULTIES[w.difficulty].tactics && raiders ? Math.max(0, Math.min(R.most, radars.length, pilots.length - R.keep)) : 0;
+  pilots.forEach((u, i) => {
+    const load: LoadType = i < wanted ? 'radarraketen' : 'raketen';
+    if (parked.includes(u) && (u.load ?? 'raketen') !== load) execute(w, team, { type: 'arm', units: [u.id], load });
+  });
+  // Wer gerade umrüstet, bleibt am Boden
+  const full = parked.filter((u) => u.flight!.ammo >= u.def.jet!.ammo && (u.load === undefined || u.load === u.loaded || (!u.loaded && u.load === loadsOf(u.type)[0])));
   const armed = full.filter((u) => u.def.weapon!.kind === 'torpedo');
   if (armed.length && fleet.length) execute(w, team, { type: 'attack', units: ids(armed), target: fleet.reduce((a, b) => (b.def.cost > a.def.cost ? b : a)).id });
-  const ready = full.filter((u) => u.def.weapon!.kind !== 'torpedo');
+  const hunters = full.filter((u) => u.def.weapon!.radar);
+  const ready = full.filter((u) => u.def.weapon!.kind !== 'torpedo' && !u.def.weapon!.radar);
   if (!ready.length) return;
   const intruder = w.units.find((u) => !allied(w, u.team, team) && u.def.armor === 'air' && u.y > 3 && Math.hypot(u.x - base.x, u.z - base.z) < 45);
   const fighters = ready.filter((u) => u.def.weapon!.kind === 'rocket');
@@ -490,7 +502,7 @@ function commandJets(w: World, team: Team, base: Building): void {
     execute(w, team, { type: 'attack', units: ids(fighters.slice(0, 2)), target: intruder.id });
     return;
   }
-  if (ready.length < AI.jetsPerRaid[w.generals[team] ?? 'keiner'] && ready.length < w.units.filter((u) => u.team === team && u.flight && !u.def.crew && !u.def.hauler).length) return;
+  if (ready.length < AI.jetsPerRaid[w.generals[team] ?? 'keiner'] && ready.length + hunters.length < w.units.filter((u) => u.team === team && u.flight && !u.def.crew && !u.def.hauler).length) return;
   // Mit nur einer Front helfen sie den eigenen Truppen. Herrscht Ruhe, fliegen sie auch mal einen Angriff für sich
   const ai = w.ai[team]!;
   let allowed = strikeFilter(w, team);
@@ -512,8 +524,15 @@ function commandJets(w: World, team: Team, base: Building): void {
   const { support } = ai;
   const { radius, bonus, defences } = AI.tactics.support;
   const helps = (t: Unit | Building): number => (!support || support.until < w.time || Math.hypot(t.x - support.x, t.z - support.z) > radius ? 0 : bonus + (t.kind === 'building' && t.def.weapon ? defences : 0));
-  const score = (t: Unit | Building): number => t.def.cost * (t.kind === 'unit' && !t.def.weapon ? 1.6 : 1) * (0.6 + w.rng.next() * 0.8) - danger(t) * 450 + helps(t);
+  const score = (t: Unit | Building): number => t.def.cost * (t.kind === 'unit' && !t.def.weapon ? 1.6 : 1) * (0.6 + w.rng.next() * 0.8) - danger(t) * (hunters.length ? 225 : 450) + helps(t);
   const best = targets.map((t) => ({ t, s: score(t) })).filter((e) => e.s > 200).sort((a, b) => b.s - a.s);
+  // Erst die Flugabwehr rund um das Ziel blenden, die Bomber folgen dahinter
+  if (best[0] && hunters.length) {
+    const at = best[0].t;
+    const away = (b: Building): number => Math.hypot(b.x - at.x, b.z - at.z);
+    const prey = radars.filter((b) => away(b) < R.near).sort((a, b) => away(a) - away(b));
+    if (prey.length) hunters.forEach((u, i) => execute(w, team, { type: 'attack', units: [u.id], target: prey[i % prey.length]!.id }));
+  }
   // Große Verbände teilen sich auf mehrere Ziele auf
   for (let i = 0; i * AI.jetsPerTarget < ready.length && best[i]; i++) execute(w, team, { type: 'attack', units: ids(ready.slice(i * AI.jetsPerTarget, (i + 1) * AI.jetsPerTarget)), target: best[i]!.t.id });
 }

@@ -643,7 +643,7 @@ function airborne(w: World, u: Unit, dt: number): void {
   if (u.target && g && !inside(u.target)) u.target = null;
   if (!u.target && u.scanIn <= 0 && u.order !== 'move' && u.stance !== 'ruhe') {
     u.scanIn = 0.3;
-    u.target = findTarget(w, u, weapon, g ? Math.hypot(u.x - g.x, u.z - g.z) + g.r + GUARD.jets.rim : weapon.range + 8, inside);
+    u.target = findTarget(w, u, weapon, g ? Math.hypot(u.x - g.x, u.z - g.z) + g.r + GUARD.jets.rim : weapon.range + 8 + (weapon.kind === 'bomb' ? BOMBING.glide.lead : 0), inside);
   }
   // Beschossen: nicht weiter im Kreis fliegen, sondern den Schützen angreifen
   const rival = g && u.stance !== 'ruhe' && !f.away ? rivalOf(w, u) : null;

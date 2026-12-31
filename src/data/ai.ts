@@ -142,6 +142,8 @@ export const AI = {
   jetsPerRaid: { keiner: 2, panzer: 2, luft: 4, artillerie: 2 } as Record<GeneralType | 'keiner', number>,
   /** Der Luftwaffengeneral teilt große Verbände: So viele Jets fliegen höchstens auf ein Ziel. */
   jetsPerTarget: 4,
+  /** Radarraketen: So viele Jäger fliegen vor den Bombern gegen Flugabwehr, die so nah am Ziel steht. So viele Jäger bleiben immer für die eigene Verteidigung. */
+  radarHunters: { most: 2, near: 70, keep: 1 },
   /** Feldreparatur ab so vielen angeschlagenen Einheiten, Störimpuls ab so vielen Gegnern im Kreis. */
   repairFrom: 4,
   empFrom: 3,
