@@ -1069,6 +1069,14 @@ export class Effects {
     }
   }
 
+  /** Schweißen: gleißender Punkt, Funkenregen und ein bläulicher Schein am Boden. */
+  weld(x: number, y: number, z: number, dt: number): void {
+    if (chance(30, dt)) this.fire.add(x, y, z, 0, 0, 0, 0.09, 1.8 + rnd() * 1.4, 0.7, [0.7, 0.86, 1, 1], { sprite: SPRITE.flash });
+    if (chance(22, dt)) this.sparks(x, y, z, 4);
+    if (chance(9, dt)) this.glow(x, z, 5, 0.12);
+    if (chance(5, dt)) this.smoke.add(x, y + 0.2, z, mid() * 0.2, 0.9, mid() * 0.2, 1.1, 0.2, 0.9, [0.8, 0.82, 0.85, 0.22]);
+  }
+
   /** Munition brennt ab: Eine Stichflamme schießt aus der Luke und wird langsam kleiner. `t` von 0 bis 1. */
   hatchFire(x: number, y: number, z: number, t: number, dt: number): void {
     const power = Math.sin(Math.min(1, t * 6) * Math.PI * 0.5) * (1 - t) ** 0.6 * (0.8 + 0.2 * Math.sin(t * 60));

@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WALLS } from '../data/walls';
 import { clamp, lerp, lerpAngle, smoothstep, wrapAngle } from '../core/math';
-import { BOMBER, CONTRAIL, ELEVATION, VAPOUR, HELI, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SHIPBREAK, SOLDIER_MOTION, BOARDING, TANK_HIT, TANK_WRECK, TURRETS } from '../data/animation';
+import { BOMBER, CONTRAIL, ELEVATION, VAPOUR, HELI, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SHIPBREAK, SOLDIER_MOTION, ASSEMBLY, BOARDING, TANK_HIT, TANK_WRECK, TURRETS } from '../data/animation';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import type { Look } from '../data/construction';
 import { COUNTRIES, type CountryType } from '../data/countries';
@@ -42,6 +42,7 @@ import type { SoldierModel } from './models/skeletonBake';
 import { surfaceMaterial, TEAM_PAINT } from './surface';
 import { CAPTIVES } from '../data/captives';
 import { seatPath } from '../sim/captives';
+import { Workshop } from './workshop';
 
 /** Wie schießt er im Stehen? Scharfschützen liegen, jeder dritte Schütze kniet. */
 const stanceOf = (u: Unit): ClipName | undefined =>
@@ -178,6 +179,7 @@ export class EntityRenderer {
   private climbers: Unit[] = [];
   private readonly crate: InstanceBatch;
   private readonly raftBatch: InstanceBatch;
+  private readonly workshop: Workshop;
   private readonly marks: TrackMarks;
   private readonly flags: FlagRenderer;
 
@@ -211,6 +213,7 @@ export class EntityRenderer {
     this.rope = new InstanceBatch(scene, new THREE.CylinderGeometry(0.035, 0.035, 1, 5).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#2a2620', roughness: 0.9 }), { castShadow: true }, 8);
     this.crate = new InstanceBatch(scene, new THREE.BoxGeometry(0.95, 0.75, 0.8).translate(0, 0.38, 0), new THREE.MeshStandardMaterial({ color: '#8a7a4e', roughness: 0.9 }), { castShadow: true, receiveShadow: true }, 4);
     this.raftBatch = new InstanceBatch(scene, raftGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { castShadow: true, receiveShadow: true }, 8);
+    this.workshop = new Workshop(scene);
     this.vapour = new Vapour(scene);
     this.marks = new TrackMarks(scene);
     this.wakes = new Wakes(scene);
@@ -416,6 +419,15 @@ export class EntityRenderer {
   /** Läuft er im Bild noch vom Fahrzeug zu seinem Platz? Dann hat er dort noch keinen Schatten. */
   readonly stillLeaving = (u: Unit): boolean => this.leaving.has(u);
 
+  /** Ein fertiges Fahrzeug rollt von dem Platz los, an dem es montiert wurde, nicht aus der Tiefe der Halle. */
+  private fromStation(w: World, u: Unit, x: number, z: number): [number, number] {
+    if (!u.exit || u.exit.angle !== undefined || u.exit.into) return [x, z];
+    const b = w.buildings.find((o) => o.id === u.exit!.building);
+    if (b?.type !== 'fabrik') return [x, z];
+    const turn = facingAngle(b.facing);
+    return (x - b.x) * Math.sin(turn) + (z - b.z) * Math.cos(turn) < ASSEMBLY.ahead ? this.stationOf(b) : [x, z];
+  }
+
   /** Heckrampe: offen, solange jemand ein- oder aussteigt oder gleich da ist. */
   private hatchOf(u: Unit, dt: number): number {
     const waits = this.shownWorld?.units.some((o) => o.order === 'enter' && o.houseId === u.id && !o.dead && Math.hypot(o.x - u.x, o.z - u.z) < BOARDING.near);
@@ -458,7 +470,7 @@ export class EntityRenderer {
     this.climbers = w.units.filter((u) => u.onRope && u.fall > 0 && !u.dead);
     this.looks = perTeam(w.teams.length, (t) => COUNTRIES[w.countries[t]].look);
     const all = [
-      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), ...[...this.bombers.values()].map((b) => b.batch), this.vapour.batch, ...this.freighters.values(), ...this.chutes, this.canopies, this.rope, this.crate, this.raftBatch,
+      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), ...[...this.bombers.values()].map((b) => b.batch), this.vapour.batch, ...this.freighters.values(), ...this.chutes, this.canopies, this.rope, this.crate, this.raftBatch, this.workshop,
     ];
     for (const r of all) r.begin();
     for (const s of this.ships.values()) s.time = this.time;
@@ -500,7 +512,7 @@ export class EntityRenderer {
     const heading = lerpAngle(u.prevHeading, u.heading, alpha);
     const turret = lerpAngle(u.prevTurret, u.turret, alpha);
     if (isShip(u.type)) this.drawShip(w, u, x, z, heading, turret, dt, alpha);
-    else if (isVehicle(u.type)) this.drawVehicle(u, u.type, x, z, heading, turret, dt);
+    else if (isVehicle(u.type)) this.drawVehicle(u, u.type, ...this.fromStation(w, u, x, z), heading, turret, dt);
     else if (isSoldier(u.type)) {
       const out = this.stepOut(u, x, z);
       if (out === null) return;
@@ -918,6 +930,7 @@ export class EntityRenderer {
     this.drawGuns(b, damage, alpha, w.time);
     if (b.alertUntil > w.time && dt > 0) this.effects.siren(b.x, b.y + b.def.height + 1.2, b.z, this.time, dt);
     this.life.draw(w, b, this.looks[b.team], this.time, dt);
+    if (b.done && b.type === 'fabrik') this.assembly(w, b, dt);
     if (b.done && b.type === 'handel' && this.looks[b.team] === 'usa') this.drawSupplyDrop(b);
     const flag = b.done && this.buildings.flagOf(this.looks[b.team], b.type);
     // Bei Abend und Nacht blinkt ein rotes Licht auf der Mastspitze
@@ -958,7 +971,7 @@ export class EntityRenderer {
 
   /** Das Fabriktor geht auf, kurz bevor ein Fahrzeug fertig ist, und schließt, sobald die Einfahrt frei ist. */
   private gateOf(w: World, b: Building, dt: number): number {
-    const waiting = b.queue.length > 0 && b.queueProgress > GATE.opensAt;
+    const waiting = b.queue.length > 0 && b.queueProgress > (isVehicle(b.queue[0]!) ? 0 : GATE.opensAt);
     const passing = w.units.some((u) => {
       const [side, ahead] = unturned(b.facing, u.x - b.x, u.z - b.z);
       return u.def.armor === 'vehicle' && Math.abs(side) < 2.6 * scaleOf(b) && ahead > -3 * scaleOf(b) && ahead < GATE.clear * scaleOf(b);
@@ -967,6 +980,35 @@ export class EntityRenderer {
     const next = clamp(now + (waiting || passing ? dt / GATE.opening : -dt / GATE.closing), 0, 1);
     this.gates.set(b, next);
     return next * next * (3 - 2 * next);
+  }
+
+  /** Vor der Fabrik entsteht das nächste Fahrzeug unter dem Portalkran. */
+  private assembly(w: World, b: Building, dt: number): void {
+    const [x, z] = this.stationOf(b);
+    const turn = facingAngle(b.facing);
+    const type = b.queue[0];
+    const t = b.queueProgress;
+    let load: number | null = null;
+    if (type && isVehicle(type) && t > 0.01 && !w.units.some((u) => !u.dead && Math.abs(u.x - x) < ASSEMBLY.clear && Math.abs(u.z - z) < ASSEMBLY.clear && u.def.armor === 'vehicle')) {
+      const p = this.stationPose;
+      Object.assign(p, newVehiclePose(type, x, z, turn, turn));
+      p.ground = Math.max(p.ground, b.y + 0.3);
+      load = this.pick(this.vehicles, b.team, type)?.assemble(b.team, p, t) ?? null;
+      if (dt > 0 && b.stun <= 0 && ASSEMBLY.weld.some(([from, to]) => t > from && t < to)) {
+        // Alle zwei Sekunden eine andere Naht, dazwischen kurze Pausen
+        const seam = Math.floor(this.time / 2 + b.id);
+        if (this.time % 2 < 1.5) {
+          const [side, ahead] = [seam % 2 ? 1.35 : -1.35, ((seam * 7) % 5) * 0.8 - 1.4];
+          this.effects.weld(x + Math.cos(turn) * side + Math.sin(turn) * ahead, p.ground + 1.1 + (seam % 3) * 0.3, z - Math.sin(turn) * side + Math.cos(turn) * ahead, dt);
+        }
+      }
+    }
+    this.workshop.draw(x, b.y + 0.25, z, turn, load ?? ASSEMBLY.gantry.height - 0.7);
+  }
+  private readonly stationPose = newVehiclePose('bulle', 0, 0, 0, 0);
+  private stationOf(b: Building): [number, number] {
+    const turn = facingAngle(b.facing);
+    return [b.x + Math.sin(turn) * ASSEMBLY.ahead, b.z + Math.cos(turn) * ASSEMBLY.ahead];
   }
 
   private readonly houseLooks = new WeakMap<House, HouseLook>();

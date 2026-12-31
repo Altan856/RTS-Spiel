@@ -1,7 +1,7 @@
 /** Fahrzeuge: laufende Ketten und Räder, Federung, Turm, Rohrrücklauf und Ladung. */
 import * as THREE from 'three';
 import { clamp, lerp } from '../../core/math';
-import { BLADE_LIFT, TANK_HIT, VEHICLE_MOTION, type VehicleMotion } from '../../data/animation';
+import { ASSEMBLY, BLADE_LIFT, TANK_HIT, VEHICLE_MOTION, type VehicleMotion } from '../../data/animation';
 import { heightAt } from '../../map/terrain';
 import type { Team } from '../../sim/types';
 import type { Deform } from '../fog';
@@ -258,6 +258,36 @@ export class VehicleRenderer {
 
   end(): void {
     for (const b of Object.values(this.batches)) for (const p of Object.values(b)) p.end();
+  }
+
+  /** Fahrzeug in der Montage, `t` ist der Baufortschritt von 0 bis 1. Gibt die Höhe zurück, an der gerade ein Teil am Kran hängt. */
+  assemble(team: Team, p: VehiclePose, t: number): number | null {
+    paintFor(team);
+    const batch = this.batches.false!;
+    const share = ([from, to]: readonly [number, number]): number => {
+      const k = clamp((t - from) / (to - from), 0, 1);
+      return k * k * (3 - 2 * k);
+    };
+    const [hull, turret, barrel] = [share(ASSEMBLY.hull), share(ASSEMBLY.turret), share(ASSEMBLY.barrel)];
+    place(gearMatrix, p.x, p.ground, p.z, p.groundPitch, p.heading, p.groundRoll);
+    batch.gear?.push(gearMatrix, 0, 0, 0);
+    let load: number | null = null;
+    if (t < ASSEMBLY.hull[0]) return null;
+    hullMatrix.multiplyMatrices(gearMatrix, translation(0, (1 - hull) * ASSEMBLY.drop, 0));
+    batch.hull?.push(hullMatrix);
+    if (batch.blade) batch.blade.push(turretMatrix.copy(hullMatrix).multiply(translation(...this.model.parts.blade!.at.toArray())));
+    if (hull < 1) load = (1 - hull) * ASSEMBLY.drop + 2.1;
+    if (!batch.turret || t < ASSEMBLY.turret[0]) return load;
+    const { at } = this.model.parts.turret!;
+    turretMatrix.copy(hullMatrix).multiply(translation(at.x, at.y + (1 - turret) * ASSEMBLY.drop * 0.7, at.z));
+    batch.turret.push(turretMatrix);
+    if (turret < 1) load = at.y + (1 - turret) * ASSEMBLY.drop * 0.7 + 0.9;
+    if (batch.barrel && t >= ASSEMBLY.barrel[0]) {
+      barrelMatrix.copy(turretMatrix).multiply(translation(0, 0, (1 - barrel) * 1.8));
+      batch.barrel.push(barrelMatrix);
+      batch.barrel2?.push(barrelMatrix);
+    }
+    return load;
   }
 
   /** `cargo`: Füllstand der Ladefläche oder Höhe des Bulldozer-Schilds, von 0 bis 1. */

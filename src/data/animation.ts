@@ -206,6 +206,13 @@ export const TANK_WRECK = {
   hatch: [0.35, 3.4] as const,
   hatchAt: 2.3,
 };
+/** Montage vor der Fabrik: Platz des Fahrzeugs vor der Gebäudemitte, freier Umkreis, Portalkran (halbe Breite, Höhe) und bei welchem Baufortschritt welches Teil von oben kommt. */
+export const ASSEMBLY = {
+  ahead: 4.1, clear: 4.6, gantry: { half: 3.05, height: 4.5 },
+  hull: [0.08, 0.26], turret: [0.46, 0.62], barrel: [0.68, 0.8], drop: 2.4,
+  /** Hier wird geschweißt. */
+  weld: [[0.27, 0.45], [0.63, 0.67], [0.81, 0.93]],
+} as const;
 /** Ein- und Aussteigen zu Fuß: Tempo, Zeit in der Tür, Abstand zwischen zweien, und wie lange die Rampe braucht und danach offen bleibt. */
 export const BOARDING = {
   pace: 4.6, step: 0.5, every: 0.28, ramp: 0.55, linger: 1.1, near: 6,
