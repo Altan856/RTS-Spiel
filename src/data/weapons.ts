@@ -20,7 +20,7 @@ export const FATAL = {
   kinds: { sam: 1, rocket: 0.85, missile: 1, torpedo: 1, railgun: 0.8 } as Partial<Record<WeaponKind, number>>,
   /** Schwächere Geschosse (Schaden je Schuss) wirken nur anteilig. */
   full: 60,
-  jet: 0.7, helicopter: 0.25, drone: 1, transport: 0.12,
+  jet: 0.7, bomber: 0.25, helicopter: 0.25, drone: 1, transport: 0.12,
   /** Fahrzeuge: vorn, seitlich, von hinten. Schwere Kolosse ab `heavy` Lebenspunkten halten das Doppelte aus. */
   vehicle: { front: 0.03, side: 0.12, rear: 0.32 }, heavy: 1000,
   /** Boote bis so viele Lebenspunkte. Größere Schiffe: siehe `DAMAGE_CONTROL` in `ships.ts`. */
@@ -78,6 +78,10 @@ export interface WeaponDef {
   /** Flugabwehr: bis hierher trifft sie wie gewohnt. Bis `range` schießt sie auch, trifft aber immer seltener. */
   sure?: number;
   minRange?: number;
+  /** Sucht nur Radarstrahlung: trifft Flugabwehr und Warntürme, sonst nichts. */
+  radar?: true;
+  /** Legt das Ziel so viele Sekunden lahm. */
+  jams?: number;
   /** Eigene Geschossgeschwindigkeit, sonst gilt `PROJECTILE_SPEED`. */
   speed?: number;
   /** Radius des Flächenschadens. */

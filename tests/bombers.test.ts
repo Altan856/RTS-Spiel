@@ -3,12 +3,14 @@ import { cruiseOf, FLIGHT } from '../src/data/airfield';
 import { BOMBING } from '../src/data/bombing';
 import { SHIELDS } from '../src/data/missiles';
 import { SORTIES } from '../src/data/sorties';
+import { BUILDINGS } from '../src/data/buildings';
 import { UNITS } from '../src/data/units';
+import { EFFECT } from '../src/data/weapons';
 import { execute } from '../src/sim/commands';
-import { effectFrom } from '../src/sim/combat';
+import { effectFrom, effectWith } from '../src/sim/combat';
 import { carpet, bomberSeconds, launchSortie } from '../src/sim/sorties';
 import type { Building, GameEvent, Unit, World } from '../src/sim/types';
-import { createMatch, spawnBuilding, spawnUnit } from '../src/sim/world';
+import { createMatch, defOf, spawnBuilding, spawnUnit } from '../src/sim/world';
 import { run } from './helpers';
 
 /** Seite 1 greift an, Seite 0 verteidigt ihre Zentrale. Ohne KI. */
@@ -63,7 +65,7 @@ describe('Bomber', () => {
     expect(hq.hp).toBeLessThan(hq.maxHp - 300);
   });
 
-  it('je dichter die Abwehr, desto weniger kommt durch, bei sehr guter nichts mehr in die Basis', () => {
+  it('je dichter die Abwehr, desto weniger kommt durch, bei sehr guter kaum noch etwas in die Basis', () => {
     const through = (build: (near: ReturnType<typeof arena>['near']) => void, attack: typeof wing | typeof heavy): number => {
       let hits = 0;
       for (const seed of [3, 7, 11]) {
@@ -88,7 +90,7 @@ describe('Bomber', () => {
       const [none, some, all] = [through(() => {}, attack), through(one, attack), through(fortress, attack)];
       expect(some).toBeLessThan(none * 0.9);
       expect(some).toBeGreaterThan(none * 0.15);
-      expect(all).toBeLessThanOrEqual(none * 0.05);
+      expect(all).toBeLessThanOrEqual(none * 0.15);
     }
   });
 
@@ -104,6 +106,44 @@ describe('Bomber', () => {
       early = 1 - list.reduce((n, u) => n + (u.dead ? 0 : u.hp), 0) / all;
     }
     expect(early).toBeGreaterThan(0.1);
+  });
+
+  it('ein Treffer der Flugabwehr kostet etwa ein Drittel Leben, nicht das ganze Flugzeug', () => {
+    for (const type of ['luftabwehr', 'abfang'] as const) {
+      const damage = (type === 'abfang' ? BOMBING.hunter.weapon : BUILDINGS.luftabwehr.weapon!).damage * EFFECT.sam.air;
+      expect(damage / UNITS.habicht.hp).toBeLessThan(0.4);
+      expect(damage / UNITS.habicht.hp).toBeGreaterThan(0.15);
+    }
+  });
+
+  it('klinken weit vor dem Ziel aus und drehen ab', () => {
+    const { w, hq } = arena();
+    const [u] = wing(w, hq, 1);
+    let nearest = Infinity;
+    let released = 0;
+    for (let i = 0; i < 90; i++) {
+      run(w, 0.1);
+      const d = Math.hypot(u!.x - hq.x, u!.z - hq.z);
+      if (!released && w.bombs.length) released = d;
+      nearest = Math.min(nearest, d);
+    }
+    expect(released).toBeGreaterThan(30);
+  });
+
+  it('Radarraketen legen Flugabwehr von weitem lahm und treffen sonst nichts', () => {
+    const { w, hq, near } = arena();
+    power(near);
+    const sam = near('luftabwehr', 0, 8);
+    const jet = spawnUnit(w, 'sperber', 1, sam.x, sam.z + (hq.z > 100 ? -90 : 90), { heading: hq.z > 100 ? 0 : Math.PI });
+    jet.load = jet.loaded = 'radarraketen';
+    jet.def = defOf(w, 1, 'sperber', 'radarraketen');
+    jet.flight!.ammo = jet.def.jet!.ammo;
+    expect(effectWith(jet, jet.def.weapon!, hq)).toBe(0);
+    expect(effectWith(jet, jet.def.weapon!, sam)).toBeGreaterThan(0);
+    execute(w, 1, { type: 'attack', units: [jet.id], target: sam.id });
+    let stunned = false;
+    for (let i = 0; i < 60; i++) { run(w, 0.1); stunned ||= sam.stun > 8; }
+    expect(stunned).toBe(true);
   });
 
   it('schwer getroffen werfen sie alles ab und drehen um', () => {

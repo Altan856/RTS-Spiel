@@ -7,12 +7,22 @@ export const BOMBING = {
   /** Höher reichen kurze Waffen nicht. Flugabwehrraketen, Flak, Laser und andere Flugzeuge schon. */
   ceiling: 17,
   shortArms: ['gatling', 'rocket', 'mg'] as readonly WeaponKind[],
-  /** Hoch oben sieht das Radar sie von weitem: Flugabwehrraketen und Flak reichen dort so viel weiter, höchstens bis `most`. `bite`: Große, träge Bomber trifft es so viel härter. */
-  radar: { kinds: ['sam', 'flak'] as readonly WeaponKind[], factor: 1.5, most: 86, bite: 4.5 },
+  /** Hoch oben sieht das Radar sie von weitem: Flugabwehrraketen und Flak reichen dort so viel weiter, höchstens bis `most`. */
+  radar: { kinds: ['sam', 'flak'] as readonly WeaponKind[], factor: 1.5, most: 86 },
   /** Fallzeit: Sekunden mal Wurzel der Höhe. */
   fall: 0.42,
   /** Anteil der Fluggeschwindigkeit, den die Bombe im Fallen mitnimmt. Um diesen Weg wird früher ausgeklinkt. */
   carry: 0.5,
+  /** Gleitbomben der Jets: Mit ausgeklappten Flügeln segeln sie so weit, und der Bomber dreht ab, bevor er über dem Ziel ist. */
+  glide: { lead: 38, seconds: 2.7 },
+  /** Beladene Bomber sind träge: Anteil der üblichen Wirkung von Täuschkörpern und Ausweichmanövern. */
+  sluggish: 0.52,
+  /** Flak trifft so hoch oben eher mit Glück: Anteil ihres üblichen Schadens. */
+  flakHigh: 0.55,
+  /** Störsender: Je weiterer Bomber in diesem Umkreis steigt die Chance, dass eine Rakete danebengeht. */
+  jammer: { reach: 30, each: 0.12, most: 0.45 },
+  /** Begleitende Jäger lenken jede zweite Stellung ab, solange sie so nah bei den Bombern fliegen. */
+  escort: { reach: 50, pull: 0.35 },
   /** Ab dieser Schieflage zum Ziel wird noch nicht ausgeklinkt. */
   aim: 0.3,
   /** Eine Bombe ist klein und schnell: Treffer, die sie aushält, und Anteil der üblichen Trefferchance der Abfangraketen. */

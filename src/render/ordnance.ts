@@ -52,6 +52,15 @@ function guidedBomb(): THREE.Group {
   return g;
 }
 
+/** Schlanke, lange Rakete mit großen Flügeln in der Mitte und dunklem Suchkopf. */
+function radarRocket(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(spun([[0.12, -1.75], [0.17, -1.6], [0.17, 1.1], [0.12, 1.45]], GREY), spun([[0.12, 1.45], [0.06, 1.75], [0, 1.86]], DARK), band(0.75, 0.176, 0.08, YELLOW), band(-0.95, 0.176, 0.08, RED));
+  fins(g, 0.05, 0.14, 0.5, 0.6, DARK);
+  fins(g, -1.5, 0.14, 0.3, 0.34, DARK);
+  return g;
+}
+
 function torpedo(): THREE.Group {
   const g = new THREE.Group();
   g.add(spun([[0.1, -1.72], [0.17, -1.55], [0.3, -1.05], [0.32, -0.8], [0.32, 1.25]], GREY), spun([[0.32, 1.25], [0.3, 1.48], [0.2, 1.68], [0, 1.76]], RED), band(1.18, 0.326, 0.07, DARK), band(-0.55, 0.326, 0.05, DARK), band(0.25, 0.326, 0.05, DARK));
@@ -71,7 +80,7 @@ function torpedo(): THREE.Group {
 
 /** Anordnung im Bild: wie viele Stück und wie weit auseinander. */
 const SCENES: Record<LoadType, { make: () => THREE.Group; count: number; gap: number; sea?: boolean }> = {
-  raketen: { make: rocket, count: 3, gap: 0.62 }, bomben: { make: bomb, count: 3, gap: 0.92 }, lenkbomben: { make: guidedBomb, count: 2, gap: 1.05 }, torpedos: { make: torpedo, count: 2, gap: 0.86, sea: true },
+  raketen: { make: rocket, count: 3, gap: 0.62 }, radarraketen: { make: radarRocket, count: 2, gap: 0.9 }, bomben: { make: bomb, count: 3, gap: 0.92 }, lenkbomben: { make: guidedBomb, count: 2, gap: 1.05 }, torpedos: { make: torpedo, count: 2, gap: 0.86, sea: true },
 };
 
 export const LOAD_SCENES = Object.keys(SCENES) as LoadType[];

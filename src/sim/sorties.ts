@@ -127,9 +127,8 @@ export function stepSortie(w: World, u: Unit, dt: number): void {
 }
 
 /** Klinkt eine Bombe aus. Sie fällt sichtbar vom Flugzeug bis zum Ziel und lässt sich unterwegs abschießen. */
-export function dropBomb(w: World, u: Unit, bomb: Pick<Bomb, 'kind' | 'damage' | 'radius' | 'hazard' | 'target'>, x: number, z: number): void {
+export function dropBomb(w: World, u: Unit, bomb: Pick<Bomb, 'kind' | 'damage' | 'radius' | 'hazard' | 'target'>, x: number, z: number, seconds = fallSeconds(u.flight!.alt)): void {
   const from = u.flight!.alt - 0.5;
-  const seconds = fallSeconds(from);
   w.bombs.push({ team: u.team, ...bomb, x, z, t: seconds, from, drop: { x: u.x, z: u.z, seconds } });
 }
 

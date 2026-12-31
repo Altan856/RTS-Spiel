@@ -388,6 +388,8 @@ export interface Projectile {
   /** Das Ziel hat schon darauf reagiert. */
   tried: boolean;
   seeker?: number;
+  /** Legt das getroffene Ziel so viele Sekunden lahm. */
+  jams?: number;
   /** Nur für die Raketenabwehr, siehe `Threat`. */
   shotDown?: boolean;
   pledged?: number;

@@ -31,6 +31,26 @@ export const effectOn = (kind: WeaponKind, target: Entity): number => EFFECT[kin
 /** Fliegt das Ziel zu hoch für kurze Waffen vom Boden? */
 const tooHigh = (shooter: Entity, kind: WeaponKind, t: Entity): boolean =>
   t.kind === 'unit' && t.flight !== null && t.flight.alt > BOMBING.ceiling && !(shooter.kind === 'unit' && shooter.flight) && BOMBING.shortArms.includes(kind);
+const RADAR = new Set<string>(['luftabwehr', 'flak', 'abfang', 'warnturm', 'kuppel', 'stachel']);
+/** Dasselbe für eine bestimmte Waffe: Radarraketen finden nur, was selbst Radar hat. */
+export const effectWith = (shooter: Entity, weapon: WeaponDef, t: Entity): number =>
+  weapon.radar && !(RADAR.has(t.type) || (t.kind === 'building' && t.def.guns?.some((g) => g.weapon.kind === 'sam'))) ? 0 : effectFrom(shooter, weapon.kind, t);
+/** Flugzeug mit Bomben, gerufen oder vom Flughafen. */
+const isBomber = (t: Entity): boolean => t.kind === 'unit' && t.flight !== null && t.flight.alt > 3 && (t.sortie !== null || t.def.weapon?.kind === 'bomb');
+/** Störsender: Fliegen mehrere Bomber zusammen, geht eher eine Rakete daneben. */
+function jamming(w: World, t: Entity): number {
+  if (!isBomber(t)) return 0;
+  const { reach, each, most } = BOMBING.jammer;
+  let mates = 0;
+  for (const o of w.units) if (o !== t && !o.dead && o.team === t.team && isBomber(o) && Math.hypot(o.x - t.x, o.z - t.z) < reach) mates++;
+  return Math.min(most, mates * each);
+}
+/** Begleitjäger ziehen einen Teil der Flugabwehr auf sich. */
+function draws(w: World, shooter: Entity, weapon: WeaponDef, t: Entity): boolean {
+  if (t.kind !== 'unit' || !t.flight || isBomber(t) || shooter.id % 2 || (weapon.kind !== 'sam' && weapon.kind !== 'flak')) return false;
+  return w.units.some((o) => o !== t && !o.dead && o.team === t.team && isBomber(o) && Math.hypot(o.x - t.x, o.z - t.z) < BOMBING.escort.reach);
+}
+
 /** So viel weiter als sonst reicht die Flugabwehr gegen dieses Ziel. */
 export function reachFor(weapon: WeaponDef, t: Entity): number {
   const { kinds, factor, most } = BOMBING.radar;
@@ -57,7 +77,7 @@ export function findTarget(
     const reach = radius * far + t.radius;
     if (Math.abs(t.x - x) > reach || Math.abs(t.z - z) > reach) return;
     if (allied(w, t.team, shooter.team) || t.dead || (t.kind === 'building' && isWall(t))) return;
-    const effect = effectFrom(shooter, weapon.kind, t);
+    const effect = effectWith(shooter, weapon, t);
     if (!effect) return;
     const d = distanceTo(shooter, t);
     if (t.kind === 'unit' && t.def.stealth && d > weapon.range * t.def.stealth) return;
@@ -67,7 +87,7 @@ export function findTarget(
     const penalty = t.kind === 'building' ? (t.def.weapon || t.civil ? 2 : 14) : !t.def.weapon ? 4 : 0;
     // Wird es schon von genug anderen beschossen, ist das nächste Ziel oft die bessere Wahl.
     const crowd = Math.min(2, Math.max(0, (w.focus.get(t.id) ?? 0) / t.hp - 1)) * FOCUS.spread;
-    const score = d / effect + penalty + crowd;
+    const score = (d / effect + penalty + crowd) * (draws(w, shooter, weapon, t) ? BOMBING.escort.pull : 1);
     if (score < bestScore) {
       bestScore = score;
       best = t;
@@ -165,9 +185,10 @@ export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponD
   const far = reachFor(weapon, target);
   const sure = weapon.sure === undefined ? undefined : weapon.sure * far;
   const outside = sure === undefined ? 0 : clamp((away - sure) / Math.max(1, weapon.range * far - sure), 0, 1);
-  const wide = outside > 0 && w.rng.next() > lerp(1, AIR_DEFENCE.edge, outside);
+  const jam = weapon.kind === 'sam' ? jamming(w, target) : 0;
+  const wide = (outside > 0 && w.rng.next() > lerp(1, AIR_DEFENCE.edge, outside)) || (jam > 0 && w.rng.next() < jam);
   const close = sure === undefined ? 1 : 1 + AIR_DEFENCE.close * Math.max(0, 1 - away / sure);
-  const damage = weapon.damage * close * (far > 1 ? BOMBING.radar.bite : 1) * (shooter.kind === 'unit' ? RANKS.damage[shooter.rank]! : 1);
+  const damage = weapon.damage * close * (weapon.kind === 'flak' && target.kind === 'unit' && (target.flight?.alt ?? 0) > BOMBING.ceiling ? BOMBING.flakHigh : 1) * (shooter.kind === 'unit' ? RANKS.damage[shooter.rank]! : 1);
   // Größer gebaute Anlagen haben ihre Mündung entsprechend weiter draußen
   const k = shooter.kind === 'building' && !barrel ? (shooter.def.scale ?? 1) : 1;
   const [forward, height, side] = [weapon.muzzle.forward * k, weapon.muzzle.height * k, (weapon.muzzle.side ?? 0) * k];
@@ -203,7 +224,7 @@ export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponD
     damage, splash: weapon.splash ?? 0,
     speed: weapon.speed ?? PROJECTILE_SPEED[weapon.kind as Projectile['kind']],
     distance: Math.max(Math.hypot(target.x - x, target.z - z), 1), travelled: 0,
-    pitch: 0, yaw: from.angle, tried: wide, lost: false, ...(wide && { wide }), ...(weapon.seeker !== undefined && { seeker: weapon.seeker }),
+    pitch: 0, yaw: from.angle, tried: wide, lost: false, ...(wide && { wide }), ...(weapon.seeker !== undefined && { seeker: weapon.seeker }), ...(weapon.jams && { jams: weapon.jams }),
   });
 }
 
@@ -247,6 +268,7 @@ export function stepProjectiles(w: World, dt: number): void {
       // Auch knapp daneben kostet: Splitter treffen das Flugzeug
       if (p.lost && flying && !p.target.dead && isHoming(p.kind)) damageEntity(w, p.target, p.damage * (p.wide ? AIR_DEFENCE.splinter : AIR_DEFENCE.lured), p.kind, p.source);
       const struck = !p.lost && !p.target.dead && Math.hypot(p.target.x - p.targetX, p.target.z - p.targetZ) < p.target.radius + 1.6;
+      if (struck && p.jams) p.target.stun = Math.max(p.target.stun, p.jams);
       if (struck && p.kind === 'torpedo') tearOpen(w, p.target as Unit, p.source.team);
       if (struck && fatal(w, p.target, p.kind, p.damage, p.yaw)) annihilate(w, p.target as Unit, p.kind, p.source);
       if (p.splash && !flying) splash(w, p.targetX, p.targetZ, p.splash, p.damage * luck(w, p), p.kind, p.source);
@@ -309,7 +331,7 @@ function fatal(w: World, t: Entity, kind: WeaponKind, damage: number, yaw: numbe
   if (!share || !effectOn(kind, t)) return false;
   const { armor, hp } = t.def;
   let chance: number;
-  if (armor === 'air') chance = t.def.hauler ? FATAL.transport : t.def.hp < 160 ? FATAL.drone : t.flight ? FATAL.jet : FATAL.helicopter;
+  if (armor === 'air') chance = t.def.hauler ? FATAL.transport : t.def.hp < 160 ? FATAL.drone : isBomber(t) ? FATAL.bomber : t.flight ? FATAL.jet : FATAL.helicopter;
   else if (armor === 'ship') chance = kind !== 'torpedo' ? 0 : hp <= FATAL.small ? FATAL.boat : 0;
   else {
     const from = Math.cos(yaw - t.heading);
@@ -359,7 +381,7 @@ function counter(w: World, p: Projectile, u: Unit): void {
     if (u.flares === flaresOf(w, u.team)) u.flareIn = FLARES.reload;
     u.flares--;
   }
-  p.lost = w.rng.next() < (flare ? FLARES.success : u.flight ? FLARES.dodge.jet : FLARES.dodge.helicopter) * (p.seeker ?? 1);
+  p.lost = w.rng.next() < (flare ? FLARES.success : u.flight ? FLARES.dodge.jet : FLARES.dodge.helicopter) * (p.seeker ?? 1) * (isBomber(u) ? BOMBING.sluggish : 1);
   if (!flare && !p.lost) return;
   // Rolle nur einmal, nicht bei jeder Rakete wieder
   if (u.evade <= 0 && !committed(u) && (!u.flight || w.time >= (u.flight.calmUntil ?? 0))) u.evade = FLARES.evadeSeconds;

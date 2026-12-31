@@ -327,6 +327,7 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 214. Zoom bis Abstand 260 statt 105
 - [x] 215. Raketenabwehr gegen alle Raketen, Trefferquoten und Vorrat nach echten Vorbildern, beliebig viele Abfangschilde
 - [x] 216. Bomber fliegen doppelt so hoch wie Jäger, Bomben fallen sichtbar und lassen sich abschießen, Abwehr in Schichten, Notabwurf, Fliegeralarm mit Suchscheinwerfern
+- [x] 217. Flugabwehr fair: ein Treffer kostet etwa ein Drittel Leben, Volltreffer bei Bombern 25 %, Gleitbomben, Störsender, Begleitjäger, Radarraketen
 - [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 

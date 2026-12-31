@@ -8,7 +8,7 @@ import { FLARES, GUARD } from '../data/rules';
 import { clamp, turnTowards, wrapAngle } from '../core/math';
 import { at, facingAngle, type Facing, unturned } from '../core/facing';
 import { TORPEDO, usualLoad } from '../data/loadouts';
-import { BOMBING, dropLead, fallSeconds } from '../data/bombing';
+import { BOMBING } from '../data/bombing';
 import { AIRFIELD, BOMB_RUN, cruiseOf, FLIGHT } from '../data/airfield';
 import { CELL, WORLD } from '../map/terrain';
 import { armorOf, destroy, findTarget, isDoomed, ram, reload, rivalOf, shoot, withinWatch } from './combat';
@@ -735,8 +735,8 @@ function attackRun(w: World, u: Unit, dt: number): void {
   const distance = Math.hypot(t.x - u.x, t.z - u.z);
   const angle = Math.atan2(t.x - u.x, t.z - u.z);
   const bombs = weapon.kind === 'bomb';
-  // Bomben fliegen im Fallen noch weiter, aus großer Höhe wird also weit vor dem Ziel ausgeklinkt
-  const lead = bombs ? dropLead(f.alt, u.speed) : 0;
+  // Gleitbomben segeln weit, aus großer Höhe wird also früh ausgeklinkt
+  const lead = bombs ? BOMBING.glide.lead : 0;
   const window = BOMB_RUN.window + lead;
   if (f.away) {
     if (distance > Math.max(24, weapon.range * 1.3, bombs ? window + 20 : 0)) f.away = false;
@@ -786,11 +786,11 @@ function attackRun(w: World, u: Unit, dt: number): void {
   const all = u.def.jet!.ammo;
   const along = ((all - f.ammo - 0.5) / all - 0.5) * BOMB_RUN.length;
   // Fahrenden Zielen wird vorgehalten, sonst wären sie bis zum Einschlag längst weg
-  const ahead = t.kind === 'unit' ? t.speed * fallSeconds(f.alt) : 0;
+  const ahead = t.kind === 'unit' ? t.speed * BOMBING.glide.seconds : 0;
   const nose = t.kind === 'unit' ? t.heading : 0;
   dropBomb(w, u, { kind: 'jet', damage: weapon.damage, radius: weapon.splash ?? 4, target: t.id },
     clamp(t.x + Math.sin(nose) * ahead + Math.sin(u.heading) * along + w.rng.centered() * spread, 1, WORLD - 1),
-    clamp(t.z + Math.cos(nose) * ahead + Math.cos(u.heading) * along + w.rng.centered() * spread, 1, WORLD - 1));
+    clamp(t.z + Math.cos(nose) * ahead + Math.cos(u.heading) * along + w.rng.centered() * spread, 1, WORLD - 1), BOMBING.glide.seconds);
   w.incoming.set(t.id, (w.incoming.get(t.id) ?? 0) + weapon.damage);
 }
 

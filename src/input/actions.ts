@@ -20,7 +20,7 @@ import type { Stage } from '../render/stage';
 import type { CursorKind } from '../ui/cursors';
 import { builderAt, buildersOf } from '../sim/builders';
 import { canPlace } from '../sim/placement';
-import { effectFrom } from '../sim/combat';
+import { effectWith } from '../sim/combat';
 import { type Command, execute, missingForBuilding, PRODUCERS } from '../sim/commands';
 import { takesFrom } from '../sim/garrison';
 import { loadedRamps } from '../sim/missiles';
@@ -544,7 +544,7 @@ export class Actions {
 
   private giveOrder(units: Unit[], target: Entity | null, ground: { x: number; z: number }): void {
     if (target && this.isFoe(target) && units.some((u) => u.def.weapon)) {
-      const able = units.filter((u) => u.def.weapon && effectFrom(u, u.def.weapon.kind, target));
+      const able = units.filter((u) => u.def.weapon && effectWith(u, u.def.weapon, target));
       this.command({ type: 'attack', units: ids(able), target: target.id });
       this.session.mark(target.x, target.z, ATTACK_MARK);
       this.audio.play('attack');
@@ -941,7 +941,7 @@ export class Actions {
     if (target && this.isFoe(target)) {
       const armed = units.filter((u) => u.def.weapon);
       if (!armed.length) return 'move';
-      return armed.some((u) => effectFrom(u, u.def.weapon!.kind, target)) ? 'attack' : 'no';
+      return armed.some((u) => effectWith(u, u.def.weapon!, target)) ? 'attack' : 'no';
     }
     if (target) {
       if (target.kind === 'building' && !target.done && units.some((u) => u.type === 'bulldozer')) return 'build';
