@@ -23,12 +23,13 @@ describe('Gefangene', () => {
   it('ein Soldat nimmt einen Piloten fest, er läuft ins Gefängnis und bringt Geld', () => {
     const { w, prison, at } = setup();
     addCaptive(w, 'pilot', 1, at[0], at[1], 0);
-    spawnUnit(w, 'schuetze', 0, at[0] + 1.5, at[1]);
+    // Steht frei in der Nähe und geht von selbst hin
+    spawnUnit(w, 'schuetze', 0, at[0] + 9, at[1]);
     const what: string[] = [];
     w.emit = (e) => {
       if (e.type === 'captive') what.push(e.what);
     };
-    run(w, 2);
+    run(w, 7);
     expect(w.captives[0]!.jail).toBe(prison!.id);
     const before = w.earned[0];
     run(w, 40);

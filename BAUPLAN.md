@@ -309,7 +309,7 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 196. Soldaten auf dem Feld nach den Kartenbildern neu: Tarnmuster je Land, Sturmhauben, Zottelanzug, Barette und Schirmmützen, Mäntel, dickes Raketenrohr, großer Rucksack für Sanitäter und Mörsertrupp
 - [x] 197. Neue Stufe „Normal“: gleiche Truppenzahl, aber nur eine Front zur selben Zeit und danach eine Pause. Die bisherigen Stufen heißen „Hart“ und „Sehr schwer“
 - [x] 198. Einnahmen sichtbar: Der Handel zahlt alle sechs Sekunden aus, der Betrag steigt über dem Gebäude auf, oben steht das Einkommen je Minute, die Info zeigt die Summe
-- [ ] 199. Gefangene: abgesprungene Piloten und Verletzte festnehmen, Gefängnis, Geld dafür
+- [x] 199. Gefangene: abgesprungene Piloten und Verletzte festnehmen, Gefängnis, Geld dafür
 - [x] 200. Flotte fährt im Ring um den Flugzeugträger, der in der Mitte liegt. Beim Angriff bleibt ein Teil als Schutz. Große Schiffe halten Abstand vom Ufer und bleiben zwischen Inseln nicht mehr hängen
 - [x] 201. Befeuerung für Landebahn und Flugdeck: Randlichter, grüne Schwelle, rotes Ende, Gleitwegfeuer, blaue Rollwege, Lauflicht bei Starts und Landungen
 - [x] 204. Gebäude stürzen in Stücken ein, Türme werden weggesprengt

@@ -2,6 +2,7 @@
 import { CAPTIVES as C, type CaptiveKind } from '../data/captives';
 import { cellAt, heightAt, SEA_CELLS, WORLD } from '../map/terrain';
 import { distAt, fieldToCell, freeCellNear, inFront, isBlocked, nextWaypoint } from './pathing';
+import { execute } from './commands';
 import { earn } from './income';
 import type { Building, Captive, Team, Unit, World } from './types';
 import { allied, spawnUnit } from './world';
@@ -79,6 +80,7 @@ function meet(w: World, c: Captive, dt: number): void {
   if (!near) {
     c.grip = 0;
     c.by = null;
+    if (c.jail === null) fetch(w, c);
     return;
   }
   if (c.by !== near.team) [c.by, c.grip] = [near.team, 0];
@@ -104,6 +106,21 @@ function meet(w: World, c: Captive, dt: number): void {
   }
   [c.jail, c.grip, c.waypoint, c.repathIn] = [jail.id, 0, null, 0];
   w.emit({ type: 'captive', what: 'verhaftet', kind: c.kind, team: near.team, x: c.x, z: c.z, amount: 0 });
+}
+
+/** Ein freier Soldat in der Nähe geht von selbst hin, mit demselben Befehl, den auch der Spieler gibt. Wer Stellung halten soll, bleibt. */
+function fetch(w: World, c: Captive): void {
+  if (w.units.some((u) => u.id === c.sent && !u.dead && u.order === 'move')) return;
+  let best: number = C.fetch;
+  let who: Unit | null = null;
+  for (const u of w.units) {
+    if (u.order !== 'idle' || u.target || u.stance === 'halten' || Math.abs(u.x - c.x) > best || Math.abs(u.z - c.z) > best || !manned(u)) continue;
+    const d = Math.hypot(u.x - c.x, u.z - c.z);
+    if (d < best && (allied(w, u.team, c.team) || jailFor(w, u.team, c.x, c.z))) [best, who] = [d, u];
+  }
+  if (!who) return;
+  c.sent = who.id;
+  execute(w, who.team, { type: 'move', units: [who.id], x: c.x, z: c.z });
 }
 
 const gateOf = (w: World, b: Building): number => freeCellNear(w, cellAt(...inFront(b, 1.2)));

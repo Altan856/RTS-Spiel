@@ -15,6 +15,8 @@ export const CAPTIVES = {
   /** So nah und so lange muss ein Soldat danebenstehen, um jemanden festzunehmen oder zu retten. */
   reach: 3,
   seconds: 1.1,
+  /** Aus dieser Nähe geht ein freier Soldat von selbst hin. */
+  fetch: 15,
   /** Schritttempo auf dem Weg ins Gefängnis. */
   pace: 2.7,
   /** Geld bei der Einlieferung, und je Häftling und Sekunde. Ohne Landweg wird er für einen Teil ausgetauscht. */
