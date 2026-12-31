@@ -68,17 +68,22 @@ function gateIn(w: World, cells: number[], x: number, z: number, fits: (cells: n
   return found ? { cells: span.map((k) => found.c + k * found.along), axis: found.axis } : null;
 }
 
-/** `gateAt`: Wunsch nach einem Tor. `thorough`: auch prüfen, ob alle Wege offen bleiben. Während des Ziehens reicht die schnelle Prüfung. */
-export function planWalls(w: World, team: Team, lines: readonly WallLine[], thorough = true, gateAt?: readonly [number, number]): WallPlan {
+/** Darf hier ein Mauerstück stehen? */
+function openFor(w: World): (cell: number) => boolean {
   const half = CELL / 2;
   const near = [...w.buildings, ...w.houses].filter((b) => !b.dead && !isWall(b));
-  const open = (c: number): boolean => {
+  return (c) => {
     if (ROCK_CELLS[c] || ROAD_CELLS[c] || w.occupied[c] || (ORE_AT[c]! >= 0 && w.ore[ORE_AT[c]!]!.amount > 0)) return false;
     const [x, z] = centreOf(c);
     const heights = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => groundAt(x + a! * half, z + b! * half));
     if (Math.max(...heights) - Math.min(...heights) > HILLS.buildable * 1.6) return false;
     return !near.some((b) => cellAt(...doorOf(b)) === c || keepsFree(b.def, b.x, b.z, b.facing, x, z, half));
   };
+}
+
+/** `gateAt`: Wunsch nach einem Tor. `thorough`: auch prüfen, ob alle Wege offen bleiben. Während des Ziehens reicht die schnelle Prüfung. */
+export function planWalls(w: World, team: Team, lines: readonly WallLine[], thorough = true, gateAt?: readonly [number, number]): WallPlan {
+  const open = openFor(w);
   const planned: number[] = [];
   for (const [x0, z0, x1, z1] of lines) {
     const line = lineOf(...snapped(w, team, x0, z0, planned), ...snapped(w, team, x1, z1, planned));
@@ -116,6 +121,25 @@ export function placeWall(w: World, team: Team, plan: WallPlan): Building[] {
     w.occupied[cellAt(b.x, b.z)] = b.id;
   }
   buildingsChanged(w);
+  return sites;
+}
+
+/** Mauer einer gespeicherten Basis: jedes Stück an seinen Platz, Tore bleiben Tore. Was nicht frei ist, fehlt. */
+export function rebuildWall(w: World, team: Team, pieces: readonly { x: number; z: number; gate?: 1 | 2 }[]): Building[] {
+  const open = openFor(w);
+  const { cost } = buildingDefOf(w, team, 'mauer');
+  const sites: Building[] = [];
+  for (const p of pieces) {
+    const cell = cellAt(p.x, p.z);
+    if (!open(cell)) continue;
+    const b = newBuilding(w, 'mauer', team, cell % GRID, Math.floor(cell / GRID), false);
+    if (p.gate) makeGate(b, p.gate);
+    w.buildings.push(b);
+    w.occupied[cell] = b.id;
+    w.money[team] -= cost + (p.gate ? WALLS.gate.cost / WALLS.gate.pieces : 0);
+    sites.push(b);
+  }
+  if (sites.length) buildingsChanged(w);
   return sites;
 }
 

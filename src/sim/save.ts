@@ -39,6 +39,8 @@ interface SavedBuilding {
   charge: number; stun: number; facing: Building['facing']; captured: boolean; occupants: Occupant[]; research: Building['research'];
   /** Nur bei Toren. */
   gate?: Building['gate']; maxHp?: number;
+  /** Nur bei Baustellen einer gespeicherten Basis. */
+  plan?: number;
 }
 
 export interface SaveGame {
@@ -117,7 +119,7 @@ export function saveWorld(w: World): SaveGame {
     buildings: w.buildings.map((b) => ({
       type: b.type, team: b.team, cellX: b.cellX, cellZ: b.cellZ, hp: b.hp, progress: b.progress,
       queue: b.queue, queueSquad: b.queueSquad, queueProgress: b.queueProgress, known: b.known, rally: b.rally, into: indexOfShelter(w, b.rallyInto),
-      charge: b.charge, stun: b.stun, facing: b.facing, captured: b.captured, occupants: b.occupants, research: b.research, ...(b.gate && { gate: b.gate, maxHp: b.maxHp }),
+      charge: b.charge, stun: b.stun, facing: b.facing, captured: b.captured, occupants: b.occupants, research: b.research, ...(b.gate && { gate: b.gate, maxHp: b.maxHp }), ...(b.plan && !b.done && { plan: b.plan }),
     })),
     houses: w.houses.map((h) => ({ type: h.type, cellX: h.cellX, cellZ: h.cellZ, hp: h.hp, team: h.team, occupants: h.occupants })),
     ore: w.ore.map((o) => Math.floor(o.amount)),

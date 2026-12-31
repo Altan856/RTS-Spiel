@@ -250,6 +250,7 @@ export class Hud {
     if (this.session.mode !== 'play') return;
     const w = this.session.world;
     setText(byId('mon'), String(Math.floor(w.money[HUMAN])));
+    byId('mon').classList.toggle('minus', w.money[HUMAN] < 0);
     setText(byId('pw'), `${w.power[HUMAN].used} / ${w.power[HUMAN].made}`);
     byId('pwr').hidden = COUNTRIES[w.countries[HUMAN]].noPower === true;
     const dim = lowPower(w, HUMAN);

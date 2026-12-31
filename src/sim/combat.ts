@@ -402,7 +402,7 @@ function facing(t: Entity, kind: WeaponKind, source: DamageSource): number {
 
 /** Unter Beschuss fangen die Reparaturtrupps nur einen Teil des Schadens ab, das kostet wie sonst auch. Liefert die gesparten Lebenspunkte. */
 function patchUp(w: World, b: Building, loss: number): number {
-  const saved = Math.min(loss * RULES.repairUnderFire, w.money[b.team] * RULES.repairHpPerMoney);
+  const saved = Math.min(loss * RULES.repairUnderFire, Math.max(0, w.money[b.team]) * RULES.repairHpPerMoney);
   w.money[b.team] -= saved / RULES.repairHpPerMoney;
   return saved;
 }

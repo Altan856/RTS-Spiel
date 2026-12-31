@@ -3948,3 +3948,7 @@ button:focus-visible {
     text-align: center;
   }
 }
+/* Schulden gibt es nur mit einer gespeicherten Basis */
+#mon.minus {
+  color: #ff7a66;
+}

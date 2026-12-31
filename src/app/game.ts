@@ -46,6 +46,7 @@ import { step } from '../sim/step';
 import { type GameEvent, type Team, type Unit, type World } from '../sim/types';
 import { CALIBRE } from '../data/sounds';
 import { DISTRESS } from '../data/voices';
+import { LayoutButtons } from './layouts';
 import { allied, createAi, createMatch, homeSide, isSeen, isVisibleAt, seatHumans, TICK, wonBy } from '../sim/world';
 import { byId } from '../ui/dom';
 import { edgeCursor, initCursors, setCursor } from '../ui/cursors';
@@ -134,6 +135,8 @@ export class Game {
   /** Vorschaubilder für Karten und Anzeigen. */
   private readonly pictures = new Pictures();
   private online?: Online;
+  /** Testhilfe: gespeicherte Basis, siehe `src/data/testTools.ts`. */
+  private readonly layouts: LayoutButtons;
   private shop?: ShopPage;
   private link: Link | null = null;
   /** Wer schon geladen hat, und wann der andere zuletzt fehlte. */
@@ -187,6 +190,10 @@ export class Game {
         if (!this.training) storeGame(this.session.world);
       },
     }, this.pictures);
+    this.layouts = new LayoutButtons(() => this.session.world, () => !this.session.lock && !this.training && !this.session.world.mission, (c) => this.actions.command(c), (text) => {
+      this.resume();
+      if (text) this.showToast(text, true, 5);
+    });
     this.online = new Online({
       begin: (setup, link) => this.startNet(setup, link),
       message: (m) => this.netMessage(m),
@@ -662,6 +669,7 @@ export class Game {
     }
     this.session.paused = true;
     this.pointer.reset();
+    this.layouts.refresh();
     if (this.session.lock) {
       // Der andere spielt weiter, also läuft auch hier alles weiter
       this.menu.open('pause', true, 'Menü', 'Im Mehrspieler gibt es keine Pause, die Partie läuft weiter.');

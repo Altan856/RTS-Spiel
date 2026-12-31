@@ -295,6 +295,8 @@ export interface Building extends EntityBase {
   gate?: 1 | 2;
   /** Vom Menschen schon entdeckt. */
   known: number;
+  /** Teil einer gespeicherten Basis (Testhilfe): Platz in der Reihenfolge. */
+  plan?: number;
 }
 
 /** Soldat in einem besetzten Haus. */

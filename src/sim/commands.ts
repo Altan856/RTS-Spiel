@@ -4,6 +4,9 @@
  */
 import { type LoadType, loadsOf } from '../data/loadouts';
 import { TRANSPORT } from '../data/rules';
+import { BUILDINGS } from '../data/buildings';
+import { TEST_TOOLS } from '../data/testTools';
+import { buildLayout, type LayoutItem } from './layout';
 import { boardPlanes, hubOf, idleNear, isHauler, launchAirlift, recallAirlift, unloadPlane } from './airlift';
 import { isWall, manWall, placeWall, planWalls, turnIntoGate } from './walls';
 import { garrison, takesFrom } from './garrison';
@@ -53,6 +56,8 @@ export type Command =
   /** Mit `ore`: dort sammeln. Ohne: zur Raffinerie fahren und abladen. */
   | { type: 'harvest'; units: number[]; ore?: number }
   /** `x`, `z`: Mitte des Gebäudes. `units`: Bulldozer, die dafür gewählt sind. Sonst übernimmt der nächste freie. */
+  /** Testhilfe: eine gespeicherte Basis auf einmal beauftragen. */
+  | { type: 'layout'; items: LayoutItem[] }
   | { type: 'build'; building: BuildingType; x: number; z: number; units?: number[]; facing?: Facing }
   /** Ruft freie Truppen aus der Nähe an Bord. */
   | { type: 'load'; carrier: number }
@@ -271,6 +276,13 @@ function carryOut(w: World, team: Team, c: Command): string {
       return OK;
     case 'harvest':
       return harvest(w, team, c.units, c.ore);
+    case 'layout': {
+      if (!TEST_TOOLS.layouts) return 'Das gibt es nur zum Testen';
+      if (w.mission) return 'In Missionen geht das nicht';
+      if (!buildersOf(w, team).length) return 'Dafür brauchst du einen Bulldozer aus dem Hauptquartier';
+      if (!Array.isArray(c.items) || c.items.some((i) => !(i.type in BUILDINGS) || !isFacing(i.facing) || !Number.isFinite(i.x + i.z))) return 'Diese Basis ist beschädigt';
+      return buildLayout(w, team, c.items).placed ? OK : 'Die Basis steht schon oder hat hier keinen Platz';
+    }
     case 'build':
       return build(w, team, c.building, c.x, c.z, c.units, c.facing);
     case 'wall': {

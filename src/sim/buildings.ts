@@ -5,6 +5,7 @@ import { enterRally } from './garrison';
 import { formMarch } from './march';
 import { SQUAD_BUILD_TIME } from '../data/squads';
 import { RULES } from '../data/rules';
+import { LAYOUT } from '../data/testTools';
 import { clamp, wrapAngle } from '../core/math';
 import { findTarget, isDoomed, reload, shoot } from './combat';
 import { CELL, cellX, cellZ } from '../map/terrain';
@@ -56,7 +57,7 @@ function study(w: World, b: Building, dt: number): void {
 
 /** Baut `dt` Sekunden lang weiter. Ruft ein Bulldozer auf, solange er vor Ort ist. */
 export function construct(w: World, b: Building, dt: number): void {
-  const part = dt / b.def.buildTime;
+  const part = (dt * (b.plan ? LAYOUT.pace : 1)) / b.def.buildTime;
   b.progress += part;
   b.hp = Math.min(b.maxHp, b.hp + b.maxHp * (1 - RULES.constructionStartHp) * part);
   if (b.progress < 1) return;
@@ -77,7 +78,7 @@ export function construct(w: World, b: Building, dt: number): void {
 /** Unter Beschuss ruht die Arbeit, siehe `patchUp` in combat.ts. */
 function repair(w: World, b: Building, dt: number): void {
   if (w.time - b.struckAt < RULES.repairCalm) return;
-  const cost = Math.min(w.money[b.team], RULES.repairCostPerSecond * dt);
+  const cost = Math.min(Math.max(0, w.money[b.team]), RULES.repairCostPerSecond * dt);
   w.money[b.team] -= cost;
   b.hp = Math.min(b.maxHp, b.hp + cost * RULES.repairHpPerMoney);
   if (b.hp >= b.maxHp || cost <= 0) b.repairing = false;
