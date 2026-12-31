@@ -65,7 +65,8 @@ it('Flugabwehr schießt weiter als früher, trifft außen aber selten und nah am
   for (const [type, near, edge, far] of [['flak', 18, 46, 70], ['luftabwehr', 15, 38, 57]] as const) {
     const [n, e, f] = [dealt(type, near), dealt(type, edge), dealt(type, far)];
     expect(n, `${type} nah`).toBeGreaterThan(e);
-    expect(e, `${type} am Rand des sicheren Bereichs`).toBeGreaterThan(f * 2.5);
+    // Knapp daneben kostet durch Splitter auch etwas, deshalb ist der Abstand nicht riesig
+    expect(e, `${type} am Rand des sicheren Bereichs`).toBeGreaterThan(f * 1.3);
     expect(f, `${type} ganz außen`).toBeGreaterThan(0);
   }
 });

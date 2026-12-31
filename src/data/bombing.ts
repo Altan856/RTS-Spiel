@@ -8,7 +8,7 @@ export const BOMBING = {
   ceiling: 17,
   shortArms: ['gatling', 'rocket', 'mg'] as readonly WeaponKind[],
   /** Hoch oben sieht das Radar sie von weitem: Flugabwehrraketen und Flak reichen dort so viel weiter, höchstens bis `most`. `bite`: Große, träge Bomber trifft es so viel härter. */
-  radar: { kinds: ['sam', 'flak'] as readonly WeaponKind[], factor: 1.5, most: 86, bite: 2 },
+  radar: { kinds: ['sam', 'flak'] as readonly WeaponKind[], factor: 1.5, most: 86, bite: 4.5 },
   /** Fallzeit: Sekunden mal Wurzel der Höhe. */
   fall: 0.42,
   /** Anteil der Fluggeschwindigkeit, den die Bombe im Fallen mitnimmt. Um diesen Weg wird früher ausgeklinkt. */
@@ -20,7 +20,7 @@ export const BOMBING = {
   /** Gegen fallende Bomben feuert die Abwehr so viel schneller als sonst. */
   haste: 2.4,
   /** So viele Abfangraketen bekommt eine Bombe höchstens, wenn genug da sind. */
-  perBomb: 3,
+  perBomb: 2,
   /** So tief wird eine Bombe noch getroffen. */
   lowest: 3,
   /** Schnellfeuer und Flak gegen alles, was vom Himmel fällt: Trefferchance je Feuerstoß, Pause dazwischen, Reichweite und Höhe. */

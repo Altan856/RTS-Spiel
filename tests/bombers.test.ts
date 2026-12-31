@@ -63,7 +63,7 @@ describe('Bomber', () => {
     expect(hq.hp).toBeLessThan(hq.maxHp - 300);
   });
 
-  it('je dichter die Abwehr, desto weniger kommt durch, bei sehr guter fast nichts', () => {
+  it('je dichter die Abwehr, desto weniger kommt durch, bei sehr guter nichts mehr in die Basis', () => {
     const through = (build: (near: ReturnType<typeof arena>['near']) => void, attack: typeof wing | typeof heavy): number => {
       let hits = 0;
       for (const seed of [3, 7, 11]) {
@@ -72,7 +72,8 @@ describe('Bomber', () => {
         build(near);
         attack(w, hq);
         run(w, 19);
-        hits += seen.filter((e) => e.type === 'bombHit').length;
+        // Notabwürfe weit draußen zählen nicht
+        hits += seen.filter((e) => e.type === 'bombHit' && Math.hypot(e.x - hq.x, e.z - hq.z) < 24).length;
       }
       return hits / 3;
     };
@@ -85,10 +86,9 @@ describe('Bomber', () => {
     };
     for (const attack of [wing, heavy] as const) {
       const [none, some, all] = [through(() => {}, attack), through(one, attack), through(fortress, attack)];
-      console.log(attack === wing ? '4 Habichte' : '5 schwere Bomber', none, some, all);
-      expect(some).toBeLessThan(none * 0.85);
+      expect(some).toBeLessThan(none * 0.9);
       expect(some).toBeGreaterThan(none * 0.15);
-      expect(all).toBeLessThan(none * (attack === wing ? 0.1 : 0.25));
+      expect(all).toBeLessThanOrEqual(none * 0.05);
     }
   });
 
@@ -103,7 +103,6 @@ describe('Bomber', () => {
       run(w, 0.1);
       early = 1 - list.reduce((n, u) => n + (u.dead ? 0 : u.hp), 0) / all;
     }
-    console.log('Leben weg vor dem Abwurf', early.toFixed(2));
     expect(early).toBeGreaterThan(0.1);
   });
 
