@@ -11,6 +11,7 @@ import { loadWorld, saveWorld } from '../src/sim/save';
 import type { Team, World } from '../src/sim/types';
 import { createMatch, defOf, spawnBuilding, spawnUnit } from '../src/sim/world';
 import { run } from './helpers';
+import { TRADE } from '../src/data/rules';
 
 const match = (a: CountryType = 'syndikat', general: GeneralType = 'panzer', b: CountryType = 'usa'): World => {
   const w = createMatch(1, 3, [], [general, 'luft'], [a, b]);
@@ -155,11 +156,11 @@ describe('Wirtschaft und Forschung', () => {
   it('Handelsposten bringen dauerhaft Geld, höchstens fünf', () => {
     const w = match('grf');
     const before = w.money[0];
-    run(w, 5);
+    run(w, TRADE.every + 1);
     const plain = w.money[0] - before;
     add(w, 'handel', 7, 0);
     const second = w.money[0];
-    run(w, 5);
+    run(w, TRADE.every + 1);
     expect(w.money[0] - second - plain).toBeGreaterThan(50);
     expect(buildingFor('panzer', 'handel', 'grf').limit).toBe(5);
   });

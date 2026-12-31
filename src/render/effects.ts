@@ -1271,12 +1271,17 @@ export class Effects {
   /** Gebäude: Kette kleiner Explosionen, dann die große, die alles einstürzen lässt. */
   private collapse(b: Building): void {
     const r = b.radius;
+    const breaks = b.def.size >= RUIN.shards.from;
+    // Erst reißen Sprengungen unten die Ecken weg, dann bricht das Haus zusammen. Der Feuerball bleibt klein, damit man den Einsturz sieht
     for (let i = 0; i < 6; i++) {
-      this.blasts.push({ x: b.x + mid() * r * 1.7, y: b.y + 0.6 + rnd() * b.def.height * 0.5, z: b.z + mid() * r * 1.7, size: 0.8 + rnd() * 0.7, delay: i * 0.12, small: i % 2 === 0, kind: (['feuerball', 'granate', 'oelbrand'] as const)[i % 3]! });
+      const a = (i / 6) * TAU + rnd() * 0.6;
+      const out = breaks ? r * (0.75 + rnd() * 0.35) : mid() * r * 1.7;
+      this.blasts.push({ x: b.x + Math.cos(a) * out, y: b.y + 0.5 + rnd() * b.def.height * (breaks ? 0.18 : 0.5), z: b.z + Math.sin(a) * out, size: (breaks ? 0.55 : 0.8) + rnd() * (breaks ? 0.35 : 0.7), delay: i * (breaks ? 0.09 : 0.12), small: breaks || i % 2 === 0, kind: (['feuerball', 'granate', 'oelbrand'] as const)[i % 3]! });
     }
-    this.blasts.push({ x: b.x, y: b.y + 0.5, z: b.z, size: 1.1 + r * 0.38, delay: 0.62, small: false, kind: FUEL.has(b.type) ? 'oelbrand' : 'pilz' });
+    if (!breaks) this.blasts.push({ x: b.x, y: b.y + 0.5, z: b.z, size: 1.1 + r * 0.38, delay: 0.62, small: false, kind: FUEL.has(b.type) ? 'oelbrand' : 'pilz' });
+    else if (FUEL.has(b.type)) this.blasts.push({ x: b.x, y: b.y + 0.5, z: b.z, size: 1 + r * 0.3, delay: 2.1, small: false, kind: 'oelbrand' });
     this.scorch(b.x, b.z, r * 3);
-    this.waves.push({ x: b.x, z: b.z, reach: r * 3.6, delay: 0.7 });
+    this.waves.push({ x: b.x, z: b.z, reach: r * 3.6, delay: breaks ? 0.1 : 0.7 });
     // Staubwolke, die über den Platz rollt
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * TAU + rnd() * 0.3;

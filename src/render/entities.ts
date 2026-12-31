@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { WALLS } from '../data/walls';
 import { clamp, lerp, lerpAngle, wrapAngle } from '../core/math';
 import { BOMBER, CONTRAIL, ELEVATION, VAPOUR, HELI, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SOLDIER_MOTION, TANK_WRECK, TURRETS } from '../data/animation';
-import type { BuildingType } from '../data/buildings';
+import { BUILDINGS, type BuildingType } from '../data/buildings';
 import type { Look } from '../data/construction';
 import { COUNTRIES, type CountryType } from '../data/countries';
 import { CRASH, FLARES, HARVEST, TRANSPORT, WRECKS } from '../data/rules';
@@ -105,6 +105,27 @@ interface Ruin {
   turn: number;
   lean: number;
   age: number;
+  /** Bruchstücke, wenn es groß genug ist. */
+  shards?: Shard[];
+  wall?: readonly number[];
+  /** Stadthaus, sieht in jedem Land gleich aus. */
+  civil?: boolean;
+}
+
+/** Ein Brocken: Teil des Gebäudes, Lage seiner Mitte, wann er losbricht und wohin er kippt. */
+interface Shard {
+  part: [number, number, number, number];
+  /** Mitte im Modell und ab der Gebäudemitte auf der Karte. */
+  local: [number, number, number];
+  dx: number;
+  dz: number;
+  delay: number;
+  push: number;
+  tilt: number;
+  /** Fallhöhe und Sekunden bis zum Aufschlag. */
+  drop: number;
+  hitAt: number;
+  landed: boolean;
 }
 
 /** Größter Sprung zwischen zwei Bildern. Mehr heißt: Die Einheit war außer Sicht. */
@@ -803,15 +824,75 @@ const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
       r.age += dt;
       if (!this.inView(r.x, r.z) || !isVisibleAt(w, r.x, r.z)) continue;
       const t = Math.min(1, r.age / RUIN.collapse);
-      if (t < 1 && r.type !== 'mauer') this.buildings.draw(this.looks[r.team], r.type, r.team, r.x, r.y - t * t * r.height, r.z, r.facing, r.progress, { angle: r.turret - facingAngle(r.facing), damage: 1, lean: t * t * r.lean || 0.0001 });
-      const rise = Math.min(1, Math.max(0, (r.age - RUIN.collapse * 0.45) / (RUIN.collapse * 0.5)));
+      if (r.shards) this.drawShards(r, dt);
+      else if (t < 1 && r.type !== 'mauer') this.buildings.draw(this.looks[r.team], r.type, r.team, r.x, r.y - t * t * r.height, r.z, r.facing, r.progress, { angle: r.turret - facingAngle(r.facing), damage: 1, lean: t * t * r.lean || 0.0001 });
+      const rise = Math.min(1, Math.max(0, r.shards ? (r.age - RUIN.shards.rubbleAt) / RUIN.shards.rubbleFor : (r.age - RUIN.collapse * 0.45) / (RUIN.collapse * 0.5)));
       const sink = Math.max(0, r.age - RUIN.lieFor) * RUIN.sinkSpeed;
       if (rise > 0) this.buildings.drawRubble(r.x, r.y - 0.9 * (1 - rise) - sink, r.z, r.size, r.turn);
-      if (dt > 0 && r.type !== 'mauer') this.effects.burningRuin(r.x, r.y, r.z, r.size, r.age, dt);
+      if (dt > 0 && r.type !== 'mauer' && (!r.shards || r.age > RUIN.shards.rubbleAt)) this.effects.burningRuin(r.x, r.y, r.z, r.size, r.age, dt);
     }
     this.ruins = this.ruins.filter((r) => r.age < RUIN.lieFor + 1.5 / RUIN.sinkSpeed);
     // Wird an der Stelle neu gebaut, verschwinden die Trümmer sofort.
     for (const b of w.buildings) this.ruins = this.ruins.filter((r) => Math.abs(r.x - b.x) > (r.size + b.def.size * 2) / 2 || Math.abs(r.z - b.z) > (r.size + b.def.size * 2) / 2);
+  }
+
+  /** Teilt ein Gebäude in Brocken: vier Ecken je Stockwerk. */
+  private breakUp(b: Building): Shard[] | undefined {
+    const S = RUIN.shards;
+    if (b.def.size < S.from || b.progress < 1 || b.type === 'mauer') return undefined;
+    const scale = b.def.scale ?? 1;
+    const height = b.def.height / scale;
+    const floors = Math.max(1, Math.min(S.most, Math.round(b.def.height / S.storey)));
+    const storey = height / floors;
+    const quarter = (b.def.size * CELL) / scale / 4;
+    const turn = facingAngle(b.facing);
+    const list: Shard[] = [];
+    for (let level = 0; level < floors; level++) for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const local: [number, number, number] = [sx * quarter, (level + 0.5) * storey, sz * quarter];
+      const [dx, dz] = [(local[0] * Math.cos(turn) + local[2] * Math.sin(turn)) * scale, (local[2] * Math.cos(turn) - local[0] * Math.sin(turn)) * scale];
+      // Unten knickt es zuerst ein, darüber stürzt es nach
+      const drop = local[1] * scale - storey * scale * (0.16 + Math.random() * 0.14);
+      list.push({ part: [sx, sz, floors * 10 + level, storey], local, dx, dz, delay: S.start + Math.random() * S.spread + level * S.perFloor, push: S.push * (0.35 + Math.random() * 0.9) * (0.7 + level * 0.35), tilt: S.tilt * (0.35 + Math.random() * 0.75) * (Math.random() < 0.18 ? -1 : 1), drop, hitAt: Math.sqrt((2 * Math.max(0.1, drop)) / S.gravity), landed: false });
+    }
+    return list;
+  }
+
+  private readonly chunk = { place: new THREE.Matrix4(), turn: new THREE.Matrix4(), rest: new THREE.Matrix4(), axis: new THREE.Vector3() };
+
+  /** Jeder Brocken fällt für sich, kippt nach außen, schlägt auf und versinkt später im Schutt. */
+  private drawShards(r: Ruin, dt: number): void {
+    const S = RUIN.shards;
+    if (r.age > S.until) return;
+    const scale = BUILDINGS[r.type].scale ?? 1;
+    const { place, turn, rest, axis } = this.chunk;
+    const facing = facingAngle(r.facing);
+    for (const s of r.shards!) {
+      const t = Math.max(0, r.age - s.delay);
+      const falling = Math.min(t, s.hitAt);
+      const after = t - falling;
+      const away = Math.hypot(s.dx, s.dz) || 1;
+      // Nach dem Aufschlag rutscht und kippt er noch ein Stück
+      const slide = falling + 0.35 * (1 - Math.exp(-after * 5));
+      const out = s.push * slide;
+      const [x, z] = [r.x + s.dx + (s.dx / away) * out, r.z + s.dz + (s.dz / away) * out];
+      const bounce = after > 0 && after < 0.28 ? Math.sin((after / 0.28) * Math.PI) * 0.22 : 0;
+      const y = r.y + s.local[1] * scale - Math.min(s.drop, 0.5 * S.gravity * falling * falling) + bounce - Math.max(0, r.age - S.sinkAt) * S.sink;
+      const angle = s.tilt * Math.min(1, (falling / s.hitAt) ** 1.6 * 0.75 + 0.25 * (1 - Math.exp(-after * 6)));
+      turn.makeRotationAxis(axis.set(s.dz / away, 0, -s.dx / away), angle);
+      place.makeTranslation(x, y, z).multiply(turn).multiply(rest.makeRotationY(facing)).multiply(rest.makeScale(scale, scale, scale)).multiply(rest.makeTranslation(-s.local[0], -s.local[1], -s.local[2]));
+      this.buildings.drawShard(r.civil ? '' : this.looks[r.team], r.type, r.team, place, s.part, r.wall);
+      if (after <= 0 || s.landed) continue;
+      s.landed = true;
+      if (dt > 0) this.effects.thud(x, z);
+    }
+    // Der Turm einer Abwehranlage wird hochgeschleudert und landet daneben
+    const fly = 1.5;
+    if (r.age > fly + 2) return;
+    const k = Math.min(1, r.age / fly);
+    const side = Math.sin(r.turn) * r.size * 0.55;
+    const ahead = Math.cos(r.turn) * r.size * 0.55;
+    place.makeTranslation(r.x + side * k, r.y + r.height * 0.6 * (1 - k) + 4 * k * (1 - k) * 5 + 0.3 - Math.max(0, r.age - fly - 0.8) * 1.4, r.z + ahead * k).multiply(turn.makeRotationAxis(axis.set(ahead, 0, -side).normalize(), k * 4.2)).multiply(rest.makeScale(scale, scale, scale));
+    this.buildings.drawBlownTop(this.looks[r.team], r.type, r.team, place);
   }
 
   /* ---------- Gefallene und Wracks ---------- */
@@ -819,7 +900,8 @@ const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
   private killed(e: Killed): void {
     const { entity: t } = e;
     if (t.kind === 'building') {
-      this.ruins.push({ type: t.type, facing: t.facing, team: t.team, x: t.x, y: t.y, z: t.z, height: t.def.height, progress: Math.min(t.progress, 0.9999), turret: t.turret, size: t.def.size * CELL, turn: Math.random() * 6.28, lean: (Math.random() - 0.5) * 0.5, age: 0 });
+      const house = this.houseLooks.get(t as unknown as House);
+      this.ruins.push({ type: t.type, facing: t.facing, team: t.team, x: t.x, y: t.y, z: t.z, height: t.def.height, progress: Math.min(t.progress, 0.9999), turret: t.turret, size: t.def.size * CELL, turn: Math.random() * 6.28, lean: (Math.random() - 0.5) * 0.5, age: 0, shards: this.breakUp(house ? { ...t, facing: house.facing } : t), ...(house && { facing: house.facing, wall: house.wall, civil: true }) });
       return;
     }
     if (!isSoldier(t.type) || t.fall > 1) return;

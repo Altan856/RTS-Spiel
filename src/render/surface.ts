@@ -33,6 +33,8 @@ export interface SurfaceOptions {
   burnt?: boolean;
   /** Helle Wände nehmen die Farbe `vWall` an (rgb und Deckkraft), die die Bewegung im Shader liefert. */
   walls?: boolean;
+  /** Bruchstück eines einstürzenden Gebäudes: Gezeigt wird nur der Teil, den `vShard` nennt, mit gezackten Kanten. */
+  shards?: boolean;
 }
 
 /** Wird beim Start einmal gesetzt, vor dem ersten Material. */
@@ -56,7 +58,7 @@ export function surfaceMaterial(maps: SurfaceMaps, o: SurfaceOptions = {}): THRE
   });
   material.userData.teamPaint = true;
   return withFog(material, o.deform, {
-    key: o.burnt ? 'oberflaeche-verbrannt' : o.walls ? 'oberflaeche-haus' : o.damage ? 'oberflaeche-schaden' : 'oberflaeche',
+    key: o.burnt ? 'oberflaeche-verbrannt' : o.shards ? 'oberflaeche-bruch' : o.walls ? 'oberflaeche-haus' : o.damage ? 'oberflaeche-schaden' : 'oberflaeche',
     patch: (shader) => {
       shader.uniforms.teamPaints = teamPaints;
       shader.uniforms.teamFinish = teamFinish;
@@ -64,11 +66,13 @@ export function surfaceMaterial(maps: SurfaceMaps, o: SurfaceOptions = {}): THRE
       shader.vertexShader = `uniform vec3 teamPaints[${MAX_TEAMS}];\nattribute float iTeam;\nuniform float teamFinish[${MAX_TEAMS}];\nflat varying vec3 teamPaint;\nflat varying float vFinish;\n${shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nteamPaint = teamPaints[int(iTeam + .5)]; vFinish = teamFinish[int(iTeam + .5)];').replace('vec3 transformed = deformed;', 'vec3 transformed = deformed;\nteamPaint = teamPaints[int(iTeam + .5)]; vFinish = teamFinish[int(iTeam + .5)];')}`;
       shader.fragmentShader = `flat varying vec3 teamPaint;\nflat varying float vFinish;\n${FINISH}${shader.fragmentShader}`;
       if (o.damage) shader.fragmentShader = DAMAGE_NOISE + shader.fragmentShader;
+      if (o.shards) shader.fragmentShader = `flat varying vec4 vShard;\n${DAMAGE_NOISE.replace('varying float vDamage;', '')}${shader.fragmentShader}`;
       if (o.walls) shader.fragmentShader = `flat varying vec4 vWall;\n${shader.fragmentShader}`;
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <map_fragment>',
-          `vec4 baseSample = texture2D(map, vMapUv);
+          `${o.shards ? SHARD_CUT : ''}
+          vec4 baseSample = texture2D(map, vMapUv);
           vec4 reliefSample = texture2D(normalMap, vNormalMapUv);
           float cavity = baseSample.a;
           // Magenta in der Textur steht für die Teamfarbe (TEAM_KEY in tools/models/surface.ts).
@@ -76,7 +80,7 @@ export function surfaceMaterial(maps: SurfaceMaps, o: SurfaceOptions = {}): THRE
           baseSample.rgb = max(baseSample.rgb - vec3(key, 0., key), 0.) * (1. - min(key * 1.5, .8)) + painted(teamPaint, vMapUv, vFinish) * key * 1.45;
           ${o.walls ? WALLS : ''}
           ${o.burnt ? BURNT : 'diffuseColor.rgb *= baseSample.rgb;'}
-          ${o.damage ? DAMAGED : ''}`,
+          ${o.damage ? DAMAGED : ''}${o.shards ? SHARD_EDGE : ''}`,
         )
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor = ${o.burnt ? 'mix(.8, 1., reliefSample.b)' : o.damage ? 'mix(reliefSample.b, 1., burn)' : 'reliefSample.b'};`)
         .replace('#include <metalnessmap_fragment>', `float metalnessFactor = reliefSample.a${o.burnt ? ' * .35' : o.damage ? ' * (1. - burn * .8)' : ''};`)
@@ -139,6 +143,20 @@ float noise3(vec3 p) {
     mix(mix(hash13(i + vec3(0, 0, 1)), hash13(i + vec3(1, 0, 1)), f.x), mix(hash13(i + vec3(0, 1, 1)), hash13(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
 `;
+
+/** `vShard`: Seite in x und z (-1 oder 1), Stockwerk und Zahl der Stockwerke (Einer und Zehner), Höhe eines Stockwerks. */
+const SHARD_CUT = `
+  vec3 jag = vec3(noise3(vLocal * 1.6), noise3(vLocal * 1.6 + 19.), noise3(vLocal * 1.6 + 43.)) - .5;
+  vec3 cut = vLocal + jag * 1.5;
+  float floors = floor(vShard.z / 10. + .01);
+  float level = clamp(floor(cut.y / vShard.w), 0., floors - 1.);
+  if (cut.x * vShard.x < 0. || cut.z * vShard.y < 0. || abs(level - mod(vShard.z, 10.)) > .5) discard;`;
+/** Bruchkanten und das Innere sind dunkel und staubig, der Rest ist verrußt. */
+const SHARD_EDGE = `
+  float near = min(min(abs(cut.x), abs(cut.z)), abs(fract(cut.y / vShard.w + .5) - .5) * vShard.w + step(floors, 1.5) * 9.);
+  diffuseColor.rgb *= mix(vec3(.42, .38, .34), vec3(.95), smoothstep(.25, .7, noise3(vLocal * 1.1 + 5.)));
+  diffuseColor.rgb = mix(vec3(.2, .175, .15), diffuseColor.rgb, smoothstep(.02, .16, near));
+  if (!gl_FrontFacing) diffuseColor.rgb = vec3(.075, .065, .058);`;
 
 /** Ruß, der sich mit dem Schaden ausbreitet, darin durchschlagene Stellen mit glimmendem Rand. */
 const DAMAGED = `

@@ -161,6 +161,11 @@ export const RUIN = {
   lieFor: 40,
   burnFor: 14,
   sinkSpeed: 0.25,
+  /**
+   * Einsturz in Stücken, ab `from` Zellen Kantenlänge: Fallbeschleunigung, größter Versatz im Beginn, zusätzliche Verzögerung je Stockwerk, Schwung nach außen,
+   * größte Kippung, ab wann die Brocken im Schutt versinken und wie schnell, und wie lange sie gezeichnet werden. `storey`: Höhe eines Stockwerks in Einheiten.
+   */
+  shards: { from: 3, start: 0.45, gravity: 10, spread: 0.75, perFloor: 0.24, push: 1.7, tilt: 1.05, sinkAt: 5.5, sink: 0.7, until: 10, storey: 3.4, most: 3, /** Der Schutthaufen wächst erst, wenn die Brocken liegen: Beginn und Dauer. */ rubbleAt: 1.5, rubbleFor: 1.6 },
 };
 
 /** Rolltor der Fabrik: ab diesem Baufortschritt geht es auf, Dauer in Sekunden, und so weit muss ein Fahrzeug draußen sein. */

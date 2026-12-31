@@ -40,6 +40,27 @@ const HOUSE_PHASES: Deform = {
   code: PHASES.code.replace('attribute float iDamage;', 'attribute float iDamage;\n    attribute vec4 iWall;\n    flat varying vec4 vWall;').replace('vDamage = iDamage;', 'vDamage = iDamage;\n      vWall = iWall;'),
 };
 
+/** Bruchstück: Jedes zeichnet das ganze Gebäude, der Shader lässt nur seinen Teil stehen. */
+const SHARDS: Deform = {
+  key: 'bruchstueck',
+  code: `
+    attribute vec4 _a;
+    attribute vec2 _b;
+    attribute vec4 iShard;
+    attribute vec4 iWall;
+    varying vec3 vLocal;
+    flat varying vec4 vShard;
+    flat varying vec4 vWall;
+    void deform(inout vec3 p, inout vec3 n) {
+      vLocal = p;
+      vShard = iShard;
+      vWall = iWall;
+      glowScale = 0.;
+      // Gerüst und Kran gehören nicht zum fertigen Haus
+      if (_b.y <= 1.) p = vec3(0., -30., 0.);
+    }`,
+};
+
 const CRANE_PARTS = ['mast', 'jib', 'trolley', 'cable', 'hook'] as const;
 /** Der Ausleger des Kraftwerk-Krans passt für Gebäude mit drei Zellen, größere bekommen einen längeren. */
 const JIB_FOR = 3;
@@ -110,6 +131,43 @@ export class BuildingRenderer {
       traeger: one(models.baustelle.parts.traeger!.geometry, debris),
     };
     this.rubble = one(models.baustelle.parts.schutt!.geometry, debris);
+    // Ein Stapel entsteht schon jetzt, damit der Shader beim ersten Einsturz fertig ist
+    this.shardsOf('kraftwerk');
+  }
+
+  private readonly sources = new Map<string, Model>();
+  private readonly shards = new Map<string, InstanceBatch>();
+  private shardsOf(key: string): InstanceBatch | null {
+    const known = this.shards.get(key);
+    if (known) return known;
+    const model = this.sources.get(key);
+    if (!model) return null;
+    const material = surfaceMaterial(model.maps, { deform: SHARDS, walls: true, shards: true });
+    material.side = THREE.DoubleSide;
+    const batch = new InstanceBatch(this.scene, (model.parts.body ?? model.parts.building!).geometry, material, { receiveShadow: true, attributes: { iShard: 4, iWall: 4 } }, 12);
+    this.shards.set(key, batch);
+    return batch;
+  }
+
+  private keyOf(look: Look, type: BuildingType): string {
+    // Ist das Land noch nicht geladen, hilft das allgemeine Aussehen.
+    return this.buildings.has(look + type) ? look + type : this.buildings.has(type) ? type : this.stock + type;
+  }
+
+  /** Ein Bruchstück an seiner Stelle. `shard`: Seite in x und z, Stockwerk, Höhe eines Stockwerks im Modell. */
+  drawShard(look: Look, type: BuildingType, team: Team, at: THREE.Matrix4, shard: readonly [number, number, number, number], wall?: readonly number[]): void {
+    paintFor(team);
+    this.shardsOf(this.keyOf(look, type))?.push(at, ...shard, ...(wall ?? [1, 1, 1, 0]));
+  }
+
+  /** Abgesprengtes Oberteil, etwa der Turm einer Abwehranlage. false = dieses Gebäude hat keins. */
+  drawBlownTop(look: Look, type: BuildingType, team: Team, at: THREE.Matrix4): boolean {
+    const key = this.keyOf(look, type);
+    const batch = this.buildings.get(key);
+    if (!batch?.top || !this.tops[key]) return false;
+    paintFor(team);
+    this.drawTop(key, batch, at, { angle: 0 });
+    return true;
   }
 
   private phasing(): InstanceOptions {
@@ -118,6 +176,7 @@ export class BuildingRenderer {
 
   /** Nimmt ein Gebäude in einem bestimmten Aussehen auf. */
   private add(look: Look, type: BuildingType, model: Model): void {
+    this.sources.set(look + type, model);
     const { scene } = this;
     const { parts } = model;
     const phasing = this.phasing();
@@ -165,7 +224,7 @@ export class BuildingRenderer {
 
   private all(): InstanceBatch[] {
     const own = [...this.buildings.values()].flatMap((b) => [b.body, b.site, b.top, b.gun, b.gun2, b.radar, b.gate, ...b.spins.map((s) => s.batch)]).filter((b) => b !== null);
-    return [...own, ...[...this.walls.values()].flatMap((b) => Object.values(b)), ...Object.values(this.crane), this.rubble];
+    return [...own, ...[...this.walls.values()].flatMap((b) => Object.values(b)), ...Object.values(this.crane), this.rubble, ...this.shards.values()];
   }
 
   begin(): void {
@@ -184,8 +243,7 @@ export class BuildingRenderer {
   /** `size`: andere Größe als im Bauplan, für die kleinen Stellungen einer Abwehranlage. Sie entstehen ohne eigenen Kran. */
   draw(look: Look, type: BuildingType, team: Team, x: number, y: number, z: number, facing: Facing, progress: number, motion: BuildingMotion, size?: number): void {
     const lean = motion.lean ?? 0;
-    // Ist das Land noch nicht geladen, hilft das allgemeine Aussehen.
-    const key = this.buildings.has(look + type) ? look + type : this.buildings.has(type) ? type : this.stock + type;
+    const key = this.keyOf(look, type);
     paintFor(team);
     const batch = this.buildings.get(key);
     if (!batch) return;
