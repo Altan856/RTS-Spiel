@@ -32,7 +32,7 @@ import { CELL, cellAt, SEA_CELLS } from '../map/terrain';
 import { atShore, canBoard, evacuate, findShelter, freeRoom, isInfantry, letOut, orderEnter, startDrop, whoFits } from './houses';
 import { openSlots } from './jets';
 import { whyNotHere } from './placement';
-import { destroy, effectOn } from './combat';
+import { destroy, effectFrom } from './combat';
 import { canMarch, formMarch } from './march';
 import { isHurt, mendsAt, nearestWorkshop, orderMend } from './mend';
 import { formWing, orderAttack, orderGuard, orderMove, orderStop } from './orders';
@@ -209,7 +209,7 @@ function carryOut(w: World, team: Team, c: Command): string {
       // Träger fahren nicht selbst hin, sie schicken ihre Jets.
       for (const ship of [...armed.filter((u) => u.def.squadron), ...squadronsOf(w, armed)]) orderStrike(w, ship, target.x, target.z, target);
       const units = armed.filter((u) => !u.def.squadron);
-      const able = units.filter((u) => u.def.weapon && effectOn(u.def.weapon.kind, target));
+      const able = units.filter((u) => u.def.weapon && effectFrom(u, u.def.weapon.kind, target));
       setFree(able);
       orderAttack(able, target);
       formWing(w, able);

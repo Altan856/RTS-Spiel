@@ -1174,6 +1174,9 @@ export class Game {
       case 'missileReady':
         if (e.team === HUMAN && e.stock === 1) this.showToast('Startrampe: Rakete bereit', true);
         break;
+      case 'skyFire':
+        if (isVisibleAt(w, e.x, e.z)) this.audio.play('gatling', e);
+        break;
       case 'interceptorLaunch':
         this.audio.play('interceptor', e);
         break;

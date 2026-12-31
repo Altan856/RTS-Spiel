@@ -157,7 +157,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
     },
   },
   stachel: {
-    name: 'Stachel', text: 'Flugabwehrpanzer. Auch gut gegen Infanterie.', cost: 560, buildTime: 9, hp: 270, speed: 8, radius: 1.6, body: { width: 3.2, length: 5.1 },
+    name: 'Stachel', text: 'Flugabwehrpanzer gegen Hubschrauber und Jäger, schießt auch fallende Bomben ab. Hoch fliegende Bomber erreicht er nicht. Auch gut gegen Infanterie.', cost: 560, buildTime: 9, hp: 270, speed: 8, radius: 1.6, body: { width: 3.2, length: 5.1 },
     armor: 'vehicle', builtAt: 'fabrik', sight: 12, turnRate: 3, acceleration: 3.5, aimRate: 5,
     weapon: { kind: 'gatling', damage: 8, cooldown: 0.13, range: 20, muzzle: { forward: 2.3, height: 2.3, side: 0.75 } },
   },
@@ -167,7 +167,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
     weapon: { kind: 'rocket', damage: 88, cooldown: 0.17, range: 25, splash: 2.4, muzzle: { forward: 1, height: -0.2, side: 1.2 } },
   },
   habicht: {
-    name: 'Habicht', text: 'Wirft in einem Überflug zwölf Bomben in Reihe. Stark gegen Gebäude und dichte Gruppen, trifft keine Flugzeuge.', cost: 1120, buildTime: 15, hp: 340, speed: 21, radius: 1.6, body: { width: 4.8, length: 5.8 },
+    name: 'Habicht', text: 'Fliegt hoch, wo ihn nur Flugabwehr und Jäger erreichen, und wirft zwölf Bomben in Reihe. Stark gegen Gebäude und dichte Gruppen, trifft keine Flugzeuge.', cost: 1120, buildTime: 15, hp: 340, speed: 21, radius: 1.6, body: { width: 4.8, length: 5.8 },
     armor: 'air', builtAt: 'flugfeld', requires: 'labor', sight: 13, turnRate: 1.6, jet: { ammo: 12, reloadSeconds: 1 },
     weapon: { kind: 'bomb', damage: 55, cooldown: 0.05, range: 15, splash: 6, spread: 1.8, muzzle: { forward: 0, height: 0 } },
   },

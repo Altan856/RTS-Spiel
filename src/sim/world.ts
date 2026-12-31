@@ -8,7 +8,7 @@ import { newMounts } from './mounts';
 import type { Facing } from '../core/facing';
 import { Rng } from '../core/rng';
 import { AI } from '../data/ai';
-import { FLIGHT } from '../data/airfield';
+import { cruiseOf, FLIGHT } from '../data/airfield';
 import type { BuildingDef, BuildingType } from '../data/buildings';
 import { DIFFICULTIES, type Difficulty } from '../data/difficulty';
 import type { LoadType } from '../data/loadouts';
@@ -253,7 +253,7 @@ export function spawnUnit(w: World, type: UnitType, team: Team, x: number, z: nu
     guard: null, stance: 'frei', inWave: false, exit: null, hover: 1, fall: 0, onRope: false, strike: null, sortie: null, mounts: newMounts(def.mounts), occupants: [], dropping: false, dropIn: 0, landAt: null, ledUntil: 0, led: null, boost: '', helpUntil: 0, spotted: 0, squad: 0, healedAt: -99, refit: def.squadron ? -def.squadron.every * (def.squadron.count - 1) : 0,
     flares: def.armor === 'air' ? flaresOf(w, team) : 0, flareIn: 0, evade: 0,
     flight: def.jet
-      ? { phase: 'fly', base: 0, slot: -1, ammo: def.jet.ammo, alt: FLIGHT.altitude, prevAlt: FLIGHT.altitude, reload: 0, away: false, loiter: FLIGHT.loiter, wing: null }
+      ? { phase: 'fly', base: 0, slot: -1, ammo: def.jet.ammo, alt: cruiseOf(def), prevAlt: cruiseOf(def), reload: 0, away: false, loiter: FLIGHT.loiter, wing: null }
       : null,
     ...init,
   };

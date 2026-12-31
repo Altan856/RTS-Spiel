@@ -121,7 +121,7 @@ describe('Bereich sichern', () => {
     const sam = spawnUnit(w, 'stachel', 1, x + GUARD.jetRadius + GUARD.jets.rim + 8, z, { stance: 'halten' });
     sam.hp = sam.maxHp = 600;
     // Reicht weit genug, um die kreisenden Jets zu treffen
-    sam.def = { ...sam.def, sight: 90, weapon: { ...sam.def.weapon!, range: 80 } };
+    sam.def = { ...sam.def, sight: 90, weapon: { ...sam.def.weapon!, kind: 'sam', damage: 20, cooldown: 0.6, range: 80 } };
     run(w, 45);
     expect(sam.hp).toBeLessThan(sam.maxHp);
     expect(jets.every((j) => j.order === 'guard')).toBe(true);

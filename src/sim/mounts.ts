@@ -2,7 +2,7 @@
 import { turnTowards, wrapAngle } from '../core/math';
 import type { MountDef } from '../data/ships';
 import type { WeaponDef } from '../data/weapons';
-import { effectOn, findTarget, isDoomed, shoot, tubeOf } from './combat';
+import { effectFrom, findTarget, isDoomed, reachFor, shoot, tubeOf } from './combat';
 import type { Entity, Unit, World } from './types';
 import { distanceTo } from './world';
 
@@ -37,7 +37,7 @@ export function stepMounts(w: World, u: Unit, dt: number): void {
     };
     /** Flugzeuge bekommen Sprenggranaten, alles andere die normale Munition. */
     const loaded = (t: Entity): WeaponDef => (d.air && t.kind === 'unit' && t.def.armor === 'air' ? d.air : d.weapon);
-    const fits = (t: Entity): boolean => !t.dead && distanceTo(u, t) <= loaded(t).range && effectOn(loaded(t).kind, t) > 0 && bearing(t) !== null;
+    const fits = (t: Entity): boolean => !t.dead && distanceTo(u, t) <= loaded(t).range * reachFor(loaded(t), t) && effectFrom(u, loaded(t).kind, t) > 0 && bearing(t) !== null;
     if (m.target && !fits(m.target)) m.target = null;
     if (m.scanIn <= 0) {
       m.scanIn = 0.35;

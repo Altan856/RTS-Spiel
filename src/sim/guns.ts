@@ -3,7 +3,7 @@ import { turned } from '../core/facing';
 import { turnTowards, wrapAngle } from '../core/math';
 import type { GunDef } from '../data/buildings';
 import { RULES } from '../data/rules';
-import { effectOn, findTarget, isDoomed, shoot, tubeOf } from './combat';
+import { effectFrom, findTarget, isDoomed, reachFor, shoot, tubeOf } from './combat';
 import type { Building, Entity, World } from './types';
 import { distanceTo, isHuman, isSeen, lowPower, startHeading } from './world';
 
@@ -50,7 +50,7 @@ export function stepGuns(w: World, b: Building, dt: number): void {
     s.prev = s.angle;
     s.cooldown -= dt;
     s.scanIn -= dt;
-    const fits = (t: Entity): boolean => !t.dead && distanceTo(b, t) <= weapon.range && effectOn(weapon.kind, t) > 0 && !(isHuman(w, b.team) && !isSeen(w, t, b.team));
+    const fits = (t: Entity): boolean => !t.dead && distanceTo(b, t) <= weapon.range * reachFor(weapon, t) && effectFrom(b, weapon.kind, t) > 0 && !(isHuman(w, b.team) && !isSeen(w, t, b.team));
     if (s.target && (!fits(s.target) || (!s.burstLeft && isDoomed(w, s.target)))) s.target = null;
     if (!s.target && s.scanIn <= 0) {
       s.scanIn = 0.3;

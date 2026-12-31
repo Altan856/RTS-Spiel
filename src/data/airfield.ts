@@ -1,6 +1,12 @@
 /** Flughafen: Lagen in Einheiten ab der Gebäudemitte. Modell und Spiel benutzen dieselben Werte. */
+import { BOMBING } from './bombing';
+import type { WeaponKind } from './weapons';
+
 /** Bombenabwurf: in diesem Umkreis um das Ziel fallen die Bomben, so lang ist die Reihe. */
 export const BOMB_RUN = { window: 8, length: 7 };
+
+/** Reiseflughöhe: Wer Bomben trägt, fliegt weit oben. */
+export const cruiseOf = (def: { weapon?: { kind: WeaponKind } }): number => (def.weapon?.kind === 'bomb' ? BOMBING.altitude : FLIGHT.altitude);
 
 export const AIRFIELD = {
   /** Mitte der beiden Startbahnen. Sie verlaufen in Nord-Süd-Richtung, so starten zwei Jets nebeneinander. */

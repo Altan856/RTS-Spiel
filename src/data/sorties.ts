@@ -10,9 +10,9 @@ export interface SortieDef {
 }
 export type SortieType = 'jet' | 'transport' | 'bomber';
 export const SORTIES: Record<SortieType, SortieDef> = {
-  jet: { name: 'Kampfbomber', speed: 33, height: 14, hp: 560, spacing: 6 },
+  jet: { name: 'Kampfbomber', speed: 33, height: 20, hp: 560, spacing: 6 },
   transport: { name: 'Transportflugzeug', speed: 18, height: 15.5, hp: 1500, spacing: 13 },
-  bomber: { name: 'Schwerer Bomber', speed: 16, height: 19, hp: 1500, spacing: 17 },
+  bomber: { name: 'Schwerer Bomber', speed: 20, height: 26, hp: 800, spacing: 17 },
 };
 export const SORTIE_RULES = {
   /** Nach höchstens so vielen Sekunden sind sie über dem Ziel, auch auf der größten Karte. */
@@ -23,6 +23,8 @@ export const SORTIE_RULES = {
   jumpEvery: 2.3,
   jumpHeight: 13,
   bombers: 5,
-  /** Fallzeit der Bomben, siehe `drawBombs`. */
-  fall: 0.75,
+  /** Zielanflug: Auf dieser letzten Strecke fliegen sie mit normalem Tempo und sind für die Abwehr gut zu treffen. Davor holen sie auf. */
+  approach: { jet: 60, transport: 0, bomber: 95 },
+  /** Schneller als das fliegen schwere Bomber auch von weit her nicht. */
+  bomberTop: 75,
 };

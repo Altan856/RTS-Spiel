@@ -8,6 +8,7 @@ import { clamp, lerp, sq, turnTowards, wrapAngle } from '../core/math';
 import { FLIGHT } from '../data/airfield';
 import { WALLS } from '../data/walls';
 import { ALERT, CRASH, DAMAGE_STAGES, FACING, FLARES, FOCUS, GARRISON, GUARD, RANKS, RULES, TRANSPORT, WRECKS, MARKING } from '../data/rules';
+import { BOMBING } from '../data/bombing';
 import { AIR_DEFENCE, CRITICAL, FATAL, EFFECT, isArcing, isHoming, isInstant, PROJECTILE_SPEED, type Armor, type WeaponDef, type WeaponKind } from '../data/weapons';
 import { UNITS } from '../data/units';
 import { TORPEDO } from '../data/loadouts';
@@ -27,6 +28,17 @@ export const armorOf = (e: Entity): Armor => (e.kind === 'building' ? 'building'
 
 /** Wirkung einer Waffenart auf ein Ziel, 0 = wirkungslos. */
 export const effectOn = (kind: WeaponKind, target: Entity): number => EFFECT[kind][armorOf(target)];
+/** Fliegt das Ziel zu hoch für kurze Waffen vom Boden? */
+const tooHigh = (shooter: Entity, kind: WeaponKind, t: Entity): boolean =>
+  t.kind === 'unit' && t.flight !== null && t.flight.alt > BOMBING.ceiling && !(shooter.kind === 'unit' && shooter.flight) && BOMBING.shortArms.includes(kind);
+/** So viel weiter als sonst reicht die Flugabwehr gegen dieses Ziel. */
+export function reachFor(weapon: WeaponDef, t: Entity): number {
+  const { kinds, factor, most } = BOMBING.radar;
+  if (t.kind !== 'unit' || !t.flight || t.flight.alt <= BOMBING.ceiling || !kinds.includes(weapon.kind)) return 1;
+  return Math.max(1, Math.min(factor, most / weapon.range));
+}
+/** Wirkung einschließlich der Flughöhe: 0 = kommt nicht heran. */
+export const effectFrom = (shooter: Entity, kind: WeaponKind, t: Entity): number => (tooHigh(shooter, kind, t) ? 0 : effectOn(kind, t));
 
 /** Bestes Ziel im Umkreis: nah und gut zu treffen. Unbewaffnete Gebäude kommen zuletzt. */
 export function findTarget(
@@ -41,14 +53,15 @@ export function findTarget(
   const { x, z } = shooter;
   const consider = (t: Entity): void => {
     // Das meiste ist viel zu weit weg, das lässt sich ohne Wurzel erkennen
-    const reach = radius + t.radius;
+    const far = reachFor(weapon, t);
+    const reach = radius * far + t.radius;
     if (Math.abs(t.x - x) > reach || Math.abs(t.z - z) > reach) return;
     if (allied(w, t.team, shooter.team) || t.dead || (t.kind === 'building' && isWall(t))) return;
-    const effect = effectOn(weapon.kind, t);
+    const effect = effectFrom(shooter, weapon.kind, t);
     if (!effect) return;
     const d = distanceTo(shooter, t);
     if (t.kind === 'unit' && t.def.stealth && d > weapon.range * t.def.stealth) return;
-    if (d > radius || (weapon.minRange && d < weapon.minRange)) return;
+    if (d > radius * far || (weapon.minRange && d < weapon.minRange)) return;
     if (blind && !isSeen(w, t, shooter.team)) return;
     if (isDoomed(w, t) || !accept(t)) return;
     const penalty = t.kind === 'building' ? (t.def.weapon || t.civil ? 2 : 14) : !t.def.weapon ? 4 : 0;
@@ -149,11 +162,12 @@ export const tubeOf = ({ tubes, burst }: WeaponDef, burstLeft: number): number |
 export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponDef, barrel?: Barrel): void {
   const away = Math.hypot(target.x - shooter.x, target.z - shooter.z);
   // Flugabwehr füllt den Himmel schon von weitem, trifft aber erst aus der Nähe verlässlich
-  const { sure } = weapon;
-  const outside = sure === undefined ? 0 : clamp((away - sure) / Math.max(1, weapon.range - sure), 0, 1);
+  const far = reachFor(weapon, target);
+  const sure = weapon.sure === undefined ? undefined : weapon.sure * far;
+  const outside = sure === undefined ? 0 : clamp((away - sure) / Math.max(1, weapon.range * far - sure), 0, 1);
   const wide = outside > 0 && w.rng.next() > lerp(1, AIR_DEFENCE.edge, outside);
   const close = sure === undefined ? 1 : 1 + AIR_DEFENCE.close * Math.max(0, 1 - away / sure);
-  const damage = weapon.damage * close * (shooter.kind === 'unit' ? RANKS.damage[shooter.rank]! : 1);
+  const damage = weapon.damage * close * (far > 1 ? BOMBING.radar.bite : 1) * (shooter.kind === 'unit' ? RANKS.damage[shooter.rank]! : 1);
   // Größer gebaute Anlagen haben ihre Mündung entsprechend weiter draußen
   const k = shooter.kind === 'building' && !barrel ? (shooter.def.scale ?? 1) : 1;
   const [forward, height, side] = [weapon.muzzle.forward * k, weapon.muzzle.height * k, (weapon.muzzle.side ?? 0) * k];
@@ -225,11 +239,13 @@ export function stepProjectiles(w: World, dt: number): void {
       w.projectiles.splice(i, 1);
       w.emit({ type: 'impact', weapon: p.kind, damage: p.damage, x: p.targetX, y: p.targetY, z: p.targetZ });
       if (p.kind === 'flak') {
-        if (!p.wide) airBurst(w, p.targetX, p.targetZ, p.splash, p.damage, p.source);
+        airBurst(w, p.targetX, p.targetZ, p.splash, p.damage * (p.wide ? AIR_DEFENCE.splinter : 1), p.source);
         continue;
       }
       // In der Luft gibt es keinen Flächenschaden, dort zählt nur der Treffer
       const flying = p.target.kind === 'unit' && armorOf(p.target) === 'air';
+      // Auch knapp daneben kostet: Splitter treffen das Flugzeug
+      if (p.lost && flying && !p.target.dead && isHoming(p.kind)) damageEntity(w, p.target, p.damage * (p.wide ? AIR_DEFENCE.splinter : AIR_DEFENCE.lured), p.kind, p.source);
       const struck = !p.lost && !p.target.dead && Math.hypot(p.target.x - p.targetX, p.target.z - p.targetZ) < p.target.radius + 1.6;
       if (struck && p.kind === 'torpedo') tearOpen(w, p.target as Unit, p.source.team);
       if (struck && fatal(w, p.target, p.kind, p.damage, p.yaw)) annihilate(w, p.target as Unit, p.kind, p.source);
@@ -475,7 +491,7 @@ function alertGuards(w: World, t: Entity, source: Entity): void {
     if (!g || u.order !== 'guard' || u.dead || u.stance === 'ruhe' || !u.def.weapon || !allied(w, u.team, t.team)) continue;
     const mate = t.kind === 'unit' && t.guard && t.guard.x === g.x && t.guard.z === g.z;
     if (u !== t && !mate && Math.hypot(t.x - g.x, t.z - g.z) > g.r) continue;
-    if (!effectOn(u.def.weapon.kind, source)) continue;
+    if (!effectFrom(u, u.def.weapon.kind, source)) continue;
     // Der erste Angreifer bleibt es, bis er erledigt ist, sonst springt die Wache hin und her
     if (u.rival && !u.rival.by.dead && u.rival.by !== source && w.time < u.rival.until) continue;
     u.rival = { by: source, until: w.time + GUARD.remember };
@@ -517,7 +533,7 @@ function callForHelp(w: World, t: Entity, source: Entity): void {
     const mate = t.kind === 'unit' && u.team === t.team && ((u.squad !== 0 && u.squad === t.squad) || (u.formation !== '' && t.formation !== ''));
     if (u !== t && away > (mate ? ALERT.helpMates : ALERT.help)) continue;
     u.helpUntil = w.time + ALERT.helpFor;
-    if (effectOn(u.def.weapon.kind, source)) u.target = source;
+    if (effectFrom(u, u.def.weapon.kind, source)) u.target = source;
     // Kann er den Angreifer nicht treffen, sucht er sich sofort ein anderes Ziel in der Nähe
     else u.scanIn = 0;
   }

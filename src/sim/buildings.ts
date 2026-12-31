@@ -7,7 +7,7 @@ import { SQUAD_BUILD_TIME } from '../data/squads';
 import { RULES } from '../data/rules';
 import { LAYOUT } from '../data/testTools';
 import { clamp, wrapAngle } from '../core/math';
-import { findTarget, isDoomed, reload, shoot } from './combat';
+import { findTarget, isDoomed, reachFor, reload, shoot } from './combat';
 import { CELL, cellX, cellZ } from '../map/terrain';
 import { freeSpot } from './collision';
 import { hasteOf, stepGuns } from './guns';
@@ -91,7 +91,7 @@ function repair(w: World, b: Building, dt: number): void {
 
 function defend(w: World, b: Building, dt: number): void {
   const weapon = b.def.weapon!;
-  if (b.target && (b.target.dead || distanceTo(b, b.target) > weapon.range || (isHuman(w, b.team) && !isSeen(w, b.target, b.team)))) {
+  if (b.target && (b.target.dead || distanceTo(b, b.target) > weapon.range * reachFor(weapon, b.target) || (isHuman(w, b.team) && !isSeen(w, b.target, b.team)))) {
     b.target = null;
   }
   if (b.target && isDoomed(w, b.target)) b.target = null;

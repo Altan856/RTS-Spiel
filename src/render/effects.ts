@@ -10,7 +10,7 @@ import { CRATERS } from '../data/landscape';
 import { SORTIES } from '../data/sorties';
 import * as THREE from 'three';
 import { lerp, TAU } from '../core/math';
-import { interceptorAt, missileAt } from '../sim/missiles';
+import { bombAt, interceptorAt, missileAt } from '../sim/missiles';
 import { type MissileKind, MISSILES } from '../data/missiles';
 import { CONTRAIL, HELI, EXPLOSION, SKY_HIT, RUIN, SHIPBREAK, TANK_WRECK, CLUSTER, FLAMES, FOUNTAINS, TRAILS } from '../data/animation';
 import { Fountains } from './earth';
@@ -398,6 +398,19 @@ export class Effects {
       case 'missileDown':
         if (e.down) this.skyHit(e.x, e.y, e.z, e.size);
         else this.airBurst(e.x, e.y, e.z, 1.3);
+        break;
+      case 'skyFire': {
+        if (!isVisibleAt(w, e.x, e.z)) break;
+        // Leuchtspur nach oben: Ein Feuerstoß fächert um das Ziel, darüber hinaus fliegt er weiter
+        for (let i = 0; i < 4 && this.tracers.length < 160; i++) {
+          const past = e.hit && i === 0 ? 1 : 1.15 + rnd() * 0.3;
+          const wide = e.hit ? 0.8 : 2.6;
+          this.tracers.push({ x: e.x, y: e.y, z: e.z, tx: e.x + (e.to.x + mid() * wide - e.x) * past, ty: e.y + (e.to.y + mid() * wide - e.y) * past, tz: e.z + (e.to.z + mid() * wide - e.z) * past, life: 0.07 + i * 0.03 });
+        }
+        break;
+      }
+      case 'jettison':
+        if (isVisibleAt(w, e.unit.x, e.unit.z)) this.explode(e.unit.x, e.unit.y, e.unit.z, 0.7, 'feuerball', true);
         break;
       case 'interceptorMiss':
         this.airBurst(e.x, e.y, e.z, 1.1);
@@ -1866,6 +1879,15 @@ export class Effects {
       }
       // Noch nicht unterwegs
       if (!b.from && b.kind !== 'jet' && t > FALL_SECONDS[b.kind]) continue;
+      if (b.drop) {
+        // Erst waagerecht mit dem Schwung des Flugzeugs, dann kippt die Nase nach unten
+        const [x, y, z] = bombAt(b, t);
+        const [nx, ny, nz] = bombAt(b, t - 0.03);
+        const flat = Math.hypot(nx - x, nz - z);
+        const size = b.kind === 'napalm' ? 1 : 0.7;
+        this.bombBatch.push(pose(x, y, z, size, size, size, Math.atan2(y - ny, flat || 1e-3), Math.atan2(b.x - b.drop.x, b.z - b.drop.z)));
+        continue;
+      }
       const ground = heightAt(b.x, b.z);
       if (b.kind === 'atom') {
         // Fällt am Bremsschirm, darüber glüht das Zielgebiet schon rot
@@ -1887,7 +1909,7 @@ export class Effects {
         continue;
       }
       if (b.kind === 'jet' || b.kind === 'bombe' || b.kind === 'napalm') {
-        const fallen = 1 - t / (b.from ? 0.75 : FALL_SECONDS.bombe);
+        const fallen = 1 - t / FALL_SECONDS.bombe;
         const small = b.kind === 'napalm' ? 1 : 0.62;
         this.bombBatch.push(pose(b.x, ground + (b.from ?? SORTIES.bomber.height) * (1 - fallen * fallen), b.z, small, small, small, Math.PI / 2 - 0.5 * (1 - fallen)));
         continue;

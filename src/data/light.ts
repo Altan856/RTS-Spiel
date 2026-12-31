@@ -85,3 +85,6 @@ export const RUNWAY_LIGHTS = {
   field: { half: 10, every: 1.7, wide: 1.5, taxi: { from: -4.2, to: 8.6, every: 1.6, wide: 1.25 } },
   deck: { every: 3.4, wide: 2.55, start: 16 },
 } as const;
+
+/** Suchscheinwerfer bei Fliegeralarm: auf welchen Gebäuden, höchstens so viele, Länge und Breite des Kegels, wie weit sie ein Flugzeug finden, wie schnell sie schwenken und folgen. */
+export const SEARCHLIGHTS = { on: ['hq', 'warnturm', 'flak', 'luftabwehr', 'abfang'], most: 4, length: 46, wide: 2.6, finds: 70, sweep: 0.6, follow: 2.6, color: '#cfe0ff', strength: 0.15 } as const;

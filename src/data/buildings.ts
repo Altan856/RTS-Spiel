@@ -84,7 +84,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     requires: 'fabrik', sight: 9, height: 9.6,
   },
   luftabwehr: {
-    name: 'Flugabwehr', text: 'Lenkraketen gegen Flugzeuge und Hubschrauber: jeder Schuss sitzt auf einem einzelnen Ziel.', cost: 700, size: 2, hp: 850, power: -2, buildTime: 8,
+    name: 'Flugabwehr', text: 'Lenkraketen gegen Flugzeuge und Hubschrauber. Hoch fliegende Bomber erfasst ihr Radar schon von weitem.', cost: 700, size: 2, hp: 850, power: -2, buildTime: 8,
     requires: 'kaserne', sight: 20, height: 4.5,
     weapon: {
       kind: 'sam', damage: 82, cooldown: 1.5, range: 60, sure: 42,
@@ -106,11 +106,11 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     },
   },
   abfang: {
-    name: 'Abfangschild', text: 'Holt alle Raketen vom Himmel: Salven, Lenkraketen, Drohnen und Langstreckenraketen, etwa neun von zehn. 20 Abfangraketen liegen bereit, der Nachschub dauert, eine sehr große Salve kommt deshalb durch. Gegen Atom- und Hyperschallraketen hilft die Kuppel viel besser. Granaten und Bomben hält sie nicht auf.', cost: 1100, size: 2, hp: 850, power: -3, buildTime: 10,
+    name: 'Abfangschild', text: 'Holt alle Raketen vom Himmel: Salven, Lenkraketen, Drohnen und Langstreckenraketen, etwa neun von zehn. 20 Abfangraketen liegen bereit, der Nachschub dauert, eine sehr große Salve kommt deshalb durch. Gegen Atom- und Hyperschallraketen hilft die Kuppel viel besser. Schießt auch auf Bomber und ihre fallenden Bomben, davon trifft er etwa jede zweite. Granaten hält er nicht auf.', cost: 1100, size: 2, hp: 850, power: -3, buildTime: 10,
     requires: 'kaserne', sight: 14, height: 4.6,
   },
   schnellfeuer: {
-    name: 'Schnellfeuerstellung', text: 'Sechs Rohre im Dauerfeuer, verheerend gegen Soldaten und leichte Fahrzeuge. Trifft auch Hubschrauber.', cost: 550, size: 2, hp: 1000, power: -1, buildTime: 7,
+    name: 'Schnellfeuerstellung', text: 'Sechs Rohre im Dauerfeuer, verheerend gegen Soldaten und leichte Fahrzeuge. Trifft auch Hubschrauber und fallende Bomben, hoch fliegende Bomber erreicht sie nicht.', cost: 550, size: 2, hp: 1000, power: -1, buildTime: 7,
     requires: 'kaserne', sight: 13, height: 3.8,
     weapon: { kind: 'gatling', damage: 9.5, cooldown: 0.09, range: 18, muzzle: { forward: 2.05, height: 2.55 } },
   },

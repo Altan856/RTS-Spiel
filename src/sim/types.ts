@@ -54,6 +54,8 @@ interface EntityBase {
   side: 1 | -1;
   /** So viele Sekunden noch durch einen Störimpuls lahmgelegt. */
   stun: number;
+  /** Frühestens dann feuert sie wieder auf fallende Bomben oder Bomber. */
+  skyAt?: number;
   /** Soldaten in Bunker, Haus oder Fahrzeug. */
   occupants: Occupant[];
 }
@@ -469,6 +471,8 @@ export interface Bomb {
   hazard?: { kind: HazardKind; radius: number; seconds: number };
   /** Fliegt sichtbar in einem Bogen heran: Startpunkt, Flugzeit, Gipfelhöhe und seitlicher Schwenk. */
   path?: { x: number; y: number; z: number; seconds: number; high: number; aside: number };
+  /** Fällt aus einem Flugzeug: wo sie ausgeklinkt wurde und wie lange sie fällt. */
+  drop?: { x: number; z: number; seconds: number };
   shotDown?: boolean;
   pledged?: number;
   hits?: number;
@@ -661,6 +665,8 @@ export type GameEvent =
   /** Verbündete Computer greifen zugleich an. */
   | { type: 'jointAttack'; team: Team }
   | { type: 'missileReady'; team: Team; stock: number }
+  | { type: 'skyFire'; x: number; y: number; z: number; to: { x: number; y: number; z: number }; hit: boolean }
+  | { type: 'jettison'; unit: Unit }
   | { type: 'interceptorLaunch'; x: number; y: number; z: number; size: number }
   | { type: 'interceptorMiss'; x: number; y: number; z: number }
   /** Abfangtreffer. `down`: Die Rakete ist zerstört, sonst nur beschädigt. */

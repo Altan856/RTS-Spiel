@@ -59,7 +59,7 @@ describe('Superwaffen je Land', () => {
     const target = near(w, 1);
     const kind = COUNTRIES[country].superweapons[general];
     expect(execute(w, 0, { type: 'superweapon', x: target.x, z: target.z })).toBe('');
-    run(w, SUPERWEAPONS[kind].warning + SUPERWEAPONS[kind].duration + 2);
+    run(w, SUPERWEAPONS[kind].duration + 2 - w.superStrikes[0]!.t);
     expect(target.hp, SUPERWEAPONS[kind].name).toBeLessThan(target.maxHp * 0.7);
   });
 

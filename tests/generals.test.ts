@@ -115,8 +115,8 @@ describe('Superwaffen', () => {
     expect(execute(w, 0, fire)).toContain('noch nicht bereit');
     centre.charge = SUPERWEAPON_CHARGE;
     expect(execute(w, 0, fire)).toBe('');
-    const { warning, duration, name } = SUPERWEAPONS[COUNTRIES.syndikat.superweapons[general]];
-    run(w, warning - 0.3);
+    const { duration, name } = SUPERWEAPONS[COUNTRIES.syndikat.superweapons[general]];
+    run(w, -w.superStrikes[0]!.t - 0.3);
     expect(target.hp, `${name} warnt vorher`).toBe(target.maxHp);
     run(w, duration + 2);
     expect(target.hp, name).toBeLessThan(target.maxHp * 0.6);

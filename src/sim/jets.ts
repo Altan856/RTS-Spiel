@@ -1,6 +1,6 @@
 /** Kampfjets: starten vom Flughafen, fliegen Angriffe im Vorbeiflug und kehren zum Nachladen zurück. */
 import { DECK, DAMAGE_CONTROL } from '../data/ships';
-import { stepSortie } from './sorties';
+import { dropBomb, jettison, stepSortie } from './sorties';
 import { allied, defOf, isHuman, isSeen, atPeace } from './world';
 import { EFFECT } from '../data/weapons';
 import { formWing, orderAttack } from './orders';
@@ -8,7 +8,8 @@ import { FLARES, GUARD } from '../data/rules';
 import { clamp, turnTowards, wrapAngle } from '../core/math';
 import { at, facingAngle, type Facing, unturned } from '../core/facing';
 import { TORPEDO, usualLoad } from '../data/loadouts';
-import { AIRFIELD, BOMB_RUN, FLIGHT } from '../data/airfield';
+import { BOMBING, dropLead, fallSeconds } from '../data/bombing';
+import { AIRFIELD, BOMB_RUN, cruiseOf, FLIGHT } from '../data/airfield';
 import { CELL, WORLD } from '../map/terrain';
 import { armorOf, destroy, findTarget, isDoomed, ram, reload, rivalOf, shoot, withinWatch } from './combat';
 import { deckOnFire, offShip, onShip, lastPlace, liftDepth, toFront } from './carrier';
@@ -208,7 +209,7 @@ function stray(w: World, u: Unit, dt: number): void {
     [u.order, u.guard, u.target] = ['idle', null, null];
   }
   u.turret = u.heading;
-  climbTo(f, FLIGHT.altitude, dt);
+  climbTo(f, cruiseOf(u.def), dt);
   const S = FLIGHT.stray;
   if (u.target?.dead) u.target = null;
   if (u.stray === 'jagt') {
@@ -408,7 +409,7 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
       u.x += Math.sin(u.heading) * u.speed * dt;
       u.z += Math.cos(u.heading) * u.speed * dt;
       // Erst am Bug geht es hinauf, auf der Sprungschanze schon ein Stück davor
-      if (offShip(ship, u.x, u.z)[1] > DECK.lift) climbTo(f, FLIGHT.altitude, dt);
+      if (offShip(ship, u.x, u.z)[1] > DECK.lift) climbTo(f, cruiseOf(u.def), dt);
       if (f.alt > DECK.freeAt) {
         f.phase = 'fly';
         f.loiter = FLIGHT.loiter;
@@ -442,7 +443,7 @@ function onDeck(w: World, u: Unit, ship: Unit, dt: number): void {
         u.z += ((tz - u.z) / left) * step;
       }
       // Gleitpfad bis aufs Deck
-      f.alt = Math.min(f.alt, DECK.height + left * ((DECK.approachAlt - DECK.height) / DECK.approach));
+      f.alt = Math.min(f.alt, Math.max(DECK.height + left * ((DECK.approachAlt - DECK.height) / DECK.approach), f.prevAlt - FLIGHT.climb * 2 * dt));
       if (left > 0.4) return;
       f.deck = [...offShip(ship, u.x, u.z)];
       f.phase = 'rollout';
@@ -557,7 +558,7 @@ function onRoute(w: World, u: Unit, b: Building, dt: number): void {
     case 'roll':
       u.speed = Math.min(u.def.speed, u.speed + FLIGHT.thrust * dt);
       u.z += dir * u.speed * dt;
-      if (u.speed > u.def.speed * 0.5) climbTo(f, FLIGHT.altitude, dt);
+      if (u.speed > u.def.speed * 0.5) climbTo(f, cruiseOf(u.def), dt);
       if (f.alt > 4) {
         f.phase = 'fly';
         f.loiter = FLIGHT.loiter;
@@ -585,7 +586,7 @@ function onRoute(w: World, u: Unit, b: Building, dt: number): void {
       u.x += (runway - u.x) * Math.min(1, dt * 2);
       fly(u, dir > 0 ? Math.PI : 0, FLIGHT.approachPace, dt);
       u.heading = turnTowards(u.heading, dir > 0 ? Math.PI : 0, 1.4 * dt);
-      f.alt = Math.min(f.alt, Math.max(0, (left / (AIRFIELD.approach - AIRFIELD.touchdown)) * 8));
+      f.alt = Math.min(f.alt, Math.max(0, (left / (AIRFIELD.approach - AIRFIELD.touchdown)) * 8, f.prevAlt - FLIGHT.climb * 2 * dt));
       if (left > 0.5) return;
       f.alt = 0;
       f.phase = 'rollout';
@@ -614,7 +615,14 @@ function onRoute(w: World, u: Unit, b: Building, dt: number): void {
 function airborne(w: World, u: Unit, dt: number): void {
   const f = u.flight!;
   const weapon = u.def.weapon!;
-  climbTo(f, FLIGHT.altitude, dt);
+  // Jäger steigen dem Bomber hinterher
+  const prey = u.target?.kind === 'unit' && !u.target.dead ? u.target.flight : null;
+  climbTo(f, Math.max(cruiseOf(u.def), prey ? prey.alt - 1.5 : 0), dt);
+  if (weapon.kind === 'bomb' && f.ammo > 0 && f.alt > BOMBING.ceiling && u.hp < u.maxHp * BOMBING.jettison.below) {
+    const one = { kind: 'jet' as const, damage: weapon.damage, radius: weapon.splash ?? 4 };
+    jettison(w, u, Array.from({ length: Math.ceil(f.ammo / 2) }, () => one));
+    f.ammo = 0;
+  }
   if (u.target?.dead) {
     // Ziel zerstört, aber noch Munition: In der Nähe nach dem nächsten suchen.
     if (u.order === 'attack') {
@@ -727,8 +735,11 @@ function attackRun(w: World, u: Unit, dt: number): void {
   const distance = Math.hypot(t.x - u.x, t.z - u.z);
   const angle = Math.atan2(t.x - u.x, t.z - u.z);
   const bombs = weapon.kind === 'bomb';
+  // Bomben fliegen im Fallen noch weiter, aus großer Höhe wird also weit vor dem Ziel ausgeklinkt
+  const lead = bombs ? dropLead(f.alt, u.speed) : 0;
+  const window = BOMB_RUN.window + lead;
   if (f.away) {
-    if (distance > Math.max(24, weapon.range * 1.3)) f.away = false;
+    if (distance > Math.max(24, weapon.range * 1.3, bombs ? window + 20 : 0)) f.away = false;
   } else if (bombs ? f.ammo <= 0 || (distance > BOMB_RUN.window - 1 && distance < BOMB_RUN.window && Math.abs(wrapAngle(angle - u.heading)) > 1.6) : distance < 6) {
     f.away = true;
     // Waffen sind weg: abdrehen und mit Vollgas aus der Gefahr, möglichst in Richtung Heimat
@@ -736,7 +747,7 @@ function attackRun(w: World, u: Unit, dt: number): void {
     f.flee = { angle: u.heading + clamp(wrapAngle(home - u.heading), -1.5, 1.5), left: FLARES.breakAway };
   }
   // Liegt das Ziel innerhalb des eigenen Wendekreises, kreiste er endlos darum herum: erst Abstand gewinnen, dann neu anfliegen
-  if (!f.away && !u.def.oneWay && !bombs && insideTurn(u, t)) f.away = true;
+  if (!f.away && !u.def.oneWay && (!bombs || (distance > BOMB_RUN.window && distance < window)) && insideTurn(u, t)) f.away = true;
   if (u.def.oneWay) {
     // Sturzflug: Die Höhe nimmt mit der Entfernung ab, am Ziel ist Schluss
     f.alt = Math.min(f.alt, 1 + distance * 0.5);
@@ -750,8 +761,9 @@ function attackRun(w: World, u: Unit, dt: number): void {
   const edge = Math.min(u.x, u.z, WORLD - u.x, WORLD - u.z) < 5;
   // Beim Abwurf geradeaus über das Ziel hinweg
   fly(u, (f.away && !edge) || (bombs && distance < BOMB_RUN.window) ? u.heading : angle, 1, dt);
-  const aimed = Math.abs(wrapAngle(angle - u.heading)) < 0.32;
-  if (u.cooldown > 0 || f.flee || (bombs ? distance > BOMB_RUN.window : f.away || !aimed || distance > weapon.range)) return;
+  const off = Math.abs(wrapAngle(angle - u.heading));
+  const aimed = off < 0.32;
+  if (u.cooldown > 0 || f.flee || (bombs ? distance > BOMB_RUN.window && (distance > window || off > BOMBING.aim) : f.away || !aimed || distance > weapon.range)) return;
   // Was schon unterwegs ist, reicht: Munition sparen und neues Ziel suchen, außer es wurde ausdrücklich markiert.
   if (isDoomed(w, t)) {
     // Raketen: Die übrigen gehen im selben Überflug auf die Nachbarn
@@ -773,10 +785,12 @@ function attackRun(w: World, u: Unit, dt: number): void {
   const spread = weapon.spread ?? 0;
   const all = u.def.jet!.ammo;
   const along = ((all - f.ammo - 0.5) / all - 0.5) * BOMB_RUN.length;
-  w.bombs.push({
-    team: u.team, kind: 'jet', x: t.x + Math.sin(u.heading) * along + w.rng.centered() * spread, z: t.z + Math.cos(u.heading) * along + w.rng.centered() * spread, t: 0.75,
-    damage: weapon.damage, radius: weapon.splash ?? 4, from: f.alt, target: t.id,
-  });
+  // Fahrenden Zielen wird vorgehalten, sonst wären sie bis zum Einschlag längst weg
+  const ahead = t.kind === 'unit' ? t.speed * fallSeconds(f.alt) : 0;
+  const nose = t.kind === 'unit' ? t.heading : 0;
+  dropBomb(w, u, { kind: 'jet', damage: weapon.damage, radius: weapon.splash ?? 4, target: t.id },
+    clamp(t.x + Math.sin(nose) * ahead + Math.sin(u.heading) * along + w.rng.centered() * spread, 1, WORLD - 1),
+    clamp(t.z + Math.cos(nose) * ahead + Math.cos(u.heading) * along + w.rng.centered() * spread, 1, WORLD - 1));
   w.incoming.set(t.id, (w.incoming.get(t.id) ?? 0) + weapon.damage);
 }
 

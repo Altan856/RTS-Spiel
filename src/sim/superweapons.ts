@@ -1,6 +1,6 @@
 /** Superwaffen: Aufladen in der Waffenzentrale, Auslösen und Einschläge. */
 import { SORTIE_RULES, SORTIES } from '../data/sorties';
-import { carpet, launchSortie } from './sorties';
+import { carpet, bomberSeconds, launchSortie } from './sorties';
 import { TAU } from '../core/math';
 import { superweaponFor } from '../data/generals';
 import { ATOM_PRICE, beamOffset, BY_BOMBER, FALL_SECONDS, SUPERWEAPON_CHARGE, type SuperweaponType, SUPERWEAPONS } from '../data/superweapons';
@@ -43,8 +43,10 @@ export function launchSuperweapon(w: World, team: Team, x: number, z: number, wa
   if (w.money[team] < price) return 'Nicht genug Vorräte';
   w.money[team] -= price;
   centre.charge = 0;
-  w.superStrikes.push({ team, kind, x, z, t: -SUPERWEAPONS[kind].warning, fired: 0 });
-  watchStrike(w, team, x, z, SUPERWEAPONS[kind].radius, SUPERWEAPONS[kind].warning, SUPERWEAPONS[kind].duration);
+  const { warning } = SUPERWEAPONS[kind];
+  const wait = BY_BOMBER.has(kind) ? Math.max(warning, bomberSeconds(w, team, x, z)) : warning;
+  w.superStrikes.push({ team, kind, x, z, t: -wait, fired: 0 });
+  watchStrike(w, team, x, z, SUPERWEAPONS[kind].radius, wait, SUPERWEAPONS[kind].duration);
   w.emit({ type: 'superLaunch', team, kind, x, z });
   return '';
 }
@@ -55,10 +57,10 @@ const hitTime = (kind: SuperweaponType, i: number): number => (SUPERWEAPONS[kind
 export function stepSuperweapons(w: World, dt: number): void {
   for (const s of w.superStrikes) {
     s.t += dt;
-    const { shots, shot, warning } = SUPERWEAPONS[s.kind];
+    const { shots, shot } = SUPERWEAPONS[s.kind];
     if (BY_BOMBER.has(s.kind)) {
       // Die Bomber starten so, dass sie zum Ende des Countdowns über dem Ziel sind
-      if (!s.fired) sendBombers(w, s, warning);
+      if (!s.fired) sendBombers(w, s, dt - s.t);
       continue;
     }
     // Raketen starten so früh, wie ihr Weg lang ist, alles andere fällt einfach vom Himmel

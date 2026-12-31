@@ -98,8 +98,9 @@ export interface WeaponDef {
   muzzle: { forward: number; height: number; side?: number };
 }
 
-/** Flugabwehr: Trefferchance ganz außen, mehr Schaden aus nächster Nähe (Anteil) und um wie viel die Granaten außen weiter streuen. */
-export const AIR_DEFENCE = { edge: 0.08, close: 0.3, scatter: 1.7 };
+/** Flugabwehr: Trefferchance ganz außen, mehr Schaden aus nächster Nähe (Anteil) und um wie viel die Granaten außen weiter streuen.
+ * `splinter`: Knapp daneben kostet auch: Anteil des Schadens durch Splitter. `lured`: dasselbe, wenn sie auf Täuschkörper hereinfällt. */
+export const AIR_DEFENCE = { edge: 0.08, close: 0.3, scatter: 1.7, splinter: 0.28, lured: 0.12 };
 
 /** Treffer ohne Geschoss, nur mit Leuchtspur oder Feuerstrahl. */
 export const isInstant = (kind: WeaponKind): boolean => kind === 'mg' || kind === 'gatling' || kind === 'flame' || kind === 'sniper' || kind === 'railgun' || kind === 'laser';

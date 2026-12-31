@@ -530,7 +530,7 @@ function drawWarnings(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): 
     worldCircle(ctx, stage, strike, radius, '#ff4a35', 4);
     ctx.globalAlpha = 1;
     // Ring, der sich bis zum Einschlag zusammenzieht
-    if (strike.t < 0) worldCircle(ctx, stage, strike, radius * (-strike.t / SUPERWEAPONS[strike.kind].warning), '#ffb09f', 2);
+    if (strike.t < 0) worldCircle(ctx, stage, strike, radius * Math.min(1, -strike.t / SUPERWEAPONS[strike.kind].warning), '#ffb09f', 2);
   }
 }
 

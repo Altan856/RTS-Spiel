@@ -1,0 +1,41 @@
+/** Bomber, fallende Bomben und was die Abwehr dagegen tut. */
+import type { WeaponKind } from './weapons';
+
+export const BOMBING = {
+  /** Reiseflughöhe von Flugzeugen mit Bomben an Bord, etwa doppelt so hoch wie Jäger. */
+  altitude: 23,
+  /** Höher reichen kurze Waffen nicht. Flugabwehrraketen, Flak, Laser und andere Flugzeuge schon. */
+  ceiling: 17,
+  shortArms: ['gatling', 'rocket', 'mg'] as readonly WeaponKind[],
+  /** Hoch oben sieht das Radar sie von weitem: Flugabwehrraketen und Flak reichen dort so viel weiter, höchstens bis `most`. `bite`: Große, träge Bomber trifft es so viel härter. */
+  radar: { kinds: ['sam', 'flak'] as readonly WeaponKind[], factor: 1.5, most: 86, bite: 2 },
+  /** Fallzeit: Sekunden mal Wurzel der Höhe. */
+  fall: 0.42,
+  /** Anteil der Fluggeschwindigkeit, den die Bombe im Fallen mitnimmt. Um diesen Weg wird früher ausgeklinkt. */
+  carry: 0.5,
+  /** Ab dieser Schieflage zum Ziel wird noch nicht ausgeklinkt. */
+  aim: 0.3,
+  /** Eine Bombe ist klein und schnell: Treffer, die sie aushält, und Anteil der üblichen Trefferchance der Abfangraketen. */
+  bomb: { toughness: 1, agile: 0.58, size: 0.55 },
+  /** Gegen fallende Bomben feuert die Abwehr so viel schneller als sonst. */
+  haste: 2.4,
+  /** So viele Abfangraketen bekommt eine Bombe höchstens, wenn genug da sind. */
+  perBomb: 3,
+  /** So tief wird eine Bombe noch getroffen. */
+  lowest: 3,
+  /** Schnellfeuer und Flak gegen alles, was vom Himmel fällt: Trefferchance je Feuerstoß, Pause dazwischen, Reichweite und Höhe. */
+  guns: { chance: { gatling: 0.24, flak: 0.14 } as Partial<Record<WeaponKind, number>>, every: 0.32, reach: 24, height: 21, from: 1.3 },
+  /** Der Abfangschild schießt auch auf Bomber, hebt sich dabei aber so viele Raketen für Bomben und Raketen auf. */
+  hunter: { keep: 8, weapon: { kind: 'sam', damage: 58, cooldown: 1.2, range: 56, sure: 40, muzzle: { forward: 0.6, height: 3.4, side: 0.5 } } },
+  /** Täuschkörper der gerufenen Flugzeuge. */
+  flares: { jet: 2, transport: 0, bomber: 2 },
+  /** Notabwurf: unter diesem Anteil an Leben, so viele Bomben fallen, so weit gestreut, und so schnell dreht er ab. */
+  jettison: { below: 0.4, most: 5, scatter: 7, turn: 0.55 },
+  /** Fliegeralarm auch ohne Warnturm: so nah an einem Gebäude. */
+  alarm: 95,
+} as const;
+
+/** Fallzeit aus dieser Höhe in Sekunden. */
+export const fallSeconds = (height: number): number => BOMBING.fall * Math.sqrt(Math.max(1, height));
+/** So weit vor dem Ziel wird ausgeklinkt. */
+export const dropLead = (height: number, speed: number): number => fallSeconds(height) * speed * BOMBING.carry;

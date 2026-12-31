@@ -1,9 +1,11 @@
 /** Raketen mit echter Flugbahn: Start, Bogen, Einschlag, und die Abwehr, die ihnen entgegenfliegt. */
 import { clamp, lerp, sq, wrapAngle } from '../core/math';
+import { BOMBING } from '../data/bombing';
 import { INTERCEPT, type MissileKind, MISSILES, MAGAZINES, RAMP, type ShieldDef, SHIELDS, STOPPABLE } from '../data/missiles';
 import { RULES } from '../data/rules';
 import { CELL, heightAt, WORLD } from '../map/terrain';
 import type { Bomb, Building, Entity, Interceptor, Team, Threat, Unit, World } from './types';
+import { findTarget, shoot } from './combat';
 import { allied, atPeace, lowPower, startHeading, watchStrike } from './world';
 
 /* ---------- Flug ---------- */
@@ -79,7 +81,16 @@ export function fireRamp(w: World, team: Team, x: number, z: number): string {
 
 /* ---------- Abwehr ---------- */
 
-const isBomb = (t: Threat): t is Bomb => 'path' in t;
+const teamOf = (t: Threat): Team => (isBomb(t) ? t.team : t.source.team);
+const isBomb = (t: Threat): t is Bomb => !('travelled' in t);
+
+/** Ort einer fallenden Bombe `t` Sekunden vor dem Einschlag: Sie nimmt den Schwung des Flugzeugs mit und fällt immer schneller. */
+export function bombAt(b: Bomb, t: number): [x: number, y: number, z: number] {
+  const d = b.drop!;
+  const k = clamp(1 - t / d.seconds, 0, 1);
+  const ground = heightAt(b.x, b.z);
+  return [lerp(d.x, b.x, k), lerp(b.from ?? 0, ground, k * k), lerp(d.z, b.z, k)];
+}
 export const isGone = (t: Threat): boolean => t.shotDown === true;
 
 /** Sekunden bis zum Einschlag. */
@@ -88,7 +99,7 @@ const impactOf = (t: Threat): [number, number] => (isBomb(t) ? [t.x, t.z] : [t.t
 
 /** Wo ist die Bedrohung `left` Sekunden vor dem Einschlag? */
 export function threatAt(t: Threat, left: number): [number, number, number] {
-  if (isBomb(t)) return missileAt(t, left);
+  if (isBomb(t)) return t.drop ? bombAt(t, left) : missileAt(t, left);
   const k = clamp(1 - (left * t.speed) / t.distance, 0, 1);
   const gone = clamp(t.travelled / t.distance, 0, 1);
   const s = gone >= 1 ? 1 : (k - gone) / (1 - gone);
@@ -96,16 +107,22 @@ export function threatAt(t: Threat, left: number): [number, number, number] {
   return [lerp(t.x, t.targetX, s), lerp(t.startY, 0.3, k) + Math.sin(k * PI) * t.distance * 0.36, lerp(t.z, t.targetZ, s)];
 }
 
-const toughnessOf = (t: Threat): number => (isBomb(t) ? MISSILES[t.kind as MissileKind].toughness : STOPPABLE[t.kind]!.toughness);
-/** Anteil der Trefferchance, der übrig bleibt: Hyperschall weicht aus, flache Raketen lassen kaum Vorwarnzeit. */
-const easeOf = (t: Threat): number => (isBomb(t) ? MISSILES[t.kind as MissileKind].agile ?? 1 : (STOPPABLE[t.kind]!.agile ?? 1) * (STOPPABLE[t.kind]!.flat ?? 1));
-const isFlat = (t: Threat): boolean => !isBomb(t) && STOPPABLE[t.kind]!.flat !== undefined;
-const isHeavy = (t: Threat): boolean => Boolean(isBomb(t) ? MISSILES[t.kind as MissileKind].heavy : STOPPABLE[t.kind]!.heavy);
+interface Traits { toughness: number; heavy?: true; agile?: number; flat?: number; size?: number }
+const traitsOf = (t: Threat): Traits => (!isBomb(t) ? STOPPABLE[t.kind]! : t.drop ? BOMBING.bomb : MISSILES[t.kind as MissileKind]);
+const toughnessOf = (t: Threat): number => traitsOf(t).toughness;
+const isHeavy = (t: Threat): boolean => traitsOf(t).heavy === true;
+/** Anteil der Trefferchance, der übrig bleibt: Hyperschall weicht aus, Bomben sind klein, flache Raketen lassen kaum Vorwarnzeit. */
+const easeOf = (t: Threat): number => (traitsOf(t).agile ?? 1) * (traitsOf(t).flat ?? 1);
+const isDrop = (t: Threat): boolean => isBomb(t) && t.drop !== undefined;
+/** Flache Raketen und Bomben sind schnell da, die Abwehr muss sofort reagieren. */
+const isQuick = (t: Threat): boolean => isDrop(t) || traitsOf(t).flat !== undefined;
+const isFlat = (t: Threat): boolean => traitsOf(t).flat !== undefined;
+const sizeOf = (t: Threat): number => (isBomb(t) ? traitsOf(t).size! : t.kind === 'ballistic' ? 3 : 1);
 
 /** Alles, was gerade in der Luft und abfangbar ist, das Dringendste zuerst. */
 function threats(w: World): Threat[] {
   const list: Threat[] = [];
-  for (const b of w.bombs) if (b.path && !b.shotDown && b.t <= INTERCEPT.from + 2.5) list.push(b);
+  for (const b of w.bombs) if ((b.path || b.drop) && !b.shotDown && b.t <= INTERCEPT.from + 2.5) list.push(b);
   for (const p of w.projectiles) if (STOPPABLE[p.kind] && !p.shotDown && !p.lost && p.distance > INTERCEPT.shortest && !(p.target.kind === 'unit' && p.target.def.armor === 'air')) list.push(p);
   // Schwere zuerst, dann das, was am schnellsten einschlägt
   return list.sort((a, b) => Number(isHeavy(b)) - Number(isHeavy(a)) || secondsLeft(a) - secondsLeft(b));
@@ -127,18 +144,19 @@ function engage(w: World, from: Entity, def: ShieldDef, t: Threat): boolean {
   const left = secondsLeft(t);
   const start: [number, number, number] = [from.x, from.y + def.height, from.z];
   // Treffpunkt: so früh wie möglich, aber dort, wo die Rakete dann wirklich ist
-  const until = isFlat(t) ? INTERCEPT.until * 0.4 : INTERCEPT.until;
-  let meet = min(left - (isFlat(t) ? 0.2 : 0.5), INTERCEPT.from);
+  const until = isQuick(t) ? INTERCEPT.until * 0.4 : INTERCEPT.until;
+  let meet = min(left - (isQuick(t) ? 0.2 : 0.5), INTERCEPT.from);
   let point = threatAt(t, max(meet, until));
   let seconds = 0;
   for (let i = 0; i < 4; i++) {
     const way = Math.sqrt(sq(point[0] - start[0]) + sq(point[1] - start[1]) + sq(point[2] - start[2]));
-    seconds = max(isFlat(t) ? 0.25 : 0.45, (way * 1.12) / def.speed);
+    seconds = max(isQuick(t) ? 0.25 : 0.45, (way * 1.12) / def.speed);
     meet = min(left - seconds, INTERCEPT.from);
     if (meet < until) return false;
     point = threatAt(t, meet);
   }
-  if (point[1] < (isFlat(t) ? heightAt(point[0], point[2]) + INTERCEPT.lowestFlat : INTERCEPT.lowest)) return false;
+  const lowest = isDrop(t) ? BOMBING.lowest : INTERCEPT.lowestFlat;
+  if (point[1] < (isQuick(t) ? heightAt(point[0], point[2]) + lowest : INTERCEPT.lowest)) return false;
   const chance = (isHeavy(t) ? def.heavy : def.light) * easeOf(t);
   const hit = w.rng.next() < chance;
   // Alle fliegen zum selben Augenblick, deshalb startet die Uhr mit der vollen Restzeit bis zum Treffen
@@ -146,7 +164,7 @@ function engage(w: World, from: Entity, def: ShieldDef, t: Threat): boolean {
   const shot: Interceptor = {
     team: from.team, x: start[0], y: start[1], z: start[2],
     toX: point[0] + w.rng.centered() * miss, toY: point[1] + miss * 0.7, toZ: point[2] + w.rng.centered() * miss,
-    t: left - meet, seconds: left - meet, threat: t, power: hit ? def.power : 0, pledge: chance >= 0.5 ? def.power : def.power * 0.5, size: def.size, lean: w.rng.centered(),
+    t: left - meet, seconds: left - meet, threat: t, power: hit ? def.power : 0, pledge: isDrop(t) ? 1 / BOMBING.perBomb : chance >= 0.5 ? def.power : def.power * 0.5, size: def.size, lean: w.rng.centered(),
   };
   t.pledged = (t.pledged ?? 0) + shot.pledge;
   w.interceptors.push(shot);
@@ -166,6 +184,9 @@ export function interceptorAt(i: Interceptor, t: number): [number, number, numbe
 
 const working = (w: World, b: Building): boolean => b.done && !b.dead && b.stun <= 0 && !lowPower(w, b.team);
 const inPosition = (u: Unit): boolean => u.type === 'kuppel' && !u.dead && u.stun <= 0 && u.speed < 0.2;
+
+/** Ein Bomber, der noch etwas abzuwerfen hat. */
+export const carriesBombs = (e: Entity): boolean => e.kind === 'unit' && e.flight !== null && e.flight.alt > 3 && (e.sortie ? e.sortie.drops.slice(e.sortie.next).some((d) => 'bomb' in d) : e.def.weapon?.kind === 'bomb' && e.flight.ammo > 0);
 
 /** Füllt die Magazine und lässt die Abwehr arbeiten. */
 export function stepMissiles(w: World, dt: number): void {
@@ -191,14 +212,15 @@ export function stepMissiles(w: World, dt: number): void {
     t.hits = (t.hits ?? 0) + i.power;
     const down = t.hits >= toughnessOf(t);
     if (down) t.shotDown = true;
-    w.emit({ type: 'missileDown', team: i.team, x: i.toX, y: i.toY, z: i.toZ, kind: t.kind, down, size: isBomb(t) ? MISSILES[t.kind as MissileKind].size : t.kind === 'ballistic' ? 3 : 1 });
+    w.emit({ type: 'missileDown', team: i.team, x: i.toX, y: i.toY, z: i.toZ, kind: t.kind, down, size: sizeOf(t) });
   }
   if (w.interceptors.some((i) => i.t <= 0)) w.interceptors = w.interceptors.filter((i) => i.t > 0);
 
+  const incoming = threats(w);
+  if (incoming.length) fireAtFalling(w, incoming);
   const batteries = w.buildings.filter((b) => b.type === 'abfang' && working(w, b));
   const cars = w.units.filter(inPosition);
   if (!batteries.length && !cars.length) return;
-  const incoming = threats(w);
   for (const b of batteries) defendSky(w, b, SHIELDS.abfang, incoming, dt);
   for (const u of cars) {
     const def = SHIELDS.kuppel;
@@ -213,12 +235,47 @@ export function stepMissiles(w: World, dt: number): void {
 
 /** Was diese Stellung angeht und noch nicht genug Abfangraketen bekommen hat, das Dringendste zuerst. */
 function pickThreats(w: World, e: Entity, def: ShieldDef, incoming: Threat[]): Threat[] {
-  return incoming.filter((t) => {
-    if (isGone(t) || (isHeavy(t) ? def.heavy : def.light) <= 0 || allied(w, isBomb(t) ? t.team : t.source.team, e.team)) return false;
+  const list = incoming.filter((t) => {
+    if (isGone(t) || (isHeavy(t) ? def.heavy : def.light) <= 0 || allied(w, teamOf(t), e.team)) return false;
     if ((t.pledged ?? 0) >= toughnessOf(t) + (toughnessOf(t) > 1 ? INTERCEPT.spare : 0)) return false;
     const [x, z] = impactOf(t);
     return sq(x - e.x) + sq(z - e.z) < sq(def.covers) && menaces(w, t, e.team);
   });
+  // Bei einem Teppich bekommt erst jede Bombe eine Abfangrakete, dann die zweite
+  return list.some(isDrop) ? list.sort((a, b) => (isDrop(a) ? a.pledged ?? 0 : 0) - (isDrop(b) ? b.pledged ?? 0 : 0)) : list;
+}
+
+/** Schnellfeuer und Flak schießen auf alles Leichte, das im hohen Bogen oder im freien Fall herunterkommt. */
+function fireAtFalling(w: World, incoming: Threat[]): void {
+  const { chance, every, reach, height, from } = BOMBING.guns;
+  const falling = incoming.filter((t) => isBomb(t) && !isHeavy(t) && t.t < from && t.t > 0.12);
+  if (!falling.length) return;
+  const fire = (e: Entity, skill: number): void => {
+    if (e.dead || e.stun > 0 || (e.skyAt ?? 0) > w.time) return;
+    for (const t of falling) {
+      if (isGone(t) || allied(w, teamOf(t), e.team)) continue;
+      const [x, y, z] = threatAt(t, secondsLeft(t));
+      if (y - e.y > height || sq(x - e.x) + sq(z - e.z) > sq(reach)) continue;
+      e.skyAt = w.time + every * (0.8 + w.rng.next() * 0.4);
+      const hit = w.rng.next() < skill;
+      w.emit({ type: 'skyFire', x: e.x, y: e.y + (e.kind === 'building' ? 3 : 2.3), z: e.z, to: { x, y, z }, hit });
+      if (!hit) return;
+      t.hits = (t.hits ?? 0) + 1;
+      if (t.hits >= toughnessOf(t)) t.shotDown = true;
+      w.emit({ type: 'missileDown', team: e.team, x, y, z, kind: t.kind, down: t.shotDown === true, size: sizeOf(t) });
+      return;
+    }
+  };
+  for (const b of w.buildings) {
+    if (!b.done || !(b.def.weapon || b.def.guns) || lowPower(w, b.team)) continue;
+    const skill = Math.max(chance[b.def.weapon?.kind ?? 'mg'] ?? 0, ...(b.def.guns ?? []).map((g) => chance[g.weapon.kind] ?? 0));
+    if (skill) fire(b, skill);
+  }
+  for (const u of w.units) {
+    if (u.flight || u.houseId || !u.def.weapon) continue;
+    const skill = Math.max(chance[u.def.weapon.kind] ?? 0, ...(u.def.mounts ?? []).map((m) => chance[m.weapon.kind] ?? 0));
+    if (skill) fire(u, skill);
+  }
 }
 
 /** Werfer schwenkt der Gefahr entgegen und feuert in schneller Folge. Ohne Gefahr sucht er langsam den Himmel ab. */
@@ -234,11 +291,24 @@ function defendSky(w: World, b: Building, def: ShieldDef, incoming: Threat[], dt
   const off = wrapAngle(wanted - b.turret);
   const step = (t ? RULES.towerTurnRate * 1.6 : turnRate) * dt;
   b.turret = wrapAngle(b.turret + clamp(off, -step, step));
+  if (!t && (b.skyAt ?? 0) <= w.time && b.charge >= BOMBING.hunter.keep) {
+    // Nichts fällt: dann auf den Bomber selbst, bevor er abwirft
+    const { weapon } = BOMBING.hunter;
+    const bomber = findTarget(w, b, weapon, weapon.range, carriesBombs);
+    b.skyAt = w.time + (bomber ? weapon.cooldown : 0.3);
+    if (bomber) {
+      b.turret = Math.atan2(bomber.x - b.x, bomber.z - b.z);
+      shoot(w, b, bomber, weapon);
+      b.charge -= 1;
+      return;
+    }
+  }
   if (!t || b.charge < 1 || b.cooldown > 0) return;
   // Kommt sie bei der dringendsten zu spät, nimmt sie die nächste
-  if (!list.some((o) => engage(w, b, def, o))) return;
+  const taken = list.find((o) => engage(w, b, def, o));
+  if (!taken) return;
   b.charge -= 1;
-  b.cooldown = def.interval;
+  b.cooldown = def.interval / (isDrop(taken) ? BOMBING.haste : 1);
   b.side = b.side === 1 ? -1 : 1;
 }
 
