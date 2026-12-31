@@ -10,6 +10,8 @@ export const KEY_ACTIONS = {
   soldiers: { label: 'Alle Soldaten wählen', group: 'Auswahl', code: 'KeyR' },
   tanks: { label: 'Alle Panzer wählen', group: 'Auswahl', code: 'KeyT' },
   navy: { label: 'Alle Schiffe wählen', group: 'Auswahl', code: 'KeyY' },
+  carriers: { label: 'Alle Flugzeugträger wählen', group: 'Auswahl', code: 'IntlBackslash' },
+  boats: { label: 'Alle Landungsboote wählen', group: 'Auswahl', code: 'Equal' },
   box: { label: 'Auswahlrahmen', group: 'Auswahl', code: 'Quote' },
   focus: { label: 'Kamera zur Auswahl', group: 'Auswahl', code: 'Enter' },
   attackMove: { label: 'Angriffsmarsch', group: 'Truppen', code: 'KeyA' },

@@ -202,4 +202,10 @@ export const DECK = {
 export const HULL = { lean: { small: 1.9, most: 0.16 }, lift: { small: 0.75, most: 0.07 } } as const;
 
 /** Hafen: So viele Zellen freies Wasser braucht es davor, so weit draußen darf es liegen, und so weit reicht das Hafenbecken für neue Schiffe. */
-export const HARBOUR = { room: 5, reach: 12, basin: 26 };
+export const HARBOUR = {
+  room: 5, reach: 12, basin: 26,
+  /** So breit muss eine Durchfahrt sein, und so groß ein Becken im Vergleich zum größten, damit es als offenes Meer gilt. */
+  passage: 4, basinShare: 0.25,
+  /** Reede: Hier ankern neue Schiffe ohne Sammelpunkt, Abstand zum Hafen von, bis, in Schritten, und so viel Wasser rundum. */
+  road: { near: 46, far: 130, step: 9, deep: 9 },
+};

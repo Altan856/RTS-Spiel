@@ -23,7 +23,8 @@ describe('Einnahmen', () => {
     const before = w.earned[0];
     run(w, TRADE.every * 5 + 1);
     expect(paid.length).toBe(5);
-    expect(paid[0]).toBeCloseTo(tradeRate(w, shop) * TRADE.every, 0);
+    // Auf einen Rechenschritt genau
+    expect(Math.abs(paid[0]! - tradeRate(w, shop) * TRADE.every)).toBeLessThan(tradeRate(w, shop) / 20);
     expect(shop.earned).toBeCloseTo(paid.reduce((a, b) => a + b), 3);
     expect(w.earned[0] - before).toBeGreaterThanOrEqual(shop.earned!);
   });

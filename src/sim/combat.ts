@@ -23,7 +23,7 @@ import { bailCrew, breakOut, ejectPilot, isWounded } from './captives';
 
 /** Geparkte und rollende Jets sind für Bodenwaffen Fahrzeuge. */
 export const isGrounded = (u: Unit): boolean => u.flight !== null && u.flight.alt < FLIGHT.groundedBelow;
-const armorOf = (e: Entity): Armor => (e.kind === 'building' ? 'building' : isGrounded(e) ? 'vehicle' : e.def.armor);
+export const armorOf = (e: Entity): Armor => (e.kind === 'building' ? 'building' : isGrounded(e) ? 'vehicle' : e.def.armor);
 
 /** Wirkung einer Waffenart auf ein Ziel, 0 = wirkungslos. */
 export const effectOn = (kind: WeaponKind, target: Entity): number => EFFECT[kind][armorOf(target)];
@@ -585,6 +585,13 @@ function detonate(w: World, u: Unit, shot: boolean): void {
   const force = damage * (shot ? share : 1);
   w.emit({ type: 'impact', weapon: 'ballistic', damage: Math.max(force, 60), x: u.x, y: u.y + 0.6, z: u.z });
   if (force > 0) splash(w, u.x, u.z, radius, force, 'ballistic', u);
+}
+
+/** Ein Flugzeug stürzt sich auf sein Ziel. */
+export function ram(w: World, u: Unit, damage: number, radius: number): void {
+  w.emit({ type: 'impact', weapon: 'ballistic', damage, x: u.x, y: u.y + 0.6, z: u.z });
+  splash(w, u.x, u.z, radius, damage, 'ballistic', u);
+  destroy(w, u, null);
 }
 
 /** Fahrzeuge hinterlassen ein Wrack. Über Gebäuden abgeschossene Hubschrauber zerbersten in der Luft. */

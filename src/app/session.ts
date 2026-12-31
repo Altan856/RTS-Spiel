@@ -97,7 +97,7 @@ export class Session {
   }
 
   selectedUnits(): Unit[] {
-    return [...this.selection].filter((e): e is Unit => e.kind === 'unit' && e.team === HUMAN && !e.dead);
+    return [...this.selection].filter((e): e is Unit => e.kind === 'unit' && e.team === HUMAN && !e.dead && !e.stray);
   }
 
   selectedBuildings(): Building[] {

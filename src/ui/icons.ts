@@ -58,6 +58,8 @@ export const KIND_ICONS = {
   soldaten: line('<path d="M7.500 9a4.500 4.500 0 0 1 9 0M6 9h12M9 9v2a3 3 0 0 0 6 0V9M4 22c0-5 3-7 8-7s8 2 8 7"/>'),
   luft: line('<path d="M12 2l2 7 8 5v2l-8-2v4l3 2v2l-5-1-5 1v-2l3-2v-4l-8 2v-2l8-5z"/>'),
   schiffe: line('<path d="M3 14h18l-3 6H6zM7 14V9h7l3 5M10 9V4h2v5M2 22c2-1.500 4-1.500 6 0 2-1.500 4-1.500 6 0 2-1.500 4-1.500 6 0"/>'),
+  traeger: line('<path d="M2 13h20l-2 5H5zM14 13V8h4v5M4 10h7M7 8l4 2-4 2M2 22c2-1.500 4-1.500 6 0 2-1.500 4-1.500 6 0 2-1.500 4-1.500 6 0"/>'),
+  boote: line('<path d="M3 9h14l4 3v4H5zM17 9v7M7 9V6h2v3M11 9V6h2v3M2 21c2-1.500 4-1.500 6 0 2-1.500 4-1.500 6 0 2-1.500 4-1.500 6 0"/>'),
 };
 
 export const SHAPE_ICONS = {

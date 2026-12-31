@@ -212,6 +212,10 @@ export interface Unit extends EntityBase {
   /** Einsatz der Bordjets eines Trägers: Ort oder Ziel. Der Träger bleibt, wo er ist. */
   strike: { x: number; z: number; target: number } | null;
   /** Flugzeug einer Generalsfähigkeit, hört auf keine Befehle. */
+  /** Bordjet, dessen Träger gesunken ist: kämpft allein weiter und nimmt keine Befehle mehr an. `sturz`: am Ende auf ein Ziel, `weg`: von der Karte. */
+  stray?: 'jagt' | 'sturz' | 'weg';
+  /** Schiff mit eigenem Befehl des Spielers: Es schließt sich keinem Träger von selbst an. */
+  apart?: boolean;
   sortie: Sortie | null;
 }
 

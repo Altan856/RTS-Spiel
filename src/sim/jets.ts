@@ -10,7 +10,7 @@ import { at, facingAngle, type Facing, unturned } from '../core/facing';
 import { TORPEDO, usualLoad } from '../data/loadouts';
 import { AIRFIELD, BOMB_RUN, FLIGHT } from '../data/airfield';
 import { CELL, WORLD } from '../map/terrain';
-import { destroy, findTarget, isDoomed, reload, rivalOf, shoot, withinWatch } from './combat';
+import { armorOf, destroy, findTarget, isDoomed, ram, reload, rivalOf, shoot, withinWatch } from './combat';
 import { deckOnFire, offShip, onShip, lastPlace, liftDepth, toFront } from './carrier';
 import type { Building, Entity, Flight, Team, Unit, World } from './types';
 
@@ -167,6 +167,10 @@ function moveJet(w: World, u: Unit, dt: number): void {
     u.turret = u.heading;
     return;
   }
+  if (u.def.crew) {
+    stray(w, u, dt);
+    return;
+  }
   const base = w.buildings.find((b) => b.id === f.base && !b.dead) ?? rebase(w, u);
   if (!base) {
     // Kein Stellplatz mehr: Der Treibstoff geht zur Neige.
@@ -189,6 +193,58 @@ function moveJet(w: World, u: Unit, dt: number): void {
     u.heading = wrapAngle(u.heading + angle);
   }
   u.turret = u.heading;
+}
+
+/** Der Träger ist gesunken: Wer an Deck stand, geht mit unter. Wer flog, verschießt alles, was er noch hat, und stürzt sich dann auf ein Ziel oder fliegt davon. */
+function stray(w: World, u: Unit, dt: number): void {
+  const f = u.flight!;
+  if (!u.stray) {
+    if (f.phase !== 'fly' && f.phase !== 'home' && f.phase !== 'final') {
+      destroy(w, u, null);
+      return;
+    }
+    u.stray = 'jagt';
+    Object.assign(f, { phase: 'fly', base: 0, slot: -1, wing: null, away: false, free: false });
+    [u.order, u.guard, u.target] = ['idle', null, null];
+  }
+  u.turret = u.heading;
+  climbTo(f, FLIGHT.altitude, dt);
+  const S = FLIGHT.stray;
+  if (u.target?.dead) u.target = null;
+  if (u.stray === 'jagt') {
+    u.target ??= nearestFoe(w, u, Infinity);
+    if (f.ammo > 0 && u.target) {
+      attackRun(w, u, dt);
+      return;
+    }
+    // Leer geschossen, oder es gibt nichts mehr zu tun
+    const last = f.ammo <= 0 && w.rng.next() < S.dives ? nearestFoe(w, u, S.reach) : null;
+    [u.stray, u.target] = [last ? 'sturz' : 'weg', last];
+  }
+  if (u.stray === 'sturz' && u.target) {
+    const t = u.target;
+    const distance = Math.hypot(t.x - u.x, t.z - u.z);
+    f.alt = Math.min(f.alt, 1 + distance * 0.5);
+    fly(u, Math.atan2(t.x - u.x, t.z - u.z), 1.1, dt);
+    if (distance < t.radius * 0.7 + 2) ram(w, u, S.damage, S.splash);
+    return;
+  }
+  u.stray = 'weg';
+  // Auf dem kürzesten Weg von der Karte, das zählt nicht als Verlust
+  const out = ([[-Math.PI / 2, u.x], [Math.PI / 2, WORLD - u.x], [Math.PI, u.z], [0, WORLD - u.z]] as const).reduce((a, b) => (b[1] < a[1] ? b : a));
+  fly(u, out[0], 1, dt);
+  if (out[1] < 5) u.dead = true;
+}
+
+/** Nächster Gegner, dem seine Waffe etwas anhaben kann. */
+function nearestFoe(w: World, u: Unit, reach: number): Entity | null {
+  let [best, least]: [Entity | null, number] = [null, reach];
+  for (const t of [...w.units, ...w.buildings] as Entity[]) {
+    if (t.dead || allied(w, t.team, u.team) || (t.kind === 'unit' && (t.flight || t.stray)) || !(EFFECT[u.def.weapon!.kind][armorOf(t)] > 0.05)) continue;
+    const d = Math.hypot(t.x - u.x, t.z - u.z);
+    if (d < least) [best, least] = [t, d];
+  }
+  return best;
 }
 
 /** Beim Rollen wird hinter dem Vordermann gewartet, statt ihm ins Heck zu fahren. */

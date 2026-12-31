@@ -21,6 +21,7 @@ export function setGoal(w: World, u: Unit, x: number, z: number, kind: MoveKind,
   u.guard = null;
   u.landAt = null;
   u.escort = null;
+  u.pace = undefined;
   delete u.berth;
   u.goalX = x;
   u.goalZ = z;

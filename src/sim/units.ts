@@ -7,7 +7,7 @@ import { clamp, lerp, sq, turnTowards, wrapAngle } from '../core/math';
 import { DIFFICULTIES } from '../data/difficulty';
 import { ALERT, BROADSIDE, FLARES, GUARD, HARVEST, HELM, RANKS, RULES, SAILING, SQUEEZE, STEERING, TRANSPORT } from '../data/rules';
 import { UPGRADE_FACTORS } from '../data/upgrades';
-import { CELL, cellAt, heightAt, ROAD_CELLS, STREETS, WORLD } from '../map/terrain';
+import { CELL, cellAt, cellX, cellZ, GRID, heightAt, ROAD_CELLS, SEA_ROOM, STREETS, WORLD } from '../map/terrain';
 import { aimAt, damageRaw, destroy, findTarget, isDoomed, reload, rivalOf, shoot, turnTurret, withinWatch } from './combat';
 import { setGoal, standHere } from './orders';
 import { SEA_LEVEL } from '../data/map';
@@ -417,7 +417,8 @@ export function moveTowards(
   w: World, u: Unit, tx: number, tz: number, field: (wide: boolean) => Uint16Array, dt: number, arrive = swims(u) && !u.landAt ? Math.max(1.2, u.def.body.length * RULES.shipArrive) : 0.5,
 ): boolean {
   const goalDist = Math.hypot(tx - u.x, tz - u.z);
-  if (goalDist < arrive) {
+  // Der Punkt vor dem Liegeplatz muss nur ungefähr stimmen, danach geht es ohnehin gerade hinein
+  if (goalDist < (u.berth !== undefined ? u.def.body.length * HELM.runUp : arrive)) {
     u.speed = 0;
     [u.probeX, u.probeZ, u.probeFor] = [u.x, u.z, 0];
     return true;
@@ -428,12 +429,14 @@ export function moveTowards(
     return true;
   }
   // Querab oder schon vorbei: Ein Schiff kurvt nicht um den letzten Meter herum, sondern gleitet aus
-  const passed = swims(u) && arrive > 1 && goalDist < u.def.body.length * HELM.goodEnough && Math.cos(wrapAngle(Math.atan2(tx - u.x, tz - u.z) - u.heading)) < 0.35;
+  // Ein Boot, das an den Strand will, darf sich damit nicht zufriedengeben: Sonst erreicht niemand die Klappe
+  const beaching = u.def.carries !== undefined && w.nearShore[u.goalCell] === 1;
+  const passed = swims(u) && !beaching && arrive > 1 && goalDist < u.def.body.length * HELM.goodEnough && Math.cos(wrapAngle(Math.atan2(tx - u.x, tz - u.z) - u.heading)) < 0.35;
   if (passed && !u.landAt && u.berth === undefined) {
     u.speed = 0;
     return true;
   }
-  if (swims(u) && !u.landAt && u.berth === undefined && goalDist < u.def.body.length && u.noProgressFor > STEERING.shipPatience) {
+  if (swims(u) && !u.landAt && u.berth === undefined && goalDist < u.def.body.length * (beaching ? HELM.ashore : HELM.crowded) && u.noProgressFor > STEERING.shipPatience) {
     u.speed = 0;
     return true;
   }
@@ -447,6 +450,7 @@ export function moveTowards(
     shift(w, u, Math.sin(u.heading) * u.speed * dt, Math.cos(u.heading) * u.speed * dt);
     return false;
   }
+  if (swims(u) && !u.landAt && u.berth === undefined && !u.def.carries && refloat(u, dt)) return false;
   if (canSqueeze(u)) probe(u, goalDist, dt);
   const forced = squeezes(u);
   let wx = tx;
@@ -493,7 +497,9 @@ export function moveTowards(
     // Fahrzeuge bremsen in Kurven und vor dem Ziel. Sie fahren dorthin, wohin sie zeigen, nie seitwärts.
     const straight = sq(Math.max(0, Math.cos(turn)));
     // Schiffe drehen in Fahrt, in einem Bogen statt auf der Stelle
-    const alignment = swims(u) && goalDist > u.def.body.length * 0.7 ? Math.max(SAILING.drift, straight) : straight;
+    // Liegt das Ziel im eigenen Wendekreis, wird fast auf der Stelle eingedreht. Mit Fahrt käme es nie an, sondern kreiste darum
+    const circle = swims(u) ? (top / u.def.turnRate) * SAILING.circle : 0;
+    const alignment = swims(u) && goalDist > Math.max(u.def.body.length * 0.7, circle) ? Math.max(SAILING.drift, straight) : straight;
     const near = swims(u) ? u.def.body.length * RULES.shipBrake : 3;
     const braking = goalDist < near ? Math.max(0.35, goalDist / near) : 1;
     const wanted = top * alignment * braking * way.pace * (swims(u) ? wayInTurn(u) : 1);
@@ -520,6 +526,28 @@ export function moveTowards(
     u.repathIn = 0;
   }
   return false;
+}
+
+/** Mit der Schiffsmitte im Flachen gibt es keinen Weg mehr: erst rückwärts oder seitwärts ins tiefere Wasser gleiten. true = noch dabei. */
+function refloat(u: Unit, dt: number): boolean {
+  if (SEA_ROOM[cellAt(u.x, u.z)]! >= HELM.afloat) return false;
+  const [cx, cz] = [Math.floor(u.x / CELL), Math.floor(u.z / CELL)];
+  let [best, least] = [-1, Infinity];
+  for (let dz = -HELM.search; dz <= HELM.search; dz++) for (let dx = -HELM.search; dx <= HELM.search; dx++) {
+    const [px, pz] = [cx + dx, cz + dz];
+    const d = dx * dx + dz * dz;
+    if (d >= least || px < 0 || pz < 0 || px >= GRID || pz >= GRID || SEA_ROOM[pz * GRID + px]! < HELM.afloat + 1) continue;
+    [best, least] = [pz * GRID + px, d];
+  }
+  if (best < 0) return false;
+  const [dx, dz] = [cellX(best) - u.x, cellZ(best) - u.z];
+  const far = Math.hypot(dx, dz) || 1;
+  const way = Math.min(far, HELM.slide * dt);
+  u.x += (dx / far) * way;
+  u.z += (dz / far) * way;
+  u.speed = 0;
+  u.repathIn = 0;
+  return true;
 }
 
 /** Sammler und Bulldozer dürfen sich an engen Stellen durchzwängen. */

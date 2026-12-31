@@ -74,16 +74,15 @@ export const CRASH = { helicopter: 1.5, jet: 2.3, giant: 4.8, glide: 0.46, escap
 /**
  * Schiffe schauen `seconds` voraus und halten dabei `margin` Abstand zueinander. `every`: so oft wird neu entschieden.
  * `patience`: Kommen sie so lange nicht näher, schieben sie sich `ghost` Sekunden lang langsam aneinander vorbei. `drift`: Mindestfahrt in der Wende, `steady`: wie ungern sie den Kurs wechseln,
- * `overtake`: Nur deutlich Langsamere im eigenen Verband werden überholt.
  */
-export const SAILING = { every: 0.4, seconds: 5.6, margin: 2.4, patience: 2.5, ghost: 5, drift: 0.3, steady: 0.9, overtake: 0.75 };
+export const SAILING = { every: 0.4, seconds: 5.6, margin: 2.4, patience: 2.5, ghost: 5, drift: 0.3, steady: 0.9, /** Wie ungern sie einen Umweg fahren. */ detour: 1, /** Bis zu diesem Vielfachen des Wendekreises dreht es vor dem Ziel langsam ein. */ circle: 2.2, /** Gewicht eines drohenden Zusammenstoßes gegenüber einem Umweg. */ fear: 2.4, /** Wie sehr es Kurse meidet, die auf den Strand führen. */ shore: 9 };
 
 /**
  * Ruder der Schiffe. `bite`: So schnell greift es, als Vielfaches der Drehrate je Sekunde. `pivot`: Drehpunkt vor der Mitte (Anteil der Länge).
  * `fullAt`: Ab diesem Anteil der Fahrt wirkt es voll, im Stand bleibt `thruster` (Querstrahlruder). `drag`: So viel Fahrt kostet volles Ruder.
  * `coast`: So schnell läuft das Schiff ohne Antrieb aus, `settle`: so schnell endet die Drehung.
  */
-export const HELM = { bite: 0.75, pivot: 0.24, fullAt: 0.5, thruster: 0.45, drag: 0.42, coast: 0.55, settle: 1.1, /** So nah am Ziel (Anteil der Länge) reicht es, wenn es querab liegt. */ goodEnough: 0.6 } as const;
+export const HELM = { bite: 1.25, pivot: 0.24, fullAt: 0.4, thruster: 0.6, drag: 0.34, coast: 0.55, settle: 1.1, /** So nah am Ziel (Anteil der Länge) reicht es, wenn es querab liegt. */ goodEnough: 0.6, /** Ist es am Ziel zu voll, reicht diese Entfernung (Anteil der Länge). */ crowded: 1.4, /** Landungsboote: so genau am Strand, und so ungefähr am Punkt davor (Anteile der Länge). */ ashore: 0.4, runUp: 0.4, /** Weniger freies Wasser rundum (in Zellen) heißt: aufgelaufen. Dann gleitet es so schnell ins Tiefere, gesucht wird in diesem Umkreis. */ afloat: 2, slide: 3, search: 12 } as const;
 
 /** Breitseite: So weit darf ein Schiff von genau quer abweichen, so schnell zieht es dabei vorbei (Anteil), so viel Wasser braucht es vor dem Bug. */
 export const BROADSIDE = { window: 0.62, pace: 0.32, clear: 7 };
@@ -101,15 +100,16 @@ export const MARKING = { bonus: 1.18, seconds: 1.5 } as const;
 /**
  * Geleit um den Flugzeugträger. `ring`: So viele Schiffe im inneren Ring, darüber hinaus ein zweiter mit `second`-fachem Abstand.
  * `ahead`, `aside`: Abstand vor dem Bug und neben der Bordwand. `gather`: Umkreis, aus dem sich untätige Schiffe anschließen. `leash`: So nah am Träger werden Gegner bekämpft.
- * `guardShare`: Dieser Anteil bleibt beim Angriff als Schutz zurück, ab `guardFrom` Schiffen. `late`: Ist jemand so weit zurück, fährt der Träger langsamer (`wait`).
+ * `guardShare`: Dieser Anteil bleibt beim Angriff als Schutz zurück, ab `guardFrom` Schiffen. `late`: Hängt jemand so weit zurück, fährt der Träger langsamer (`wait`). `lead`: So weit vor dem eigenen Platz steuern die Begleiter, damit niemand umdreht.
  */
-export const ESCORT = { ring: 8, second: 1.5, ahead: 26, aside: 20, gather: 95, leash: 90, guardFrom: 3, guardShare: 0.34, swing: 0.07, late: 48, pace: 0.9, wait: 0.55, arrive: 5, join: 46, room: 3, cut: 0.045, catchUp: 0.16, coarse: 16, slip: 12 } as const;
+export const ESCORT = { ring: 8, second: 1.5, ahead: 26, aside: 20, gather: 95, leash: 90, guardFrom: 3, guardShare: 0.34, swing: 0.14, late: 42, pace: 0.94, wait: 0.72, arrive: 5, room: 3, catchUp: 0.12, lead: 55, slowest: 0.12, /** So nah am Platz (Anteil der Länge) reicht es beim Ankern. */ near: 0.55, /** Wasser zwischen zwei Trägern nebeneinander. */ sister: 12 } as const;
 
 export const BATTLE_LINE = { together: 66, sight: 128, distance: 27, gap: 6, slide: 34, pace: 0.36, join: 40, room: 4, /** So weit dreht sich eine bestehende Linie je Neuberechnung höchstens (Bogenmaß). */ swing: 0.012 };
 
 export const STEERING = {
   /** Nur wer deutlich langsamer ist (Anteil des eigenen Tempos), wird im eigenen Trupp überholt. */
   overtake: 0.75,
+ 
   /** So kurz vor dem eigenen Platz zählt der Vordermann nicht mehr. */
   parkFrom: 5,
   /** Kommt jemand so nah am Ziel so lange nicht weiter, bleibt er stehen, statt um die Geparkten zu kreisen. */
@@ -261,6 +261,8 @@ export const TRANSPORT = {
   seaWay: { boarding: 0.7, landing: 0.12 },
   /** Der Knopf „Einsteigen“ ruft freie Truppen aus diesem Umkreis. */
   callFrom: 60,
+  /** Landungsboote holen sie am Strand ab, der liegt oft ein Stück von der Basis weg. */
+  callToShore: 170,
   /** Hubschrauber: Erst fallen die Seile, dann kommt alle paar Zehntel einer herunter, abwechselnd links und rechts. */
   ropesFirst: 0.75,
   /** Nach dem Letzten bleibt er noch so lange am Boden. */

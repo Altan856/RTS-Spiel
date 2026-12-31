@@ -128,7 +128,7 @@ export const COUNTRIES: Record<CountryType, CountryDef> = {
     buildings: {
       kraftwerk: { name: 'Solarturm', text: 'Spiegel bündeln die Sonne auf einen Turm.', power: 11, cost: 540 },
       turm: { name: 'Wüstenfestung', text: 'Zwillingskanone auf einem Lehmziegelturm.', cost: 640, weapon: { kind: 'tower', damage: 35, cooldown: 0.85, range: 19.5, muzzle: { forward: 2.85, height: 3.78, side: 0.32 } } },
-      handel: { name: 'Ölhandel', text: 'Der Verkauf von Öl bringt besonders viel Geld.', income: 18 },
+      handel: { name: 'Ölhandel', text: 'Der Verkauf von Öl bringt besonders viel Geld.', income: 26 },
     },
   },
   indien: {

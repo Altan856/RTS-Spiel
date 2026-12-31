@@ -11,7 +11,7 @@ import { findTarget, isDoomed, reload, shoot } from './combat';
 import { CELL, cellX, cellZ } from '../map/terrain';
 import { freeSpot } from './collision';
 import { hasteOf, stepGuns } from './guns';
-import { launchCell, launchSpot } from './placement';
+import { launchCell, launchSpot, roadstead } from './placement';
 import { orderMove } from './orders';
 import { freeSlot, parkedFlight, parkHeading, slotPosition } from './jets';
 import { at, facingAngle } from '../core/facing';
@@ -169,7 +169,9 @@ function produce(w: World, b: Building, dt: number): void {
     const cell = launchCell(w, b.x, b.z, (b.def.size * CELL) / 2);
     const [sx, sz] = launchSpot(w, type, b) ?? freeSpot(w, type, cellX(cell), cellZ(cell));
     const unit = spawnUnit(w, type, b.team, sx, sz, { heading: Math.atan2(sx - b.x, sz - b.z) });
-    if (b.rally) orderMove(w, [unit], unit.def.weapon ? 'attackMove' : 'move', ...b.rally);
+    const road = b.rally ?? roadstead(w, type, b);
+    // Ohne Sammelpunkt räumt es den Kai und ankert auf der Reede
+    if (road) orderMove(w, [unit], b.rally && unit.def.weapon ? 'attackMove' : 'move', ...road);
     w.emit({ type: 'trained', unit });
     return;
   }

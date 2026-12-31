@@ -4,12 +4,11 @@
  */
 import { clamp, wrapAngle } from '../core/math';
 import { ESCORT } from '../data/rules';
-import { cellAt, SEA_ROOM } from '../map/terrain';
-import { helm } from './helm';
+import { cellAt, SEA_ROOM, WORLD } from '../map/terrain';
 import { standHere } from './orders';
 import { fieldToCell, lineIsFree } from './pathing';
 import type { Unit, World } from './types';
-import { moveTowards, shift } from './units';
+import { moveTowards } from './units';
 
 const E = ESCORT;
 export const isCarrier = (u: Unit): boolean => u.def.squadron !== undefined && !u.dead;
@@ -37,45 +36,58 @@ const placeOf = (ship: Unit, s: { ahead: number; aside: number }): [number, numb
   return [ship.x + sin * s.ahead + cos * s.aside, ship.z + cos * s.ahead - sin * s.aside];
 };
 
-/** Verteilt Begleiter auf den Ring. Jeder bekommt den Platz, der ihm am nächsten liegt. */
-export function formRing(ship: Unit, escorts: readonly Unit[]): void {
+/** Verteilt Begleiter auf den Ring, und zwar so, dass sich ihre Wege möglichst nicht kreuzen. Weitere Träger fahren in der Mitte daneben. */
+export function formRing(ship: Unit, escorts: readonly Unit[], sisters: readonly Unit[] = []): void {
   ship.ring ??= ship.heading;
-  const spots = ringSpots(ship, escorts.length).map((s) => ({ ...s, at: placeOf(ship, s) }));
-  const pairs = escorts.flatMap((u) => spots.map((s) => ({ u, s, d: Math.hypot(s.at[0] - u.x, s.at[1] - u.z) }))).sort((a, b) => a.d - b.d || a.u.id - b.u.id);
-  const placed = new Set<Unit>();
-  const taken = new Set<object>();
-  for (const { u, s } of pairs) {
-    if (placed.has(u) || taken.has(s)) continue;
-    placed.add(u);
-    taken.add(s);
-    u.escort = { ship: ship.id, ahead: s.ahead, aside: s.aside, rank: placed.size };
+  const beam = ship.def.body.width + E.sister;
+  sisters.forEach((u, i) => {
+    // Abwechselnd links und rechts, auf der Seite, auf der der zweite schon liegt
+    const [px, pz] = [u.x - ship.x, u.z - ship.z];
+    const side = i ? -Math.sign(sisters[0]!.escort!.aside) : Math.sign(px * Math.cos(ship.ring!) - pz * Math.sin(ship.ring!)) || 1;
+    u.escort = { ship: ship.id, ahead: 0, aside: side * beam, rank: 1 };
+  });
+  // Der Ring umschließt alle Träger
+  const middle = sisters.reduce((n, u) => n + u.escort!.aside, 0) / (sisters.length + 1);
+  const wide = (sisters.length * beam) / 2;
+  const spots = ringSpots(ship, escorts.length).map((p) => ({ ahead: p.ahead, aside: p.aside + middle + (Math.abs(p.aside) > 4 ? Math.sign(p.aside) * wide : 0) }));
+  const order = [...escorts].sort((a, b) => a.id - b.id);
+  const cost = order.map((u) => spots.map((p) => {
+    const [x, z] = placeOf(ship, p);
+    return (x - u.x) ** 2 + (z - u.z) ** 2;
+  }));
+  const pick = order.map((_, k) => k);
+  for (let round = 0, better = true; better && round < 20; round++) {
+    better = false;
+    for (let a = 0; a < pick.length; a++) for (let b = a + 1; b < pick.length; b++) {
+      if (cost[a]![pick[b]!]! + cost[b]![pick[a]!]! >= cost[a]![pick[a]!]! + cost[b]![pick[b]!]! - 1) continue;
+      [pick[a], pick[b]] = [pick[b]!, pick[a]!];
+      better = true;
+    }
   }
+  order.forEach((u, k) => (u.escort = { ship: ship.id, ...spots[pick[k]!]!, rank: k + 1 }));
 }
 
-/** Fährt ein Träger los, gehören seine Begleiter dazu, auch wenn sie nicht gewählt waren, und wer untätig in der Nähe liegt, schließt sich an. */
+/**
+ * Fährt ein Träger los, gehören seine Begleiter dazu, auch wenn sie nicht gewählt waren, und wer untätig in der Nähe liegt, schließt sich an.
+ * Schiffe, die der Spieler schon einzeln weggeschickt hat (`apart`), bleiben, wo sie sind.
+ */
 export function withEscorts(w: World, units: Unit[]): Unit[] {
   const ships = units.filter(isCarrier);
   if (!ships.length) return units;
-  const more = w.units.filter((u) => canEscort(u) && !units.includes(u) && ships.some((s) => s.team === u.team && (u.escort?.ship === s.id || (u.order === 'idle' && !u.escort && !u.target && u.stance === 'frei' && Math.hypot(u.x - s.x, u.z - s.z) < E.gather))));
+  const more = w.units.filter((u) => canEscort(u) && !u.apart && !units.includes(u) && ships.some((s) => s.team === u.team && (u.escort?.ship === s.id || (u.order === 'idle' && !u.escort && !u.target && u.stance === 'frei' && Math.hypot(u.x - s.x, u.z - s.z) < E.gather))));
   return [...units, ...more];
 }
 
-/** Nach dem Fahrbefehl: Schiffe um die mitfahrenden Träger ordnen. */
+/** Nach dem Fahrbefehl: Schiffe um die mitfahrenden Träger ordnen. Mehrere Träger bilden einen gemeinsamen Verband. */
 export function assignEscorts(units: readonly Unit[], x: number, z: number): void {
   const ships = units.filter(isCarrier);
   if (!ships.length) return;
-  const groups = new Map(ships.map((s) => [s, [] as Unit[]]));
-  // Gleichmäßig verteilen, jeder zum nächsten Träger, der noch Platz hat
-  const most = Math.ceil(units.filter(canEscort).length / ships.length);
-  for (const u of units.filter(canEscort)) {
-    const ship = [...ships].sort((a, b) => Math.hypot(a.x - u.x, a.z - u.z) - Math.hypot(b.x - u.x, b.z - u.z)).find((s) => groups.get(s)!.length < most)!;
-    groups.get(ship)!.push(u);
-  }
-  for (const [ship, list] of groups) {
-    // Schon beim Losfahren auf den neuen Kurs ausgerichtet, sonst schwenkt der ganze Ring erst unterwegs
-    if (Math.hypot(x - ship.x, z - ship.z) > ship.def.body.length) ship.ring = Math.atan2(x - ship.x, z - ship.z);
-    formRing(ship, list);
-  }
+  // Der in der Mitte führt
+  const [mx, mz] = [ships.reduce((n, s) => n + s.x, 0) / ships.length, ships.reduce((n, s) => n + s.z, 0) / ships.length];
+  const [lead, ...sisters] = [...ships].sort((a, b) => Math.hypot(a.x - mx, a.z - mz) - Math.hypot(b.x - mx, b.z - mz) || a.id - b.id);
+  // Schon beim Losfahren auf den neuen Kurs ausgerichtet, sonst schwenkt der ganze Ring erst unterwegs
+  if (Math.hypot(x - lead!.x, z - lead!.z) > lead!.def.body.length) lead!.ring = Math.atan2(x - lead!.x, z - lead!.z);
+  formRing(lead!, units.filter(canEscort), sisters);
 }
 
 /** Beim Angriff bleibt ein Teil der Schiffe als Schutz beim Träger. Gibt zurück, wer bleibt. */
@@ -89,10 +101,10 @@ export function keepGuard(ships: readonly Unit[], units: readonly Unit[]): Unit[
   return stay;
 }
 
-/** Der Ring schwenkt langsam mit, der Träger fährt so, dass alle mitkommen, und wartet auf Nachzügler. */
+/** Der Ring schwenkt langsam mit. Der Träger fährt so, dass alle mitkommen, und nimmt etwas Fahrt weg, wenn jemand weit zurückhängt. */
 export function stepEscorts(w: World, dt: number): void {
   for (const ship of w.units) {
-    if (!isCarrier(ship)) continue;
+    if (!isCarrier(ship) || ship.escort) continue;
     const list = escortsOf(w, ship);
     ship.pace = undefined;
     if (!list.length) {
@@ -100,84 +112,75 @@ export function stepEscorts(w: World, dt: number): void {
       continue;
     }
     const before = ship.ring ?? ship.heading;
-    if (ship.speed > 0.4) ship.ring = wrapAngle(before + clamp(wrapAngle(ship.heading - before), -E.swing * dt, E.swing * dt));
-    const late = list.some((u) => !u.target && Math.hypot(...minus(placeOf(ship, u.escort!), u)) > E.late);
-    ship.pace = Math.min(...list.map((u) => u.def.speed)) * E.pace * (late ? E.wait : 1);
+    if (sails(ship)) ship.ring = wrapAngle(before + clamp(wrapAngle(courseOf(ship) - before), -E.swing * dt, E.swing * dt));
+    const behind = Math.max(...list.map((u) => (u.target ? 0 : -offset(ship, u).ahead)));
+    ship.pace = Math.min(...list.map((u) => u.def.speed)) * E.pace * (behind > E.late ? E.wait : 1);
   }
 }
-const minus = ([x, z]: [number, number], u: Unit): [number, number] => [x - u.x, z - u.z];
 
-/** Dem Träger hinterher, um Inseln herum. Das Ziel springt in groben Schritten mit, damit nicht ständig neue Wege berechnet werden. */
-function follow(w: World, u: Unit, ship: Unit, dt: number): void {
-  const [x, z] = [ship.x, ship.z].map((v) => (Math.floor(v / E.coarse) + 0.5) * E.coarse) as [number, number];
-  const goal = cellAt(...(SEA_ROOM[cellAt(x, z)]! >= E.room ? [x, z] as const : [ship.x, ship.z] as const));
-  if (Math.hypot(ship.x - u.x, ship.z - u.z) < ship.def.body.length / 2 + u.def.body.length / 2 + 6) {
-    u.speed = 0;
-    return;
-  }
-  moveTowards(w, u, ship.x, ship.z, (wide) => fieldToCell(w, goal, wide), dt, E.arrive);
+const sails = (ship: Unit): boolean => ship.order === 'move' || ship.order === 'attackMove';
+/** Wohin der Träger will, nicht wohin er beim Wenden gerade zeigt. */
+const courseOf = (ship: Unit): number => (ship.waypoint && Math.hypot(ship.waypoint[0] - ship.x, ship.waypoint[1] - ship.z) > 8 ? Math.atan2(ship.waypoint[0] - ship.x, ship.waypoint[1] - ship.z) : ship.heading);
+
+/** Lage zum eigenen Platz im Ring: vor ihm oder dahinter, und seitlich. */
+function offset(ship: Unit, u: Unit): { ahead: number; aside: number } {
+  const [x, z] = placeOf(ship, u.escort!);
+  const h = ship.ring ?? ship.heading;
+  const [dx, dz] = [u.x - x, u.z - z];
+  return { ahead: dx * Math.sin(h) + dz * Math.cos(h), aside: dx * Math.cos(h) - dz * Math.sin(h) };
 }
 
-/** Hält den Platz im Ring. false = kein Geleit oder gerade im Gefecht, dann gilt die übliche Bewegung. */
+/**
+ * Hält den Platz im Ring. false = kein Geleit oder gerade im Gefecht, dann gilt die übliche Bewegung.
+ * Unterwegs steuert jeder einen Punkt weit VOR seinem Platz an. So dreht niemand um: Wer zurückhängt, holt auf, wer zu weit vorn ist, wird nur langsamer.
+ */
 export function keepStation(w: World, u: Unit, dt: number): boolean {
   if (!u.escort || (u.order !== 'move' && u.order !== 'attackMove' && u.order !== 'idle')) return false;
   const ship = w.units.find((s) => s.id === u.escort!.ship);
   if (!ship || !isCarrier(ship)) {
     u.escort = null;
+    u.pace = undefined;
     standHere(u);
     return false;
   }
   // Wer dem Träger zu nahe kommt, wird bekämpft, aber niemand jagt über das halbe Meer
   if (u.target && u.order !== 'move') {
-    if (Math.hypot(u.target.x - ship.x, u.target.z - ship.z) < E.leash) return false;
+    if (Math.hypot(u.target.x - ship.x, u.target.z - ship.z) < E.leash) {
+      u.pace = undefined;
+      return false;
+    }
     u.target = null;
   }
   u.line = null;
-  const under = ship.order === 'move' || ship.order === 'attackMove';
   const h = ship.ring ?? ship.heading;
-  let [x, z] = placeOf(ship, u.escort);
-  // Kein Platz am Ufer: enger heran, zur Not ins Kielwasser
-  for (const k of [0.72, 0.5]) if (SEA_ROOM[cellAt(x, z)]! < E.room) [x, z] = placeOf(ship, { ahead: u.escort.ahead * (k + 0.2), aside: u.escort.aside * k });
-  // In engen Fahrwassern folgen sie hintereinander im Kielwasser
-  if (SEA_ROOM[cellAt(x, z)]! < E.room) [x, z] = placeOf(ship, { ahead: -(ship.def.body.length / 2 + E.ahead * u.escort.rank), aside: 0 });
-  if (SEA_ROOM[cellAt(x, z)]! < E.room) [x, z] = [ship.x, ship.z];
-  const [dx, dz] = [x - u.x, z - u.z];
-  const far = Math.hypot(dx, dz);
-  if (!under && far < E.arrive) {
-    u.speed = 0;
-    if (u.order !== 'idle') standHere(u);
-    [u.homeX, u.homeZ] = [u.x, u.z];
-    return true;
-  }
-  const late = far > E.join;
-  if (late) {
-    // Weit weg und Land dazwischen: Dann führt der übliche Weg um Inseln und Untiefen herum
-    if (!lineIsFree(w, u.x, u.z, x, z, u.def.body.width / 2)) {
-      follow(w, u, ship, dt);
-      return true;
-    }
-  }
-  // Unterwegs zum Platz darf es sich an den Nachbarn vorbeischieben
-  if (far > E.slip) u.squeezeFor = Math.max(u.squeezeFor, 0.5);
   const [sin, cos] = [Math.sin(h), Math.cos(h)];
-  const ahead = dx * sin + dz * cos;
-  const aside = dx * cos - dz * sin;
-  let wanted = under && !late ? h + clamp(aside * E.cut, -1.1, 1.1) : Math.atan2(dx, dz);
-  // Nicht quer durch den Träger: Liegt er im Weg, erst Abstand gewinnen
-  const mine = { ahead: (u.x - ship.x) * sin + (u.z - ship.z) * cos, aside: (u.x - ship.x) * cos - (u.z - ship.z) * sin };
-  if (Math.abs(mine.aside) < ship.def.body.width / 2 + 7 && Math.abs(mine.ahead) < ship.def.body.length / 2 + 9) wanted = h + (mine.aside >= 0 ? 0.4 : -0.4);
-  helm(w, u, wanted, dt);
-  const aligned = Math.max(0.12, Math.cos(wrapAngle(wanted - u.heading)));
-  const pace = late ? u.def.speed : under ? clamp(ship.speed + ahead * E.catchUp + Math.abs(aside) * 0.05, 0.2, u.def.speed) : Math.min(u.def.speed, far * 0.22 + 0.6);
-  u.speed += (pace * aligned - u.speed) * Math.min(1, dt * 0.9);
-  const [nx, nz] = [u.x + Math.sin(u.heading) * u.speed * dt, u.z + Math.cos(u.heading) * u.speed * dt];
-  const bow = u.def.body.length / 2 + 3;
-  if (SEA_ROOM[cellAt(nx + Math.sin(u.heading) * bow, nz + Math.cos(u.heading) * bow)]! < 2) {
-    u.speed = 0;
-    // Vor dem Bug ist Land: Das übernimmt die gewöhnliche Wegsuche
-    follow(w, u, ship, dt);
+  const toGoal = Math.hypot(ship.goalX - ship.x, ship.goalZ - ship.z);
+  if (sails(ship) && toGoal > E.lead * 0.5) {
+    const { ahead } = offset(ship, u);
+    const top = u.def.speed;
+    u.pace = clamp(Math.max(ship.speed, ship.def.speed * 0.4) - ahead * E.catchUp, top * E.slowest, top);
+    // Solange er unterwegs ist, gilt keine Regel fürs Festhängen am Ziel
+    u.noProgressFor = 0;
+    const [sx, sz] = placeOf(ship, u.escort);
+    const reach = Math.min(E.lead, toGoal) + Math.max(0, ahead);
+    const [x, z] = [sx + sin * reach, sz + cos * reach];
+    // Führt der Weg durch enges Wasser oder um eine Insel, folgt jeder demselben Weg wie der Träger
+    if (inside(x, z) && SEA_ROOM[cellAt(x, z)]! >= E.room && lineIsFree(w, u.x, u.z, x, z, u.def.body.width / 2)) moveTowards(w, u, x, z, () => fieldToCell(w, ship.goalCell, true), dt, 0.5);
+    else moveTowards(w, u, ship.goalX, ship.goalZ, (wide) => fieldToCell(w, ship.goalCell, wide), dt, 0.5);
     return true;
   }
-  shift(w, u, nx - u.x, nz - u.z);
+  // Der Träger liegt oder ist gleich da: auf den endgültigen Platz
+  u.pace = undefined;
+  const at = sails(ship) ? { x: ship.goalX, z: ship.goalZ } : ship;
+  const spot = (k: number): [number, number] => [at.x + (sin * u.escort!.ahead + cos * u.escort!.aside) * k, at.z + (cos * u.escort!.ahead - sin * u.escort!.aside) * k];
+  // Kein Platz am Ufer: enger heran, sonst bleibt es, wo es ist
+  const free = [1, 0.8, 0.62].map(spot).find(([x, z]) => inside(x, z) && SEA_ROOM[cellAt(x, z)]! >= E.room);
+  const close = Math.max(E.arrive, u.def.body.length * E.near);
+  if (!free || Math.hypot(free[0] - u.x, free[1] - u.z) < close || moveTowards(w, u, free[0], free[1], (wide) => fieldToCell(w, cellAt(...free), wide), dt)) {
+    u.speed = 0;
+    if (u.order !== 'idle' && !sails(ship)) standHere(u);
+    [u.homeX, u.homeZ] = [u.x, u.z];
+  }
   return true;
 }
+const inside = (x: number, z: number): boolean => x > 4 && z > 4 && x < WORLD - 4 && z < WORLD - 4;

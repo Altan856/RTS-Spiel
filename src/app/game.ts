@@ -1090,6 +1090,7 @@ export class Game {
         this.audio.play('boom', e, 1.1);
         break;
       case 'killed':
+        if (e.entity.kind === 'unit' && e.entity.def.squadron && e.entity.team === HUMAN) this.showToast('Träger gesunken! Seine fliegenden Jets verschießen noch alles, was sie haben');
         this.session.selection.delete(e.entity);
         if (e.entity.kind === 'unit' && e.entity.sortie) this.showToast(e.entity.team === HUMAN ? 'Eines deiner Einsatzflugzeuge wurde abgeschossen' : 'Feindliches Einsatzflugzeug abgeschossen!', e.entity.team !== HUMAN);
         break;

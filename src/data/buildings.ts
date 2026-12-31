@@ -138,7 +138,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   handel: {
     name: 'Handelsposten', text: 'Dauerhaftes Einkommen, auch wenn die Lager leer sind.', cost: 2000, size: 5, scale: 1.60, hp: 900, power: -2, buildTime: 14,
-    requires: 'raffinerie', sight: 8, height: 7.2, income: 13, limit: 5,
+    requires: 'raffinerie', sight: 8, height: 7.2, income: 20, limit: 5,
   },
   gefaengnis: {
     name: 'Gefängnis', text: 'Für abgesprungene Piloten und schwer Verletzte. Deine Soldaten nehmen sie fest, sobald sie danebenstehen. Jede Einlieferung bringt Geld, jeder Häftling laufend noch etwas mehr. Fällt das Gebäude, brechen alle aus.', cost: 800, size: 5, scale: 1.60, hp: 1500, power: -1, buildTime: 10,
@@ -163,14 +163,14 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   wohnhaus: { name: 'Wohnhaus', text: 'Leeres Haus, bietet Soldaten Deckung.', cost: 0, size: 3, hp: 1300, power: 0, buildTime: 1, sight: 11, height: 5, civil: { capacity: 6 } },
   hochhaus: { name: 'Wohnblock', text: 'Hoher Wohnblock mit weiter Sicht.', cost: 0, size: 3, hp: 2200, power: 0, buildTime: 1, sight: 15, height: 9.5, civil: { capacity: 10 } },
   lagerhalle: { name: 'Lagerhalle', text: 'Große Halle, bietet Soldaten Deckung.', cost: 0, size: 4, hp: 1700, power: 0, buildTime: 1, sight: 10, height: 5, civil: { capacity: 8 } },
-  oelpumpe: { name: 'Ölpumpe', text: 'Bringt Vorräte, solange sie besetzt ist.', cost: 0, size: 3, hp: 1500, power: 0, buildTime: 1, sight: 9, height: 5.5, civil: { capacity: 3, income: 7 } },
+  oelpumpe: { name: 'Ölpumpe', text: 'Bringt Vorräte, solange sie besetzt ist.', cost: 0, size: 3, hp: 1500, power: 0, buildTime: 1, sight: 9, height: 5.5, civil: { capacity: 3, income: 10 } },
   buero: { name: 'Bürohaus', text: 'Glasfassade, viele Stockwerke, weite Sicht.', cost: 0, size: 4, hp: 2600, power: 0, buildTime: 1, sight: 16, height: 11, civil: { capacity: 12 } },
   laden: { name: 'Ladenzeile', text: 'Geschäfte unten, Wohnungen oben. Gute Deckung.', cost: 0, size: 4, hp: 1500, power: 0, buildTime: 1, sight: 10, height: 5, civil: { capacity: 8 } },
-  tankstelle: { name: 'Tankstelle', text: 'Bringt Vorräte, solange sie besetzt ist. Brennt gut.', cost: 0, size: 4, hp: 1000, power: 0, buildTime: 1, sight: 9, height: 4, civil: { capacity: 4, income: 5 } },
+  tankstelle: { name: 'Tankstelle', text: 'Bringt Vorräte, solange sie besetzt ist. Brennt gut.', cost: 0, size: 4, hp: 1000, power: 0, buildTime: 1, sight: 9, height: 4, civil: { capacity: 4, income: 8 } },
   altbau: { name: 'Altbau', text: 'Altes Stadthaus mit Ziegeldach, dicke Mauern.', cost: 0, size: 3, hp: 1700, power: 0, buildTime: 1, sight: 12, height: 6.5, civil: { capacity: 8 } },
   hotel: { name: 'Hotel', text: 'Viele Zimmer, viele Fenster. Platz für einen ganzen Trupp.', cost: 0, size: 4, hp: 2300, power: 0, buildTime: 1, sight: 14, height: 9, civil: { capacity: 14 } },
   glasturm: { name: 'Glasturm', text: 'Das höchste Haus der Stadt, von hier sieht man am weitesten.', cost: 0, size: 4, hp: 3000, power: 0, buildTime: 1, sight: 19, height: 15, civil: { capacity: 12 } },
-  markthalle: { name: 'Markthalle', text: 'Bringt Vorräte, solange sie besetzt ist.', cost: 0, size: 4, hp: 1500, power: 0, buildTime: 1, sight: 10, height: 4, civil: { capacity: 6, income: 5 } },
+  markthalle: { name: 'Markthalle', text: 'Bringt Vorräte, solange sie besetzt ist.', cost: 0, size: 4, hp: 1500, power: 0, buildTime: 1, sight: 10, height: 4, civil: { capacity: 6, income: 8 } },
   parkhaus: { name: 'Parkhaus', text: 'Beton auf vier Etagen, hält viel aus.', cost: 0, size: 4, hp: 3200, power: 0, buildTime: 1, sight: 12, height: 5.5, civil: { capacity: 12 } },
   hq: { name: 'Hauptquartier', text: 'Herz der Basis. Bildet Bulldozer aus.', cost: 2500, size: 7, scale: 1.66, hp: 3200, power: 6, buildTime: 24, apron: 3, sight: 13, height: 11.5 },
 };

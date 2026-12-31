@@ -3,7 +3,7 @@ import { HILLS } from '../data/landscape';
 import { type Facing, turned, unturned } from '../core/facing';
 import { type BuildingDef, BUILDINGS, type BuildingType } from '../data/buildings';
 import { RULES } from '../data/rules';
-import { CELL, cellAt, GRID, groundAt, lakeField, ORE_AT, ROAD_CELLS, ROCK_CELLS, SEA_CELLS, SEA_ROOM, WORLD } from '../map/terrain';
+import { CELL, cellAt, CELLS, GRID, groundAt, lakeField, ORE_AT, ROAD_CELLS, ROCK_CELLS, SEA_CELLS, SEA_ROOM, WORLD } from '../map/terrain';
 import { HARBOUR } from '../data/ships';
 import { UNITS, type UnitType } from '../data/units';
 import { cellsUnder, doorOf, isWalled } from './pathing';
@@ -70,6 +70,57 @@ function slopeUnder(x: number, z: number, half: number): number {
 
 const isWater = (c: number): boolean => lakeField((c % GRID) + 0.5, Math.floor(c / GRID) + 0.5) > -0.02;
 
+let basinOf: Uint8Array | null = null;
+let openSea = new Uint8Array(0);
+/** Gehört diese Stelle zum großen Meer? Kleine abgeschnittene Becken und Buchten, aus denen kein Schiff herauskommt, zählen nicht. */
+export function inOpenSea(c: number): boolean {
+  if (basinOf !== SEA_ROOM) {
+    basinOf = SEA_ROOM;
+    const label = new Int32Array(CELLS).fill(-1);
+    const sizes: number[] = [];
+    for (let s = 0; s < CELLS; s++) {
+      if (label[s]! >= 0 || SEA_ROOM[s]! < HARBOUR.passage) continue;
+      const stack = [s];
+      label[s] = sizes.length;
+      let size = 0;
+      while (stack.length) {
+        const at = stack.pop()!;
+        size++;
+        const [x, z] = [at % GRID, Math.floor(at / GRID)];
+        for (const [nx, nz] of [[x - 1, z], [x + 1, z], [x, z - 1], [x, z + 1]] as const) {
+          const n = nz * GRID + nx;
+          if (nx < 0 || nz < 0 || nx >= GRID || nz >= GRID || label[n]! >= 0 || SEA_ROOM[n]! < HARBOUR.passage) continue;
+          label[n] = sizes.length;
+          stack.push(n);
+        }
+      }
+      sizes.push(size);
+    }
+    const most = Math.max(0, ...sizes);
+    openSea = Uint8Array.from(label, (l) => (l >= 0 && sizes[l]! > most * HARBOUR.basinShare ? 1 : 0));
+  }
+  return openSea[c] === 1;
+}
+
+/** Reede: freier Ankerplatz ein Stück vor dem Hafen, damit neue Schiffe den Kai räumen. */
+export function roadstead(w: World, type: UnitType, b: Building): [x: number, z: number] | null {
+  const { length } = UNITS[type].body;
+  const { near, far, step, deep } = HARBOUR.road;
+  const others = w.units.filter((u) => u.def.armor === 'ship' && !u.dead).map((u) => ({ len: u.def.body.length, at: u.order === 'move' || u.order === 'attackMove' ? [u.goalX, u.goalZ] : [u.x, u.z] }));
+  for (let r = near; r <= far; r += step) {
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const [x, z] = [b.x + Math.sin(a) * r, b.z + Math.cos(a) * r];
+      if (x < 12 || z < 12 || x > WORLD - 12 || z > WORLD - 12) continue;
+      const c = cellAt(x, z);
+      if (SEA_ROOM[c]! < deep || !inOpenSea(c)) continue;
+      if (others.some((o) => Math.hypot(o.at[0]! - x, o.at[1]! - z) < (o.len + length) * 0.55 + 4)) continue;
+      return [x, z];
+    }
+  }
+  return null;
+}
+
 /** Nächste Stelle mit tiefem Wasser direkt am Hafen, -1 wenn es keine gibt. */
 export function launchCell(w: World, x: number, z: number, half: number): number {
   let best = -1;
@@ -78,7 +129,7 @@ export function launchCell(w: World, x: number, z: number, half: number): number
   for (const c of cellsInside(x - half - reach, z - half - reach, x + half + reach, z + half + reach)) {
     const [cx, cz] = [((c % GRID) + 0.5) * CELL, (Math.floor(c / GRID) + 0.5) * CELL];
     const out = Math.max(Math.abs(cx - x), Math.abs(cz - z)) - half;
-    if (SEA_ROOM[c]! < HARBOUR.room || w.occupied[c] || out < 1.5) continue;
+    if (SEA_ROOM[c]! < HARBOUR.room || w.occupied[c] || out < 1.5 || !inOpenSea(c)) continue;
     const d = Math.abs(out - 5);
     if (d < nearest) [nearest, best] = [d, c];
   }
@@ -95,7 +146,7 @@ export function launchSpot(w: World, type: UnitType, b: Building): [x: number, z
   let best: [number, number] | null = null;
   let least = Infinity;
   for (const c of cellsInside(b.x - reach, b.z - reach, b.x + reach, b.z + reach)) {
-    if (SEA_ROOM[c]! < room || w.occupied[c]) continue;
+    if (SEA_ROOM[c]! < room || w.occupied[c] || !inOpenSea(c)) continue;
     const [cx, cz] = [((c % GRID) + 0.5) * CELL, (Math.floor(c / GRID) + 0.5) * CELL];
     const out = Math.max(Math.abs(cx - b.x), Math.abs(cz - b.z)) - half;
     // Der Bug zeigt vom Hafen weg, das Heck darf nicht in den Kai ragen

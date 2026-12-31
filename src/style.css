@@ -1858,6 +1858,27 @@ button:focus-visible {
   text-align: center;
   color: var(--dim);
 }
+/* Viele Arten auf einmal: schmaler, damit alle in einer Reihe bleiben */
+#squads.tight {
+  column-gap: 3px;
+}
+#squads.tight .kind {
+  width: 50px;
+}
+#squads.tight .kind .ico {
+  left: 5px;
+  top: 6px;
+  width: 18px;
+  height: 18px;
+}
+#squads.tight .kind b {
+  right: 4px;
+  font-size: 14px;
+}
+#squads.tight .kind span {
+  font-size: 10px;
+  letter-spacing: -0.2px;
+}
 #squads hr {
   width: 1px;
   height: 44px;

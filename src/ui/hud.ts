@@ -345,6 +345,8 @@ export class Hud {
     const box = byId('squads');
     if (key !== this.squadsShown) {
       this.squadsShown = key;
+      // Ab fünf Arten schmaler, damit alle in eine Reihe passen
+      box.classList.toggle('tight', kinds.length >= 5);
       box.innerHTML = kinds.map(({ k }) => `<button class="kind" data-k="${k}" title="Alle wählen: ${KINDS[k].label}, zweimal nur die im Bild (${this.keys.label(KINDS[k].key)})">${KIND_ICONS[k]}<b></b><span>${KINDS[k].label}</span></button>`).join('') + '<hr>' + groups.map((g) => `<button data-n="${g.n}" aria-label="Gruppe ${g.n}">${this.thumbnail(this.leadOf(g.units))}<b>${g.n}</b><em></em><i></i></button>`).join('') +
         (canSave ? '<button class="new">+ Gruppe</button>' : '');
       for (const b of box.querySelectorAll<HTMLElement>('button')) b.onclick = () => (b.dataset.k ? this.actions.selectKind(b.dataset.k as Kind) : b.dataset.n ? this.actions.recallGroup(Number(b.dataset.n)) : this.actions.saveGroup());

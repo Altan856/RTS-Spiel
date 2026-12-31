@@ -56,6 +56,8 @@ export const FLIGHT = {
   repairRate: 0.05,
   /** Ohne Flughafen geht der Treibstoff aus: Verlust je Sekunde. */
   strandedLoss: 0.035,
+  /** Bordjets nach dem Untergang ihres Trägers: Anteil, der sich nach der letzten Rakete auf ein Ziel stürzt, wie weit es dafür weg sein darf, Schaden und Umkreis. */
+  stray: { dives: 0.4, reach: 80, damage: 170, splash: 4 },
   /** Unter dieser Höhe treffen auch Bodenwaffen. */
   groundedBelow: 1.6,
 };

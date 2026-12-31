@@ -172,6 +172,9 @@ function carryOut(w: World, team: Team, c: Command): string {
         if (ships.length && !units.length) return OK;
       }
       setFree(units);
+      // Einzeln weggeschickte Schiffe holt sich der Träger nicht von selbst zurück
+      const led = units.some(isCarrier);
+      for (const u of units) if (canEscort(u)) u.apart = !led;
       // Landungsboote auf Land geschickt: an den Strand davor, Klappe auf, Truppen rücken vor
       if (!SEA_CELLS[cellAt(c.x, c.z)]) {
         const boats = units.filter(isLandingCraft);
@@ -336,7 +339,7 @@ function carryOut(w: World, team: Team, c: Command): string {
       const carrier = ownUnits(w, team, [c.carrier])[0];
       if (!carrier?.def.carries) return 'Das hat keine Plätze';
       const near = w.units
-        .filter((u) => u.team === team && !u.dead && u.order === 'idle' && u.type !== 'bulldozer' && u.type !== 'sammler' && !u.flight && canBoard(u, carrier) && Math.hypot(u.x - carrier.x, u.z - carrier.z) < TRANSPORT.callFrom)
+        .filter((u) => u.team === team && !u.dead && u.order === 'idle' && u.type !== 'bulldozer' && u.type !== 'sammler' && !u.flight && canBoard(u, carrier) && Math.hypot(u.x - carrier.x, u.z - carrier.z) < (isLandingCraft(carrier) ? TRANSPORT.callToShore : TRANSPORT.callFrom))
         // Soldaten zuerst, dann die nächsten
         .sort((a, b) => Number(isInfantry(b)) - Number(isInfantry(a)) || Math.hypot(a.x - carrier.x, a.z - carrier.z) - Math.hypot(b.x - carrier.x, b.z - carrier.z));
       if (!near.length) return 'Keine freien Truppen in der Nähe';
@@ -408,7 +411,7 @@ function carryOut(w: World, team: Team, c: Command): string {
 
 function ownUnits(w: World, team: Team, ids: number[]): Unit[] {
   const wanted = new Set(ids);
-  return w.units.filter((u) => u.team === team && !u.dead && !u.sortie && !u.def.hauler && wanted.has(u.id));
+  return w.units.filter((u) => u.team === team && !u.dead && !u.sortie && !u.stray && !u.def.hauler && wanted.has(u.id));
 }
 /** Transportflugzeuge hören nur auf Start, Rückruf, Ein- und Aussteigen. */
 const ownPlanes = (w: World, team: Team, ids: number[]): Unit[] => w.units.filter((u) => u.team === team && !u.dead && u.def.hauler && ids.includes(u.id));

@@ -33,10 +33,12 @@ export const wayInTurn = (u: Unit): number => 1 - HELM.drag * Math.min(1, Math.a
 
 /** Maschine aus: Hat sich das Schiff in diesem Schritt nicht selbst bewegt, gleitet es mit dem Rest seiner Fahrt aus. */
 export function glide(w: World, u: Unit, x: number, z: number, heading: number, speed: number, dt: number): void {
-  if (u.landAt || u.berth !== undefined || u.exit || u.stun > 0) {
+  if (u.exit || u.stun > 0) {
     u.yaw = 0;
     return;
   }
+  // Auf dem Weg zum Liegeplatz steuert das Boot selbst. Das Ruder darf hier nicht zurückgestellt werden, sonst greift es nie
+  if (u.landAt || u.berth !== undefined) return;
   if (u.heading === heading && u.yaw) {
     u.yaw *= Math.max(0, 1 - dt * HELM.settle);
     if (Math.abs(u.yaw) < 0.004) u.yaw = 0;

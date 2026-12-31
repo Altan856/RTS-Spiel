@@ -59,7 +59,7 @@ const ids = (list: { id: number }[]): number[] => list.map((e) => e.id);
 export const isPower = (tool: Tool): tool is PowerType => tool in POWERS;
 
 /** Bordjets an Deck gehören zum Träger, in der Luft lassen sie sich einzeln antippen. */
-const onDeck = (u: Unit): boolean => u.sortie !== null || u.def.crew === true && u.flight !== null && u.flight.phase !== 'fly' && u.flight.phase !== 'home';
+const onDeck = (u: Unit): boolean => u.sortie !== null || u.stray !== undefined || u.def.crew === true && u.flight !== null && u.flight.phase !== 'fly' && u.flight.phase !== 'home';
 
 export class Actions {
   /** Gespeicherte Gruppen, Nummer 1 bis 9. */
