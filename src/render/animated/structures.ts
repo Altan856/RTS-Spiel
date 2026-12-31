@@ -6,7 +6,7 @@ import type { Team } from '../../sim/types';
 import { InstanceBatch, paintFor, pose } from '../instances';
 import { type Model } from '../models/assets';
 import { ducking } from '../bridges';
-import type { Deform } from '../fog';
+import { type Deform, shadowMaterial } from '../fog';
 import { surfaceMaterial } from '../surface';
 
 const SHADOWS = { castShadow: true, receiveShadow: true };
@@ -178,20 +178,57 @@ function nozzleOf(g: THREE.BufferGeometry): { x: number; y: number; z: number } 
   return n ? { x: x / n, y: y / n, z: z / n - 0.1 } : { x: 0.27, y: 0.05, z: -2.9 };
 }
 
+/** Bewegliches am Jet, siehe `tools/models/airframe.ts`: Ruder, Leitwerk, Kanzel, Schachtklappen, Lasten, dazu ein abgebrochener Flügel. */
+const AIRFRAME: Deform = {
+  key: 'jet',
+  code: `
+    attribute vec4 _a;
+    attribute vec2 _b;
+    attribute vec4 iCtl; // Querruder, Leitwerk, Kanzel, Schacht
+    attribute vec4 iJet; // Lasten 0 bis 1, Schaden, fehlender Flügel, nur dieser Flügel
+    varying float vDamage;
+    varying vec3 vLocal;
+    void swing(inout vec2 p, inout vec2 n, vec2 c, float a) {
+      mat2 r = mat2(cos(a), sin(a), -sin(a), cos(a));
+      p = r * (p - c) + c;
+      n = r * n;
+    }
+    void deform(inout vec3 p, inout vec3 n) {
+      vDamage = iJet.y;
+      vLocal = p * 2.2;
+      vec2 hinge = vec2(_a.y, _a.z);
+      if (_a.x > 5.5) { if (_a.y > iJet.x) p = vec3(_b.x, _b.y + .1, _a.z); }
+      else if (_a.x > 4.5) swing(p.xy, n.xy, vec2(_b.x, _a.y), _a.w * iCtl.w);
+      else if (_a.x > 3.5) swing(p.yz, n.yz, hinge, -iCtl.z);
+      else if (_a.x > 2.5) swing(p.xz, n.xz, vec2(_b.x, _a.z), iCtl.x * .8);
+      else if (_a.x > 1.5) swing(p.yz, n.yz, hinge, (iCtl.y + iCtl.x * _a.w * .35) * _b.y);
+      else if (_a.x > .5) swing(p.yz, n.yz, hinge, iCtl.x * _a.w);
+      if (iJet.z * p.x > .8) p = vec3(iJet.z * .7, .05, -.6);
+      if (iJet.w != 0. && iJet.w * p.x < .8) p = vec3(iJet.w * .8, .05, -.6);
+    }`,
+};
+
+/** Wie der Jet gerade steht: Ruder in Bogenmaß, sonst 0 bis 1. `lost`, `only`: −1 oder 1 für den linken oder rechten Flügel. */
+export interface JetState { aileron?: number; elevator?: number; canopy?: number; doors?: number; load?: number; damage?: number; lost?: number; only?: number }
+
 export class JetRenderer {
   private readonly batches: Record<string, { hull: InstanceBatch; gear: InstanceBatch; prop: InstanceBatch | null }> = {};
   /** Nabe des Propellers, wenn es einer ist. */
   private readonly hub: THREE.Vector3 | null;
   /** Rechte Düse im Modell, links liegt sie gespiegelt. */
   readonly nozzle: { x: number; y: number; z: number };
+  /** Ältere Modelle ohne Markierungen bleiben starr. */
+  private readonly moves: boolean;
 
   constructor(scene: THREE.Scene, model: Model) {
     this.hub = model.parts.rotor?.at ?? null;
     this.nozzle = nozzleOf(model.parts.hull!.geometry);
+    this.moves = model.parts.hull!.geometry.hasAttribute('_a');
     for (const burnt of [false, true]) {
       const material = surfaceMaterial(model.maps, { burnt });
+      const hull = this.moves ? surfaceMaterial(model.maps, { burnt, deform: AIRFRAME, damage: !burnt }) : material;
       this.batches[`${burnt}`] = {
-        hull: new InstanceBatch(scene, model.parts.hull!.geometry, material, SHADOWS, 4),
+        hull: new InstanceBatch(scene, model.parts.hull!.geometry, hull, this.moves ? { ...SHADOWS, depthMaterial: shadowMaterial(AIRFRAME), attributes: { iCtl: 4, iJet: 4 } } : SHADOWS, 4),
         gear: new InstanceBatch(scene, model.parts.gear!.geometry, material, SHADOWS, 4),
         prop: model.parts.rotor ? new InstanceBatch(scene, model.parts.rotor.geometry, material, SHADOWS, 4) : null,
       };
@@ -206,12 +243,15 @@ export class JetRenderer {
     for (const b of Object.values(this.batches)) for (const p of Object.values(b)) p?.end();
   }
 
-  draw(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, gear: boolean, burnt = false, scale = 1, spin = 0): void {
+  /** `gear`: Fahrwerk, 0 = eingefahren, 1 = draußen. */
+  draw(team: Team, x: number, y: number, z: number, pitch: number, heading: number, roll: number, gear: number, burnt = false, scale = 1, spin = 0, o: JetState = {}): void {
     const b = this.batches[`${burnt}`]!;
     paintFor(team);
     pose(x, y, z, scale, scale, scale, pitch, heading, roll, base);
-    b.hull.push(base);
-    if (gear) b.gear.push(base);
+    if (this.moves) b.hull.push(base, o.aileron ?? 0, o.elevator ?? 0, o.canopy ?? 0, o.doors ?? 0, o.load ?? 1, o.damage ?? 0, o.lost ?? 0, o.only ?? 0);
+    else if (!o.only) b.hull.push(base);
+    if (o.only) return;
+    if (gear > 0.02) b.gear.push(pose(0, (1 - gear) * 0.55, 0, 1, 0.4 + gear * 0.6, 1, 0, 0, 0, top).premultiply(base));
     if (b.prop && this.hub) b.prop.push(pose(this.hub.x, this.hub.y, this.hub.z, 1, 1, 1, 0, 0, spin, top).premultiply(base));
   }
 }

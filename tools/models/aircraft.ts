@@ -1,4 +1,5 @@
 /** Kampfjets Sperber und Habicht, dazu der Flugabwehrpanzer Stachel. Vorne ist +z. */
+import { articulate } from './airframe.ts';
 import { Mesh, type P2, type P3 } from './mesh.ts';
 import type { ModelSource } from './model.ts';
 import type { Decal, Livery } from './surface.ts';
@@ -134,14 +135,25 @@ function fittings(m: Mesh): void {
 
 export function jetSource(name: string, hull: Mesh, gear: Mesh, decals: Decal[], nozzles: P3[], livery?: Livery): ModelSource {
   fittings(hull);
-  const across = [2.15, 1.45, 0.75, 0.1, -0.45, -0.9, -1.6, -2.15].map((z) => ({ part: 'hull', normal: [0, 0, 1] as P3, offset: z, min: [-3.2, -0.6, -3.2] as P3, max: [3.2, 1.2, 2.6] as P3 }));
-  const along2 = [0.95, 1.45, 2.0, -0.95, -1.45, -2.0].map((x) => ({ part: 'hull', normal: [1, 0, 0] as P3, offset: x, min: [-3.2, -0.6, -2.9] as P3, max: [3.2, 0.6, 0.6] as P3 }));
+  console.log(`  beweglich: ${articulate(hull, name.endsWith('habicht'))}`);
+  // Blechstöße: am Rumpf rundum, auf den Flügeln schräg zur Vorderkante. Fein und nur wenig dunkler als der Lack
+  const fine = { width: 0.4, dark: 0.34 };
+  const across = [2.3, 1.75, 1.0, 0.35, -0.25, -0.85, -1.5, -2.1].map((z) => ({ ...fine, part: 'hull', normal: [0, 0, 1] as P3, offset: z, min: [-0.72, -0.7, -3.2] as P3, max: [0.72, 0.62, 2.7] as P3 }));
+  const wings = SIDES.flatMap((s) => {
+    const lean = 0.42;
+    const [c, n] = [Math.cos(lean), Math.sin(lean)];
+    const box = { min: [s > 0 ? 0.72 : -3.3, -0.4, -2.2] as P3, max: [s > 0 ? 3.3 : -0.72, 0.5, 0.6] as P3 };
+    return [
+      ...[-0.05, -0.62].map((o) => ({ ...fine, part: 'hull', normal: [s * n, 0, c] as P3, offset: o, ...box })),
+      ...[1.15, 1.95].map((x) => ({ ...fine, part: 'hull', normal: [1, 0, 0] as P3, offset: s * x, ...box })),
+    ];
+  });
   return {
     name, parts: [{ name: 'hull', mesh: hull }, { name: 'gear', mesh: gear }],
     surface: vehicleSurface({
-      livery, dustHeight: -9, dustAmount: 0.12, alone: ['gear'],
-      soot: nozzles.map((at) => ({ part: 'hull', at, radius: 0.6, strength: 0.75 })), decals,
-      seams: [...across, ...along2],
+      livery, dustHeight: -9, dustAmount: 0.12, alone: ['gear'], wear: 0.3, clean: true,
+      soot: nozzles.map((at) => ({ part: 'hull', at, radius: 0.6, strength: 0.6 })), decals,
+      seams: [...across, ...wings],
     }),
   };
 }

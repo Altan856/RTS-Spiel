@@ -270,3 +270,27 @@ export const VAPOUR = { from: 0.55, full: 1.35, rise: 7, fall: 2.6, width: 5.6, 
 /** Düsen und Flügelspitzen des allgemeinen Schwerbombers. Die der Länder stehen im Modell. */
 export const BOMBER: { jets: readonly (readonly [number, number, number])[]; tips: readonly [number, number] } = { jets: [-2.02, -1.28, 1.28, 2.02].map((x) => [x, -0.3, -4.3] as const), tips: [7.6, -3.7] };
 export const CONTRAIL = { bomber: { size: 0.75, life: 5.5, tint: [0.95, 0.97, 1, 0.5] }, jet: { size: 0.24, life: 1.7, tint: [0.96, 0.98, 1, 0.5] }, step: 1.8, tips: { sperber: [2.2, -1.3], habicht: [2.6, -0.6], frachter: [0, 0] } } as const;
+
+/** Kampfjets: Ausschläge der Ruder (Bogenmaß), Kanzel, Bombenschacht, Schäden, Nachbrenner, Landung. */
+export const JET = {
+  /** Querruder und Leitwerk je Drehgeschwindigkeit und Steigen, höchstens `most`. */
+  controls: { aileron: 0.34, elevator: 0.22, climb: 1.6, most: 0.5 },
+  /** Öffnungswinkel der Kanzel, so schnell geht sie auf, und so lange nach dem Abstellen. */
+  canopy: { open: 0.95, pace: 1.1, after: 0.7 },
+  /** Schachtklappen: Winkel, Tempo und so weit vor dem Abwurfpunkt. */
+  doors: { open: 1.35, pace: 3.2, before: 16 },
+  /** Unter diesen Anteilen an Leben: erste Löcher, Rauch, Feuer. */
+  damage: { holes: 0.85, smoke: 0.62, fire: 0.34 },
+  /** Nachbrenner: Länge und Dicke der Flamme bei voller Kraft, wie schnell sie wächst. */
+  burner: { length: 2.9, thick: 0.25, grow: 3 },
+  /** Fahrwerk: unter dieser Höhe draußen, darüber so weit einfahrend. */
+  gear: { below: 5.5, travel: 2.5 },
+  /** Bremsschirm: ab dieser Rollgeschwindigkeit, Abstand hinter dem Heck, Größe. */
+  chute: { above: 2.8, behind: 6, size: 0.85 },
+  /** Beim Abschuss bricht ein Flügel ab: ab diesem Anteil des Sturzes, so schnell trudelt er. */
+  wing: { at: 0.12, spin: 6.5, drift: 5 },
+  /** Der Pilot geht nach der Landung vom Jet weg: Startpunkt neben der Kanzel, Ziel und Sekunden, die er zu sehen ist. */
+  pilot: { from: [-1.5, 1.6], to: [-2.6, -7.5], wait: 1.4, seconds: 9 },
+  /** Gleitbombe: Flügel klappen in dieser Zeit aus. */
+  glider: { after: 0.18, unfold: 0.35 },
+} as const;

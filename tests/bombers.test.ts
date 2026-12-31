@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cruiseOf, FLIGHT } from '../src/data/airfield';
-import { BOMBING } from '../src/data/bombing';
+import { FLIGHT } from '../src/data/airfield';
+import { BOMBING, cruiseOf } from '../src/data/bombing';
 import { SHIELDS } from '../src/data/missiles';
 import { SORTIES } from '../src/data/sorties';
 import { BUILDINGS } from '../src/data/buildings';

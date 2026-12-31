@@ -33,3 +33,10 @@ export const SEA = {
   /** Wie stark Schiffe der Welle folgen: Höhe, Neigung längs und quer. */
   ship: { lift: 0.95, pitch: 0.8, roll: 0.75, most: 0.13 },
 } as const;
+
+/** Bugwelle: ab welchem Tempo und wann voll, Länge als Anteil der Schiffslänge, Höhe, Lage des Stevens und Breite im Verhältnis zum Schiff. */
+export const BOW = {
+  from: 1.2, full: 5.5, length: { base: 0.28, grow: 0.42 }, height: { base: 0.6, each: 0.045, most: 2.6 }, stem: 0.46, width: 0.95,
+  /** Gischt über dem Vordeck: nur in Fahrt, wenn der Bug so tief eintaucht (Bogenmaß), höchstens alle so viele Sekunden. */
+  spray: { speed: 3, dip: 0.035, every: 2.2 },
+} as const;

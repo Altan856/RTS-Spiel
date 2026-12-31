@@ -1,7 +1,7 @@
 /** Bodenmannschaft an Flughafen und Trägerdeck: Einweiser, Startzeichen am Katapult, Waffenwagen und Raketen für leere Jets. Nur Darstellung. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { GROUND_CREW as G } from '../data/animation';
+import { GROUND_CREW as G, JET } from '../data/animation';
 import { DECK, DECK_PLAN, shipScale } from '../data/ships';
 import { SEA_LEVEL } from '../data/map';
 import { heightAt } from '../map/terrain';
@@ -15,7 +15,8 @@ const K = shipScale('traeger');
 /** Ort, an dem die Leute stehen: Schiff, Jet oder Stellplatz. Alles darauf rechnet seitlich und nach vorn. */
 interface Frame { x: number; y: number; z: number; heading: number }
 interface Man { pose: SoldierPose; x: number; z: number; heading: number; rest: number; leg: number; seen: number }
-type Kind = 'deck' | 'waffen';
+type Kind = 'deck' | 'waffen' | 'pilot';
+const MODEL = { deck: 'decksmann', waffen: 'arbeiter', pilot: 'pilot' } as const;
 
 function cartGeometry(): THREE.BufferGeometry {
   const parts = [box(0.8, 0.12, 1.9, 0, 0.42, 0, '#6d7358'), box(0.08, 0.3, 1.5, -0.3, 0.6, 0, '#3b4144'), box(0.08, 0.3, 1.5, 0.3, 0.6, 0, '#3b4144'), box(0.06, 0.06, 0.9, 0, 0.4, 1.3, '#2b2f31')];
@@ -33,10 +34,12 @@ export class GroundCrew {
   private readonly cart: InstanceBatch;
   private readonly missile: InstanceBatch;
   private readonly men = new Map<string, Man>();
+  /** Jets, deren Pilot noch aussteigt: Sekunden seit dem Abstellen. */
+  private readonly returned = new Map<number, number>();
   private round = 0;
 
   constructor(scene: THREE.Scene, private readonly assets: ModelAssets) {
-    this.crews = { deck: new SoldierRenderer(scene, assets.soldiers.decksmann), waffen: new SoldierRenderer(scene, assets.soldiers.arbeiter) };
+    this.crews = { deck: new SoldierRenderer(scene, assets.soldiers.decksmann), waffen: new SoldierRenderer(scene, assets.soldiers.arbeiter), pilot: new SoldierRenderer(scene, assets.soldiers.pilot) };
     const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.2 });
     this.cart = new InstanceBatch(scene, cartGeometry(), paint, { castShadow: true, receiveShadow: true }, 8);
     this.missile = new InstanceBatch(scene, missileGeometry(), paint, { castShadow: true }, 32);
@@ -44,11 +47,11 @@ export class GroundCrew {
 
   begin(): void {
     this.round++;
-    for (const b of [this.crews.deck, this.crews.waffen, this.cart, this.missile]) b.begin();
+    for (const b of [...Object.values(this.crews), this.cart, this.missile]) b.begin();
   }
 
   end(): void {
-    for (const b of [this.crews.deck, this.crews.waffen, this.cart, this.missile]) b.end();
+    for (const b of [...Object.values(this.crews), this.cart, this.missile]) b.end();
     for (const [key, m] of this.men) if (this.round - m.seen > 30) this.men.delete(key);
   }
 
@@ -71,7 +74,7 @@ export class GroundCrew {
     }
     const heading = there ? face : Math.atan2(dx, dz);
     // Bewegt sich in den Maßen des Decks, damit die Füße nicht mit dem Schiff rutschen
-    moveSoldier(this.assets.soldiers[kind === 'deck' ? 'decksmann' : 'arbeiter'], m.pose, { x: m.x, z: m.z, heading, turret: heading, speed: 0, engaged: false, doing: there ? doing : pace > 3 ? 'fliehen' : (o.walk ?? 'frei_gehen') }, dt);
+    moveSoldier(this.assets.soldiers[MODEL[kind]], m.pose, { x: m.x, z: m.z, heading, turret: heading, speed: 0, engaged: false, doing: there ? doing : pace > 3 ? 'fliehen' : (o.walk ?? 'frei_gehen') }, dt);
     const [wx, wz] = spot(f, m.x, m.z);
     this.crews[kind].draw(team, { ...m.pose, x: wx, z: wz }, f.y, m.pose.heading + f.heading);
     return Object.assign(m, { there });
@@ -105,6 +108,14 @@ export class GroundCrew {
     for (const j of jets) {
       const fl = j.flight!;
       if (fl.slot < 0) continue;
+      // Gerade abgestellt: Der Pilot steigt aus und geht zur Halle
+      if (fl.phase === 'in') this.returned.set(j.id, 0);
+      const since = this.returned.get(j.id);
+      if (since !== undefined && fl.phase === 'parked') {
+        this.returned.set(j.id, since + dt);
+        if (since > JET.pilot.seconds) this.returned.delete(j.id);
+        else if (since > JET.pilot.wait) this.act(`p${j.id}`, 'pilot', base.team, { x: j.x, y: heightAt(j.x, j.z) + G.ground, z: j.z, heading: j.heading }, JET.pilot.to[0], JET.pilot.to[1], Math.PI, 'frei_stehen', dt, { from: JET.pilot.from });
+      }
       if (fl.phase === 'in' || fl.phase === 'rollout') {
         const s = slotOf(fl.slot);
         const f: Frame = { ...s, y: heightAt(s.x, s.z) + G.ground };

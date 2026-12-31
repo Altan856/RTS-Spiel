@@ -9,10 +9,10 @@ import { withFog } from './fog';
 import { CRATERS } from '../data/landscape';
 import { SORTIES } from '../data/sorties';
 import * as THREE from 'three';
-import { lerp, TAU } from '../core/math';
+import { clamp, lerp, TAU } from '../core/math';
 import { bombAt, interceptorAt, missileAt } from '../sim/missiles';
 import { type MissileKind, MISSILES } from '../data/missiles';
-import { CONTRAIL, HELI, EXPLOSION, SKY_HIT, RUIN, SHIPBREAK, TANK_WRECK, CLUSTER, FLAMES, FOUNTAINS, TRAILS } from '../data/animation';
+import { CONTRAIL, HELI, JET, EXPLOSION, SKY_HIT, RUIN, SHIPBREAK, TANK_WRECK, CLUSTER, FLAMES, FOUNTAINS, TRAILS } from '../data/animation';
 import { Fountains } from './earth';
 import { Trails } from './trails';
 import { Flames } from './flames';
@@ -179,6 +179,7 @@ export class Effects {
   private readonly debrisBatch: InstanceBatch;
   /** Fallende Bomben und Raketen der Superwaffen. */
   private readonly bombBatch: InstanceBatch;
+  private readonly gliderWings: InstanceBatch;
   private readonly scorchMarks: THREE.InstancedMesh;
   private scorchIndex = 0;
   private readonly craters: { x: number; z: number; radius: number; turn: number; age: number }[] = [];
@@ -248,6 +249,7 @@ export class Effects {
       new THREE.MeshStandardMaterial({ color: '#2c2723', roughness: 0.85, flatShading: true }),
       {}, 120, 120,
     );
+    this.gliderWings = new InstanceBatch(scene, new THREE.BoxGeometry(2.1, 0.035, 0.26), new THREE.MeshStandardMaterial({ color: '#8f9699', roughness: 0.5, metalness: 0.35 }), { castShadow: true }, 16);
     this.bombBatch = new InstanceBatch(
       scene,
       bombShape(),
@@ -1067,6 +1069,13 @@ export class Effects {
     if (chance(26, dt)) this.fire.add(x + mid() * 0.5, y, z + mid() * 0.5, 0, 0.3, 0, 0.35, 1.3, 0.3, [1, 0.55, 0.16, 0.9]);
   }
 
+  /** Angeschossener Jet: dünne graue Fahne, `burning` mit Feuer und schwarzem Qualm. */
+  woundedTrail(x: number, y: number, z: number, burning: boolean, dt: number): void {
+    const tone = burning ? 0.09 : 0.34;
+    if (chance(burning ? 38 : 24, dt)) this.smoke.add(x + mid() * 0.3, y, z + mid() * 0.3, mid() * 0.3, 0.3, mid() * 0.3, (burning ? 1.9 : 1.2) + rnd() * 0.5, 0.45, burning ? 2.4 : 1.5, [tone, tone, tone * 0.97, burning ? 0.55 : 0.32]);
+    if (burning && chance(30, dt)) this.fire.add(x + mid() * 0.25, y, z + mid() * 0.25, 0, 0.2, 0, 0.26, 0.95, 0.2, [1, 0.52, 0.14, 0.9]);
+  }
+
   /** Flammen und Qualm über einem Wrack, `age` in Sekunden seit dem Abschuss. */
   burningWreck(x: number, y: number, z: number, age: number, dt: number): void {
     const heat = Math.max(0, 1 - age / TANK_WRECK.fireFor);
@@ -1747,12 +1756,14 @@ export class Effects {
     this.projectileBatch.end();
     this.shellBatch.end();
     this.bombBatch.begin();
+    this.gliderWings.begin();
     this.droneBatch.begin();
     this.drawBombs(w, dt, alpha);
     this.drawInterceptors(w, dt, alpha);
     this.rocketBatch.end();
     this.droneBatch.end();
     this.bombBatch.end();
+    this.gliderWings.end();
   }
 
   /** Farbe der eigenen Raketenspuren aus der Ausrüstungskammer. */
@@ -1885,7 +1896,11 @@ export class Effects {
         const [nx, ny, nz] = bombAt(b, t - 0.03);
         const flat = Math.hypot(nx - x, nz - z);
         const size = b.kind === 'napalm' ? 1 : 0.7;
-        this.bombBatch.push(pose(x, y, z, size, size, size, Math.atan2(y - ny, flat || 1e-3), Math.atan2(b.x - b.drop.x, b.z - b.drop.z)));
+        const [tilt, course] = [Math.atan2(y - ny, flat || 1e-3), Math.atan2(b.x - b.drop.x, b.z - b.drop.z)];
+        this.bombBatch.push(pose(x, y, z, size, size, size, tilt, course));
+        // Gleitbomben der Jets klappen kurz nach dem Ausklinken Flügel aus
+        const open = clamp((b.drop.seconds - t - JET.glider.after) / JET.glider.unfold, 0, 1);
+        if (b.kind === 'jet' && open > 0) this.gliderWings.push(pose(x, y + 0.1, z, open, 1, 1, tilt, course));
         continue;
       }
       const ground = heightAt(b.x, b.z);

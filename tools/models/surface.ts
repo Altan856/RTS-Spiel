@@ -93,6 +93,9 @@ export interface Seam {
   offset: number;
   min: P3;
   max: P3;
+  /** Breite und Dunkelheit im Vergleich zur üblichen Fuge. */
+  width?: number;
+  dark?: number;
 }
 
 export interface SurfaceSpec {
@@ -124,6 +127,8 @@ export interface SurfaceSpec {
   noBottom?: string[];
   /** Wie verrostet, 0 = frisch lackiert, 1 = Schrott. */
   rust?: number;
+  /** Gepflegter Lack: glatter, und Zeichen sind sauber aufgemalt. */
+  clean?: boolean;
   /** Wie stark Farbe an Kanten abplatzt, 1 ist normal. */
   wear?: number;
   /** Bauabschnitt je Eckpunkt: Später gebaute Teile werfen auf frühere keinen Schatten. */
@@ -425,7 +430,7 @@ function shade(spec: SurfaceSpec, c: Point): Texel {
     base.setRGB(base.r * k(s.r * 0.35 + s.light * 0.65), base.g * k(s.g * 0.35 + s.light * 0.65), base.b * k(s.b * 0.35 + s.light * 0.65));
   }
 
-  let rough = 0.62 + noise(x * 6, y * 6, z * 6) * 0.06 + (material ? (1 - material.s.light) * 0.22 : 0);
+  let rough = (spec.clean ? 0.44 : 0.62) + noise(x * 6, y * 6, z * 6) * 0.06 + (material ? (1 - material.s.light) * 0.22 : 0);
   let metal = 0;
   let dark = 0;
   const all = (f: (color: THREE.Color) => void): void => f(base);
@@ -439,7 +444,7 @@ function shade(spec: SurfaceSpec, c: Point): Texel {
     const right = new THREE.Vector3().crossVectors(up, normal);
     const r = p.clone().sub(new THREE.Vector3(...d.at));
     if (Math.abs(r.dot(normal)) > 0.2) continue;
-    const mask = decalMask(d, r.dot(right) / d.size[0], r.dot(up) / d.size[1]) * step(-0.62, -0.42, noise(x * 13, y * 13, z * 13));
+    const mask = decalMask(d, r.dot(right) / d.size[0], r.dot(up) / d.size[1]) * (spec.clean ? 1 : step(-0.62, -0.42, noise(x * 13, y * 13, z * 13)));
     if (mask) base.lerp(d.color === 'team' ? TEAM_KEY : linear(d.color), mask * 0.92);
   }
 
@@ -589,7 +594,8 @@ function shade(spec: SurfaceSpec, c: Point): Texel {
   for (const s of spec.seams ?? []) {
     if (s.part !== c.part || x < s.min[0] || y < s.min[1] || z < s.min[2] || x > s.max[0] || y > s.max[1] || z > s.max[2]) continue;
     const d = Math.abs(x * s.normal[0] + y * s.normal[1] + z * s.normal[2] - s.offset);
-    dark += step(0.018, 0.007, d) * 0.7;
+    const w = s.width ?? 1;
+    dark += step(0.018 * w, 0.007 * w, d) * (s.dark ?? 0.7);
   }
   return { color: base, rough: clamp(rough, 0.05, 1), metal: clamp(metal), dark: clamp(dark) };
 }

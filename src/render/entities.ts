@@ -12,7 +12,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WALLS } from '../data/walls';
 import { clamp, lerp, lerpAngle, smoothstep, wrapAngle } from '../core/math';
-import { BOMBER, CONTRAIL, ELEVATION, VAPOUR, HELI, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SHIPBREAK, SOLDIER_MOTION, ASSEMBLY, BOARDING, TANK_HIT, TANK_WRECK, TURRETS } from '../data/animation';
+import { BOMB_RUN, FLIGHT } from '../data/airfield';
+import { BOMBING } from '../data/bombing';
+import { Burners } from './burners';
+import { BOMBER, CONTRAIL, ELEVATION, VAPOUR, HELI, JET, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SHIPBREAK, SOLDIER_MOTION, ASSEMBLY, BOARDING, TANK_HIT, TANK_WRECK, TURRETS } from '../data/animation';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import type { Look } from '../data/construction';
 import { COUNTRIES, type CountryType } from '../data/countries';
@@ -31,7 +34,7 @@ import { FlagRenderer } from './animated/flags';
 import {
   advanceDeath, type ClipName, dieSoldier, fireSoldier, jerkSoldier, moveSoldier, newSoldierPose, type SoldierPose, SoldierRenderer,
 } from './animated/soldiers';
-import { FreighterRenderer, JetRenderer, ShipRenderer, SpinningModel } from './animated/structures';
+import { FreighterRenderer, JetRenderer, type JetState, ShipRenderer, SpinningModel } from './animated/structures';
 import { TrackMarks } from './animated/trackMarks';
 import { BuildingLife } from './life';
 import { fireVehicle, isVehicle, moveVehicle, newVehiclePose, shakeVehicle, type TurretOffset, type VehiclePose, VehicleRenderer, type VehicleType } from './animated/vehicles';
@@ -158,6 +161,9 @@ const CRASH_SECONDS = CRASH.helicopter;
 /** So weit rutscht ein großes Flugzeug nach dem Aufschlag. */
 const CRASH_SLIDE = 11;
 
+/** Lage eines Fahrzeugs in der Luft oder auf See. Bei Jets dazu Ruder, Kanzel, Schacht und Schub, alles weich nachgeführt. */
+interface JetPose { roll: number; pitch: number; heading: number; speed?: number; vapour?: number; high?: number; aileron?: number; elevator?: number; canopy?: number; doors?: number; power?: number; parked?: number }
+
 export class EntityRenderer {
   /** Schlüssel überall: Aussehen des Landes und Art, ohne Aussehen gilt das Modell des Syndikats. */
   private readonly vehicles = new Map<string, VehicleRenderer>();
@@ -184,6 +190,7 @@ export class EntityRenderer {
   private readonly raftBatch: InstanceBatch;
   private readonly workshop: Workshop;
   private readonly groundCrew: GroundCrew;
+  private readonly burners: Burners;
   private readonly gunParts: GunParts;
   private readonly marks: TrackMarks;
   private readonly flags: FlagRenderer;
@@ -191,7 +198,7 @@ export class EntityRenderer {
   private vehiclePoses = new WeakMap<Unit, VehiclePose>();
   private soldierPoses = new WeakMap<Unit, SoldierPose>();
   private wreckPoses = new WeakMap<Wreck, VehiclePose>();
-  private banks = new WeakMap<Unit, { roll: number; pitch: number; heading: number; speed?: number; vapour?: number; high?: number }>();
+  private banks = new WeakMap<Unit, JetPose>();
   private blades = new WeakMap<Unit, number>();
   private landed = new WeakSet<Wreck>();
   private fallen: Fallen[] = [];
@@ -220,6 +227,7 @@ export class EntityRenderer {
     this.raftBatch = new InstanceBatch(scene, raftGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { castShadow: true, receiveShadow: true }, 8);
     this.workshop = new Workshop(scene);
     this.groundCrew = new GroundCrew(scene, assets);
+    this.burners = new Burners(scene);
     this.gunParts = new GunParts(scene);
     this.vapour = new Vapour(scene);
     this.marks = new TrackMarks(scene);
@@ -474,11 +482,12 @@ export class EntityRenderer {
 
   update(w: World, dt: number, alpha: number): void {
     this.time += dt;
+    this.burners.tick(this.time);
     this.countries = w.countries;
     this.climbers = w.units.filter((u) => u.onRope && u.fall > 0 && !u.dead);
     this.looks = perTeam(w.teams.length, (t) => COUNTRIES[w.countries[t]].look);
     const all = [
-      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), ...[...this.bombers.values()].map((b) => b.batch), this.vapour.batch, ...this.freighters.values(), ...this.chutes, this.canopies, this.rope, this.crate, this.raftBatch, this.workshop, this.groundCrew, this.gunParts,
+      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), ...[...this.bombers.values()].map((b) => b.batch), this.vapour.batch, ...this.freighters.values(), ...this.chutes, this.canopies, this.rope, this.crate, this.raftBatch, this.workshop, this.groundCrew, this.burners, this.gunParts,
     ];
     for (const r of all) r.begin();
     for (const s of this.ships.values()) s.time = this.time;
@@ -1088,13 +1097,15 @@ export class EntityRenderer {
     b.heading = heading;
     const alt = lerp(f.prevAlt, f.alt, alpha);
     const scale = JET_SCALE[type] ?? 1;
+    const state = this.jetState(u, b, turn, dt);
     // Das Deck liegt 0,9 unter der Höhe, mit der die Spiellogik rechnet.
     const y = (u.def.crew ? SEA_LEVEL - 0.9 : heightAt(x, z) * Math.max(0, 1 - alt / 6)) + alt + 0.9 * scale;
     // Ausweichmanöver: eine ganze Rolle, dabei fallen Täuschkörper
     const k = u.evade > 0 ? 1 - u.evade / FLARES.evadeSeconds : 0;
     const spin = k * k * (3 - 2 * k) * Math.PI * -2 * u.steerSide;
     if (u.evade > 0 && dt > 0) this.effects.flareTrail(x, y, z, dt);
-    this.pick(this.fighters, u.team, type)?.draw(u.team, x, y, z, b.pitch, heading, b.roll + spin, alt < 4.5, false, scale, f.phase === 'parked' ? 0 : this.time * 41 + u.id);
+    this.pick(this.fighters, u.team, type)?.draw(u.team, x, y, z, b.pitch, heading, b.roll + spin, 1 - clamp((alt - JET.gear.below + JET.gear.travel) / JET.gear.travel, 0, 1), false, scale, f.phase === 'parked' ? 0 : this.time * 41 + u.id, state);
+    this.landing(u, x, y, z, heading, dt);
     // Enge Kurven und Ausweichmanöver pressen den Dampf aus der Luft über den Flügeln
     const pulling = flying > 0.9 ? clamp((Math.abs(turn) - VAPOUR.from) / (VAPOUR.full - VAPOUR.from), u.evade > 0 || f.flee ? 0.75 : 0, 1) : 0;
     b.vapour = (b.vapour ?? 0) + (pulling - (b.vapour ?? 0)) * (1 - Math.exp(-dt * (pulling > (b.vapour ?? 0) ? VAPOUR.rise : VAPOUR.fall)));
@@ -1104,6 +1115,9 @@ export class EntityRenderer {
     if (dt > 0 && u.def.crew && f.spool) this.effects.spoolUp(x, y - 0.8, z, heading, f.spool / DECK.spool, dt);
     if (dt > 0 && u.def.crew && f.phase === 'rollout' && u.speed > 7) this.effects.hookSmoke(x, y - 0.8, z, heading, dt);
     if (dt <= 0 || u.speed < 4) return;
+    // Beschädigt zieht er Rauch hinter sich her, kurz vor dem Ende brennt er
+    const health = u.hp / u.maxHp;
+    if (flying > 0.5 && health < JET.damage.smoke) this.effects.woundedTrail(x - Math.sin(heading) * 1.6 * scale, y + 0.2, z - Math.cos(heading) * 1.6 * scale, health < JET.damage.fire, dt);
     // Nachbrenner beim Start, Kondensstreifen an den Flügelspitzen in engen Kurven
     const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
     const nozzle = this.pick(this.fighters, u.team, type)?.nozzle ?? { x: 0.27, y: 0.05, z: -2.9 };
@@ -1112,9 +1126,49 @@ export class EntityRenderer {
     for (const s of [-1, 1]) {
 const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
       this.effects.jetExhaust(x + sin * back + cos * side * s, y + up, z + cos * back - sin * side * s, dt);
-      if (f.flee) this.effects.afterburner(x + sin * back + cos * side * s, y, z + cos * back - sin * side * s, dt);
+      this.burners.add(x + sin * back + cos * side * s, y + up - Math.sin(b.pitch) * back, z + cos * back - sin * side * s, b.pitch, heading, b.power ?? 0, scale * (nozzle.x > 0.12 ? 1 : 1.25), u.id + s);
       if (flying > 0.9 && (Math.abs(turn) > 0.7 || f.flee || f.split)) this.effects.vapour(x - sin * 1.2 + cos * 2.2 * s, y, z - cos * 1.2 - sin * 2.2 * s, dt);
     }
+  }
+
+  /** Ruder, Kanzel, Bombenschacht, Lasten und Nachbrenner folgen weich dem, was der Jet gerade tut. */
+  private jetState(u: Unit, b: JetPose, turn: number, dt: number): JetState {
+    const f = u.flight!;
+    const toward = (from: number, to: number, pace: number): number => from + clamp(to - from, -pace * dt, pace * dt);
+    const C = JET.controls;
+    b.aileron = toward(b.aileron ?? 0, clamp(turn * C.aileron, -C.most, C.most), 2.4);
+    b.elevator = toward(b.elevator ?? 0, clamp((f.alt - f.prevAlt) * C.climb + Math.abs(turn) * C.elevator, -C.most, C.most), 2);
+    // Kanzel offen, solange er geparkt ist und nicht gleich wieder los soll
+    b.parked = f.phase === 'parked' ? (b.parked ?? 9) + dt : 0;
+    b.canopy = toward(b.canopy ?? (f.phase === 'parked' ? 1 : 0), b.parked > JET.canopy.after && u.order === 'idle' ? 1 : 0, JET.canopy.pace);
+    const { weapon, jet } = u.def;
+    const near = weapon?.kind === 'bomb' && f.phase === 'fly' && f.ammo > 0 && u.target ? Math.hypot(u.target.x - u.x, u.target.z - u.z) : Infinity;
+    b.doors = toward(b.doors ?? 0, near < BOMBING.glide.lead + BOMB_RUN.window + JET.doors.before ? 1 : 0, JET.doors.pace);
+    const full = f.phase === 'roll' || (f.phase === 'out' && f.spool) || f.flee ? 1 : f.phase === 'fly' && f.alt < FLIGHT.altitude * 0.8 ? 0.85 : f.phase === 'fly' && (u.evade > 0 || f.split) ? 0.7 : f.phase === 'fly' && u.target ? 0.3 : 0;
+    b.power = toward(b.power ?? 0, full, JET.burner.grow);
+    const { holes } = JET.damage;
+    const health = u.hp / u.maxHp;
+    return { aileron: b.aileron, elevator: b.elevator, canopy: b.canopy * JET.canopy.open, doors: b.doors * JET.doors.open, load: f.ammo / jet!.ammo, damage: health < holes ? 0.12 + (1 - health / holes) * 0.88 : 0 };
+  }
+
+  /** Aufsetzen auf der Landebahn: Gummi qualmt, dahinter öffnet sich der Bremsschirm. */
+  private landing(u: Unit, x: number, y: number, z: number, heading: number, dt: number): void {
+    const f = u.flight!;
+    if (f.phase !== 'rollout') {
+      if (f.phase === 'fly' || f.phase === 'home') this.landedPlanes.delete(u);
+      return;
+    }
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    if (!this.landedPlanes.has(u) && dt > 0) {
+      this.landedPlanes.add(u);
+      if (!u.def.crew) for (const s of [-0.75, 0.75]) this.effects.tyreSmoke(x + cos * s, y - 0.8, z - sin * s, sin, cos);
+    }
+    if (u.def.crew || u.speed < JET.chute.above) return;
+    const { behind, size } = JET.chute;
+    const open = size * clamp((u.speed - JET.chute.above) / 2, 0.25, 1);
+    const sway = Math.sin(this.time * 9 + u.id) * 0.08;
+    // Die Kappe liegt waagerecht hinter dem Heck, die Leinen laufen nach vorn
+    this.canopies.push(pose(x - sin * behind + cos * sway * 3, y + 0.35, z - cos * behind - sin * sway * 3, open, open, open, -Math.PI / 2 + 0.06, heading + sway));
   }
 
   /** Zerstörte Gebäude kippen und sacken in sich zusammen, zurück bleibt für eine Weile ein Trümmerhaufen. */
@@ -1308,7 +1362,17 @@ const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
     const y = lerp(from.y, ground, t ** 2.1) + Math.sin(turn) * wide * 0.5 - sink;
     const z = lerp(from.z, r.z, t) - sin * Math.cos(turn) * wide;
     const rolls = r.crash ? t * 9.4 + t * t * 5 : 0.1;
-    this.pick(this.fighters, r.team, type)?.draw(r.team, x, y, z, r.crash ? 0.08 + 0.62 * t * (1.25 - t) : 0, r.heading + (r.crash ? Math.sin(turn) * 0.12 : 0), t < 1 ? rolls : 0.16, false, t > 0.25);
+    // Ein Flügel bricht ab und trudelt für sich hinunter
+    const lost = r.crash && t > JET.wing.at ? (r.id % 2 ? 1 : -1) : 0;
+    const jet = this.pick(this.fighters, r.team, type);
+    jet?.draw(r.team, x, y, z, r.crash ? 0.08 + 0.62 * t * (1.25 - t) : 0, r.heading + (r.crash ? Math.sin(turn) * 0.12 : 0), t < 1 ? rolls : 0.16, 0, t > 0.55, 1, 0, { lost, damage: r.crash ? 0.75 + t * 0.25 : 0.6, load: 0 });
+    if (lost && t < 1) {
+      const k = (t - JET.wing.at) / (1 - JET.wing.at);
+      const out = lost * JET.wing.drift * k;
+      const wy = lerp(lerp(from.y, ground, JET.wing.at ** 2.1), ground, k * k);
+      jet?.draw(r.team, lerp(from.x, r.x, t) - sin * k * 3 + cos * out, wy, lerp(from.z, r.z, t) - cos * k * 3 - sin * out, r.age * 1.7, r.heading + r.age * 2.1, r.age * JET.wing.spin * lost, 0, false, 1, 0, { only: lost, damage: 0.8, load: 0 });
+      if (dt > 0 && k < 0.8) this.effects.woundedTrail(lerp(from.x, r.x, t) - sin * k * 3 + cos * out, wy, lerp(from.z, r.z, t) - cos * k * 3 - sin * out, false, dt);
+    }
     if (r.crash && !this.struck.has(r)) {
       this.struck.add(r);
       this.effects.airHit(x, y, z, 1);

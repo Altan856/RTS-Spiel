@@ -1,4 +1,5 @@
 /** Bomber, fallende Bomben und was die Abwehr dagegen tut. */
+import { FLIGHT } from './airfield';
 import type { WeaponKind } from './weapons';
 
 export const BOMBING = {
@@ -49,3 +50,6 @@ export const BOMBING = {
 export const fallSeconds = (height: number): number => BOMBING.fall * Math.sqrt(Math.max(1, height));
 /** So weit vor dem Ziel wird ausgeklinkt. */
 export const dropLead = (height: number, speed: number): number => fallSeconds(height) * speed * BOMBING.carry;
+
+/** Reiseflughöhe: Wer Bomben trägt, fliegt weit oben. */
+export const cruiseOf = (def: { weapon?: { kind: WeaponKind } }): number => (def.weapon?.kind === 'bomb' ? BOMBING.altitude : FLIGHT.altitude);
