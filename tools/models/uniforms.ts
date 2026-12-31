@@ -82,5 +82,6 @@ export const UNIFORMS: Record<string, Uniform> = {
   },
 };
 
-/** Arbeiter tragen einfarbiges Blau. */
-export const WORKER: Uniform = { ...UNIFORMS['']!, camo: { pattern: 'glatt', colors: ['#4a5a72', '#3c4a5f', '#566881', '#435269'] }, vest: '#4a5a72' };
+const plain = (a: string, b: string, c: string, d: string): Uniform => ({ ...UNIFORMS['']!, camo: { pattern: 'glatt', colors: [a, b, c, d] }, vest: a, goggles: undefined });
+/** Leute ohne Waffe: Arbeiter in Blau, Piloten im Fliegeranzug, Häftlinge in Orange. */
+export const CIVILIAN = { arbeiter: plain('#4a5a72', '#3c4a5f', '#566881', '#435269'), pilot: plain('#6b7355', '#596148', '#79815f', '#626a4e'), haeftling: plain('#e2741c', '#c96112', '#ee862c', '#d56a16') };

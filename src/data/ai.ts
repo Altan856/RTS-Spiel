@@ -103,6 +103,8 @@ export const AI = {
   ships: { patrouille: 34, zerstoerer: 38, kreuzer: 22, schlachtschiff: 9, traeger: 10 } as Partial<Record<UnitType, number>>,
   /** Gemeinsamer Angriff: Zwei Wellen innerhalb so vieler Sekunden zählen als einer, gewarnt wird höchstens alle `quiet` Sekunden. */
   joint: { within: 25, quiet: 90 },
+  /** Nach so vielen Gebäuden des Bauplans kommt ein Gefängnis. */
+  jailAfter: 13,
   /** Mit nur einer Front greifen Jets und Luftschläge bloß in diesem Umkreis der eigenen Truppen an. Ohne laufenden Angriff fliegen sie nach so vielen ruhigen Sekunden einen eigenen. */
   frontRadius: 48,
   soloAirAfter: 60,
@@ -153,7 +155,7 @@ export const AI = {
   /** Startrampe: So viele Raketen gehen auf einmal los, damit nicht alle abgefangen werden. `shieldCost`: Faktor für Ziele unter feindlicher Raketenabwehr. */
   missiles: { salvo: 2, shieldCost: 0.55 },
   /** Lohnende Ziele: So viele Einheiten Umweg nimmt eine Welle dafür in Kauf. Negativ = meiden. */
-  targetValue: { raffinerie: 26, fabrik: 22, kaserne: 14, kraftwerk: 12, labor: 12, hq: 4, turm: -18, waffe: 45, flugfeld: 24, frachthof: 25, luftabwehr: -6, flak: -6, raketen: 8, abfang: 2, schnellfeuer: -8, pak: -9, rampe: 38, bunker: -4, warnturm: 9, handel: 34, werft: 26, mauer: -99 } as Record<BuildingType, number>,
+  targetValue: { raffinerie: 26, fabrik: 22, kaserne: 14, kraftwerk: 12, labor: 12, hq: 4, turm: -18, waffe: 45, flugfeld: 24, frachthof: 25, luftabwehr: -6, flak: -6, raketen: 8, abfang: 2, schnellfeuer: -8, pak: -9, rampe: 38, bunker: -4, warnturm: 9, handel: 34, gefaengnis: 16, werft: 26, mauer: -99 } as Record<BuildingType, number>,
   /** Planung ab „Normal“, siehe `src/ai/tactics.ts`. */
   tactics: {
     /** Umkreis, in dem feindliche Truppen als Gefahr zählen, Gewicht der Türme und wie stark Gefahr abschreckt. */

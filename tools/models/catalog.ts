@@ -50,6 +50,8 @@ const ALL: Record<string, () => ModelSource> = {
   leben: livingParts,
   mauer: wall,
   arbeiter: () => soldier('arbeiter', 'keine'),
+  pilot: () => soldier('pilot', 'keine', '', 'pilot'),
+  haeftling: () => soldier('haeftling', 'keine', '', 'haeftling'),
   bulle: tank,
   fuchs: scoutCar,
   haubitze: howitzer,

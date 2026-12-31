@@ -132,6 +132,8 @@ function nextBuilding(w: World, team: Team, ai: AiState, own: Building[]): { typ
     for (const type of more) if (plan.filter((t) => t === type).length < 2) plan.splice(Math.max(plan.indexOf('labor'), plan.indexOf('raffinerie', plan.indexOf('raffinerie') + 1)) + 2, 0, type);
   }
   // Startrampen baut nur, wer auch Superwaffen haben darf
+  // Gefängnis: lohnt sich erst, wenn schon gekämpft wurde
+  if (plan.length > AI.jailAfter) plan.splice(AI.jailAfter, 0, 'gefaengnis');
   if (DIFFICULTIES[w.difficulty].superweapon) plan.splice(general === 'artillerie' ? Math.min(plan.length, plan.lastIndexOf('labor') + 3) : plan.length, 0, 'rampe');
   for (const type of plan) {
     const count = (planned.get(type) ?? 0) + 1;

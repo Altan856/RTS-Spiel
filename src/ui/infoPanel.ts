@@ -118,7 +118,8 @@ export class InfoPanel {
       values.splice(2, 0, ['Jets', `${jets.length - up} an Deck, ${up} in der Luft`]);
     }
     if (e.kind === 'unit') values.push(['Tempo', String(Math.round(e.def.speed * 10) / 10)]);
-    if (e.kind === 'building' && e.def.income && e.done) values.push(['Einkommen', `+${Math.round(tradeRate(this.session.world, e) * 60)} pro Minute`]);
+    if (e.kind === 'building' && e.def.cells) values.push(['Häftlinge', `${e.inmates?.length ?? 0} / ${e.def.cells}`]);
+    if (e.kind === 'building' && (e.def.income || e.inmates?.length) && e.done) values.push(['Einkommen', `+${Math.round(tradeRate(this.session.world, e) * 60)} pro Minute`]);
     if (e.kind === 'building' && e.earned) values.push(['Eingebracht', Math.floor(e.earned).toLocaleString('de-DE')]);
     if (capacityOf(e) && !(e.kind === 'building' && isHouse(e))) values.push(['Besatzung', `${e.kind === 'building' && e.def.hub ? hubLoad(this.session.world, e).load : loadOf(e)} / ${capacityOf(e)}`]);
     const list = this.root.querySelector('dl')!;

@@ -7,11 +7,12 @@ import { SUPERWEAPONS } from '../data/superweapons';
 import { CLIMATES } from '../data/climate';
 import { CELL, cellAt, CELLS, computeHeight, GRID, lakeField, MAP, rockField, STREETS, WORLD } from '../map/terrain';
 import type { Stage } from '../render/stage';
-import { isSeen } from '../sim/world';
+import { allied, isSeen, isVisibleAt } from '../sim/world';
 import { MAP_DOTS } from '../data/rules';
 import { intrudersOf } from '../app/intruders';
 import { isCompact } from './compact';
 import { byId } from './dom';
+import { HUMAN } from '../core/player';
 
 const SIZE = 324;
 const PING_SECONDS = 5;
@@ -178,6 +179,17 @@ export class Minimap {
       const r = 6 + Math.sin(w.time * 6) * 2;
       ctx.fillStyle = c.content === 'panzer' ? '#7fd0ff' : '#ffd060';
       ctx.fillRect(c.x * this.perUnit - r, c.z * this.perUnit - r, r * 2, r * 2);
+    }
+    // Gefangene, die noch keiner hat: weißes Fähnchen, damit man sie findet
+    for (const c of w.captives) {
+      if (c.jail !== null || w.time < c.lands || !isVisibleAt(w, c.x, c.z)) continue;
+      const [x, y, r] = [c.x * this.perUnit, c.z * this.perUnit, 7 + Math.sin(w.time * 5) * 2];
+      ctx.fillStyle = allied(w, c.team, HUMAN) ? '#7fd0ff' : '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(x, y - r);
+      ctx.lineTo(x + r, y + r);
+      ctx.lineTo(x - r, y + r);
+      ctx.fill();
     }
     this.drawCameraFrame();
     this.drawIntruders(dot);

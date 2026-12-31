@@ -26,6 +26,7 @@ import { incomeFactor, stepUnit, updateHeight } from './units';
 import { stepHazards } from './hazards';
 import { buildingsChanged, fallRate, hasBuilding, TICK, updateVision } from './world';
 import { earn, stepTrade } from './income';
+import { stepCaptives } from './captives';
 
 const VISION_INTERVAL = 0.2;
 /** Schritte zwischen zwei Gedanken eines Computers, also eine Sekunde. */
@@ -50,6 +51,7 @@ export function step(w: World): void {
   }
 
   stepTrade(w, dt);
+  stepCaptives(w, dt);
 
   stepEscorts(w, dt);
   buildNeighbourhood(w);

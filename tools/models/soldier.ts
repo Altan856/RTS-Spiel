@@ -5,7 +5,7 @@ import { type Kind, Mesh, type P2, type P3, type Paint } from './mesh.ts';
 import type { ModelSource } from './model.ts';
 import { type Bone, boneIndex, restOf, rigBones, solve } from './skeleton.ts';
 import { CLIPS, RUN_STRIDE } from './soldierClips.ts';
-import { type Uniform, UNIFORMS, WORKER } from './uniforms.ts';
+import { CIVILIAN, type Uniform, UNIFORMS } from './uniforms.ts';
 
 const SIDES = [1, -1] as const;
 const FPS = 30;
@@ -20,9 +20,9 @@ const ROLES: Partial<Record<Weapon, (m: Mesh, u: Uniform) => void>> = { scharf: 
 const WEAPONS: Record<Weapon, (m: Mesh) => void> = { gewehr: rifle, werfer: launcher, scharf: sniperRifle, rohr: mortarTube, koffer: medicCase, tasche: breacher, schwer: heavyGun, chef: rifle, keine: hammer };
 
 /** `look`: Uniform eines Landes, ohne Angabe die des Syndikats. */
-export function soldier(name: string, weapon: Weapon, look = ''): ModelSource {
+export function soldier(name: string, weapon: Weapon, look = '', wear: 'arbeiter' | 'pilot' | 'haeftling' = 'arbeiter'): ModelSource {
   const m = new Mesh();
-  const u = weapon === 'keine' ? WORKER : UNIFORMS[look]!;
+  const u = weapon === 'keine' ? CIVILIAN[wear] : UNIFORMS[look]!;
   // Der Commander trägt je nach Land statt der Weste einen Rock oder Mantel
   const coat = weapon === 'chef' && u.chief.coat !== 'feld' ? u.chief.cloth! : null;
   body(m, coat ?? 'H');
@@ -30,9 +30,9 @@ export function soldier(name: string, weapon: Weapon, look = ''): ModelSource {
   else if (weapon !== 'keine') vest(m, u, weapon);
   head(m, u, weapon);
   for (const s of SIDES) limbs(m, u, s, coat ?? 'H', weapon);
-  if (weapon === 'keine') workKit(m);
+  if (weapon === 'keine') ({ arbeiter: workKit, pilot: flightKit, haeftling: jailKit })[wear](m);
   ROLES[weapon]?.(m, u);
-  WEAPONS[weapon](m);
+  if (weapon !== 'keine' || wear === 'arbeiter') WEAPONS[weapon](m);
   return {
     name,
     parts: [{ name: 'soldier', mesh: m, extras: { stride: RUN_STRIDE } }],
@@ -225,6 +225,32 @@ function workKit(m: Mesh): void {
   bone(m, 'chest', 'stoff', '#e8651a', 1.05).tube([[0, 1.3, 0, 0.206, 0.17], [0, 1.4, 0, 0.222, 0.19], [0, 1.6, 0, 0.238, 0.192], [0, 1.71, 0, 0.2, 0.172], [0, 1.76, 0, 0.14, 0.13]], 16, { boxy: 2.4 });
   for (const h of [1.36, 1.5]) bone(m, 'chest', 'lack', '#e9ecd8').tube([[0, h, 0, 0.23, 0.196], [0, h + 0.045, 0, 0.236, 0.2]], 16, { boxy: 2.4 });
   for (const s of SIDES) bone(m, 'chest', 'lack', '#e9ecd8').box(0.045, 0.22, 0.02, { at: [s * 0.12, 1.55, 0.185], rot: [-0.1, 0, 0], bevel: 0.004 });
+}
+
+/** Pilot: weißer Helm mit dunklem Visier und Sauerstoffmaske, Rettungsweste, Gurtzeug, Taschen am Bein. */
+function flightKit(m: Mesh): void {
+  const y = 1.84;
+  bone(m, 'head', 'lack', '#d9dcd8').lathe([[0.14, -0.06], [0.156, 0.0], [0.16, 0.07], [0.146, 0.13], [0.106, 0.175], [0.05, 0.198], [0, 0.203]], 18, { at: [0, y + 0.18, 0] });
+  for (const s of SIDES) m.box(0.04, 0.16, 0.16, { at: [s * 0.135, y + 0.05, -0.01], bevel: 0.018 });
+  bone(m, 'head', 'lack', 'T').box(0.05, 0.02, 0.3, { at: [0, y + 0.372, 0], bevel: 0 });
+  bone(m, 'head', 'glas', '#12181c').box(0.22, 0.1, 0.07, { at: [0, y + 0.13, 0.105], rot: [-0.1, 0, 0], bevel: 0.03 });
+  bone(m, 'head', 'gummi', '#23272a').box(0.11, 0.1, 0.09, { at: [0, y + 0.015, 0.12], bevel: 0.03 });
+  bone(m, 'chest', 'gummi', '#2a2e30').rod([0, y + 0.02, 0.18], [0.1, 1.5, 0.2], 0.018, 6);
+  bone(m, 'chest', 'stoff', '#d9701f').tube([[0, 1.34, 0, 0.208, 0.17], [0, 1.45, 0, 0.226, 0.186], [0, 1.62, 0, 0.24, 0.186], [0, 1.72, 0, 0.18, 0.16]], 14, { boxy: 2.6 });
+  for (const s of SIDES) {
+    bone(m, 'chest', 'stoff', '#33372f').box(0.05, 0.5, 0.02, { at: [s * 0.11, 1.28, 0.186], bevel: 0 });
+    bone(m, s > 0 ? 'thighL' : 'thighR', 'stoff', '#4f5742').box(0.13, 0.2, 0.05, { at: [s * 0.12, 0.72, 0.12], bevel: 0.015 });
+  }
+  bone(m, 'chest', 'metall', '#b9bec0').box(0.09, 0.09, 0.025, { at: [0, 1.4, 0.19], bevel: 0.01 });
+}
+
+/** Häftling: kurze Haare, Nummer auf Brust und Rücken. */
+function jailKit(m: Mesh): void {
+  const y = 1.84;
+  bone(m, 'head', 'haut', '#33261d').lathe([[0.112, 0], [0.108, 0.05], [0.08, 0.09], [0.03, 0.105], [0, 0.106]], 14, { at: [0, y + 0.215, -0.012] });
+  bone(m, 'chest', 'stoff', '#f0ede2').box(0.2, 0.11, 0.012, { at: [0, 1.53, 0.146], bevel: 0 }).box(0.26, 0.15, 0.012, { at: [0, 1.5, -0.146], bevel: 0 });
+  bone(m, 'chest', 'stoff', '#23262a');
+  for (const [k, w] of [[-0.06, 0.018], [-0.02, 0.03], [0.025, 0.018], [0.06, 0.03]] as const) m.box(w, 0.06, 0.012, { at: [k, 1.555, 0.15], bevel: 0 }).box(w * 1.3, 0.085, 0.012, { at: [k * 1.4, 1.535, -0.15], bevel: 0 });
 }
 
 /** Hammer in der rechten Hand. */

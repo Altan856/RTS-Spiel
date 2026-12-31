@@ -423,7 +423,63 @@ function cheer(t: number): Pose {
   };
 }
 
+/** Abgeführt: ruhiger Schritt, Hände am Hinterkopf. Die Waffe liegt unsichtbar weit weg. */
+const NOWHERE: Partial<Pose> = { weapon: [0, -6, 0], weaponRot: [0, 0, 0], weaponSpace: 'model', holdL: 0, holdR: 0 };
+function led(t: number): Pose {
+  const w = walk(t);
+  const swing = cos((t / WALK_SECONDS) * TAU);
+  return { ...w, ...NOWHERE, head: [0.22, w.head[1] * 0.5, 0], handL: [0.15 + swing * 0.01, 1.93, 0.02], handR: [-0.15 + swing * 0.01, 1.93, 0.02] };
+}
+
+/** Ergibt sich: steht mit erhobenen Händen da und schaut sich um. */
+function surrender(t: number): Pose {
+  const i = idle(t);
+  const s = sin((t / 3) * TAU) * 0.02;
+  return { ...i, ...NOWHERE, handL: [0.42 + s, 2.12 + s, 0.12], handR: [-0.42 + s, 2.1 - s, 0.12] };
+}
+
+/** Schwer verletzt am Boden, auf einen Ellbogen gestützt, eine Hand am Bauch, ab und zu ein Winken. */
+function wounded(t: number): Pose {
+  const breath = sin((t / 2) * TAU);
+  const wave = curve([[0, 0], [2.6, 0], [3.1, 1], [3.5, 0.75], [3.9, 1], [4.5, 0]], t, 6)[0]!;
+  return {
+    ...base, ...NOWHERE,
+    hips: [0, 0.17, 0], hipsRot: [-1.12, 0.25, 0.18], spine: [0.3 + breath * 0.02, 0, 0], chest: [0.28, 0.1, 0], head: [0.3 - wave * 0.15, wave * 0.4, 0.1],
+    handL: [mix(0.06, 0.42, wave), mix(0.5, 1.12, wave), mix(-0.14, -0.32, wave)], handR: [-0.42, 0.1, -0.72],
+    footL: [0.2, 0.12, 0.86], footR: [-0.16, 0.12, 0.58], footPitchL: -0.6, footPitchR: -0.1, footYawL: 0.6, footYawR: -0.4, knee: [0, 1, 0.3],
+  };
+}
+
+/** Einschlag in der Nähe: hinwerfen und den Kopf schützen. Bleibt am Ende liegen. */
+const dive = sequence(struck, [
+  [0.22, { hips: [0, 0.72, 0.12], hipsRot: [0.55, 0, 0], spine: [0.25, 0, 0], chest: [0.15, 0, 0], head: [-0.3, 0, 0], weapon: [-0.3, 0.8, 0.5], weaponRot: [0.2, 0.2, 0], weaponSpace: 'model', holdL: 0, handL: [0.35, 0.5, 0.62] }],
+  [0.46, { hips: [0, 0.24, -0.3], hipsRot: [1.4, 0, 0], spine: [0.02, 0, 0], chest: [0.02, 0, 0], head: [-0.25, 0, 0], weapon: [-0.42, 0.12, 0.35], weaponRot: [0, 0.25, 1.4], handL: [0.3, 0.12, 0.55], footL: [0.24, 0.16, -1.25], footR: [-0.24, 0.16, -1.2], footPitchL: 1.4, footPitchR: 1.4 }],
+  [0.8, { hips: [0, 0.17, -0.34], head: [0.15, 0, 0], holdR: 0, handL: [0.14, 0.42, 0.52], handR: [-0.14, 0.42, 0.52] }],
+  [1.1, { hips: [0, 0.165, -0.34] }],
+]);
+
+/** Streifschuss: Ein Ruck zur Seite, zwei Schritte, dann fängt er sich wieder. */
+const stagger = sequence(struck, [
+  [0.12, { hips: [-0.06, 0.96, -0.1], hipsRot: [-0.16, 0.35, 0.16], spine: [-0.18, 0.2, 0.1], chest: [-0.2, 0.35, 0], head: [-0.2, 0.3, 0.1], footR: [-0.26, 0.14, -0.34] }],
+  [0.36, { hips: [-0.12, 0.9, -0.16], hipsRot: [0.22, 0.2, 0.1], spine: [0.3, 0.1, 0], chest: [0.24, 0.1, 0], head: [0.2, 0, 0], footL: [0.12, 0.12, 0.2] }],
+  [0.62, { hips: [-0.04, 0.96, -0.06], hipsRot: [0.12, 0.05, 0], spine: [0.12, 0, 0], chest: [0.08, 0, 0], head: [0, 0, 0] }],
+  [0.95, { hips: [0, 1.04, 0], hipsRot: [0, 0, 0], spine: [0, 0, 0], chest: [0, 0, 0], footR: [-0.2, 0.12, -0.08], footL: [0.19, 0.12, 0.06] }],
+]);
+
+/** Zieht einen Verletzten hinter sich her: gebückt, Hände tief nach hinten. */
+function drag(t: number): Pose {
+  const w = walk(t);
+  const pull = sin((t / WALK_SECONDS) * 2 * TAU) * 0.03;
+  return { ...w, ...NOWHERE, hips: [w.hips[0], 0.86, 0], hipsRot: [0.42, w.hipsRot[1], w.hipsRot[2]], spine: [0.32, 0, 0], chest: [0.2, 0, 0], head: [-0.6, 0, 0], handL: [0.2, 0.78, -0.42 + pull], handR: [-0.2, 0.78, -0.42 + pull] };
+}
+
 export const CLIPS: Clip[] = [
+  { name: 'abgefuehrt', duration: WALK_SECONDS, loop: true, pose: led },
+  { name: 'ergeben', duration: 6, loop: true, pose: surrender },
+  { name: 'verwundet', duration: 6, loop: true, pose: wounded },
+  { name: 'hinwerfen', duration: 1.1, loop: false, pose: dive },
+  { name: 'taumeln', duration: 0.95, loop: false, pose: stagger },
+  { name: 'ziehen', duration: WALK_SECONDS, loop: true, pose: drag },
   { name: 'knien_feuern', duration: 2.4, loop: false, pose: fireKneeling },
   { name: 'liegen_feuern', duration: 2.4, loop: false, pose: fireProne },
   { name: 'sichern', duration: 7, loop: true, pose: guard },

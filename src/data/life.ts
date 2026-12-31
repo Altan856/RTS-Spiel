@@ -25,6 +25,8 @@ export const WALKS: Partial<Record<BuildingType, readonly (readonly [number, num
   flugfeld: [[4.55, -1.2, 4.55, 4.2], [8.3, 3.2, 8.3, -3.2], [-0.15, 4.4, -0.15, 1.2]],
 };
 export const WORKER = { pace: 1.5, workSeconds: 4.5, turn: 7 };
+/** Hof des Gefängnisses in Modelleinheiten: halbe Breite, von wo bis wo, Tempo, und so viele sind höchstens gleichzeitig draußen. */
+export const JAIL_YARD = { x: 1.9, z: [0.55, 2.2], pace: 1.3, most: 6 } as const;
 /** So viele bauen gleichzeitig an einer Baustelle. */
 export const BUILDERS = 3;
 

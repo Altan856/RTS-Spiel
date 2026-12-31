@@ -71,6 +71,7 @@ export interface SaveGame {
   sites?: World['sites'];
   kills: World['kills'];
   earned?: World['earned'];
+  captives?: World['captives'];
   losses: World['losses'];
   ai: World['ai'];
   units: SavedUnit[];
@@ -109,6 +110,8 @@ export function saveWorld(w: World): SaveGame {
     sites: w.sites,
     kills: w.kills,
     earned: w.earned,
+    // Wer gerade abgeführt wird, ist nach dem Laden erst einmal wieder frei: Gebäude bekommen neue Nummern
+    captives: w.captives.map((c) => ({ ...c, jail: null })),
     losses: w.losses,
     ai: w.ai,
     // Bordjets stellt der Träger nach dem Laden selbst wieder bereit
@@ -166,6 +169,7 @@ export function loadWorld(raw: unknown): World | null {
   w.cooldowns = s.cooldowns;
   w.kills = s.kills;
   w.earned = s.earned ?? w.earned;
+  w.captives = s.captives ?? [];
   w.losses = s.losses;
   w.ai = s.ai;
   // Geräumte Bauplätze bleiben geräumt

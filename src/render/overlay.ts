@@ -20,9 +20,10 @@ import { CELL, cellAt, GRID, heightAt } from '../map/terrain';
 import type { Entity, House } from '../sim/types';
 import { superweaponOf } from '../sim/superweapons';
 import { capacityOf, loadOf } from '../sim/houses';
-import { allied, isSeen } from '../sim/world';
+import { isVisibleAt, allied, isSeen } from '../sim/world';
 import { isCompact } from '../ui/compact';
 import type { Stage } from './stage';
+import { CAPTIVES } from '../data/captives';
 
 const BAR_BACK = 'rgba(8,22,26,.85)';
 
@@ -52,6 +53,7 @@ export function drawOverlay(overlay: Overlay, stage: Stage, s: Session, dt: numb
   drawIntruders(ctx, stage, s, alpha);
   drawMarked(ctx, stage, s, alpha);
   drawVariety(ctx, stage, s);
+  drawCaptives(ctx, stage, s, alpha);
   drawRallyPoints(ctx, stage, s);
   drawLoads(ctx, stage, s, alpha);
   drawNotes(ctx, stage, s, dt);
@@ -551,6 +553,48 @@ function drawTowns(ctx: CanvasRenderingContext2D, stage: Stage, w: World): void 
 }
 
 /** Umkämpfte Stellungen und Kisten: Kreis am Boden, Schild mit Buchstabe oder Restzeit. */
+/** Über Gefangenen: Handschellen für Gegner, ein Rettungsring für eigene Leute, der Ring füllt sich beim Festnehmen. */
+function drawCaptives(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, alpha: number): void {
+  const w = s.world;
+  for (const c of w.captives) {
+    if (w.time < c.lands || !isVisibleAt(w, c.x, c.z)) continue;
+    const [x, y] = stage.toScreen(lerp(c.prevX, c.x, alpha), (c.jail === null && c.kind === 'verwundet' ? 1.6 : 3) + heightAt(c.x, c.z), lerp(c.prevZ, c.z, alpha));
+    const own = allied(w, c.team, HUMAN);
+    const color = own ? '#7fd0ff' : '#ffd35a';
+    ctx.globalAlpha = c.jail === null ? 0.75 + 0.25 * Math.sin(w.time * 5 + c.id) : 0.9;
+    ctx.fillStyle = 'rgba(8,22,26,.85)';
+    ctx.beginPath();
+    ctx.arc(x, y, 11, 0, 7);
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    if (c.grip > 0) {
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(x, y, 14, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, c.grip / CAPTIVES.seconds));
+      ctx.stroke();
+      ctx.lineWidth = 2;
+    }
+    if (own && c.jail === null) {
+      ctx.fillStyle = color;
+      ctx.fillRect(x - 1.6, y - 6, 3.2, 12);
+      ctx.fillRect(x - 6, y - 1.6, 12, 3.2);
+    } else {
+      for (const k of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(x + k * 4, y + 1, 3.1, 0, 7);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(x - 1.2, y - 1);
+      ctx.lineTo(x + 1.2, y - 1);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
 function drawVariety(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
   const w = s.world;
   ctx.textAlign = 'center';

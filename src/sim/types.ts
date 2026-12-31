@@ -2,6 +2,7 @@ import type { EventType, StyleType, VictoryType } from '../data/variety';
 import type { Shape } from '../data/rules';
 import type { Daytime } from '../data/light';
 import type { BuildingDef, BuildingType } from '../data/buildings';
+import type { CaptiveKind } from '../data/captives';
 import type { Difficulty } from '../data/difficulty';
 import type { CountryType } from '../data/countries';
 import type { Stance } from '../data/rules';
@@ -293,6 +294,8 @@ export interface Building extends EntityBase {
   till?: number;
   tillFor?: number;
   earned?: number;
+  /** Häftlinge, nur im Gefängnis. */
+  inmates?: { kind: CaptiveKind; team: Team }[];
   /** Zivilgebäude, siehe `House`. */
   civil?: true;
   /** Ladung der Superwaffe in Sekunden. */
@@ -571,6 +574,31 @@ export interface AiState {
   struck?: boolean;
 }
 
+/** Abgesprungener Pilot oder schwer Verletzter. `jail`: Gefängnis, zu dem er gerade abgeführt wird. */
+export interface Captive {
+  id: number;
+  kind: CaptiveKind;
+  /** Seite, für die er gekämpft hat. */
+  team: Team;
+  x: number;
+  z: number;
+  prevX: number;
+  prevZ: number;
+  heading: number;
+  /** Zeitpunkt der Landung am Schirm, und wie lange er durchhält. */
+  lands: number;
+  until: number;
+  jail: number | null;
+  /** Wer gerade danebensteht und wie lange schon. */
+  by: Team | null;
+  grip: number;
+  waypoint: [number, number] | null;
+  repathIn: number;
+  checkIn?: number;
+  told?: boolean;
+  gone?: boolean;
+}
+
 /** Kiste auf der Karte: Vorräte oder zwei Panzer. */
 export interface Crate {
   id: number;
@@ -615,6 +643,8 @@ export type GameEvent =
   | { type: 'truce'; left: number }
   /** Ein Gebäude hat Geld eingebracht. */
   | { type: 'income'; building: Building; amount: number }
+  /** Gefangene. `team`: Seite, die festnimmt oder rettet. */
+  | { type: 'captive'; what: 'verhaftet' | 'eingeliefert' | 'gerettet' | 'ausgetauscht' | 'ausbruch' | 'keinPlatz'; kind: CaptiveKind; team: Team; x: number; z: number; amount: number }
   /** Verbündete Computer greifen zugleich an. */
   | { type: 'jointAttack'; team: Team }
   | { type: 'missileReady'; team: Team; stock: number }
@@ -636,7 +666,7 @@ export type GameEvent =
   | { type: 'townGift'; team: Team; unit: UnitType | null; money: number; name: string; x: number; z: number }
   | { type: 'zoneTaken'; side: number; name: string; x: number; z: number }
   /** `weapon`: womit zerstört, null beim Verkauf. `fromX`, `fromZ`: Herkunft des Schadens. */
-  | { type: 'killed'; entity: Entity; weapon: WeaponKind | null; fromX: number; fromZ: number }
+  | { type: 'killed'; entity: Entity; weapon: WeaponKind | null; fromX: number; fromZ: number; /** Bleibt schwer verletzt liegen, siehe `captives`. */ wounded?: boolean }
   /** `dodge`: Manöver ohne Täuschkörper. */
   | { type: 'flare'; unit: Unit; dodge: boolean }
   | { type: 'garrison'; shelter: Entity; team: Team; inside: boolean }
@@ -719,6 +749,7 @@ export interface World {
   /** Leer stehende Zivilgebäude, die Soldaten besetzen können. */
   houses: House[];
   wrecks: Wreck[];
+  captives: Captive[];
   projectiles: Projectile[];
   bombs: Bomb[];
   interceptors: Interceptor[];

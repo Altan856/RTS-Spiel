@@ -27,7 +27,7 @@ import { CAREER, powerRadius, POWERS } from '../data/powers';
 import { UPGRADES } from '../data/upgrades';
 import { SUPERWEAPONS } from '../data/superweapons';
 import { BENCHMARK, type BenchmarkPreset, QUALITY, type QualityLevel, type QualitySetting, PROBE } from '../data/graphics';
-import { CELL, cellAt, hasSea, SEA_CELLS, useMap } from '../map/terrain';
+import { CELL, cellAt, hasSea, SEA_CELLS, useMap, heightAt } from '../map/terrain';
 import { Actions } from '../input/actions';
 import { KeyBindings } from '../input/keyBindings';
 import { KeyboardInput } from '../input/keyboard';
@@ -1065,6 +1065,25 @@ export class Game {
       case 'income':
         if (e.building.team === HUMAN && e.amount >= 1) this.session.notes.push({ x: e.building.x, y: e.building.y + e.building.def.height, z: e.building.z, text: `+${Math.round(e.amount)}`, color: '#ffd35a', age: 0, calm: true });
         break;
+      case 'captive': {
+        const who = e.kind === 'pilot' ? 'Pilot' : 'Verletzter';
+        const note = (text: string, color: string): void => void this.session.notes.push({ x: e.x, y: heightAt(e.x, e.z) + 2, z: e.z, text, color, age: 0, calm: true });
+        if (e.what === 'ausbruch') {
+          if (e.team === HUMAN) this.alarm({ x: e.x, z: e.z }, `Ausbruch! ${e.amount} Gefangene sind frei`);
+          else if (e.amount) this.showToast('Das feindliche Gefängnis ist gefallen, eure Leute sind frei!', true);
+          break;
+        }
+        if (e.team !== HUMAN) break;
+        if (e.what === 'verhaftet') note('FESTGENOMMEN', '#ffd35a');
+        else if (e.what === 'eingeliefert') {
+          note(`+${e.amount}`, '#ffd35a');
+          this.showToast(`${who} eingeliefert: +${e.amount}`, true);
+          this.audio.play('ready');
+        } else if (e.what === 'ausgetauscht') this.showToast(`${who} gegen Geld ausgetauscht: +${e.amount}`, true);
+        else if (e.what === 'gerettet') this.showToast(e.amount ? `Eigener Pilot gerettet: +${e.amount}` : 'Verletzter gerettet, er kämpft weiter', true);
+        else this.showToast(`${who} gestellt. Bau ein Gefängnis, dann bringt er Geld`);
+        break;
+      }
       case 'critical':
         if (!isVisibleAt(w, e.x, e.z)) break;
         this.session.notes.push({ x: e.x, y: e.y, z: e.z, text: e.fatal ? 'VOLLTREFFER!' : 'KRITISCH!', color: allied(w, e.team, HUMAN) ? '#ff7a5c' : '#ffd35a', age: 0 });

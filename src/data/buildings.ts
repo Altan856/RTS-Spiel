@@ -2,7 +2,7 @@ import type { WeaponDef } from './weapons';
 
 /** Zivilgebäude der Karte. Niemand baut sie, Soldaten können sie besetzen. */
 export type CivilType = 'wohnhaus' | 'hochhaus' | 'lagerhalle' | 'oelpumpe' | 'buero' | 'laden' | 'tankstelle' | 'altbau' | 'hotel' | 'glasturm' | 'markthalle' | 'parkhaus';
-export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'frachthof' | 'warnturm' | 'luftabwehr' | 'raketen' | 'flak' | 'abfang' | 'rampe' | 'pak' | 'schnellfeuer' | 'bunker' | 'handel' | 'werft' | 'mauer' | CivilType;
+export type BuildingType = 'hq' | 'kraftwerk' | 'raffinerie' | 'kaserne' | 'fabrik' | 'turm' | 'labor' | 'waffe' | 'flugfeld' | 'frachthof' | 'warnturm' | 'luftabwehr' | 'raketen' | 'flak' | 'abfang' | 'rampe' | 'pak' | 'schnellfeuer' | 'bunker' | 'handel' | 'werft' | 'mauer' | 'gefaengnis' | CivilType;
 
 /** Nebenstellung einer Abwehranlage: Aussehen von `as`, Lage ab der Mitte (zur Seite, nach vorn) und Größe. */
 export interface GunDef {
@@ -49,6 +49,8 @@ export interface BuildingDef {
   /** Steht halb im Wasser und baut Schiffe. */
   shore?: boolean;
   /** Kupfer je Sekunde, dauerhaft. */
+  /** Plätze für Gefangene. */
+  cells?: number;
   income?: number;
   /** Höchstzahl je Seite. */
   limit?: number;
@@ -137,6 +139,10 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   handel: {
     name: 'Handelsposten', text: 'Dauerhaftes Einkommen, auch wenn die Lager leer sind.', cost: 2000, size: 5, scale: 1.60, hp: 900, power: -2, buildTime: 14,
     requires: 'raffinerie', sight: 8, height: 7.2, income: 13, limit: 5,
+  },
+  gefaengnis: {
+    name: 'Gefängnis', text: 'Für abgesprungene Piloten und schwer Verletzte. Deine Soldaten nehmen sie fest, sobald sie danebenstehen. Jede Einlieferung bringt Geld, jeder Häftling laufend noch etwas mehr. Fällt das Gebäude, brechen alle aus.', cost: 800, size: 5, scale: 1.60, hp: 1500, power: -1, buildTime: 10,
+    requires: 'kaserne', sight: 11, height: 6.6, cells: 12, limit: 2,
   },
   werft: {
     name: 'Hafen', text: 'Baut Schiffe. Muss an tiefem Wasser stehen, halb an Land und halb im Meer.', cost: 1400, size: 10, scale: 2.03, hp: 1900, power: -4, buildTime: 16,

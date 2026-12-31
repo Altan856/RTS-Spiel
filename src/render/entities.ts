@@ -40,6 +40,8 @@ import { InstanceBatch, paintFor, pose } from './instances';
 import { type Model, type ModelAssets, type SoldierName } from './models/assets';
 import type { SoldierModel } from './models/skeletonBake';
 import { surfaceMaterial, TEAM_PAINT } from './surface';
+import { CAPTIVES } from '../data/captives';
+import { seatPath } from '../sim/captives';
 
 /** Wie schießt er im Stehen? Scharfschützen liegen, jeder dritte Schütze kniet. */
 const stanceOf = (u: Unit): ClipName | undefined =>
@@ -199,7 +201,7 @@ export class EntityRenderer {
   ) {
     const { models, soldiers } = assets;
     for (const [name, model] of Object.entries(models)) this.addModel('', name, model);
-    for (const name of ['schuetze', 'rakete'] as const) this.soldiers.set(name, { renderer: new SoldierRenderer(scene, soldiers[name]), model: soldiers[name] });
+    for (const name of ['schuetze', 'rakete', 'pilot'] as const) this.soldiers.set(name, { renderer: new SoldierRenderer(scene, soldiers[name]), model: soldiers[name] });
     this.buildings = new BuildingRenderer(scene, models);
     this.life = new BuildingLife(scene, assets);
     this.freighters.set('frachter', new FreighterRenderer(scene, models.frachter));
@@ -337,6 +339,7 @@ export class EntityRenderer {
     this.drawFallen(w, dt);
     this.drawRuins(w, dt);
     this.drawRafts(dt);
+    this.drawCaptives(w, dt, alpha);
     for (const r of all) r.end();
     this.flags.end();
     this.marks.update(dt);
@@ -916,6 +919,31 @@ const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
     for (const b of w.buildings) this.ruins = this.ruins.filter((r) => Math.abs(r.x - b.x) > (r.size + b.def.size * 2) / 2 || Math.abs(r.z - b.z) > (r.size + b.def.size * 2) / 2);
   }
 
+  private captivePoses = new Map<number, SoldierPose>();
+
+  /** Gefangene: Piloten mit erhobenen Händen, Verletzte am Boden, Abgeführte mit den Händen am Kopf. */
+  private drawCaptives(w: World, dt: number, alpha: number): void {
+    if (!w.captives.length) {
+      this.captivePoses.clear();
+      return;
+    }
+    const pilots = this.soldiers.get('pilot')!;
+    const seen = new Set<number>();
+    for (const c of w.captives) {
+      seen.add(c.id);
+      if (w.time < c.lands) continue;
+      const [x, z] = [lerp(c.prevX, c.x, alpha), lerp(c.prevZ, c.z, alpha)];
+      if (!this.inView(x, z) || !isVisibleAt(w, x, z)) continue;
+      const { renderer, model } = c.kind === 'pilot' ? pilots : this.soldierOf(c.team, 'schuetze');
+      let p = this.captivePoses.get(c.id);
+      if (!p) this.captivePoses.set(c.id, (p = newSoldierPose(x, z, c.id, c.heading)));
+      const walking = c.jail !== null;
+      moveSoldier(model, p, { x, z, heading: c.heading, turret: c.heading, speed: 0, engaged: false, doing: walking ? 'abgefuehrt' : c.kind === 'pilot' ? 'ergeben' : 'verwundet' }, dt);
+      renderer.draw(c.team, p, heightAt(x, z), p.heading);
+    }
+    for (const id of this.captivePoses.keys()) if (!seen.has(id)) this.captivePoses.delete(id);
+  }
+
   /** Teilt ein Gebäude in Brocken: vier Ecken je Stockwerk. */
   private breakUp(b: Building): Shard[] | undefined {
     const S = RUIN.shards;
@@ -984,7 +1012,8 @@ const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
       this.ruins.push({ type: t.type, facing: t.facing, team: t.team, x: t.x, y: t.y, z: t.z, height: t.def.height, progress: Math.min(t.progress, 0.9999), turret: t.turret, size: t.def.size * CELL, turn: Math.random() * 6.28, lean: (Math.random() - 0.5) * 0.5, age: 0, shards: this.breakUp(house ? { ...t, facing: house.facing } : t), ...(house && { facing: house.facing, wall: house.wall, civil: true }) });
       return;
     }
-    if (!isSoldier(t.type) || t.fall > 1) return;
+    // Schwer Verletzte bleiben liegen und werden bei den Gefangenen gezeichnet
+    if (!isSoldier(t.type) || t.fall > 1 || e.wounded) return;
     const p = this.soldierPoses.get(t) ?? newSoldierPose(t.x, t.z, t.id);
     const fromAngle = Math.atan2(e.fromX - t.x, e.fromZ - t.z);
     const known = e.fromX !== t.x || e.fromZ !== t.z;
@@ -1076,13 +1105,10 @@ const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
   /** Der Pilot kommt mit dem Schleudersitz heraus und schwebt davon. Reine Kulisse. */
   private drawEjected(r: Wreck, from: { x: number; y: number; z: number }, dt: number): void {
     // Bordjets und unbemannte Maschinen haben keinen
-    if (UNITS[r.type].crew || r.age < 0.25 || r.age > 9 || r.id % 4 === 0) return;
-    const t = r.age - 0.25;
-    const [sin, cos] = [Math.sin(r.heading), Math.cos(r.heading)];
-    const up = t < 0.7 ? 11 * t - 6 * t * t : 4.76 - (t - 0.7) * 2.2;
-    const y = from.y + 1 + up;
-    const drift = Math.min(t, 0.9) * 6 + t * 0.7;
-    const [x, z] = [from.x + sin * drift + cos * t * 0.9, from.z + cos * drift - sin * t * 0.9];
+    if (UNITS[r.type].crew || r.age < CAPTIVES.seat.delay || r.age > 14 || r.id % 4 === 0) return;
+    const t = r.age - CAPTIVES.seat.delay;
+    // Dieselbe Bahn, mit der das Spiel den Landepunkt bestimmt
+    const { x, y, z } = seatPath(from, r.heading, t);
     if (y < heightAt(x, z) + 0.2) return;
     if (t < 0.45 && dt > 0) this.effects.seatRocket(x, y, z);
     const open = clamp((t - 0.6) / 0.5, 0, 1);
@@ -1091,7 +1117,7 @@ const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
       const size = PARACHUTE.size * 0.92 * (0.3 + 0.7 * open);
       this.openChute(r.team, pose(x, y + PARACHUTE.above, z, size, size * open, size, 0, r.id, swing));
     }
-    const { renderer } = this.soldierOf(r.team, 'schuetze');
+    const { renderer } = this.soldiers.get('pilot')!;
     let p = this.pilots.get(r);
     if (!p) this.pilots.set(r, (p = newSoldierPose(x, z, r.id, r.heading)));
     Object.assign(p, { x, z, clip: 'schirm', time: this.time + r.id, blend: 1 });

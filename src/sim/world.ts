@@ -71,6 +71,7 @@ export function createWorld(difficulty: Difficulty, seed: number, map: MapType =
     buildings: [],
     houses: [],
     wrecks: [],
+    captives: [],
     projectiles: [],
     bombs: [],
     interceptors: [],

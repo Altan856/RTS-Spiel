@@ -8,11 +8,11 @@ import { InstanceBatch, paintFor, pose as matrixOf } from '../instances';
 import { surfaceMaterial } from '../surface';
 import { CLIP_FPS, type SoldierModel } from '../models/skeletonBake';
 
-export type ClipName = 'stehen' | 'laufen' | 'laufen_zielen' | 'feuern' | 'sterben_hinten' | 'sterben_vorn' | 'sterben_explosion' | 'schirm' | 'seil' | 'heilen' | 'arbeiten' | 'moerser' | 'knien_feuern' | 'liegen_feuern' | 'sichern' | 'zeichen' | 'jubeln' | 'gehen' | 'nachladen' | 'ruhen' | 'deckung';
+export type ClipName = 'stehen' | 'laufen' | 'laufen_zielen' | 'feuern' | 'sterben_hinten' | 'sterben_vorn' | 'sterben_explosion' | 'schirm' | 'seil' | 'heilen' | 'arbeiten' | 'moerser' | 'knien_feuern' | 'liegen_feuern' | 'sichern' | 'zeichen' | 'jubeln' | 'gehen' | 'nachladen' | 'ruhen' | 'deckung' | 'abgefuehrt' | 'ergeben' | 'verwundet' | 'hinwerfen' | 'taumeln' | 'ziehen';
 /** Bewegungen, die mit jedem Schuss von vorn beginnen. */
 const FIRING: ReadonlySet<ClipName> = new Set(['feuern', 'moerser', 'knien_feuern', 'liegen_feuern']);
 
-const STRIDING: ReadonlySet<ClipName> = new Set(['laufen', 'laufen_zielen', 'gehen']);
+const STRIDING: ReadonlySet<ClipName> = new Set(['laufen', 'laufen_zielen', 'gehen', 'abgefuehrt', 'ziehen']);
 
 export interface SoldierPose {
   x: number;
@@ -119,7 +119,7 @@ export function moveSoldier(model: SoldierModel, p: SoldierPose, u: SoldierInput
 
   const advance = (clip: ClipName, time: number): number => {
     // Laufen richtet sich nach dem Weg, damit die Füße nicht rutschen.
-    if (clip === 'gehen') return time + ((way + Math.abs(turned) * (running ? 0 : M.stepPerTurn)) / M.walkStride) * model.clips[clip]!.duration;
+    if (clip === 'gehen' || clip === 'abgefuehrt' || clip === 'ziehen') return time + ((way + Math.abs(turned) * (running ? 0 : M.stepPerTurn)) / M.walkStride) * model.clips[clip]!.duration;
     if (clip.startsWith('laufen')) return time + (way / model.stride) * model.clips[clip]!.duration;
     if (FIRING.has(clip)) return p.sinceShot < 90 ? p.sinceShot : 1.5;
     return time + dt;

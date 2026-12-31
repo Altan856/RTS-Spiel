@@ -19,6 +19,7 @@ import { footprint, freeCellNear, isBlocked } from './pathing';
 import type { Building, DamageSource, Entity, Projectile, Team, Unit, World, Wreck } from './types';
 import { allied, buildingsChanged, distanceTo, flaresOf, isHuman, isSeen, atPeace } from './world';
 import { earn } from './income';
+import { breakOut, ejectPilot, isWounded } from './captives';
 
 /** Geparkte und rollende Jets sind für Bodenwaffen Fahrzeuge. */
 export const isGrounded = (u: Unit): boolean => u.flight !== null && u.flight.alt < FLIGHT.groundedBelow;
@@ -547,11 +548,13 @@ export function destroy(w: World, t: Entity, source: DamageSource | null, weapon
     else evacuate(w, t, TRANSPORT.survivors);
   }
   const from = source && source.kind !== 'power' ? source : t;
-  w.emit({ type: 'killed', entity: t, weapon, fromX: from.x, fromZ: from.z });
+  const wounded = t.kind === 'unit' && source !== null && (weapon === 'mg' || weapon === 'sniper' || weapon === 'gatling') && isWounded(w, t);
+  w.emit({ type: 'killed', entity: t, weapon, fromX: from.x, fromZ: from.z, ...(wounded && { wounded }) });
   if (t.kind === 'building') {
     // Mit dem Flughafen gehen auch die Jets auf dem Platz verloren.
     if (t.type === 'flugfeld' || t.def.hub) for (const u of w.units) if (!u.dead && u.flight?.base === t.id && isGrounded(u)) destroy(w, u, source, weapon);
     // Fällt ein Flügel, bricht das ganze Tor zusammen
+    if (t.inmates) breakOut(w, t);
     if (t.gate) for (const b of wholeGate(w, t)) if (b !== t && !b.dead) destroy(w, b, null, weapon);
     freeCells(w, t);
   }
@@ -594,6 +597,7 @@ function leaveWreck(w: World, u: Unit): void {
     const far = Math.max(8, u.speed * (big ? CRASH.giant : CRASH.jet) * CRASH.glide);
     const [x, z] = [clamp(u.x + Math.sin(u.heading) * far, 5, WORLD - 5), clamp(u.z + Math.cos(u.heading) * far, 5, WORLD - 5)];
     w.wrecks.push({ id: w.nextId++, type: big === 'frachter' ? 'frachter' : u.type, team: u.team, x, z, heading: u.heading, turretAngle: 0, age: 0, turret: null, crash: { x: u.x, y: u.y, z: u.z }, ...(big && { big }) });
+    if (!big && !u.def.crew) ejectPilot(w, u, w.nextId - 1, { x, z });
     return;
   }
   if (w.occupied[cellAt(u.x, u.z)]) return;

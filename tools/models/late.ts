@@ -17,6 +17,7 @@ import type { Decal, Livery, SurfaceSpec } from './surface.ts';
 import { lamp, number, vehicleSurface, wheel } from './vehicles.ts';
 import { bomberOf } from './bombers.ts';
 import { pedestal, pillbox, ringWall } from './plans2.ts';
+import { prison } from './prison.ts';
 
 const SIDES = [-1, 1] as const;
 const { PI } = Math;
@@ -806,7 +807,7 @@ const transportStyle = (s: Style): AirbaseStyle => ({
 export function lateSources(s: Style): Record<string, () => ModelSource> {
   return {
     ...defenceSources(s),
-    [nameOf(s, 'raketen')]: () => rocketSite(s), [nameOf(s, 'flak')]: () => flakSite(s), [nameOf(s, 'bunker')]: () => bunker(s), [nameOf(s, 'handel')]: () => tradePost(s), [nameOf(s, 'warnturm')]: () => warnTower(s),
+    [nameOf(s, 'raketen')]: () => rocketSite(s), [nameOf(s, 'flak')]: () => flakSite(s), [nameOf(s, 'bunker')]: () => bunker(s), [nameOf(s, 'handel')]: () => tradePost(s), [nameOf(s, 'gefaengnis')]: () => prison(s), [nameOf(s, 'warnturm')]: () => warnTower(s),
     ...(s.look && { [`${s.look}-bomber`]: () => bomberOf(s.look as Exclude<Look, ''>, s.livery) }),
     [nameOf(s, 'frachter')]: () => freighter(s.look), [nameOf(s, 'frachthof')]: () => cargobase(s.look, transportStyle(s)), [nameOf(s, 'transporter')]: () => carrier(s), [nameOf(s, 'taifun')]: () => longRange(s), [nameOf(s, 'kuppel')]: () => skyShield(s), [nameOf(s, 'lastenheli')]: () => liftHelicopter(s), [nameOf(s, 'spaeher')]: () => scoutDrone(s),
   };

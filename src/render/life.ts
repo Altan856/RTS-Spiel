@@ -2,7 +2,7 @@
 import { scaleOf } from './site';
 import * as THREE from 'three';
 import type { Look } from '../data/construction';
-import { BARRACKS_DOOR, BELT, BELT_MOTION, BUILDERS, DEFAULT_BELT, DEFAULT_DOOR, DOOR, WALKS, WORKER } from '../data/life';
+import { BARRACKS_DOOR, BELT, BELT_MOTION, BUILDERS, DEFAULT_BELT, DEFAULT_DOOR, DOOR, JAIL_YARD, WALKS, WORKER } from '../data/life';
 import { facingAngle } from '../core/facing';
 import type { Building, World } from '../sim/types';
 import { moveSoldier, newSoldierPose, type SoldierPose, SoldierRenderer } from './animated/soldiers';
@@ -23,6 +23,7 @@ interface Worker {
   /** Nummer des Ziels und Sekunden, die dort noch gearbeitet wird. */
   goal: number;
   rest: number;
+  to?: [number, number];
 }
 
 export class BuildingLife {
@@ -31,6 +32,8 @@ export class BuildingLife {
   private readonly frame: InstanceBatch;
   private readonly lump: InstanceBatch;
   private readonly people: SoldierRenderer;
+  private readonly inmates: SoldierRenderer;
+  private readonly yards = new WeakMap<Building, Worker[]>();
   private readonly doors = new WeakMap<Building, number>();
   private readonly crews = new WeakMap<Building, Worker[]>();
 
@@ -44,10 +47,11 @@ export class BuildingLife {
     const { vorrat } = assets.models;
     this.lump = new InstanceBatch(scene, vorrat.parts.kiste!.geometry, surfaceMaterial(vorrat.maps), { castShadow: true, receiveShadow: true }, 32);
     this.people = new SoldierRenderer(scene, assets.soldiers.arbeiter);
+    this.inmates = new SoldierRenderer(scene, assets.soldiers.haeftling);
   }
 
   private all(): { begin(): void; end(): void }[] {
-    return [this.leaf, this.dark, this.frame, this.lump, this.people];
+    return [this.leaf, this.dark, this.frame, this.lump, this.people, this.inmates];
   }
 
   begin(): void {
@@ -64,6 +68,7 @@ export class BuildingLife {
     if (b.done && b.type === 'kaserne') this.door(w, b, look, dt);
     if (b.done && b.type === 'raffinerie') this.belt(w, b, look, time);
     this.workers(b, dt);
+    if (b.inmates?.length && b.done) this.inmatesOf(b, dt);
   }
 
   /** Beide Flügel schwingen auf, wenn ein Soldat fertig ist oder jemand auf der Schwelle steht. */
@@ -99,6 +104,38 @@ export class BuildingLife {
       const k = (i + ((time * BELT_MOTION.speed) / BELT_MOTION.spacing + b.id * 0.37) % 1) / n;
       const s = BELT_MOTION.lump * (0.75 + ((i * 7 + b.id) % 5) * 0.1);
       this.lump.push(matrixOf(ax + dx * k, ay + dy * k + 0.02, az + dz * k, s, s, s, 0, i % 3 ? 0.1 : 1.6).premultiply(base));
+    }
+  }
+
+  /** Hofgang: Einige Häftlinge gehen im Hof auf und ab, bleiben stehen und kehren um. */
+  private inmatesOf(b: Building, dt: number): void {
+    const count = Math.min(JAIL_YARD.most, b.inmates?.length ?? 0);
+    if (!count) return;
+    const list = this.yards.get(b) ?? [];
+    this.yards.set(b, list);
+    const spot = (): [number, number] => [(Math.random() * 2 - 1) * JAIL_YARD.x, JAIL_YARD.z[0] + Math.random() * (JAIL_YARD.z[1] - JAIL_YARD.z[0])];
+    while (list.length < count) {
+      const [x, z] = list.length ? spot() : [0, JAIL_YARD.z[1]];
+      list.push({ pose: newSoldierPose(x, z, b.id * 5 + list.length), x, z, heading: Math.PI, goal: 0, rest: Math.random() * 3, to: spot() });
+    }
+    list.length = count;
+    const scale = scaleOf(b);
+    const spin = facingAngle(b.facing);
+    const [cos, sin] = [Math.cos(spin), Math.sin(spin)];
+    for (const c of list) {
+      const [gx, gz] = c.to!;
+      const way = Math.hypot(gx - c.x, gz - c.z);
+      if (c.rest > 0) c.rest -= dt;
+      else if (way < 0.05) [c.rest, c.to] = [1 + Math.random() * 5, spot()];
+      else {
+        const step = Math.min(way, (JAIL_YARD.pace / scale) * dt);
+        c.x += ((gx - c.x) / way) * step;
+        c.z += ((gz - c.z) / way) * step;
+        c.heading += wrap(Math.atan2(gx - c.x, gz - c.z) - c.heading) * Math.min(1, dt * 5);
+      }
+      const [x, z] = [c.x * scale, c.z * scale];
+      moveSoldier(this.assets.soldiers.haeftling, c.pose, { x, z, heading: c.heading, turret: c.heading, speed: c.rest > 0 ? 0 : JAIL_YARD.pace, engaged: false }, dt);
+      this.inmates.draw(b.team, { ...c.pose, x: b.x + x * cos + z * sin, z: b.z + z * cos - x * sin }, b.y + 0.2 * scale + 0.03, c.pose.heading + spin);
     }
   }
 

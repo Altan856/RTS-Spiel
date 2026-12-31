@@ -90,7 +90,7 @@ export const MODEL_NAMES = [
 ] as const;
 const BASE_SOLDIERS = ['schuetze', 'rakete'] as const;
 /** Bauarbeiter, gehören zu keiner Seite. */
-const CIVILIANS = ['arbeiter'] as const;
+const CIVILIANS = ['arbeiter', 'pilot', 'haeftling'] as const;
 const PEOPLE = [...BASE_SOLDIERS, ...CIVILIANS];
 export type SoldierName = 'schuetze' | 'rakete' | 'scharfschuetze' | 'moerser' | 'sanitaeter' | 'pionier' | 'kommando' | 'offizier';
 export type ModelName = (typeof MODEL_NAMES)[number];
@@ -105,7 +105,7 @@ export interface LookAssets {
 /** Soldaten, die mit dem Land nachgeladen werden. Alle bewegen sich mit den Animationen des Schützen. */
 const TROOPS: SoldierName[] = ['scharfschuetze', 'moerser', 'sanitaeter', 'pionier', 'kommando', 'offizier'];
 /** Neuere Modelle, die auch das Syndikat erst beim Spielstart lädt. */
-const LATE = ['raketen', 'flak', 'abfang', 'schnellfeuer', 'pak', 'rampe', 'bunker', 'warnturm', 'handel', 'transporter', 'taifun', 'kuppel', 'lastenheli', 'spaeher', 'frachter', 'frachthof'];
+const LATE = ['raketen', 'flak', 'abfang', 'schnellfeuer', 'pak', 'rampe', 'bunker', 'warnturm', 'handel', 'gefaengnis', 'transporter', 'taifun', 'kuppel', 'lastenheli', 'spaeher', 'frachter', 'frachthof'];
 
 /** Schiffe und Hafen, geladen nur für Karten mit Meer. */
 const NAVAL = ['patrouille', 'zerstoerer', 'kreuzer', 'schlachtschiff', 'landungsboot', 'traeger', 'werft'];
