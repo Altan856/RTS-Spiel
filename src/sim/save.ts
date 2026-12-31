@@ -70,6 +70,7 @@ export interface SaveGame {
   cooldowns: World['cooldowns'];
   sites?: World['sites'];
   kills: World['kills'];
+  earned?: World['earned'];
   losses: World['losses'];
   ai: World['ai'];
   units: SavedUnit[];
@@ -107,6 +108,7 @@ export function saveWorld(w: World): SaveGame {
     cooldowns: w.cooldowns,
     sites: w.sites,
     kills: w.kills,
+    earned: w.earned,
     losses: w.losses,
     ai: w.ai,
     // Bordjets stellt der Träger nach dem Laden selbst wieder bereit
@@ -163,6 +165,7 @@ export function loadWorld(raw: unknown): World | null {
   w.money = s.money;
   w.cooldowns = s.cooldowns;
   w.kills = s.kills;
+  w.earned = s.earned ?? w.earned;
   w.losses = s.losses;
   w.ai = s.ai;
   // Geräumte Bauplätze bleiben geräumt

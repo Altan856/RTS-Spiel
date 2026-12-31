@@ -5,6 +5,7 @@ import { freeSpot } from './collision';
 import { freeCellNear } from './pathing';
 import type { Team, TownHold, World } from './types';
 import { allied, spawnUnit } from './world';
+import { earn } from './income';
 
 export function foundTowns(w: World): void {
   w.towns = STREETS.towns.map((t, i): TownHold => {
@@ -39,7 +40,7 @@ export function stepTowns(w: World): void {
 
 function supply(w: World, town: TownHold, team: Team): void {
   town.next = w.time + TOWN_HOLD.every;
-  w.money[team] += TOWN_HOLD.money;
+  earn(w, team, TOWN_HOLD.money);
   // Genug Geschenktes auf dem Feld: Dann gibt es nur den Nachschub, damit die Karte nicht vollläuft
   const type = w.units.filter((u) => u.team === team && !u.dead && u.gift).length < TOWN_HOLD.most ? TOWN_HOLD.gifts[town.sent++ % TOWN_HOLD.gifts.length]! : null;
   if (type) {

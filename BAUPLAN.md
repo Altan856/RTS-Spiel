@@ -308,7 +308,7 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [ ] 195. Gemalte Kartenbilder der Soldaten je Land, alle sechs Arten für 12 Länder. USA vorläufig: umgefärbtes Europa-Bild, Commander aus der ersten Übersicht
 - [x] 196. Soldaten auf dem Feld nach den Kartenbildern neu: Tarnmuster je Land, Sturmhauben, Zottelanzug, Barette und Schirmmützen, Mäntel, dickes Raketenrohr, großer Rucksack für Sanitäter und Mörsertrupp
 - [x] 197. Neue Stufe „Normal“: gleiche Truppenzahl, aber nur eine Front zur selben Zeit und danach eine Pause. Die bisherigen Stufen heißen „Hart“ und „Sehr schwer“
-- [ ] 198. Basar: sichtbare Einnahmen
+- [x] 198. Einnahmen sichtbar: Der Handel zahlt alle sechs Sekunden aus, der Betrag steigt über dem Gebäude auf, oben steht das Einkommen je Minute, die Info zeigt die Summe
 - [ ] 199. Gefangene: abgesprungene Piloten und Verletzte festnehmen, Gefängnis, Geld dafür
 - [ ] 200. Flotte fährt im Ring um den Flugzeugträger
 - [ ] 201. Landebahn mit Befeuerung und Ausstattung

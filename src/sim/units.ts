@@ -27,6 +27,7 @@ import { steer } from './steering';
 import { glide, helm, wayInTurn } from './helm';
 import type { Building, Entity, Team, Unit, World } from './types';
 import { AIR_HEIGHT, allied, distanceTo, flaresOf, isHuman, isSeen, TICK } from './world';
+import { earn } from './income';
 
 const DEFAULT_AIM_RATE = 4.5;
 const DEFAULT_ACCELERATION = 5;
@@ -646,8 +647,12 @@ function unload(w: World, u: Unit, dt: number): void {
   u.speed = 0;
   const amount = Math.min(u.cargo, HARVEST.unloadPerSecond * dt);
   u.cargo -= amount;
-  w.money[u.team] += amount * incomeFactor(w, u.team) * (isEvent(w, 'boom') ? EVENT_RULES.harvest : 1);
+  const gain = amount * incomeFactor(w, u.team) * (isEvent(w, 'boom') ? EVENT_RULES.harvest : 1);
+  earn(w, u.team, gain, refinery);
+  refinery.till = (refinery.till ?? 0) + gain;
   if (u.cargo > 0) return;
+  w.emit({ type: 'income', building: refinery, amount: refinery.till });
+  refinery.till = 0;
   u.unloading = false;
   refinery.dock = 0;
 }

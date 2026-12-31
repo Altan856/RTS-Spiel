@@ -291,13 +291,14 @@ function drawNotes(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, dt: 
   for (let i = s.notes.length; i--; ) {
     const n = s.notes[i]!;
     n.age += dt;
-    if (n.age > 1.1) {
+    const life = n.calm ? 2 : 1.1;
+    if (n.age > life) {
       s.notes.splice(i, 1);
       continue;
     }
-    const [x, y] = stage.toScreen(n.x, n.y + 1.5 + n.age * 2.4, n.z);
-    const grow = 1 + Math.max(0, 0.16 - n.age) * 4;
-    ctx.globalAlpha = clamp((1.1 - n.age) * 2.2, 0, 1);
+    const [x, y] = stage.toScreen(n.x, n.y + 1.5 + n.age * (n.calm ? 1.3 : 2.4), n.z);
+    const grow = 1 + Math.max(0, 0.16 - n.age) * (n.calm ? 1.5 : 4);
+    ctx.globalAlpha = clamp((life - n.age) * 2.2, 0, 1);
     ctx.font = `800 ${Math.round(16 * grow)}px 'Saira Semi Condensed', sans-serif`;
     ctx.textAlign = 'center';
     ctx.lineWidth = 4;

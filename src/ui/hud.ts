@@ -15,7 +15,7 @@ import { hasBuildingType, hasUnit, unitFor } from '../data/generals';
 import { UPGRADE_TYPES, UPGRADES, type UpgradeType } from '../data/upgrades';
 import { MAX_LEVEL, POWERS, powersOf, type PowerType } from '../data/powers';
 import { SUPERWEAPON_CHARGE, type SuperweaponType, SUPERWEAPONS } from '../data/superweapons';
-import { STANCES } from '../data/rules';
+import { INCOME_VIEW, STANCES } from '../data/rules';
 import { hasSea } from '../map/terrain';
 import { firepower, UNITS, type UnitType, UNIT_CARDS } from '../data/units';
 import { CARD_KEYS, KEY_ACTIONS, type KeyAction } from '../data/keys';
@@ -29,7 +29,7 @@ import { missingForBuilding, PRODUCERS, whyNotResearch } from '../sim/commands';
 import { canMarch, inFormation } from '../sim/march';
 import { whyNotLearn } from '../sim/career';
 import { choicesOf, superPrice, superweaponOf, weaponCentre } from '../sim/superweapons';
-import { type Building, MAX_TEAMS, type Unit } from '../sim/types';
+import { type Building, MAX_TEAMS, type Unit, type World } from '../sim/types';
 import { targetsOf } from '../data/weapons';
 import { allied, buildingDefOf, countUnits, defOf, hasBuilding, isSeen, lowPower } from '../sim/world';
 import { HUB_SEATS, hubLoad, hubOf, missingForAirborne, planesOf } from '../sim/airlift';
@@ -246,11 +246,26 @@ export class Hud {
     box.style.setProperty('--cols', String(Math.ceil(this.cards.length / 2)));
   }
 
+  /** Zwischenstände der Einnahmen, daraus ergibt sich, was in der letzten Minute hereinkam. */
+  private takings: { time: number; sum: number }[] = [];
+
+  private updateRate(w: World): void {
+    const list = this.takings;
+    const last = list.at(-1);
+    if (last && w.time < last.time) list.length = 0;
+    if (!last || w.time - last.time >= INCOME_VIEW.every) list.push({ time: w.time, sum: w.earned[HUMAN] });
+    while (list.length > 2 && w.time - list[1]!.time >= INCOME_VIEW.over) list.shift();
+    const over = w.time - list[0]!.time;
+    byId('rate').hidden = over < INCOME_VIEW.from;
+    if (over >= INCOME_VIEW.from) setText(byId('rate'), `+${Math.round(((w.earned[HUMAN] - list[0]!.sum) / over) * 6) * 10} / min`);
+  }
+
   update(): void {
     if (this.session.mode !== 'play') return;
     const w = this.session.world;
     setText(byId('mon'), String(Math.floor(w.money[HUMAN])));
     byId('mon').classList.toggle('minus', w.money[HUMAN] < 0);
+    this.updateRate(w);
     setText(byId('pw'), `${w.power[HUMAN].used} / ${w.power[HUMAN].made}`);
     byId('pwr').hidden = COUNTRIES[w.countries[HUMAN]].noPower === true;
     const dim = lowPower(w, HUMAN);

@@ -8,7 +8,6 @@ import { stepRaids } from './raid';
 import { think } from '../ai/ai';
 import { TRUCE } from '../data/match';
 import { POWER_TYPES } from '../data/powers';
-import { UPGRADE_FACTORS } from '../data/upgrades';
 import { REGROW, RULES, WRECKS } from '../data/rules';
 import { stepBuilding } from './buildings';
 import { countFire, stepProjectiles } from './combat';
@@ -20,11 +19,12 @@ import { stepWorkshops } from './mend';
 import { stepMission } from './mission';
 import { stepMarches } from './march';
 import { stepSuperweapons } from './superweapons';
-import type { Team, World } from './types';
+import type { World } from './types';
 import { resolveCollisions } from './collision';
 import { incomeFactor, stepUnit, updateHeight } from './units';
 import { stepHazards } from './hazards';
-import { buildingsChanged, fallRate, hasBuilding, lowPower, TICK, updateVision } from './world';
+import { buildingsChanged, fallRate, hasBuilding, TICK, updateVision } from './world';
+import { earn, stepTrade } from './income';
 
 const VISION_INTERVAL = 0.2;
 /** Schritte zwischen zwei Gedanken eines Computers, also eine Sekunde. */
@@ -44,10 +44,11 @@ export function step(w: World): void {
   for (const b of w.buildings) b.prevTurret = b.turret;
 
   for (const team of w.teams) {
-    if (hasBuilding(w, team, 'hq')) w.money[team] += RULES.hqIncome * dt * incomeFactor(w, team);
-    w.money[team] += tradeIncome(w, team) * dt;
+    if (hasBuilding(w, team, 'hq')) earn(w, team, RULES.hqIncome * dt * incomeFactor(w, team));
     for (const p of POWER_TYPES) w.cooldowns[team][p] = Math.max(0, w.cooldowns[team][p] - dt);
   }
+
+  stepTrade(w, dt);
 
   buildNeighbourhood(w);
   stepMarches(w, dt);
@@ -105,13 +106,6 @@ export function step(w: World): void {
     if (!ours) w.result = -1;
     else if (!theirs && !w.mission) w.result = 1;
   }
-}
-
-/** Kupfer je Sekunde aus Handelsposten. Bei Strommangel nur die Hälfte. */
-export function tradeIncome(w: World, team: Team): number {
-  let sum = 0;
-  for (const b of w.buildings) if (b.team === team && b.done && !b.dead && b.stun <= 0) sum += b.def.income ?? 0;
-  return sum * (lowPower(w, team) ? 0.5 : 1) * incomeFactor(w, team) * (w.upgrades[team].includes('nachschub') ? UPGRADE_FACTORS.income : 1);
 }
 
 /** Kupfer wächst langsam nach. Ganz erschöpfte Vorkommen ruhen, bis sich das Sammeln wieder lohnt. */

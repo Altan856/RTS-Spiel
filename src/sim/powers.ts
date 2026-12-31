@@ -14,6 +14,7 @@ import { isMissile } from '../data/missiles';
 import { flightSeconds, launchMissile, launchSite } from './missiles';
 import type { Bomb, Entity, Team, World } from './types';
 import { allied, homeSide, spawnUnit, updateVision, watchStrike } from './world';
+import { earn } from './income';
 
 export function usePower(w: World, team: Team, power: PowerType, x: number, z: number): void {
   w.cooldowns[team][power] = POWERS[power].cooldown;
@@ -40,7 +41,7 @@ export function usePower(w: World, team: Team, power: PowerType, x: number, z: n
     }
     w.emit({ type: 'boost', team, x, z, radius, power });
   } else if (power === 'nachschub') {
-    w.money[team] += SUPPLIES[level]!;
+    earn(w, team, SUPPLIES[level]!);
     w.emit({ type: 'supplies', team, amount: SUPPLIES[level]! });
   } else if (power === 'reserve') {
     // Rollen vom Kartenrand hinter der eigenen Basis an

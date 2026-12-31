@@ -11,7 +11,7 @@ import { targetsOf } from '../data/weapons';
 import { RANKS } from '../data/rules';
 import type { UnitType } from '../data/units';
 import { firepower } from '../data/units';
-import { defOf } from '../sim/world';
+import { defOf, lowPower } from '../sim/world';
 import type { Actions } from '../input/actions';
 import type { Pictures } from '../render/thumbnails';
 import { builderAt } from '../sim/builders';
@@ -20,6 +20,7 @@ import { rankProgress } from '../sim/career';
 import type { Building, Flight, Unit } from '../sim/types';
 import { byId, setText } from './dom';
 import { GENERAL_ICONS } from './icons';
+import { tradeRate } from '../sim/income';
 
 const ORDERS: Record<Unit['order'], string> = {
   idle: 'Wartet', move: 'Unterwegs', attackMove: 'Rückt kämpfend vor', attack: 'Greift an', harvest: 'Sammelt Vorräte', build: 'Baut', enter: 'Besetzt ein Haus', capture: 'Nimmt ein Gebäude ein', mend: 'Zur Reparatur', guard: 'Sichert den Bereich',
@@ -117,7 +118,8 @@ export class InfoPanel {
       values.splice(2, 0, ['Jets', `${jets.length - up} an Deck, ${up} in der Luft`]);
     }
     if (e.kind === 'unit') values.push(['Tempo', String(Math.round(e.def.speed * 10) / 10)]);
-    if (e.kind === 'building' && e.def.income) values.push(['Einkommen', `+${e.def.income} /s`]);
+    if (e.kind === 'building' && e.def.income && e.done) values.push(['Einkommen', `+${Math.round(tradeRate(this.session.world, e) * 60)} pro Minute`]);
+    if (e.kind === 'building' && e.earned) values.push(['Eingebracht', Math.floor(e.earned).toLocaleString('de-DE')]);
     if (capacityOf(e) && !(e.kind === 'building' && isHouse(e))) values.push(['Besatzung', `${e.kind === 'building' && e.def.hub ? hubLoad(this.session.world, e).load : loadOf(e)} / ${capacityOf(e)}`]);
     const list = this.root.querySelector('dl')!;
     if (list.children.length !== values.length * 2) {
@@ -146,6 +148,7 @@ export class InfoPanel {
     if (!b.done) return builderAt(this.session.world, b) ? `Im Bau: ${Math.floor(b.progress * 100)} %` : 'Wartet auf einen Bulldozer';
     if (b.research) return `Forscht: ${UPGRADES[b.research.upgrade].name}, ${Math.ceil(b.research.left)} s`;
     if (b.queue.length) return `Bildet aus: ${defOf(this.session.world, b.team, b.queue[0]!).name}${b.queue.length > 1 ? ` und ${b.queue.length - 1} weitere` : ''}`;
+    if (b.def.income && lowPower(this.session.world, b.team)) return 'Strommangel: nur halbe Einnahmen';
     return b.repairing ? 'Wird repariert' : 'In Betrieb';
   }
 

@@ -70,7 +70,7 @@ export class Session {
   inspected: { entity: Entity; x: number; y: number } | null = null;
   readonly markers: Marker[] = [];
   /** Kurze Rufe über dem Schlachtfeld, etwa „Kritisch!“. */
-  readonly notes: { x: number; y: number; z: number; text: string; color: string; age: number }[] = [];
+  readonly notes: { x: number; y: number; z: number; text: string; color: string; age: number; /** Bleibt ruhig stehen und länger sichtbar. */ calm?: true }[] = [];
   /** Angekündigte Einschläge: Gebiet, Beginn der Warnung und Zeitpunkt des ersten Treffers in Spielzeit. */
   readonly warnings: { x: number; z: number; radius: number; from: number; until: number }[] = [];
   /** Pfeil auf der Karte in der Einführung. */

@@ -18,6 +18,7 @@ import type { Building, Entity, House, Occupant, Team, Unit, World } from './typ
 import { moveTowards } from './units';
 import { HUB_SEATS, isHauler, isHub, stepBoarding, unloadPlane } from './airlift';
 import { AIR_HEIGHT, allied, buildingsChanged, defOf, gridSettled, KNOWN_TO_ALL, newBuilding, spawnUnit } from './world';
+import { earn } from './income';
 
 export const isHouse = (e: { kind: string; civil?: true }): e is House => e.civil === true;
 /** Wem ein Haus gerade gehört, null = leer. */
@@ -334,7 +335,7 @@ export function stepUnload(w: World, u: Unit, dt: number): void {
 export function stepHouses(w: World, dt: number): void {
   for (const h of w.houses) {
     if (h.dead || !h.occupants.length) continue;
-    w.money[h.team] += (h.def.civil!.income ?? 0) * dt;
+    earn(w, h.team, (h.def.civil!.income ?? 0) * dt);
     fireOut(w, h, dt);
   }
   for (const b of w.buildings) if (!b.dead && b.done && b.stun <= 0 && b.occupants.length) fireOut(w, b, dt);

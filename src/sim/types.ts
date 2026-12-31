@@ -284,6 +284,10 @@ export interface Building extends EntityBase {
   guns?: GunState[];
   /** Sammler, der gerade ablädt oder den Platz angesteuert hat, sonst 0. */
   dock: number;
+  /** Kasse: seit der letzten Auszahlung verdient, wie lange das her ist, und was das Gebäude insgesamt eingebracht hat. */
+  till?: number;
+  tillFor?: number;
+  earned?: number;
   /** Zivilgebäude, siehe `House`. */
   civil?: true;
   /** Ladung der Superwaffe in Sekunden. */
@@ -604,6 +608,8 @@ export type GameEvent =
   | { type: 'missileLaunch'; team: Team; x: number; y: number; z: number; kind: 'marsch'; to: { x: number; z: number }; seconds: number }
   /** Friedenszeit: `left` Sekunden übrig, 0 = vorbei. */
   | { type: 'truce'; left: number }
+  /** Ein Gebäude hat Geld eingebracht. */
+  | { type: 'income'; building: Building; amount: number }
   /** Verbündete Computer greifen zugleich an. */
   | { type: 'jointAttack'; team: Team }
   | { type: 'missileReady'; team: Team; stock: number }
@@ -729,6 +735,8 @@ export interface World {
   power: PerTeam<PowerBalance>;
   cooldowns: PerTeam<Record<PowerType, number>>;
   kills: PerTeam<number>;
+  /** Alles, was bisher eingenommen wurde, ohne Startgeld und Erstattungen. */
+  earned: PerTeam<number>;
   losses: PerTeam<number>;
   /** Computergesteuerte Seiten, sonst null. */
   ai: PerTeam<AiState | null>;

@@ -213,6 +213,11 @@ export const SQUEEZE = {
   buildings: 0.5,
 };
 
+/** So oft zahlt der Handel aus, in Sekunden. */
+export const TRADE = { every: 6 } as const;
+/** Anzeige der Einnahmen: gemessen über so viele Sekunden, ab so vielen Sekunden sichtbar, Abstand der Messungen. */
+export const INCOME_VIEW = { over: 60, from: 15, every: 3 } as const;
+
 export const HARVEST = {
   capacity: 300,
   minePerSecond: 78,

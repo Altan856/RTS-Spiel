@@ -1062,6 +1062,9 @@ export class Game {
       case 'impact':
         this.hearHit(e);
         break;
+      case 'income':
+        if (e.building.team === HUMAN && e.amount >= 1) this.session.notes.push({ x: e.building.x, y: e.building.y + e.building.def.height, z: e.building.z, text: `+${Math.round(e.amount)}`, color: '#ffd35a', age: 0, calm: true });
+        break;
       case 'critical':
         if (!isVisibleAt(w, e.x, e.z)) break;
         this.session.notes.push({ x: e.x, y: e.y, z: e.z, text: e.fatal ? 'VOLLTREFFER!' : 'KRITISCH!', color: allied(w, e.team, HUMAN) ? '#ff7a5c' : '#ffd35a', age: 0 });

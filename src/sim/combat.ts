@@ -18,6 +18,7 @@ import { evacuate, isHouse, leave } from './houses';
 import { footprint, freeCellNear, isBlocked } from './pathing';
 import type { Building, DamageSource, Entity, Projectile, Team, Unit, World, Wreck } from './types';
 import { allied, buildingsChanged, distanceTo, flaresOf, isHuman, isSeen, atPeace } from './world';
+import { earn } from './income';
 
 /** Geparkte und rollende Jets sind für Bodenwaffen Fahrzeuge. */
 export const isGrounded = (u: Unit): boolean => u.flight !== null && u.flight.alt < FLIGHT.groundedBelow;
@@ -535,7 +536,7 @@ export function destroy(w: World, t: Entity, source: DamageSource | null, weapon
     w.losses[t.team]++;
     earnCareer(w, source.team, t.def.cost);
     if (w.mission && source.team === 0 && t.kind === 'unit' && t.def.armor === 'ship') w.mission.sunk = (w.mission.sunk ?? 0) + 1;
-    if (isEvent(w, 'kopfgeld')) w.money[source.team] += t.def.cost * EVENT_RULES.bounty;
+    if (isEvent(w, 'kopfgeld')) earn(w, source.team, t.def.cost * EVENT_RULES.bounty);
     if (source.kind === 'unit' && !source.dead) earnXp(w, source, t.def.cost);
   }
   // Aus einem getroffenen Transportflugzeug springen noch ein paar ab
