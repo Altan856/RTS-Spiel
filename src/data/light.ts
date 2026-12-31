@@ -72,3 +72,16 @@ export const DETAIL = {
   shadow: { share: 0.25, tolerance: 0.05 },
   tinyShadow: { share: 0.08, tolerance: 0.07 },
 };
+
+/**
+ * Befeuerung der Landebahnen und Flugdecks. `day` und `night`: Helligkeit, `lift`: Höhe über dem Belag. Größen als Radius des Lichthofs.
+ * `run`: Lauflicht für landende und startende Jets. `field` und `deck`: Lage der Lichter, in Einheiten ab der Mitte.
+ */
+export const RUNWAY_LIGHTS = {
+  day: 0.75, night: 2, lift: 0.22,
+  colors: { edge: '#fff2cf', start: '#3dff8a', end: '#ff3a28', taxi: '#3f8dff', run: '#ffffff' },
+  size: { edge: 0.52, taxi: 0.42, deck: 0.66, run: 1.35 },
+  run: { speed: 0.75, count: 12, tail: 4 },
+  field: { half: 10, every: 1.7, wide: 1.5, taxi: { from: -4.2, to: 8.6, every: 1.6, wide: 1.25 } },
+  deck: { every: 3.4, wide: 2.55, start: 16 },
+} as const;

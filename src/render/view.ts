@@ -6,6 +6,7 @@ import { BUILDINGS } from '../data/buildings';
 import { type Daytime, DAYTIMES } from '../data/light';
 import { Birds } from './birds';
 import { Lamps } from './lamps';
+import { RunwayLights } from './runwayLights';
 import { facingAngle } from '../core/facing';
 import { wrapAngle } from '../core/math';
 import * as THREE from 'three';
@@ -69,6 +70,7 @@ export class GameView {
   private readonly warmUp: WarmUp;
   private frames = 0;
   private readonly lamps: Lamps;
+  private readonly runways: RunwayLights;
   private readonly birds: Birds;
 
   private readonly onFell = (x: number, y: number, z: number): void => this.effects.felled(x, y, z);
@@ -93,6 +95,7 @@ export class GameView {
     this.contacts = new ContactShadows(scene);
     this.yards = new Yards(scene);
     this.lamps = new Lamps(scene);
+    this.runways = new RunwayLights(scene);
     this.birds = new Birds(scene);
     this.rings = new InstanceBatch(
       scene,
@@ -148,6 +151,7 @@ export class GameView {
     this.entities.setDaylight(skyTone.set(DAYTIMES[t].plants));
     this.terrain.setSky(skyTone.set(DAYTIMES[t].sea));
     this.lamps.setDaytime(t);
+    this.runways.setDaytime(t);
     this.effects.setDaylight(DAYTIMES[t].plants);
   }
 
@@ -252,6 +256,7 @@ export class GameView {
     this.crowd?.setQuality(this.stage.quality);
     this.crowd?.draw(w, dt, this.stage.inView, this.stage.look, this.stage.distance);
     this.lamps.draw(w, alpha, this.stage.inView, this.streets.lanterns(), this.streets.headlights());
+    this.runways.draw(w, dt, alpha, this.stage.inView);
     this.stage.updateCamera();
     setViewDistance(this.stage.distance, this.stage.pixelsPerUnit);
     // Nachgeladene Länder kommen nach und nach auf die Grafikkarte, nie alles in einem Bild
