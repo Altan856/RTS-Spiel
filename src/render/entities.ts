@@ -14,8 +14,11 @@ import { WALLS } from '../data/walls';
 import { clamp, lerp, lerpAngle, smoothstep, wrapAngle } from '../core/math';
 import { BOMB_RUN, FLIGHT } from '../data/airfield';
 import { BOMBING } from '../data/bombing';
+import { BowWaves } from './bowWaves';
 import { Burners } from './burners';
-import { BOMBER, CONTRAIL, ELEVATION, VAPOUR, HELI, JET, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SHIPBREAK, SOLDIER_MOTION, ASSEMBLY, BOARDING, TANK_HIT, TANK_WRECK, TURRETS } from '../data/animation';
+import { Signals } from './signals';
+import { BOW } from '../data/wakes';
+import { BOMBER, CONTRAIL, ELEVATION, VAPOUR, HELI, JET, FLAG_MOUNTS, GATE, NAVAL_RECOIL, PARACHUTE, RUIN, SAILORS, SHIPBREAK, SOLDIER_MOTION, ASSEMBLY, BOARDING, TANK_HIT, TANK_WRECK, TURRETS } from '../data/animation';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import type { Look } from '../data/construction';
 import { COUNTRIES, type CountryType } from '../data/countries';
@@ -162,7 +165,7 @@ const CRASH_SECONDS = CRASH.helicopter;
 const CRASH_SLIDE = 11;
 
 /** Lage eines Fahrzeugs in der Luft oder auf See. Bei Jets dazu Ruder, Kanzel, Schacht und Schub, alles weich nachgeführt. */
-interface JetPose { roll: number; pitch: number; heading: number; speed?: number; vapour?: number; high?: number; aileron?: number; elevator?: number; canopy?: number; doors?: number; power?: number; parked?: number }
+interface JetPose { roll: number; pitch: number; heading: number; speed?: number; vapour?: number; high?: number; aileron?: number; elevator?: number; canopy?: number; doors?: number; power?: number; parked?: number; dipped?: number; health?: number; alarm?: number }
 
 export class EntityRenderer {
   /** Schlüssel überall: Aussehen des Landes und Art, ohne Aussehen gilt das Modell des Syndikats. */
@@ -191,6 +194,8 @@ export class EntityRenderer {
   private readonly workshop: Workshop;
   private readonly groundCrew: GroundCrew;
   private readonly burners: Burners;
+  private readonly bowWaves: BowWaves;
+  private readonly signals: Signals;
   private readonly gunParts: GunParts;
   private readonly marks: TrackMarks;
   private readonly flags: FlagRenderer;
@@ -228,6 +233,8 @@ export class EntityRenderer {
     this.workshop = new Workshop(scene);
     this.groundCrew = new GroundCrew(scene, assets);
     this.burners = new Burners(scene);
+    this.bowWaves = new BowWaves(scene);
+    this.signals = new Signals(scene);
     this.gunParts = new GunParts(scene);
     this.vapour = new Vapour(scene);
     this.marks = new TrackMarks(scene);
@@ -261,6 +268,7 @@ export class EntityRenderer {
   private stock: Look = '';
   setDaylight(color: THREE.Color): void {
     this.vapour.setDaylight(color);
+    this.bowWaves.setLight(((color.r + color.g + color.b) / 3) * 1.1);
   }
 
   setStock(look: Look): void {
@@ -296,6 +304,7 @@ export class EntityRenderer {
     this.soldierPoses = new WeakMap();
     this.wreckPoses = new WeakMap();
     this.banks = new WeakMap();
+    this.signals.clear();
     this.turrets = new WeakMap();
     this.fallen = [];
     this.ruins = [];
@@ -482,12 +491,12 @@ export class EntityRenderer {
 
   update(w: World, dt: number, alpha: number): void {
     this.time += dt;
-    this.burners.tick(this.time);
+    for (const s of [this.burners, this.bowWaves, this.signals]) s.tick(this.time);
     this.countries = w.countries;
     this.climbers = w.units.filter((u) => u.onRope && u.fall > 0 && !u.dead);
     this.looks = perTeam(w.teams.length, (t) => COUNTRIES[w.countries[t]].look);
     const all = [
-      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), ...[...this.bombers.values()].map((b) => b.batch), this.vapour.batch, ...this.freighters.values(), ...this.chutes, this.canopies, this.rope, this.crate, this.raftBatch, this.workshop, this.groundCrew, this.burners, this.gunParts,
+      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), ...[...this.bombers.values()].map((b) => b.batch), this.vapour.batch, ...this.freighters.values(), ...this.chutes, this.canopies, this.rope, this.crate, this.raftBatch, this.workshop, this.groundCrew, this.burners, this.bowWaves, this.signals, this.gunParts,
     ];
     for (const r of all) r.begin();
     for (const s of this.ships.values()) s.time = this.time;
@@ -724,9 +733,38 @@ export class EntityRenderer {
       u.def.mounts, (i) => lerpAngle(u.mounts[i]!.prev, u.mounts[i]!.angle, alpha), false, (i) => list?.[i + 1] ?? 0, u.type === 'landungsboot' ? this.rampOf(w, u, dt) : 0, u.id, shipScale(u.type), (i) => lifts[i + 1] ?? 0, u.def.squadron ? liftDepth(w.units.find((j) => j.flight?.base === u.id && j.flight.phase === 'hoist')?.flight?.hoist ?? 0) : 0,
     );
     if (u.type === 'landungsboot') this.drawPassengers(u, x, y, z, heading);
+    this.shipLife(u, x, y, z, heading, wave.pitch - b.pitch, wave.roll + b.roll, b, dt);
     if (u.def.squadron) this.groundCrew.deck(u, w.units.filter((j) => j.flight?.base === u.id && !j.dead), x, z, heading, dt);
     this.effects.wake(x, z, heading, u.speed, u.def.body.width, u.def.body.length, dt);
     this.wakes.ship(u, x, z, heading, u.speed, u.def.body.width * (u.def.squadron ? 0.72 : 1), u.def.body.length);
+  }
+
+  /** Kamera-Abstand, wird vor dem Zeichnen gesetzt. Matrosen gibt es nur aus der Nähe. */
+  distance = 60;
+
+  /** Bugwelle, Gischt über Deck, Signale im Verband und die Mannschaft. */
+  private shipLife(u: Unit, x: number, y: number, z: number, heading: number, pitch: number, roll: number, b: JetPose, dt: number): void {
+    const { width, length } = u.def.body;
+    this.bowWaves.add(x, z, heading, u.speed, width, length, u.id);
+    const { spray } = BOW;
+    if (dt > 0 && u.speed > spray.speed && length > 9 && pitch > spray.dip && (b.dipped ?? 0) < this.time) {
+      b.dipped = this.time + spray.every * (0.8 + Math.random() * 0.5);
+      this.effects.overBow(x, z, heading, u.speed, width, length);
+    }
+    const ship = this.pick(this.ships, u.team, u.type);
+    if (!ship) return;
+    const scale = shipScale(u.type);
+    const mast = ship.mast.y * scale;
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    if (u.formation && (u.leads || u.escort)) {
+      const [mx, mz] = [x + sin * ship.mast.z * scale, z + cos * ship.mast.z * scale];
+      this.signals.ship(u.id, `${u.formation}${u.order === 'idle' ? '' : `${Math.round(u.goalX)}/${Math.round(u.goalZ)}`}`, u.leads !== undefined, mx, y, mz, mast, heading, this.time, () => dt > 0 && this.effects.signalLamp(mx, y + mast * 0.8, mz));
+    }
+    if (this.distance > SAILORS.closer || u.def.squadron || length < 14) return;
+    const struck = u.hp < (b.health ?? u.hp);
+    b.health = u.hp;
+    if (struck || (u.target && !u.target.dead) || u.mounts.some((m) => m.target)) b.alarm = this.time + SAILORS.alarmFor;
+    this.groundCrew.warship(u, ship.walks(scale), scale, x, z, heading, (b.alarm ?? 0) > this.time, (ax, az, dy) => y + dy - Math.sin(pitch) * az + Math.sin(roll) * ax, (...way) => this.effects.hose(...way, dt), dt);
   }
 
   private readonly hulls = { stern: new THREE.Matrix4(), bow: new THREE.Matrix4(), fold: new THREE.Matrix4(), shift: new THREE.Matrix4() };

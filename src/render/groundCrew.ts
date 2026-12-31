@@ -1,13 +1,14 @@
 /** Bodenmannschaft an Flughafen und Trägerdeck: Einweiser, Startzeichen am Katapult, Waffenwagen und Raketen für leere Jets. Nur Darstellung. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { GROUND_CREW as G, JET } from '../data/animation';
+import { GROUND_CREW as G, JET, SAILORS } from '../data/animation';
 import { DECK, DECK_PLAN, shipScale } from '../data/ships';
 import { SEA_LEVEL } from '../data/map';
 import { heightAt } from '../map/terrain';
 import type { Building, Team, Unit } from '../sim/types';
 import { type ClipName, moveSoldier, newSoldierPose, type SoldierPose, SoldierRenderer } from './animated/soldiers';
 import { InstanceBatch, pose } from './instances';
+import type { DeckWalk } from './decks';
 import type { ModelAssets } from './models/assets';
 import { box, tinted } from './workshop';
 
@@ -37,6 +38,8 @@ export class GroundCrew {
   /** Jets, deren Pilot noch aussteigt: Sekunden seit dem Abstellen. */
   private readonly returned = new Map<number, number>();
   private round = 0;
+  /** Matrosen in diesem Bild, über alle Schiffe. */
+  private sailors = 0;
 
   constructor(scene: THREE.Scene, private readonly assets: ModelAssets) {
     this.crews = { deck: new SoldierRenderer(scene, assets.soldiers.decksmann), waffen: new SoldierRenderer(scene, assets.soldiers.arbeiter), pilot: new SoldierRenderer(scene, assets.soldiers.pilot) };
@@ -47,6 +50,7 @@ export class GroundCrew {
 
   begin(): void {
     this.round++;
+    this.sailors = 0;
     for (const b of [...Object.values(this.crews), this.cart, this.missile]) b.begin();
   }
 
@@ -100,6 +104,35 @@ export class GroundCrew {
     });
     let served = 0;
     for (const j of jets) if (j.flight!.phase === 'parked' && !j.flight!.deck && served < G.most && this.arm(j, { x: j.x, y: f.y, z: j.z, heading: j.heading }, G.deck.cart, dt)) served++;
+  }
+
+  /**
+   * Matrosen auf einem Kriegsschiff: gehen ihre Wege ab, rennen bei Alarm zu den Geschützen und löschen, wenn es brennt.
+   * `lift`: Höhe des Decks an dieser Stelle, mit Seegang. `hose` wird mit Anfang und Ziel des Wasserstrahls gerufen.
+   */
+  warship(ship: Unit, walks: readonly DeckWalk[], scale: number, x: number, z: number, heading: number, alarm: boolean, lift: (ax: number, az: number, y: number) => number, hose: (x: number, y: number, z: number, tx: number, ty: number, tz: number) => void, dt: number): void {
+    const burning = ship.hp < ship.maxHp * SAILORS.hoseBelow;
+    walks.slice(0, SAILORS.each).forEach((l, i) => {
+      if (this.sailors >= SAILORS.most) return;
+      this.sailors++;
+      const key = `m${ship.id}/${i}`;
+      const old = this.men.get(key);
+      const leg = old?.leg ?? i;
+      const [ax, az, bx, bz] = [l.ax * scale, l.az * scale, l.bx * scale, l.bz * scale];
+      const fights = burning && i < 2;
+      // Beim Löschen bleibt er stehen, wo er gerade am nächsten zur Schiffsmitte ist
+      const end = fights ? Math.abs(az) > Math.abs(bz) : leg % 2 === 1;
+      const [tx, tz] = end ? [bx, bz] : [ax, az];
+      const y = lift(old?.x ?? tx, old?.z ?? tz, l.y * scale);
+      const toFire = Math.atan2(-tx, -tz);
+      const m = this.act(key, i % 2 ? 'waffen' : 'deck', ship.team, { x, y, z, heading }, tx, tz, fights ? toFire : alarm ? Math.sign(tx || 1) * 1.57 : leg * 1.9 + i, fights || alarm ? 'arbeiten' : 'frei_stehen', dt, { pace: alarm || burning ? SAILORS.run : SAILORS.pace * (0.85 + ((ship.id + i) % 4) * 0.1), from: [(ax + bx) / 2, (az + bz) / 2] });
+      if (fights && m.there) {
+        const [px, pz] = spot({ x, y, z, heading }, m.x + Math.sin(toFire) * 0.5, m.z + Math.cos(toFire) * 0.5);
+        const [fx, fz] = spot({ x, y, z, heading }, tx * 0.2, tz - Math.sign(tz) * Math.min(Math.abs(tz), SAILORS.hose));
+        hose(px, y + 1.25, pz, fx, y + 1.6, fz);
+      }
+      if (m.there && !fights && (m.rest += dt) > (alarm ? 1.4 : SAILORS.rest + (i % 3))) [m.rest, m.leg] = [0, leg + 1];
+    });
   }
 
   /** Leben auf dem Flughafen: Einweiser für heimkehrende Jets, Waffenwagen an den leeren. */

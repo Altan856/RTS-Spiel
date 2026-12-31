@@ -1016,6 +1016,32 @@ export class Effects {
     }
   }
 
+  /** Der Bug taucht ein: Ein Schwall Wasser schlägt über das Vordeck und läuft nach hinten ab. */
+  overBow(x: number, z: number, heading: number, speed: number, width: number, length: number): void {
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    const size = Math.min(1.5, 0.5 + width * 0.08);
+    for (let i = 0; i < 26 * Math.min(1, this.smoke.room * 2); i++) {
+      const side = mid() * width * 0.7;
+      const front = length * (0.42 + mid() * 0.08);
+      const push = -speed * (0.3 + rnd() * 0.6);
+      this.smoke.add(x + sin * front + cos * side, SEA_LEVEL + 0.8 + rnd(), z + cos * front - sin * side, sin * (speed + push) + cos * side * 0.5, 2.2 + rnd() * 3.4 * size, cos * (speed + push) - sin * side * 0.5, 0.9 + rnd() * 0.7, 0.5 * size, 1.9 * size, FOAM, { gravity: 5.5 });
+    }
+  }
+
+  /** Wasserstrahl aus einem Löschschlauch, am Ende dampft es. */
+  hose(x: number, y: number, z: number, tx: number, ty: number, tz: number, dt: number): void {
+    if (!chance(46, dt)) return;
+    const time = 0.42;
+    this.smoke.add(x, y, z, (tx - x) / time + mid(), (ty - y) / time + 2.6 * time * 2, (tz - z) / time + mid(), time, 0.12, 0.5, [0.86, 0.94, 1, 0.75], { gravity: 5.2 });
+    if (chance(9, dt * 5)) this.smoke.add(tx + mid(), ty, tz + mid(), mid() * 0.3, 1.1, mid() * 0.3, 1.2, 0.5, 1.8, [0.9, 0.92, 0.94, 0.4]);
+  }
+
+  /** Signallampe am Mast. */
+  signalLamp(x: number, y: number, z: number): void {
+    this.fire.add(x, y, z, 0, 0, 0, 0.07, 1.9, 1.5, [1, 0.96, 0.8, 1], { sprite: SPRITE.soft });
+    this.fire.add(x, y, z, 0, 0, 0, 0.07, 0.6, 0.6, [1, 1, 1, 1], { sprite: SPRITE.soft });
+  }
+
   /** Untergang: Feuer, Ölqualm, Blasen und Gischt über dem versinkenden Rumpf. `t`: 0 bis 1. */
   sinking(x: number, z: number, heading: number, length: number, t: number, dt: number): void {
     const along = mid() * length * (1 - t * 0.5);

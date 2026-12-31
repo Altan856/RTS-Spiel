@@ -243,6 +243,7 @@ export class GameView {
     this.terrain.update(dt);
     this.terrain.follow(this.stage.look, this.stage.distance, this.stage.quality !== 'niedrig');
     setHazeDistance(this.stage.distance);
+    this.entities.distance = this.stage.distance;
     this.entities.update(w, dt, alpha);
     this.effects.update(w, dt, alpha, this.stage.pointScale);
     if (!REDUCED_MOTION) this.stage.shake = Math.min(1, this.stage.shake + this.effects.shake);

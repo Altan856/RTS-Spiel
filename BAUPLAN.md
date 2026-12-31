@@ -333,6 +333,7 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 220. Eigene Schiffsformationen: Linie, Kolonne im Kielwasser und Ring um das größte Schiff, statt der Regeln für Panzer
 - [x] 221. Alle Jets neu lackiert: feine Blechstöße, glatter Lack, Cockpit mit Pilot, der türkische Bomber bekommt eine Kanzel
 - [x] 222. Jets bewegen Ruder, Kanzel, Bombenschacht und Fahrwerk, Nachbrenner, Einschusslöcher, Flügelbruch, Gleitbomben mit Flügeln, Bremsschirm, Pilot steigt aus
+- [x] 223. Schiffe: Bugwelle, Gischt über dem Vordeck, Matrosen auf allen Kriegsschiffen mit Alarm und Löschtrupp, Flaggen und Signallampe im Verband
 - [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 

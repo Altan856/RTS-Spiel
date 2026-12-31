@@ -6,6 +6,7 @@ import type { Team } from '../../sim/types';
 import { InstanceBatch, paintFor, pose } from '../instances';
 import { type Model } from '../models/assets';
 import { ducking } from '../bridges';
+import { type DeckWalk, deckWalks } from '../decks';
 import { type Deform, shadowMaterial } from '../fog';
 import { surfaceMaterial } from '../surface';
 
@@ -268,6 +269,10 @@ export class ShipRenderer {
   /** Uhr der Darstellung, wird vor dem Zeichnen gesetzt. */
   time = 0;
 
+  /** Höchster Punkt am Mast in Modelleinheiten, dort hängen Flaggen und Lampe. */
+  readonly mast: THREE.Vector3;
+  private paths: DeckWalk[] | null = null;
+
   private halves: InstanceBatch | null = null;
 
   constructor(private readonly scene: THREE.Scene, private readonly model: Model) {
@@ -275,6 +280,7 @@ export class ShipRenderer {
     this.tubes = model.parts.rohre?.at ?? null;
     this.platform = model.parts.aufzug?.at ?? null;
     this.radars = Object.entries(model.parts).filter(([name]) => name.startsWith('radar')).map(([name, part]) => [name, part!.at]);
+    this.mast = this.radars[0]?.[1] ?? new THREE.Vector3(0, 4, 0);
     for (const burnt of [false, true]) {
       const material = surfaceMaterial(model.maps, { burnt, deform: ducking });
       this.batches[`${burnt}`] = new Map(Object.entries(model.parts).map(([name, part]) => [name, new InstanceBatch(scene, part!.geometry, material, SHADOWS, 4)]));
@@ -289,6 +295,11 @@ export class ShipRenderer {
   end(): void {
     for (const parts of Object.values(this.batches)) for (const b of parts.values()) b.end();
     this.halves?.end();
+  }
+
+  /** Freie Wege an Deck, einmal je Modell gesucht. */
+  walks(scale: number): DeckWalk[] {
+    return (this.paths ??= deckWalks(this.model.parts.hull!.geometry, scale));
   }
 
   /** Auseinandergebrochenes Schiff: Heck und Bug an ihrer eigenen Lage, Türme und Masten bleiben an ihrer Hälfte. `at`: Bruchstelle in Modelleinheiten. */

@@ -294,3 +294,12 @@ export const JET = {
   /** Gleitbombe: Flügel klappen in dieser Zeit aus. */
   glider: { after: 0.18, unfold: 0.35 },
 } as const;
+
+/** Signale im Schiffsverband: so lange wehen die Flaggen, so schnell steigen sie, Abstand, Größe und Farben. Lampe: Beginn, Antwort, Takt und Blinkfolge. */
+export const SIGNALS = {
+  shown: 11, hoist: 1.6, gap: 0.95, size: 1.15, colors: ['#c8322b', '#e0b02c', '#2c56b8', '#c8322b'],
+  lamp: { from: 0.8, answer: 4.2, beat: 0.16, code: '1010111011100101110100011101' },
+} as const;
+
+/** Matrosen auf Kriegsschiffen: nur aus der Nähe, höchstens so viele je Schiff und insgesamt. Bei Alarm rennen sie, bei schweren Schäden löschen sie. */
+export const SAILORS = { closer: 82, each: 5, most: 26, pace: 1.25, run: 3.6, rest: 3.5, alarmFor: 9, hoseBelow: 0.6, hose: 4.5 } as const;
