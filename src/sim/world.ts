@@ -142,7 +142,7 @@ export function createAi(difficulty: Difficulty, style: StyleType = 'ausgewogen'
     saving: false,
     alarm: null,
     noSite: {},
-    nextRaid: d.firstWave * 0.8 * s.raid, nextFleet: 0,
+    nextRaid: d.firstWave * 0.8 * s.raid, nextFleet: d.oneFront?.fleet ?? 0,
   };
 }
 

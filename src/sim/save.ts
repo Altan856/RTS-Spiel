@@ -3,7 +3,7 @@ import { outfit } from './sorties';
 import type { Daytime } from '../data/light';
 import { MAPS, type MapType } from '../data/map';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
-import type { Difficulty } from '../data/difficulty';
+import { type Difficulty, LEVELS } from '../data/difficulty';
 import { COUNTRIES } from '../data/countries';
 import { GENERALS } from '../data/generals';
 import type { Stance } from '../data/rules';
@@ -205,7 +205,7 @@ function isSaveGame(raw: unknown): raw is SaveGame {
   const s = raw as SaveGame | null;
   return (
     typeof s === 'object' && s !== null && s.version === VERSION &&
-    s.map in MAPS && [0, 1, 2].includes(s.difficulty) &&
+    s.map in MAPS && LEVELS.includes(s.difficulty) &&
     Array.isArray(s.sides) && Array.isArray(s.generals) && s.generals.every((g) => g === null || g in GENERALS) &&
     Array.isArray(s.countries) && s.countries.every((c) => c in COUNTRIES) &&
     Array.isArray(s.colors) && s.colors.every((c) => c in TEAM_COLORS) && typeof s.speed === 'number' &&

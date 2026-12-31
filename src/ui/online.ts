@@ -1,7 +1,7 @@
 /** Mehrspieler-Raum: Code teilen, Land und General wählen, der Gastgeber bestimmt Karte und Regeln. */
 import { HUMAN } from '../app/session';
 import { COUNTRIES, COUNTRY_TYPES, type CountryType } from '../data/countries';
-import { DIFFICULTIES, type Difficulty } from '../data/difficulty';
+import { DIFFICULTIES, type Difficulty, LEVELS } from '../data/difficulty';
 import { GENERAL_TYPES, GENERALS, type GeneralType } from '../data/generals';
 import { MAP_TYPES, MAPS, type MapType } from '../data/map';
 import { DEFAULT_MONEY, DEFAULT_SPEED, DEFAULT_TRUCE, SPEEDS, START_MONEY, TRUCES } from '../data/match';
@@ -34,7 +34,7 @@ const REASONS: Record<Refusal, string> = {
   vergeben: 'Dieser Code ist gerade vergeben. Versuch es noch einmal.',
   verbindung: 'Keine Verbindung zum Server. Prüfe dein Internet.',
 };
-const RULES: NetRules = { form: 'gegen', map: 'duenen', money: DEFAULT_MONEY, speed: DEFAULT_SPEED, difficulty: 1, daytime: 'tag', truce: DEFAULT_TRUCE };
+const RULES: NetRules = { form: 'gegen', map: 'duenen', money: DEFAULT_MONEY, speed: DEFAULT_SPEED, difficulty: 3, daytime: 'tag', truce: DEFAULT_TRUCE };
 
 export class Online {
   private link: Link | null = null;
@@ -265,7 +265,7 @@ export class Online {
       pick('speed', 'Tempo', SPEEDS.map((s, i) => [i, s.name]), rules.speed, guest) +
       pick('truce', 'Friedenszeit', TRUCES.map((t) => [t, t ? `${t} Minuten` : 'Keine']), rules.truce, guest) +
       pick('daytime', 'Tageszeit', DAYTIME_TYPES.map((d) => [d, DAYTIMES[d].name]), rules.daytime, guest) +
-      (rules.form === 'zusammen' ? pick('difficulty', 'Computer', Object.entries(DIFFICULTIES).map(([d, x]) => [d, x.name]), rules.difficulty, guest) : '') +
+      (rules.form === 'zusammen' ? pick('difficulty', 'Computer', LEVELS.map((d) => [String(d), DIFFICULTIES[d].name]), rules.difficulty, guest) : '') +
       '</div>';
     const state = byId('netState');
     state.classList.toggle('da', this.rivalHere);

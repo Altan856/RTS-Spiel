@@ -32,7 +32,7 @@ import { isInfantry, ownerOf } from '../sim/houses';
 import { flyTroops } from './airlift';
 import { landingCraft, landTroops } from './landing';
 import { fortify } from './fortify';
-import { attacks, mayAttack, mayJoin } from './turns';
+import { attacks, mayAttack, mayJoin, strikeFilter, watchFront } from './turns';
 import { defend, direct, launch, mainFoe, strengthOf, timing } from './tactics';
 import type { AiState, Building, House, Team, Unit, World } from '../sim/types';
 import { allied, buildingDefOf, countUnits, defOf, hasBuilding, lowPower } from '../sim/world';
@@ -48,6 +48,7 @@ export function think(w: World, team: Team): void {
   const base = own.find((b) => b.type === 'hq') ?? own[0];
   if (!base) return;
 
+  watchFront(w, team);
   planEconomy(w, team, ai, own, base);
   for (const b of own) {
     if (b.done && !b.repairing && b.hp < b.maxHp * AI.repairBelow && w.money[team] > AI.repairMinMoney) {
@@ -411,9 +412,12 @@ function commandFleet(w: World, team: Team, ai: AiState, enemy: Building[]): voi
   const fleet = w.units.filter((u) => u.team === team && swims(u) && u.def.weapon);
   if (!fleet.length) return;
   // Träger schicken ihre Jets über die ganze Karte, ohne den Hafen zu verlassen
+  const allowed = strikeFilter(w, team);
+  const reachable = allowed ? enemy.filter(allowed) : [];
   for (const u of fleet) {
-    if (!u.def.squadron || u.strike || !enemy.length) continue;
-    const target = nearest(enemy, u.x, u.z, (b) => -AI.targetValue[b.type] * 0.8);
+    if (u.def.squadron && u.strike && !allowed) execute(w, team, { type: 'strike', units: [u.id] });
+    if (!u.def.squadron || u.strike || !reachable.length) continue;
+    const target = nearest(reachable, u.x, u.z, (b) => -AI.targetValue[b.type] * 0.8);
     execute(w, team, { type: 'strike', units: [u.id], target: target.id });
   }
   const navy = STYLES[ai.style].navy ?? 1;
@@ -485,7 +489,14 @@ function commandJets(w: World, team: Team, base: Building): void {
     return;
   }
   if (ready.length < AI.jetsPerRaid[w.generals[team] ?? 'keiner'] && ready.length < w.units.filter((u) => u.team === team && u.flight && !u.def.crew && !u.def.hauler).length) return;
-  if (!ready.length) return;
+  // Mit nur einer Front helfen sie den eigenen Truppen. Herrscht Ruhe, fliegen sie auch mal einen Angriff für sich
+  const ai = w.ai[team]!;
+  let allowed = strikeFilter(w, team);
+  if (!allowed) {
+    if (!mayAttack(w, team) || w.time < Math.max(ai.attacked ?? 0, DIFFICULTIES[w.difficulty].firstWave) + AI.soloAirAfter || w.time > ai.nextWave - 25) return;
+    allowed = () => true;
+    attacks(w, team);
+  }
   const guards = [
     ...w.buildings.filter((b) => !allied(w, b.team, team) && (b.type === 'luftabwehr' || b.type === 'flak') && b.done),
     ...w.units.filter((u) => !allied(w, u.team, team) && (u.type === 'stachel' || u.type === 'rakete')),
@@ -494,9 +505,9 @@ function commandJets(w: World, team: Team, base: Building): void {
   const targets = [
     ...w.units.filter((u) => !allied(w, u.team, team) && u.def.armor === 'vehicle'),
     ...w.buildings.filter((b) => !allied(w, b.team, team) && b.type !== 'hq' && !isWall(b)),
-  ];
+  ].filter(allowed);
   // Läuft gerade ein Sturm, geht die Hilfe dort vor: Flugabwehr und Türme zuerst
-  const support = w.ai[team]!.support;
+  const { support } = ai;
   const { radius, bonus, defences } = AI.tactics.support;
   const helps = (t: Unit | Building): number => (!support || support.until < w.time || Math.hypot(t.x - support.x, t.z - support.z) > radius ? 0 : bonus + (t.kind === 'building' && t.def.weapon ? defences : 0));
   const score = (t: Unit | Building): number => t.def.cost * (t.kind === 'unit' && !t.def.weapon ? 1.6 : 1) * (0.6 + w.rng.next() * 0.8) - danger(t) * 450 + helps(t);
@@ -540,7 +551,7 @@ function garrison(w: World, team: Team, base: Building, home: Unit[]): void {
 
 /** Schnelle Spähwagen jagen Sammler und Bulldozer abseits der Türme. */
 function raid(w: World, team: Team, ai: AiState, home: Unit[]): void {
-  if (!DIFFICULTIES[w.difficulty].raids || w.time < ai.nextRaid) return;
+  if (!DIFFICULTIES[w.difficulty].raids || w.time < ai.nextRaid || !mayAttack(w, team)) return;
   const scouts = home.filter((u) => u.type === 'fuchs' && !u.target).slice(0, AI.raidSize);
   if (scouts.length < AI.raidSize) return;
   const towers = w.buildings.filter((b) => !allied(w, b.team, team) && b.def.weapon && b.done);
@@ -559,11 +570,14 @@ function callAirstrike(w: World, team: Team, ai: AiState, enemy: Building[]): vo
   const every = DIFFICULTIES[w.difficulty].airstrikeEvery;
   if (!every || w.time <= ai.nextAirstrike || !enemy.length) return;
   const { levels } = w.careers[team];
+  const allowed = strikeFilter(w, team);
+  if (!allowed) return;
   const ready = ATTACK_POWERS.filter((p) => levels[p] > 0 && w.cooldowns[team][p] <= 0);
   if (!ready.length) return;
   const power = ready[Math.floor(w.rng.next() * ready.length)]!;
   const radius = powerRadius(power, levels[power]);
-  const targets = [...enemy, ...w.units.filter((u) => !allied(w, u.team, team) && u.def.armor !== 'air')];
+  const targets = [...enemy, ...w.units.filter((u) => !allied(w, u.team, team) && u.def.armor !== 'air')].filter(allowed);
+  if (!targets.length) return;
   // Etwas Zufall, damit nicht immer dasselbe Gebäude getroffen wird
   const picks = Array.from({ length: Math.min(8, targets.length) }, () => targets[Math.floor(w.rng.next() * targets.length)]!);
   const value = (at: Entity): number => targets.reduce((sum, t) => sum + (Math.hypot(t.x - at.x, t.z - at.z) < radius ? t.def.cost : 0), 0);

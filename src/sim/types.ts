@@ -554,6 +554,8 @@ export interface AiState {
   boatsSince?: number;
   /** Letzter eigener Angriff, egal ob zu Lande, zu Wasser oder aus der Luft. */
   attacked?: number;
+  /** Bis zu diesem Zeitpunkt lief zuletzt ein eigener Angriff. */
+  busy?: number;
   /** Nächstes Auslaufen der Flotte. */
   nextFleet: number;
   /** Schon einmal angegriffen? Die erste Welle ist kleiner. */

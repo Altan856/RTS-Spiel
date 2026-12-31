@@ -3,7 +3,7 @@ import { VICTORY, VICTORY_TYPES, type VictoryType } from '../data/variety';
 import { type Daytime, DAYTIME_TYPES, DAYTIMES } from '../data/light';
 import { loadText, saveText } from '../app/storage';
 import { COUNTRIES, COUNTRY_TYPES, type CountryType } from '../data/countries';
-import type { Difficulty } from '../data/difficulty';
+import { type Difficulty, DIFFICULTIES, LEVELS } from '../data/difficulty';
 import { GENERAL_TYPES, GENERALS, type GeneralType, unitFor } from '../data/generals';
 import { DEFAULT_COLORS, DEFAULT_MONEY, DEFAULT_SPEED, DEFAULT_TRUCE, TRUCES, MODE_TYPES, MODES, type Mode, SPEEDS, START_MONEY } from '../data/match';
 import { SUPERWEAPONS } from '../data/superweapons';
@@ -57,18 +57,21 @@ export interface MatchChoice {
 
 const START: MatchChoice = {
   mode: 'duell', slots: [],
-  difficulty: 1, country: 'usa', general: 'panzer', foeCountry: null, foe: null, colors: [DEFAULT_COLORS[0]!, DEFAULT_COLORS[1]!], money: DEFAULT_MONEY, speed: DEFAULT_SPEED, daytime: 'tag', map: 'rotfels', start: null, victory: null, happenings: false, truce: DEFAULT_TRUCE,
+  difficulty: 3, country: 'usa', general: 'panzer', foeCountry: null, foe: null, colors: [DEFAULT_COLORS[0]!, DEFAULT_COLORS[1]!], money: DEFAULT_MONEY, speed: DEFAULT_SPEED, daytime: 'tag', map: 'rotfels', start: null, victory: null, happenings: false, truce: DEFAULT_TRUCE,
 };
 
 /** Letzte Wahl. Unbekannte Werte aus älteren Versionen fallen auf die Vorgabe zurück. */
 function remembered(): MatchChoice {
   try {
-    const s = { ...START, ...(JSON.parse(loadText(KEY) ?? '{}') as Partial<MatchChoice>) };
+    const old = JSON.parse(loadText(KEY) ?? '{}') as Partial<MatchChoice> & { levels?: number };
+    const s = { ...START, ...old };
+    // Das frühere „Normal“ heißt jetzt „Hart“. Wer es zuletzt gewählt hatte, bekommt die neue mittlere Stufe
+    if (old.levels !== LEVELS.length && s.difficulty === 1) s.difficulty = 3;
     const known =
       s.mode in MODES && Array.isArray(s.slots) && s.slots.every((o) => (o.country === null || o.country in COUNTRIES) && (o.general === null || o.general in GENERALS)) &&
       s.country in COUNTRIES && s.general in GENERALS && (s.foeCountry === null || s.foeCountry in COUNTRIES) && (s.foe === null || s.foe in GENERALS) &&
       Array.isArray(s.colors) && s.colors.length >= 2 && new Set(s.colors).size === s.colors.length && s.colors.every((c) => c in TEAM_COLORS) &&
-      [0, 1, 2].includes(s.difficulty) && (START_MONEY as readonly number[]).includes(s.money) && SPEEDS[s.speed] !== undefined && s.daytime in DAYTIMES && s.map in MAPS && (s.victory === null || s.victory in VICTORY) && typeof s.happenings === 'boolean' && (TRUCES as readonly number[]).includes(s.truce);
+      LEVELS.includes(s.difficulty) && (START_MONEY as readonly number[]).includes(s.money) && SPEEDS[s.speed] !== undefined && s.daytime in DAYTIMES && s.map in MAPS && (s.victory === null || s.victory in VICTORY) && typeof s.happenings === 'boolean' && (TRUCES as readonly number[]).includes(s.truce);
     if (s.start !== null && !(known && MAPS[s.map].homes[s.start])) s.start = null;
     return known ? s : structuredClone(START);
   } catch {
@@ -91,7 +94,7 @@ export class Lobby {
     this.build();
     this.bind();
     byId('go').onclick = () => {
-      saveText(KEY, JSON.stringify(this.choice));
+      saveText(KEY, JSON.stringify({ ...this.choice, levels: LEVELS.length }));
       start(structuredClone(this.choice));
     };
     byId('steps').onclick = (e) => {
@@ -166,6 +169,7 @@ export class Lobby {
       this.show();
     };
     row('foe', 'v', (v) => this.change({ general: (v || null) as GeneralType | null }));
+    byId('diff').innerHTML = LEVELS.map((d) => `<button data-d="${d}">${DIFFICULTIES[d].name}</button>`).join('');
     row('diff', 'd', (v) => (choice.difficulty = Number(v) as Difficulty));
     row('money', 'v', (v) => (choice.money = Number(v)));
     row('maps', 'v', (v) => {

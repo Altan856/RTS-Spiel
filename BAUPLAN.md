@@ -307,6 +307,13 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 194. Bereich sichern: größerer Kreis, Gegner dicht außerhalb werden angegriffen, wer von draußen schießt auch weiter weg, Jets laden in Ruhephasen nach
 - [ ] 195. Gemalte Kartenbilder der Soldaten je Land, alle sechs Arten für 12 Länder. USA vorläufig: umgefärbtes Europa-Bild, Commander aus der ersten Übersicht
 - [x] 196. Soldaten auf dem Feld nach den Kartenbildern neu: Tarnmuster je Land, Sturmhauben, Zottelanzug, Barette und Schirmmützen, Mäntel, dickes Raketenrohr, großer Rucksack für Sanitäter und Mörsertrupp
+- [x] 197. Neue Stufe „Normal“: gleiche Truppenzahl, aber nur eine Front zur selben Zeit und danach eine Pause. Die bisherigen Stufen heißen „Hart“ und „Sehr schwer“
+- [ ] 198. Basar: sichtbare Einnahmen
+- [ ] 199. Gefangene: abgesprungene Piloten und Verletzte festnehmen, Gefängnis, Geld dafür
+- [ ] 200. Flotte fährt im Ring um den Flugzeugträger
+- [ ] 201. Landebahn mit Befeuerung und Ausstattung
+- [ ] 202. Neue Animationen: Gebäude stürzen in Stücken ein, Schiffe brechen auseinander, Panzer verlieren Ketten und Besatzung, Soldaten werfen sich hin und bergen Verletzte
+- [ ] 203. Neue Animationen: sichtbares Ein- und Aussteigen, arbeitende Fabrik und Flughafen, Deckmannschaft, Raketenluken, Nachladen und Hülsen
 - [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 

@@ -4,6 +4,7 @@
  */
 import { hubLoad, hubOf } from '../sim/airlift';
 import { AI, type TacticType } from '../data/ai';
+import { DIFFICULTIES } from '../data/difficulty';
 import { CELL, cellAt, ROCK_CELLS, WORLD } from '../map/terrain';
 import { execute } from '../sim/commands';
 import { mendsAt } from '../sim/mend';
@@ -60,8 +61,9 @@ const towersNear = (w: World, team: Team, at: Spot, radius: number): Building[] 
 /** Welche Angriffspläne gerade möglich sind, und einen davon auslosen. */
 export function drawPlan(w: World, team: Team, ai: AiState, troops: Unit[], target: Spot): TacticType {
   const general = w.generals[team];
+  const wide = !DIFFICULTIES[w.difficulty].oneFront;
   const possible: Record<TacticType, boolean> = {
-    sturm: true, zange: true, ablenkung: true, doppelschlag: true,
+    sturm: true, zange: wide, ablenkung: wide, doppelschlag: wide,
     belagerung: troops.filter(isGun).length >= T.siege.guns && towersNear(w, team, target, T.siege.towers).length > 0,
     schwarm: troops.filter(flies).length >= T.swarm.from,
   };

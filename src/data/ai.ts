@@ -103,6 +103,9 @@ export const AI = {
   ships: { patrouille: 34, zerstoerer: 38, kreuzer: 22, schlachtschiff: 9, traeger: 10 } as Partial<Record<UnitType, number>>,
   /** Gemeinsamer Angriff: Zwei Wellen innerhalb so vieler Sekunden zählen als einer, gewarnt wird höchstens alle `quiet` Sekunden. */
   joint: { within: 25, quiet: 90 },
+  /** Mit nur einer Front greifen Jets und Luftschläge bloß in diesem Umkreis der eigenen Truppen an. Ohne laufenden Angriff fliegen sie nach so vielen ruhigen Sekunden einen eigenen. */
+  frontRadius: 48,
+  soloAirAfter: 60,
   fleetMost: 12,
   fleetFrom: 4,
   fleetEvery: 70,

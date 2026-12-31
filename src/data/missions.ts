@@ -73,7 +73,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         events: [{ at: 150, text: 'Verstärkung trifft ein: zwei Panzer und ein Transporter.', units: { team: 0, list: ['bulle', 'bulle', 'transporter'], x: 5, z: 8 } }],
       },
       {
-        title: 'Der Frostpass', map: 'frost', general: 'artillerie', foe: { country: 'grf', general: 'artillerie' }, difficulty: 1, money: 9000, foeMoney: 9000,
+        title: 'Der Frostpass', map: 'frost', general: 'artillerie', foe: { country: 'grf', general: 'artillerie' }, difficulty: 3, money: 9000, foeMoney: 9000,
         briefing: 'Im Gebirge steht ein Raketenversteck. In wenigen Minuten ist es einsatzbereit. Halte die Pässe, dann zerstöre es, bevor es unsere Städte erreicht.',
         outcome: 'Das Versteck ist zerstört. Die Spur der Waffen führt übers Meer.',
         goals: [{ type: 'halten', seconds: 240, text: 'Halte deine Basis vier Minuten' }, { type: 'zerstoeren', building: 'waffe', text: 'Zerstöre das Raketenversteck' }],
@@ -84,7 +84,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         ],
       },
       {
-        title: 'Smaragdküste', map: 'bucht', general: 'luft', foe: { country: 'grf', general: 'luft' }, difficulty: 1, money: 14000, foeMoney: 12000,
+        title: 'Smaragdküste', map: 'bucht', general: 'luft', foe: { country: 'grf', general: 'luft' }, difficulty: 3, money: 14000, foeMoney: 12000,
         briefing: 'Hier werden die Waffen verschifft. Unsere Flotte kommt zu spät, also baust du eine eigene. Schalte ihren Hafen aus und beende die Sache.',
         outcome: 'Die Nachschubstraße ist frei. Gute Arbeit, General.',
         goals: [{ type: 'bauen', building: 'werft', count: 1, text: 'Baue einen Hafen' }, { type: 'zerstoeren', building: 'werft', text: 'Zerstöre den feindlichen Hafen' }, { type: 'vernichten', text: 'Zerschlage die GRF an der Küste' }],
@@ -92,7 +92,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         events: [{ at: 240, text: 'Der Träger ist da. Du hast das Kommando über zwölf Jets.', units: { team: 0, list: ['traeger'], x: 24, z: -20 } }],
       },
       {
-        title: 'Straßenkampf', map: 'grossstadt', general: 'panzer', foe: { country: 'grf', general: 'panzer' }, difficulty: 1, money: 13000, foeMoney: 12000,
+        title: 'Straßenkampf', map: 'grossstadt', general: 'panzer', foe: { country: 'grf', general: 'panzer' }, difficulty: 3, money: 13000, foeMoney: 12000,
         briefing: 'Der Rest der GRF hat sich in einer Großstadt verschanzt. Panzer allein kommen dort nicht weit. Besetze Häuser, sichere das Zentrum und treib sie Block für Block hinaus.',
         outcome: 'Die Stadt ist frei. Ihr Anführer ist auf eine Insel geflohen.',
         goals: [{ type: 'erreichen', at: 'mitte', radius: 12, count: 6, text: 'Bring sechs Einheiten ins Stadtzentrum' }, { type: 'vernichten', text: 'Räume die Basis auf der anderen Seite' }],
@@ -104,7 +104,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         ],
       },
       {
-        title: 'Aus heiterem Himmel', map: 'atoll', general: 'luft', foe: { country: 'grf', general: 'artillerie' }, difficulty: 1, money: 20000, foeMoney: 14000,
+        title: 'Aus heiterem Himmel', map: 'atoll', general: 'luft', foe: { country: 'grf', general: 'artillerie' }, difficulty: 3, money: 20000, foeMoney: 14000,
         briefing: 'Seine Insel ist vermint und voller Geschütze. Über das Wasser kommt niemand heran, aber von oben. Baue einen Transportflugplatz, belade die Flugzeuge und spring direkt hinter seiner Basis ab.',
         outcome: 'Der Anführer ist gefasst, die Operation beendet. Willkommen zu Hause, General.',
         goals: [{ type: 'bauen', building: 'frachthof', count: 1, text: 'Baue einen Transportflugplatz' }, { type: 'erreichen', at: 'gegner', radius: 20, count: 10, text: 'Lande zehn Einheiten bei der feindlichen Basis' }, { type: 'vernichten', text: 'Zerstöre die Festung' }],
@@ -126,7 +126,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         events: [{ at: 45, text: 'Sie kommen!', units: { team: 1, list: ['bulle', 'bulle', 'fuchs', 'fuchs', 'schuetze', 'schuetze'], x: -8, z: 8, attack: true } }],
       },
       {
-        title: 'Geheime Pläne', map: 'duenen', general: 'artillerie', foe: { country: 'usa', general: 'luft' }, difficulty: 1, money: 11000, foeMoney: 11000,
+        title: 'Geheime Pläne', map: 'duenen', general: 'artillerie', foe: { country: 'usa', general: 'luft' }, difficulty: 3, money: 11000, foeMoney: 11000,
         briefing: 'Im Techzentrum des Gegners liegen die Baupläne der neuen Raketen. Wir brauchen sie unbeschädigt. Schick einen Pionier hinein, zerstöre das Gebäude nicht.',
         outcome: 'Die Pläne sind in unserer Hand. Nun wissen wir, wo ihre Flotte liegt.',
         goals: [{ type: 'einnehmen', building: 'labor', text: 'Nimm ein Techzentrum mit einem Pionier ein' }],
@@ -134,14 +134,14 @@ export const CAMPAIGNS: CampaignDef[] = [
         events: [{ at: 30, text: 'Zwei Pioniere stehen bereit. Sie sind unbewaffnet, gib ihnen Schutz.', units: { team: 0, list: ['pionier', 'pionier', 'transporter'], x: 5, z: 7 } }],
       },
       {
-        title: 'Insel des Drachen', map: 'inseln', general: 'panzer', foe: { country: 'usa', general: 'artillerie' }, difficulty: 1, money: 18000, foeMoney: 15000,
+        title: 'Insel des Drachen', map: 'inseln', general: 'panzer', foe: { country: 'usa', general: 'artillerie' }, difficulty: 3, money: 18000, foeMoney: 15000,
         briefing: 'Ihre letzte Festung liegt auf einer Insel. Zu Fuß kommt niemand hinüber. Du hast Schiffe, Jets und, wenn es sein muss, die Bombe.',
         outcome: 'Die Handelswege gehören wieder uns. China dankt dir, General Wei.',
         goals: [{ type: 'bauen', building: 'werft', count: 1, text: 'Baue einen Hafen' }, { type: 'ausbilden', unit: 'zerstoerer', count: 2, text: 'Stelle zwei Zerstörer in Dienst' }, { type: 'vernichten', text: 'Zerstöre die Inselfestung' }],
         start: [{ team: 0, building: 'kraftwerk', x: 6, z: -1 }],
       },
       {
-        title: 'Zweistromland', map: 'zweistrom', general: 'artillerie', foe: { country: 'usa', general: 'panzer' }, difficulty: 1, money: 13000, foeMoney: 13000,
+        title: 'Zweistromland', map: 'zweistrom', general: 'artillerie', foe: { country: 'usa', general: 'panzer' }, difficulty: 3, money: 13000, foeMoney: 13000,
         briefing: 'Drei Brücken führen über den Fluss. Sie kommen über alle drei. Halte dein Ufer, bis unsere Geschütze stehen, dann gehört dir auch das andere.',
         outcome: 'Der Fluss gehört uns. Ihr Hauptquartier liegt im Eis, und genau dorthin gehen wir.',
         goals: [{ type: 'halten', seconds: 300, text: 'Halte dein Ufer fünf Minuten' }, { type: 'ausbilden', unit: 'haubitze', count: 4, text: 'Stelle vier Haubitzen auf' }, { type: 'vernichten', text: 'Setze über und vernichte ihre Basis' }],
@@ -174,7 +174,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         troops: [{ team: 0, list: ['technical', 'technical', 'schuetze', 'schuetze', 'rakete', 'rakete'], x: 6, z: 3 }],
       },
       {
-        title: 'Beutezug', map: 'duenen', general: 'luft', foe: { country: 'usa', general: 'panzer' }, difficulty: 1, money: 9000, foeMoney: 12000,
+        title: 'Beutezug', map: 'duenen', general: 'luft', foe: { country: 'usa', general: 'panzer' }, difficulty: 3, money: 9000, foeMoney: 12000,
         briefing: 'Warum bauen, was man stehlen kann? Nimm eine ihrer Fabriken ein. Danach fahren ihre eigenen Panzer für uns.',
         outcome: 'Ihre Fabrik arbeitet jetzt für uns. Das vergessen sie nicht so schnell.',
         goals: [{ type: 'einnehmen', building: 'fabrik', text: 'Nimm eine feindliche Fabrik ein' }, { type: 'bauen', building: 'handel', count: 2, text: 'Betreibe zwei Schwarzmärkte' }],
@@ -182,7 +182,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         events: [{ at: 20, text: 'Unsere Leute sind bereit.', units: { team: 0, list: ['pionier', 'pionier', 'kommando'], x: 5, z: 7 } }],
       },
       {
-        title: 'Giftiger Wind', map: 'frost', general: 'artillerie', foe: { country: 'china', general: 'panzer' }, difficulty: 1, money: 12000, foeMoney: 14000,
+        title: 'Giftiger Wind', map: 'frost', general: 'artillerie', foe: { country: 'china', general: 'panzer' }, difficulty: 3, money: 12000, foeMoney: 14000,
         briefing: 'Sie laden ihre Bombe. Wir sind schneller, wenn du die Pässe hältst. Zerstöre die Waffenzentrale, bevor sie fällt.',
         outcome: 'Der Himmel bleibt klar. Die Berge gehören uns.',
         goals: [{ type: 'zerstoeren', building: 'waffe', text: 'Zerstöre die Waffenzentrale' }, { type: 'vernichten', text: 'Vernichte die feindliche Basis' }],
@@ -190,7 +190,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         events: [{ at: 120, text: 'Feindliche Feuerwalzen rücken vor!', units: { team: 1, list: ['walze', 'walze', 'bulle', 'schuetze', 'schuetze'], x: -6, z: 6, attack: true } }],
       },
       {
-        title: 'Schwarze Flaggen', map: 'zweistrom', general: 'panzer', foe: { country: 'europa', general: 'panzer' }, difficulty: 1, money: 12000, foeMoney: 13000,
+        title: 'Schwarze Flaggen', map: 'zweistrom', general: 'panzer', foe: { country: 'europa', general: 'panzer' }, difficulty: 3, money: 12000, foeMoney: 13000,
         briefing: 'Durch diese Meerenge fährt halb Europas Öl. Wir haben keine Flotte, aber schnelle Boote und nichts zu verlieren. Versenk, was vorbeikommt.',
         outcome: 'Die Meerenge ist dicht. Jetzt müssen sie mit uns reden, und wir haben ein paar Forderungen.',
         goals: [{ type: 'bauen', building: 'werft', count: 1, text: 'Baue einen Hafen' }, { type: 'versenken', count: 4, text: 'Versenke vier Schiffe' }],
@@ -215,7 +215,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         events: [{ at: 130, text: 'Sie haben uns bemerkt!', units: { team: 1, list: ['fuchs', 'fuchs', 'bulle', 'schuetze', 'schuetze'], x: -6, z: 8, attack: true } }],
       },
       {
-        title: 'Unter der Oberfläche', map: 'archipel', general: 'luft', foe: { country: 'syndikat', general: 'luft' }, difficulty: 1, money: 18000, foeMoney: 13000,
+        title: 'Unter der Oberfläche', map: 'archipel', general: 'luft', foe: { country: 'syndikat', general: 'luft' }, difficulty: 3, money: 18000, foeMoney: 13000,
         briefing: 'Ihre Frachter fahren unter Geleitschutz. Bestücke deine Jets mit Torpedos und greif im Tiefflug an, bevor ihre Flugabwehr reagiert.',
         outcome: 'Fünf Schiffe weniger. Und an Bord des letzten lag eine Karte.',
         goals: [{ type: 'bauen', building: 'flugfeld', count: 1, text: 'Baue einen Flughafen' }, { type: 'versenken', count: 5, text: 'Versenke fünf Schiffe' }],
@@ -226,7 +226,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         ],
       },
       {
-        title: 'Die belagerte Stadt', map: 'dreistaedte', general: 'panzer', foe: { country: 'grf', general: 'artillerie' }, difficulty: 1, money: 14000, foeMoney: 14000,
+        title: 'Die belagerte Stadt', map: 'dreistaedte', general: 'panzer', foe: { country: 'grf', general: 'artillerie' }, difficulty: 3, money: 14000, foeMoney: 14000,
         briefing: 'Sechs Minuten, bis der letzte Bus die Stadt verlassen hat. Halte so lange aus. Danach darfst du zurückschlagen.',
         outcome: 'Alle sind in Sicherheit. Die Karte zeigt eine Insel ohne Namen.',
         goals: [{ type: 'halten', seconds: 360, text: 'Halte sechs Minuten, bis die Stadt geräumt ist' }, { type: 'vernichten', text: 'Schlage die Belagerer zurück' }],
@@ -260,7 +260,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         troops: [{ team: 0, list: ['bulle', 'bulle', 'bulle', 'fuchs', 'schuetze', 'schuetze'], x: 6, z: 3 }],
       },
       {
-        title: 'Eisbrecher', map: 'fjord', general: 'panzer', foe: { country: 'europa', general: 'panzer' }, difficulty: 1, money: 15000, foeMoney: 13000,
+        title: 'Eisbrecher', map: 'fjord', general: 'panzer', foe: { country: 'europa', general: 'panzer' }, difficulty: 3, money: 15000, foeMoney: 13000,
         briefing: 'Im Fjord liegt ihre Versorgungsflotte. Baue einen Hafen, versenke sie und nimm ihnen damit den Rückweg.',
         outcome: 'Kein Schiff kam zurück. Sie sitzen fest, und sie wissen es.',
         goals: [{ type: 'bauen', building: 'werft', count: 1, text: 'Baue einen Hafen' }, { type: 'versenken', count: 4, text: 'Versenke vier Schiffe' }, { type: 'vernichten', text: 'Räume die Küste' }],
@@ -271,7 +271,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         ],
       },
       {
-        title: 'Feuer frei', map: 'canyon', general: 'artillerie', foe: { country: 'europa', general: 'artillerie' }, difficulty: 1, money: 16000, foeMoney: 15000,
+        title: 'Feuer frei', map: 'canyon', general: 'artillerie', foe: { country: 'europa', general: 'artillerie' }, difficulty: 3, money: 16000, foeMoney: 15000,
         briefing: 'Eine lange Straße, eine Stadt, zwei Armeen. Wer die größeren Geschütze hat, bestimmt, wo die Front verläuft.',
         outcome: 'Die Stadt hält. Ihr letztes Ass ist eine Waffe, die sie nie hätten bauen dürfen.',
         goals: [{ type: 'ausbilden', unit: 'haubitze', count: 5, text: 'Stelle fünf Haubitzen auf' }, { type: 'zerstoeren', building: 'labor', text: 'Zerstöre ihr Techzentrum' }, { type: 'vernichten', text: 'Brich den Widerstand' }],
@@ -301,8 +301,8 @@ export interface ChallengeStep {
 export const CHALLENGE: { money: number; steps: ChallengeStep[]; taunts: Record<GeneralType, readonly string[]> } = {
   money: 12000,
   steps: [
-    { difficulty: 0, foeMoney: 8000, map: 'duenen' }, { difficulty: 0, foeMoney: 12000, map: 'rotfels' }, { difficulty: 1, foeMoney: 8000, map: 'frost' },
-    { difficulty: 1, foeMoney: 11000, map: 'duenen' }, { difficulty: 1, foeMoney: 14000, map: 'bucht' }, { difficulty: 1, foeMoney: 18000, map: 'rotfels' },
+    { difficulty: 0, foeMoney: 8000, map: 'duenen' }, { difficulty: 0, foeMoney: 12000, map: 'rotfels' }, { difficulty: 3, foeMoney: 8000, map: 'frost' },
+    { difficulty: 3, foeMoney: 11000, map: 'duenen' }, { difficulty: 1, foeMoney: 14000, map: 'bucht' }, { difficulty: 1, foeMoney: 18000, map: 'rotfels' },
     { difficulty: 2, foeMoney: 12000, map: 'frost' }, { difficulty: 2, foeMoney: 16000, map: 'bucht' }, { difficulty: 2, foeMoney: 22000, map: 'rotfels' },
   ],
   taunts: {
