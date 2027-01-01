@@ -30,7 +30,8 @@ import { rideWaves } from './sea';
 import { Vapour } from './vapour';
 import { SEA_LEVEL } from '../data/map';
 import { isShip, UNITS, type UnitType } from '../data/units';
-import { CELL, GRID, heightAt } from '../map/terrain';
+import { CELL, GRID, heightAt, WORLD } from '../map/terrain';
+import { MOUNTAINS } from '../data/landscape';
 import { liftDepth } from '../sim/carrier';
 import { type Building, type Entity, type GameEvent, type House, MAX_TEAMS, type PerTeam, perTeam, type Team, type Unit, type World, type Wreck } from '../sim/types';
 import { AIR_HEIGHT, allied, fallRate, isSeen, isVisibleAt, TICK } from '../sim/world';
@@ -168,7 +169,7 @@ const CRASH_SECONDS = CRASH.helicopter;
 const CRASH_SLIDE = 11;
 
 /** Lage eines Fahrzeugs in der Luft oder auf See. Bei Jets dazu Ruder, Kanzel, Schacht und Schub, alles weich nachgeführt. */
-interface JetPose { roll: number; pitch: number; heading: number; speed?: number; vapour?: number; high?: number; aileron?: number; elevator?: number; canopy?: number; doors?: number; power?: number; parked?: number; dipped?: number; health?: number; alarm?: number }
+interface JetPose { roll: number; pitch: number; lift?: number; heading: number; speed?: number; vapour?: number; high?: number; aileron?: number; elevator?: number; canopy?: number; doors?: number; power?: number; parked?: number; dipped?: number; health?: number; alarm?: number }
 
 export class EntityRenderer {
   /** Schlüssel überall: Aussehen des Landes und Art, ohne Aussehen gilt das Modell des Syndikats. */
@@ -1195,7 +1196,11 @@ export class EntityRenderer {
     b.roll += (-turn * 0.52 * flying - b.roll) * share;
     b.pitch += (clamp((f.prevAlt - f.alt) * 1.6, -0.32, 0.2) - b.pitch) * share;
     b.heading = heading;
-    const alt = lerp(f.prevAlt, f.alt, alpha);
+    // Über Berge steigt er rechtzeitig hinweg, am weichsten, wenn er schon vorher hinaufsieht
+    const reach = Math.max(4, u.speed * 0.5);
+    const top = flying > 0.8 && !u.def.crew ? Math.max(heightAt(x, z), heightAt(clamp(x + Math.sin(heading) * reach, 1, WORLD - 1), clamp(z + Math.cos(heading) * reach, 1, WORLD - 1))) + MOUNTAINS.clear : 0;
+    b.lift = (b.lift ?? 0) + (Math.max(0, top - f.alt) - (b.lift ?? 0)) * (1 - Math.exp(-dt * 3.5));
+    const alt = lerp(f.prevAlt, f.alt, alpha) + b.lift;
     const scale = JET_SCALE[type] ?? 1;
     const state = this.jetState(u, b, turn, dt);
     // Das Deck liegt 0,9 unter der Höhe, mit der die Spiellogik rechnet.

@@ -1,9 +1,8 @@
 /** Bauplatz prüfen: frei auf der Karte, aber mit Abstand, freien Ausfahrten und offenen Wegen. */
-import { HILLS } from '../data/landscape';
 import { type Facing, turned, unturned } from '../core/facing';
 import { type BuildingDef, BUILDINGS, type BuildingType } from '../data/buildings';
 import { RULES } from '../data/rules';
-import { CELL, cellAt, CELLS, GRID, groundAt, lakeField, ORE_AT, ROAD_CELLS, ROCK_CELLS, SEA_CELLS, SEA_ROOM, WORLD } from '../map/terrain';
+import { CELL, cellAt, CELLS, GRID, lakeField, ORE_AT, ROAD_CELLS, ROCK_CELLS, SEA_CELLS, SEA_ROOM, WORLD } from '../map/terrain';
 import { HARBOUR } from '../data/ships';
 import { UNITS, type UnitType } from '../data/units';
 import { cellsUnder, doorOf, isWalled } from './pathing';
@@ -33,7 +32,6 @@ export function whyNotHere(w: World, type: BuildingType, x: number, z: number, b
     if (wet < cells * 0.35 || dry < cells * 0.15) return 'Der Hafen muss halb an Land und halb im Wasser stehen';
     if (launchCell(w, x, z, half) < 0) return 'Hier ist das Wasser zu flach oder zu eng für Schiffe';
   }
-  if (!def.shore && slopeUnder(x, z, half) > (def.hub ? HILLS.platform : HILLS.buildable)) return 'Das Gelände ist hier zu steil';
   // Fahrzeuge brauchen vor dem Tor Platz zum Rangieren.
   const lane = Math.max(apron, CELL);
   if (!def.shore) {
@@ -56,16 +54,6 @@ export function whyNotHere(w: World, type: BuildingType, x: number, z: number, b
     if (problem) return problem;
   }
   return waysStayOpen(w, cellsUnder(x, z, half)) ? '' : 'Das würde den Weg versperren';
-}
-
-/** Größter Höhenunterschied unter einem Gebäude. */
-function slopeUnder(x: number, z: number, half: number): number {
-  let [low, high] = [Infinity, -Infinity];
-  for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) {
-    const h = groundAt(x + dx * half, z + dz * half);
-    [low, high] = [Math.min(low, h), Math.max(high, h)];
-  }
-  return high - low;
 }
 
 const isWater = (c: number): boolean => lakeField((c % GRID) + 0.5, Math.floor(c / GRID) + 0.5) > -0.02;

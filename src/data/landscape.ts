@@ -30,19 +30,21 @@ export const GRASS_RULES = {
   wind: 0.16,
 };
 
-/** Hügel abseits von Basen, Vorräten, Straßen, Städten und Ufern. Höhe, Größe der Wellen und Abstände in Zellen. */
+/**
+ * Berge: Jedes Felsmassiv im Inneren der Karte wird zu einem richtigen Berg. `from` und `to`: wie tief im Fels er zu steigen beginnt und wo der Gipfel ist,
+ * `height`: so viel kommt zum Fels dazu, `ridge`: Anteil, um den Grate und Rinnen schwanken, `scale`: ihre Größe. Nur hier und auf Wasser lässt sich nicht bauen.
+ */
+export const MOUNTAINS = { from: 0.12, to: 1.15, height: 9.5, ridge: 0.55, scale: 0.19, /** So hoch über dem Gipfel bleiben Jets und die Kamera. */ clear: 3.2 };
+
+/** Ganz flache Wellen abseits von Basen, Vorräten, Straßen, Städten und Ufern, überall bebaubar. Höhe, Größe der Wellen und Abstände in Zellen. */
 export const HILLS = {
-  height: 2.5,
+  height: 0.7,
   scale: 0.052,
   keepFromHome: 23,
   keepFromOre: 5,
   keepFromHouse: 5,
   keepFromRoad: 5,
   fade: 7,
-  /** Auf steilerem Gelände lässt sich nicht bauen: größter Höhenunterschied unter einem Gebäude. */
-  buildable: 0.75,
-  /** Der Transportflugplatz steht auf einem hohen Fundament und verträgt mehr Gefälle. */
-  platform: 1.35,
 };
 
 /** Krater: Wall aus aufgeworfener Erde. So viele bleiben liegen, der älteste verschwindet zuerst. */

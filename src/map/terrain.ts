@@ -2,7 +2,7 @@
 import { clamp, lerp, smoothstep, sq } from '../core/math';
 import { MapRng } from '../core/rng';
 import { DECK, SPAN, type Ellipse, MAP_CELL, MAP_GRID, type MapDef, MAPS, type MapType } from '../data/map';
-import { HILLS } from '../data/landscape';
+import { HILLS, MOUNTAINS } from '../data/landscape';
 import { findSpans, planStreets, roadRaster, type Span, spanHeight, spanPoint, type Streets } from './roads';
 
 export const CELL = MAP_CELL;
@@ -182,6 +182,16 @@ export function hills(cx: number, cz: number, lake: number): number {
   return room * smoothstep(-0.2, 0.26, wave) * HILLS.height;
 }
 
+/** Gipfel über den Felsmassiven. Der Rand der Karte bleibt niedriger, sonst verdeckt er das Feld. */
+function peak(cx: number, cz: number, rock: number): number {
+  const inner = Math.min(rock, inEllipses(rocks, cx, cz) + 0.3);
+  if (inner <= MOUNTAINS.from) return 0;
+  const { scale, ridge, height, from, to } = MOUNTAINS;
+  // Grate: Betrag des Rauschens, umgedreht, gibt scharfe Kämme statt runder Kuppen
+  const crest = symmetric((x, z) => 1 - Math.min(1, Math.abs(fbm(x * scale + 31, z * scale + 7)) * 2.4), cx, cz);
+  return smoothstep(from, to, inner) * height * (1 - ridge + ridge * crest);
+}
+
 /** Genaue Höhe ohne Raster, nur für die Darstellung der Felsen. */
 export function computeHeight(x: number, z: number): number {
   const cx = x / CELL;
@@ -190,7 +200,7 @@ export function computeHeight(x: number, z: number): number {
   let h = fbm(x * 0.05, z * 0.05) * 0.45;
   if (STREETS.towns.length) h = lerp(h, 0.08, inTown(cx, cz));
   if (rock > 0) {
-    h += smoothstep(0, 0.42, rock) * (5.2 + 2.6 * fbm(cx * 0.3, cz * 0.3)) + smoothstep(0.55, 0.75, rock) * 1.8;
+    h += smoothstep(0, 0.42, rock) * (5.2 + 2.6 * fbm(cx * 0.3, cz * 0.3)) + smoothstep(0.55, 0.75, rock) * 1.8 + peak(cx, cz, rock);
   }
   const lake = lakeField(cx, cz);
   h += hills(cx, cz, lake);

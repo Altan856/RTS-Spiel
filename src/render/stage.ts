@@ -4,7 +4,8 @@ import { clamp } from '../core/math';
 import type { ClimateDef } from '../data/climate';
 import { CAMERA_NEAR, CAMERA_PITCH, type DaytimeDef, SUN } from '../data/light';
 import { type DrawPart, type ProbePhase, QUALITY, SMALL_SCREEN, type QualityLevel } from '../data/graphics';
-import { WORLD } from '../map/terrain';
+import { MOUNTAINS } from '../data/landscape';
+import { heightAt, WORLD } from '../map/terrain';
 import { GpuTimer } from './gpuTimer';
 import { PostProcess } from './post';
 import { shortGpuName } from './gpuName';
@@ -153,7 +154,7 @@ export class Stage {
     const wobble = this.shake * this.shake * 1.2;
     this.camera.position.set(
       this.look.x + (Math.random() - 0.5) * wobble,
-      up + (Math.random() - 0.5) * wobble,
+      Math.max(up, heightAt(this.look.x, clamp(this.look.z + back, 0, WORLD - 1)) + MOUNTAINS.clear) + (Math.random() - 0.5) * wobble,
       this.look.z + back,
     );
     this.camera.lookAt(this.look.x, 0, this.look.z);

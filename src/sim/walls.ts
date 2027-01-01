@@ -1,5 +1,4 @@
 /** Mauern: eine Linie von Feld zu Feld bauen und Soldaten dahinter in Deckung schicken. Jedes Stück ist ein Gebäude von einem Feld. */
-import { HILLS } from '../data/landscape';
 import { WALLS } from '../data/walls';
 import { CELL, cellAt, GRID, groundAt, ORE_AT, ROAD_CELLS, ROCK_CELLS } from '../map/terrain';
 import { setGoal } from './orders';
@@ -77,8 +76,6 @@ function openFor(w: World): (cell: number) => boolean {
   return (c) => {
     if (ROCK_CELLS[c] || ROAD_CELLS[c] || w.occupied[c] || (ORE_AT[c]! >= 0 && w.ore[ORE_AT[c]!]!.amount > 0)) return false;
     const [x, z] = centreOf(c);
-    const heights = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => groundAt(x + a! * half, z + b! * half));
-    if (Math.max(...heights) - Math.min(...heights) > HILLS.buildable * 1.6) return false;
     return !near.some((b) => cellAt(...doorOf(b)) === c || keepsFree(b.def, b.x, b.z, b.facing, x, z, half));
   };
 }
