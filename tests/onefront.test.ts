@@ -12,7 +12,7 @@ const match = (difficulty: 1 | 3) => {
 
 describe('Stufe „Normal“: nur eine Front zur selben Zeit', () => {
   it('es gibt vier Stufen in dieser Reihenfolge', () => {
-    expect(LEVELS.map((l) => DIFFICULTIES[l].name)).toEqual(['Leicht', 'Normal', 'Hart', 'Sehr schwer']);
+    expect(LEVELS.map((l) => DIFFICULTIES[l].name)).toEqual(['Leicht', 'Normal', 'Erfahren', 'Hart', 'Sehr schwer']);
     expect(DIFFICULTIES[3].waveSize).toBe(DIFFICULTIES[1].waveSize);
   });
 
