@@ -62,6 +62,7 @@ export interface SaveGame {
   mission: World['mission'];
   challenge: World['challenge'];
   truce: number;
+  battle?: World['battle'];
   upgrades: World['upgrades'];
   growing: number[];
   time: number;
@@ -101,6 +102,7 @@ export function saveWorld(w: World): SaveGame {
     mission: w.mission,
     challenge: w.challenge,
     truce: w.truce,
+    battle: w.battle,
     upgrades: w.upgrades,
     growing: w.ore.map((o) => round(o.growing)),
     time: w.time,
@@ -162,6 +164,7 @@ export function loadWorld(raw: unknown): World | null {
   w.mission = s.mission;
   w.challenge = s.challenge;
   w.truce = s.truce;
+  w.battle = s.battle;
   // Vor den Einheiten, sonst bekämen sie die Grundwerte.
   w.upgrades = s.upgrades;
   w.time = s.time;

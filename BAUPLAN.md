@@ -338,6 +338,10 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 225. Schiffe verteidigen sich gegenseitig, auch in der Fahrt und ohne Formation
 - [x] 226. Bomben fallen länger und sind größer, mit Schweif. Neue Stufe „Erfahren“ zwischen Normal und Hart
 - [x] 227. Piloten mit dem Transporthubschrauber retten, auch aus dem Wasser. Sie geben danach einem Flugzeug einen Rang
+- [x] 228. Computer greift ab Normal mit ganzen Armeen an: Anmarsch in Formation, Halt, Beschuss, geschlossener Vorstoß, gedeckter Rückzug
+- [x] 229. Computer baut Flugzeugträger und läuft mit Geleit aus
+- [x] 230. Meldung bei feindlichen Armeen mit Knopf, der die Kamera hinfährt
+- [x] 231. Modus „Feldschlacht“ in drei Größen, auf Inselkarten mit Flotten, mit einmaliger Verstärkung
 - [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 

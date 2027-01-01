@@ -1,4 +1,5 @@
 import { isWall, standing } from './walls';
+import { beaten, stepBattle } from './battle';
 import { stepVariety } from './variety';
 import { stepTowns } from './towns';
 import { stepEscorts } from './escort';
@@ -105,10 +106,11 @@ export function step(w: World): void {
   if (beat === 12) stepVariety(w);
   if (beat === 13) stepTowns(w);
   if (beat === 4 || beat === 19) stepFleets(w);
+  if (w.battle && !w.result) stepBattle(w);
   if (!w.result && !w.sandbox) {
     // Ein Bündnis steht, solange einer daraus noch ein Gebäude hat. In einer Mission entscheidet die Zielliste über den Sieg.
-    const ours = standing(w, false);
-    const theirs = standing(w, true);
+    const ours = standing(w, false) && !(w.battle && beaten(w, false));
+    const theirs = standing(w, true) && !(w.battle && beaten(w, true));
     if (!ours) w.result = -1;
     else if (!theirs && !w.mission) w.result = 1;
   }

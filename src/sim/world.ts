@@ -1,4 +1,6 @@
 /** Spielwelt anlegen, Einheiten und Gebäude erzeugen, Zustand abfragen. */
+import type { BattleSize } from '../data/battle';
+import { drawUp } from './battle';
 import { addVariety } from './variety';
 import { foundTowns } from './towns';
 import {  STYLES, STYLE_TYPES, SEA_STYLES, type StyleType, type VictoryType } from '../data/variety';
@@ -182,12 +184,14 @@ export interface MatchSetup {
   goal?: VictoryType;
   /** Friedenszeit in Sekunden. */
   truce?: number;
+  /** Feldschlacht mit Armeen dieser Größe. */
+  battle?: BattleSize;
 }
 
 /** Neue Partie mit Startaufstellung. `aiTeams`: welche Seiten der Computer steuert. */
 export function createMatch(
   difficulty: Difficulty, seed: number, aiTeams: readonly Team[] = [1], generals: readonly (GeneralType | null)[] = [null, null],
-  countries: readonly CountryType[] = ['syndikat', 'syndikat'], { money = RULES.startMoney, colors = DEFAULT_COLORS, speed = 1, map = 'rotfels', daytime = 'tag', sides = countries.map((_, i) => i), varied = false, events = false, goal = 'vernichten', picks = [], truce = 0 }: MatchSetup = {},
+  countries: readonly CountryType[] = ['syndikat', 'syndikat'], { money = RULES.startMoney, colors = DEFAULT_COLORS, speed = 1, map = 'rotfels', daytime = 'tag', sides = countries.map((_, i) => i), varied = false, events = false, goal = 'vernichten', picks = [], truce = 0, battle }: MatchSetup = {},
 ): World {
   const n = countries.length;
   const w = createWorld(difficulty, seed, map, sides);
@@ -214,6 +218,7 @@ export function createMatch(
   reserveSites(w);
   foundTowns(w);
   if (events || goal !== 'vernichten') addVariety(w, events, goal);
+  if (battle) drawUp(w, battle);
   updateVision(w);
   return w;
 }

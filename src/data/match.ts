@@ -31,6 +31,7 @@ export const MODES = {
   duell: { name: '1 gegen 1', text: 'Du gegen einen General.', sides: [0, 1] },
   zwei: { name: '2 gegen 2', text: 'Ein Verbündeter kämpft an deiner Seite. Ihr seht dasselbe und helft einander.', sides: [0, 1, 0, 1] },
   drei: { name: '3 gegen 3', text: 'Große Schlacht mit sechs Generälen.', sides: [0, 1, 0, 1, 0, 1] },
+  feld: { name: 'Feldschlacht', text: 'Armee gegen Armee: Beide Seiten stehen sich mit großen Truppen gegenüber, gebaut wird nichts. Auf Inselkarten kämpfen Flotten.', sides: [0, 1] },
   alle: { name: 'Jeder gegen jeden', text: 'Vier Generäle, keine Freunde.', sides: [0, 1, 2, 3] },
 } as const;
 export type Mode = keyof typeof MODES;

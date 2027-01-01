@@ -1,3 +1,4 @@
+import type { BattleSize } from '../data/battle';
 import type { EventType, StyleType, VictoryType } from '../data/variety';
 import type { Shape } from '../data/rules';
 import type { Daytime } from '../data/light';
@@ -545,14 +546,16 @@ export interface March {
 /** Angriffsgruppe des Computers: marschiert in die Bereitstellung, dann zum Ziel. */
 export interface AttackGroup {
   units: number[];
-  stage: 'anmarsch' | 'belagerung' | 'angriff';
+  stage: 'anmarsch' | 'belagerung' | 'angriff' | 'aufmarsch' | 'feuer' | 'vorruecken' | 'rueckzug';
   /** Aufgabe im Angriffsplan: Hauptmacht, zweite Zange, Köder, Belagerer oder Hubschrauberschwarm. */
-  role: 'haupt' | 'zange' | 'koeder' | 'belagerung' | 'schwarm' | 'nachhut';
+  role: 'armee' | 'haupt' | 'zange' | 'koeder' | 'belagerung' | 'schwarm' | 'nachhut';
   x: number;
   z: number;
   /** Nummer des Gebäudes. */
   target: number;
   since: number;
+  /** Armee: durchschnittliches Leben beim Aufmarsch. */
+  strength?: number;
 }
 
 export interface AiState {
@@ -565,6 +568,8 @@ export interface AiState {
   support: { x: number; z: number; until: number } | null;
   nextWave: number;
   waveSize: number;
+  /** So viele Wellen sind schon losgezogen. Davon hängt ab, wann eine Armee kommt. */
+  waves?: number;
   nextAirstrike: number;
   saving: boolean;
   alarm: { x: number; z: number; time: number } | null;
@@ -677,6 +682,10 @@ export type GameEvent =
   | { type: 'missileLaunch'; team: Team; x: number; y: number; z: number; kind: 'marsch'; to: { x: number; z: number }; seconds: number }
   /** Friedenszeit: `left` Sekunden übrig, 0 = vorbei. */
   | { type: 'truce'; left: number }
+  /** Feldschlacht: Die einmalige Verstärkung trifft ein. */
+  | { type: 'reserve'; team: Team; x: number; z: number; count: number }
+  /** Eine Armee marschiert in Sichtweite auf oder ein Trägerverband läuft aus. */
+  | { type: 'army'; what: 'aufmarsch' | 'flotte'; team: Team; x: number; z: number; count: number }
   /** Ein Gebäude hat Geld eingebracht. */
   | { type: 'income'; building: Building; amount: number }
   /** Gefangene. `team`: Seite, die festnimmt oder rettet. */
@@ -798,6 +807,8 @@ export interface World {
   repairFields: RepairField[];
   superStrikes: SuperStrike[];
   scans: Scan[];
+  /** Feldschlacht: Stärke jeder Armee zu Beginn. */
+  battle?: { start: PerTeam<number>; size: BattleSize; reserves: Team[] };
   /** Ereignisse und Siegziel, null in Kampagne und Einführung. */
   variety: Variety | null;
   /** Städte der Karte und wem sie gehören. */

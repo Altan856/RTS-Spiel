@@ -1,4 +1,5 @@
 /** Gefechtsauswahl: Land, General und Farbe beider Seiten, Schwierigkeit, Karte, Startgeld und Tempo. */
+import { BATTLE, BATTLE_SIZES, type BattleSize } from '../data/battle';
 import { VICTORY, VICTORY_TYPES, type VictoryType } from '../data/variety';
 import { type Daytime, DAYTIME_TYPES, DAYTIMES } from '../data/light';
 import { loadText, saveText } from '../app/storage';
@@ -55,10 +56,12 @@ export interface MatchChoice {
   truce: number;
   /** Sandbox: alles kostenlos und sofort, der Gegner schläft. */
   sandbox?: boolean;
+  /** Größe der Armeen in der Feldschlacht. */
+  army: BattleSize;
 }
 
 const START: MatchChoice = {
-  mode: 'duell', slots: [],
+  mode: 'duell', slots: [], army: 'mittel',
   difficulty: 3, country: 'usa', general: 'panzer', foeCountry: null, foe: null, colors: [DEFAULT_COLORS[0]!, DEFAULT_COLORS[1]!], money: DEFAULT_MONEY, speed: DEFAULT_SPEED, daytime: 'tag', map: 'rotfels', start: null, victory: null, happenings: false, truce: DEFAULT_TRUCE,
 };
 
@@ -70,7 +73,7 @@ function remembered(): MatchChoice {
     // Das frühere „Normal“ heißt jetzt „Hart“. Wer es zuletzt gewählt hatte, bekommt die neue mittlere Stufe
     if ((old.levels ?? 3) < 4 && s.difficulty === 1) s.difficulty = 3;
     const known =
-      s.mode in MODES && Array.isArray(s.slots) && s.slots.every((o) => (o.country === null || o.country in COUNTRIES) && (o.general === null || o.general in GENERALS)) &&
+      s.mode in MODES && s.army in BATTLE.sizes && Array.isArray(s.slots) && s.slots.every((o) => (o.country === null || o.country in COUNTRIES) && (o.general === null || o.general in GENERALS)) &&
       s.country in COUNTRIES && s.general in GENERALS && (s.foeCountry === null || s.foeCountry in COUNTRIES) && (s.foe === null || s.foe in GENERALS) &&
       Array.isArray(s.colors) && s.colors.length >= 2 && new Set(s.colors).size === s.colors.length && s.colors.every((c) => c in TEAM_COLORS) &&
       LEVELS.includes(s.difficulty) && (START_MONEY as readonly number[]).includes(s.money) && SPEEDS[s.speed] !== undefined && s.daytime in DAYTIMES && s.map in MAPS && (s.victory === null || s.victory in VICTORY) && typeof s.happenings === 'boolean' && (TRUCES as readonly number[]).includes(s.truce);
@@ -137,6 +140,7 @@ export class Lobby {
         `<span class="eh"></span><span class="sw"></span></button>`;
     }).join('');
     byId('mode').innerHTML = MODE_TYPES.map((m) => `<button data-v="${m}">${MODES[m].name}</button>`).join('');
+    byId('army').innerHTML = BATTLE_SIZES.map((a) => `<button data-v="${a}">${BATTLE.sizes[a].name}</button>`).join('');
     byId('foe').innerHTML = '<button data-v="">Zufall</button>' + GENERAL_TYPES.map((g) => `<button data-v="${g}">${GENERALS[g].title}</button>`).join('');
     const swatches = TEAM_COLOR_TYPES.map((c) => `<button data-v="${c}" aria-label="${TEAM_COLORS[c].name}" title="${TEAM_COLORS[c].name}" style="--farbe:${TEAM_COLORS[c].paint}"></button>`).join('');
     byId('color').innerHTML = byId('foeColor').innerHTML = swatches;
@@ -177,6 +181,7 @@ export class Lobby {
       this.editing = Number(i);
       this.show();
     };
+    row('army', 'v', (v) => (choice.army = v as BattleSize));
     row('foe', 'v', (v) => this.change({ general: (v || null) as GeneralType | null }));
     byId('diff').innerHTML = LEVELS.map((d) => `<button data-d="${d}">${DIFFICULTIES[d].name}</button>`).join('');
     row('diff', 'd', (v) => (choice.difficulty = Number(v) as Difficulty));
@@ -256,6 +261,17 @@ export class Lobby {
     const colors = colorsOf(this.choice);
     press('mode', (b) => b.dataset.v === mode);
     setText(byId('modeText'), MODES[mode].text);
+    // In der Feldschlacht gibt es keine Basis, die Regeln dafür entfallen
+    const field = mode === 'feld';
+    for (const [id, on] of [['army', field], ['truce', !field], ['victory', !field], ['events', !field], ['money', !field]] as const) {
+      const box = byId(id);
+      const [title, hint] = [box.previousElementSibling as HTMLElement, box.nextElementSibling as HTMLElement | null];
+      box.hidden = title.hidden = !on;
+      if (hint?.tagName === 'P') hint.hidden = !on;
+    }
+    const { troops, ships } = BATTLE.sizes[this.choice.army];
+    press('army', (b) => b.dataset.v === this.choice.army);
+    setText(byId('armyText'), MAPS[map].islands ? `Je Seite etwa ${ships} Schiffe mit Flugzeugträger.` : `Je Seite etwa ${troops} Kämpfer, dazu Jets.`);
     for (const b of byId('maps').querySelectorAll('button')) b.disabled = MAPS[b.dataset.v as MapType].homes.length < MODES[mode].sides.length;
     const { perk, generals, look, superweapons } = COUNTRIES[country];
     setText(byId('perk'), perk);

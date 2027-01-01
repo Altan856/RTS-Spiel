@@ -164,6 +164,11 @@ export class Actions {
     return x > 0 && x < this.stage.width && y > 0 && y < this.stage.height;
   }
 
+  /** Kamera weich zu dieser Stelle. */
+  visit(x: number, z: number): void {
+    this.lookAt([{ x, z }]);
+  }
+
   private lookAt(list: { x: number; z: number }[]): void {
     const { look } = this.stage;
     const x = list.reduce((sum, u) => sum + u.x, 0) / list.length;

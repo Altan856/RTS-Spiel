@@ -1,5 +1,6 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
 
+import { ArmyCall } from '../ui/armyCall';
 import { FINISHES, SHOP } from '../data/shop';
 import { ShopPage } from '../ui/shop';
 import { earn, worn } from './wardrobe';
@@ -27,7 +28,7 @@ import { CAREER, powerRadius, POWERS } from '../data/powers';
 import { UPGRADES } from '../data/upgrades';
 import { SUPERWEAPONS } from '../data/superweapons';
 import { BENCHMARK, type BenchmarkPreset, QUALITY, type QualityLevel, type QualitySetting, PROBE } from '../data/graphics';
-import { CELL, cellAt, hasSea, SEA_CELLS, useMap, heightAt } from '../map/terrain';
+import { landConnected, CELL, cellAt, hasSea, SEA_CELLS, useMap, heightAt } from '../map/terrain';
 import { Actions } from '../input/actions';
 import { KeyBindings } from '../input/keyBindings';
 import { KeyboardInput } from '../input/keyboard';
@@ -94,6 +95,9 @@ const painted = (): Promise<void> => new Promise((done) => {
 
 /** Blick zu Beginn: Hauptquartier und die Truppen davor, ein Stück zur Kartenmitte. So verdeckt die kleine Karte auf dem Handy niemanden. */
 function openingView(w: World, team: Team): [number, number] {
+  // Feldschlacht: gleich bei der Armee
+  const army = w.battle ? w.units.filter((u) => u.team === team && !u.flight) : [];
+  if (army.length) return [army.reduce((n, u) => n + u.x, 0) / army.length, army.reduce((n, u) => n + u.z, 0) / army.length];
   const s = homeSide(w, team);
   return [w.homes[team][0] * CELL + s * 4, w.homes[team][1] * CELL - s * 7 + 2];
 }
@@ -262,7 +266,8 @@ export class Game {
     const colors = colorsOf(choice);
     void this.whenLoaded(countries, colors, map, () => {
       const goal = choice.victory ?? any(VICTORY_TYPES);
-      const setup = { varied: true, picks: [choice.start], events: choice.happenings, goal, colors, money, speed: SPEEDS[speed]!.factor, map, sides, daytime: choice.daytime, truce: (choice.truce ?? 0) * 60 };
+      const field = mode === 'feld';
+      const setup = { varied: true, picks: [choice.start], events: choice.happenings && !field, goal: field ? 'vernichten' as const : goal, colors, money, speed: SPEEDS[speed]!.factor, map, sides, daytime: choice.daytime, truce: field ? 0 : (choice.truce ?? 0) * 60, ...(field && { battle: choice.army }) };
       const computers = sides.map((_, i) => i as Team).filter((t) => t !== HUMAN);
       this.enterWorld(createMatch(difficulty, Date.now() | 0, computers, generals, countries, setup));
       if (choice.sandbox) {
@@ -277,8 +282,12 @@ export class Game {
       if (sides.length > 2) this.showToast(this.lineUp(), true, 7);
       const chosen = this.session.world.variety?.goal ?? 'vernichten';
       if (chosen !== 'vernichten') this.showToast(`Siegziel ${VICTORY[chosen].name}: ${VICTORY[chosen].text}`, true, 9);
-      if (choice.truce) this.showToast(`Friedenszeit: ${choice.truce} Minuten kann niemand angreifen`, true, 6);
-      this.scoutAt = SCOUT_AFTER;
+      if (field) {
+        // Panzer, Soldaten, leichte Fahrzeuge und Geschütze bekommen je einen Gruppenknopf
+        for (const squad of new Set(this.session.world.units.filter((u) => u.team === HUMAN && u.squad).map((u) => u.squad))) this.actions.groupSquad(squad);
+        this.showToast('Feldschlacht: Besiege die feindliche Armee. Gebaut wird nichts', true, 8);
+      } else if (choice.truce) this.showToast(`Friedenszeit: ${choice.truce} Minuten kann niemand angreifen`, true, 6);
+      if (!field) this.scoutAt = SCOUT_AFTER;
     }, HUMAN, { sides, generals });
   }
 
@@ -796,6 +805,7 @@ export class Game {
   }
 
   private enterWorld(w: World): void {
+    this.armyCall.hide();
     useMap(w.map);
     if (this.view.setMap()) this.minimap.repaint();
     this.view.setDaytime(w.daytime);
@@ -1054,6 +1064,7 @@ export class Game {
     });
   }
 
+  private readonly armyCall = new ArmyCall();
   private showToast(text: string, info = false, seconds = 0): void {
     if (this.session.mode === 'play') this.toast.show(text, info, seconds);
   }
@@ -1170,6 +1181,21 @@ export class Game {
         }
         else this.showToast('Die feindliche Superwaffe ist bereit!');
         this.audio.play(e.team === HUMAN ? 'done' : 'alarm');
+        break;
+      case 'army': {
+        const friend = allied(w, e.team, HUMAN);
+        if (e.team === HUMAN) break;
+        const fleet = e.what === 'flotte';
+        this.armyCall.show(`${friend ? `${fleet ? 'Trägerverband' : 'Armee'} deines Verbündeten` : fleet ? 'Feindlicher Trägerverband' : 'Feindliche Armee'}: ${e.count} ${fleet ? 'Schiffe' : 'Kämpfer'}`, friend, () => this.actions.visit(e.x, e.z));
+        if (!friend) {
+          this.session.ping = { x: e.x, z: e.z, time: w.time };
+          this.audio.play('alarm');
+        }
+        break;
+      }
+      case 'reserve':
+        this.armyCall.show(`${e.team === HUMAN ? 'Deine Verstärkung ist da' : 'Der Gegner bekommt Verstärkung'}: ${e.count} ${landConnected ? 'Kämpfer' : 'Schiffe'}`, e.team === HUMAN, () => this.actions.visit(e.x, e.z));
+        if (e.team === HUMAN) for (const squad of new Set(w.units.slice(-e.count).map((u) => u.squad).filter(Boolean))) this.actions.groupSquad(squad);
         break;
       case 'truce':
         if (e.left) this.showToast(`Noch ${e.left} Sekunden Frieden`, true, 5);

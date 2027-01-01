@@ -4,6 +4,7 @@
  */
 import { hubLoad, hubOf } from '../sim/airlift';
 import { AI, type TacticType } from '../data/ai';
+import { directArmy } from './army';
 import { DIFFICULTIES } from '../data/difficulty';
 import { CELL, cellAt, ROCK_CELLS, WORLD } from '../map/terrain';
 import { execute } from '../sim/commands';
@@ -13,11 +14,11 @@ import type { AiState, AttackGroup, Building, Team, Unit, World } from '../sim/t
 import { allied } from '../sim/world';
 
 const T = AI.tactics;
-interface Spot { x: number; z: number }
-const ids = (list: { id: number }[]): number[] => list.map((e) => e.id);
-const far = (a: Spot, b: Spot): number => Math.hypot(a.x - b.x, a.z - b.z);
+export interface Spot { x: number; z: number }
+export const ids = (list: { id: number }[]): number[] => list.map((e) => e.id);
+export const far = (a: Spot, b: Spot): number => Math.hypot(a.x - b.x, a.z - b.z);
 export const strengthOf = (u: Unit): number => u.def.cost * (u.hp / u.maxHp) * (1 + u.rank * 0.3);
-const centre = (list: Spot[]): Spot => ({ x: list.reduce((s, e) => s + e.x, 0) / list.length, z: list.reduce((s, e) => s + e.z, 0) / list.length });
+export const centre = (list: Spot[]): Spot => ({ x: list.reduce((s, e) => s + e.x, 0) / list.length, z: list.reduce((s, e) => s + e.z, 0) / list.length });
 
 /** Was den Truppen dieser Seite an einer Stelle entgegensteht: Türme in Reichweite und Truppen in der Nähe. */
 export function dangerAt(w: World, team: Team, at: Spot): number {
@@ -28,7 +29,7 @@ export function dangerAt(w: World, team: Team, at: Spot): number {
 }
 
 /** Lohnendes Ziel: viel wert, wenig bewacht, nicht zu weit weg. `avoid`: hier greift schon jemand an. */
-function chooseTarget(w: World, team: Team, enemy: Building[], from: Spot, avoid: Spot | null = null): Building {
+export function chooseTarget(w: World, team: Team, enemy: Building[], from: Spot, avoid: Spot | null = null): Building {
   let best = enemy[0]!;
   let bestScore = Infinity;
   for (const b of enemy) {
@@ -39,7 +40,7 @@ function chooseTarget(w: World, team: Team, enemy: Building[], from: Spot, avoid
 }
 
 /** Bereitstellung kurz vor dem Ziel: die Seite, auf der am wenigsten steht, ohne großen Umweg. `apart`: weit weg von dieser Seite. */
-function approach(w: World, team: Team, target: Spot, from: Spot, apart: Spot | null = null, distance: number = T.stageDistance): Spot {
+export function approach(w: World, team: Team, target: Spot, from: Spot, apart: Spot | null = null, distance: number = T.stageDistance): Spot {
   const direct = Math.atan2(from.x - target.x, from.z - target.z);
   const other = apart && Math.atan2(apart.x - target.x, apart.z - target.z);
   let best: Spot = target;
@@ -55,8 +56,8 @@ function approach(w: World, team: Team, target: Spot, from: Spot, apart: Spot | 
   return best;
 }
 
-const isGun = (u: Unit): boolean => (u.def.weapon?.minRange ?? 0) > 0;
-const towersNear = (w: World, team: Team, at: Spot, radius: number): Building[] => w.buildings.filter((b) => b.def.weapon && b.done && !b.dead && !allied(w, b.team, team) && far(b, at) < radius);
+export const isGun = (u: Unit): boolean => (u.def.weapon?.minRange ?? 0) > 0;
+export const towersNear = (w: World, team: Team, at: Spot, radius: number): Building[] => w.buildings.filter((b) => b.def.weapon && b.done && !b.dead && !allied(w, b.team, team) && far(b, at) < radius);
 
 /** Welche Angriffspläne gerade möglich sind, und einen davon auslosen. */
 export function drawPlan(w: World, team: Team, ai: AiState, troops: Unit[], target: Spot): TacticType {
@@ -150,6 +151,10 @@ export function direct(w: World, team: Team, ai: AiState, base: Building, enemy:
   for (const g of [...ai.groups]) {
     const troops = g.units.map((id) => byId.get(id)!);
     const at = centre(troops);
+    if (g.role === 'armee' && g.stage !== 'angriff') {
+      if (!directArmy(w, team, ai, g, troops, base, enemy)) ai.groups.splice(ai.groups.indexOf(g), 1);
+      continue;
+    }
     pullOut(w, team, g, troops, at, base);
     const done = g.role === 'koeder' && g.stage === 'angriff' && w.time - g.since > T.bait.stay;
     if (done || outmatched(w, team, troops, at, base)) {
@@ -197,7 +202,7 @@ export function direct(w: World, team: Team, ai: AiState, base: Building, enemy:
 }
 
 /** Mit dem Sturm kommen die Jets: Für eine Weile gehen Ziele rund um den Angriff vor. */
-function callSupport(w: World, team: Team, ai: AiState, g: AttackGroup, enemy: Building[], at: Spot): void {
+export function callSupport(w: World, team: Team, ai: AiState, g: AttackGroup, enemy: Building[], at: Spot): void {
   const target = enemy.find((b) => b.id === g.target);
   if (!target || g.role === 'koeder') return;
   // Sitzen schon Truppen in den Transportflugzeugen, springen sie zum Sturm ab
@@ -206,7 +211,7 @@ function callSupport(w: World, team: Team, ai: AiState, g: AttackGroup, enemy: B
   ai.support = { x: target.x, z: target.z, until: w.time + T.support.seconds };
 }
 
-function strike(w: World, team: Team, g: AttackGroup, troops: Unit[], enemy: Building[], at: Spot): void {
+export function strike(w: World, team: Team, g: AttackGroup, troops: Unit[], enemy: Building[], at: Spot): void {
   if (!enemy.length || !troops.length) return;
   const target = enemy.find((b) => b.id === g.target) ?? chooseTarget(w, team, enemy, at);
   g.target = target.id;
@@ -216,17 +221,17 @@ function strike(w: World, team: Team, g: AttackGroup, troops: Unit[], enemy: Bui
 }
 
 /** Weitreichende Waffen nehmen sich Türme vor, bevor die Panzer hineinfahren. */
-function siege(w: World, team: Team, troops: Unit[], at: Spot): void {
+export function siege(w: World, team: Team, troops: Unit[], at: Spot, radius: number = T.siegeRadius): void {
   const guns = troops.filter((u) => u.def.weapon!.minRange && !(u.target?.kind === 'building' && u.target.def.weapon));
   if (!guns.length) return;
-  const towers = w.buildings.filter((b) => b.def.weapon && b.done && !allied(w, b.team, team) && far(b, at) < T.siegeRadius);
+  const towers = w.buildings.filter((b) => b.def.weapon && b.done && !allied(w, b.team, team) && far(b, at) < radius);
   if (!towers.length) return;
   const nearest = towers.sort((a, b) => far(a, at) - far(b, at))[0]!;
   execute(w, team, { type: 'attack', units: ids(guns), target: nearest.id });
 }
 
 /** Schwer beschädigte Fahrzeuge fahren zur Reparatur, solange der Rest die Stellung hält. */
-function pullOut(w: World, team: Team, g: AttackGroup, troops: Unit[], at: Spot, base: Building): void {
+export function pullOut(w: World, team: Team, g: AttackGroup, troops: Unit[], at: Spot, base: Building): void {
   if (far(at, base) < 30 || troops.length < 4) return;
   const hurt = troops.filter((u) => u.def.armor === 'vehicle' && u.hp < u.maxHp * T.pullOutBelow && mendsAt(u)).slice(0, 2);
   if (!hurt.length || execute(w, team, { type: 'mend', units: ids(hurt) }) !== '') return;
@@ -237,12 +242,12 @@ function pullOut(w: World, team: Team, g: AttackGroup, troops: Unit[], at: Spot,
 }
 
 /** Deutlich unterlegen und nicht direkt vor der eigenen Haustür? */
-function outmatched(w: World, team: Team, troops: Unit[], at: Spot, base: Building): boolean {
+export function outmatched(w: World, team: Team, troops: Unit[], at: Spot, base: Building, radius: number = AI.retreatRadius): boolean {
   if (far(at, base) < AI.retreatRadius * 1.5) return false;
-  const own = w.units.filter((u) => u.def.weapon && allied(w, u.team, team) && far(u, at) < AI.retreatRadius).reduce((s, u) => s + strengthOf(u), 0);
+  const own = w.units.filter((u) => u.def.weapon && allied(w, u.team, team) && far(u, at) < radius).reduce((s, u) => s + strengthOf(u), 0);
   let against = 0;
-  for (const u of w.units) if (!allied(w, u.team, team) && u.def.weapon && far(u, at) < AI.retreatRadius) against += strengthOf(u);
-  for (const b of w.buildings) if (!allied(w, b.team, team) && b.def.weapon && b.done && far(b, at) < AI.retreatRadius) against += b.def.cost * (b.hp / b.maxHp);
+  for (const u of w.units) if (!allied(w, u.team, team) && u.def.weapon && far(u, at) < radius) against += strengthOf(u);
+  for (const b of w.buildings) if (!allied(w, b.team, team) && b.def.weapon && b.done && far(b, at) < radius) against += b.def.cost * (b.hp / b.maxHp);
   return against > 0 && own < against * AI.retreatBelow && troops.length > 0;
 }
 

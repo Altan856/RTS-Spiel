@@ -282,6 +282,41 @@ button:focus-visible {
   background: linear-gradient(180deg, #1a444e, #0e262d);
   box-shadow: inset 0 0 0 1px var(--glow);
 }
+#armyCall {
+  position: absolute;
+  left: 50%;
+  top: 200px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  min-height: 44px;
+  max-width: calc(100% - 24px);
+  padding: 6px 14px 6px 16px;
+  border: 0;
+  background: linear-gradient(180deg, #8a2a1c, #571509);
+  box-shadow: inset 0 0 0 1px var(--bad);
+  clip-path: var(--shape);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  pointer-events: auto;
+  cursor: pointer;
+}
+#armyCall[hidden] {
+  display: none;
+}
+#armyCall.friend {
+  background: linear-gradient(180deg, #1a444e, #0e262d);
+  box-shadow: inset 0 0 0 1px var(--glow);
+}
+#armyCall b {
+  padding: 6px 12px;
+  background: rgba(255, 255, 255, 0.16);
+  white-space: nowrap;
+}
 #place {
   position: absolute;
   left: 50%;
@@ -3091,6 +3126,10 @@ button:focus-visible {
   #toast,
   #view #toast.long {
     top: 190px;
+  }
+
+  #armyCall {
+    top: 252px;
   }
 
   #goal {

@@ -7,6 +7,8 @@ import { incomeFactor } from './units';
 import { lowPower } from './world';
 
 export function earn(w: World, team: Team, amount: number, source?: Building): void {
+  // In der Feldschlacht wird nicht gebaut, Geld spielt keine Rolle
+  if (w.battle) return;
   w.money[team] += amount;
   w.earned[team] += amount;
   if (source) source.earned = (source.earned ?? 0) + amount;

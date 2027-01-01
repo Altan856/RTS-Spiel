@@ -1,4 +1,5 @@
 /** Leiste im Spiel: Kupfer, Energie, Ziel, Knöpfe und Karten zum Bauen. */
+import { armyLeft } from '../sim/battle';
 import { LOADOUTS, type LoadType, loadsOf, USUAL, usualLoad } from '../data/loadouts';
 import { EVENTS, ZONES } from '../data/variety';
 import { FORMATIONS, type Shape, SHAPES } from '../data/rules';
@@ -16,7 +17,7 @@ import { UPGRADE_TYPES, UPGRADES, type UpgradeType } from '../data/upgrades';
 import { MAX_LEVEL, POWERS, powersOf, type PowerType } from '../data/powers';
 import { SUPERWEAPON_CHARGE, type SuperweaponType, SUPERWEAPONS } from '../data/superweapons';
 import { INCOME_VIEW, STANCES } from '../data/rules';
-import { hasSea } from '../map/terrain';
+import { landConnected, hasSea } from '../map/terrain';
 import { firepower, UNITS, type UnitType, UNIT_CARDS } from '../data/units';
 import { CARD_KEYS, KEY_ACTIONS, type KeyAction } from '../data/keys';
 import type { Actions } from '../input/actions';
@@ -149,7 +150,9 @@ export class Hud {
     this.board.close();
     this.squadsShown = this.quickShown = '-';
     this.ridersShown = '';
-    document.querySelector<HTMLElement>('#tabs [data-t="s"]')!.hidden = !hasSea;
+    // Feldschlacht: Es gibt nichts zu bauen, nur die Fähigkeiten bleiben
+    const { battle } = this.session.world;
+    for (const b of document.querySelectorAll<HTMLElement>('#tabs button')) b.hidden = battle ? b.dataset.t !== 'g' : b.dataset.t === 's' && !hasSea;
   }
 
   setVisible(visible: boolean): void {
@@ -201,7 +204,8 @@ export class Hud {
   }
 
   /** `follow`: nur der Auswahl hinterher, der von Hand gewählte Reiter bleibt gemerkt. */
-  showTab(tab: Tab, follow = false): void {
+  showTab(wanted: Tab, follow = false): void {
+    const tab = this.session.world.battle && !(wanted === 'a' && this.session.selectedJets().length) ? 'g' : wanted;
     if (tab !== this.shown) byId('hud').classList.remove('folded');
     if (!follow) this.tab = tab;
     this.shown = tab;
@@ -509,7 +513,7 @@ export class Hud {
     const w = this.session.world;
     const placing = this.session.ghost && isCompact();
     // Keine Bautipps: Hier steht nur, was zu dieser Partie gehört oder was gerade klemmt
-    const trouble = w.creative ? this.conjuringLine() : !buildersOf(w, HUMAN).length && hasBuilding(w, HUMAN, 'hq')
+    const trouble = w.battle ? `<span>Deine ${landConnected ? 'Armee' : 'Flotte'} <b>${Math.ceil(armyLeft(w, false) * 100)} %</b>, Gegner <b>${Math.ceil(armyLeft(w, true) * 100)} %</b></span>` : w.creative ? this.conjuringLine() : !buildersOf(w, HUMAN).length && hasBuilding(w, HUMAN, 'hq')
       ? `Bilde einen <b>Bulldozer</b> aus (${buildingDefOf(w, HUMAN, 'hq').name}), er errichtet deine Gebäude.`
       : lowPower(w, HUMAN) ? `Energie knapp. Baue noch einmal: <b>${buildingDefOf(w, HUMAN, 'kraftwerk').name}</b>.` : '';
     const shown = placing ? this.placingProblem() : this.truceLine() + this.varietyLines() + (this.session.sandboxHint || this.missionGoals() || trouble);

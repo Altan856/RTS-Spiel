@@ -1,4 +1,5 @@
 /** Computergegner. Er sieht die ganze Karte, spielt aber nur mit denselben Befehlen wie der Mensch. */
+import { announce, armyNext, armyReady, launchArmy } from './army';
 import { loadsOf, type LoadType } from '../data/loadouts';
 import { isWall } from '../sim/walls';
 import { TOWN_HOLD } from '../data/city';
@@ -33,7 +34,7 @@ import { flyTroops } from './airlift';
 import { landingCraft, landTroops } from './landing';
 import { fortify } from './fortify';
 import { attacks, mayAttack, mayJoin, strikeFilter, watchFront } from './turns';
-import { defend, direct, launch, mainFoe, strengthOf, timing } from './tactics';
+import { defend, direct, launch, mainFoe, strengthOf, timing, threat } from './tactics';
 import type { AiState, Building, House, Team, Unit, World } from '../sim/types';
 import { allied, buildingDefOf, countUnits, defOf, hasBuilding, lowPower } from '../sim/world';
 
@@ -170,8 +171,15 @@ export function focusValue(w: World, team: Team): number {
   return Math.max(AI.counter.least, 1 - (count / foes) * AI.counter.each);
 }
 
+/** Eine Flotte ohne Träger spart auf einen. Auf Karten mit Landweg erst, wenn genug Truppen stehen. */
+function wantsCarrier(w: World, team: Team): boolean {
+  if (!DIFFICULTIES[w.difficulty].tactics || w.battle || !hasBuilding(w, team, 'labor') || !hasUnit(w.generals[team], 'traeger', w.countries[team])) return false;
+  return !countUnits(w, team, 'traeger') && w.units.filter((u) => u.team === team && swims(u) && u.def.weapon).length >= AI.carrierGroup.from;
+}
+
 /** Spart die Seite gerade für ihr Fachgebiet? Dann das Gebäude, das zuerst bedient wird. */
 function savingFor(w: World, team: Team, own: Building[], armed: number): BuildingType | null {
+  if (wantsCarrier(w, team) && armed >= AI.carrierGroup.guard && own.some((b) => b.type === 'werft' && b.done && !b.queue.length) && !threat(w, team)?.own) return 'werft';
   const general = w.generals[team];
   if (!general) return null;
   const { producer, units, most, escort, reserve } = AI.focus[general];
@@ -224,7 +232,7 @@ function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: B
     if (first && b.type !== first) continue;
     if (b.type === 'kaserne') {
       const limit = !landConnected ? AI.islandGarrison : hasBuilding(w, team, 'fabrik')
-        ? (AI.infantryBase + vehicles * AI.infantryPerVehicle) * style.infantry
+        ? (AI.infantryBase + vehicles * AI.infantryPerVehicle) * style.infantry + (ai.tactics && armyNext(w, ai) ? AI.tactics.army.infantry : 0)
         : AI.infantryWithoutFactory;
       // Wer Transportflugzeuge hat, braucht Leute zum Einsteigen
       if (infantry < limit + (hasBuilding(w, team, 'frachthof') ? (landConnected ? AI.airlift.landExtra : AI.airlift.extra) : 0)) {
@@ -236,6 +244,10 @@ function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: B
       const ships = w.units.filter((u) => u.team === team && u.def.armor === 'ship').length;
       const extras = (COUNTRIES[w.countries[team]].extra ?? []).filter((t) => UNITS[t].builtAt === 'werft').map((t) => [t, AI.special[t] ?? 20] as const);
       const open = Object.fromEntries([...Object.entries(AI.ships), ...extras].filter(([t]) => countUnits(w, team, t as UnitType) < (defOf(w, team, t as UnitType).limit ?? Infinity)));
+      if (first === 'werft') {
+        execute(w, team, { type: 'train', unit: 'traeger' });
+        continue;
+      }
       const boats = landingCraft(w, team).length;
       if (!landConnected && boats < AI.landing.boats && ships - boats >= AI.landing.after * (boats + 1)) execute(w, team, { type: 'train', unit: 'landungsboot' });
       else if (ships - boats < Math.round(AI.fleetMost * (style.navy ?? 1) * DIFFICULTIES[w.difficulty].fleet)) execute(w, team, { type: 'train', unit: pick(w, team, open) });
@@ -315,8 +327,8 @@ function commandArmy(w: World, team: Team, ai: AiState, base: Building, enemy: B
   // Ohne Landweg greifen nur Hubschrauber und Drohnen an.
   // Wer eine Stellung bewacht, bleibt dort
   const home = army.filter((u) => !u.inWave && u.order !== 'guard' && u.order !== 'enter' && (landConnected || flies(u)));
-  if (w.variety && landConnected) useChances(w, team, base, home);
-  if (landConnected && !keepsPeace(w)) holdTowns(w, team, base, home);
+  if (w.variety && landConnected && !w.battle) useChances(w, team, base, home);
+  if (landConnected && !w.battle && !keepsPeace(w)) holdTowns(w, team, base, home);
   const send = (units: Unit[], x: number, z: number): void => {
     execute(w, team, { type: 'attackMove', units: ids(units), x, z });
   };
@@ -338,17 +350,21 @@ function commandArmy(w: World, team: Team, ai: AiState, base: Building, enemy: B
   if (ai.tactics && landConnected) {
     // Zieht ein Verbündeter los, geht man mit, auch wenn die eigene Welle noch nicht voll ist
     const mates = mayJoin(w) && w.teams.some((t) => t !== team && allied(w, t, team) && w.ai[t]?.groups.some((g) => g.stage === 'anmarsch' && w.time - g.since < 12));
+    const big = armyNext(w, ai);
     const enough = home.length >= ai.waveSize * (mates ? AI.tactics.joinShare : 1);
     const moment = timing(w, team, ai, home);
-    if ((moment > 0 && w.time > DIFFICULTIES[w.difficulty].firstWave * STYLES[ai.style].first || moment === 0 && enough) && (moment > 0 || w.time > ai.nextWave || (mates && w.time > ai.nextWave - DIFFICULTIES[w.difficulty].waveGap * 0.6)) && !ai.groups.some((g) => g.stage === 'anmarsch') && mayAttack(w, team)) {
+    if ((big ? armyReady(w, ai, home) && moment >= 0 : (moment > 0 && w.time > DIFFICULTIES[w.difficulty].firstWave * STYLES[ai.style].first || moment === 0 && enough) && (moment > 0 || w.time > ai.nextWave || (mates && w.time > ai.nextWave - DIFFICULTIES[w.difficulty].waveGap * 0.6))) && !ai.groups.some((g) => g.stage === 'anmarsch') && mayAttack(w, team)) {
       attacks(w, team);
       const foe = mainFoe(w, team);
       const theirs = enemy.filter((b) => b.team === foe);
-      launch(w, team, ai, base, theirs.length ? theirs : enemy, firstForce(w, ai, home));
+      if (big) launchArmy(w, team, ai, base, theirs.length ? theirs : enemy, home);
+      else launch(w, team, ai, base, theirs.length ? theirs : enemy, firstForce(w, ai, home));
+      ai.waves = (ai.waves ?? 0) + 1;
       ai.waveSize = Math.min(AI.waveMax, ai.waveSize + AI.waveGrowth * STYLES[ai.style].growth);
       ai.nextWave = w.time + DIFFICULTIES[w.difficulty].waveGap * STYLES[ai.style].gap;
     }
     direct(w, team, ai, base, enemy);
+    if (w.battle) return;
     raid(w, team, ai, home.filter((u) => !u.inWave));
     garrison(w, team, base, home.filter((u) => !u.inWave));
     return;
@@ -422,15 +438,17 @@ function commandFleet(w: World, team: Team, ai: AiState, enemy: Building[]): voi
     const target = nearest(reachable, u.x, u.z, (b) => -AI.targetValue[b.type] * 0.8);
     execute(w, team, { type: 'strike', units: [u.id], target: target.id });
   }
+  retireCarrier(w, team, fleet);
   const navy = STYLES[ai.style].navy ?? 1;
-  const idle = fleet.filter((u) => u.order === 'idle' && !u.target && !u.def.squadron);
+  const idle = fleet.filter((u) => u.order === 'idle' && !u.target && !u.def.squadron && !u.escort);
   const waiting = idle.filter((u) => !u.inWave);
   if (w.time > ai.nextFleet && mayAttack(w, team) && waiting.length >= Math.max(3, Math.round(AI.fleetFrom * navy * DIFFICULTIES[w.difficulty].fleet))) {
+    sendCarrier(w, team, fleet, waiting, enemy);
     for (const u of waiting) u.inWave = true;
     attacks(w, team);
     ai.nextFleet = w.time + AI.fleetEvery;
   }
-  const sailing = idle.filter((u) => u.inWave);
+  const sailing = idle.filter((u) => u.inWave && !u.escort);
   if (!sailing.length) return;
   const [cx, cz] = [sailing.reduce((n, u) => n + u.x, 0) / sailing.length, sailing.reduce((n, u) => n + u.z, 0) / sailing.length];
   const ours = fleet.filter((u) => u.inWave).reduce((n, u) => n + strengthOf(u), 0);
@@ -460,6 +478,39 @@ function commandFleet(w: World, team: Team, ai: AiState, enemy: Building[]): voi
   const rest = sailing.filter((u) => !able.includes(u));
   const cell = onWater(true, () => freeCellNear(w, cellAt(goal.b.x, goal.b.z)));
   if (rest.length && Math.hypot(cellX(cell) - cx, cellZ(cell) - cz) > 30) execute(w, team, { type: 'attackMove', units: ids(rest), x: cellX(cell), z: cellZ(cell) });
+}
+
+/** Der Träger läuft mit seinen Geleitschiffen in Formation aus. Von dort fliegen die Jets kürzere Wege und kommen öfter. */
+function sendCarrier(w: World, team: Team, fleet: Unit[], waiting: Unit[], enemy: Building[]): void {
+  const C = AI.carrierGroup;
+  const ship = fleet.find((u) => u.def.squadron && !u.inWave && u.hp > u.maxHp * 0.8);
+  if (!ship || !DIFFICULTIES[w.difficulty].tactics) return;
+  const rank = (u: Unit): number => (u.type === 'kreuzer' ? 0 : u.type === 'zerstoerer' ? 1 : u.type === 'patrouille' ? 2 : 3);
+  const escorts = [...waiting].sort((a, b) => rank(a) - rank(b)).slice(0, Math.min(C.escorts, Math.ceil(waiting.length / 2)));
+  // Abstand hält er zur Küste und zu feindlichen Schiffen
+  const goal = [...enemy, ...w.units.filter((u) => !u.dead && swims(u) && u.def.weapon && !allied(w, u.team, team))].reduce((a, b) => (Math.hypot(b.x - ship.x, b.z - ship.z) < Math.hypot(a.x - ship.x, a.z - ship.z) ? b : a));
+  const way = Math.hypot(goal.x - ship.x, goal.z - ship.z);
+  const k = Math.min(C.way, Math.max(0, 1 - C.off / way));
+  if (k < 0.1 || !escorts.length) return;
+  const cell = onWater(true, () => freeCellNear(w, cellAt(ship.x + (goal.x - ship.x) * k, ship.z + (goal.z - ship.z) * k)));
+  const group = [ship, ...escorts];
+  for (const u of group) u.inWave = true;
+  execute(w, team, { type: 'formation', units: ids(group), on: true, shape: C.shape });
+  execute(w, team, { type: 'move', units: ids(group), x: cellX(cell), z: cellZ(cell) });
+  announce(w, team, 'flotte', ship, group.length);
+  for (const u of escorts) waiting.splice(waiting.indexOf(u), 1);
+}
+
+/** Schwer getroffen: Der Verband kehrt zum Hafen zurück. */
+function retireCarrier(w: World, team: Team, fleet: Unit[]): void {
+  for (const ship of fleet) {
+    if (!ship.def.squadron || !ship.inWave || ship.hp > ship.maxHp * AI.carrierGroup.home) continue;
+    ship.inWave = false;
+    const port = w.buildings.find((b) => b.team === team && b.type === 'werft' && !b.dead) ?? w.buildings.find((b) => b.team === team && b.type === 'hq' && !b.dead);
+    if (!port || execute(w, team, { type: 'mend', units: [ship.id] }) === '') continue;
+    const cell = onWater(true, () => freeCellNear(w, cellAt(port.x, port.z)));
+    execute(w, team, { type: 'move', units: [ship.id], x: cellX(cell), z: cellZ(cell) });
+  }
 }
 
 /** Entfernung eines Gebäudes zum nächsten tiefen Wasser. */

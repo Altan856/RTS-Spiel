@@ -45,7 +45,7 @@
   <div id="quick" hidden role="group" aria-label="Fähigkeiten und Superwaffe"></div>
   <div id="shapes" hidden role="group" aria-label="Aufstellung"></div>
   <div id="dossier" hidden></div><div id="skills" role="dialog" aria-label="Rangtafel des Generals" hidden></div><div id="tip" hidden></div>
-  <div id="toast" role="status"></div>
+  <div id="toast" role="status"></div><button id="armyCall" hidden></button>
   <div id="place" hidden><button id="pOk" style="background:var(--cu);color:#1d0d04">Hier bauen</button><button id="pTurn">Drehen</button><button id="pNo">Abbrechen</button></div>
   <section id="menu" class="loading brand" data-page="main">
     <header><button id="back" hidden>Zurück</button><h1 id="mT">%GAME_NAME%</h1><p id="mP">%GAME_GENRE%</p><p class="version">Version %GAME_VERSION%</p></header>
@@ -78,6 +78,7 @@
         </section>
         <section class="side" data-part="foe">
           <h2>Spielart</h2><div class="row" id="mode"></div><p id="modeText"></p>
+          <h2>Größe der Armeen</h2><div class="row" id="army"></div><p id="armyText"></p>
           <div id="lineup"></div>
           <h2 id="editWho"></h2><div class="lands small" id="foeLand"></div>
           <div class="row" id="foe"></div>

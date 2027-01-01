@@ -1,3 +1,4 @@
+import type { Shape } from './rules';
 import type { BuildingType } from './buildings';
 import type { GeneralType } from './generals';
 import type { UnitType } from './units';
@@ -111,6 +112,11 @@ export const AI = {
   fleetMost: 12,
   fleetFrom: 4,
   fleetEvery: 70,
+  /**
+   * Trägerverband: Der Träger läuft mit `escorts` Schiffen im Karree aus und bleibt auf `way` der Strecke zum Gegner liegen, mindestens `off` Meter vor ihm.
+   * Unter dem Anteil `home` seines Lebens kehrt er um. Ab `from` Schiffen ohne Träger wird auf einen gespart, sobald `guard` Kampfeinheiten stehen.
+   */
+  carrierGroup: { escorts: 4, way: 0.6, off: 95, home: 0.45, from: 3, guard: 12, shape: 'karree' as Shape },
   /** Ist die feindliche Flotte schwächer als dieser Anteil und weiter weg als `fleetSees`, fährt er an ihr vorbei. `fleetReach`: So weit im Land beschießt er Gebäude. */
   fleetIgnores: 0.35,
   fleetSees: 90,
@@ -196,6 +202,18 @@ export const AI = {
     siege: { guns: 2, standOff: 0.85, longest: 80, towers: 26 },
     /** Schwarm: ab so vielen Hubschraubern oder Drohnen, Abschreckung je Flugabwehr am Ziel. */
     swarm: { from: 3, fear: 55 },
+    /**
+     * Armee: jede wievielte Welle eine ist, nach `first` gewöhnlichen die erste, ab wie vielen Truppen sie auch verspätet aufbricht, das Wievielfache der üblichen Größe höchstens mitgeht (`late` Sekunden nach der Zeit) und wie viele Soldaten dafür zusätzlich ausgebildet werden.
+     * `halt`: so weit vor der ersten Stellung (gesucht im Umkreis `towers` um das Ziel) hält sie, `hold` Sekunden zum Aufstellen, wenn der Anteil `share` im Umkreis `gathered` ist oder `patience` endet.
+     * Dann schießen Geschütze `fire` Sekunden und Jets, ohne Geschütze dauert es `pause`. Sinkt das Leben um `losses`, geht es gleich los.
+     * Die Linie rückt geschlossen vor, `charge` vor dem Ziel oder nach `advance` Sekunden stürmt jeder für sich.
+     * Stößt sie vorher auf `contactWith` Gegner näher als `contact`, hält sie dort und richtet sich `dress` Meter voraus zur Linie aus.
+     * Meldung: so lange (`seen`) und so weit (`view`) sieht der Angegriffene die Stelle. Rückzug: verglichen wird im Umkreis `judge`, `cover` bleibt zur Deckung.
+     */
+    army: {
+      every: 3, first: 1, from: 12, most: 1.5, late: 130, infantry: 8, halt: 40, towers: 40, gathered: 24, share: 0.75, patience: 120, hold: 7, fire: 26, pause: 6, losses: 0.12, siegeRadius: 60,
+      contact: 36, contactWith: 5, dress: 6, charge: 20, advance: 45, seen: 24, view: 26, judge: 36, cover: { seconds: 8, share: 0.3, health: 0.45 },
+    },
     /** Beim Sturm fliegen die Jets so lange bevorzugt Ziele in diesem Umkreis an, Flugabwehr zuerst. */
     support: { seconds: 40, radius: 34, bonus: 900, defences: 700 },
     siegeRadius: 42,
