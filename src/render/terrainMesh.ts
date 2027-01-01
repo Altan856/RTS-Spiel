@@ -4,10 +4,12 @@ import { lerp, smoothstep } from '../core/math';
 import { SEA_LEVEL } from '../data/map';
 import { CLIMATES } from '../data/climate';
 import { SUN } from '../data/light';
+import { SEA } from '../data/wakes';
+import { SEA_WAVES, seaTime } from './sea';
 import { CELL, computeHeight, fbm, GRID, groundAt, lakeField, MAP, rockField, WORLD } from '../map/terrain';
 import type { ArenaAssets } from './arenaAssets';
 import { FOG_FRAGMENT, FOG_PARS, fogUniforms, withFog } from './fog';
-import { addDetailLevels, useDetailLevels } from './models/detail';
+import { addDetailLevels, throwsShadow, useDetailLevels } from './models/detail';
 
 /** Feinheit des Geländes und Kacheln je Seite. Nur sichtbare Kacheln werden gezeichnet. */
 const SEGMENTS_PER_CELL = 4;
@@ -17,14 +19,14 @@ let tiles = 0;
 const WATER_LEVEL = SEA_LEVEL;
 
 export class TerrainMesh {
-  private readonly waterTime = { value: 0 };
-
   private readonly meshes: THREE.Mesh[];
+  private readonly water: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 
   constructor(private readonly scene: THREE.Scene, arena: ArenaAssets) {
     tiles = Math.ceil(GRID / CELLS_PER_TILE);
     segments = Math.round((GRID * SEGMENTS_PER_CELL) / tiles) * tiles;
-    this.meshes = [...createGround(arena), createWater(this.waterTime)];
+    this.water = createWater();
+    this.meshes = [...createGround(arena), this.water];
     scene.add(...this.meshes);
   }
 
@@ -38,7 +40,20 @@ export class TerrainMesh {
   }
 
   update(dt: number): void {
-    this.waterTime.value += dt;
+    seaTime.value += dt;
+  }
+
+  /** Farbe des Himmels im Wasser. */
+  setSky(tone: THREE.Color): void {
+    this.water.material.uniforms.skyTone!.value.copy(tone);
+  }
+
+  /** Das Wellengitter folgt der Kamera in ganzen Feldern, damit die Wellen nicht mitschwimmen. `fine`: kleine Kräusel zeichnen. */
+  follow(look: { x: number; z: number }, distance: number, fine: boolean): void {
+    // Größe in Stufen, sonst zittert das Gitter beim Zoomen
+    const step = (2 ** (Math.ceil(Math.log2((distance * SEA.size) / SEA.grid) * 2) / 2));
+    this.water.material.uniforms.grid!.value.set(Math.round(look.x / step) * step, Math.round((look.z - distance * 0.35) / step) * step, step);
+    this.water.material.uniforms.fine!.value = fine ? 1 : 0;
   }
 }
 
@@ -111,10 +126,15 @@ function createGround(arena: ArenaAssets): THREE.Mesh[] {
   return cutTiles(g).map((tile) => {
     const ground = new THREE.Mesh(tile, shaded);
     ground.receiveShadow = ground.castShadow = true;
+    ground.name = 'gelaende';
     // Zuletzt gezeichnet: Was unter Panzern liegt, muss die Grafikkarte dann gar nicht erst berechnen.
     ground.renderOrder = 0.5;
     // Aus der Höhe und für den Schatten der Berge reicht eine gröbere Form. Die Ränder bleiben, sonst klaffen Ritzen.
-    void addDetailLevels(tile, true).then(() => useDetailLevels(ground, tile));
+    void addDetailLevels(tile, { keepEdges: true, ground: true }).then(() => {
+      useDetailLevels(ground, tile);
+      ground.castShadow = throwsShadow(tile);
+    });
+    ground.matrixAutoUpdate = false;
     return ground;
   });
 }
@@ -262,7 +282,7 @@ const BLEND = `
 
 /* ---------- Wasser ---------- */
 
-function createWater(time: { value: number }): THREE.Mesh {
+function createWater(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
   const climate = CLIMATES[MAP.climate];
   // Wassertiefe der ganzen Karte als kleine Textur, für Uferfarbe und Schaum
   const size = 432;
@@ -276,7 +296,8 @@ function createWater(time: { value: number }): THREE.Mesh {
   depths.needsUpdate = true;
   const material = new THREE.ShaderMaterial({
     uniforms: {
-      ...fogUniforms, time, depths: { value: depths },
+      ...fogUniforms, time: seaTime, depths: { value: depths }, grid: { value: new THREE.Vector3(0, 0, 1) }, fine: { value: 1 }, skyTone: { value: new THREE.Color(1, 1, 1) },
+      bounds: { value: MAP.islands ? new THREE.Vector2(-WORLD / 2, WORLD * 1.5) : new THREE.Vector2(0, WORLD) },
       shallowTone: { value: new THREE.Vector3(...climate.shallow) }, deepTone: { value: new THREE.Vector3(...climate.deep) },
       toSun: { value: new THREE.Vector3(...SUN.from).normalize() },
     },
@@ -284,19 +305,36 @@ function createWater(time: { value: number }): THREE.Mesh {
     depthWrite: false,
     vertexShader: `
       uniform float mapSize;
+      uniform sampler2D depths;
+      uniform vec3 grid;
+      uniform vec2 bounds;
+      uniform float time;
       varying vec2 vWorldXZ;
       varying vec2 vUv;
       varying vec3 vPlace;
+      varying float vAmount;
+      ${SEA_WAVES}
       void main() {
-        vec4 p = modelMatrix * vec4(position, 1.);
-        vWorldXZ = p.xz;
-        vPlace = p.xyz;
+        vec3 p = vec3(clamp(grid.xy + position.xz * grid.z, bounds.x, bounds.y), ${WATER_LEVEL.toFixed(3)}).xzy;
         vUv = p.xz / mapSize;
-        gl_Position = projectionMatrix * viewMatrix * p;
+        float deep = texture2D(depths, vUv).r * 2.125 - .3;
+        float amount = mix(${SEA.atShore.toFixed(3)}, 1., smoothstep(${SEA.shallow.toFixed(3)}, ${SEA.deep.toFixed(3)}, deep));
+        // Wo das Gitter gröber wird als die Wellen, werden sie flacher
+        amount *= smoothstep(7., 3.5, grid.z);
+        vAmount = amount;
+        vWorldXZ = p.xz;
+        seaWave(p, amount, time);
+        vPlace = p;
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`,
     fragmentShader: `
+      #define FIRE_ALBEDO (c * .5 + vec3(.05))
       ${FOG_PARS}
       uniform sampler2D depths;
+      uniform float fine;
+      uniform vec3 skyTone;
+      varying float vAmount;
+      ${SEA_WAVES}
       uniform float time;
       uniform vec3 toSun;
       uniform vec3 shallowTone;
@@ -310,36 +348,61 @@ function createWater(time: { value: number }): THREE.Mesh {
         return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + 1.), f.x), f.y);
       }
       float waves(vec2 p) {
-        return noise(p * 1.1 + vec2(time * .35, time * .22)) * .5
-             + noise(p * 2.6 + vec2(-time * .5, time * .4)) * .28
-             + noise(p * 6.1 + vec2(time * .8, -time * .6)) * .12;
+        // Die großen Wellen stecken in der Form, hier nur noch die Kräusel darauf
+        float h = noise(p * 1.7 + vec2(-time * .5, time * .4)) * .4 + noise(p * 5.2 + vec2(time * .8, -time * .6)) * .17;
+        return fine > .5 ? h + noise(p * 12. + vec2(-time * 1.1, time * .9)) * .05 : h;
       }
       void main() {
         float deep = texture2D(depths, vUv).r * 2.125 - .3;
         if (deep < -.05) discard;
+        // Je Bildpunkt gerechnet, sonst flimmern die kurzen Wellen im groben Gitter
+        vec3 crestAt = vec3(vWorldXZ.x, 0., vWorldXZ.y);
+        vec3 swellNormal = seaWave(crestAt, vAmount, time);
+        float lift = crestAt.y;
         vec2 e = vec2(.06, 0.);
         float h = waves(vWorldXZ);
-        vec3 n = normalize(vec3(h - waves(vWorldXZ + e.xy), .16, h - waves(vWorldXZ + e.yx)));
+        vec3 ripple = vec3(h - waves(vWorldXZ + e.xy), 0., h - waves(vWorldXZ + e.yx)) / .17;
+        vec3 n = normalize(swellNormal * vec3(2.1, 1., 2.1) + ripple);
         vec3 view = normalize(cameraPosition - vPlace);
         float fresnel = .03 + .97 * pow(1. - max(0., dot(n, view)), 5.);
         vec3 bounce = reflect(-view, n);
-        vec3 sky = mix(vec3(.55, .57, .54), vec3(.16, .26, .37), smoothstep(0., .8, bounce.y));
-        vec3 body = mix(shallowTone, deepTone, smoothstep(0., 1.3, deep));
+        // Himmel: hell am Horizont, tiefblau oben, dazwischen ziehen Wolken als helle Flecken durch die Spiegelung
+        float clouds = smoothstep(.45, .8, noise(vWorldXZ * .035 + bounce.xz * 1.4 + time * .015));
+        vec3 sky = mix(vec3(.6, .63, .64), vec3(.15, .22, .3), smoothstep(0., .8, bounce.y)) + clouds * vec3(.13, .14, .15);
+        sky *= skyTone;
+        vec3 body = mix(shallowTone, deepTone, smoothstep(0., 1.05, deep));
         // Dünung: große, langsame Wellen auf offener See
         float swell = noise(vWorldXZ * .09 + vec2(time * .12, -time * .07));
-        body *= .82 + swell * .4;
-        vec3 c = mix(body, sky, fresnel + .07);
-        c += vec3(1., .88, .68) * pow(max(0., dot(bounce, toSun)), 260.) * 3.;
-        float foam = smoothstep(.16, .0, deep + (noise(vWorldXZ * 3. + time * .3) - .5) * .16) * smoothstep(-.06, .02, deep);
-        c = mix(c, vec3(.62, .58, .5), foam * .55);
-        float opacity = mix(.35, .95, smoothstep(0., .9, deep)) * smoothstep(-.05, .06, deep);
+        // Das Wasser selbst wird abends und nachts nur dunkler, die Farbe des Himmels liegt in der Spiegelung
+        vec3 waterTone = mix(vec3(dot(skyTone, vec3(.3, .5, .2))), skyTone, .3);
+        body *= (.7 + swell * .5) * waterTone;
+        // Durch die Kämme scheint das Licht, in den Tälern ist das Wasser dunkler
+        float crestLight = smoothstep(-.3, .38, lift);
+        body = mix(body * .72, body * 1.25 + shallowTone * waterTone * .16, crestLight);
+        vec3 c = mix(body, sky, fresnel + .1);
+        c += skyTone * vec3(1., .88, .68) * pow(max(0., dot(bounce, toSun)), 260.) * 3.;
+        // Brandung: Wellenkämme laufen zum Strand, werden heller und zerfallen, am Ufer bleibt ein weißer Saum
+        float ragged = noise(vWorldXZ * 2.6 + time * .25) * .65 + noise(vWorldXZ * 7.5 - time * .4) * .35;
+        float roll = fract(deep * 1.9 + time * .085 + noise(vWorldXZ * .16) * 1.3);
+        float crest = smoothstep(.0, .05, roll) * smoothstep(.3, .05, roll) * smoothstep(.75, .1, deep) * smoothstep(.02, .1, deep);
+        float rim = smoothstep(.2, .02, deep + (ragged - .5) * .2) * smoothstep(-.06, .02, deep);
+        // Schaumkronen auf den höchsten Kämmen
+        // als Streifen quer zur Laufrichtung, nur in Böen und nicht auf jeder Welle
+        vec2 crestwise = vec2(dot(vWorldXZ, vec2(-.51, .86)) * .55, dot(vWorldXZ, vec2(.86, .51)) * 2.1 - time * 1.6);
+        float gust = smoothstep(.5, .72, noise(vWorldXZ * .055 - time * .05));
+        float cap = smoothstep(.16, .33, lift) * smoothstep(.56, .8, noise(crestwise) * .65 + noise(crestwise * 2.7 + 3.) * .35) * gust * .7;
+        float foam = clamp(rim * .85 + crest * smoothstep(.3, .62, ragged) * .8 + cap, 0., 1.);
+        c = mix(c, vec3(.8, .8, .76) * skyTone, foam * .78);
+        float opacity = max(mix(.35, .97, smoothstep(0., .8, deep)), foam * .8) * smoothstep(-.05, .06, deep);
         gl_FragColor = vec4(c, opacity);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         ${FOG_FRAGMENT}
       }`,
   });
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(MAP.islands ? WORLD * 2 : WORLD, MAP.islands ? WORLD * 2 : WORLD).rotateX(-Math.PI / 2), material);
-  water.position.set(WORLD / 2, WATER_LEVEL, WORLD / 2);
+  // Gitter in Einheitsgröße, der Shader legt es unter die Kamera
+  const water = new THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>(new THREE.PlaneGeometry(SEA.grid, SEA.grid, SEA.grid, SEA.grid).rotateX(-Math.PI / 2), material);
+  water.frustumCulled = false;
+  water.name = 'gelaende';
   return water;
 }

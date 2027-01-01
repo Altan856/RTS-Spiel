@@ -1,6 +1,6 @@
 /** Musik: je Land ruhige und harte Stücke. Bei heftigem Gefecht eröffnen die Trommeln des Landes, dann folgt die Kriegsmusik. Jedes Stück läuft einmal, danach kommt ein anderes. */
 import type { CountryType } from '../data/countries';
-import { type CountryMusic, MENU_TRACK, MUSIC, type TrackName } from '../data/music';
+import { type CountryMusic, MENU_TRACK, MUSIC, type TrackName, TRIM } from '../data/music';
 
 const FILES = import.meta.glob<string>('../assets/musik/*.mp3', { query: '?url', import: 'default', eager: true });
 
@@ -28,9 +28,44 @@ export class Music {
   /** Zuletzt gespielte Stücke, damit sich so schnell nichts wiederholt. */
   private recent: TrackName[] = [];
   private pending = 0;
+  private drum: HTMLAudioElement | null = null;
+  /** Die Seite ist verdeckt: Nichts darf spielen. `at` merkt sich, wo das Stück stand. */
+  private asleep = false;
+  private at = 0;
 
   attach(ctx: AudioContext, target: AudioNode, volume: () => number): void {
     [this.ctx, this.target, this.volume] = [ctx, target, volume];
+  }
+
+  /**
+   * Andere App im Vordergrund oder Bildschirm aus. Die Datei wird ganz losgelassen, sonst führt der Browser das Spiel weiter als Musikspieler
+   * in den Benachrichtigungen, und man kann es dort versehentlich wieder starten.
+   */
+  sleep(): void {
+    if (this.asleep) return;
+    this.asleep = true;
+    this.drum?.pause();
+    this.drum = null;
+    const deck = this.current && this.decks.get(this.current);
+    this.at = deck ? deck.element.currentTime : 0;
+    for (const d of this.decks.values()) {
+      d.element.onended = null;
+      d.element.pause();
+      d.element.removeAttribute('src');
+      d.element.load();
+      d.gain.disconnect();
+    }
+    this.decks.clear();
+  }
+
+  /** Wieder im Spiel: Das Stück geht dort weiter, wo es war. */
+  wake(): void {
+    if (!this.asleep) return;
+    this.asleep = false;
+    const { current, at } = this;
+    this.fadeTo(current, 1.2);
+    const element = current && this.decks.get(current)?.element;
+    if (element && at > 0) element.addEventListener('loadedmetadata', () => (element.currentTime = at), { once: true });
   }
 
   play(country: CountryType): void {
@@ -84,12 +119,13 @@ export class Music {
   private drums(name: string): void {
     const { ctx, target } = this;
     const url = FILES[`../assets/musik/auftakt-${name}.mp3`];
-    if (!ctx || !target || !url) return;
+    if (!ctx || !target || !url || this.asleep) return;
     const element = new Audio(url);
     const gain = ctx.createGain();
     gain.gain.value = this.volume() * LOUDNESS.opening;
     ctx.createMediaElementSource(element).connect(gain).connect(target);
     element.onended = () => gain.disconnect();
+    this.drum = element;
     void element.play().catch(() => undefined);
   }
 
@@ -105,12 +141,14 @@ export class Music {
     if (!ctx) return;
     this.current = name;
     if (name && this.recent.at(-1) !== name) this.recent = [...this.recent, name].slice(-8);
+    // Verdeckt nur merken, was laufen soll
+    if (this.asleep) return;
     if (name && !this.decks.has(name)) this.add(ctx, name);
     for (const deck of this.decks.values()) {
       const on = deck.name === name;
       const { gain } = deck.gain;
       gain.cancelScheduledValues(ctx.currentTime);
-      gain.setTargetAtTime(on ? this.volume() * (this.fighting ? LOUDNESS.battle : LOUDNESS.calm) : 0, ctx.currentTime, seconds / 3);
+      gain.setTargetAtTime(on ? this.volume() * (this.fighting ? LOUDNESS.battle : LOUDNESS.calm) * (TRIM[deck.name] ?? 1) : 0, ctx.currentTime, seconds / 3);
       if (on) {
         if (restart) deck.element.currentTime = 0;
         void deck.element.play().catch(() => undefined);

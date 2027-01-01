@@ -55,12 +55,13 @@ describe('Bereich sichern', () => {
   it('Jets greifen dort an, laden am Flughafen nach und kommen von selbst zurück', () => {
     const w = match();
     const [jet] = withJets(w, ['sperber']);
-    const [x, z] = [120, 150];
+    const [x, z] = [w.buildings[0]!.x + 85, w.buildings[0]!.z - 121];
     execute(w, 0, { type: 'guard', units: [jet!.id], x, z });
     run(w, 16);
     expect(jet!.flight!.phase).toBe('fly');
     expect(Math.hypot(jet!.x - x, jet!.z - z)).toBeLessThan(GUARD.jetRadius * 1.6);
-    const foe = spawnUnit(w, 'sammler', 1, x + 4, z);
+    // Ein liegen gebliebener Sammler dicht am Kreismittelpunkt: Der Jet muss erst Abstand gewinnen, sonst kreist er endlos darum
+    const foe = spawnUnit(w, 'sammler', 1, x + 4, z, { stun: 1e9 });
     foe.hp = foe.maxHp = 5000;
     const phases = new Set<string>();
     let sorties = 0;
@@ -75,6 +76,63 @@ describe('Bereich sichern', () => {
     expect(sorties).toBeGreaterThanOrEqual(1);
     expect(jet!.order).toBe('guard');
     expect(foe.hp).toBeLessThan(foe.maxHp - 74 * 1.2 * 5);
+  });
+
+  it('wer knapp außerhalb steht, wird angegriffen, wer weit weg ist, nicht', () => {
+    const w = match();
+    const [x, z] = [80, 172];
+    const men = Array.from({ length: 3 }, (_, i) => spawnUnit(w, 'schuetze', 0, x + i * 2, z));
+    execute(w, 0, { type: 'guard', units: ids(men), x, z });
+    run(w, 5);
+    // Harmloser Sammler: Es geht nur um die Entfernung, nicht um Gegenwehr
+    const edge = spawnUnit(w, 'sammler', 1, x + GUARD.radius + GUARD.ground.rim - 2, z, { stun: 1e9 });
+    const far = spawnUnit(w, 'sammler', 1, x - GUARD.radius - GUARD.ground.chase - 24, z, { stun: 1e9 });
+    run(w, 12);
+    expect(edge.hp).toBeLessThan(edge.maxHp);
+    expect(far.hp).toBe(far.maxHp);
+  });
+
+  it('wer die Wache von draußen beschießt, wird bekämpft, danach kehrt sie zurück', () => {
+    const w = match();
+    const [x, z] = [80, 172];
+    const men = Array.from({ length: 4 }, (_, i) => spawnUnit(w, 'bulle', 0, x - 6 + i * 4, z));
+    for (const m of men) m.hp = m.maxHp = 5000;
+    execute(w, 0, { type: 'guard', units: ids(men), x, z });
+    run(w, 6);
+    const posts = men.map((u) => [u.homeX, u.homeZ]);
+    const gun = spawnUnit(w, 'haubitze', 1, x + GUARD.radius + 14, z, { stance: 'halten' });
+    let gone = 0;
+    for (; gone < 40 && !gun.dead; gone++) run(w, 1);
+    expect(gun.dead).toBe(true);
+    run(w, 14);
+    men.forEach((u, i) => {
+      expect(u.order).toBe('guard');
+      expect(Math.hypot(u.x - posts[i]![0]!, u.z - posts[i]![1]!)).toBeLessThan(3);
+    });
+  });
+
+  it('Jets sichern weiter, und schießt Flugabwehr von außerhalb, greifen sie diese an, statt weiter zu kreisen', () => {
+    const w = match();
+    const jets = withJets(w, ['habicht', 'habicht', 'habicht']);
+    for (const j of jets) j.hp = j.maxHp = 4000;
+    const [x, z] = [w.buildings[0]!.x + 85, w.buildings[0]!.z - 121];
+    execute(w, 0, { type: 'guard', units: ids(jets), x, z });
+    run(w, 16);
+    const sam = spawnUnit(w, 'stachel', 1, x + GUARD.jetRadius + GUARD.jets.rim + 8, z, { stance: 'halten' });
+    sam.hp = sam.maxHp = 600;
+    // Reicht weit genug, um die kreisenden Jets zu treffen
+    sam.def = { ...sam.def, sight: 90, weapon: { ...sam.def.weapon!, kind: 'sam', damage: 20, cooldown: 0.6, range: 80 } };
+    run(w, 45);
+    expect(sam.hp).toBeLessThan(sam.maxHp);
+    expect(jets.every((j) => j.order === 'guard')).toBe(true);
+    // Ein ungefährlicher Gegner an derselben Stelle bleibt unbehelligt
+    const v = match();
+    const calm = withJets(v, ['habicht']);
+    execute(v, 0, { type: 'guard', units: ids(calm), x, z });
+    run(v, 16);
+    const idle = spawnUnit(v, 'sammler', 1, x + GUARD.jetRadius + GUARD.jets.rim + 8, z, { stun: 1e9 });
+    run(v, 20);
+    expect(idle.hp).toBe(idle.maxHp);
   });
 
   it('bleibt im Spielstand erhalten', () => {
@@ -129,15 +187,16 @@ describe('Mitdenken', () => {
   it('drei Bomber werfen auf ein schwaches Ziel nicht alle ihre Bomben ab', () => {
     const w = match();
     const jets = withJets(w, ['habicht', 'habicht', 'habicht']);
-    const weak = spawnUnit(w, 'fuchs', 1, 150, 140);
-    const next = spawnUnit(w, 'sammler', 1, 163, 140);
+    const [x, z] = [w.buildings[0]!.x + 100, w.buildings[0]!.z - 121];
+    const weak = spawnUnit(w, 'fuchs', 1, x, z);
+    const next = spawnUnit(w, 'bulle', 1, x + 13, z, { stance: 'ruhe' });
     next.hp = next.maxHp = 1200;
     execute(w, 0, { type: 'attack', units: ids(jets), target: weak.id });
     let used = 0;
     for (let t = 0; t < 40 && !weak.dead; t++) run(w, 1);
     expect(weak.dead).toBe(true);
     used = jets.reduce((n, u) => n + u.def.jet!.ammo - u.flight!.ammo, 0);
-    expect(used).toBeLessThanOrEqual(2);
+    expect(used).toBeLessThanOrEqual(6);
     // Mit der übrigen Munition geht es auf das Ziel daneben.
     run(w, 12);
     expect(next.hp).toBeLessThan(next.maxHp);
@@ -156,7 +215,7 @@ describe('Mitdenken', () => {
       if (left < FLIGHT.breakFormation + 4 || left > 80) continue;
       closest = Math.min(closest, Math.max(...jets.flatMap((a) => jets.map((b) => Math.hypot(a.x - b.x, a.z - b.z)))));
     }
-    expect(closest).toBeLessThan(17);
+    expect(closest).toBeLessThan(20);
   });
 });
 

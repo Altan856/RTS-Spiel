@@ -2,13 +2,13 @@
 import { loadText, saveText } from '../app/storage';
 import type { CountryType } from '../data/countries';
 import type { UnitDef } from '../data/units';
-import { ANNOUNCE, type Announcement, type Line, type Speaker, VOICE_GAP, VOICE_STYLE } from '../data/voices';
+import { ANNOUNCE, type Announcement, type Line, type Speaker, VOICE_DUCK, VOICE_GAP, VOICE_STYLE } from '../data/voices';
 
 const KEY = 'rts-funk';
 const FILES = import.meta.glob<string>('../assets/stimmen/*.mp3', { query: '?url', import: 'default', eager: true });
 
 const speakerOf = (def: UnitDef): Speaker =>
-  def.armor === 'ship' ? 'schiff' : def.armor === 'air' ? 'flieger' : !def.weapon && def.armor === 'vehicle' ? 'arbeiter' : def.armor === 'infantry' ? 'soldat' : 'fahrzeug';
+  def.squadron ? 'traeger' : def.secret ? 'spezial' : def.armor === 'ship' ? 'schiff' : def.armor === 'air' ? 'flieger' : !def.weapon && def.armor === 'vehicle' ? 'arbeiter' : def.armor === 'infantry' ? 'soldat' : 'fahrzeug';
 
 export class Voice {
   on = loadText(KEY) !== '0';
@@ -20,10 +20,12 @@ export class Voice {
   private last = -99;
   private previous = '';
   private busyUntil = 0;
+  private duck: (depth: number, from: number, seconds: number) => void = () => undefined;
   private readonly announced = new Map<Announcement, number>();
 
-  attach(ctx: AudioContext, target: AudioNode): void {
-    [this.ctx, this.target] = [ctx, target];
+  /** `duck`: Musik leiser, solange die Zentrale spricht. */
+  attach(ctx: AudioContext, target: AudioNode, duck: (depth: number, from: number, seconds: number) => void): void {
+    [this.ctx, this.target, this.duck] = [ctx, target, duck];
   }
 
   /** Holt die Aufnahmen, sobald ein Gefecht beginnt. */
@@ -73,6 +75,7 @@ export class Voice {
     gain.gain.value = volume;
     source.connect(gain).connect(this.target);
     source.start(this.ctx.currentTime + delay);
+    if (name.startsWith('zentrale')) this.duck(VOICE_DUCK, this.ctx.currentTime + delay, clip.duration / rate);
     this.busyUntil = performance.now() / 1000 + delay + clip.duration / rate + (name.startsWith('zentrale') ? ANNOUNCE.pause * 0.3 : 0);
     return true;
   }

@@ -1,43 +1,95 @@
 /** Zielwahl, Schüsse, Schaden, Zerstörung. */
+import { betray, warnOfShot } from './shelling';
+import { SALVO } from '../data/rules';
+import { DAMAGE_CONTROL } from '../data/ships';
+import { covered, isWall, wallBetween, wholeGate } from './walls';
 import { EVENT_RULES } from '../data/variety';
 import { isEvent } from './variety';
 import { soundSirens } from './warning';
-import { clamp, lerp, turnTowards, wrapAngle } from '../core/math';
+import { clamp, lerp, sq, turnTowards, wrapAngle } from '../core/math';
 import { FLIGHT } from '../data/airfield';
-import { ALERT, DAMAGE_STAGES, FACING, FLARES, FOCUS, GARRISON, RANKS, RULES, TRANSPORT, WRECKS } from '../data/rules';
-import { EFFECT, isArcing, isHoming, isInstant, PROJECTILE_SPEED, type Armor, type WeaponDef, type WeaponKind } from '../data/weapons';
-import { CELL, cellAt } from '../map/terrain';
+import { WALLS } from '../data/walls';
+import { ALERT, CRASH, DAMAGE_STAGES, FACING, FLARES, FOCUS, GARRISON, GUARD, RANKS, RULES, TRANSPORT, WRECKS, MARKING } from '../data/rules';
+import { BOMBING } from '../data/bombing';
+import { AIR_DEFENCE, CRITICAL, FATAL, EFFECT, isArcing, isHoming, isInstant, PROJECTILE_SPEED, type Armor, type WeaponDef, type WeaponKind } from '../data/weapons';
+import { UNITS } from '../data/units';
+import { TORPEDO } from '../data/loadouts';
+import { SEA_LEVEL } from '../data/map';
+import { CELL, cellAt, cellX, cellZ, SEA_CELLS, WORLD } from '../map/terrain';
 import { earnCareer } from './career';
-import { evacuate, isHouse } from './houses';
-import { footprint } from './pathing';
+import { evacuate, isHouse, leave } from './houses';
+import { footprint, freeCellNear, isBlocked } from './pathing';
 import type { Building, DamageSource, Entity, Projectile, Team, Unit, World, Wreck } from './types';
-import { allied, buildingsChanged, distanceTo, flaresOf, isSeen } from './world';
+import { allied, buildingsChanged, distanceTo, flaresOf, isHuman, isSeen, atPeace } from './world';
+import { earn } from './income';
+import { bailCrew, breakOut, ejectPilot, isWounded } from './captives';
 
 /** Geparkte und rollende Jets sind für Bodenwaffen Fahrzeuge. */
 export const isGrounded = (u: Unit): boolean => u.flight !== null && u.flight.alt < FLIGHT.groundedBelow;
-const armorOf = (e: Entity): Armor => (e.kind === 'building' ? 'building' : isGrounded(e) ? 'vehicle' : e.def.armor);
+export const armorOf = (e: Entity): Armor => (e.kind === 'building' ? 'building' : isGrounded(e) ? 'vehicle' : e.def.armor);
 
 /** Wirkung einer Waffenart auf ein Ziel, 0 = wirkungslos. */
 export const effectOn = (kind: WeaponKind, target: Entity): number => EFFECT[kind][armorOf(target)];
+/** Fliegt das Ziel zu hoch für kurze Waffen vom Boden? */
+const tooHigh = (shooter: Entity, kind: WeaponKind, t: Entity): boolean =>
+  t.kind === 'unit' && t.flight !== null && t.flight.alt > BOMBING.ceiling && !(shooter.kind === 'unit' && shooter.flight) && BOMBING.shortArms.includes(kind);
+const RADAR = new Set<string>(['luftabwehr', 'flak', 'abfang', 'warnturm', 'kuppel', 'stachel']);
+/** Dasselbe für eine bestimmte Waffe: Radarraketen finden nur, was selbst Radar hat. */
+export const effectWith = (shooter: Entity, weapon: WeaponDef, t: Entity): number =>
+  weapon.radar && !(RADAR.has(t.type) || (t.kind === 'building' && t.def.guns?.some((g) => g.weapon.kind === 'sam'))) ? 0 : effectFrom(shooter, weapon.kind, t);
+/** Flugzeug mit Bomben, gerufen oder vom Flughafen. */
+const isBomber = (t: Entity): boolean => t.kind === 'unit' && t.flight !== null && t.flight.alt > 3 && (t.sortie !== null || t.def.weapon?.kind === 'bomb');
+/** Störsender: Fliegen mehrere Bomber zusammen, geht eher eine Rakete daneben. */
+function jamming(w: World, t: Entity): number {
+  if (!isBomber(t)) return 0;
+  const { reach, each, most } = BOMBING.jammer;
+  let mates = 0;
+  for (const o of w.units) if (o !== t && !o.dead && o.team === t.team && isBomber(o) && Math.hypot(o.x - t.x, o.z - t.z) < reach) mates++;
+  return Math.min(most, mates * each);
+}
+/** Begleitjäger ziehen einen Teil der Flugabwehr auf sich. */
+function draws(w: World, shooter: Entity, weapon: WeaponDef, t: Entity): boolean {
+  if (t.kind !== 'unit' || !t.flight || isBomber(t) || shooter.id % 2 || (weapon.kind !== 'sam' && weapon.kind !== 'flak')) return false;
+  return w.units.some((o) => o !== t && !o.dead && o.team === t.team && isBomber(o) && Math.hypot(o.x - t.x, o.z - t.z) < BOMBING.escort.reach);
+}
+
+/** So viel weiter als sonst reicht die Flugabwehr gegen dieses Ziel. */
+export function reachFor(weapon: WeaponDef, t: Entity): number {
+  const { kinds, factor, most } = BOMBING.radar;
+  if (t.kind !== 'unit' || !t.flight || t.flight.alt <= BOMBING.ceiling || !kinds.includes(weapon.kind)) return 1;
+  return Math.max(1, Math.min(factor, most / weapon.range));
+}
+/** Wirkung einschließlich der Flughöhe: 0 = kommt nicht heran. */
+export const effectFrom = (shooter: Entity, kind: WeaponKind, t: Entity): number => (tooHigh(shooter, kind, t) ? 0 : effectOn(kind, t));
 
 /** Bestes Ziel im Umkreis: nah und gut zu treffen. Unbewaffnete Gebäude kommen zuletzt. */
 export function findTarget(
   w: World, shooter: Entity, weapon: WeaponDef, radius: number, accept: (t: Entity) => boolean = () => true,
 ): Entity | null {
+  // In der Friedenszeit hat niemand ein Ziel
+  if (atPeace(w)) return null;
   let best: Entity | null = null;
   let bestScore = Infinity;
+  // Nur Menschen sind durch den Nebel eingeschränkt. Einmal fragen reicht, nicht je Ziel
+  const blind = isHuman(w, shooter.team) && !w.revealAll;
+  const { x, z } = shooter;
   const consider = (t: Entity): void => {
-    if (allied(w, t.team, shooter.team) || t.dead) return;
-    const effect = effectOn(weapon.kind, t);
+    // Das meiste ist viel zu weit weg, das lässt sich ohne Wurzel erkennen
+    const far = reachFor(weapon, t);
+    const reach = radius * far + t.radius;
+    if (Math.abs(t.x - x) > reach || Math.abs(t.z - z) > reach) return;
+    if (allied(w, t.team, shooter.team) || t.dead || (t.kind === 'building' && isWall(t) && !t.occupants.length)) return;
+    const effect = effectWith(shooter, weapon, t);
     if (!effect) return;
     const d = distanceTo(shooter, t);
-    if (d > radius || (weapon.minRange && d < weapon.minRange)) return;
-    if (shooter.team === 0 && !isSeen(w, t)) return;
+    if (t.kind === 'unit' && t.def.stealth && d > weapon.range * t.def.stealth) return;
+    if (d > radius * far || (weapon.minRange && d < weapon.minRange)) return;
+    if (blind && !isSeen(w, t, shooter.team)) return;
     if (isDoomed(w, t) || !accept(t)) return;
-    const penalty = t.kind === 'building' ? (t.def.weapon || t.civil ? 2 : 14) : !t.def.weapon ? 4 : 0;
+    const penalty = t.kind === 'building' ? (t.def.weapon || t.civil ? 2 : 14) : (!t.def.weapon ? 4 : 0) + (weapon.kind === 'bomb' && t.speed > 1 ? BOMBING.moving : 0);
     // Wird es schon von genug anderen beschossen, ist das nächste Ziel oft die bessere Wahl.
     const crowd = Math.min(2, Math.max(0, (w.focus.get(t.id) ?? 0) / t.hp - 1)) * FOCUS.spread;
-    const score = d / effect + penalty + crowd;
+    const score = (d / effect + penalty + crowd) * (draws(w, shooter, weapon, t) ? BOMBING.escort.pull : 1);
     if (score < bestScore) {
       bestScore = score;
       best = t;
@@ -61,7 +113,8 @@ const add = (map: Map<number, number>, id: number, value: number): void => {
 export function countFire(w: World): void {
   w.incoming.clear();
   w.focus.clear();
-  for (const p of w.projectiles) if (!p.lost && !p.target.dead) add(w.incoming, p.target.id, promise(p.target, p.damage, p.kind));
+  // Flak schießt in die Gegend und nicht auf ein einzelnes Ziel, sie zählt deshalb nicht als sicherer Treffer
+  for (const p of w.projectiles) if (!p.lost && !p.target.dead && p.kind !== 'flak') add(w.incoming, p.target.id, promise(p.target, p.damage, p.kind));
   for (const b of w.bombs) if (b.target) add(w.incoming, b.target, b.damage);
   for (const u of w.units) if (u.target && !u.target.dead && u.def.weapon) add(w.focus, u.target.id, promise(u.target, u.def.weapon.damage * (u.def.weapon.burst?.count ?? 1), u.def.weapon.kind));
 }
@@ -87,13 +140,31 @@ export function turnTurret(u: Unit, angle: number, rate: number, dt: number): vo
 }
 
 /** Dreht die Waffe zum Ziel. true = ausgerichtet. */
+/** Mitte des Hauptturms. Bei Schiffen steht er weit vor oder hinter der Schiffsmitte. */
+export function turretSpot(e: Entity): [x: number, y: number, z: number] {
+  const pivot = e.kind === 'unit' ? e.def.pivot : undefined;
+  if (!pivot) return [e.x, e.y, e.z];
+  const { heading } = e as Unit;
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  return [e.x + cos * pivot.side + sin * pivot.forward, e.y + pivot.height, e.z - sin * pivot.side + cos * pivot.forward];
+}
+
 export function aimAt(e: Entity, target: Entity, dt: number, turnRate: number): boolean {
-  const angle = Math.atan2(target.x - e.x, target.z - e.z);
+  const [x, , z] = turretSpot(e);
+  const angle = Math.atan2(target.x - x, target.z - z);
+  // Durch die eigenen Aufbauten schießt kein Schiff: Der Turm dreht bis zum Anschlag und wartet, bis es sich quer legt
+  if (e.kind === 'unit' && e.def.pivot && Math.abs(wrapAngle(angle - e.heading)) > e.def.pivot.arc) {
+    turnTurret(e, e.heading + Math.sign(wrapAngle(angle - e.heading)) * e.def.pivot.arc, turnRate, dt);
+    return false;
+  }
   const off = Math.abs(wrapAngle(angle - e.turret));
   if (e.kind === 'unit') turnTurret(e, angle, turnRate, dt);
   else e.turret = turnTowards(e.turret, angle, turnRate * dt);
   return off < ((e.kind === 'unit' && e.def.heavyTurret?.tolerance) || 0.22);
 }
+
+/** Wer flach liegt, den treffen davon weniger Splitter. */
+const FROM_ABOVE: ReadonlySet<WeaponKind> = new Set(['salvo', 'ballistic', 'artillery', 'mortar', 'bomb']);
 
 /** Setzt die Nachladezeit und rechnet den Rest des letzten Schritts an, damit die Feuerrate stimmt. */
 export function reload(e: Entity, seconds: number, dt: number): void {
@@ -114,10 +185,27 @@ export interface Barrel {
 export const tubeOf = ({ tubes, burst }: WeaponDef, burstLeft: number): number | undefined => tubes?.[((burst?.count ?? 1) - 1 - burstLeft) % tubes.length];
 
 export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponDef, barrel?: Barrel): void {
-  const damage = weapon.damage * (shooter.kind === 'unit' ? RANKS.damage[shooter.rank]! : 1);
-  const { forward, height, side = 0 } = weapon.muzzle;
+  const away = Math.hypot(target.x - shooter.x, target.z - shooter.z);
+  // Flugabwehr füllt den Himmel schon von weitem, trifft aber erst aus der Nähe verlässlich
+  const far = reachFor(weapon, target);
+  // Eine feindliche Mauer im Weg fängt den Schuss ab
+  target = wallBetween(w, shooter, target, weapon.kind) ?? target;
+  warnOfShot(w, shooter, target, weapon);
+  if (shooter.kind === 'unit') betray(w, shooter, weapon);
+  // Die Salve geht dorthin, wohin sie gerichtet wurde, auch wenn das Ziel inzwischen weg ist
+  const spot = weapon.kind === 'salvo' && shooter.kind === 'unit' && shooter.salvo ? shooter.salvo : target;
+  const sure = weapon.sure === undefined ? undefined : weapon.sure * far;
+  const outside = sure === undefined ? 0 : clamp((away - sure) / Math.max(1, weapon.range * far - sure), 0, 1);
+  const jam = weapon.kind === 'sam' ? jamming(w, target) : 0;
+  const wide = (outside > 0 && w.rng.next() > lerp(1, AIR_DEFENCE.edge, outside)) || (jam > 0 && w.rng.next() < jam);
+  const close = sure === undefined ? 1 : 1 + AIR_DEFENCE.close * Math.max(0, 1 - away / sure);
+  const damage = weapon.damage * close * (weapon.kind === 'flak' && target.kind === 'unit' && (target.flight?.alt ?? 0) > BOMBING.ceiling ? BOMBING.flakHigh : 1) * (shooter.kind === 'unit' ? RANKS.damage[shooter.rank]! : 1);
+  // Größer gebaute Anlagen haben ihre Mündung entsprechend weiter draußen
+  const k = shooter.kind === 'building' && !barrel ? (shooter.def.scale ?? 1) : 1;
+  const [forward, height, side] = [weapon.muzzle.forward * k, weapon.muzzle.height * k, (weapon.muzzle.side ?? 0) * k];
   if (side && !barrel) shooter.side = shooter.side === 1 ? -1 : 1;
-  const from = barrel ?? { x: shooter.x, y: shooter.y, z: shooter.z, angle: shooter.turret, side: tubeOf(weapon, shooter.burstLeft) ?? shooter.side };
+  const [tx, ty, tz] = turretSpot(shooter);
+  const from = barrel ?? { x: tx, y: ty, z: tz, angle: shooter.turret, side: tubeOf(weapon, shooter.burstLeft) ?? shooter.side };
   const sideways = side * from.side;
   const sin = Math.sin(from.angle);
   const cos = Math.cos(from.angle);
@@ -128,22 +216,26 @@ export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponD
   if (isInstant(weapon.kind) || weapon.kind === 'bomb') {
     // Flammen erfassen alles rund um das Ziel.
     if (weapon.splash) splash(w, target.x, target.z, weapon.splash, damage, weapon.kind, shooter);
+    else if (fatal(w, target, weapon.kind, damage, Math.atan2(target.x - x, target.z - z))) annihilate(w, target as Unit, weapon.kind, shooter);
     else damageEntity(w, target, damage, weapon.kind, shooter);
     return;
   }
-  add(w.incoming, target.id, promise(target, damage, weapon.kind));
-  const spread = weapon.spread ?? 0;
+  if (weapon.kind !== 'flak' && !wide) add(w.incoming, target.id, promise(target, damage, weapon.kind));
+  const spread = (weapon.spread ?? 0) * (1 + (AIR_DEFENCE.scatter - 1) * outside);
+  // Flak hält vor: dorthin, wo das Flugzeug beim Eintreffen der Granate ist
+  const lead = weapon.kind === 'flak' && target.kind === 'unit' ? (Math.hypot(target.x - x, target.z - z) / PROJECTILE_SPEED.flak) * target.speed : 0;
+  const [aheadX, aheadZ] = lead ? [Math.sin((target as Unit).heading) * lead, Math.cos((target as Unit).heading) * lead] : [0, 0];
   w.projectiles.push({
     kind: weapon.kind as Projectile['kind'],
     x, y, z, prevX: x, prevY: y, prevZ: z, startY: y,
     target, source: shooter,
-    targetX: target.x + w.rng.centered() * spread,
-    targetY: aimHeight(target),
-    targetZ: target.z + w.rng.centered() * spread,
+    targetX: spot.x + aheadX + w.rng.centered() * spread,
+    targetY: aimHeight(target) + (weapon.kind === 'flak' ? w.rng.centered() * 4 : 0),
+    targetZ: spot.z + aheadZ + w.rng.centered() * spread,
     damage, splash: weapon.splash ?? 0,
     speed: weapon.speed ?? PROJECTILE_SPEED[weapon.kind as Projectile['kind']],
     distance: Math.max(Math.hypot(target.x - x, target.z - z), 1), travelled: 0,
-    pitch: 0, yaw: from.angle, tried: false, lost: false,
+    pitch: 0, yaw: from.angle, tried: wide, lost: false, ...(wide && { wide }), ...(weapon.seeker !== undefined && { seeker: weapon.seeker }), ...(weapon.jams && { jams: weapon.jams }),
   });
 }
 
@@ -160,6 +252,16 @@ export function stepProjectiles(w: World, dt: number): void {
       p.targetZ = p.target.z;
       p.targetY = p.target.y + 1;
       if (!p.tried && p.target.kind === 'unit' && armorOf(p.target) === 'air') counter(w, p, p.target);
+      else if (!p.tried && p.target.kind === 'unit' && armorOf(p.target) === 'ship' && fendOff(w, p, p.target)) {
+        w.projectiles.splice(i, 1);
+        continue;
+      }
+    }
+    if (p.wide && !p.lost && p.kind !== 'flak' && Math.hypot(p.targetX - p.x, p.targetZ - p.z) < 9) {
+      // Verfehlt knapp und platzt dahinter
+      p.lost = true;
+      p.targetX += Math.sin(p.yaw) * 6 + (w.rng.next() < 0.5 ? -1 : 1) * Math.cos(p.yaw) * 5;
+      p.targetZ += Math.cos(p.yaw) * 6 - (w.rng.next() < 0.5 ? -1 : 1) * Math.sin(p.yaw) * 5;
     }
     const dx = p.targetX - p.x;
     const dz = p.targetZ - p.z;
@@ -168,9 +270,21 @@ export function stepProjectiles(w: World, dt: number): void {
     if (left <= stepLength + 0.3) {
       w.projectiles.splice(i, 1);
       w.emit({ type: 'impact', weapon: p.kind, damage: p.damage, x: p.targetX, y: p.targetY, z: p.targetZ });
-      if (p.splash) splash(w, p.targetX, p.targetZ, p.splash, p.damage, p.kind, p.source);
+      if (p.kind === 'flak') {
+        airBurst(w, p.targetX, p.targetZ, p.splash, p.damage * (p.wide ? AIR_DEFENCE.splinter : 1), p.source);
+        continue;
+      }
+      // In der Luft gibt es keinen Flächenschaden, dort zählt nur der Treffer
+      const flying = p.target.kind === 'unit' && armorOf(p.target) === 'air';
+      // Auch knapp daneben kostet: Splitter treffen das Flugzeug
+      if (p.lost && flying && !p.target.dead && isHoming(p.kind)) damageEntity(w, p.target, p.damage * (p.wide ? AIR_DEFENCE.splinter : AIR_DEFENCE.lured), p.kind, p.source);
+      const struck = !p.lost && !p.target.dead && Math.hypot(p.target.x - p.targetX, p.target.z - p.targetZ) < p.target.radius + 1.6;
+      if (struck && p.jams) p.target.stun = Math.max(p.target.stun, p.jams);
+      if (struck && p.kind === 'torpedo') tearOpen(w, p.target as Unit, p.source.team);
+      if (struck && fatal(w, p.target, p.kind, p.damage, p.yaw)) annihilate(w, p.target as Unit, p.kind, p.source);
+      if (p.splash && !flying) splash(w, p.targetX, p.targetZ, p.splash, p.damage * luck(w, p), p.kind, p.source);
       else if (!p.lost && !p.target.dead && Math.hypot(p.target.x - p.targetX, p.target.z - p.targetZ) < p.target.radius + 1.6) {
-        damageEntity(w, p.target, p.damage, p.kind, p.source);
+        damageEntity(w, p.target, p.damage * luck(w, p), p.kind, p.source);
       }
       continue;
     }
@@ -182,9 +296,76 @@ export function stepProjectiles(w: World, dt: number): void {
       isArcing(p.kind)
         ? lerp(p.startY, 0.3, k) + Math.sin(k * Math.PI) * p.distance * 0.36
         : lerp(p.startY, p.targetY, k);
+    if (p.kind === 'torpedo') {
+      // Fällt ins Wasser und läuft dann knapp unter der Oberfläche. An Land ist Schluss
+      p.y = lerp(p.startY, SEA_LEVEL - 0.1, sq(clamp(p.travelled / TORPEDO.dive, 0, 1)));
+      if (p.travelled > TORPEDO.dive + TORPEDO.armed && !SEA_CELLS[cellAt(p.x, p.z)]) {
+        w.projectiles.splice(i, 1);
+        w.emit({ type: 'impact', weapon: p.kind, damage: p.damage, x: p.x, y: p.y, z: p.z });
+        continue;
+      }
+    }
     p.pitch = -Math.atan2(p.y - p.prevY, stepLength);
     p.yaw = Math.atan2(dx, dz);
   }
+}
+
+/** Schiff wehrt sich: Nahbereichsgeschütze holen Raketen herunter, Schleppköder lenken Torpedos ab. true = erledigt. */
+function fendOff(w: World, p: Projectile, t: Unit): boolean {
+  const { intercept, decoy } = DAMAGE_CONTROL;
+  const torpedo = p.kind === 'torpedo';
+  if (Math.hypot(t.x - p.x, t.z - p.z) - t.radius > (torpedo ? decoy.distance : intercept.distance)) return false;
+  p.tried = true;
+  const guns = (t.def.mounts ?? []).filter((m) => m.part === 'nah').length;
+  const chance = torpedo ? (t.def.hp > decoy.from ? decoy.chance : 0) : Math.min(intercept.most, guns * intercept.perGun);
+  if (!chance || w.rng.next() >= chance) return false;
+  add(w.incoming, t.id, -promise(t, p.damage, p.kind));
+  w.emit({ type: 'intercepted', x: p.x, y: p.y, z: p.z, ship: t, weapon: p.kind });
+  return true;
+}
+
+/** Torpedotreffer: Das Schiff läuft langsam voll, bis die Mannschaft das Leck dicht hat. */
+function tearOpen(w: World, t: Unit, by: Team): void {
+  t.leaksBy = by;
+  const { most, seconds } = DAMAGE_CONTROL.leak;
+  t.leaks = Math.min(most, (w.time < (t.leaksUntil ?? 0) ? t.leaks ?? 0 : 0) + 1);
+  t.leaksUntil = w.time + seconds;
+}
+
+/** Volltreffer? Dann ist das Ziel sofort zerstört, egal wie viel es noch ausgehalten hätte. */
+function fatal(w: World, t: Entity, kind: WeaponKind, damage: number, yaw: number): boolean {
+  if (t.dead || t.kind !== 'unit' || t.sortie || t.def.armor === 'infantry') return false;
+  // Große Schiffe überstehen jeden einzelnen Treffer, bis sie schwer angeschlagen sind: Dann kann die Munition hochgehen
+  const { magazine } = DAMAGE_CONTROL;
+  if (t.def.armor === 'ship' && t.def.hp > FATAL.small && t.hp < t.maxHp * magazine.below && damage >= magazine.from && magazine.kinds.includes(kind)) return w.rng.next() < magazine.chance;
+  const share = (FATAL.kinds[kind] ?? 0) * Math.min(1, damage / FATAL.full);
+  if (!share || !effectOn(kind, t)) return false;
+  const { armor, hp } = t.def;
+  let chance: number;
+  if (armor === 'air') chance = t.def.hauler ? FATAL.transport : t.def.hp < 160 ? FATAL.drone : isBomber(t) ? FATAL.bomber : t.flight ? FATAL.jet : FATAL.helicopter;
+  else if (armor === 'ship') chance = kind !== 'torpedo' ? 0 : hp <= FATAL.small ? FATAL.boat : 0;
+  else {
+    const from = Math.cos(yaw - t.heading);
+    chance = (from > 0.5 ? FATAL.vehicle.rear : from < -0.5 ? FATAL.vehicle.front : FATAL.vehicle.side) / (hp >= FATAL.heavy ? 2 : 1);
+  }
+  return chance > 0 && w.rng.next() < chance * share;
+}
+
+/** Zerstört das Ziel mit einem Treffer und zeigt es an. */
+function annihilate(w: World, t: Unit, kind: WeaponKind, source: DamageSource): void {
+  w.emit({ type: 'critical', x: t.x, y: t.y + 1.4, z: t.z, damage: t.maxHp, team: t.team, fatal: true });
+  t.hp = 0;
+  destroy(w, t, source, kind);
+}
+
+/** Kritischer Treffer: Faktor auf den Schaden, meistens 1. Nur gegen Fahrzeuge, Flugzeuge und Schiffe. */
+function luck(w: World, p: Projectile): number {
+  const t = p.target;
+  if (!CRITICAL.kinds.includes(p.kind) || t.dead || t.kind !== 'unit' || t.def.armor === 'infantry') return 1;
+  const behind = Math.cos(p.yaw - t.heading) > 0.5;
+  if (w.rng.next() >= CRITICAL.chance + (behind ? CRITICAL.rear : 0)) return 1;
+  if (p.damage >= CRITICAL.shownFrom) w.emit({ type: 'critical', x: t.x, y: t.y + 1.4, z: t.z, damage: p.damage * CRITICAL.factor, team: t.team });
+  return CRITICAL.factor;
 }
 
 /** Im Angriff mit Waffen an Bord: Er zieht durch bis zum Abwurf, erst danach weicht er aus. */
@@ -211,7 +392,7 @@ function counter(w: World, p: Projectile, u: Unit): void {
     if (u.flares === flaresOf(w, u.team)) u.flareIn = FLARES.reload;
     u.flares--;
   }
-  p.lost = w.rng.next() < (flare ? FLARES.success : u.flight ? FLARES.dodge.jet : FLARES.dodge.helicopter);
+  p.lost = w.rng.next() < (flare ? FLARES.success : u.flight ? FLARES.dodge.jet : FLARES.dodge.helicopter) * (p.seeker ?? 1) * (isBomber(u) ? BOMBING.sluggish : 1);
   if (!flare && !p.lost) return;
   // Rolle nur einmal, nicht bei jeder Rakete wieder
   if (u.evade <= 0 && !committed(u) && (!u.flight || w.time >= (u.flight.calmUntil ?? 0))) u.evade = FLARES.evadeSeconds;
@@ -227,13 +408,20 @@ function counter(w: World, p: Projectile, u: Unit): void {
   w.emit({ type: 'flare', unit: u, dodge: !flare });
 }
 
+/** Abstand einer Explosion vom Ziel, etwas nach innen gerechnet. Gebäude sind eckig, auch an der Ecke zählt der Weg bis zur Wand. */
+function blastDistance(t: Entity, x: number, z: number): number {
+  const inner = t.radius * 0.7;
+  if (t.kind === 'building') return Math.hypot(Math.max(0, Math.abs(t.x - x) - inner), Math.max(0, Math.abs(t.z - z) - inner));
+  return Math.max(0, Math.hypot(t.x - x, t.z - z) - inner);
+}
+
 /** Flächenschaden gegen alles am Boden, das nicht zur eigenen Seite gehört. */
 export function splash(
   w: World, x: number, z: number, radius: number, damage: number, kind: WeaponKind, source: DamageSource,
 ): void {
   const hit = (t: Entity): void => {
     if (t.dead || allied(w, t.team, source.team) || armorOf(t) === 'air') return;
-    const d = Math.max(0, Math.hypot(t.x - x, t.z - z) - t.radius * 0.7);
+    const d = blastDistance(t, x, z);
     if (d < radius) damageEntity(w, t, damage * (1 - (0.6 * d) / radius), kind, source);
   };
   for (const u of w.units) hit(u);
@@ -241,8 +429,17 @@ export function splash(
   // Leere Häuser trifft es immer, besetzte nur, wenn der Gegner drin ist.
   for (const h of w.houses) {
     if (h.dead || (h.occupants.length && allied(w, h.team, source.team))) continue;
-    const d = Math.max(0, Math.hypot(h.x - x, h.z - z) - h.radius * 0.7);
+    const d = blastDistance(h, x, z);
     if (d < radius) damageEntity(w, h, damage * (1 - (0.6 * d) / radius), kind, source);
+  }
+}
+
+/** Granate mit Zeitzünder: Splitter treffen jedes feindliche Flugzeug im Umkreis, je näher, desto schlimmer. Täuschkörper helfen dagegen nicht. */
+export function airBurst(w: World, x: number, z: number, radius: number, damage: number, source: Entity): void {
+  for (const u of w.units) {
+    if (u.dead || u.y < 3 || armorOf(u) !== 'air' || allied(w, u.team, source.team)) continue;
+    const d = Math.hypot(u.x - x, u.z - z);
+    if (d < radius) damageEntity(w, u, damage * (1 - (0.6 * d) / radius), 'flak', source);
   }
 }
 
@@ -254,11 +451,24 @@ function facing(t: Entity, kind: WeaponKind, source: DamageSource): number {
   return c > 0.55 ? FACING.front : c < -0.55 ? FACING.rear : FACING.side;
 }
 
+/** Unter Beschuss fangen die Reparaturtrupps nur einen Teil des Schadens ab, das kostet wie sonst auch. Liefert die gesparten Lebenspunkte. */
+function patchUp(w: World, b: Building, loss: number): number {
+  const saved = Math.min(loss * RULES.repairUnderFire, Math.max(0, w.money[b.team]) * RULES.repairHpPerMoney);
+  w.money[b.team] -= saved / RULES.repairHpPerMoney;
+  return saved;
+}
+
 export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKind, source: DamageSource): void {
-  if (t.dead) return;
+  if (t.dead || (atPeace(w) && source.team !== t.team)) return;
   const before = t.hp;
-  t.hp -= amount * effectOn(kind, t) * (t.kind === 'building' && !t.done ? RULES.constructionDamage : 1) * facing(t, kind, source) * (t.kind === 'unit' && t.led && w.time < t.ledUntil ? t.led.armour : 1);
-  if (t.kind === 'unit' && t.flight?.phase === 'fly' && t.hp > 0) {
+  // Eine Mauer zwischen Schütze und Soldat fängt das meiste ab
+  if (t.kind === 'unit' && t.def.armor === 'infantry' && source.kind !== 'power' && kind !== 'flame' && covered(w, t, source.x, source.z)) amount *= WALLS.cover.share;
+  if (t.kind === 'unit' && t.prone !== undefined && w.time < t.prone && FROM_ABOVE.has(kind)) amount *= SALVO.prone;
+  if (t.kind === 'unit' && t.marked && w.time < t.marked.until && t.marked.side === w.sides[source.team]) amount *= MARKING.bonus;
+  let loss = amount * effectOn(kind, t) * (t.kind === 'building' && !t.done ? RULES.constructionDamage : 1) * facing(t, kind, source) * (t.kind === 'unit' && t.led && w.time < t.ledUntil ? t.led.armour : 1);
+  if (t.kind === 'building' && t.repairing && loss < t.hp) loss -= patchUp(w, t, loss);
+  t.hp -= loss;
+  if (t.kind === 'unit' && t.flight?.phase === 'fly' && !t.def.hauler && t.hp > 0) {
     const from = 'x' in source ? source : null;
     // Schwer getroffen: abdrehen. Kurz vor dem Absturz geht es heim zur Reparatur.
     if (committed(t)) {
@@ -281,7 +491,7 @@ export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKi
   }
   if (t.kind === 'unit') t.lastHit = w.time;
   else t.struckAt = w.time;
-  if (t.team === 0 && (t.kind === 'building' || !t.def.weapon) && w.time - w.lastAlarm > RULES.alarmPause) {
+  if (isHuman(w, t.team) && (t.kind === 'building' || !t.def.weapon) && w.time - w.lastAlarm > RULES.alarmPause) {
     w.lastAlarm = w.time;
     if (t.kind === 'building') soundSirens(w, t.team);
     w.emit({ type: 'underAttack', target: t });
@@ -291,7 +501,10 @@ export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKi
     const from = source.kind === 'power' ? t : source;
     ai.alarm = { x: from.x, z: from.z, time: w.time };
   }
-  if (source.kind !== 'power' && !source.dead) callForHelp(w, t, source);
+  if (source.kind !== 'power' && !source.dead) {
+    alertGuards(w, t, source);
+    callForHelp(w, t, source);
+  }
   if (t.hp <= 0) destroy(w, t, source, kind);
 }
 
@@ -303,6 +516,45 @@ export function damageRaw(w: World, t: Entity, amount: number, team: Team): void
   if (t.hp <= 0) destroy(w, t, team === t.team ? null : powerSource(team), 'flame');
 }
 
+/** Wer einen Bereich sichert, merkt sich, wer ihn, einen Kameraden derselben Wache oder etwas Eigenes im Kreis beschießt. */
+function alertGuards(w: World, t: Entity, source: Entity): void {
+  if (t.kind === 'unit' && w.time - (t.alertedAt ?? -9) < 0.5) return;
+  if (t.kind === 'unit') t.alertedAt = w.time;
+  for (const u of w.units) {
+    const g = u.guard;
+    if (!g || u.order !== 'guard' || u.dead || u.stance === 'ruhe' || !u.def.weapon || !allied(w, u.team, t.team)) continue;
+    const mate = t.kind === 'unit' && t.guard && t.guard.x === g.x && t.guard.z === g.z;
+    if (u !== t && !mate && Math.hypot(t.x - g.x, t.z - g.z) > g.r) continue;
+    if (!effectFrom(u, u.def.weapon.kind, source)) continue;
+    // Der erste Angreifer bleibt es, bis er erledigt ist, sonst springt die Wache hin und her
+    if (u.rival && !u.rival.by.dead && u.rival.by !== source && w.time < u.rival.until) continue;
+    u.rival = { by: source, until: w.time + GUARD.remember };
+  }
+}
+
+/** Angreifer, den die Wache noch verfolgen darf und den sie sieht. */
+export function rivalOf(w: World, u: Unit): Entity | null {
+  const { rival } = u;
+  if (!rival) return null;
+  if (rival.by.dead || w.time > rival.until) {
+    u.rival = null;
+    return null;
+  }
+  return withinWatch(w, u, rival.by, false) && !isDoomed(w, rival.by) && (!isHuman(w, u.team) || w.revealAll || isSeen(w, rival.by, u.team)) ? rival.by : null;
+}
+
+/** Darf eine Wache dieses Ziel angreifen? `keeps`: Sie bekämpft es schon und darf ihm ein Stück nach. */
+export function withinWatch(w: World, u: Unit, t: Entity, keeps: boolean): boolean {
+  const g = u.guard!;
+  const { rim, chase, answer } = u.flight ? GUARD.jets : GUARD.ground;
+  const out = Math.hypot(t.x - g.x, t.z - g.z) - g.r;
+  if (out < (keeps ? chase : rim)) return true;
+  return u.rival?.by === t && w.time < u.rival.until && out < answer;
+}
+
+/** Nummer des Führungsschiffs, daran erkennt sich ein Verband. Wer allein fährt, ist sein eigener. */
+const fleetOf = (u: Unit): number => u.escort?.ship ?? u.id;
+
 /** Getroffene Einheiten wehren sich, und die ganze Gruppe kämpft mit: Nachbarn, der eigene Trupp und alle aus derselben Formation. */
 function callForHelp(w: World, t: Entity, source: Entity): void {
   // Wer schießt, verrät sich: Auch aus dem Nebel heraus ist der Schütze kurz zu sehen
@@ -311,14 +563,19 @@ function callForHelp(w: World, t: Entity, source: Entity): void {
   if (t.kind === 'unit' && w.time - t.calledAt < 0.8) return;
   if (t.kind === 'unit') t.calledAt = w.time;
   for (const u of w.units) {
+    // Wer schon zu Hilfe eilt, bleibt dran, solange geschossen wird
+    if (u.target && w.time < u.helpUntil && u.def.armor === 'ship' && allied(w, u.team, t.team)) u.helpUntil = w.time + ALERT.helpFor;
     if (!allied(w, u.team, t.team) || u.dead || u.target || u.flight || u.stance !== 'frei' || !u.def.weapon) continue;
     // Wer nur fahren soll, fährt weiter. Wartende und kämpfend Vorrückende greifen ein
-    if (u.order !== 'idle' && u.order !== 'attackMove') continue;
+    // Geleitschiffe greifen auch mitten in der Fahrt ein und kehren danach auf ihren Platz zurück
+    const sails = t.kind === 'unit' && t.def.armor === 'ship' && u.def.armor === 'ship';
+    const fleet = sails && t.kind === 'unit' && u.team === t.team && fleetOf(u) === fleetOf(t);
+    if (u.order !== 'idle' && u.order !== 'attackMove' && !(fleet && (u.escort || (u.leads && !u.def.squadron)) && u.order === 'move')) continue;
     const away = Math.hypot(u.x - t.x, u.z - t.z);
     const mate = t.kind === 'unit' && u.team === t.team && ((u.squad !== 0 && u.squad === t.squad) || (u.formation !== '' && t.formation !== ''));
-    if (u !== t && away > (mate ? ALERT.helpMates : ALERT.help)) continue;
+    if (u !== t && away > (fleet ? ALERT.ships.fleet : sails ? ALERT.ships.near : mate ? ALERT.helpMates : ALERT.help)) continue;
     u.helpUntil = w.time + ALERT.helpFor;
-    if (effectOn(u.def.weapon.kind, source)) u.target = source;
+    if (effectFrom(u, u.def.weapon.kind, source)) u.target = source;
     // Kann er den Angreifer nicht treffen, sucht er sich sofort ein anderes Ziel in der Nähe
     else u.scanIn = 0;
   }
@@ -337,26 +594,62 @@ export function destroy(w: World, t: Entity, source: DamageSource | null, weapon
     w.kills[source.team]++;
     w.losses[t.team]++;
     earnCareer(w, source.team, t.def.cost);
-    if (isEvent(w, 'kopfgeld')) w.money[source.team] += t.def.cost * EVENT_RULES.bounty;
+    if (w.mission && source.team === 0 && t.kind === 'unit' && t.def.armor === 'ship') w.mission.sunk = (w.mission.sunk ?? 0) + 1;
+    if (isEvent(w, 'kopfgeld')) earn(w, source.team, t.def.cost * EVENT_RULES.bounty);
     if (source.kind === 'unit' && !source.dead) earnXp(w, source, t.def.cost);
   }
+  // Aus einem getroffenen Transportflugzeug springen noch ein paar ab
+  if (t.kind === 'unit' && t.def.hauler && t.y > 7) bailOut(w, t);
   // Wer im Bunker oder Fahrzeug saß, kommt angeschlagen heraus. In der Luft überlebt niemand.
   if (t.occupants.length) {
     if (t.kind === 'unit' && (t.y > 3 || t.def.armor === 'ship')) t.occupants = [];
     else evacuate(w, t, TRANSPORT.survivors);
   }
   const from = source && source.kind !== 'power' ? source : t;
-  w.emit({ type: 'killed', entity: t, weapon, fromX: from.x, fromZ: from.z });
+  const wounded = t.kind === 'unit' && source !== null && (weapon === 'mg' || weapon === 'sniper' || weapon === 'gatling') && isWounded(w, t);
+  w.emit({ type: 'killed', entity: t, weapon, fromX: from.x, fromZ: from.z, ...(wounded && { wounded }) });
   if (t.kind === 'building') {
     // Mit dem Flughafen gehen auch die Jets auf dem Platz verloren.
-    if (t.type === 'flugfeld') for (const u of w.units) if (!u.dead && u.flight?.base === t.id && isGrounded(u)) destroy(w, u, source, weapon);
+    if (t.type === 'flugfeld' || t.def.hub) for (const u of w.units) if (!u.dead && u.flight?.base === t.id && isGrounded(u)) destroy(w, u, source, weapon);
+    // Fällt ein Flügel, bricht das ganze Tor zusammen
+    if (t.inmates) breakOut(w, t);
+    if (t.gate) for (const b of wholeGate(w, t)) if (b !== t && !b.dead) destroy(w, b, null, weapon);
     freeCells(w, t);
   }
   else {
     // Mit dem Träger gehen auch die Jets an Deck unter.
     if (t.def.squadron) for (const u of w.units) if (!u.dead && u.flight?.base === t.id && u.flight.phase === 'parked') destroy(w, u, source, weapon);
-    leaveWreck(w, t);
+    if (t.def.oneWay) detonate(w, t, source !== null);
+    else leaveWreck(w, t);
   }
+}
+
+/** Wer nah an der Rampe sitzt, kommt noch hinaus und schwebt angeschlagen zu Boden. */
+function bailOut(w: World, u: Unit): void {
+  const lucky = u.occupants.filter((o, i) => UNITS[o.type].armor === 'infantry' && i % CRASH.escapes === 0);
+  lucky.forEach((o, i) => {
+    const back = 3 + i * 2.4;
+    const [x, z] = [u.x - Math.sin(u.heading) * back + w.rng.centered() * 5, u.z - Math.cos(u.heading) * back + w.rng.centered() * 5];
+    if (x < 4 || z < 4 || x > WORLD - 4 || z > WORLD - 4) return;
+    const cell = freeCellNear(w, cellAt(x, z));
+    if (!isBlocked(w, cell)) leave(w, u, o, cellX(cell), cellZ(cell), TRANSPORT.survivors, { fall: Math.max(6, u.y - 2), heading: u.heading });
+  });
+  u.occupants = [];
+}
+
+/** Unbemannte Sprengladung geht hoch. `shot`: vorher abgeschossen, dann wirkt sie schwächer oder gar nicht. */
+function detonate(w: World, u: Unit, shot: boolean): void {
+  const { damage, splash: radius, shot: share } = u.def.oneWay!;
+  const force = damage * (shot ? share : 1);
+  w.emit({ type: 'impact', weapon: 'ballistic', damage: Math.max(force, 60), x: u.x, y: u.y + 0.6, z: u.z });
+  if (force > 0) splash(w, u.x, u.z, radius, force, 'ballistic', u);
+}
+
+/** Ein Flugzeug stürzt sich auf sein Ziel. */
+export function ram(w: World, u: Unit, damage: number, radius: number): void {
+  w.emit({ type: 'impact', weapon: 'ballistic', damage, x: u.x, y: u.y + 0.6, z: u.z });
+  splash(w, u.x, u.z, radius, damage, 'ballistic', u);
+  destroy(w, u, null);
 }
 
 /** Fahrzeuge hinterlassen ein Wrack. Über Gebäuden abgeschossene Hubschrauber zerbersten in der Luft. */
@@ -364,9 +657,12 @@ function leaveWreck(w: World, u: Unit): void {
   if (u.def.armor === 'infantry') return;
   if (u.def.crew && u.flight?.phase === 'parked') return;
   if (u.flight && !isGrounded(u)) {
-    // Stürzt in Flugrichtung ab
-    const [x, z] = [u.x + Math.sin(u.heading) * 11, u.z + Math.cos(u.heading) * 11];
-    w.wrecks.push({ id: w.nextId++, type: u.type, team: u.team, x, z, heading: u.heading, turretAngle: 0, age: 0, turret: null, crash: { x: u.x, y: u.y, z: u.z } });
+    // Stürzt in Flugrichtung ab, große Flugzeuge gleiten weit und schlagen dann auf
+    const big = u.def.hauler || u.sortie?.type === 'transport' ? 'frachter' : u.sortie?.type === 'bomber' ? 'bomber' : undefined;
+    const far = Math.max(8, u.speed * (big ? CRASH.giant : CRASH.jet) * CRASH.glide);
+    const [x, z] = [clamp(u.x + Math.sin(u.heading) * far, 5, WORLD - 5), clamp(u.z + Math.cos(u.heading) * far, 5, WORLD - 5)];
+    w.wrecks.push({ id: w.nextId++, type: big === 'frachter' ? 'frachter' : u.type, team: u.team, x, z, heading: u.heading, turretAngle: 0, age: 0, turret: null, crash: { x: u.x, y: u.y, z: u.z }, ...(big && { big }) });
+    if (!big && !u.def.crew) ejectPilot(w, u, w.nextId - 1, { x, z });
     return;
   }
   if (w.occupied[cellAt(u.x, u.z)]) return;
@@ -381,11 +677,13 @@ function leaveWreck(w: World, u: Unit): void {
   w.wrecks.push({
     id: w.nextId++, type: u.type, team: u.team, x: u.x, z: u.z, heading: u.heading, turretAngle: u.turret - u.heading, age: 0, turret,
   });
+  if (u.def.heavyTurret && !turret) bailCrew(w, u);
 }
 
 function freeCells(w: World, b: Building): void {
   for (const c of footprint(b)) w.occupied[c] = 0;
-  buildingsChanged(w);
+  // Fallen viele Mauerstücke auf einmal, wird das Wegenetz nur einmal neu berechnet, siehe `step`
+  if (!isWall(b)) buildingsChanged(w);
 }
 
 function earnXp(w: World, u: Unit, value: number): void {

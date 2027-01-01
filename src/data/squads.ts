@@ -31,3 +31,6 @@ export const SQUAD_TYPES = Object.keys(SQUADS) as SquadType[];
 /** Ein Trupp ist zusammen schneller ausgebildet und billiger als jeder Soldat einzeln. */
 export const SQUAD_BUILD_TIME = 0.4;
 export const SQUAD_PRICE = 0.75;
+
+/** Wer den Trupp auf seiner Karte und in der Warteschlange vertritt. */
+export const SQUAD_FACE: Record<SquadType, UnitType> = { sturm: 'offizier', panzerjagd: 'rakete', spezial: 'scharfschuetze' };

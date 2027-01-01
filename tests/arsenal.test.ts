@@ -3,6 +3,7 @@ import { COUNTRIES, COUNTRY_TYPES, type CountryType } from '../src/data/countrie
 import { buildingFor, GENERAL_TYPES, type GeneralType } from '../src/data/generals';
 import { SUPERWEAPON_CHARGE, SUPERWEAPONS } from '../src/data/superweapons';
 import { UPGRADE_FACTORS, UPGRADES } from '../src/data/upgrades';
+import { UNIT_CARDS, UNIT_TYPES, UNITS } from '../src/data/units';
 import { CELL } from '../src/map/terrain';
 import { damageEntity } from '../src/sim/combat';
 import { execute } from '../src/sim/commands';
@@ -10,6 +11,7 @@ import { loadWorld, saveWorld } from '../src/sim/save';
 import type { Team, World } from '../src/sim/types';
 import { createMatch, defOf, spawnBuilding, spawnUnit } from '../src/sim/world';
 import { run } from './helpers';
+import { TRADE } from '../src/data/rules';
 
 const match = (a: CountryType = 'syndikat', general: GeneralType = 'panzer', b: CountryType = 'usa'): World => {
   const w = createMatch(1, 3, [], [general, 'luft'], [a, b]);
@@ -57,7 +59,7 @@ describe('Superwaffen je Land', () => {
     const target = near(w, 1);
     const kind = COUNTRIES[country].superweapons[general];
     expect(execute(w, 0, { type: 'superweapon', x: target.x, z: target.z })).toBe('');
-    run(w, SUPERWEAPONS[kind].warning + SUPERWEAPONS[kind].duration + 2);
+    run(w, SUPERWEAPONS[kind].duration + 2 - w.superStrikes[0]!.t);
     expect(target.hp, SUPERWEAPONS[kind].name).toBeLessThan(target.maxHp * 0.7);
   });
 
@@ -130,7 +132,7 @@ describe('Neue Truppen', () => {
     expect(w.units.includes(engineer)).toBe(false);
   });
 
-  it('der Sanitäter heilt Soldaten, der Kommandosoldat ist einmalig', () => {
+  it('der Sanitäter heilt Soldaten', () => {
     const w = match();
     const { x, z } = near(w);
     spawnUnit(w, 'sanitaeter', 0, x + 12, z + 12);
@@ -138,11 +140,6 @@ describe('Neue Truppen', () => {
     hurt.hp = 20;
     run(w, 5);
     expect(hurt.hp).toBeGreaterThan(45);
-    add(w, 'kaserne', 6, 0);
-    add(w, 'labor', -6, 0);
-    add(w, 'kraftwerk', 0, 7);
-    expect(execute(w, 0, { type: 'train', unit: 'kommando' })).toBe('');
-    expect(execute(w, 0, { type: 'train', unit: 'kommando' })).toContain('Nur ein');
   });
 
   it('Scharfschützen fällen Soldaten mit einem Schuss, Panzer spüren sie kaum', () => {
@@ -159,11 +156,11 @@ describe('Wirtschaft und Forschung', () => {
   it('Handelsposten bringen dauerhaft Geld, höchstens fünf', () => {
     const w = match('grf');
     const before = w.money[0];
-    run(w, 5);
+    run(w, TRADE.every + 1);
     const plain = w.money[0] - before;
     add(w, 'handel', 7, 0);
     const second = w.money[0];
-    run(w, 5);
+    run(w, TRADE.every + 1);
     expect(w.money[0] - second - plain).toBeGreaterThan(50);
     expect(buildingFor('panzer', 'handel', 'grf').limit).toBe(5);
   });
@@ -189,4 +186,94 @@ describe('Wirtschaft und Forschung', () => {
     expect(loaded.upgrades[0]).toEqual(['panzerung']);
     expect(defOf(loaded, 0, 'bulle').hp).toBeCloseTo(defOf(w, 0, 'bulle').hp);
   });
+});
+
+it('der Himmelswall trifft einen ganzen Schwarm, auch neben ihrem Ziel, aber nichts am Boden', () => {
+  const w = createMatch(1, 5, [], ['panzer', 'panzer'], ['usa', 'china'], { map: 'duenen' });
+  w.sandbox = w.revealAll = true;
+  w.units = [];
+  const hq = w.buildings.find((b) => b.team === 0)!;
+  spawnBuilding(w, 'kraftwerk', 0, hq.cellX, hq.cellZ + 10, true);
+  const flak = spawnBuilding(w, 'flak', 0, hq.cellX + 9, hq.cellZ - 4, true);
+  const helis = [0, 1, 2].map((i) => spawnUnit(w, 'falke', 1, flak.x + 14 + i * 3, flak.z - 12, { stance: 'ruhe' }));
+  const tank = spawnUnit(w, 'fuchs', 1, flak.x + 17, flak.z - 12, { stance: 'ruhe' });
+  let bursts = 0;
+  w.emit = (e) => {
+    if (e.type === 'impact' && e.weapon === 'flak') bursts++;
+  };
+  run(w, 14);
+  expect(bursts).toBeGreaterThan(12);
+  for (const h of helis) expect(h.hp, 'jeder im Schwarm').toBeLessThan(h.maxHp);
+  expect(tank.hp).toBe(tank.maxHp);
+});
+
+it('die fahrbare Fernabwehr verteilt ihre vier Raketen, trifft weit draußen und fährt oder schießt', () => {
+  const w = createMatch(1, 5, [], ['panzer', 'panzer'], ['usa', 'russland'], { map: 'duenen' });
+  w.sandbox = w.revealAll = true;
+  w.units = [];
+  const hq = w.buildings.find((b) => b.team === 0)!;
+  const shield = spawnUnit(w, 'kuppel', 0, hq.x + 14, hq.z - 10);
+  const jets = [0, 1, 2, 3].map((i) => spawnUnit(w, 'falke', 1, shield.x + 52, shield.z - 12 + i * 7, { stance: 'ruhe' }));
+  const targets = new Set<number>();
+  const from: number[] = [];
+  w.emit = (e) => {
+    if (e.type !== 'shot' || e.shooter !== shield) return;
+    targets.add(e.target.id);
+    from.push(shield.speed);
+  };
+  run(w, 3);
+  expect(targets.size).toBe(4);
+  expect(jets.some((j) => j.hp < j.maxHp)).toBe(true);
+  from.length = 0;
+  execute(w, 0, { type: 'move', units: [shield.id], x: shield.x - 40, z: shield.z + 10 });
+  run(w, 12);
+  expect(Math.max(0, ...from), 'schießt nie im Fahren').toBeLessThan(0.6);
+});
+
+it('Kampfhubschrauber feuern Salven, die Bordkanone nimmt sich zugleich Soldaten vor', () => {
+  const w = createMatch(1, 5, [], ['panzer', 'panzer'], ['usa', 'russland'], { map: 'duenen' });
+  w.sandbox = w.revealAll = true;
+  w.units = [];
+  const hq = w.buildings.find((b) => b.team === 0)!;
+  const heli = spawnUnit(w, 'falke', 0, hq.x + 20, hq.z - 14, { heading: 1.57 });
+  const tank = spawnUnit(w, 'bulle', 1, heli.x + 12, heli.z, { stance: 'ruhe' });
+  const man = spawnUnit(w, 'schuetze', 1, heli.x + 10, heli.z + 7, { stance: 'ruhe' });
+  const shots: Record<string, number> = {};
+  w.emit = (e) => {
+    if (e.type === 'shot' && e.shooter === heli) shots[`${e.weapon} ${e.target.type}`] = (shots[`${e.weapon} ${e.target.type}`] ?? 0) + 1;
+  };
+  execute(w, 0, { type: 'attack', units: [heli.id], target: tank.id });
+  run(w, 2.2);
+  expect(shots['missile bulle']).toBeGreaterThanOrEqual(4);
+  expect(shots['mg schuetze']).toBeGreaterThan(3);
+  expect(man.hp).toBeLessThan(man.maxHp);
+});
+
+it('jede Einheit eines Landes hat eine Karte im Baumenü', () => {
+  // Bordjets und Transportflugzeuge kommen von selbst, die baut niemand einzeln
+  for (const type of UNIT_TYPES) if (!UNITS[type].crew && !UNITS[type].hauler) expect(UNIT_CARDS, type).toContain(type);
+  expect(new Set(UNIT_CARDS).size).toBe(UNIT_CARDS.length);
+});
+
+it('die Aufklärungsdrohne kreist um ihren Platz, sieht weit und wird erst aus der Nähe erfasst', () => {
+  const w = createMatch(1, 5, [], ['panzer', 'panzer'], ['usa', 'russland'], { map: 'duenen' });
+  w.sandbox = w.revealAll = true;
+  w.units = [];
+  const hq = w.buildings.find((b) => b.team === 0)!;
+  const drone = spawnUnit(w, 'spaeher', 0, hq.x + 20, hq.z - 10);
+  execute(w, 0, { type: 'move', units: [drone.id], x: hq.x + 60, z: hq.z - 10 });
+  run(w, 8);
+  const [x, z] = [hq.x + 60, hq.z - 10];
+  for (let i = 0; i < 40; i++) {
+    run(w, 0.5);
+    expect(Math.hypot(drone.x - x, drone.z - z)).toBeLessThan(12);
+    expect(drone.speed).toBeGreaterThan(3);
+  }
+  const range = UNITS.stachel.weapon!.range;
+  const far = spawnUnit(w, 'stachel', 1, drone.homeX + range * 0.5 + 9, drone.homeZ, { stance: 'halten' });
+  run(w, 3);
+  expect(drone.hp).toBe(drone.maxHp);
+  far.x = far.homeX = drone.homeX + 3;
+  run(w, 4);
+  expect(drone.hp).toBeLessThan(drone.maxHp);
 });

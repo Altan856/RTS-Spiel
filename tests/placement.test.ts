@@ -3,7 +3,7 @@ import { BUILDING_TYPES, BUILDINGS } from '../src/data/buildings';
 import { CELL, cellAt, HOMES, ORE_SPOTS, WORLD } from '../src/map/terrain';
 import { Rng } from '../src/core/rng';
 import { execute } from '../src/sim/commands';
-import { doorOf, fieldToCell, footprint } from '../src/sim/pathing';
+import { doorOf, fieldToCell, footprint, whole } from '../src/sim/pathing';
 import { canPlace, whyNotHere } from '../src/sim/placement';
 import type { World } from '../src/sim/types';
 import { createMatch, spawnBuilding } from '../src/sim/world';
@@ -60,7 +60,7 @@ it('egal wie viel gebaut wird, alle Orte bleiben für Fahrzeuge erreichbar', () 
   expect(w.buildings.length).toBeGreaterThan(60);
   expect(refused).toBeGreaterThan(0);
   const [hx, hz] = HOMES[0];
-  const field = fieldToCell(w, cellAt((hx + 4) * CELL, (hz + 4) * CELL), true);
+  const field = whole(w, fieldToCell(w, cellAt((hx + 4) * CELL, (hz + 4) * CELL), true));
   const doors = w.buildings.filter((b) => BUILDINGS[b.type].apron).map((b) => cellAt(...doorOf(b)));
   const unreachable = [...doors, ...ORE_SPOTS.filter((o) => !w.narrow[o.cell]).map((o) => o.cell)].filter((c) => field[c] === UNREACHED);
   expect(unreachable.length).toBe(0);

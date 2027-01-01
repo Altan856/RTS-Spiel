@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config';
-import { GAME_NAME } from './src/data/game.ts';
+import { smallTextures } from './tools/build/smallTextures.ts';
+import { GAME_GENRE, GAME_NAME, GAME_SLOGAN, GAME_VERSION } from './src/data/game.ts';
 import { BENCHMARK } from './src/data/graphics.ts';
 
 /** Beschreibung für „Zum Startbildschirm hinzufügen“. Der Name kommt aus `game.ts`. */
@@ -10,13 +11,14 @@ const MANIFEST = JSON.stringify({
 });
 
 const PLACEHOLDERS: Record<string, string> = {
-  '%GAME_NAME%': GAME_NAME,
+  '%GAME_NAME%': GAME_NAME, '%GAME_GENRE%': GAME_GENRE, '%GAME_SLOGAN%': GAME_SLOGAN, '%GAME_VERSION%': String(GAME_VERSION),
   '%UNITS%': String(BENCHMARK.presets.gemischt.units),
   '%SECONDS%': String(BENCHMARK.seconds),
 };
 
 export default defineConfig({
   plugins: [
+    smallTextures(),
     {
       // Werte aus src/data in index.html einsetzen, damit sie nur an einer Stelle stehen.
       name: 'platzhalter',
@@ -35,6 +37,8 @@ export default defineConfig({
       },
     },
   ],
+  // Mehrspieler beim Entwickeln: Der Vermittler läuft daneben mit `npx wrangler dev --port 8799`
+  server: { proxy: { '/netz': { target: 'ws://127.0.0.1:8799', ws: true } } },
   build: {
     target: 'es2022',
     // Three.js allein ist größer als die Standard-Warnschwelle von 500 kB.

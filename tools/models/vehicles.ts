@@ -309,7 +309,7 @@ export function helicopter(): ModelSource {
   // Seitenleitwerk mit Heckrotor
   m.use('lack', 'H').box(0.1, 1.25, 0.72, { at: [0, 0.68, -4.35], top: [0.8, 0.6], shift: [0, -0.35], bevel: 0.03 }).box(0.08, 0.4, 0.4, { at: [0, 0.28, -4.2], top: [1, 1.3], bevel: 0.02 });
   m.use('metall', DARK).cylinder(0.07, 0.07, 0.24, 8, { at: [0.02, 1.55, -4.62], rot: [0, 0, -Math.PI / 2] });
-  for (let k = 0; k < 4; k++) m.box(0.03, 0.85, 0.12, { at: [0.24, 1.55, -4.62], rot: [(k * Math.PI) / 2, 0, 0], bevel: 0 });
+  m.tailRotor([0.24, 1.55, -4.62], [0, 1, 2, 3].map((k) => (k * Math.PI) / 2), 0.85, 0.12, DARK);
   m.use('gummi', RUBBER).cylinder(0.12, 0.12, 0.08, 10, { at: [-0.04, 0.1, -3.9], rot: [0, 0, -Math.PI / 2] });
   // Kinnkanone und Sensorkugel
   m.use('metall', DARK).cylinder(0.17, 0.17, 0.16, 10, { at: [0, -0.28, 1.35] }).box(0.13, 0.13, 0.4, { at: [0, -0.34, 1.45], bevel: 0.02 }).cylinder(0.035, 0.03, 0.75, 7, { at: [0, -0.27, 1.6], ...along, bevel: 0 });

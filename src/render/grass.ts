@@ -1,4 +1,6 @@
 /** Gras als echte Halme: feste Büschel je Kachel, gezeichnet werden nur sichtbare. Wind und plattgefahrene Spuren rechnet die Grafikkarte. */
+import { YARDS } from '../data/yards';
+import { at } from '../core/facing';
 import { CLIMATES } from '../data/climate';
 import * as THREE from 'three';
 import { clamp, smoothstep, TAU } from '../core/math';
@@ -138,9 +140,11 @@ export class Grass {
       const mesh = new THREE.Mesh(g, this.material);
       // Ob sie zu sehen ist, entscheidet `draw`
       mesh.frustumCulled = false;
+      mesh.matrixAutoUpdate = false;
       mesh.visible = false;
       mesh.receiveShadow = true;
       mesh.renderOrder = 0.6;
+      mesh.name = 'pflanzen';
       this.scene.add(mesh);
       this.tiles.push({ mesh, x: tx + size / 2, z: tz + size / 2, count });
     }
@@ -220,6 +224,17 @@ export class Grass {
         const k = (z + j) * this.side + x + i;
         if (full) this.pressed[k] = 255;
         else if (this.pressed[k] === 255) this.pressed[k] = 240;
+      }
+    }
+    // Auf den Vorplätzen liegt Pflaster
+    for (const b of w.buildings) {
+      const yard = YARDS[b.type];
+      if (!yard) continue;
+      const half = (b.def.size * CELL) / 2;
+      const cell = CELL / FINE;
+      for (let ahead = half; ahead < half + yard.ahead; ahead += cell * 0.7) for (let side = -half; side <= half; side += cell * 0.7) {
+        const [x, z] = at(b, side, ahead);
+        this.pressed[Math.floor(z / cell) * this.side + Math.floor(x / cell)] = 255;
       }
     }
     this.dirty = true;

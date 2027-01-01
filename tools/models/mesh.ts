@@ -60,6 +60,11 @@ export class Mesh {
   private piece = 0;
   /** Weiche Übergänge an Gelenken: liefert Knochen und Gewicht für einen Punkt. */
   skin: ((p: THREE.Vector3) => { joints: P2; weight: number }) | null = null;
+  /** Zieht alles in Längsrichtung auseinander. Kästen und Rümpfe werden länger, runde Teile wandern nur mit und bleiben rund. */
+  long = 1;
+  private round = false;
+  /** Teile, die sich im Spiel für sich drehen (Heckrotor, Schiffsradar). `build.ts` macht daraus eigene Teile des Modells. */
+  readonly turning: { name: string; mesh: Mesh; at: P3 }[] = [];
   private stack: THREE.Matrix4[] = [new THREE.Matrix4()];
   /** Eckpunkt -> gleicher Eckpunkt eines früheren, baugleichen Teils, der dieselbe Textur benutzt. */
   readonly sameAs = new Map<number, number>();
@@ -95,11 +100,30 @@ export class Mesh {
     return this;
   }
 
+  /** Drehteil mit der Achse durch `at`, `draw` zeichnet es um den Nullpunkt. */
+  apart(name: string, at: P3, draw: (part: Mesh) => void): this {
+    const mesh = new Mesh();
+    draw(mesh);
+    const p = new THREE.Vector3(...at).applyMatrix4(this.stack.at(-1)!);
+    const count = this.turning.filter((t) => t.name.startsWith(name)).length;
+    this.turning.push({ name: count ? `${name}${count + 1}` : name, mesh, at: [p.x, p.y, p.z * this.long] });
+    return this;
+  }
+
+  /** Heckrotor: Blätter um eine Achse quer zum Rumpf. */
+  tailRotor(at: P3, angles: readonly number[], length: number, width: number, paint: Paint): this {
+    return this.apart('heck', at, (r) => {
+      for (const a of angles) r.use('metall', paint).box(0.033, length, width, { rot: [a, 0, 0], bevel: 0 });
+    });
+  }
+
   private triangles(corners: Corner[], o: Placement): void {
     const m = this.stack.at(-1)!.clone().multiply(matrixOf(o));
     const normalMatrix = new THREE.Matrix3().getNormalMatrix(m);
+    const centre = m.elements[14]!;
     for (const { p, n } of corners) {
       const q = p.clone().applyMatrix4(m);
+      if (this.long !== 1) q.z = this.round ? q.z + centre * (this.long - 1) : q.z * this.long;
       if (!Number.isFinite(q.x + q.y + q.z)) throw new Error('Ungültiger Eckpunkt');
       const bind = this.skin?.(q) ?? { joints: [this.bone, this.bone] as const, weight: 1 };
       this.v.push({
@@ -125,6 +149,7 @@ export class Mesh {
   /** Quader. `at` ist die Mitte der Unterseite. `top` verjüngt die Oberseite, `shift` verschiebt sie. */
   box(w: number, h: number, d: number, o: Placement & { bevel?: number; top?: P2; shift?: P2 } = {}): this {
     this.piece++;
+    this.round = false;
     const bevel = Math.min(o.bevel ?? Math.min(w, h, d) * 0.16, Math.min(w, h, d) * 0.45);
     const [tx, tz] = o.top ?? [1, 1];
     const [sx, sz] = o.shift ?? [0, 0];
@@ -166,6 +191,7 @@ export class Mesh {
    */
   loft(bottom: P2[], y0: number | number[], top: P2[], y1: number | number[], o: Placement & { bevel?: number } = {}): this {
     this.piece++;
+    this.round = false;
     const yOf = (y: number | number[], i: number): number => (typeof y === 'number' ? y : y[i]!);
     const lo = bottom.map(([x, z], i) => new THREE.Vector3(x, yOf(y0, i), z));
     const hi = top.map(([x, z], i) => new THREE.Vector3(x, yOf(y1, i), z));
@@ -187,8 +213,9 @@ export class Mesh {
   }
 
   /** Rotationskörper um y. `profile`: (Radius, Höhe) von unten nach oben. */
-  lathe(profile: P2[], segments: number, o: Placement & { smooth?: boolean; joined?: boolean } = {}): this {
+  lathe(profile: P2[], segments: number, o: Placement & { smooth?: boolean; joined?: boolean; stretch?: boolean } = {}): this {
     if (!o.joined) this.piece++;
+    this.round = !o.stretch;
     const ring = (r: number, y: number, i: number): THREE.Vector3 => {
       const a = (i / segments) * Math.PI * 2;
       return new THREE.Vector3(Math.sin(a) * r, y, Math.cos(a) * r);
@@ -219,6 +246,7 @@ export class Mesh {
    */
   tube(rings: [x: number, y: number, z: number, rx: number, rz: number][], segments: number, o: Placement & { boxy?: number; open?: boolean } = {}): this {
     this.piece++;
+    this.round = false;
     const e = 2 / (o.boxy ?? 2);
     const point = (k: number, i: number): THREE.Vector3 => {
       const [x, y, z, rx, rz] = rings[k]!;
@@ -269,7 +297,7 @@ export class Mesh {
     const d = new THREE.Vector3(...to).sub(a);
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize());
     const e = new THREE.Euler().setFromQuaternion(q);
-    const draw = (): this => this.lathe([[r, 0], [r, d.length()]], segments, { at: from, rot: [e.x, e.y, e.z] });
+    const draw = (): this => this.lathe([[r, 0], [r, d.length()]], segments, { at: from, rot: [e.x, e.y, e.z], stretch: true });
     return this.thrifty ? this.share(`stab ${this.kind} ${this.paint} ${this.shade} ${r} ${segments} ${Math.round(d.length() * 2)}`, draw) : draw();
   }
 }

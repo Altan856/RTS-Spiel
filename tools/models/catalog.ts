@@ -1,19 +1,23 @@
-import { combatDrone, flakTank, interceptor, strikeJet } from './aircraft.ts';
+import { combatDrone, flakTank, interceptor, interceptTank, strikeJet } from './aircraft.ts';
 import { BUILDING_SOURCES } from './buildings.ts';
 import { bomber, gunship, heavyTank, rocketLauncher } from './generals.ts';
 import { CHINA_LIVERY, CHINA_SOURCES } from './china.ts';
 import { CHINA_VEHICLES } from './chinaVehicles.ts';
-import { GRF_LIVERY, GRF_SOURCES, GRF_STYLE } from './grf.ts';
+import { GRF_SOURCES, GRF_STYLE } from './grf.ts';
 import { NATION_SOURCES } from './nations.ts';
 import { HOUSE_SOURCES } from './houses.ts';
 import { CITY_SOURCES } from './city.ts';
+import { CIVILIAN_SOURCES } from './civilians.ts';
+import { CITY_HOUSE_SOURCES } from './cityhouses.ts';
 import { SUPPLY_SOURCES } from './supply.ts';
 import { lateSources, type Style } from './late.ts';
-import { shipSources } from './ships.ts';
+import { shipSources, unmannedSources } from './ships.ts';
 import type { ModelSource } from './model.ts';
 import { plant } from './plant.ts';
 import { soldier } from './soldier.ts';
 import { tank } from './tank.ts';
+import { withStores } from './stores.ts';
+import { wall } from './wall.ts';
 import { livingParts, rubbleAndBeams } from './staging.ts';
 import type { Livery } from './surface.ts';
 import { USA_LIVERY, USA_SOURCES } from './usa.ts';
@@ -32,21 +36,24 @@ const STYLES: Style[] = [
 /** Alle Truppengattungen in der Ausrüstung aller Länder. */
 function soldiers(): Record<string, () => ModelSource> {
   const troops = { schuetze: 'gewehr', rakete: 'werfer', scharfschuetze: 'scharf', moerser: 'rohr', sanitaeter: 'koffer', pionier: 'tasche', kommando: 'schwer', offizier: 'chef' } as const;
-  const kits = { usa: USA_LIVERY, china: CHINA_LIVERY, grf: GRF_LIVERY };
   const list: Record<string, () => ModelSource> = {};
   for (const [type, weapon] of Object.entries(troops)) {
     list[type] = () => soldier(type, weapon);
-    for (const [kit, livery] of Object.entries(kits)) list[`${kit}-${type}`] = () => soldier(`${kit}-${type}`, weapon, { kit: kit as keyof typeof kits, livery });
+    for (const look of ['usa', 'china', 'grf']) list[`${look}-${type}`] = () => soldier(`${look}-${type}`, weapon, look);
   }
   return list;
 }
 
-/** Alle Modelle, die `npm run models` erzeugt. */
-export const MODELS: Record<string, () => ModelSource> = {
+const ALL: Record<string, () => ModelSource> = {
   bulldozer,
   baustelle: rubbleAndBeams,
   leben: livingParts,
-  arbeiter: () => soldier('arbeiter', 'keine', { kit: 'bau', livery: { camo: ['#44546a', '#2c3745', '#4f5f74'], building: '#888888' } }),
+  mauer: wall,
+  arbeiter: () => soldier('arbeiter', 'keine'),
+  pilot: () => soldier('pilot', 'keine', '', 'pilot'),
+  decksmann: () => soldier('decksmann', 'keine', '', 'decksmann'),
+  fahrer: () => soldier('fahrer', 'keine', '', 'fahrer'),
+  haeftling: () => soldier('haeftling', 'keine', '', 'haeftling'),
   bulle: tank,
   fuchs: scoutCar,
   haubitze: howitzer,
@@ -55,6 +62,7 @@ export const MODELS: Record<string, () => ModelSource> = {
   sperber: interceptor,
   habicht: strikeJet,
   stachel: flakTank,
+  schirm: interceptTank,
   drohne: combatDrone,
   koloss: heavyTank,
   adler: gunship,
@@ -62,7 +70,7 @@ export const MODELS: Record<string, () => ModelSource> = {
   bomber,
   kraftwerk: plant,
   ...BUILDING_SOURCES,
-  ...HOUSE_SOURCES, ...CITY_SOURCES, ...SUPPLY_SOURCES,
+  ...HOUSE_SOURCES, ...CITY_SOURCES, ...CITY_HOUSE_SOURCES, ...CIVILIAN_SOURCES, ...SUPPLY_SOURCES,
   ...USA_SOURCES,
   ...USA_VEHICLES,
   'usa-sammler': () => repaint(harvester(), 'usa', USA_LIVERY),
@@ -73,6 +81,12 @@ export const MODELS: Record<string, () => ModelSource> = {
   'china-bulldozer': () => repaint(bulldozer(), 'china', CHINA_LIVERY),
   ...GRF_SOURCES,
   ...Object.assign({}, ...STYLES.map(lateSources), ...[...STYLES, GRF_STYLE].map(shipSources)),
+  ...unmannedSources(GRF_STYLE),
   ...soldiers(),
   ...NATION_SOURCES,
 };
+
+/** Alle Modelle, die `npm run models` erzeugt. Kampfhubschrauber bekommen in jedem Land schwere Außenlasten. */
+export const MODELS: Record<string, () => ModelSource> = Object.fromEntries(
+  Object.entries(ALL).map(([name, make]) => [name, /(^|-)(falke|adler)$/.test(name) ? () => withStores(make(), name.endsWith('adler')) : make]),
+);

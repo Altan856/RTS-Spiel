@@ -486,11 +486,55 @@ function technical(): ModelSource {
   };
 }
 
+/** Sprengwagen: kleiner Laster ohne Fahrer. Fenster verblecht, Fässer auf der Pritsche, Kameramast und Antennen für die Fernsteuerung. */
+function bombTruck(): ModelSource {
+  const m = new Mesh();
+  const gear = new Mesh();
+  for (const s of SIDES) for (const z of [-1.3, 1.3]) wheel(gear, s, 0.88, 0.44, z, 0.44, 0.28);
+  for (const z of [-1.3, 1.3]) gear.use('metall', DARK).rod([-0.86, 0.44, z], [0.86, 0.44, z], 0.055, 6);
+  m.use('metall', DARK).box(1.0, 0.18, 4.0, { at: [0, 0.44, 0], bevel: 0.03 });
+  m.use('lack', '#8a6f4a').loft(rect(0, 1.45, 1.62, 1.1), 0.6, rect(0, 1.38, 1.5, 1.0), 1.12, { bevel: 0.08 });
+  m.loft(rect(0, 0.4, 1.68, 1.15), 0.6, rect(0, 0.36, 1.46, 0.95), 1.72, { bevel: 0.07 });
+  // Verblechte Scheiben mit Sehschlitz für die Kamera
+  m.use('blech', TIN).box(1.36, 0.5, 0.05, { at: [0, 1.12, 0.9], rot: [-0.12, 0, 0], bevel: 0.01 });
+  for (const s of SIDES) {
+    m.use('blech', '#7c5a3c').box(0.05, 0.5, 0.8, { at: [s * 0.8, 1.08, 0.38], rot: [0, 0, s * 0.09], bevel: 0.01 });
+    m.use('lack', '#6f5a3c').box(0.24, 0.06, 0.9, { at: [s * 0.86, 0.94, 1.3], bevel: 0.03 }).box(0.24, 0.06, 0.9, { at: [s * 0.86, 0.94, -1.3], bevel: 0.03 });
+    m.use('holz', '#7a5c38').box(0.06, 0.4, 2.0, { at: [s * 0.84, 0.72, -1.2], bevel: 0.01 });
+    lamp(m, s * 0.58, 0.76, 2.02);
+    m.use('metall', RUST).rod([s * 0.7, 0.5, 2.12], [s * 0.7, 1.0, 2.08], 0.04, 6);
+  }
+  m.use('metall', RUST).rod([-0.8, 0.62, 2.14], [0.8, 0.62, 2.14], 0.055, 7).rod([-0.75, 0.95, 2.1], [0.75, 0.95, 2.1], 0.045, 6);
+  m.use('holz', '#6b5232').box(1.7, 0.07, 2.05, { at: [0, 0.66, -1.2], bevel: 0.01 });
+  // Ladung: rote Fässer, Kisten, Kabel und Spanngurte
+  for (let i = 0; i < 6; i++) {
+    const [x, z] = [((i % 3) - 1) * 0.5, -0.65 - Math.floor(i / 3) * 0.55];
+    m.use('lack', i % 2 ? '#a8321f' : '#8c2a1c').cylinder(0.24, 0.24, 0.72, 16, { at: [x, 0.73, z], bevel: 0.03 });
+    for (const y of [0.92, 1.2]) m.use('metall', '#5b2016').cylinder(0.25, 0.25, 0.035, 16, { at: [x, y, z], bevel: 0 });
+    m.use('metall', DARK).rod([x, 1.45, z], [x * 0.4, 1.56, z - 0.1], 0.018, 4);
+  }
+  m.use('holz', '#8b7550').box(1.3, 0.44, 0.46, { at: [0, 0.73, -1.82], bevel: 0.02 });
+  for (const x of [-0.4, 0, 0.4]) m.use('lack', '#d8b23a').box(0.16, 0.17, 0.02, { at: [x, 0.86, -2.06], bevel: 0 });
+  for (const z of [-0.65, -1.2]) m.use('stoff', '#3b3a30').box(1.66, 0.03, 0.09, { at: [0, 1.46, z], bevel: 0 });
+  m.use('stoff', 'T').box(1.1, 0.02, 0.7, { at: [0, 1.14, 1.42], rot: [0.03, 0, 0], bevel: 0 });
+  m.use('licht', '#ff3a26', 1, 1.2).cylinder(0.07, 0.07, 0.08, 10, { at: [0.45, 1.72, 0.2], bevel: 0 }).set({ glow: 0 });
+  for (const [x, h] of [[-0.55, 1.5], [-0.35, 1.0]] as const) m.use('metall', DARK).rod([x, 1.7, 0.05], [x - 0.08, 1.7 + h, -0.1], 0.013, 4);
+  // Kamerakopf sucht das Ziel
+  const eye = new Mesh();
+  eye.use('metall', DARK).cylinder(0.05, 0.04, 0.34, 8).box(0.34, 0.2, 0.26, { at: [0, 0.34, 0], bevel: 0.03 });
+  eye.use('glas', '#2f7f9c', 1, 0.3).cylinder(0.07, 0.07, 0.03, 12, { at: [-0.07, 0.44, 0.13], rot: FORWARD, bevel: 0 }).cylinder(0.04, 0.04, 0.03, 10, { at: [0.09, 0.44, 0.13], rot: FORWARD, bevel: 0 }).set({ glow: 0 });
+  const at: P3 = [0, 1.7, 0.45];
+  return {
+    name: 'grf-sprengwagen', parts: [{ name: 'hull', mesh: m }, { name: 'turret', mesh: eye, at }, { name: 'gear', mesh: gear }],
+    surface: vehicleSurface({ resolution: 768, livery: GRF_LIVERY, dustAmount: 1.2, dustHeight: 1.1, place: { turret: at }, noBottom: ['hull'], alone: ['gear'], decals: [] }),
+  };
+}
+
 export const GRF_STYLE: Style = { look: 'grf', wall: MUD, stone: MUD_DARK, roof: TIN, trim: '#93432c', gun: '#6b6a48', livery: GRF_LIVERY };
 
 export const GRF_SOURCES: Record<string, () => ModelSource> = {
   'grf-hq': camp, 'grf-raffinerie': smelter, 'grf-kaserne': trainingCamp, 'grf-fabrik': workshop, 'grf-turm': rocketNest, 'grf-labor': tinkerers,
-  'grf-waffe': hideout, 'grf-luftabwehr': flakPit, 'grf-flugfeld': airstrip, 'grf-technical': technical,
+  'grf-waffe': hideout, 'grf-luftabwehr': flakPit, 'grf-flugfeld': airstrip, 'grf-technical': technical, 'grf-sprengwagen': bombTruck,
   'grf-bulldozer': () => weld(bulldozer(), 'bulldozer', (m) => cage(m, 0.95, 1.5, -1.2, 0.2, 0.7)),
   'grf-sammler': () => weld(harvester(), 'sammler', (m) => { cage(m, 1.5, 1.45, -2.5, 0.5, 0.95); luggage(m, 0, 2.68, 0.95, 1.6); }),
   'grf-bulle': () => weld(tank(), 'bulle', (m, t) => { cage(m, 1.86, 0.75, -2.1, 1.7, 0.7); patch(m, 1.72, 0.95, 0.9, 0.4, 0.9, 0); if (t) luggage(t, 0, 0.55, -1.35, 1.4); }),

@@ -6,7 +6,7 @@ import { allied, isSeen } from '../sim/world';
 import type { World } from '../sim/types';
 
 /** Räder statt Ketten. */
-const WHEELS: ReadonlySet<string> = new Set(['fuchs', 'hagel', 'technical', 'taifun', 'transporter', 'sammler', 'lichtlanze', 'wuestenjaeger', 'donnerkeil', 'kampfgespann', 'jaguar']);
+const WHEELS: ReadonlySet<string> = new Set(['fuchs', 'hagel', 'technical', 'sprengwagen', 'taifun', 'kuppel', 'transporter', 'sammler', 'lichtlanze', 'wuestenjaeger', 'donnerkeil', 'kampfgespann', 'jaguar']);
 
 export function ambience(w: World, at: { x: number; z: number; range: number }, heat: number): Partial<Record<Loop, number>> {
   const sum: Partial<Record<Loop, number>> = {};
@@ -18,7 +18,10 @@ export function ambience(w: World, at: { x: number; z: number; range: number }, 
     if (u.dead || !isSeen(w, u)) continue;
     const { armor } = u.def;
     if (u.flight) {
-      if (u.flight.alt > 0.5) add('l-duese', u.x, u.z, 0.5, 1.4);
+      if (u.def.hauler) {
+        // Turbinen: im Stand still, beim Rollen leiser als im Flug
+        if (u.flight.phase !== 'parked' || u.flight.lift) add('l-duese', u.x, u.z, u.flight.alt > 0.5 ? 0.7 : 0.4, 1.7);
+      } else if (u.flight.alt > 0.5) add('l-duese', u.x, u.z, 0.5, 1.4);
     } else if (armor === 'air') add('l-hubschrauber', u.x, u.z, 0.55, 1.4);
     else if (armor === 'ship') add('l-schiff', u.x, u.z, 0.15 + Math.min(1, u.speed / 5) * 0.4);
     else if (armor === 'vehicle') add(WHEELS.has(u.type) ? 'l-laster' : 'l-panzer', u.x, u.z, 0.05 + Math.min(1, u.speed / 6) * 0.34);

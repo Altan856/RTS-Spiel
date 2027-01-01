@@ -5,6 +5,7 @@ import { freeSpot } from './collision';
 import { freeCellNear } from './pathing';
 import type { Crate, Team, World } from './types';
 import { allied, spawnUnit } from './world';
+import { earn } from './income';
 
 export const isEvent = (w: World, kind: EventType): boolean => w.variety?.now?.kind === kind && w.time < w.variety.now.until;
 
@@ -87,7 +88,7 @@ function stepCrates(w: World): void {
     const finder = w.units.find((u) => !u.dead && u.def.armor !== 'air' && u.def.armor !== 'ship' && u.fall <= 0 && Math.hypot(u.x - c.x, u.z - c.z) < EVENT_RULES.reach + u.radius * 0.5);
     if (!finder) continue;
     c.until = 0;
-    if (c.content === 'vorrat') w.money[finder.team] += EVENT_RULES.supplies;
+    if (c.content === 'vorrat') earn(w, finder.team, EVENT_RULES.supplies);
     else for (const [i, type] of EVENT_RULES.tanks.entries()) spawnUnit(w, type, finder.team, ...freeSpot(w, type, c.x + i * 3 * CELL - CELL, c.z), { heading: finder.heading });
     w.emit({ type: 'crateTaken', team: finder.team, content: c.content, amount: c.content === 'vorrat' ? EVENT_RULES.supplies : EVENT_RULES.tanks.length, x: c.x, z: c.z });
   }
@@ -106,7 +107,7 @@ function stepZones(w: World): void {
       [zone.side, zone.progress] = [side, 0];
       w.emit({ type: 'zoneTaken', side, name: zone.name, x: zone.x, z: zone.z });
     }
-    if (zone.side === null || w.time < ZONES.opens) continue;
+    if (zone.side === null || w.time < Math.max(ZONES.opens, w.truce)) continue;
     v.points[zone.side] = (v.points[zone.side] ?? 0) + 1;
     if (v.points[zone.side]! >= ZONES.points) w.result = zone.side === w.sides[0] ? 1 : -1;
   }

@@ -1,5 +1,6 @@
 /** Hauptmenü mit Unterseiten, dazu Pause und Ergebnis. Der Aufbau der Seiten steht in index.html. */
 import { trainingDone } from '../app/training';
+import { TEST_TOOLS } from '../data/testTools';
 import type { GameAudio } from '../audio/audio';
 import { SPEEDS } from '../data/match';
 import { type Track, TRACKS } from '../data/music';
@@ -8,28 +9,36 @@ import type { Pictures } from '../render/thumbnails';
 import type { Ladder } from '../app/progress';
 import { CampaignPages } from './campaign';
 import { byId, press, setText } from './dom';
-import { Lobby, type MatchChoice } from './lobby';
+import { MAPS, type MapType } from '../data/map';
+import { type Fighter, lineupHtml } from './lineup';
+import { Lobby, mapPicture, type MatchChoice } from './lobby';
+import { mountFlags } from './waveFlags';
 
 /** Füllt den Ladebalken. */
-export function showProgress(share: number): void {
+export function showProgress(share: number, text = `Lädt … ${Math.round(share * 100)} %`): void {
   const bar = byId('load');
   bar.style.setProperty('--anteil', `${share * 100}%`);
-  setText(bar.querySelector('span')!, `Lädt … ${Math.round(share * 100)} %`);
+  setText(bar.querySelector('span')!, text);
 }
 
 interface MenuHooks {
   start(choice: MatchChoice): void;
   resume(): void;
   startBenchmark(preset: BenchmarkPreset): void;
+  startProbe(): void;
   startShowcase(): void;
   startTraining(): void;
   /** Zurück zum Hauptmenü. */
   home(): void;
+  /** Laden abbrechen. */
+  cancelLoading(): void;
   setQuality(setting: QualitySetting): void;
   /** Tempo der laufenden Partie. */
   setSpeed(factor: number): void;
   mission(campaign: number, index: number): void;
   challenge(l: Ladder): void;
+  /** Seite gewechselt. Wer den Raum verlässt, trennt die Verbindung. */
+  moved(page: string): void;
 }
 
 /** Seiten, mit denen das Menü beginnen kann. */
@@ -45,18 +54,20 @@ export class Menu {
   /** Überschrift und Text der Startseite dieses Menüs. */
   private title = byId('mT').textContent ?? '';
   private text = byId('mP').textContent ?? '';
+  private moved: (page: string) => void = () => undefined;
   private readonly mainTitle = this.title;
   private readonly mainText = this.text;
 
-  constructor(private readonly audio: GameAudio, hooks: MenuHooks, thumbnails: Pictures) {
+  constructor(private readonly audio: GameAudio, private readonly hooks: MenuHooks, thumbnails: Pictures) {
     this.lobby = new Lobby(thumbnails, (choice) => hooks.start(choice));
     this.campaign = new CampaignPages(hooks);
+    this.moved = (page) => hooks.moved(page);
     this.root.addEventListener('click', (e) => this.click(e, hooks));
-    byId('back').onclick = () => this.back();
+    byId('back').onclick = () => this.stepBack();
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Escape' && !this.root.hidden && this.path.length > 1) {
+      if (e.code === 'Escape' && !this.root.hidden && (this.loadingNow || this.path.length > 1)) {
         e.stopImmediatePropagation();
-        this.back();
+        this.stepBack();
       }
     }, true);
     byId('speedNow').innerHTML = SPEEDS.map((x, i) => `<button data-v="${i}">${x.name}</button>`).join('');
@@ -68,10 +79,12 @@ export class Menu {
     };
     for (const id of ['cont', 'load1', 'resume']) byId(id).onclick = () => hooks.resume();
     byId('bench').onclick = () => hooks.startBenchmark(BENCHMARK.presets.gemischt);
+    byId('probe').onclick = () => hooks.startProbe();
     byId('benchTanks').onclick = () => hooks.startBenchmark(BENCHMARK.presets.panzer);
     byId('show').onclick = () => hooks.startShowcase();
     for (const id of ['learn', 'learnAgain']) byId(id).onclick = () => hooks.startTraining();
     byId('learn').hidden = trainingDone();
+    byId('sandbox').hidden = !TEST_TOOLS.sandbox;
     byId('quality').onclick = (e) => {
       const q = (e.target as HTMLElement).dataset.q as QualitySetting | undefined;
       if (q) hooks.setQuality(q);
@@ -137,12 +150,26 @@ export class Menu {
     if (!button) return;
     const { go, soon } = button.dataset;
     setText(byId('soon'), soon ?? '');
+    if (go === 'skirmish') this.lobby.setSandbox('sandbox' in button.dataset);
     if (go) this.show([...this.path, go]);
     else if ('home' in button.dataset) hooks.home();
   }
 
-  private back(): void {
-    this.show(this.path.slice(0, -1));
+  private get loadingNow(): boolean {
+    return this.root.classList.contains('loading');
+  }
+
+  /** Einen Schritt zurück: Laden abbrechen, eine Seite zurück, weiterspielen oder zum Hauptmenü. false = schon ganz am Anfang. */
+  stepBack(): boolean {
+    if (this.root.hidden) return false;
+    if (this.loadingNow) {
+      if (!this.started) return false;
+      this.hooks.cancelLoading();
+    } else if (this.path.length > 1) this.show(this.path.slice(0, -1));
+    else if (this.path[0] === 'pause') this.hooks.resume();
+    else if (this.path[0] === 'result') this.hooks.home();
+    else return false;
+    return true;
   }
 
   private show(path: string[]): void {
@@ -154,23 +181,42 @@ export class Menu {
     const start = path.length === 1;
     this.root.dataset.page = name;
     this.root.classList.toggle('sub', !start);
+    this.root.classList.toggle('brand', name === 'main');
     setText(byId('mT'), start ? this.title : page.dataset.title!);
     setText(byId('mP'), start ? this.text : '');
     byId('back').hidden = start;
     this.root.scrollTop = 0;
+    this.moved(name);
     if (name === 'skirmish') this.lobby.open();
     if (name === 'campaign') this.campaign.showCampaign();
     if (name === 'challenge') this.campaign.showChallenge();
   }
 
   /** Ladebalken, während die Modelle eines Landes geholt werden. */
-  showLoading(share: number | null): void {
+  showLoading(share: number | null, text?: string): void {
     this.root.classList.toggle('loading', share !== null);
-    if (share !== null) showProgress(share);
+    // Beim Fortsetzen vom Hauptmenü aus gibt es sonst keinen Knopf zum Abbrechen
+    byId('back').hidden = share === null && this.path.length === 1;
+    if (share !== null) showProgress(share, text);
   }
+  /** Wer gegen wen auf welcher Karte: steht beim Laden unter dem Balken. null = nichts zeigen. */
+  showMatch(list: readonly Fighter[] | null, map?: MapType): void {
+    const box = byId('loadMatch');
+    box.hidden = !list;
+    if (!list || !map) {
+      box.textContent = '';
+      return;
+    }
+    box.innerHTML = `${lineupHtml(list)}<figure><img alt="" src="${mapPicture(map)}"><figcaption><b>${MAPS[map].name}</b>${MAPS[map].text}</figcaption></figure>`;
+    mountFlags(box);
+  }
+
+  /** Erstes Laden der Seite ist vorbei. */
+  private started = false;
 
   /** Laden ist abgeschlossen. */
   ready(canResume: boolean): void {
+    this.started = true;
     this.root.classList.remove('loading');
     this.showSaved(canResume);
   }
@@ -209,5 +255,18 @@ export class Menu {
 
   close(): void {
     this.root.hidden = true;
+  }
+
+  /** Direkt zu einer Unterseite, mit richtigem Weg zurück. */
+  goTo(page: string): void {
+    this.title = this.mainTitle;
+    this.text = this.mainText;
+    this.show(page === 'multi' ? ['main', 'multi'] : ['main', 'multi', page]);
+    this.root.hidden = false;
+  }
+
+  /** Im Mehrspieler gelten andere Regeln: kein Tempo und kein Spielstand. */
+  setOnline(on: boolean): void {
+    this.root.classList.toggle('online', on);
   }
 }

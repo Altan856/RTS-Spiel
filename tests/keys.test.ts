@@ -19,3 +19,8 @@ it('tauscht belegte Tasten, statt sie doppelt zu vergeben', () => {
   expect(keys.actionFor('KeyA')).toBe('attackMove');
   expect(keys.label('card1')).toBe('Y');
 });
+
+it('wählt mit Q, W und E wie in klassischen Strategiespielen', () => {
+  const keys = new KeyBindings();
+  expect([keys.actionFor('KeyQ'), keys.actionFor('KeyW'), keys.actionFor('KeyE'), keys.actionFor('KeyG')]).toEqual(['army', 'airforce', 'same', 'guard']);
+});

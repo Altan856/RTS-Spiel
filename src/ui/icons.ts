@@ -31,11 +31,12 @@ export const POWER_ICONS: Record<PowerType, string> = {
   sturm: card('M8 20l28 30L8 80h20l28-30-28-30zM46 20l28 30-28 30h20l28-30-28-30z'),
   reserve: card('M10 34h34l8-14h26l10 14v16H10zM52 26l44-10v7L56 34zM4 54h92l-8 26H12zM22 62a6 6 0 1 0 .1 0zM42 62a6 6 0 1 0 .1 0zM62 62a6 6 0 1 0 .1 0zM80 62a6 6 0 1 0 .1 0z').replace('<path', '<path fill-rule="evenodd"'),
   nachschub: card('M50 4l42 20v46L50 94 8 70V24zM50 16L24 28l26 12 26-12zM18 38v26l26 14V50zM82 38L56 50v28l26-14z').replace('<path', '<path fill-rule="evenodd"'),
-  atomrakete: card('M50 2c12 14 16 28 16 44v20l14 14v10L62 84H38L20 90V80l14-14V46C34 30 38 16 50 2zM50 34a9 9 0 1 0 .1 0zM42 88h16l-8 12z', '#ff8a66').replace('<path', '<path fill-rule="evenodd"'),
 };
 
 const RED = '#ff8a66';
 const SOFT = '#ffd98a';
+/** Startrampe: aufsteigende Rakete mit Feuerstrahl. */
+export const MISSILE_ICON = card('M50 2c10 10 14 22 14 34v24l12 12v12l-16-8H40l-16 8V72l12-12V36C36 24 40 12 50 2zM50 24a6 6 0 1 0 .1 0zM42 80h16l-3 14-5-6-5 6z', RED);
 export const SUPER_ICONS: Record<SuperweaponType, string> = {
   einschlag: card('M62 0l-8 44 14-10-6 22 20-6-16 18 28 6-28 6 14 16-20-8-2 22-10-20-16 14 6-20-26 2 22-12-18-14 22 4z', RED),
   teppich: card('M50 4l44 34-10 4-20-10-14 14-14-14-20 10-10-4zM24 58l6 14-6 12-6-12zM50 62l6 14-6 12-6-12zM76 58l6 14-6 12-6-12z', RED),
@@ -57,10 +58,13 @@ export const KIND_ICONS = {
   soldaten: line('<path d="M7.500 9a4.500 4.500 0 0 1 9 0M6 9h12M9 9v2a3 3 0 0 0 6 0V9M4 22c0-5 3-7 8-7s8 2 8 7"/>'),
   luft: line('<path d="M12 2l2 7 8 5v2l-8-2v4l3 2v2l-5-1-5 1v-2l3-2v-4l-8 2v-2l8-5z"/>'),
   schiffe: line('<path d="M3 14h18l-3 6H6zM7 14V9h7l3 5M10 9V4h2v5M2 22c2-1.500 4-1.500 6 0 2-1.500 4-1.500 6 0 2-1.500 4-1.500 6 0"/>'),
+  traeger: line('<path d="M2 13h20l-2 5H5zM14 13V8h4v5M4 10h7M7 8l4 2-4 2M2 22c2-1.500 4-1.500 6 0 2-1.500 4-1.500 6 0 2-1.500 4-1.500 6 0"/>'),
+  boote: line('<path d="M3 9h14l4 3v4H5zM17 9v7M7 9V6h2v3M11 9V6h2v3M2 21c2-1.500 4-1.500 6 0 2-1.500 4-1.500 6 0 2-1.500 4-1.500 6 0"/>'),
 };
 
 export const SHAPE_ICONS = {
   linie: line('<path fill="currentColor" d="M1.5 6h3v3h-3zM7 6h3v3h-3zM12.5 6h3v3h-3zM18 6h3v3h-3z"/><path d="M4 12h3v3h-3zM10.5 12h3v3h-3zM17 12h3v3h-3z"/>'),
+  offen: line('<path fill="currentColor" d="M2 3h3v3H2zM10.5 3h3v3h-3zM19 3h3v3h-3z"/><path d="M6.2 10.5h3v3h-3zM14.8 10.5h3v3h-3zM2 18h3v3H2zM10.5 18h3v3h-3zM19 18h3v3h-3z"/>'),
   kolonne: line('<path fill="currentColor" d="M7 1.5h3v3h-3zM13.5 1.5h3v3h-3z"/><path d="M7 7.5h3v3h-3zM13.5 7.5h3v3h-3zM7 13.5h3v3h-3zM13.5 13.5h3v3h-3zM7 19.5h3v3h-3zM13.5 19.5h3v3h-3z"/>'),
   karree: line('<path fill="currentColor" d="M3 3h3v3h-3zM10.5 3h3v3h-3zM18 3h3v3h-3zM3 10.5h3v3h-3zM18 10.5h3v3h-3zM3 18h3v3h-3zM10.5 18h3v3h-3zM18 18h3v3h-3z"/><path d="M10.5 10.5h3v3h-3z"/>'),
   aus: line('<path d="M6 6l12 12M18 6L6 18"/>'),
@@ -72,14 +76,19 @@ export const COMMAND_ICONS: Record<string, string> = {
   cBase: line('<path d="M3 21V10l9-6 9 6v11M9 21v-6h6v6M12 4V1h5v3"/>'),
   cAm: line('<path d="M4 20L18 6M13 5l7-1-1 7M4 14l6 6M3 21l2-2"/>'),
   cGuard: line('<path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>'),
+  cEscort: line('<path d="M9 13h6l-1 4h-4z"/><path d="M12 13V9"/><path d="M12 2v3M10.500 3.500L12 5l1.500-1.500M12 22v-3M10.500 20.500L12 19l1.500 1.500M2 13h3M3.500 11.500L5 13l-1.500 1.500M22 13h-3M20.500 11.500L19 13l1.500 1.500"/>'),
+  cSide: line('<path d="M4 8h14l-4-4M20 16H6l4 4"/>'),
+  cFoes: line('<rect x="5" y="7" width="14" height="11"/><path d="M12 7V3M9 12h.01M15 12h.01M9 15h6M2 11v4M22 11v4"/>'),
+  cErase: line('<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5M9.500 9.500l5 5M14.500 9.500l-5 5"/>'),
   cDeck: line('<path d="M2 15h20l-3 5H6z"/><path d="M15 15v-4h3v4"/><path d="M4 9h7M8 6l3 3-3 3M20 6h-6"/>'),
-  cJets: line('<path d="M2 19h20l-3 3H5zM12 2l1.5 5 6 4v1.6l-6-1.4v2.8l2 1.6v1l-3.500-.8-3.500.8v-1l2-1.6v-2.800l-6 1.400V11l6-4z"/>'),
+  cSail: line('<path d="M3 14h18l-3 6H6z"/><path d="M12 14V4M12 4l6 7h-6M9 14V9"/>'),
   cForm: line('<path d="M12 2l3 4H9zM6 10l3 4H3zM18 10l3 4h-6zM6 18l3 4H3zM12 18l3 4H9zM18 18l3 4h-6z"/>'),
   cStop: line('<path d="M8 2.5h8l5.5 5.5v8L16 21.5H8L2.5 16V8z"/><path d="M8 12h8"/>'),
   cStance: line('<circle cx="12" cy="12" r="7"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6"/>'),
   cRep: line('<path d="M14 6a5 5 0 0 1 7-3l-3 3 1 2 2 1 3-3a5 5 0 0 1-7 6L8 21a2.5 2.5 0 0 1-4-4l9-8a5 5 0 0 1 1-3z" transform="translate(-1.5 0)"/>'),
   cTurn: line('<path d="M20 12a8 8 0 1 1-3-6.2M20 2v5h-5"/>'),
   cEvac: line('<path d="M10 3H4v18h6M9 12h12M16 7l5 5-5 5"/>'),
+  cGate: line('<path d="M3 21V7l3-3h1v17M21 21V7l-3-3h-1v17M7 9h10M7 21h10"/><path d="M12 19v-6M9.500 15l2.500-2.500 2.500 2.500"/>'),
   cSell: line('<circle cx="12" cy="12" r="9"/><path d="M15 8.5c-1-1-5-1.5-5.5.5-.5 2.5 5.5 1.5 5 4-.5 2-4.5 1.5-6 0M12 5v14"/>'),
   cNone: line('<path d="M5 5l14 14M19 5L5 19"/>'),
 };
@@ -92,11 +101,15 @@ export const STANCE_ICONS = {
 
 export const TAB_ICONS = {
   b: line('<path d="M3 21V9l6 4V9l6 4V4h6v17zM7 17h2M12 17h2M17 17h1"/>'),
+  d: line('<path d="M12 2l8 3v6c0 5.500-3.500 9-8 11-4.500-2-8-5.500-8-11V5zM12 7v9M8 11.500h8"/>'),
+  i: KIND_ICONS.soldaten,
   u: KIND_ICONS.panzer,
   a: KIND_ICONS.luft,
   s: line('<path d="M3 14h18l-3 6H6zM7 14V9h7l3 5M10 9V4h2v5M2 22c2-1.5 4-1.5 6 0 2-1.5 4-1.5 6 0 2-1.5 4-1.5 6 0"/>'),
   g: line('<path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21l1.4-7L2 9.3l7-.8z"/>'),
 };
+
+export const BOARD_ICON = card('M50 4l12 26 28 4-20 20 5 28-25-14-25 14 5-28-20-20 28-4z', '#ffd27a');
 
 /** Verbesserungen im Techzentrum. */
 export const UPGRADE_ICONS: Record<UpgradeType, string> = {

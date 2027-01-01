@@ -411,7 +411,7 @@ function scoutHelicopter(): ModelSource {
     m.use('licht', s > 0 ? '#42e07a' : '#ff4030', 1, 0.9).box(0.06, 0.05, 0.08, { at: [s * 1.85, 0.42, -0.25], bevel: 0 }).set({ glow: 0 });
   }
   m.use('lack', 'H').box(0.1, 1.2, 0.7, { at: [0, 0.75, -4.6], top: [0.8, 0.6], shift: [0, -0.4], bevel: 0.03 });
-  for (let k = 0; k < 4; k++) m.use('metall', DARK).box(0.03, 0.82, 0.12, { at: [0.2, 1.6, -4.85], rot: [0.5 + (k * Math.PI) / 2, 0, 0], bevel: 0 });
+  m.tailRotor([0.2, 1.6, -4.85], [0, 1, 2, 3].map((k) => 0.5 + (k * Math.PI) / 2), 0.82, 0.12, DARK);
   // Bug: runde Sensorkugel und Kanone
   m.use('lack', BLUE_GREY).lathe([[0, -0.2], [0.15, -0.13], [0.2, 0], [0.15, 0.13], [0, 0.2]], 14, { at: [0, 0.02, 2.95] });
   m.use('glas', RED_EYE, 1, 0.4).cylinder(0.09, 0.09, 0.02, 12, { at: [0, 0.02, 3.14], ...along, bevel: 0 }).set({ glow: 0 });

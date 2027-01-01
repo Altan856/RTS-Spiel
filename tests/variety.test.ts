@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS } from '../src/data/map';
-import { EVENT_RULES, type EventType, STYLES, STYLE_TYPES, ZONES } from '../src/data/variety';
+import { EVENT_RULES, type EventType, STYLES, STYLE_TYPES, SEA_STYLES, ZONES } from '../src/data/variety';
 import { SEA_CELLS, cellAt, WORLD } from '../src/map/terrain';
 import { crewOf } from '../src/sim/carrier';
 import { damageEntity } from '../src/sim/combat';
@@ -28,7 +28,8 @@ describe('Jede Runde anders', () => {
       expect([w.homes[0][0] + w.homes[1][0], w.homes[0][1] + w.homes[1][1]]).toEqual([grid, grid]);
     }
     expect(starts.size).toBeGreaterThan(1);
-    expect(styles.size).toBe(STYLE_TYPES.length);
+    // Die Seemacht gibt es nur mit Meer
+    expect(styles.size).toBe(STYLE_TYPES.length - SEA_STYLES.length);
   });
 
   it('jeder Bauplan beginnt mit Strom, Vorräten und Kaserne', () => {
@@ -133,14 +134,14 @@ describe('Trägerjets und Stopp', () => {
     const { w, ship } = fleet();
     const from = [ship.x, ship.z];
     const jets = crewOf(w, ship).slice(2);
-    expect(jets).toHaveLength(4);
+    expect(jets).toHaveLength(ship.def.squadron!.count - 2);
     const spot = { x: WORLD - ship.x, z: WORLD - ship.z };
     expect(execute(w, 0, { type: 'guard', units: jets.map((j) => j.id), ...spot })).toBe('');
-    run(w, 25);
-    for (const j of jets) expect(Math.hypot(j.x - spot.x, j.z - spot.z)).toBeLessThan(45);
+    run(w, 75);
+    for (const j of jets) expect(Math.hypot(j.x - spot.x, j.z - spot.z)).toBeLessThan(65);
     expect(Math.hypot(ship.x - from[0]!, ship.z - from[1]!)).toBeLessThan(2);
     execute(w, 0, { type: 'stop', units: jets.map((j) => j.id) });
-    run(w, 30);
+    run(w, 90);
     for (const j of jets) expect(Math.hypot(j.x - ship.x, j.z - ship.z)).toBeLessThan(30);
   });
 

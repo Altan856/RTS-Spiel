@@ -83,10 +83,10 @@ Als App für Android und iOS und als PC-Version auf Steam, alles aus einem Code.
 ### 8. In-Game-Käufe
 Kommen ganz zuletzt und nur ohne Pay-to-win: Käufe geben nie einen Vorteil im Spiel.
 
-Multiplayer kommt frühestens nach Meilenstein 6 und nur, wenn das Einzelspiel steht.
+Mehrspieler: am 27.12. vom Nutzer freigegeben, siehe Punkt 136 der Arbeitsliste.
 
 ## Arbeitsliste
-Vom Nutzer freigegeben: alles bis einschließlich Meilenstein 6 am Stück bauen, danach auf seine Rückmeldung warten. Meilenstein 7 und 8 noch nicht anfangen.
+Vom Nutzer freigegeben: alles bis einschließlich Meilenstein 6 am Stück bauen, danach auf seine Rückmeldung warten. Meilenstein 7 und 8 hat er am 27.12. ebenfalls freigegeben.
 Nach jedem Punkt: Tests, Bild ansehen, Commit, Push, Haken setzen.
 
 - [x] 1. Bedienung: Klick auf ein Gebäude zeigt, was es baut. Truppen leichter treffen, Gruppen mit Knöpfen, Haltung (angreifen, Stellung halten, Feuer einstellen)
@@ -200,7 +200,162 @@ Siebte Runde, Rückmeldung vom Handy am 27.12. Meilenstein 7 und 8 bleiben zu.
 - [x] 88. Landschaft: Gras in 3D, Hügel, Krater, tiefe Spuren
 - [x] 89. Kamera näher, wird beim Heranzoomen flacher
 - [x] 90. Aufgenommene Funksprüche und Ansagen statt der Stimme des Geräts
-- [ ] 91. Bessere Soldatenbewegungen
+- [x] 91. Bessere Soldatenbewegungen: gehen, nachladen, Deckung, Trägheit beim Drehen und Anlaufen
+- [x] 92. Mauern zum Ziehen, Preis und Bauzeit nach Länge, Soldaten gehen dahinter in Deckung
+- [x] 93. Gebäude auf einen Blick erkennbar: größer im Verhältnis zu den Truppen, gepflasterter Hof mit Rand in Teamfarbe und einem Zeichen je Aufgabe, ruhigeres Licht
+- [x] 94. Flugabwehr wie im Film: zusätzliche Raketen und Sprengwolken neben dem Flugzeug, an Land und auf Schiffen. Schaden macht nur der echte Schuss
+- [x] 95. Im Hintergrund ist das Spiel vollkommen still, die Musik geht danach an derselben Stelle weiter
+- [x] 96. Schiffe schlank wie echte, mit Teamfarbe, Bugwelle und Kielwasser. Wasser dunkler mit Spiegelung und Brandung
+- [x] 97. Landungsboot: holt Truppen selbst am Strand ab, Bugklappe öffnet sich, sichtbare Besatzung, alle stürmen heraus. Trägt auch zwei Fahrzeuge
+- [x] 98. Mauern: weiter weg gezoomt, mehrere Linien zeichnen, erst „Bauen“ setzt alle
+- [x] 99. Jäger mit eigener Rolle: sechs Raketen auf verschiedene Ziele in einem Überflug
+- [x] 100. Flakbatterie: Sprenggranaten am Himmel, Schaden an allen Flugzeugen in der Nähe. Auch die Geschütztürme der Schiffe schießen damit
+- [x] 101. Fünf neue Karten, vier mit viel Wasser
+- [x] 102. Tor für Mauern, Computergegner baut Mauern
+- [x] 103. Fahrbare Fernabwehr für alle Länder: vier Startrohre, die sich im Stand aufrichten, eigenes Radar, größere Reichweite für alle Flugabwehr
+- [x] 104. Russland mit eigenen Panzern, Jets und Hubschraubern
+- [x] 105. Hubschrauber mit Raketensalven und Bordkanone, Jets halten in der Luft und am Flughafen Abstand
+- [x] 106. Aufklärungsdrohne für jedes Land
+- [x] 107. Eigene Panzer, Jets und Hubschrauber für die übrigen acht Länder
+- [x] 108. Eigene Haubitzen, Raketenwerfer, Flugabwehrpanzer und Spähwagen für Russland und die acht Länder
+- [x] 109. Computergegner setzt vor allem auf das Fachgebiet seines Generals
+- [x] 110. Computergegner baut auch an entfernten Küsten Häfen (Nordfjord, Meerenge)
+- [x] 111. Handy: Bauknöpfe in der Leiste statt im Spielfeld, keine Bautipps mehr, Karten zum Wegklappen, Namen nicht abgeschnitten
+- [x] 112. Karten mit eigenem Reiter im Gefecht, gewählte Karte steht über dem Startknopf
+- [x] 113. Angriffspläne des Computers: Zange, Ablenkung, Belagerung, Hubschrauberschwarm, Sturm, mit Luftunterstützung
+- [x] 114. Unbemannte Sprengfahrzeuge (GRF) und Sturzdrohnen vom Träger (Japan)
+- [x] 115. Luftlandestaffel: vier Transportflugzeuge, zwanzig Fallschirmjäger. Hubschrauber setzen im Flug am Schirm ab
+- [x] 116. Insassen: Zahl über Fahrzeugen und Bunkern, einzeln aussteigen lassen
+- [x] 117. Kritische Treffer bei Raketen
+- [x] 118. Zehn neue Karten, größer, darunter Großstädte mit festen Basen und offenes Meer
+- [x] 119. Napalm und Explosionen realistischer
+- [x] 120. Fehlende Animationen: Propeller der Bomber, Heckrotoren und Schiffsradare drehen sich, wer im Feuer steht, brennt
+- [x] 121. Fahrzeuge springen mit Fallschirmen aus den Luftlandeflugzeugen
+- [x] 122. Einsteigen geprüft: jede Einheit, jedes Haus, jede Karte. Zugebaute Höfe geöffnet, Trupps verkeilen sich nicht mehr in Gassen
+- [x] 123. Transportflugplatz: bis zu vier Flugzeuge kommen von der nächsten Kartenkante, laden über die Heckrampe (20 Soldaten oder 4 Fahrzeuge je Flugzeug), Luftlandung in Formation, auch für den Computer
+- [x] 124. Abstürze: Triebwerksbrand, Trümmer, Aufschlag mit Schleifspur, Schleudersitz, einige Soldaten springen noch ab
+- [x] 125. Flugabwehr schießt weiter, trifft außen selten und nah am meisten
+- [x] 126. Rauchspuren hinter Raketen und Erdfontänen bei Einschlägen
+
+Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kampagne und die Meilensteine 7 und 8 freigegeben („Hauptsache es steht etwas“).
+- [x] 127. Optimierung: halb so viele Dreiecke in großen Schlachten, schnelleres Laden der Panzer, weniger Daten je Bild
+- [x] 128. Schnellwahl nimmt zuerst nur, was im Bild ist, ein zweiter Tipp alle
+- [x] 129. Gelandete Fallschirmjäger greifen von selbst an
+- [x] 130. Bomber werfen viele kleine Bomben bei gleichem Gesamtschaden
+- [x] 131. Torpedos: Zerstörer und Patrouillenboote mit Torpedorohren, Jets lassen sich am Flughafen umrüsten (Raketen, Bomben, Lenkbomben, Torpedos), auch der Computer
+- [x] 132. Volltreffer: Raketen zerstören Jets meist sofort, Panzer von hinten oft. Dafür mehr Täuschkörper und bessere Ausweichmanöver
+- [x] 133. Schiffe: Lecks nach Torpedotreffern, Munitionskammer, brennendes Flugdeck, Abwehr gegen Raketen und Torpedos
+- [x] 134. Startplatz auf der Karte wählen, sechs kleine Karten mit vier statt zwei Plätzen
+- [x] 135. Städte: ungleiche Blöcke, Allee, Zentrum mit Hochhäusern, fünf neue Gebäude, eigene Farbe, Höhe und Ausrichtung je Haus, Passanten, die bei Schüssen fliehen
+- [x] 136. Mehrspieler für zwei: Raum mit Code oder Link, schnelles Spiel, gegeneinander oder zusammen gegen zwei Computer. Gleichschritt mit eigenen, überall gleichen Rechenfunktionen, von selbst wieder angeglichen
+- [x] 137. Kampagne: fünf Länder, 22 Missionen, neue Ziele (Schiffe versenken, Gebiet erreichen, Frist)
+- [x] 138. Meilenstein 7, Grundlage: Android-App (Testversion) sowie Windows- und Linux-Version entstehen automatisch auf GitHub aus demselben Code. Offen: Konten bei Google, Apple und Steam, Signatur, iOS (braucht ein Apple-Entwicklerkonto), Größe unter die Grenze der Stores bringen
+- [x] 139. Meilenstein 8, Grundlage: Ausrüstungskammer mit Lackierungen, Raketenspuren und Fallschirmen, nur Aussehen. Freischalten mit Orden fürs Spielen. Offen: Bezahlen, das geht erst mit den Konten der Stores
+- [x] 140. Vier neue Karten: Altstadt, Inselstadt, Drei Städte, Polarhafen
+- [x] 141. Schneller Start: Vor dem Gefecht lädt nur das eigene Land, Handys bekommen halb so große Texturen, einmal Geladenes bleibt im Browser. Die Zurück-Taste geht im Menü, beim Laden und im Spiel einen Schritt zurück
+- [x] 142. Reparatur ruht unter Beschuss und fängt nur ein Viertel des Schadens ab. Neue Truppen gehen in ein Gebäude, wenn der Sammelpunkt darauf liegt
+- [x] 143. Raketen mit sichtbarer Flugbahn, Raketenabwehr, Fernabwehr gegen Atomraketen, Startrampe für eigene Langstreckenraketen
+- [x] 144. Neue Anlagen gegen Bodentruppen: Panzerabwehr und Schnellfeuerstellung, dazu stärkere Türme und Bunker
+- [x] 145. Maßstab: Karten rund ein Viertel größer, Straßen und Brücken 11 bis 16 Meter breit, Fahrzeuge bevorzugen Straßen, Hauptgebäude 20 Prozent größer, Kamera näher
+- [x] 146. Teams mit Flaggen in Lobby und Ladebildschirm, Truppenbilder mit Hintergrund und Waffe, Bestückung der Jets als Karten
+- [x] 147. Neuer Schwerbomber, reparierter Tarnkappenbomber, schwer bewaffnete Hubschrauber mit Rotorscheiben, Kondensstreifen
+- [x] 148. Friedenszeit: 0, 3, 5, 10 oder 15 Minuten kann niemand angreifen, danach greifen die Computer gestaffelt und mit begrenzter erster Welle an
+- [x] 149. Ruckler: Shader und Modelle vor dem Start vorbereitet, Detailstufen in eigenem Thread, Wegfelder nur so weit wie nötig, schnellere Bauplatzsuche
+- [x] 150. Eigene Baukörper für jedes Land: Hauptquartier, Fabrik, Kaserne, Raffinerie, Labor, Raketenzentrale, Türme, Abwehranlagen, Bunker und Startrampe, dazu ein eigener schwerer Bomber
+- [x] 151. Grafik: Feuerschein auf Boden, Fahrzeugen und Häusern, echte Wellen mit schaukelnden Schiffen, Dunst und goldenes Abendlicht, Dampf über den Flügeln in engen Kurven
+- [x] 152. Genaue Analyse im Leistungstest: schaltet reihum Teile des Bildes ab und zeigt, was das Gerät bremst
+- [ ] 153. Leistungsziel auf dem Testlaptop erreichen (gemessen: rund 31 Bilder/s, langsamste 1 % 13 bis 14)
+- [x] 154. Tasten wie in klassischen Strategiespielen: Q, W, E, R, T wählen Truppen, A, S, D, F, G befehlen, Strg oder Umschalt + Zahl merkt Gruppen. Die Kamera springt beim Auswählen nicht mehr, Enter fährt weich hin
+- [x] 155. Leiste nach Gattung: Gebäude, Abwehr, Soldaten, Fahrzeuge, Luft, See, General. Größere Bilder, ein großes Bild beim Darüberfahren, die Auswahl öffnet ihre Gattung
+- [x] 156. Sechs Soldatenarten statt acht, weniger Abwehranlagen. Pionier und Kommandosoldat gibt es nur noch in Missionen
+- [x] 157. Raketenabwehr abgeschwächt: 8 statt 20 Abfangraketen, kleinerer Umkreis, trifft seltener, höchstens drei je Seite
+- [x] 158. Atombombe als Superwaffe der Waffenzentrale statt als Fähigkeit
+- [x] 159. Kurze Aufklärung am Ziel von Fähigkeiten, Raketen und Superwaffen, unter schweren Raketen auch entlang der Strecke
+- [x] 160. Rangtafel des Generals: Fähigkeiten als Zeilen, Ränge als Spalten
+- [x] 161. Landungsboote: jedes mit eigenem Liegeplatz am Strand, gerades Einlaufen, Aussteigen für alle gewählten zugleich
+- [x] 162. Eigene Steuerung für Schiffe: schaut Sekunden voraus, hält im Verband die Bahn, kreist nicht mehr um das Ziel
+- [x] 163. Großer Flugzeugträger mit acht Jets: schräge Stellplätze, paarweiser Katapultstart, Landung auf dem Schrägdeck mit Fangseil. Jets bleiben am Kartenrand nicht mehr hängen
+- [x] 164. Größere Kriegsschiffe und neuer Hafen mit Trockendock, Hammerkran, Leitturm und Containerlager
+- [x] 165. Fahrzeuge fahren in Gruppen ruhiger: Kolonne statt gegenseitigem Ausweichen, jeder behält am Ziel seinen Platz in der Gruppe
+- [x] 166. Kombinierte Abwehranlagen: Bollwerk, Panzerbrecher und Himmelswall, je ein großer Turm mit zwei selbst zielenden Stellungen. Abfangschild und Radarturm Adlerauge mit Feuerleitung
+- [x] 167. Klang überarbeiten (siehe 190 und 191)
+- [x] 168. Träger startet auch mit brennendem Deck, nur langsamer. Der Brand ist zu sehen und wird gemeldet, die Besatzung flickt in ruhigen Momenten. Große Schiffe halten Abstand zum Strand
+- [x] 169. Neuer Name „Warhead Marshals“ und animierter Einstieg beim Laden, Emblem im Hauptmenü, neues App-Symbol
+- [ ] 170. Vor der Veröffentlichung: Namen auf Markenrechte prüfen lassen
+- [x] 171. Schlachtschiff neu gezeichnet: schlanker Rumpf, zwei Drillingstürme mit hebbaren Rohren, Gittermast. Große Schiffe legen sich im Gefecht breitseits, damit alle Türme feuern. Träger kleiner
+- [x] 172. Träger: Bordjets so groß wie die vom Flughafen, Start mit hörbarem Nachbrenner. „Bereich sichern“ gilt, bis man Stopp drückt, auch nach Verlusten. Jeder Klick schickt die Jets, das Schiff fährt nur mit „Schiff fahren“
+- [x] 173. Computergegner kommt vor allem am Boden, Fallschirmtruppen sind seltener und kleiner
+- [x] 174. Alle Karten neu: 15 statt 28, größer und jede mit eigener Idee. Sechs Landkarten, fünf mit Meer und Brücken, vier fast nur aus Wasser
+- [x] 175. Hohe Schrägseilbrücken: oben fahren Panzer, darunter Schiffe. Sehr hohe Masten fahren beim Durchfahren ein
+- [x] 176. Städte erobern: Wer die Mitte hält, bekommt jede Minute ein Fahrzeug und Vorräte. Auch der Computer besetzt sie
+- [x] 177. Computergegner setzt auf Inselkarten Panzer mit Landungsbooten über, statt nur mit dem Fallschirm zu kommen
+- [x] 178. Jets kreisen nicht mehr endlos um Ziele, die dicht neben ihnen liegen, sondern holen aus und greifen an
+- [x] 179. Seekarten mit zwei- bis dreimal so viel Wasser, dazu „Zwei Inseln“ und „Vier Inseln“ mit riesigem Ozean
+- [x] 180. Seeschlacht in Kolonne: Flotten reihen sich auf und ziehen feuernd aneinander vorbei. Der Computer fährt nach dem Sieg vor die Küste. Neuer Spielstil „Seemacht“
+- [x] 181. Sprengboot und Kamikaze-Drohne für GRF, Russland und die Arabische Union, Torpedos deutlich sichtbar
+- [x] 182. „Normal“ fairer: Verbündete Gegner greifen anfangs abwechselnd an, später gemeinsam mit Warnung. „Schwer“ bleibt, wie es war
+- [x] 183. Neue Spielstile „Nadelstiche“, „Drohnenkrieg“ und „Raketenregen“, neuer Angriffsplan „Doppelschlag“
+- [x] 184. Trägerdeck als Warteschlange: hinten anstellen, aufrücken, vorn starten. Ersatz kommt mit dem Aufzug aus dem Hangar oder als Staffel von außen, Bordjets sind stärker
+- [x] 185. Feinde in der eigenen Basis bleiben rot markiert, im Bild und auf der Karte. Größere Punkte auf dem Handy, Schutzkreis der Raketenabwehr, stabilere Waffenzentrale, Aufklärungsdrohne markiert Ziele
+- [x] 186. Träger länger und breiter: zwölf Jets in zwei geraden Reihen, Nase zum Bug, die Landebahn bleibt frei
+- [x] 187. Länder ähnlich stark: jedes gegen denselben Gegner gemessen, fünf Ausreißer angeglichen
+- [x] 188. Schiffe fahren wie Schiffe: Ruder mit Schwung, das Heck schert aus, Fahrtverlust in der Kurve, Ausgleiten am Ziel, kein Schlingern mehr
+- [x] 189. Träger mit zwei Landebahnen und abgenutztem Deck, die Jets rollen abwechselnd los und heben am Bug ab
+- [x] 190. Waffen und Explosionen neu gemischt: harter Knall, Körper auch auf dem Handy, Trümmer, Nachhall. Große Kaliber, Treffer auf Stahl, Druckwelle dämpft den Rest, ferner Donner kommt später
+- [x] 191. Funksprüche mit Charakter: eigene Tonlage, Stimmung und Hintergrund je Truppe, Träger und Einzelkämpfer mit eigenen Sprüchen, Hilferufe bei schwerem Schaden. Musik gleich laut, bei Ansagen tritt sie zurück
+- [x] 192. Testhilfe: Basis je Karte speichern und von den Bulldozern aufbauen lassen (Pausemenü)
+- [x] 194. Bereich sichern: größerer Kreis, Gegner dicht außerhalb werden angegriffen, wer von draußen schießt auch weiter weg, Jets laden in Ruhephasen nach
+- [ ] 195. Gemalte Kartenbilder der Soldaten je Land, alle sechs Arten für 12 Länder. USA vorläufig: umgefärbtes Europa-Bild, Commander aus der ersten Übersicht
+- [x] 196. Soldaten auf dem Feld nach den Kartenbildern neu: Tarnmuster je Land, Sturmhauben, Zottelanzug, Barette und Schirmmützen, Mäntel, dickes Raketenrohr, großer Rucksack für Sanitäter und Mörsertrupp
+- [x] 197. Neue Stufe „Normal“: gleiche Truppenzahl, aber nur eine Front zur selben Zeit und danach eine Pause. Die bisherigen Stufen heißen „Hart“ und „Sehr schwer“
+- [x] 198. Einnahmen sichtbar: Der Handel zahlt alle sechs Sekunden aus, der Betrag steigt über dem Gebäude auf, oben steht das Einkommen je Minute, die Info zeigt die Summe
+- [x] 199. Gefangene: abgesprungene Piloten und Verletzte festnehmen, Gefängnis, Geld dafür
+- [x] 200. Flotte fährt im Ring um den Flugzeugträger, der in der Mitte liegt. Beim Angriff bleibt ein Teil als Schutz. Große Schiffe halten Abstand vom Ufer und bleiben zwischen Inseln nicht mehr hängen
+- [x] 201. Befeuerung für Landebahn und Flugdeck: Randlichter, grüne Schwelle, rotes Ende, Gleitwegfeuer, blaue Rollwege, Lauflicht bei Starts und Landungen
+- [x] 204. Gebäude stürzen in Stücken ein, Türme werden weggesprengt
+- [x] 205. Große Schiffe brechen auseinander: Bug und Heck richten sich auf, Rettungsinseln treiben davon
+- [x] 202. Neue Animationen: Panzer verlieren Ketten und Besatzung, Soldaten werfen sich hin und bergen Verletzte
+- [x] 203. Neue Animation: sichtbares Ein- und Aussteigen, Heckrampe am Truppentransporter
+- [x] 206. Neue Animationen: arbeitende Fabrik und Flughafen, Deckmannschaft, Raketenluken, Nachladen und Hülsen
+- [x] 207. Schiffe lenken: kein Kreiseln mehr, eigene Schiffe weichen einander nicht in Schlangenlinien aus, schnellere Ruder, Flotte mit Träger fährt wie eine ohne
+- [x] 208. Landungsboote: Ruderfehler behoben, holen Soldaten und Panzer auf allen Seekarten ab und setzen sie ab
+- [x] 209. Hafen: Schiffe entstehen nur im offenen Meer und räumen den Kai
+- [x] 210. Träger gesunken: fliegende Jets verschießen den Rest, stürzen sich auf ein Ziel oder fliegen davon
+- [x] 211. Träger als eigene Gruppe, zwei Träger als gemeinsamer Verband, mehr Geld aus Basar und besetzten Häusern
+- [x] 212. Knopf „Geleit rufen“: alle Kampfschiffe kommen zum Träger
+- [x] 213. Sandbox zum Testen: alles kostenlos und sofort, auch für den Gegner. Vor der Veröffentlichung mit 193 entscheiden, ob sie bleibt (`TEST_TOOLS.sandbox`)
+- [x] 214. Zoom bis Abstand 260 statt 105
+- [x] 215. Raketenabwehr gegen alle Raketen, Trefferquoten und Vorrat nach echten Vorbildern, beliebig viele Abfangschilde
+- [x] 216. Bomber fliegen doppelt so hoch wie Jäger, Bomben fallen sichtbar und lassen sich abschießen, Abwehr in Schichten, Notabwurf, Fliegeralarm mit Suchscheinwerfern
+- [x] 217. Flugabwehr fair: ein Treffer kostet etwa ein Drittel Leben, Volltreffer bei Bombern 25 %, Gleitbomben, Störsender, Begleitjäger, Radarraketen
+- [x] 218. Computer benutzt Radarraketen: Jäger blenden die Flugabwehr vor seinen Bombern, außer auf Leicht
+- [x] 219. Jets fliegen mit Abstand, legen sich weich in Kurven und kehren auf Reiseflughöhe heim
+- [x] 220. Eigene Schiffsformationen: Linie, Kolonne im Kielwasser und Ring um das größte Schiff, statt der Regeln für Panzer
+- [x] 221. Alle Jets neu lackiert: feine Blechstöße, glatter Lack, Cockpit mit Pilot, der türkische Bomber bekommt eine Kanzel
+- [x] 222. Jets bewegen Ruder, Kanzel, Bombenschacht und Fahrwerk, Nachbrenner, Einschusslöcher, Flügelbruch, Gleitbomben mit Flügeln, Bremsschirm, Pilot steigt aus
+- [x] 223. Schiffe: Bugwelle, Gischt über dem Vordeck, Matrosen auf allen Kriegsschiffen mit Alarm und Löschtrupp, Flaggen und Signallampe im Verband
+- [x] 224. Boden: Kommandant in der Turmluke, Jubel nach dem Fall großer Ziele, Nachladetrupp an der Raketenabwehr, Gabelstapler, Fahnen schlagen bei Explosionen
+- [x] 225. Schiffe verteidigen sich gegenseitig, auch in der Fahrt und ohne Formation
+- [x] 226. Bomben fallen länger und sind größer, mit Schweif. Neue Stufe „Erfahren“ zwischen Normal und Hart
+- [x] 227. Piloten mit dem Transporthubschrauber retten, auch aus dem Wasser. Sie geben danach einem Flugzeug einen Rang
+- [x] 228. Computer greift ab Normal mit ganzen Armeen an: Anmarsch in Formation, Halt, Beschuss, geschlossener Vorstoß, gedeckter Rückzug
+- [x] 229. Computer baut Flugzeugträger und läuft mit Geleit aus
+- [x] 230. Meldung bei feindlichen Armeen mit Knopf, der die Kamera hinfährt
+- [x] 231. Modus „Feldschlacht“ in drei Größen, auf Inselkarten mit Flotten, mit einmaliger Verstärkung
+- [x] 232. Doppelter Rechtsklick sichert den Bereich, Hubschrauber sichern ein größeres Gebiet
+- [x] 233. Dauerproduktion mit Umschalt und Klick
+- [x] 234. Flugabwehr bleibt im Verband hinter den kämpfenden Panzern
+- [x] 235. Soldaten fallen durch Gewehre und MG, kaum durch Kanonen. Kampfpanzer haben ein Turm-MG
+- [x] 236. Bomben fallen 3 Sekunden und folgen fahrenden Zielen nicht. Jede Rakete am Jäger ist sichtbar
+- [x] 237. Neue Leiste unten mit großem Bild der Auswahl und Warteschlange
+- [x] 238. Nachtlicht: weiche Scheinwerfer ohne weiße Balken, Truppen und Häuser leuchten nicht mehr übereinander, weniger Lichtflächen
+- [x] 239. Leiste in drei Aussehen wählbar: Glas, Stahl, Nachtblau
+- [x] 240. Minikarte neu gezeichnet: schärfer, mit Zeichen für Truppenarten, Städte und Hauptquartiere
+- [x] 241. Mauern höher und kugelfest, Soldaten stehen darauf und schießen
+- [x] 242. Mehr Bauplatz und echte, gut sichtbare Berge
+- [x] 243. Gegen Raketen: aufgelockerte Formation, Warnkreise mit Ausweichen, Abfangpanzer, Gegenfeuer
+- [x] 244. Karten im Baumenü: ganzes Bild und Text getrennt, kein dunkler Kasten mehr über dem Fahrzeug
+- [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
 ## Fraktionen (Meilenstein 5)

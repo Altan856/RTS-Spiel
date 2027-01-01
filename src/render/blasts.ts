@@ -60,6 +60,12 @@ export class Blasts {
         uniform sampler2D frames;
         varying vec2 vUv;
         varying vec2 vFrame;
+        float dots(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
+        float grain(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3. - 2. * f);
+          return mix(mix(dots(i), dots(i + vec2(1., 0.)), f.x), mix(dots(i + vec2(0., 1.)), dots(i + vec2(1., 1.)), f.x), f.y);
+        }
         vec4 frameAt(float i) {
           float kind = floor(vFrame.y + .5);
           vec2 cell = vec2(mod(i, ${GRID}.), floor(i / ${GRID}.)) + ${GRID}. * vec2(mod(kind, 2.), floor(kind / 2.));
@@ -71,8 +77,14 @@ export class Blasts {
           if (s.a < .004) discard;
           vec3 c = pow(s.rgb, vec3(2.2)) * 3.;
           // Der Kern glüht weit heller als der Rauch.
-          c *= 1. + smoothstep(1.2, 2.6, c.r) * 2.4;
-          gl_FragColor = vec4(c, s.a);
+          c *= 1. + smoothstep(1.1, 2.5, c.r) * 2.9;
+          // Feine Struktur, damit große Bälle nicht verschwimmen: Rauschen wandert mit der Zeit nach oben
+          vec2 q = vUv * vec2(9., 9.) + vec2(vFrame.y * 3.7, -vFrame.x * .09);
+          float n = grain(q) * .6 + grain(q * 2.3 + 5.) * .4;
+          float edge = smoothstep(.0, .55, s.a);
+          c *= .72 + n * .62;
+          s.a *= mix(smoothstep(.12, .62, n + s.a * .75), 1., edge);
+          gl_FragColor = vec4(c * mix(smoothstep(.12, .62, n + s.a), 1., edge), s.a);
         }`,
     });
     const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);

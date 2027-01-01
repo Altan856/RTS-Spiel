@@ -2,12 +2,13 @@
  * Generäle: jeder verändert Werte von Einheiten und Gebäuden, bringt eine eigene Einheit und eine Superwaffe mit.
  * Den Namen bekommt er von seinem Land, siehe `countries.ts`. Reine Daten. Die Spiellogik fragt immer `unitFor` und `buildingFor`, nie die Grundwerte.
  */
-import { BUILDINGS, type BuildingDef, type BuildingType } from './buildings';
+import { type LoadType, LOADOUTS } from './loadouts';
+import { BUILDINGS, type BuildingDef, type BuildingType, RETIRED_BUILDINGS } from './buildings';
 import { NAMES, ROLES } from './names';
 import { COUNTRIES, type CountryType } from './countries';
 import type { SuperweaponType } from './superweapons';
 import { UPGRADE_FACTORS, type UpgradeType } from './upgrades';
-import { UNITS, type UnitDef, type UnitType } from './units';
+import { RETIRED_UNITS, UNITS, type UnitDef, type UnitType } from './units';
 
 export type GeneralType = 'panzer' | 'luft' | 'artillerie';
 
@@ -58,7 +59,7 @@ export const GENERALS: Record<GeneralType, GeneralDef> = {
       haubitze: { cost: 0.85, range: 1.2 },
       bulle: { speed: 0.86, damage: 0.94 }, fuchs: { speed: 0.88, damage: 0.88 }, stachel: { range: 1.12 }, schuetze: { damage: 0.9 },
     },
-    buildings: { luftabwehr: { range: 1.12 }, turm: { cost: 0.9, hp: 1.2, damage: 1.1, range: 1.15 } },
+    buildings: { flak: { range: 1.12 }, turm: { cost: 0.9, hp: 1.2, damage: 1.1, range: 1.15 } },
   },
 };
 
@@ -70,7 +71,7 @@ function tune<T extends UnitDef | BuildingDef>(def: T, t: Tuning): T {
   if (t.early) delete out.requires;
   if ('speed' in out) out.speed *= t.speed ?? 1;
   if (out.weapon) {
-    out.weapon = { ...out.weapon, damage: out.weapon.damage * (t.damage ?? 1), range: round(out.weapon.range * (t.range ?? 1), 0.5) };
+    out.weapon = { ...out.weapon, damage: out.weapon.damage * (t.damage ?? 1), range: round(out.weapon.range * (t.range ?? 1), 0.5), ...(out.weapon.sure !== undefined && { sure: out.weapon.sure * (t.range ?? 1) }) };
   }
   return out;
 }
@@ -93,12 +94,14 @@ function named(type: UnitType, country: CountryType, def: UnitDef): UnitDef {
 }
 
 /** Werte einer Einheit unter diesem General und Land, mit erforschten Verbesserungen. Ohne alles gelten die Grundwerte. */
-export function unitFor(general: GeneralType | null, type: UnitType, country: CountryType = 'syndikat', upgrades: readonly UpgradeType[] = []): UnitDef {
+export function unitFor(general: GeneralType | null, type: UnitType, country: CountryType = 'syndikat', upgrades: readonly UpgradeType[] = [], load?: LoadType): UnitDef {
   const { cost, hp, sight, pace } = COUNTRIES[country];
-  if (!general && country === 'syndikat' && !upgrades.length) return named(type, country, UNITS[type]);
-  return remembered(`${country}/${general}/${type}/${upgrades.join()}`, () => {
+  if (!general && country === 'syndikat' && !upgrades.length && !load) return named(type, country, UNITS[type]);
+  return remembered(`${country}/${general}/${type}/${upgrades.join()}/${load ?? ''}`, () => {
     const own = (general && GENERALS[general].units[type]) || {};
-    const base = UNITS[type];
+    const carried = load && LOADOUTS[type]?.[load];
+    const arms = carried ? { weapon: carried.weapon, jet: carried.jet } : {};
+    const base = { ...UNITS[type], ...COUNTRIES[country].units?.[type], ...arms };
     const has = (u: UpgradeType): boolean => upgrades.includes(u);
     const F = UPGRADE_FACTORS;
     const soldier = base.armor === 'infantry';
@@ -129,10 +132,10 @@ export function buildingFor(general: GeneralType | null, type: BuildingType, cou
 }
 
 /** Wer keinen Strom braucht, baut auch keine Kraftwerke. */
-export const hasBuildingType = (type: BuildingType, country: CountryType): boolean => !(type === 'kraftwerk' && COUNTRIES[country].noPower);
+export const hasBuildingType = (type: BuildingType, country: CountryType): boolean => !RETIRED_BUILDINGS.has(type) && !(type === 'kraftwerk' && COUNTRIES[country].noPower);
 
 export const superweaponFor = (general: GeneralType, country: CountryType): SuperweaponType => COUNTRIES[country].superweapons[general];
 
 /** Eigene Einheiten anderer Generäle und Länder gibt es nicht. */
 export const hasUnit = (general: GeneralType | null, type: UnitType, country: CountryType = 'syndikat'): boolean =>
-  !UNITS[type].special || (general !== null && GENERALS[general].unit === type) || COUNTRIES[country].special === type;
+  !RETIRED_UNITS.has(type) && (!UNITS[type].special || (general !== null && GENERALS[general].unit === type) || COUNTRIES[country].special === type || (COUNTRIES[country].extra?.includes(type) ?? false));

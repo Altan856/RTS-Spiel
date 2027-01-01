@@ -1,4 +1,6 @@
 /** Anzeige der Auswahl: Bild, Zustand und Werte, bei mehreren Einheiten eine Übersicht nach Art. */
+import { hubLoad } from '../sim/airlift';
+import { isWall } from '../sim/walls';
 import { crewOf } from '../sim/carrier';
 import { UPGRADES } from '../data/upgrades';
 import { HUMAN, type Session } from '../app/session';
@@ -9,15 +11,16 @@ import { targetsOf } from '../data/weapons';
 import { RANKS } from '../data/rules';
 import type { UnitType } from '../data/units';
 import { firepower } from '../data/units';
-import { defOf } from '../sim/world';
+import { defOf, lowPower } from '../sim/world';
 import type { Actions } from '../input/actions';
 import type { Pictures } from '../render/thumbnails';
 import { builderAt } from '../sim/builders';
-import { capacityOf, isHouse } from '../sim/houses';
+import { capacityOf, isHouse, loadOf } from '../sim/houses';
 import { rankProgress } from '../sim/career';
 import type { Building, Flight, Unit } from '../sim/types';
 import { byId, setText } from './dom';
 import { GENERAL_ICONS } from './icons';
+import { tradeRate } from '../sim/income';
 
 const ORDERS: Record<Unit['order'], string> = {
   idle: 'Wartet', move: 'Unterwegs', attackMove: 'Rückt kämpfend vor', attack: 'Greift an', harvest: 'Sammelt Vorräte', build: 'Baut', enter: 'Besetzt ein Haus', capture: 'Nimmt ein Gebäude ein', mend: 'Zur Reparatur', guard: 'Sichert den Bereich',
@@ -36,6 +39,7 @@ export class InfoPanel {
     private readonly session: Session,
     private readonly actions: Actions,
     private readonly thumbnails: Pictures,
+    private readonly openBoard: () => void,
   ) {}
 
   update(): void {
@@ -63,6 +67,7 @@ export class InfoPanel {
       `general ${general} ${countries[HUMAN]}`,
       `<div class="general">${GENERAL_ICONS[general]}<div class="data"><b>${names[general]}</b><p>${title}, ${country}</p><span class="stars"></span><div class="life"><i></i></div><dl><dt>Rang</dt><dd></dd><dt>Punkte</dt><dd></dd></dl></div></div>`,
     );
+    this.root.querySelector<HTMLElement>('.general')!.onclick = this.openBoard;
     const max = CAREER.thresholds.length;
     setText(this.root.querySelector('.stars')!, '★'.repeat(c.rank) + '☆'.repeat(max - c.rank));
     this.root.querySelector<HTMLElement>('.life i')!.style.width = `${rankProgress(c) * 100}%`;
@@ -83,23 +88,28 @@ export class InfoPanel {
       `${e.kind}${e.id}`,
       `<img alt="" src="${this.thumbnails.get(e.type) ?? ''}"><div class="data"><b></b><div class="life"><i></i></div><p></p><dl></dl></div>`,
     );
-    const share = Math.max(0, e.hp / e.maxHp);
+    this.root.querySelector<HTMLElement>('img')!.onclick = () => this.actions.showSelection();
+    // Eine Mauer zählt als Ganzes
+    const all = e.type === 'mauer' ? this.session.selectedBuildings() : [e];
+    const [hp, maxHp] = [all.reduce((s, b) => s + b.hp, 0), all.reduce((s, b) => s + b.maxHp, 0)];
+    const share = Math.max(0, hp / maxHp);
     const life = this.root.querySelector<HTMLElement>('.life i')!;
     life.style.width = `${share * 100}%`;
     life.className = share > 0.6 ? '' : share > 0.3 ? 'warn' : 'bad';
     setText(this.root.querySelector('b')!, 'role' in e.def && e.def.role ? `${e.def.name}, ${e.def.role}` : e.def.name);
     setText(this.root.querySelector('p')!, e.kind === 'unit' ? this.unitState(e) : this.buildingState(e));
-    const values: [string, string][] = [['Leben', `${Math.ceil(e.hp)} / ${e.maxHp}`]];
+    const values: [string, string][] = [['Leben', `${Math.ceil(hp)} / ${maxHp}`]];
+    if (e.type === 'mauer') values.push(['Länge', `${all.length} Stück`]);
     const weapon = e.def.weapon;
     if (weapon) {
       const rank = e.kind === 'unit' ? RANKS.damage[e.rank]! : 1;
       values.push(['Schaden', String(Math.round(firepower(e.def) * rank)) + ' /s'], ['Reichweite', String(Math.round(weapon.range))], ['Trifft', targetsOf(weapon.kind)]);
     }
     if (e.kind === 'unit' && weapon) values.push(['Rang', RANK_NAMES[e.rank]!]);
-    if (e.kind === 'unit' && e.flight) values.splice(2, 0, ['Munition', `${e.flight.ammo} / ${e.def.jet!.ammo}`]);
+    if (e.kind === 'unit' && e.flight && e.def.jet) values.splice(2, 0, ['Munition', `${e.flight.ammo} / ${e.def.jet.ammo}`]);
     if (e.type === 'sammler') values.push(['Ladung', String(Math.floor((e as Unit).cargo))]);
     if (e.kind === 'building' && isHouse(e)) {
-      values.push(['Besatzung', `${e.occupants.length} / ${capacityOf(e)}`]);
+      values.push(['Besatzung', `${loadOf(e)} / ${capacityOf(e)}`]);
       if (e.def.civil!.income) values.push(['Vorräte', `+${e.def.civil!.income} /s`]);
     } else if (e.kind === 'building' && e.def.power) values.push(['Energie', `${e.def.power > 0 ? '+' : ''}${e.def.power}`]);
     if (e.kind === 'unit' && e.def.squadron) {
@@ -108,8 +118,10 @@ export class InfoPanel {
       values.splice(2, 0, ['Jets', `${jets.length - up} an Deck, ${up} in der Luft`]);
     }
     if (e.kind === 'unit') values.push(['Tempo', String(Math.round(e.def.speed * 10) / 10)]);
-    if (e.kind === 'building' && e.def.income) values.push(['Einkommen', `+${e.def.income} /s`]);
-    if (capacityOf(e) && !(e.kind === 'building' && isHouse(e))) values.push(['Besatzung', `${e.occupants.length} / ${capacityOf(e)}`]);
+    if (e.kind === 'building' && e.def.cells) values.push(['Häftlinge', `${e.inmates?.length ?? 0} / ${e.def.cells}`]);
+    if (e.kind === 'building' && (e.def.income || e.inmates?.length) && e.done) values.push(['Einkommen', `+${Math.round(tradeRate(this.session.world, e) * 60)} pro Minute`]);
+    if (e.kind === 'building' && e.earned) values.push(['Eingebracht', Math.floor(e.earned).toLocaleString('de-DE')]);
+    if (capacityOf(e) && !(e.kind === 'building' && isHouse(e))) values.push(['Besatzung', `${e.kind === 'building' && e.def.hub ? hubLoad(this.session.world, e).load : loadOf(e)} / ${capacityOf(e)}`]);
     const list = this.root.querySelector('dl')!;
     if (list.children.length !== values.length * 2) {
       list.textContent = '';
@@ -120,6 +132,8 @@ export class InfoPanel {
 
   private unitState(u: Unit): string {
     if (u.stun > 0) return `Lahmgelegt, noch ${Math.ceil(u.stun)} s`;
+    if (u.def.hauler) return u.flight!.phase === 'parked' ? (u.flight!.lift ? 'Schließt die Klappe' : 'Klappe offen, wartet auf Truppen') : u.flight!.phase === 'fly' ? (u.flight!.lift?.stage === 'gather' ? 'Sammelt sich in der Luft' : 'Im Anflug auf das Ziel') : FLIGHT_STATES[u.flight!.phase] ?? 'Auf dem Heimflug';
+    if (u.ablaze) return 'Deck brennt, Starts dauern länger';
     if (u.flight && FLIGHT_STATES[u.flight.phase]) return FLIGHT_STATES[u.flight.phase]!;
     if (u.target && u.order !== 'harvest') return 'Im Gefecht';
     return ORDERS[u.order];
@@ -128,9 +142,14 @@ export class InfoPanel {
   private buildingState(b: Building): string {
     if (isHouse(b)) return b.occupants.length ? 'Besetzt' : 'Leer, Soldaten können hinein';
     if (b.stun > 0) return `Lahmgelegt, noch ${Math.ceil(b.stun)} s`;
+    if (isWall(b)) {
+      const left = this.session.selectedBuildings().filter((o) => !o.done).length;
+      return left ? `Im Bau, noch ${left} Stück` : 'Deckung für Soldaten';
+    }
     if (!b.done) return builderAt(this.session.world, b) ? `Im Bau: ${Math.floor(b.progress * 100)} %` : 'Wartet auf einen Bulldozer';
     if (b.research) return `Forscht: ${UPGRADES[b.research.upgrade].name}, ${Math.ceil(b.research.left)} s`;
     if (b.queue.length) return `Bildet aus: ${defOf(this.session.world, b.team, b.queue[0]!).name}${b.queue.length > 1 ? ` und ${b.queue.length - 1} weitere` : ''}`;
+    if (b.def.income && lowPower(this.session.world, b.team)) return 'Strommangel: nur halbe Einnahmen';
     return b.repairing ? 'Wird repariert' : 'In Betrieb';
   }
 

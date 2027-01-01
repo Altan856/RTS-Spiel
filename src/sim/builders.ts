@@ -32,10 +32,13 @@ export function startBuilding(u: Unit, b: Building): void {
 function waitingSite(w: World, u: Unit): Building | null {
   let site: Building | null = null;
   let best = Infinity;
+  // Eine gespeicherte Basis entsteht der Reihe nach, eigene Baustellen gehen vor
+  let turn = Infinity;
   for (const b of w.buildings) {
     if (b.team !== u.team || b.done || b.dead) continue;
     const d = Math.hypot(b.x - u.x, b.z - u.z);
-    if (d < best && !builderAt(w, b)) [best, site] = [d, b];
+    const place = b.plan ?? 0;
+    if ((place < turn || (place === turn && d < best)) && !builderAt(w, b)) [turn, best, site] = [place, d, b];
   }
   return site;
 }
@@ -44,7 +47,12 @@ export function stepBuilder(w: World, u: Unit, dt: number): void {
   if (u.order === 'build') {
     const site = w.buildings.find((b) => b.id === u.buildId && !b.dead && !b.done);
     if (site) work(w, u, site, dt);
-    else standHere(u);
+    else {
+      // An einer Mauer geht es ohne Pause beim nächsten Stück weiter
+      const next = waitingSite(w, u);
+      if (next?.type === 'mauer' || next?.plan) startBuilding(u, next);
+      else standHere(u);
+    }
     return;
   }
   if (!u.stayPut && u.scanIn <= 0) {

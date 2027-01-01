@@ -1,4 +1,19 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
+
+import { mountLooks } from '../ui/looks';
+import { ArmyCall } from '../ui/armyCall';
+import { FINISHES, SHOP } from '../data/shop';
+import { ShopPage } from '../ui/shop';
+import { earn, worn } from './wardrobe';
+import { playAs } from '../core/player';
+import { MapRng } from '../core/rng';
+import { NET } from '../data/net';
+import { TEAM_COLOR_TYPES } from '../data/teamColors';
+import type { Link } from '../net/link';
+import { Lockstep, type NetMessage } from '../net/lockstep';
+import { type NetSetup, Online, teamOf } from '../ui/online';
+import { capacityOf, loadOf } from '../sim/houses';
+import { isWall } from '../sim/walls';
 import { type Announcement } from '../data/voices';
 import { STYLES, VICTORY, VICTORY_TYPES } from '../data/variety';
 import { TRAINING } from '../data/training';
@@ -13,24 +28,28 @@ import { GENERAL_TYPES, type GeneralType } from '../data/generals';
 import { CAREER, powerRadius, POWERS } from '../data/powers';
 import { UPGRADES } from '../data/upgrades';
 import { SUPERWEAPONS } from '../data/superweapons';
-import { BENCHMARK, type BenchmarkPreset, QUALITY, type QualityLevel, type QualitySetting } from '../data/graphics';
-import { CELL, cellAt, hasSea, SEA_CELLS, useMap } from '../map/terrain';
+import { BENCHMARK, type BenchmarkPreset, QUALITY, type QualityLevel, type QualitySetting, PROBE } from '../data/graphics';
+import { landConnected, CELL, cellAt, hasSea, SEA_CELLS, useMap, heightAt } from '../map/terrain';
 import { Actions } from '../input/actions';
 import { KeyBindings } from '../input/keyBindings';
 import { KeyboardInput } from '../input/keyboard';
 import { PointerInput } from '../input/pointer';
 import { AutoQuality } from '../render/autoQuality';
+import { UNITS } from '../data/units';
 import { MAPS, type MapType } from '../data/map';
 import { CAMPAIGNS, CHALLENGE } from '../data/missions';
 import { createMission, missionOf } from '../sim/mission';
 import { ladder, type Ladder, missionWon, saveLadder } from './progress';
-import { freeUnused, loadFleet, loadLook, loadTown, type ModelAssets } from '../render/models/assets';
-import { Pictures, renderThumbnails } from '../render/thumbnails';
+import { freeUnused, loadFleet, hasFleet, hasTown, loadLook, loadTown, type ModelAssets } from '../render/models/assets';
+import { Pictures, renderLoads, renderThumbnails } from '../render/thumbnails';
 import { setTeamColors } from '../render/surface';
 import { GameView } from '../render/view';
 import { step } from '../sim/step';
-import { type GameEvent, type Team, type World } from '../sim/types';
-import { allied, createMatch, isVisibleAt, TICK } from '../sim/world';
+import { type GameEvent, type Team, type Unit, type World } from '../sim/types';
+import { CALIBRE } from '../data/sounds';
+import { DISTRESS } from '../data/voices';
+import { LayoutButtons } from './layouts';
+import { allied, createAi, createMatch, homeSide, isSeen, isVisibleAt, seatHumans, TICK, wonBy } from '../sim/world';
 import { byId } from '../ui/dom';
 import { edgeCursor, initCursors, setCursor } from '../ui/cursors';
 import { Hud } from '../ui/hud';
@@ -41,12 +60,16 @@ import { Minimap } from '../ui/minimap';
 import { PerfPanel } from '../ui/perfPanel';
 import { Toast } from '../ui/toast';
 import { createBackdrop, directBackdrop } from './backdrop';
+import { RAMP } from '../data/missiles';
+import { BackKey } from './backKey';
 import { Benchmark, describeResult } from './benchmark';
+import { describeProbe, Probe } from './probe';
 import { FrameStats } from './frameStats';
 import { Showcase } from './showcase';
 import { SHOWCASE } from '../data/showcase';
 import { HUMAN, Session } from './session';
 import { deleteSavedGame, loadText, restoreGame, saveText, storeGame } from './storage';
+import { openSandbox } from '../sim/creative';
 
 /** Längere Pausen zwischen zwei Bildern werden nicht nachgeholt, das Spiel wird dann langsamer. */
 const MAX_FRAME = 0.1;
@@ -60,9 +83,31 @@ const QUALITY_KEY = 'rts-quality';
 /** Nach so vielen Sekunden kommt der Bericht der Aufklärung. */
 const SCOUT_AFTER = 22;
 
+/** Bis hierhin füllt sich der Ladebalken durch Dateien, danach durch Vorschaubilder und Kartenaufbau. */
+const LOAD_SHARE = { files: 0.9, pictures: 0.96 };
+/** Wartet, bis der Bildschirm neu gezeichnet ist. Im Hintergrund zeichnet er nicht, dann geht es nach kurzer Zeit weiter. */
+const painted = (): Promise<void> => new Promise((done) => {
+  const timer = setTimeout(done, 250);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    clearTimeout(timer);
+    done();
+  }));
+});
+
+/** Blick zu Beginn: Hauptquartier und die Truppen davor, ein Stück zur Kartenmitte. So verdeckt die kleine Karte auf dem Handy niemanden. */
+function openingView(w: World, team: Team): [number, number] {
+  // Feldschlacht: gleich bei der Armee
+  const army = w.battle ? w.units.filter((u) => u.team === team && !u.flight) : [];
+  if (army.length) return [army.reduce((n, u) => n + u.x, 0) / army.length, army.reduce((n, u) => n + u.z, 0) / army.length];
+  const s = homeSide(w, team);
+  return [w.homes[team][0] * CELL + s * 4, w.homes[team][1] * CELL - s * 7 + 2];
+}
+
 export class Game {
   readonly session = new Session(createBackdrop());
   readonly view: GameView;
+  /** Wann zuletzt ein abgesprungener Pilot gemeldet wurde. */
+  private pilotTold = -99;
   private readonly audio: GameAudio;
   private readonly actions: Actions;
   private readonly pointer: PointerInput;
@@ -80,6 +125,7 @@ export class Game {
   private auto: AutoQuality;
   private training: Training | null = null;
   private benchmark: Benchmark | null = null;
+  private probe: Probe | null = null;
   private showcase: Showcase | null = null;
 
   private lastTime = 0;
@@ -96,6 +142,15 @@ export class Game {
 
   /** Vorschaubilder für Karten und Anzeigen. */
   private readonly pictures = new Pictures();
+  private online?: Online;
+  /** Testhilfe: gespeicherte Basis, siehe `src/data/testTools.ts`. */
+  private readonly layouts: LayoutButtons;
+  private shop?: ShopPage;
+  private link: Link | null = null;
+  /** Wer schon geladen hat, und wann der andere zuletzt fehlte. */
+  private ready = [false, false];
+  private waitingSince = 0;
+  private goneSince = 0;
   private pictureColor: TeamColor = DEFAULT_COLORS[HUMAN]!;
 
   constructor(private readonly models: ModelAssets) {
@@ -109,11 +164,12 @@ export class Game {
       refresh: () => this.hud.update(),
     });
     this.pictures.add('', renderThumbnails(stage.renderer, models));
+    this.pictures.loads = renderLoads(stage.renderer);
     this.hud = new Hud(this.session, this.actions, this.audio, this.pictures, this.keys);
     this.minimap = new Minimap(this.session, stage, (x, z) => this.actions.moveSelectionTo(x, z));
     this.pointer = new PointerInput(byId<HTMLCanvasElement>('gl'), this.session, stage, this.actions, () => this.hud.update());
     this.keyboard = new KeyboardInput(this.session, this.actions, this.keys, {
-      showTab: (tab) => this.hud.showTab(tab),
+      showTab: (tab) => this.hud.openTab(tab),
       pressCard: (index, cancel) => this.hud.pressCard(index, cancel),
       togglePause: () => (this.session.paused ? this.resume() : this.pause()),
       togglePerfPanel: () => this.perf.toggle(),
@@ -123,26 +179,53 @@ export class Game {
       this.audio.unlock();
       if (this.session.mode === 'menu') this.audio.menuMusic();
     }, { once: true });
+    mountLooks();
     this.menu = new Menu(this.audio, {
       start: (choice) => this.start(choice),
       resume: () => this.resume(),
       startBenchmark: (preset) => this.startBenchmark(preset),
+      startProbe: () => this.startProbe(),
       startShowcase: () => this.startShowcase(),
       startTraining: () => this.startTraining(),
       home: () => this.home(),
       setQuality: (setting) => this.setQuality(setting),
       mission: (campaign, index) => this.startMission(campaign, index),
       challenge: (l) => this.startChallenge(l),
+      cancelLoading: () => this.cancelLoading(),
+      moved: (page) => page === 'shop' ? this.shop?.show() : page !== 'raum' && page !== 'pause' && !this.session.lock && this.online?.leave(),
       setSpeed: (factor) => {
+        if (this.session.lock) return;
         this.session.world.speed = factor;
         if (!this.training) storeGame(this.session.world);
       },
     }, this.pictures);
+    this.layouts = new LayoutButtons(() => this.session.world, () => !this.session.lock && !this.training && !this.session.world.mission, (c) => this.actions.command(c), (text) => {
+      this.resume();
+      if (text) this.showToast(text, true, 5);
+    });
+    this.online = new Online({
+      begin: (setup, link) => this.startNet(setup, link),
+      message: (m) => this.netMessage(m),
+      joined: (back) => {
+        this.showToast(back ? 'Verbindung steht wieder' : 'Mitspieler ist da', true);
+        this.session.lock?.rejoin();
+      },
+      left: () => this.rivalGone(),
+      shaky: () => this.showToast('Verbindung unterbrochen, versuche es weiter …'),
+      failed: (text) => this.netOver(text),
+    }, (page) => this.menu.goTo(page));
+    this.shop = new ShopPage(() => this.applyStyle());
     new KeyEditor(this.keys);
+    new BackKey(() => this.stepBack());
     initCursors();
     byId('bPause').onclick = () => this.pause();
     byId('bFull').onclick = () => this.toggleFullscreen();
-    document.addEventListener('visibilitychange', () => document.hidden && this.pause());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && !this.session.lock) this.pause();
+      this.audio.setAsleep(document.hidden);
+    });
+    window.addEventListener('pagehide', () => this.audio.setAsleep(true));
+    window.addEventListener('pageshow', () => !document.hidden && this.audio.setAsleep(false));
     new ResizeObserver(() => this.resize()).observe(byId('view'));
 
     this.enterWorld(this.session.world);
@@ -150,6 +233,11 @@ export class Game {
     this.applyQuality();
     this.resize();
     this.menu.ready(restoreGame() !== null);
+    const code = this.online.invited();
+    if (code) {
+      this.menu.goTo('multi');
+      this.online.joinInvited(code);
+    }
   }
 
   run(): void {
@@ -180,15 +268,29 @@ export class Game {
     const colors = colorsOf(choice);
     void this.whenLoaded(countries, colors, map, () => {
       const goal = choice.victory ?? any(VICTORY_TYPES);
-      const setup = { varied: true, events: choice.happenings, goal, colors, money, speed: SPEEDS[speed]!.factor, map, sides, daytime: choice.daytime };
+      const field = mode === 'feld';
+      const setup = { varied: true, picks: [choice.start], events: choice.happenings && !field, goal: field ? 'vernichten' as const : goal, colors, money, speed: SPEEDS[speed]!.factor, map, sides, daytime: choice.daytime, truce: field ? 0 : (choice.truce ?? 0) * 60, ...(field && { battle: choice.army }) };
       const computers = sides.map((_, i) => i as Team).filter((t) => t !== HUMAN);
       this.enterWorld(createMatch(difficulty, Date.now() | 0, computers, generals, countries, setup));
+      if (choice.sandbox) {
+        openSandbox(this.session.world);
+        const { look } = this.view.stage;
+        [look.x, look.z] = openingView(this.session.world, HUMAN);
+        this.play();
+        this.showToast('Sandbox: Karte rechts wählen und auf das Feld tippen. Alles ist kostenlos und sofort da.', true, 8);
+        return;
+      }
       this.showStart(countries[1]!, generals[1]!);
       if (sides.length > 2) this.showToast(this.lineUp(), true, 7);
       const chosen = this.session.world.variety?.goal ?? 'vernichten';
       if (chosen !== 'vernichten') this.showToast(`Siegziel ${VICTORY[chosen].name}: ${VICTORY[chosen].text}`, true, 9);
-      this.scoutAt = SCOUT_AFTER;
-    });
+      if (field) {
+        // Panzer, Soldaten, leichte Fahrzeuge und Geschütze bekommen je einen Gruppenknopf
+        for (const squad of new Set(this.session.world.units.filter((u) => u.team === HUMAN && u.squad).map((u) => u.squad))) this.actions.groupSquad(squad);
+        this.showToast('Feldschlacht: Besiege die feindliche Armee. Gebaut wird nichts', true, 8);
+      } else if (choice.truce) this.showToast(`Friedenszeit: ${choice.truce} Minuten kann niemand angreifen`, true, 6);
+      if (!field) this.scoutAt = SCOUT_AFTER;
+    }, HUMAN, { sides, generals });
   }
 
   /** Kurz nach dem Start meldet die Aufklärung, wie der Gegner spielt. */
@@ -218,7 +320,7 @@ export class Game {
       this.enterWorld(createMission(campaign, index, DEFAULT_COLORS, 1));
       this.showStart(foe.country, foe.general);
       this.showToast(briefing, true, 9);
-    });
+    }, HUMAN, { generals: [null, foe.general] });
   }
 
   private startChallenge(l: Ladder): void {
@@ -234,52 +336,103 @@ export class Game {
       this.showStart(foe.country, foe.general);
       const lines = CHALLENGE.taunts[foe.general];
       this.showToast(`${COUNTRIES[foe.country].generals[foe.general]}: „${lines[l.step % lines.length]}“`, true, 6);
-    });
+    }, HUMAN, { generals: [l.general, foe.general] });
   }
 
-  /** Holt fehlende Modelle der beteiligten Länder und macht dann weiter. */
-  private async whenLoaded(countries: CountryType[], colors: readonly TeamColor[], map: MapType, then: () => void): Promise<void> {
-    // Neue eigene Farbe: Vorschaubilder neu zeichnen, damit sie zu den Truppen passen.
-    const repaint = colors[HUMAN] !== this.pictureColor;
-    setTeamColors(colors);
-    this.pictureColor = colors[HUMAN]!;
-    const { look } = COUNTRIES[countries[HUMAN]!];
-    if (repaint && this.models.looks.has(look)) this.drawPictures(look);
-    if (repaint) this.drawPictures('');
-    const missing = [...new Set(countries.map((c) => COUNTRIES[c].look))].filter((look) => !this.models.looks.has(look));
+  /** Zählt Ladevorgänge. Ein neuer oder ein Abbruch macht den alten ungültig. */
+  private loading = 0;
+
+  /**
+   * Holt, was für den Start nötig ist: das eigene Land, dazu Stadt und eigene Flotte, wenn die Karte sie braucht.
+   * Dann geht es los. Die Modelle der anderen Länder kommen im Hintergrund nach, bis dahin springen eigene ein.
+   */
+  private async whenLoaded(countries: CountryType[], colors: readonly TeamColor[], map: MapType, then: () => void, me: Team = HUMAN, line: { sides?: readonly number[]; generals?: readonly (GeneralType | null)[] } = {}): Promise<void> {
+    const job = ++this.loading;
+    const { models, view, menu } = this;
+    const { look } = COUNTRIES[countries[me]!];
+    const others = [...new Set(countries.map((c) => COUNTRIES[c].look))].filter((l) => l !== look);
+    const { towns, houses, islands, naval } = MAPS[map];
+    const [town, sea] = [Boolean(towns) || houses.some(([t]) => t === 'tankstelle'), Boolean(islands || naval)];
+    // Anteile am Balken, grob nach Datenmenge. Er läuft nur einmal von vorn nach hinten durch
+    const steps: { size: number; run: (tell: (share: number) => void) => Promise<unknown> }[] = [];
+    if (!models.looks.has(look)) steps.push({ size: 10, run: (tell) => loadLook(models, look, tell).then(() => view.addLook(look)) });
+    if (town && !hasTown(models)) steps.push({ size: 3, run: (tell) => loadTown(models, tell).then((t) => t && view.addFleet('', t)) });
+    if (sea && !hasFleet(models, look)) steps.push({ size: 3, run: (tell) => loadFleet(models, look, tell).then((f) => f && view.addFleet(look, f)) });
+    const total = steps.reduce((n, s) => n + s.size, 0) / LOAD_SHARE.files;
+    let done = 0;
+    const sides = line.sides ?? countries.map((_, i) => i);
+    menu.showMatch(countries.map((country, i) => ({ country, general: line.generals?.[i] ?? null, color: colors[i]!, side: sides[i]!, you: i === me })), map);
     try {
-      for (const [i, look] of missing.entries()) {
-        this.menu.showLoading(i / missing.length);
-        await loadLook(this.models, look, (share) => this.menu.showLoading((i + share) / missing.length));
-        this.view.addLook(look);
-        this.drawPictures(look);
+      menu.showLoading(0);
+      for (const { size, run } of steps) {
+        await run((share) => job === this.loading && menu.showLoading((done + share * size) / total));
+        done += size;
+        if (job !== this.loading) return;
       }
-      if (MAPS[map].towns || MAPS[map].houses.some(([t]) => t === 'tankstelle')) {
-        const town = await loadTown(this.models, (share) => this.menu.showLoading(share));
-        if (town) {
-          this.view.addFleet('', town);
-          this.drawPictures('');
-          this.menu.showLoading(null);
-        }
-      }
-      if (MAPS[map].islands || MAPS[map].naval) {
-        for (const look of new Set(countries.map((c) => COUNTRIES[c].look))) {
-          const fleet = await loadFleet(this.models, look, (share) => this.menu.showLoading(share));
-          if (!fleet) continue;
-          this.view.addFleet(look, fleet);
-          this.drawPictures(look);
-          this.menu.showLoading(null);
-        }
-      }
+      menu.showLoading(LOAD_SHARE.files, 'Karte wird aufgebaut …');
+      await painted();
+      if (job !== this.loading) return;
+      // Neue Modelle oder eine andere eigene Farbe: Vorschaubilder passend zu den Truppen zeichnen
+      const repaint = colors[me] !== this.pictureColor;
+      setTeamColors(colors);
+      this.pictureColor = colors[me]!;
+      if (repaint || steps.length) this.drawPictures('');
+      if (repaint || steps.length || !this.pictures.has(look)) this.drawPictures(look);
+      menu.showLoading(LOAD_SHARE.pictures, 'Karte wird aufgebaut …');
+      await painted();
+      if (job !== this.loading) return;
     } catch (error) {
-      this.menu.showLoading(null);
-      this.menu.open('result', restoreGame() !== null, 'Laden fehlgeschlagen', 'Prüfe deine Internetverbindung und versuche es noch einmal.');
+      if (job !== this.loading) return;
+      menu.showLoading(null);
+      menu.showMatch(null);
+      menu.open('result', restoreGame() !== null, 'Laden fehlgeschlagen', 'Prüfe deine Internetverbindung und versuche es noch einmal.');
       throw error;
     }
-    if (missing.length) this.menu.showLoading(null);
     this.pictures.look = look;
-    freeUnused(this.models, countries.map((c) => COUNTRIES[c].look));
+    view.setStock(look);
+    menu.showLoading(null);
+    menu.showMatch(null);
     then();
+    void this.loadOthers(job, others, sea);
+  }
+
+  /** Modelle der übrigen Länder, eines nach dem anderen und so sachte, dass das Spiel flüssig bleibt. */
+  private async loadOthers(job: number, looks: Look[], sea: boolean): Promise<void> {
+    for (const look of looks) {
+      // Bei Funkloch noch ein paar Mal versuchen, bis dahin bleiben die Ersatzmodelle
+      for (let attempt = 0; attempt < 5; attempt++) {
+        if (job !== this.loading) return;
+        try {
+          await loadLook(this.models, look, () => undefined, true);
+          this.view.addLook(look);
+          const fleet = sea ? await loadFleet(this.models, look, () => undefined, true) : null;
+          if (fleet) this.view.addFleet(look, fleet);
+          break;
+        } catch {
+          await new Promise((r) => setTimeout(r, 4000));
+        }
+      }
+    }
+    if (job === this.loading) freeUnused(this.models, [this.pictures.look, ...looks]);
+  }
+
+  /** Zurück während des Ladens: Was schon geholt ist, bleibt liegen und ist beim nächsten Mal sofort da. */
+  private cancelLoading(): void {
+    this.loading++;
+    this.menu.showLoading(null);
+    this.menu.showMatch(null);
+    if (!this.link) return;
+    this.endNet();
+    this.menu.goTo('multi');
+  }
+
+  /** Zurück-Taste des Geräts. false = nichts mehr offen, die Seite darf zugehen. */
+  private stepBack(): boolean {
+    if (this.session.mode === 'play' && !this.session.paused && !this.session.world.result) {
+      if (!this.hud.closeBoard() && !this.actions.cancel()) this.pause();
+      return true;
+    }
+    return this.menu.stepBack();
   }
 
   private drawPictures(look: Look): void {
@@ -292,12 +445,147 @@ export class Game {
 
   private showStart(rivalCountry: CountryType, rival: GeneralType): void {
     const { look } = this.view.stage;
-    look.x = this.session.world.homes[HUMAN][0] * CELL;
-    look.z = this.session.world.homes[HUMAN][1] * CELL + 2;
+    [look.x, look.z] = openingView(this.session.world, HUMAN);
     this.play();
     this.showToast(`Dein Gegner: ${COUNTRIES[rivalCountry].generals[rival]}, ${COUNTRIES[rivalCountry].name}`, true);
     // Kurz warten, bis die Aufnahmen da sind
     setTimeout(() => this.audio.announce('start'), 2500);
+  }
+
+  /* ---------- Mehrspieler ---------- */
+
+  /** Beide bauen aus denselben Angaben dieselbe Partie. Los geht es, wenn beide geladen haben. */
+  private startNet(setup: NetSetup, link: Link): void {
+    this.audio.unlock();
+    const { rules, players, seat, seed } = setup;
+    const me = teamOf(rules, seat);
+    const humans = [teamOf(rules, 0), teamOf(rules, 1)];
+    // Die Computer im gemeinsamen Spiel lost der Startwert aus, damit sie auf beiden Geräten gleich sind
+    const dice = new MapRng(seed);
+    const any = <T>(list: readonly T[]): T => list[Math.floor(dice.next() * list.length)]!;
+    const { sides } = MODES[rules.form === 'gegen' ? 'duell' : 'zwei'];
+    const seats = sides.map((_, t) => players[humans.indexOf(t as Team)] ?? null);
+    const countries: CountryType[] = players.map((p) => p.country);
+    const chosen = seats.map((p) => {
+      if (p) return p.country;
+      const c = any(COUNTRY_TYPES.filter((o) => !countries.includes(o)));
+      countries.push(c);
+      return c;
+    });
+    const generals = seats.map((p) => p?.general ?? any(GENERAL_TYPES));
+    const taken = players.map((p) => p.color);
+    const spare = TEAM_COLOR_TYPES.filter((c) => !taken.includes(c));
+    const colors = seats.map((p) => p?.color ?? spare.shift()!);
+    const computers = sides.map((_, t) => t as Team).filter((t) => !humans.includes(t));
+    this.link = link;
+    this.ready = [false, false];
+    void this.whenLoaded(chosen, colors, rules.map, () => {
+      const w = createMatch(rules.difficulty, seed, computers, generals, chosen, {
+        varied: true, goal: 'vernichten', colors, money: rules.money, speed: SPEEDS[rules.speed]!.factor, map: rules.map, sides, daytime: rules.daytime, truce: (rules.truce ?? 0) * 60, picks: seats.map((p) => p?.start ?? null),
+      });
+      seatHumans(w, humans, me);
+      // Erst jetzt die Seite wechseln: Bis hierher läuft im Hintergrund noch das Menü-Gefecht mit seinen zwei Seiten
+      playAs(me);
+      this.enterWorld(w);
+      this.session.lock = new Lockstep(w, me, [...humans], seat === 0, (m) => link.send(m), {
+        refused: (problem) => {
+          this.showToast(problem);
+          this.audio.play('error');
+        },
+        replaced: (world) => this.replaceWorld(world),
+      });
+      this.menu.setOnline(true);
+      this.waitingSince = this.goneSince = 0;
+      const { look } = this.view.stage;
+      [look.x, look.z] = openingView(w, me);
+      this.play();
+      this.showToast(rules.form === 'gegen' ? `Dein Gegner: ${COUNTRIES[players[seat ? 0 : 1]!.country].name}` : `Ihr kämpft zusammen: ${COUNTRIES[players[seat ? 0 : 1]!.country].name} an deiner Seite`, true);
+      this.ready[seat] = true;
+      link.send({ t: 'bereit' });
+    }, me, { sides, generals });
+  }
+
+  private netMessage(m: { t: string }): void {
+    if (m.t === 'bereit') {
+      const other = this.session.lock?.me === this.session.world.humans[1] ? 0 : 1;
+      this.ready[other] = true;
+      // Wer schneller geladen hat, sagt es noch einmal, falls der andere da noch nicht zuhörte
+      if (this.session.lock && this.ready.every(Boolean)) this.link?.send({ t: 'los!' });
+      return;
+    }
+    if (m.t === 'los!') {
+      this.ready = [true, true];
+      return;
+    }
+    if (m.t === 'ende') {
+      this.rivalGone(true);
+      return;
+    }
+    this.session.lock?.receive(m as NetMessage);
+  }
+
+  /** Angeglichener Stand: Die Ansicht zeigt ab jetzt die neue Welt, die Kamera bleibt. */
+  private replaceWorld(w: World): void {
+    const chosen = new Set([...this.session.selection].map((e) => e.id));
+    this.session.setWorld(w);
+    this.view.reset();
+    for (const e of [...w.units, ...w.buildings]) if (chosen.has(e.id)) this.session.selection.add(e);
+  }
+
+  /** Mitspieler weg. Meldet er sich nicht zurück, übernimmt der Computer seine Seite. */
+  private rivalGone(forGood = false): void {
+    const { lock, world } = this.session;
+    if (!lock || world.result) return;
+    if (!forGood) {
+      this.goneSince = performance.now();
+      this.showToast('Mitspieler hat die Verbindung verloren, warte auf ihn …');
+      return;
+    }
+    this.goneSince = 0;
+    const team = world.humans.find((t) => t !== lock.me)!;
+    lock.drop(team);
+    world.ai[team] = createAi(world.difficulty);
+    this.showToast('Mitspieler hat die Partie verlassen. Der Computer übernimmt seine Seite.');
+  }
+
+  /** Verbindung endgültig weg. */
+  private netOver(text: string): void {
+    if (this.session.lock && !this.session.world.result) this.rivalGone(true);
+    this.showToast(text);
+  }
+
+  /** Mehrspieler verlassen: dem anderen Bescheid sagen und wieder Seite 0 sein. */
+  private endNet(): void {
+    if (!this.session.lock && !this.link) return;
+    this.link?.send({ t: 'ende' });
+    this.session.lock?.stop();
+    this.session.lock = this.link = null;
+    this.online?.leave();
+    this.menu.setOnline(false);
+    playAs(0);
+  }
+
+  /** Rechnet so viele Schritte, wie die Zeit und die Befehle der anderen erlauben. */
+  private stepNet(lock: Lockstep): void {
+    // Wer hinterherhängt, holt mit einem Schritt mehr je Bild auf
+    if (lock.behind) this.accumulator += TICK * 0.5;
+    while (this.accumulator >= TICK) {
+      if (!this.ready.every(Boolean) || !lock.ready) {
+        this.accumulator = Math.min(this.accumulator, TICK);
+        break;
+      }
+      this.accumulator -= TICK;
+      lock.advance();
+      this.waitingSince = 0;
+    }
+    const now = performance.now();
+    if (this.goneSince && now - this.goneSince > NET.giveUp * 1000) this.rivalGone(true);
+    if (lock.ready && this.ready.every(Boolean)) return;
+    this.waitingSince ||= now;
+    if (now - this.waitingSince > NET.waitNote * 1000) {
+      this.showToast('Warte auf den Mitspieler …', true);
+      this.waitingSince = now + 2500;
+    }
   }
 
   resume(): void {
@@ -316,7 +604,7 @@ export class Game {
       this.enterWorld(w);
       this.actions.showBase();
       this.play();
-    });
+    }, HUMAN, { sides: w.sides, generals: w.generals });
   }
 
   startBenchmark(preset: BenchmarkPreset): void {
@@ -333,6 +621,34 @@ export class Game {
     this.play();
     stage.distance = BENCHMARK.camera.distance;
     this.perf.setVisible(true);
+  }
+
+  /** Genaue Analyse: das Gefecht des Leistungstests, dabei wird reihum ein Teil abgeschaltet. */
+  startProbe(): void {
+    this.startBenchmark(BENCHMARK.presets.gemischt);
+    for (let i = 0; i < PROBE.ahead / TICK; i++) {
+      this.benchmark!.beforeStep();
+      step(this.session.world);
+    }
+    this.probe = new Probe();
+    this.applyQuality();
+    // Die Leistungsanzeige würde mitgemessen
+    this.perf.setVisible(false);
+    this.view.stage.onGpuTime = () => this.probe!.gpuSink();
+    this.showProbe();
+  }
+
+  private showProbe(): void {
+    this.view.stage.setProbe(this.probe!.phase);
+    this.session.sandboxHint = this.probe!.progress;
+  }
+
+  private endProbe(): void {
+    if (!this.probe) return;
+    this.probe = null;
+    this.view.stage.onGpuTime = null;
+    this.view.stage.setProbe(null);
+    this.applyQuality();
   }
 
   /** Einführung: kleine Übung mit Anleitung. */
@@ -375,6 +691,12 @@ export class Game {
     }
     this.session.paused = true;
     this.pointer.reset();
+    this.layouts.refresh();
+    if (this.session.lock) {
+      // Der andere spielt weiter, also läuft auch hier alles weiter
+      this.menu.open('pause', true, 'Menü', 'Im Mehrspieler gibt es keine Pause, die Partie läuft weiter.');
+      return;
+    }
     if (!this.training) storeGame(this.session.world);
     this.menu.showSpeed(this.session.world.speed);
     this.audio.setLoops({});
@@ -383,6 +705,7 @@ export class Game {
 
   /** Hauptmenü mit laufendem Gefecht im Hintergrund. */
   private home(): void {
+    this.endNet();
     this.session.mode = 'menu';
     this.session.paused = false;
     this.audio.enabled = false;
@@ -407,7 +730,7 @@ export class Game {
     this.perf.setPlaying(true);
     this.resize();
     const { stage } = this.view;
-    stage.distance = stage.width < stage.height ? 66 : 56;
+    stage.distance = stage.width < stage.height ? 58 : 50;
     this.hud.showTab('b');
   }
 
@@ -420,16 +743,18 @@ export class Game {
       this.showResult(TRAINING.name, TRAINING.praise);
       return;
     }
-    deleteSavedGame();
+    if (!this.session.lock) deleteSavedGame();
     const w = this.session.world;
+    const won = wonBy(w, HUMAN);
     const minutes = Math.floor(w.time / 60);
     const seconds = String(Math.floor(w.time % 60)).padStart(2, '0');
-    const outcome = w.result > 0 ? w.teams.length > 2 ? 'Alle Gegner sind besiegt.' : 'Der Gegner ist besiegt.' : w.teams.length > 2 && w.teams.some((t) => t !== HUMAN && allied(w, t, HUMAN)) ? 'Euer Bündnis ist gefallen.' : 'Deine Basis ist gefallen.';
+    const outcome = won ? w.teams.length > 2 ? 'Alle Gegner sind besiegt.' : 'Der Gegner ist besiegt.' : w.teams.length > 2 && w.teams.some((t) => t !== HUMAN && allied(w, t, HUMAN)) ? 'Euer Bündnis ist gefallen.' : 'Deine Basis ist gefallen.';
+    const orders = earn(w.time / 60, won, w.mission !== null);
     this.offerNext(w);
-    const story = w.mission && w.result > 0 ? missionOf(w.mission).outcome : outcome;
+    const story = w.mission && won ? missionOf(w.mission).outcome : outcome;
     this.showResult(
-      w.result > 0 ? 'Sieg' : 'Niederlage',
-      `${story} Spielzeit ${minutes}:${seconds}, ${w.kills[HUMAN]} Abschüsse, ${w.losses[HUMAN]} Verluste.`,
+      won ? 'Sieg' : 'Niederlage',
+      `${story} Spielzeit ${minutes}:${seconds}, ${w.kills[HUMAN]} Abschüsse, ${w.losses[HUMAN]} Verluste.${orders ? ` Dafür gibt es ${orders} Orden.` : ''}`,
     );
   }
 
@@ -459,8 +784,9 @@ export class Game {
   }
 
   private showResult(title: string, text: string): void {
+    this.endProbe();
     this.session.mode = 'end';
-    if (this.session.world.result) this.audio.announce(this.session.world.result > 0 ? 'sieg' : 'niederlage');
+    if (this.session.world.result) this.audio.announce(wonBy(this.session.world, HUMAN) ? 'sieg' : 'niederlage');
     this.session.world.revealAll = true;
     this.session.selection.clear();
     this.audio.enabled = false;
@@ -470,6 +796,7 @@ export class Game {
     this.hud.setVisible(false);
     this.perf.setPlaying(false);
     this.menu.open('result', restoreGame() !== null, title, text);
+    this.endProbe();
     this.benchmark = null;
     this.showcase = null;
     this.training?.end();
@@ -480,6 +807,7 @@ export class Game {
   }
 
   private enterWorld(w: World): void {
+    this.armyCall.hide();
     useMap(w.map);
     if (this.view.setMap()) this.minimap.repaint();
     this.view.setDaytime(w.daytime);
@@ -498,6 +826,14 @@ export class Game {
     this.saveIn = SAVE_INTERVAL;
     this.endIn = END_DELAY;
     this.applyQuality();
+    this.applyStyle();
+    this.view.prepare(this.session);
+  }
+
+  /** Lackierung, Raketenspur und Fallschirm aus der Ausrüstungskammer anziehen. */
+  private applyStyle(): void {
+    const canopy = worn('schirm');
+    this.view.setStyle(FINISHES.indexOf(worn('lack') as (typeof FINISHES)[number]), SHOP[worn('spur')]!.look[0], canopy === 'schirm-team' ? null : SHOP[canopy]!.look[0]);
   }
 
   private toggleFullscreen(): void {
@@ -518,6 +854,7 @@ export class Game {
 
   /** Feste Stufe, oder null bei automatischer Wahl. Der Leistungstest misst immer eine feste Stufe. */
   private get fixedLevel(): QualityLevel | null {
+    if (this.probe) return 'mittel';
     if (this.quality !== 'auto') return this.quality;
     return this.benchmark ? 'mittel' : null;
   }
@@ -538,6 +875,26 @@ export class Game {
     this.view.resize(e.clientWidth, e.clientHeight);
   }
 
+  /** Abschuss: Große Kaliber klingen tiefer und schwerer, Schiffsgeschütze haben ihren eigenen Donner. */
+  private hearShot(e: Extract<GameEvent, { type: 'shot' }>): void {
+    if (e.weapon === 'bomb') return;
+    const { def } = e.shooter;
+    const weapon = (e.mount !== undefined && 'mounts' in def ? def.mounts?.[e.mount]?.weapon : undefined) ?? def.weapon;
+    const damage = weapon?.damage ?? 0;
+    const usual = CALIBRE.reference[e.weapon];
+    const size = usual && damage ? Math.min(CALIBRE.most, Math.max(CALIBRE.least, Math.sqrt(damage / usual))) : 1;
+    if (e.shooter.kind === 'unit' && e.shooter.def.armor === 'ship' && (e.weapon === 'cannon' || e.weapon === 'artillery')) this.audio.play('naval', e, size);
+    else this.audio.play(e.weapon === 'cannon' && damage >= CALIBRE.heavyFrom ? 'cannonHeavy' : e.weapon, e, size);
+  }
+
+  /** Granate trifft Panzerstahl: heller Schlag über der Explosion. */
+  private hearHit(e: Extract<GameEvent, { type: 'impact' }>): void {
+    if (e.weapon !== 'cannon' && e.weapon !== 'tower' && e.weapon !== 'railgun' && e.weapon !== 'gatling') return;
+    if (e.weapon === 'gatling' && Math.random() > 0.15) return;
+    const w = this.session.world;
+    if (w.units.some((u) => !u.dead && (u.def.armor === 'vehicle' || u.def.armor === 'ship') && Math.hypot(u.x - e.x, u.z - e.z) < u.radius + 1.2 && isSeen(w, u))) this.audio.play('clang', e, e.weapon === 'gatling' ? 0.4 : 1);
+  }
+
   /** Explosion: klein, normal oder gewaltig, über Wasser mit Fontäne. */
   private hearBlast(x: number, z: number, size: number, small: boolean): void {
     const at = { x, z };
@@ -551,7 +908,7 @@ export class Game {
     const elapsed = (t - this.lastTime) / 1000 || 0.016;
     this.lastTime = t;
     const dt = Math.min(elapsed, MAX_FRAME);
-    if (this.session.playing) this.playFrame(elapsed, dt);
+    if (this.session.playing || (this.session.lock && this.session.mode === 'play')) this.playFrame(elapsed, dt);
     else if (this.session.mode === 'play') this.view.draw(this.session, 0, 1);
     else this.backdropFrame(t, dt);
   }
@@ -563,6 +920,19 @@ export class Game {
     for (const u of w.units) if (u.team === HUMAN && (w.time - u.lastHit < 6 || u.target)) n++;
     if (w.time - this.lastAlarm < 8) n += 6;
     return Math.min(1, n / 14);
+  }
+
+  private readonly cried = new WeakSet<Unit>();
+  private nextCry = 0;
+  /** Schwer beschädigte eigene Truppen im Bild melden sich über Funk, jede nur einmal. */
+  private hearDistress(): void {
+    const w = this.session.world;
+    if (w.time < this.nextCry) return;
+    const hurt = w.units.find((u) => u.team === HUMAN && !u.dead && u.hp < u.maxHp * DISTRESS.below && w.time - u.lastHit < 2 && !u.def.oneWay && !u.def.crew && !this.cried.has(u) && isVisibleAt(w, u.x, u.z));
+    if (!hurt) return;
+    this.cried.add(hurt);
+    this.nextCry = w.time + DISTRESS.every;
+    this.audio.answer([hurt], 'treffer');
   }
 
   /** Nieten und Hämmern auf Baustellen in der Nähe. */
@@ -579,8 +949,10 @@ export class Game {
 
     const started = performance.now();
     this.accumulator += dt * this.session.world.speed;
-    while (this.accumulator >= TICK) {
+    if (this.session.lock) this.stepNet(this.session.lock);
+    while (!this.session.lock && this.accumulator >= TICK) {
       this.accumulator -= TICK;
+      if (this.probe?.phase.frozen) continue;
       this.benchmark?.beforeStep();
       this.showcase?.beforeStep();
       step(this.session.world);
@@ -598,11 +970,23 @@ export class Game {
       const { look, distance } = this.view.stage;
       this.audio.setLoops(ambience(this.session.world, { ...look, range: distance * 1.1 + 20 }, this.heat));
       this.hearBuilders();
+      this.hearDistress();
       if (this.perf.visible) this.updatePerfPanel();
     }
     this.audio.updateMusic(this.heat, dt);
     // Bewegungen und Effekte laufen im selben Tempo wie die Simulation.
-    this.view.draw(this.session, dt * this.session.world.speed, this.accumulator / TICK);
+    if (!this.probe?.phase.blank) this.view.draw(this.session, dt * this.session.world.speed, this.accumulator / TICK);
+    if (this.probe) {
+      const now = this.probe.frame(elapsed, simulated - started, performance.now() - simulated);
+      if (now === 'wechsel') this.showProbe();
+      if (now === 'fertig') {
+        const { rows } = this.probe;
+        this.endProbe();
+        const { width, height } = this.view.stage.renderer.domElement;
+        this.showResult('Analyse', describeProbe(rows, `${this.gpu}, ${width} × ${height}, Stufe Mittel`));
+      }
+      return;
+    }
     this.simMs += (simulated - started - this.simMs) * 0.05;
     this.drawMs += (performance.now() - simulated - this.drawMs) * 0.05;
 
@@ -622,7 +1006,7 @@ export class Game {
     this.saveIn -= dt;
     if (this.saveIn <= 0) {
       this.saveIn = SAVE_INTERVAL;
-      if (!this.session.sandboxHint && !this.training) storeGame(this.session.world);
+      if (!this.session.sandboxHint && !this.training && !this.session.lock) storeGame(this.session.world);
     }
   }
 
@@ -640,7 +1024,7 @@ export class Game {
     const [x, z] = this.session.world.homes[HUMAN];
     stage.look.x = (x + 9 + Math.sin(t * 0.00006) * 7) * CELL;
     stage.look.z = (z - 2 + Math.cos(t * 0.00005) * 4) * CELL;
-    stage.distance = stage.width < stage.height ? 64 : 52;
+    stage.distance = stage.width < stage.height ? 66 : 54;
     this.view.draw(this.session, dt, this.session.mode === 'menu' ? this.accumulator / TICK : 1);
   }
 
@@ -651,6 +1035,7 @@ export class Game {
     const speed = stage.distance * 0.9 * dt;
     stage.look.x += Math.sign(kx + mx) * speed;
     stage.look.z += Math.sign(kz + mz) * speed;
+    this.actions.stepCamera(dt);
     this.updateCursor(dt, mx, mz);
   }
 
@@ -681,6 +1066,7 @@ export class Game {
     });
   }
 
+  private readonly armyCall = new ArmyCall();
   private showToast(text: string, info = false, seconds = 0): void {
     if (this.session.mode === 'play') this.toast.show(text, info, seconds);
   }
@@ -694,10 +1080,51 @@ export class Game {
       case 'shot':
         if (e.weapon === 'bomb' || !isVisibleAt(w, e.shooter.x, e.shooter.z)) break;
         // Schiffsgeschütze sind eine Nummer größer.
-        this.audio.play(e.shooter.kind === 'unit' && e.shooter.def.armor === 'ship' && (e.weapon === 'cannon' || e.weapon === 'artillery') ? 'naval' : e.weapon, e);
+        this.hearShot(e);
         if ((e.weapon === 'mg' || e.weapon === 'gatling') && Math.random() < 0.1) this.audio.play('ricochet', e.target);
         break;
+      case 'impact':
+        this.hearHit(e);
+        break;
+      case 'income':
+        if (e.building.team === HUMAN && e.amount >= 1) this.session.notes.push({ x: e.building.x, y: e.building.y + e.building.def.height, z: e.building.z, text: `+${Math.round(e.amount)}`, color: '#ffd35a', age: 0, calm: true });
+        break;
+      case 'captive': {
+        const who = { pilot: 'Pilot', besatzung: 'Panzerfahrer', verwundet: 'Verletzter' }[e.kind];
+        const note = (text: string, color: string): void => void this.session.notes.push({ x: e.x, y: heightAt(e.x, e.z) + 2, z: e.z, text, color, age: 0, calm: true });
+        if (e.what === 'ausbruch') {
+          if (e.team === HUMAN) this.alarm({ x: e.x, z: e.z }, `Ausbruch! ${e.amount} Gefangene sind frei`);
+          else if (e.amount) this.showToast('Das feindliche Gefängnis ist gefallen, eure Leute sind frei!', true);
+          break;
+        }
+        if (e.team !== HUMAN) break;
+        if (e.what === 'wartet') {
+          if (w.time - this.pilotTold > 25) {
+            this.pilotTold = w.time;
+            this.session.ping = { x: e.x, z: e.z, time: w.time };
+            this.showToast('Dein Pilot ist abgesprungen! Ein Transporthubschrauber kann ihn holen', true, 5);
+          }
+        } else if (e.what === 'geborgen') note('GEBORGEN', '#7fd0ff');
+        else if (e.what === 'eingestiegen') {
+          this.showToast('Geretteter Pilot übernimmt ein Flugzeug: +1 Rang', true);
+          this.audio.play('rank');
+        } else if (e.what === 'verhaftet') note('FESTGENOMMEN', '#ffd35a');
+        else if (e.what === 'eingeliefert') {
+          note(`+${e.amount}`, '#ffd35a');
+          this.showToast(`${who} eingeliefert: +${e.amount}`, true);
+          this.audio.play('ready');
+        } else if (e.what === 'ausgetauscht') this.showToast(`${who} gegen Geld ausgetauscht: +${e.amount}`, true);
+        else if (e.what === 'gerettet') this.showToast(e.amount ? `Eigener ${who} gerettet: +${e.amount}` : 'Verletzter gerettet, er kämpft weiter', true);
+        else this.showToast(`${who} gestellt. Bau ein Gefängnis, dann bringt er Geld`);
+        break;
+      }
+      case 'critical':
+        if (!isVisibleAt(w, e.x, e.z)) break;
+        this.session.notes.push({ x: e.x, y: e.y, z: e.z, text: e.fatal ? 'VOLLTREFFER!' : 'KRITISCH!', color: allied(w, e.team, HUMAN) ? '#ff7a5c' : '#ffd35a', age: 0 });
+        this.audio.play('boom', e, 1.1);
+        break;
       case 'killed':
+        if (e.entity.kind === 'unit' && e.entity.def.squadron && e.entity.team === HUMAN) this.showToast('Träger gesunken! Seine fliegenden Jets verschießen noch alles, was sie haben');
         this.session.selection.delete(e.entity);
         if (e.entity.kind === 'unit' && e.entity.sortie) this.showToast(e.entity.team === HUMAN ? 'Eines deiner Einsatzflugzeuge wurde abgeschossen' : 'Feindliches Einsatzflugzeug abgeschossen!', e.entity.team !== HUMAN);
         break;
@@ -707,6 +1134,8 @@ export class Game {
       case 'built':
         if (e.building.type === 'waffe' && e.building.team !== HUMAN) this.alarm(e.building, 'Der Gegner hat eine Waffenzentrale!');
         if (e.building.team !== HUMAN || this.showcase) break;
+        // Bei einer Mauer erst melden, wenn das letzte Stück steht
+        if (isWall(e.building) && w.buildings.some((b) => b.team === HUMAN && isWall(b) && !b.done)) break;
         this.showToast(`${e.building.def.name} fertig`, true);
         this.audio.play('done');
         this.audio.announce('gebaut');
@@ -755,6 +1184,49 @@ export class Game {
         else this.showToast('Die feindliche Superwaffe ist bereit!');
         this.audio.play(e.team === HUMAN ? 'done' : 'alarm');
         break;
+      case 'army': {
+        const friend = allied(w, e.team, HUMAN);
+        if (e.team === HUMAN) break;
+        const fleet = e.what === 'flotte';
+        this.armyCall.show(`${friend ? `${fleet ? 'Trägerverband' : 'Armee'} deines Verbündeten` : fleet ? 'Feindlicher Trägerverband' : 'Feindliche Armee'}: ${e.count} ${fleet ? 'Schiffe' : 'Kämpfer'}`, friend, () => this.actions.visit(e.x, e.z));
+        if (!friend) {
+          this.session.ping = { x: e.x, z: e.z, time: w.time };
+          this.audio.play('alarm');
+        }
+        break;
+      }
+      case 'reserve':
+        this.armyCall.show(`${e.team === HUMAN ? 'Deine Verstärkung ist da' : 'Der Gegner bekommt Verstärkung'}: ${e.count} ${landConnected ? 'Kämpfer' : 'Schiffe'}`, e.team === HUMAN, () => this.actions.visit(e.x, e.z));
+        if (e.team === HUMAN) for (const squad of new Set(w.units.slice(-e.count).map((u) => u.squad).filter(Boolean))) this.actions.groupSquad(squad);
+        break;
+      case 'salvoWarning': {
+        // Gezeigt wird, was eigene Leute betrifft oder gerade im Blick ist
+        const near = (o: { x: number; z: number; team: Team }): boolean => allied(w, o.team, HUMAN) && Math.hypot(o.x - e.x, o.z - e.z) < e.radius + 8;
+        const ours = !allied(w, e.team, HUMAN) && (w.units.some((u) => !u.dead && near(u)) || w.buildings.some(near));
+        if (ours || isVisibleAt(w, e.x, e.z)) this.session.warnings.push({ x: e.x, z: e.z, radius: e.radius, from: w.time, until: w.time + e.seconds });
+        break;
+      }
+      case 'truce':
+        if (e.left) this.showToast(`Noch ${e.left} Sekunden Frieden`, true, 5);
+        else {
+          this.showToast('Die Friedenszeit ist vorbei!');
+          this.audio.play('alarm');
+        }
+        break;
+      case 'missileLaunch':
+        if (isVisibleAt(w, e.x, e.z)) this.audio.play('missileStart', e);
+        this.session.warnings.push({ ...e.to, radius: RAMP.splash, from: w.time, until: w.time + e.seconds });
+        if (!allied(w, e.team, HUMAN)) this.alarm(e.to, 'Raketenalarm! Feindliche Rakete im Anflug');
+        break;
+      case 'missileReady':
+        if (e.team === HUMAN && e.stock === 1) this.showToast('Startrampe: Rakete bereit', true);
+        break;
+      case 'skyFire':
+        if (isVisibleAt(w, e.x, e.z)) this.audio.play('gatling', e);
+        break;
+      case 'interceptorLaunch':
+        this.audio.play('interceptor', e);
+        break;
       case 'superLaunch':
         this.audio.play('launch');
         if (e.team === HUMAN) this.showToast(`${SUPERWEAPONS[e.kind].name} ausgelöst`, true);
@@ -771,6 +1243,12 @@ export class Game {
         this.showToast(e.text, true, 6);
         this.audio.play('ready');
         break;
+      case 'deckFire':
+        if (e.ship.team === HUMAN) {
+          if (e.burns) this.alarm(e.ship, 'Dein Träger brennt! Starts dauern jetzt länger. Zieh ihn zurück oder repariere ihn am Hafen');
+          else this.showToast('Das Feuer auf deinem Träger ist gelöscht', true);
+        }
+        break;
       case 'captured':
         if (e.team === HUMAN) {
           this.showToast(`${e.building.def.name} eingenommen!`, true);
@@ -785,7 +1263,8 @@ export class Game {
         this.audio.play('done');
         break;
       case 'garrison':
-        if (e.team === HUMAN) this.audio.play(e.inside ? 'ready' : 'order');
+        // Am Flugzeug nicht bei jedem Einzelnen, erst wenn es voll ist
+        if (e.team === HUMAN && !(e.shelter.kind === 'unit' && e.shelter.def.hauler && e.inside && loadOf(e.shelter) < capacityOf(e.shelter))) this.audio.play(e.inside ? 'ready' : 'order');
         break;
       case 'flare':
         if (isVisibleAt(w, e.unit.x, e.unit.z)) this.audio.play('pop', e.unit);
@@ -799,7 +1278,6 @@ export class Game {
         // Beide Seiten sehen, wo es gleich einschlägt
         if (e.team === HUMAN || isVisibleAt(w, e.x, e.z)) this.session.warnings.push({ x: e.x, z: e.z, radius: e.radius, from: w.time, until: w.time + e.seconds });
         if (!allied(w, e.team, HUMAN)) this.alarm(e, `${POWERS[e.power].name}! Bring deine Truppen weg!`);
-        else if (e.power === 'atomrakete') this.audio.play('alarm');
         break;
       case 'airAlert':
         if (allied(w, e.team, HUMAN)) this.alarm(e, e.count > 1 ? `Luftalarm! ${e.count} feindliche Flugzeuge im Anflug` : 'Luftalarm! Feindliches Flugzeug im Anflug', null, 'luft');
@@ -814,6 +1292,28 @@ export class Game {
           this.showToast(e.content === 'vorrat' ? `Kiste gesichert: +${e.amount} Vorräte` : `${e.amount} Panzer übernommen!`, true);
           this.audio.play('rank');
         } else if (!allied(w, e.team, HUMAN)) this.showToast('Der Gegner hat eine Kiste erreicht', true);
+        break;
+      case 'ferry':
+        if (e.ship.team === HUMAN) this.showToast(`Ersatzstaffel im Anflug: ${e.count} Jets für deinen Träger`, true);
+        break;
+      case 'jointAttack':
+        if (!allied(w, e.team, HUMAN)) {
+          this.showToast('Achtung: Deine Gegner greifen jetzt gemeinsam an!');
+          this.audio.play('alarm');
+        }
+        break;
+      case 'townTaken':
+        if (e.team === HUMAN) {
+          this.showToast(`${e.name} erobert! Jede Minute kommt von dort ein Fahrzeug, solange du sie hältst`, true);
+          this.audio.play('rank');
+        } else if (allied(w, e.team, HUMAN)) this.showToast(`Dein Verbündeter hat ${e.name} erobert`, true);
+        else this.alarm(e, `Der Gegner hat ${e.name} eingenommen`);
+        break;
+      case 'townGift':
+        if (e.team === HUMAN) {
+          this.showToast(`${e.name}: ${e.unit ? `${UNITS[e.unit].name} und ` : ''}${e.money} Vorräte`, true);
+          this.audio.play('done');
+        }
         break;
       case 'zoneTaken': {
         const ours = e.side === w.sides[HUMAN];
@@ -833,6 +1333,9 @@ export class Game {
       case 'boost':
         if (isVisibleAt(w, e.x, e.z)) this.audio.play('order', e);
         break;
+      case 'takeoff':
+        if (isVisibleAt(w, e.unit.x, e.unit.z)) this.audio.play('burner', e.unit);
+        break;
       case 'airdrop':
         this.audio.play('jet', e);
         break;
@@ -841,7 +1344,7 @@ export class Game {
 
   private alarm(at: { x: number; z: number }, text: string, sound: 'alarm' | 'basisalarm' | null = 'alarm', say?: Announcement): void {
     this.session.ping = { x: at.x, z: at.z, time: this.session.world.time };
-    this.showToast(text);
+    this.showToast(text, false, say === 'angriff' ? 4.5 : 0);
     this.lastAlarm = this.session.world.time;
     // Beim Luftalarm heult schon die Sirene
     if (sound) this.audio.play(sound);

@@ -1,7 +1,7 @@
 /** Nebel des Krieges: eine kleine Textur über die ganze Karte, die alle Materialien mitbenutzen. */
 import * as THREE from 'three';
 import { clamp } from '../core/math';
-import { UNSEEN } from '../data/light';
+import { FIRELIGHT, HAZE, SUN, UNSEEN } from '../data/light';
 import { CELLS, GRID, WORLD } from '../map/terrain';
 import type { World } from '../sim/types';
 
@@ -14,9 +14,9 @@ let texture = createTexture();
 
 /** Textur in der Größe der geladenen Karte. */
 function createTexture(): THREE.DataTexture {
-  pixels = new Uint8Array(CELLS * 4).fill(255);
+  pixels = new Uint8Array(CELLS).fill(255);
   shown = new Float32Array(CELLS);
-  const t = new THREE.DataTexture(pixels, GRID, GRID);
+  const t = new THREE.DataTexture(pixels, GRID, GRID, THREE.RedFormat);
   t.magFilter = t.minFilter = THREE.LinearFilter;
   t.needsUpdate = true;
   return t;
@@ -31,28 +31,63 @@ clear.needsUpdate = true;
 
 /** Führt `draw` ohne Nebel aus, zum Beispiel für Vorschaubilder. */
 export function withoutFog(draw: () => void): void {
+  const [amount, fire] = [haze.value.w, fireAt.value[0]!.w];
   fogUniform.value = clear;
+  haze.value.w = fireAt.value[0]!.w = 0;
   draw();
   fogUniform.value = texture;
+  haze.value.w = amount;
+  fireAt.value[0]!.w = fire;
 }
 
 /** Fragment-Code: Was gerade niemand sieht, ist leicht gedämpft. Erwartet `vWorldXZ`. */
 export const FOG_FRAGMENT = `
+#ifndef FIRE_ALBEDO
+#define FIRE_ALBEDO diffuseColor.rgb
+#endif
+vec3 fireLight = vec3(0.);
+for (int i = 0; i < ${FIRELIGHT.most}; i++) {
+  if (fireAt[i].w <= 0.) break;
+  vec2 toFire = (vWorldXZ - fireAt[i].xy) / fireAt[i].z;
+  float near = max(0., 1. - dot(toFire, toFire));
+  fireLight += fireTone[i] * (near * near * fireAt[i].w);
+}
 float fogValue = texture2D(fogMap, vWorldXZ / mapSize).r;
 float cloud = texture2D(cloudMap, vWorldXZ * .0072 + cloudShift).r * .62 + texture2D(cloudMap, vWorldXZ * .019 - cloudShift * .7).r * .38;
 gl_FragColor.rgb *= mix(vec3(1.), vec3(.66, .7, .78), smoothstep(.52, .74, cloud));
+// Viele Feuer übereinander blenden nicht unbegrenzt
+gl_FragColor.rgb += (FIRE_ALBEDO) * fireLight / (1. + .3 * max(fireLight.r, 0.));
+vec2 fromEye = vWorldXZ - cameraPosition.xz;
+float farAway = length(fromEye);
+float hazy = haze.w * smoothstep(hazeRange.x, hazeRange.y, farAway) * (1. + ${HAZE.sunward} * dot(fromEye / max(farAway, .01), sunward));
+gl_FragColor.rgb = mix(gl_FragColor.rgb, haze.rgb, clamp(hazy, 0., .8));
 gl_FragColor.rgb = mix(
   vec3(.0033, .0168, .0222),
   gl_FragColor.rgb * mix(vec3(${UNSEEN.tint.join(', ')}), vec3(1.), smoothstep(.45, 1., fogValue)),
   smoothstep(.0, .42, fogValue)
 );`;
 /** Deklarationen zu `FOG_FRAGMENT`. */
-export const FOG_PARS = 'uniform sampler2D fogMap;\nuniform float mapSize;\nuniform sampler2D cloudMap;\nuniform vec2 cloudShift;\nvarying vec2 vWorldXZ;\n';
+export const FOG_PARS = 'uniform sampler2D fogMap;\nuniform float mapSize;\nuniform sampler2D cloudMap;\nuniform vec2 cloudShift;\nuniform vec4 fireAt[' + FIRELIGHT.most + '];\nuniform vec3 fireTone[' + FIRELIGHT.most + '];\nuniform vec4 haze;\nuniform vec2 hazeRange;\nuniform vec2 sunward;\nvarying vec2 vWorldXZ;\n';
 
 /** Wolkenschatten ziehen langsam über die Karte. */
 const cloudMap = { value: cloudTexture() };
 const cloudShift = { value: new THREE.Vector2() };
-export const fogUniforms = { fogMap: fogUniform, mapSize, cloudMap, cloudShift };
+const haze = { value: new THREE.Vector4(0, 0, 0, 0) };
+const hazeRange = { value: new THREE.Vector2(1, 2) };
+const toSun = new THREE.Vector2(SUN.from[0], SUN.from[2]).normalize();
+const sunward = { value: toSun };
+/** Feuerscheine: Ort, Reichweite und Stärke, die stärksten zuerst. Der erste mit Stärke 0 beendet die Liste. */
+export const fireAt = { value: Array.from({ length: FIRELIGHT.most }, () => new THREE.Vector4()) };
+export const fireTone = { value: Array.from({ length: FIRELIGHT.most }, () => new THREE.Color(FIRELIGHT.color)) };
+export const fogUniforms = { fogMap: fogUniform, mapSize, cloudMap, cloudShift, fireAt, fireTone, haze, hazeRange, sunward };
+
+const hazeTone = new THREE.Color();
+export function setHaze(color: string, amount: number): void {
+  hazeTone.set(color);
+  haze.value.set(hazeTone.r, hazeTone.g, hazeTone.b, amount);
+}
+/** Der Dunst beginnt mit dem Kameraabstand, so sieht er in jeder Zoomstufe gleich aus. */
+export const setHazeDistance = (distance: number): THREE.Vector2 => hazeRange.value.set(distance * HAZE.from, distance * HAZE.to);
 
 export function driftClouds(dt: number): void {
   cloudShift.value.x += dt * 0.0042;
@@ -159,7 +194,7 @@ export function resetFog(): void {
     mapSize.value = WORLD;
   }
   shown.fill(KNOWN);
-  for (let i = 0; i < CELLS; i++) pixels[i * 4] = KNOWN * 255;
+  for (let i = 0; i < CELLS; i++) pixels[i] = KNOWN * 255;
   texture.needsUpdate = true;
 }
 
@@ -172,7 +207,7 @@ export function updateFog(w: World, dt: number): void {
     const now = shown[i]!;
     if (Math.abs(goal - now) < 1e-4) continue;
     shown[i] = now + clamp(goal - now, -step, step);
-    pixels[i * 4] = shown[i]! * 255;
+    pixels[i] = shown[i]! * 255;
     changed = true;
   }
   if (changed) texture.needsUpdate = true;

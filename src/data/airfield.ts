@@ -1,4 +1,7 @@
 /** Flughafen: Lagen in Einheiten ab der Gebäudemitte. Modell und Spiel benutzen dieselben Werte. */
+/** Bombenabwurf: in diesem Umkreis um das Ziel fallen die Bomben, so lang ist die Reihe. */
+export const BOMB_RUN = { window: 8, length: 7 };
+
 export const AIRFIELD = {
   /** Mitte der beiden Startbahnen. Sie verlaufen in Nord-Süd-Richtung, so starten zwei Jets nebeneinander. */
   runways: [-6.2, -9.3] as const,
@@ -6,6 +9,11 @@ export const AIRFIELD = {
   slots: [[-2.5, -7.5], [2.2, -7.5], [6.9, -7.5], [-2.5, 7.5], [2.2, 7.5], [6.9, 7.5]] as const,
   /** Rotte: Jäger und Bomber fliegen zu zweit. Wer startklar ist, wartet höchstens so lange auf den Partner. */
   pair: 2,
+  /** So weit steht der Zweite einer Rotte beim Start versetzt. */
+  stagger: 3.2,
+  /** Abstand zum Vordermann beim Rollen, und ab dieser Höhe des Ersten darf der Nächste einschweben. */
+  queueGap: 5,
+  nextLandsBelow: 6.2,
   bombers: 2,
   waitForPartner: 7,
   /** Eigene Jäger steigen auf, wenn feindliche Flugzeuge der Basis so nahe kommen. */
@@ -18,6 +26,17 @@ export const AIRFIELD = {
 };
 
 export const FLIGHT = {
+  /** Mindestabstand der Mittelpunkte in der Luft und wie zügig er hergestellt wird. */
+  clearance: 10,
+  clearRate: 1.1,
+  /** So hoch übereinander fliegen Nachbarn versetzt. */
+  stagger: 1.2,
+  /** Querlage: so schnell baut sich eine Kurve auf und ab, und ab welcher Abweichung sie voll geflogen wird. */
+  rollIn: 3.4,
+  ease: 2.6,
+  /** Heimflug: So nah am Platz beginnt der Sinkflug, so weit außen fliegen sie nebeneinander und mit diesem Abstand. */
+  descend: 85,
+  abreast: 11,
   /** Reiseflughöhe. Die Felsen sind niedriger. */
   altitude: 12.5,
   climb: 7,
@@ -31,31 +50,23 @@ export const FLIGHT = {
   loiter: 9,
   /** Formation: So lange warten die ersten auf die anderen, Abstand der Flügelmänner, und ab hier greift jeder für sich an. */
   assembleSeconds: 8,
-  wingBack: 4.5,
-  wingSide: 5,
+  wingBack: 7.5,
+  wingSide: 9,
   breakFormation: 46,
   /** Dort schert jeder zu seiner Seite aus und greift aus einer anderen Richtung an: Winkel je Reihe und Dauer. */
   splitAngle: 0.3,
   splitSeconds: 0.7,
   /** Ohne weiteres Ziel in der Nähe geht es nach so vielen Sekunden heim. */
   afterKill: 3,
+  /** Jäger verteilen ihre Raketen auf alles in diesem Umkreis um das Ziel. */
+  shareRadius: 15,
   /** Reparatur auf dem Stellplatz, Anteil je Sekunde. */
   repairRate: 0.05,
   /** Ohne Flughafen geht der Treibstoff aus: Verlust je Sekunde. */
   strandedLoss: 0.035,
+  /** Bordjets nach dem Untergang ihres Trägers: Anteil, der sich nach der letzten Rakete auf ein Ziel stürzt, wie weit es dafür weg sein darf, Schaden und Umkreis. */
+  stray: { dives: 0.4, reach: 80, damage: 170, splash: 4 },
   /** Unter dieser Höhe treffen auch Bodenwaffen. */
   groundedBelow: 1.6,
 };
 
-/** Deck des Flugzeugträgers: Stellplätze seitlich und nach vorn ab der Schiffsmitte, Höhe über dem Wasser. */
-export const DECK = {
-  slots: [[3.1, -14.6], [3.1, -10.2], [3.3, -0.6], [0.2, -12.4], [0.1, -7.8], [3.3, 3.8]] as const,
-  height: 3.5,
-  /** Zwei Katapulte nebeneinander, von dort starten beide Jets einer Rotte zugleich. */
-  catapults: [[-1.75, 6.4], [1.85, 6.4]] as const,
-  /** Katapult: Beschleunigung, und ab dieser Höhe fliegt der Jet frei. */
-  thrust: 26,
-  freeAt: 6.5,
-  /** So weit hinter dem Heck beginnt der Endanflug. */
-  approach: 27,
-};

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { SQUADS } from '../src/data/squads';
-import { MARCH } from '../src/data/rules';
+import { TOWN } from '../src/data/map';
+
+import { CELL } from '../src/map/terrain';
 import { execute, squadCost } from '../src/sim/commands';
 import { damageEntity } from '../src/sim/combat';
 import { loadWorld, saveWorld } from '../src/sim/save';
@@ -94,9 +96,9 @@ describe('Transporthubschrauber', () => {
 describe('Marschordnung', () => {
   it('im Karree stehen Panzer außen und die Artillerie in der Mitte', () => {
     const w = match();
-    const units = (['bulle', 'schuetze', 'bulle', 'haubitze', 'bulle', 'schuetze', 'bulle', 'schuetze', 'bulle', 'schuetze', 'bulle', 'bulle', 'bulle'] as const).map((t, i) => spawnUnit(w, t, 0, 100 + (i % 4) * 5, 140 + Math.floor(i / 4) * 5));
+    const units = (['bulle', 'schuetze', 'bulle', 'haubitze', 'bulle', 'schuetze', 'bulle', 'schuetze', 'bulle', 'schuetze', 'bulle', 'bulle', 'bulle'] as const).map((t, i) => spawnUnit(w, t, 0, 60 + (i % 4) * 5, 84 + Math.floor(i / 4) * 5));
     execute(w, 0, { type: 'formation', units: ids(units), on: true, shape: 'karree' });
-    execute(w, 0, { type: 'move', units: ids(units), x: 160, z: 150 });
+    execute(w, 0, { type: 'move', units: ids(units), x: 70, z: 116 });
     run(w, 40);
     const [mx, mz] = [units.reduce((n, u) => n + u.x, 0) / units.length, units.reduce((n, u) => n + u.z, 0) / units.length];
     const away = (type: string): number => {
@@ -125,15 +127,16 @@ describe('Marschordnung', () => {
 
   it('über eine Brücke geht es in einer Kolonne, und alle kommen an', () => {
     const w = match('zweistrom');
-    const units = crowd(w, 123, 223);
+    const units = crowd(w, 166, 301);
     execute(w, 0, { type: 'formation', units: ids(units), on: true });
-    execute(w, 0, { type: 'move', units: ids(units), x: 235, z: 129 });
+    execute(w, 0, { type: 'move', units: ids(units), x: 318, z: 175 });
     let narrow = Infinity;
     for (let t = 0; t < 100; t++) {
       run(w, 1);
       for (const u of units) if (u.march) narrow = Math.min(narrow, u.march.group.width);
     }
-    expect(narrow).toBeLessThan(MARCH.fileBelow);
-    for (const u of units) expect(Math.hypot(u.x - 235, u.z - 129), u.type).toBeLessThan(24);
+    // Schmaler als die Brücke breit ist
+    expect(narrow).toBeLessThan(TOWN.country * CELL);
+    for (const u of units) expect(Math.hypot(u.x - 318, u.z - 175), u.type).toBeLessThan(24);
   });
 });

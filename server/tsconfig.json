@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "noUnusedParameters": false },
+  "include": [".", "../src/data/net.ts"]
+}

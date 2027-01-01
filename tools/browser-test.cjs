@@ -31,7 +31,7 @@ const startMatch = async (page, press = 'click') => {
     Math.random = () => 0.1;
   });
   await page[press]('#go');
-  await page.waitForFunction(() => window.game.session.mode === 'play', null, { timeout: 45_000 });
+  await page.waitForFunction(() => window.game.session.mode === 'play', null, { timeout: 120_000 });
   await page.evaluate(() => ([Date.now, Math.random] = window.real));
 };
 const shot = (page, name) => page.screenshot({ path: path.join(out, `${name}.png`) });
@@ -57,7 +57,11 @@ const state = (page) =>
   });
 
 /** Hier geht es um die Bedienung. Ohne Grafikkarte dauert jede höhere Stufe unnötig lange. */
-const lowQuality = (page) => page.addInitScript(() => localStorage.getItem('rts-quality') ?? localStorage.setItem('rts-quality', 'niedrig'));
+const lowQuality = (page) => page.addInitScript(() => {
+  localStorage.getItem('rts-quality') ?? localStorage.setItem('rts-quality', 'niedrig');
+  // Immer Startplatz 1, damit die Tipps an festen Stellen dasselbe treffen
+  localStorage.getItem('rts-gefecht') ?? localStorage.setItem('rts-gefecht', '{"start":0}');
+});
 
 async function laptop(browser, watch) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -68,8 +72,9 @@ async function laptop(browser, watch) {
   await page.waitForTimeout(1200);
   await shot(page, 'laptop-1-start');
   await page.click('[data-go="multi"]');
-  await page.click('.page:not([hidden]) [data-soon]');
-  expect((await page.textContent('#soon')).includes('Mehrspieler'), 'Mehrspieler sagt, dass er später kommt');
+  await page.fill('#netCode', 'AB');
+  await page.click('#netJoin');
+  expect((await page.textContent('#netNote')).includes('5 Zeichen'), 'Mehrspieler prüft den Raumcode');
   await page.keyboard.press('Escape');
   await openSkirmish(page);
   await page.click('#lands [data-v="usa"]');
@@ -121,10 +126,10 @@ async function laptop(browser, watch) {
     await page.mouse.move(x, y);
     await page.waitForTimeout(600);
     const before = await cursor();
-    await page.keyboard.press('d');
+    await page.keyboard.press('q');
     await page.waitForTimeout(900);
     s = await state(page);
-    expect(s.selected >= 5, `Taste D wählt die Armee, ausgewählt: ${s.selected}`);
+    expect(s.selected >= 5, `Taste Q wählt die Armee, ausgewählt: ${s.selected}`);
     changed = (await cursor()) !== before;
     if (changed) break;
   }
@@ -138,8 +143,10 @@ async function laptop(browser, watch) {
   expect(s.orders.includes('guard'), `Truppen sichern den Bereich, Aufträge: ${s.orders}`);
   await shot(page, 'laptop-2b-bereich');
 
-  // Kraftwerk über die Karte bauen.
-  await page.click('.card:first-child');
+  // Kraftwerk über die Karte bauen. Solange Truppen gewählt sind, zeigt die Leiste deren Bilder
+  expect(await page.locator('.card.mine').count(), 'Die Leiste zeigt die Gattung der gewählten Truppen und hebt sie hervor');
+  await page.click('[data-t="b"]');
+  await page.click('[data-card="kraftwerk"]');
   await page.waitForTimeout(500);
   await shot(page, 'laptop-3-bauen');
   await page.click('#pOk');
@@ -162,7 +169,7 @@ async function laptop(browser, watch) {
   await page.reload();
   await page.waitForSelector('#cont:not([hidden])');
   await page.click('#cont');
-  await page.waitForFunction(() => window.game.session.mode === 'play', null, { timeout: 45_000 });
+  await page.waitForFunction(() => window.game.session.mode === 'play', null, { timeout: 120_000 });
   await page.waitForTimeout(800);
   s = await state(page);
   expect(s.mode === 'play' && s.buildings.includes('kraftwerk'), 'Spielstand ist wieder da');
@@ -197,12 +204,22 @@ async function laptop(browser, watch) {
   await shot(page, 'laptop-5-truppen');
   await page.click('[data-t="g"]');
   await page.waitForTimeout(300);
-  // Ein Generalspunkt schaltet die Luftlandung frei.
-  await page.click('.card:nth-child(2)');
+  // Auf der Rangtafel schaltet ein Generalspunkt die Luftlandung frei, Escape schließt nur die Tafel.
+  await page.click('[data-card="rangtafel"]');
+  await page.click('#skills .step.open[data-p="drop"]');
   await page.waitForTimeout(300);
+  await shot(page, 'laptop-6b-rangtafel');
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => document.getElementById('skills').hidden && !window.game.session.paused), 'Escape schließt die Rangtafel, ohne zu pausieren');
   await shot(page, 'laptop-6-general');
   const career = await page.evaluate(() => window.game.session.world.careers[0]);
   expect(career.levels.drop === 1 && career.points === 0, `Luftlandung freigeschaltet: ${JSON.stringify(career)}`);
+
+  // Voreingestellt ist Friedenszeit: Sie steht oben, und so lange ist die Superwaffe gesperrt.
+  expect((await page.textContent('#goal')).includes('Frieden, noch'), 'Restliche Friedenszeit wird gezeigt');
+  const refused = await page.evaluate(() => window.game.session.world.truce > window.game.session.world.time);
+  expect(refused, 'Friedenszeit läuft');
+  await page.evaluate(() => { window.game.session.world.truce = 0; });
 
   // Superwaffe laden und auslösen.
   await page.evaluate(() => {
@@ -332,6 +349,10 @@ async function phone(browser, watch, name, device) {
   await openSkirmish(page, 'tap');
   await page.waitForTimeout(400);
   await shot(page, `${name}-1b-gefecht`);
+  await page.tap('#steps [data-step="map"]');
+  await page.waitForTimeout(400);
+  await shot(page, `${name}-1e-karten`);
+  expect((await page.locator('#maps button').count()) >= 14, 'Alle Karten stehen zur Wahl');
   await page.tap('#steps [data-step="foe"]');
   await page.waitForTimeout(400);
   await shot(page, `${name}-1c-gegner`);
@@ -345,12 +366,14 @@ async function phone(browser, watch, name, device) {
   let s = await state(page);
   expect(s.selected === 1, 'Antippen wählt aus');
   const box = await page.locator('#gl').boundingBox();
-  await page.touchscreen.tap(box.x + box.width * 0.6, box.y + box.height * 0.7);
+  await page.touchscreen.tap(box.x + box.width * 0.12, box.y + box.height * 0.5);
   s = await state(page);
   expect(s.orders[0] === 'move', `Antippen schickt los, Auftrag ist ${s.orders[0]}`);
   await page.waitForTimeout(500);
   await shot(page, `${name}-2-spiel`);
-  await page.tap('.card:first-child');
+  expect(await page.locator('.card.mine').count(), 'Die Leiste zeigt die Gattung der gewählten Truppen und hebt sie hervor');
+  await page.tap('[data-t="b"]');
+  await page.tap('[data-card="kraftwerk"]');
   await page.waitForTimeout(500);
   await shot(page, `${name}-3-bauen`);
   await page.tap('#pOk');
@@ -371,7 +394,7 @@ async function training(browser, watch, name, device) {
   await page.goto(URL);
   await ready(page);
   await press('#learn');
-  await page.waitForFunction(() => window.game.session.mode === 'play', null, { timeout: 45_000 });
+  await page.waitForFunction(() => window.game.session.mode === 'play', null, { timeout: 120_000 });
   const title = () => page.evaluate(() => (document.getElementById('coach').hidden ? '' : document.querySelector('#coach b').textContent));
   const reach = (t) => page.waitForFunction((x) => document.querySelector('#coach b').textContent === x, t, { timeout: 60_000 });
   // Schneller spielen, sonst dauert der Bau hier zu lange

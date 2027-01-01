@@ -3,17 +3,28 @@ import * as THREE from 'three';
 import { clamp } from '../core/math';
 import type { ClimateDef } from '../data/climate';
 import { CAMERA_NEAR, CAMERA_PITCH, type DaytimeDef, SUN } from '../data/light';
-import { QUALITY, type QualityLevel } from '../data/graphics';
-import { WORLD } from '../map/terrain';
+import { type DrawPart, type ProbePhase, QUALITY, SMALL_SCREEN, type QualityLevel } from '../data/graphics';
+import { MOUNTAINS } from '../data/landscape';
+import { heightAt, WORLD } from '../map/terrain';
+import { GpuTimer } from './gpuTimer';
 import { PostProcess } from './post';
 import { shortGpuName } from './gpuName';
 
 export const CAMERA_FOV = 38;
 const VIEW_MARGIN = 12;
 export const MIN_ZOOM = 17;
-export const MAX_ZOOM = 105;
+/** So weit hinaus darf der Spieler. Wie weit er wirklich geht, entscheidet er selbst. */
+export const MAX_ZOOM = 260;
 
 const tone = new THREE.Color();
+
+/** Zu welchem Teil des Bildes gehört ein Objekt? Modelle erkennt man am Namen ihrer Textur, Rauch und Feuer an eigenen Shadern. */
+function partOf(o: THREE.Mesh | THREE.Points): DrawPart | null {
+  if (o.name) return o.name as DrawPart;
+  if (Array.isArray(o.material)) return null;
+  if ((o.material as THREE.MeshStandardMaterial).map?.name) return 'modelle';
+  return o instanceof THREE.Points || o.material instanceof THREE.ShaderMaterial ? 'effekte' : null;
+}
 
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
@@ -43,6 +54,12 @@ export class Stage {
   private readonly pointer = new THREE.Vector2();
   private readonly vector = new THREE.Vector3();
 
+  /** Abschaltungen der genauen Analyse. */
+  private probe: ProbePhase | null = null;
+  private readonly gpu: GpuTimer;
+  /** Bekommt die Rechenzeit der Grafikkarte, solange gemessen wird. */
+  onGpuTime: (() => (ms: number) => void) | null = null;
+
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
@@ -50,6 +67,7 @@ export class Stage {
     // Die Filmkurve kommt erst in der Nachbearbeitung.
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.post = new PostProcess(this.renderer);
+    this.gpu = new GpuTimer(this.renderer.getContext() as WebGL2RenderingContext);
     // Die Zähler werden je Bild von Hand zurückgesetzt, damit der Schattendurchgang mitzählt.
     this.renderer.info.autoReset = false;
     this.scene.background = new THREE.Color('#0b2329');
@@ -85,12 +103,6 @@ export class Stage {
   setQuality(level: QualityLevel, scale: number): void {
     this.level = level;
     this.scale = scale;
-    const size = QUALITY[level].shadowMapSize;
-    if (this.sun.shadow.mapSize.x !== size) {
-      this.sun.shadow.mapSize.set(size, size);
-      this.sun.shadow.map?.dispose();
-      this.sun.shadow.map = null;
-    }
     this.resize(this.width, this.height);
   }
 
@@ -99,13 +111,22 @@ export class Stage {
     this.height = Math.max(1, height);
     const q = QUALITY[this.level];
     const byArea = Math.sqrt(q.maxPixels / (this.width * this.height));
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, q.maxPixelRatio, byArea) * this.scale;
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, q.maxPixelRatio, byArea) * this.scale * (this.probe?.scale ?? 1);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(this.width, this.height, false);
     const { width: w, height: h } = this.renderer.domElement;
-    this.post.resize(w, h, { samples: q.samples, bloom: q.bloom, sharpen: q.sharpen });
+    this.post.resize(w, h, { samples: this.probe?.samples ?? q.samples, bloom: this.probe?.bloom ?? q.bloom, sharpen: q.sharpen });
+    this.sizeShadows(w * h < SMALL_SCREEN.pixels ? Math.min(q.shadowMapSize, SMALL_SCREEN.shadowMapSize) : q.shadowMapSize);
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
+  }
+
+  private sizeShadows(size: number): void {
+    const { shadow } = this.sun;
+    if (shadow.mapSize.x === size) return;
+    shadow.mapSize.set(size, size);
+    shadow.map?.dispose();
+    shadow.map = null;
   }
 
   /** Faktor von Weltgröße zu Bildpunkten in Entfernung 1, für die Partikel. */
@@ -133,10 +154,16 @@ export class Stage {
     const wobble = this.shake * this.shake * 1.2;
     this.camera.position.set(
       this.look.x + (Math.random() - 0.5) * wobble,
-      up + (Math.random() - 0.5) * wobble,
+      Math.max(up, heightAt(this.look.x, clamp(this.look.z + back, 0, WORLD - 1)) + MOUNTAINS.clear) + (Math.random() - 0.5) * wobble,
       this.look.z + back,
     );
     this.camera.lookAt(this.look.x, 0, this.look.z);
+    // Weit draußen rückt auch die Sichtgrenze hinaus, sonst schneidet sie den hinteren Kartenrand ab
+    const [close, far] = [Math.max(2, this.distance * 0.05), Math.max(400, this.distance * 3.6)];
+    if (this.camera.far !== far || this.camera.near !== close) {
+      [this.camera.near, this.camera.far] = [close, far];
+      this.camera.updateProjectionMatrix();
+    }
     this.camera.updateMatrixWorld();
     this.updateSun();
     this.updateBounds();
@@ -157,20 +184,41 @@ export class Stage {
 
   /** Der Schattenbereich folgt der Kamera in ganzen Schritten, damit die Kanten nicht flimmern. */
   private updateSun(): void {
-    const extent = clamp(this.distance * 0.95, 40, 78);
+    const extent = Math.round(clamp(this.distance * 0.95, 40, 190));
+    const lift = Math.max(1, extent / 78);
     const x = Math.round(this.look.x / 2) * 2;
     const z = Math.round((this.look.z - 6) / 2) * 2;
     this.sun.target.position.set(x, 0, z);
-    this.sun.position.set(x + SUN.from[0], SUN.from[1], z + SUN.from[2]);
+    this.sun.position.set(x + SUN.from[0] * lift, SUN.from[1] * lift, z + SUN.from[2] * lift);
     if (this.shadowExtent === extent) return;
     this.shadowExtent = extent;
-    Object.assign(this.sun.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent, near: 5, far: 190 });
+    Object.assign(this.sun.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent, near: 5, far: 190 * lift });
     this.sun.shadow.camera.updateProjectionMatrix();
+  }
+
+  compile(): void {
+    this.post.compile(this.scene, this.camera);
+  }
+
+  /** Schaltet zum Messen einen Teil des Bildes ab. null = alles wieder an. */
+  setProbe(phase: ProbePhase | null): void {
+    this.probe = phase;
+    this.renderer.shadowMap.autoUpdate = !phase?.stillShadows;
+    this.resize(this.width, this.height);
+    this.hideParts();
+  }
+
+  /** Verstecktes liegt auf einer Ebene, die weder Kamera noch Sonne sieht. */
+  private hideParts(): void {
+    for (const o of this.scene.children) if (o instanceof THREE.Mesh || o instanceof THREE.Points) o.layers.set(this.probe?.hide && partOf(o) === this.probe.hide ? 1 : 0);
   }
 
   render(): void {
     this.renderer.info.reset();
-    this.post.render(this.scene, this.camera);
+    if (this.probe?.hide) this.hideParts();
+    const draw = (): void => this.post.render(this.scene, this.camera);
+    if (this.onGpuTime) this.gpu.measure(draw, this.onGpuTime());
+    else draw();
   }
 
   /** Bodenpunkt unter einer Bildschirmposition. */

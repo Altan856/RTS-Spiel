@@ -46,7 +46,7 @@ export const TRAINING_STEPS: TrainingStep[] = [
   },
   {
     title: 'Trupp', mouse: 'Bestelle einen Sturmtrupp: ein Commander, Schützen, Raketentrupps und ein Sanitäter, die zusammenbleiben.', touch: 'Bestelle einen Sturmtrupp: ein Commander, Schützen, Raketentrupps und ein Sanitäter, die zusammenbleiben.',
-    point: (s) => (s.world.buildings.some((b) => b.team === 0 && b.queue.length) ? '' : card('sturm', 'u')(s)), done: (s) => mine(s).filter((u) => u.squad).length >= 8,
+    point: (s) => (s.world.buildings.some((b) => b.team === 0 && b.queue.length) ? '' : card('sturm', 'i')(s)), done: (s) => mine(s).filter((u) => u.squad).length >= 8,
   },
   {
     title: 'Auswählen', mouse: 'Unten links wählst du alle Truppen auf einmal. Oder ziehe mit der linken Maustaste einen Rahmen.', touch: 'Unten links wählst du alle Truppen auf einmal. Oder halte den Finger gedrückt und ziehe einen Rahmen.',

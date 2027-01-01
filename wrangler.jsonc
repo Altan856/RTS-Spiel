@@ -2,10 +2,16 @@
   // Der Name muss mit dem Projektnamen im Cloudflare-Dashboard übereinstimmen.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "rts-spiel",
+  "main": "server/worker.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": true,
-  "assets": { "directory": "./dist" },
-  // Muss vorhanden sein, auch leer. Sonst schlägt der Bau der Testadressen für Pull Requests fehl.
-  "previews": {}
+  // Alles unter /netz/ geht an den Vermittler für den Mehrspieler, der Rest sind Dateien aus dem Bau.
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/netz/*"] },
+  "durable_objects": { "bindings": [{ "name": "RAUM", "class_name": "Raum" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Raum"] }],
+  // Testadressen für Pull Requests bekommen eigene Räume. Der Eintrag muss vorhanden sein, sonst schlägt ihr Bau fehl.
+  "previews": {
+    "durable_objects": { "bindings": [{ "name": "RAUM", "class_name": "Raum" }] }
+  }
 }

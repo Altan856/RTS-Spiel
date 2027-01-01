@@ -3,6 +3,7 @@
  * Danach kommen Leuchten um Feuer und Lampen, Filmkurve, Farbstimmung, Schärfe, Randabdunklung und feines Korn.
  */
 import * as THREE from 'three';
+import { BLOOM } from '../data/light';
 
 export interface PostOptions {
   /** Kantenglättung: Messpunkte je Bildpunkt. */
@@ -13,7 +14,7 @@ export interface PostOptions {
 
 const QUAD = new THREE.PlaneGeometry(2, 2);
 const VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
-const LEVELS = 4;
+const LEVELS = 5;
 
 function pass(fragment: string, uniforms: Record<string, THREE.IUniform>, blending: THREE.Blending = THREE.NoBlending): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: fragment, uniforms, blending, depthTest: false, depthWrite: false, toneMapped: false });
@@ -91,6 +92,13 @@ export class PostProcess {
     });
   }
 
+  /** Übersetzt alle Shader der Szene, ohne etwas zu zeichnen oder Texturen hochzuladen. */
+  compile(scene: THREE.Scene, camera: THREE.Camera): void {
+    this.renderer.setRenderTarget(this.target);
+    this.renderer.compile(scene, camera);
+    this.renderer.setRenderTarget(null);
+  }
+
   private create(width: number, height: number, samples: number, depth: boolean): THREE.WebGLRenderTarget {
     return new THREE.WebGLRenderTarget(width, height, {
       type: this.type, format: this.type === THREE.HalfFloatType ? THREE.RGBAFormat : THREE.RGBFormat, samples, depthBuffer: depth, stencilBuffer: false,
@@ -129,15 +137,15 @@ export class PostProcess {
     const clear = renderer.autoClear;
     renderer.autoClear = false;
     chain.forEach((to, i) => {
-      this.shrink.uniforms.threshold!.value = i ? 0 : 1.15;
+      this.shrink.uniforms.threshold!.value = i ? 0 : BLOOM.from;
       this.run(this.shrink, i ? chain[i - 1]! : this.target, to);
     });
     for (let i = chain.length - 1; i > 0; i--) {
-      this.grow.uniforms.amount!.value = 0.85;
+      this.grow.uniforms.amount!.value = BLOOM.spread;
       this.run(this.grow, chain[i]!, chain[i - 1]!);
     }
     finish.uniforms.glow!.value = chain[0]?.texture ?? null;
-    finish.uniforms.bloom!.value = chain.length ? 0.16 : 0;
+    finish.uniforms.bloom!.value = chain.length ? BLOOM.strength : 0;
     finish.uniforms.sharpen!.value = this.options.sharpen;
     finish.uniforms.time!.value = (finish.uniforms.time!.value + 1.37) % 97;
     this.run(finish, this.target, null);

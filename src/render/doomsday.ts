@@ -242,6 +242,7 @@ export class Doomsday {
       u.time!.value = this.time;
       u.tint!.value.set(look.color);
       u.strength!.value = look.strength * age;
+      u.char!.value = h.kind === 'feuer' ? 1 : 0;
       if (dt > 0) this.vapours(h.kind, h.x, h.z, h.radius, age, dt);
     });
     for (let i = w.hazards.length; i < this.patches.length; i++) this.patches[i]!.visible = false;
@@ -249,11 +250,12 @@ export class Doomsday {
 
   private newPatch(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
     const mesh = new THREE.Mesh(this.patchShape.clone(), new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5,
-      uniforms: { time: { value: 0 }, tint: { value: new THREE.Color() }, strength: { value: 1 }, ...fogUniforms },
+      // `shape` legt die Fläche spiegelverkehrt aufs Gelände, deshalb beide Seiten
+      side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5,
+      uniforms: { time: { value: 0 }, char: { value: 0 }, tint: { value: new THREE.Color() }, strength: { value: 1 }, ...fogUniforms },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: `
-        uniform float time, strength; uniform vec3 tint; varying vec2 vUv;
+        uniform float time, strength, char; uniform vec3 tint; varying vec2 vUv;
         ${NOISE}
         void main() {
           vec2 q = (vUv - .5) * 2.;
@@ -261,6 +263,14 @@ export class Doomsday {
           float n = cloud(vec3(q * 4., time * .22)) ;
           float m = cloud(vec3(q * 9. + 4., time * .4));
           float a = smoothstep(1., .72, r + (n - .5) * .5) * (.35 + n * .75 * m * 1.7);
+          if (char > .5) {
+            // Verkohlte Erde, in den Rissen glimmt es
+            float black = smoothstep(1., .62, r + (n - .5) * .6);
+            float glut = smoothstep(.5, .68, cloud(vec3(q * 6.5, time * .3))) * smoothstep(.95, .3, r);
+            float pulse = .7 + .3 * sin(time * 3. + n * 20.);
+            gl_FragColor = vec4(mix(vec3(.018, .014, .012), vec3(1.5, .36, .04) * pulse, glut * strength), black * (.35 + .5 * min(1., strength * 1.6)));
+            return;
+          }
           gl_FragColor = vec4(tint * (.55 + m * 1.2), a * strength);
         }`,
     }));
@@ -283,7 +293,7 @@ export class Doomsday {
   }
 
   private vapours(kind: HazardKind, x: number, z: number, radius: number, age: number, dt: number): void {
-    const count = radius * radius * dt * age * (kind === 'feuer' ? 0.42 : kind === 'gift' ? 0.2 : 0.035);
+    const count = radius * radius * dt * age * (kind === 'feuer' ? 0.16 : kind === 'gift' ? 0.2 : 0.035);
     const room = Math.min(1, this.smoke.room * 1.5);
     for (let left = count * room; left > 0; left--) {
       if (left < 1 && rnd() > left) break;
@@ -293,7 +303,8 @@ export class Doomsday {
       const y = heightAt(px, pz);
       if (kind === 'feuer') {
         this.fire.add(px, y + 0.3, pz, mid() * 0.6, 2 + rnd() * 2, mid() * 0.6, 0.45 + rnd() * 0.4, 1.7, 0.5, [1, 0.46 + rnd() * 0.2, 0.12, 0.85]);
-        if (rnd() < 0.22) this.smoke.add(px, y + 1.5, pz, 0.6, 2.6 + rnd(), mid(), 2 + rnd(), 1.2, 4.4, [0.09, 0.08, 0.075, 0.5]);
+        // Schwarzer Qualm erst über den Flammen, damit man das Feuer sieht
+        if (rnd() < 0.3) this.smoke.add(px, y + 4.2, pz, 0.9, 3.4 + rnd(), mid(), 2.2 + rnd(), 1.3, 5, [0.07, 0.06, 0.055, 0.3]);
       } else {
         const tint: Rgba = kind === 'gift' ? [0.55, 0.68, 0.2, 0.34] : [0.72, 0.8, 0.36, 0.16];
         this.smoke.add(px, y + 0.7, pz, mid() * 1.4, 0.25 + rnd() * 0.4, mid() * 1.4, 3 + rnd() * 2, 2, kind === 'gift' ? 5.5 : 4.5, tint);

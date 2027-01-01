@@ -8,9 +8,9 @@
   },
   "scripts": {
     "dev": "vite",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p server/tsconfig.json",
+    "test": "vitest run --exclude tests/performance.test.ts && vitest run tests/performance.test.ts",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview",
     "models": "node tools/models/build.ts",
     "arena": "node tools/arena/build.ts"

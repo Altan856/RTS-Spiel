@@ -82,7 +82,7 @@ describe('Panzer', () => {
     const w = createWorld(0, 3);
     w.sandbox = w.revealAll = true;
     const tank = spawnUnit(w, 'bulle', 0, 52, 200, { heading: Math.PI });
-    const enemy = spawnUnit(w, 'sammler', 1, 52, 210);
+    const enemy = spawnUnit(w, 'sammler', 1, 52, 210, { stun: 1e9 });
     execute(w, 0, { type: 'attack', units: [tank.id], target: enemy.id });
     step(w);
     step(w);

@@ -1,4 +1,5 @@
 /** Bewegungen des Soldaten. Jede Funktion liefert die Haltung zu einem Zeitpunkt. */
+import { SOLDIER_MOTION } from '../../src/data/animation.ts';
 import type { P3 } from './mesh.ts';
 import type { Pose } from './skeleton.ts';
 
@@ -12,6 +13,9 @@ export interface Clip {
 /** Weg, den der Soldat in einem Laufzyklus zurücklegt. Muss zum Vortrieb passen, sonst rutschen die Füße. */
 export const RUN_STRIDE = 3.3;
 const RUN_SECONDS = 0.7;
+/** Dasselbe für den ruhigen Schritt in Formation. */
+export const WALK_STRIDE = SOLDIER_MOTION.walkStride;
+const WALK_SECONDS = 0.95;
 
 const { sin, cos, PI } = Math;
 const TAU = PI * 2;
@@ -122,6 +126,39 @@ function run(t: number, aiming: boolean): Pose {
   };
 }
 
+/** Fußbahn beim Gehen: länger am Boden, flach über den Boden nach vorn, Ferse zuerst. */
+const TREAD = 0.6;
+function walkFoot(phase: number): { z: number; y: number; pitch: number } {
+  const front = 0.42;
+  const back = front - WALK_STRIDE * TREAD;
+  if (phase < TREAD) {
+    const k = phase / TREAD;
+    const push = smooth(clamp01((k - 0.68) / 0.32));
+    return { z: mix(front, back, k), y: 0.12 + push * 0.1, pitch: mix(-0.3 * (1 - clamp01(k / 0.18)), 0.62, push) };
+  }
+  const [z, y, pitch] = curve(
+    [[TREAD - 0.02, back + WALK_STRIDE * 0.02, 0.21, 0.6], [TREAD, back, 0.22, 0.62], [0.72, -0.3, 0.32, 0.7], [0.84, 0.12, 0.24, 0.1], [0.94, 0.4, 0.17, -0.28], [1, front, 0.12, -0.3], [1.02, front - WALK_STRIDE * 0.02, 0.12, -0.26]],
+    phase,
+  );
+  return { z: z!, y: y!, pitch: pitch! };
+}
+
+/** Gehen: aufrecht, Gewehr vor der Brust, der Blick wandert. */
+function walk(t: number): Pose {
+  const phase = t / WALK_SECONDS;
+  const [l, r] = [walkFoot(phase % 1), walkFoot((phase + 0.5) % 1)];
+  const swing = cos((phase - 0.02) * TAU);
+  const bob = -cos((phase - TREAD / 2 + 0.05) * 2 * TAU);
+  return {
+    ...base,
+    hips: [sin((phase + 0.06) * TAU) * 0.03, 0.985 - bob * 0.018, 0],
+    hipsRot: [0.05, -swing * 0.12, sin((phase + 0.06) * TAU) * 0.035],
+    spine: [0.07, swing * 0.1, 0], chest: [0.04, swing * 0.13, 0], head: [-0.04, -swing * 0.12, 0],
+    weapon: [-0.11 + swing * 0.02, -0.13 - bob * 0.008, 0.3], weaponRot: [0.5, 0.78 + swing * 0.06, 0.18],
+    footL: [0.11, l.y, l.z], footR: [-0.11, r.y, r.z], footPitchL: l.pitch, footPitchR: r.pitch, footYawL: 0.1, footYawR: -0.1,
+  };
+}
+
 /** Anschlag im Stehen. `kick` ist der Rückstoß eines Feuerstoßes. */
 function aim(kick: number, breath: number): Pose {
   return {
@@ -203,6 +240,45 @@ const dieFront = sequence(struck, [
   [1.1, { hips: [0, 0.22, 0.3], hipsRot: [1.5, 0.05, 0.08], footL: [0.2, 0.26, -0.55] }],
   [1.4, { hips: [0, 0.18, 0.3], hipsRot: [1.55, 0.08, 0.06], head: [-0.1, 0.65, 0], footL: [0.24, 0.12, -0.62], footR: [-0.24, 0.12, -0.64], footYawL: 0.5, footYawR: -0.4 }],
 ]);
+
+/** Magazinwechsel: Gewehr kippen, leeres Magazin weg, neues aus der Tasche, einschlagen, durchladen. */
+const reload = sequence({ ...aim(0, 0), handL: [0.12, 1.42, 0.5], handR: [-0.3, 1.3, 0.2] }, [
+  [0.3, { weapon: [-0.12, 1.38, 0.3], weaponRot: [-0.42, 0.42, -0.35], head: [0.34, 0.05, 0.05], chest: [0.1, 0.05, 0], hips: [0, 0.99, 0] }],
+  [0.5, { holdL: 0, handL: [0.0, 1.22, 0.42] }],
+  [0.85, { handL: [0.28, 0.98, 0.12], chest: [0.16, 0.16, 0.05], head: [0.42, 0.25, 0] }],
+  [1.05, { handL: [0.29, 0.96, 0.1] }],
+  [1.45, { handL: [-0.02, 1.16, 0.42], chest: [0.1, 0.02, 0], head: [0.36, 0, 0] }],
+  [1.55, { handL: [-0.04, 1.27, 0.42], weapon: [-0.12, 1.41, 0.3] }],
+  [1.8, { handL: [-0.1, 1.46, 0.28], weapon: [-0.12, 1.38, 0.3] }],
+  [1.95, { handL: [-0.06, 1.46, 0.08], weapon: [-0.12, 1.38, 0.27] }],
+  [2.3, { holdL: 1, handL: [0.12, 1.42, 0.5], weaponRot: [0.1, 0.12, 0], weapon: [-0.12, 1.5, 0.3], head: [0.1, 0.25, 0.05], chest: [0.04, 0.1, 0] }],
+]);
+
+/** Entspannt: Gewehr hängt, eine Hand am Helm, dann schultert er wieder. */
+const relax = sequence({ ...base, handL: [0.36, 1.05, 0.14] }, [
+  [0.6, { weaponRot: [0.85, 0.7, 0.15], weapon: [-0.13, -0.22, 0.27], holdL: 0, handL: [0.34, 1.1, 0.16], hips: [0.045, 1.045, 0], hipsRot: [0, 0.1, 0.035] }],
+  [1.4, { handL: [0.17, 1.98, 0.14], head: [0.16, 0.1, -0.08], chest: [0.06, -0.08, 0] }],
+  [1.9, { handL: [0.19, 2.0, 0.12], head: [0.1, 0.05, 0.06] }],
+  [2.7, { handL: [0.35, 1.08, 0.1], head: [0, 0.5, 0], chest: [0, 0.1, 0] }],
+  [3.9, { head: [0.02, 0.55, 0] }],
+  [4.8, { head: [0.02, -0.4, 0], chest: [0, -0.06, 0], hips: [-0.04, 1.05, 0], hipsRot: [0, 0.05, -0.03] }],
+  [5.8, { holdL: 1, handL: [0.36, 1.05, 0.14], weapon: base.weapon, weaponRot: base.weaponRot, head: [0, -0.3, 0] }],
+  [7, { head: [0, 0, 0], chest: [0, 0, 0], hips: [0, 1.06, 0], hipsRot: [0, 0, 0] }],
+]);
+
+/** Hinter der Mauer: geduckt mit dem Gewehr vor der Brust, ab und zu ein Blick darüber. */
+function cover(t: number): Pose {
+  const breath = sin((t / 2) * TAU);
+  const up = curve([[0, 0], [2.6, 0], [3.2, 1], [4.6, 1], [5.1, 0], [7.9, 0]], t, 8)[0]!;
+  const look = curve([[0, -0.3], [1.6, 0.35], [3.2, -0.45], [4.4, 0.45], [5.4, 0.1], [7, -0.35]], t, 8)[0]!;
+  return {
+    ...base,
+    hips: [0, mix(0.7, 0.9, up) + breath * 0.004, -0.06], hipsRot: [0.2, 0.15, 0], spine: [mix(0.34, 0.16, up) + breath * 0.012, 0, 0], chest: [mix(0.2, 0.06, up), look * 0.2, 0],
+    head: [mix(-0.32, -0.2, up), look * 0.8, 0],
+    weapon: [-0.1, -0.12, 0.27], weaponRot: [-0.95, 0.35, 0.1],
+    footL: [0.2, 0.12, 0.3], footR: [-0.2, 0.17, -0.3], footPitchL: 0, footPitchR: 0.5, footYawL: 0.3, footYawR: -0.35,
+  };
+}
 
 /** Von einer Explosion nach hinten geschleudert. */
 const dieBlast = sequence(struck, [
@@ -347,7 +423,98 @@ function cheer(t: number): Pose {
   };
 }
 
+/** Abgeführt: ruhiger Schritt, Hände am Hinterkopf. Die Waffe liegt unsichtbar weit weg. */
+const NOWHERE: Partial<Pose> = { weapon: [0, -6, 0], weaponRot: [0, 0, 0], weaponSpace: 'model', holdL: 0, holdR: 0 };
+function led(t: number): Pose {
+  const w = walk(t);
+  const swing = cos((t / WALK_SECONDS) * TAU);
+  return { ...w, ...NOWHERE, head: [0.22, w.head[1] * 0.5, 0], handL: [0.15 + swing * 0.01, 1.93, 0.02], handR: [-0.15 + swing * 0.01, 1.93, 0.02] };
+}
+
+/** Rennt ohne Waffe um sein Leben: Die Arme schwingen gegen die Beine. */
+function flee(t: number): Pose {
+  const s = cos((t / RUN_SECONDS - 0.04) * TAU);
+  return { ...run(t, false), ...NOWHERE, handL: [0.28, 1.28 - s * 0.16, 0.08 - s * 0.36], handR: [-0.28, 1.28 + s * 0.16, 0.08 + s * 0.36] };
+}
+
+/** Startzeichen am Katapult: im Ausfallschritt tief in die Knie, ein Arm weist zum Bug, der andere hinten hoch. */
+const launchSign = sequence({ ...base, ...NOWHERE, handL: [0.32, 1.1, 0.1], handR: [-0.32, 1.1, 0.1] }, [
+  [0.3, { handR: [-0.3, 2.25, 0.1], handL: [0.3, 1.2, 0.2], hips: [0, 1.0, 0] }],
+  [0.6, { handR: [-0.24, 2.3, 0.14] }],
+  [0.95, { hips: [0, 0.62, 0.06], hipsRot: [0.45, 0, 0], spine: [0.25, 0, 0], chest: [0.1, -0.15, 0], head: [-0.5, 0, 0], footL: [0.16, 0.12, 0.62], footR: [-0.2, 0.2, -0.62], footPitchR: 1.0, handL: [0.3, 0.78, 1.18], handR: [-0.42, 1.25, -0.62] }],
+  [2.2, { hips: [0, 0.6, 0.08] }],
+  [2.8, { hips: [0, 1.04, 0], hipsRot: [0, 0, 0], spine: [0, 0, 0], chest: [0, 0, 0], head: [0, 0, 0], footL: [0.19, 0.12, 0.06], footR: [-0.2, 0.12, -0.08], footPitchR: 0, handL: [0.32, 1.1, 0.1], handR: [-0.32, 1.1, 0.1] }],
+]);
+
+/** Einweiser: Beide Arme schwingen über dem Kopf auf und zu. */
+function waveIn(t: number): Pose {
+  const s = 0.5 - 0.5 * cos((t / 1.4) * TAU);
+  return { ...idle(0), ...NOWHERE, head: [-0.12, 0, 0], handL: [mix(0.72, 0.16, s), mix(1.75, 2.42, s), 0.14], handR: [mix(-0.72, -0.16, s), mix(1.75, 2.42, s), 0.14] };
+}
+
+/** Geht oder steht mit freien Händen. */
+function empty(p: Pose, swing = 0): Pose {
+  return { ...p, ...NOWHERE, handL: [0.31, 1.02 + Math.abs(swing) * 0.05, 0.04 - swing * 0.26], handR: [-0.31, 1.02 + Math.abs(swing) * 0.05, 0.04 + swing * 0.26] };
+}
+
+/** Trägt eine Rakete vor der Brust. */
+const carry = (t: number): Pose => ({ ...walk(t), ...NOWHERE, handL: [0.26, 1.28, 0.36], handR: [-0.26, 1.28, 0.36] });
+
+/** Ergibt sich: steht mit erhobenen Händen da und schaut sich um. */
+function surrender(t: number): Pose {
+  const i = idle(t);
+  const s = sin((t / 3) * TAU) * 0.02;
+  return { ...i, ...NOWHERE, handL: [0.42 + s, 2.12 + s, 0.12], handR: [-0.42 + s, 2.1 - s, 0.12] };
+}
+
+/** Schwer verletzt am Boden, auf einen Ellbogen gestützt, eine Hand am Bauch, ab und zu ein Winken. */
+function wounded(t: number): Pose {
+  const breath = sin((t / 2) * TAU);
+  const wave = curve([[0, 0], [2.6, 0], [3.1, 1], [3.5, 0.75], [3.9, 1], [4.5, 0]], t, 6)[0]!;
+  return {
+    ...base, ...NOWHERE,
+    hips: [0, 0.17, 0], hipsRot: [-1.12, 0.25, 0.18], spine: [0.3 + breath * 0.02, 0, 0], chest: [0.28, 0.1, 0], head: [0.3 - wave * 0.15, wave * 0.4, 0.1],
+    handL: [mix(0.06, 0.42, wave), mix(0.5, 1.12, wave), mix(-0.14, -0.32, wave)], handR: [-0.42, 0.1, -0.72],
+    footL: [0.2, 0.12, 0.86], footR: [-0.16, 0.12, 0.58], footPitchL: -0.6, footPitchR: -0.1, footYawL: 0.6, footYawR: -0.4, knee: [0, 1, 0.3],
+  };
+}
+
+/** Einschlag in der Nähe: hinwerfen und den Kopf schützen. Bleibt am Ende liegen. */
+const dive = sequence(struck, [
+  [0.22, { hips: [0, 0.72, 0.12], hipsRot: [0.55, 0, 0], spine: [0.25, 0, 0], chest: [0.15, 0, 0], head: [-0.3, 0, 0], weapon: [-0.3, 0.8, 0.5], weaponRot: [0.2, 0.2, 0], weaponSpace: 'model', holdL: 0, handL: [0.35, 0.5, 0.62] }],
+  [0.46, { hips: [0, 0.24, -0.3], hipsRot: [1.4, 0, 0], spine: [0.02, 0, 0], chest: [0.02, 0, 0], head: [-0.25, 0, 0], weapon: [-0.42, 0.12, 0.35], weaponRot: [0, 0.25, 1.4], handL: [0.3, 0.12, 0.55], footL: [0.24, 0.16, -1.25], footR: [-0.24, 0.16, -1.2], footPitchL: 1.4, footPitchR: 1.4 }],
+  [0.8, { hips: [0, 0.17, -0.34], head: [0.15, 0, 0], holdR: 0, handL: [0.14, 0.42, 0.52], handR: [-0.14, 0.42, 0.52] }],
+  [1.1, { hips: [0, 0.165, -0.34] }],
+]);
+
+/** Streifschuss: Ein Ruck zur Seite, zwei Schritte, dann fängt er sich wieder. */
+const stagger = sequence(struck, [
+  [0.12, { hips: [-0.06, 0.96, -0.1], hipsRot: [-0.16, 0.35, 0.16], spine: [-0.18, 0.2, 0.1], chest: [-0.2, 0.35, 0], head: [-0.2, 0.3, 0.1], footR: [-0.26, 0.14, -0.34] }],
+  [0.36, { hips: [-0.12, 0.9, -0.16], hipsRot: [0.22, 0.2, 0.1], spine: [0.3, 0.1, 0], chest: [0.24, 0.1, 0], head: [0.2, 0, 0], footL: [0.12, 0.12, 0.2] }],
+  [0.62, { hips: [-0.04, 0.96, -0.06], hipsRot: [0.12, 0.05, 0], spine: [0.12, 0, 0], chest: [0.08, 0, 0], head: [0, 0, 0] }],
+  [0.95, { hips: [0, 1.04, 0], hipsRot: [0, 0, 0], spine: [0, 0, 0], chest: [0, 0, 0], footR: [-0.2, 0.12, -0.08], footL: [0.19, 0.12, 0.06] }],
+]);
+
+/** Zieht einen Verletzten hinter sich her: gebückt, Hände tief nach hinten. */
+function drag(t: number): Pose {
+  const w = walk(t);
+  const pull = sin((t / WALK_SECONDS) * 2 * TAU) * 0.03;
+  return { ...w, ...NOWHERE, hips: [w.hips[0], 0.86, 0], hipsRot: [0.42, w.hipsRot[1], w.hipsRot[2]], spine: [0.32, 0, 0], chest: [0.2, 0, 0], head: [-0.6, 0, 0], handL: [0.2, 0.78, -0.42 + pull], handR: [-0.2, 0.78, -0.42 + pull] };
+}
+
 export const CLIPS: Clip[] = [
+  { name: 'abgefuehrt', duration: WALK_SECONDS, loop: true, pose: led },
+  { name: 'fliehen', duration: RUN_SECONDS, loop: true, pose: flee },
+  { name: 'startzeichen', duration: 2.8, loop: false, pose: launchSign },
+  { name: 'einwinken', duration: 1.4, loop: true, pose: waveIn },
+  { name: 'frei_gehen', duration: WALK_SECONDS, loop: true, pose: (t) => empty(walk(t), cos((t / WALK_SECONDS) * TAU)) },
+  { name: 'frei_stehen', duration: 6, loop: true, pose: (t) => empty(idle(t)) },
+  { name: 'tragen', duration: WALK_SECONDS, loop: true, pose: carry },
+  { name: 'ergeben', duration: 6, loop: true, pose: surrender },
+  { name: 'verwundet', duration: 6, loop: true, pose: wounded },
+  { name: 'hinwerfen', duration: 1.1, loop: false, pose: dive },
+  { name: 'taumeln', duration: 0.95, loop: false, pose: stagger },
+  { name: 'ziehen', duration: WALK_SECONDS, loop: true, pose: drag },
   { name: 'knien_feuern', duration: 2.4, loop: false, pose: fireKneeling },
   { name: 'liegen_feuern', duration: 2.4, loop: false, pose: fireProne },
   { name: 'sichern', duration: 7, loop: true, pose: guard },
@@ -359,6 +526,10 @@ export const CLIPS: Clip[] = [
   { name: 'arbeiten', duration: 1, loop: true, pose: (t) => ({ ...kneel(t, [0.14, 1.0, 0.52], [-0.14, 0.92, 0.55]), hips: [0, 0.66, -0.08] }) },
   { name: 'moerser', duration: 2.8, loop: false, pose: mortar },
   { name: 'stehen', duration: 6, loop: true, pose: idle },
+  { name: 'gehen', duration: WALK_SECONDS, loop: true, pose: walk },
+  { name: 'nachladen', duration: 2.6, loop: false, pose: reload },
+  { name: 'ruhen', duration: 7, loop: false, pose: relax },
+  { name: 'deckung', duration: 8, loop: true, pose: cover },
   { name: 'laufen', duration: RUN_SECONDS, loop: true, pose: (t) => run(t, false) },
   { name: 'laufen_zielen', duration: RUN_SECONDS, loop: true, pose: (t) => run(t, true) },
   { name: 'feuern', duration: 2.4, loop: false, pose: fire },

@@ -71,6 +71,8 @@ const beams = (lands: number, x: number, y: number, z: number, fromX: number, fr
 export const TOP_LANDS = 0.84;
 
 export const SITES: Record<BuildingType, SiteDef> = {
+  // Mauern wachsen ohne Kran aus dem Boden, siehe `drawWall`
+  mauer: { crane: { x: 0, z: 0, height: 4 }, lifts: [], scaffolds: [] },
   kraftwerk: { crane: { x: CRANE.x, z: CRANE.z, height: CRANE.height }, lifts: LIFTS, scaffolds: [] },
   raffinerie: {
     crane: { x: -0.6, z: -3.65, height: 8.4 },
@@ -107,12 +109,42 @@ export const SITES: Record<BuildingType, SiteDef> = {
     lifts: [beams(0.45, 0, 1.4, 0, 1.5, 1.4), { load: 'top', lands: TOP_LANDS, x: 0, y: 1.6, z: 0, fromX: -1.5, fromZ: 2.4 }],
     scaffolds: [around(0, 0, 2.9, 2.9, 1.5)],
   },
+  flak: {
+    crane: { x: 0, z: -1.95, height: 6.4 },
+    lifts: [beams(0.45, 0, 0.9, 0, 1.5, 1.4), { load: 'top', lands: TOP_LANDS, x: 0, y: 0.92, z: 0, fromX: -1.5, fromZ: 2.4 }],
+    scaffolds: [around(0, 0, 3, 3, 1.1)],
+  },
+  abfang: {
+    crane: { x: 0, z: -1.95, height: 6.6 },
+    lifts: [beams(0.45, 0, 1.2, 0, 1.5, 1.4), { load: 'top', lands: TOP_LANDS, x: 0, y: 1.2, z: 0, fromX: -1.5, fromZ: 2.4 }],
+    scaffolds: [around(0, 0, 2.9, 2.9, 1.4)],
+  },
+  schnellfeuer: {
+    crane: { x: 0, z: -1.95, height: 6.4 },
+    lifts: [beams(0.45, 0, 1.2, 0, 1.5, 1.4), { load: 'top', lands: TOP_LANDS, x: 0, y: 1.58, z: 0, fromX: -1.5, fromZ: 2.4 }],
+    scaffolds: [around(0, 0, 2.9, 2.9, 1.4)],
+  },
+  pak: {
+    crane: { x: 0, z: -1.95, height: 7 },
+    lifts: [beams(0.45, 0, 1.2, 0, 1.5, 1.4), { load: 'top', lands: TOP_LANDS, x: 0, y: 1.73, z: 0, fromX: -1.5, fromZ: 2.4 }],
+    scaffolds: [around(0, 0, 2.9, 2.9, 1.4)],
+  },
+  rampe: {
+    crane: { x: 0.4, z: -3.65, height: 9 },
+    lifts: [beams(0.34, -2.1, 1.6, 0.9, 3, -0.8), beams(0.56, 0, 1.6, 0.9, 3, -0.8), beams(0.76, 2.1, 1.6, 0.9, 3, -0.8)],
+    scaffolds: [around(-2.1, 0.9, 1.6, 1.6, 4), around(0, 0.9, 1.6, 1.6, 4), around(2.1, 0.9, 1.6, 1.6, 4)],
+  },
   warnturm: { crane: { x: 0, z: -1.95, height: 10.6 }, lifts: [beams(0.42, 0, 3.4, 0, 1.5, 1.4), beams(0.8, 0, 7, 0, 1.5, 1.4)], scaffolds: [around(0, 0, 2.6, 2.6, 7.6)] },
   bunker: { crane: { x: 0, z: -1.95, height: 6 }, lifts: [beams(0.45, 0, 1.4, 0, 1.5, 1.4)], scaffolds: [around(0, 0, 3, 3, 1.5)] },
   handel: {
     crane: { x: 0.6, z: -2.9, height: 7 },
     lifts: [beams(0.4, -1, 1.8, -0.6, -2.2, 1.8), beams(0.7, 1, 1.8, -0.6, -2.2, 1.8)],
     scaffolds: [around(0, -0.6, 4.4, 3.2, 2.2)],
+  },
+  gefaengnis: {
+    crane: { x: 0.6, z: -2.9, height: 7.5 },
+    lifts: [beams(0.4, -1.2, 2.2, -1.5, -2.2, 1.8), beams(0.7, 1.2, 2.2, -1.5, -2.2, 1.8)],
+    scaffolds: [around(0, -1.5, 5.4, 2.5, 2.6)],
   },
   werft: {
     crane: { x: 3.6, z: -3.9, height: 9 },
@@ -124,6 +156,11 @@ export const SITES: Record<BuildingType, SiteDef> = {
     lifts: [beams(0.36, 9.6, 2, 0, 3.4, -1.2), beams(0.62, 9.6, 3.8, 0, 3.4, -1.2)],
     scaffolds: [around(9.6, 0, 1.6, 1.6, 5.6)],
   },
+  frachthof: {
+    crane: { x: 7.2, z: -12.6, height: 12.6 },
+    lifts: [beams(0.36, 10.6, 2.2, -14.2, 4.4, -14), beams(0.62, 10.6, 4.4, -14.2, 4.4, -14)],
+    scaffolds: [around(10.6, -14.2, 2.4, 2.4, 6.2)],
+  },
   // Zivilgebäude werden nie gebaut, brauchen aber dieselben Angaben.
   wohnhaus: { crane: { x: 0, z: -2.6, height: 7 }, lifts: [], scaffolds: [] },
   hochhaus: { crane: { x: 0, z: -2.6, height: 11 }, lifts: [], scaffolds: [] },
@@ -132,6 +169,11 @@ export const SITES: Record<BuildingType, SiteDef> = {
   buero: { crane: { x: 0, z: -3.6, height: 12 }, lifts: [], scaffolds: [] },
   laden: { crane: { x: 0, z: -3.6, height: 7 }, lifts: [], scaffolds: [] },
   tankstelle: { crane: { x: 0, z: -3.6, height: 6 }, lifts: [], scaffolds: [] },
+  altbau: { crane: { x: 0, z: -2.6, height: 8 }, lifts: [], scaffolds: [] },
+  hotel: { crane: { x: 0, z: -3.6, height: 11 }, lifts: [], scaffolds: [] },
+  glasturm: { crane: { x: 0, z: -3.6, height: 16 }, lifts: [], scaffolds: [] },
+  markthalle: { crane: { x: 0, z: -3.6, height: 6 }, lifts: [], scaffolds: [] },
+  parkhaus: { crane: { x: 0, z: -3.6, height: 7 }, lifts: [], scaffolds: [] },
   waffe: {
     crane: { x: -0.2, z: -3.65, height: 8.4 },
     lifts: [beams(0.36, 0.9, 2, 0.5, -3, 2.4), beams(0.62, -2.3, 3.2, -1.9, -3, 2.4), { load: 'top', lands: TOP_LANDS, x: -2.35, y: 4.2, z: -2.2, fromX: -3, fromZ: 1.2 }],

@@ -282,6 +282,41 @@ button:focus-visible {
   background: linear-gradient(180deg, #1a444e, #0e262d);
   box-shadow: inset 0 0 0 1px var(--glow);
 }
+#armyCall {
+  position: absolute;
+  left: 50%;
+  top: 200px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  min-height: 44px;
+  max-width: calc(100% - 24px);
+  padding: 6px 14px 6px 16px;
+  border: 0;
+  background: linear-gradient(180deg, #8a2a1c, #571509);
+  box-shadow: inset 0 0 0 1px var(--bad);
+  clip-path: var(--shape);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  pointer-events: auto;
+  cursor: pointer;
+}
+#armyCall[hidden] {
+  display: none;
+}
+#armyCall.friend {
+  background: linear-gradient(180deg, #1a444e, #0e262d);
+  box-shadow: inset 0 0 0 1px var(--glow);
+}
+#armyCall b {
+  padding: 6px 12px;
+  background: rgba(255, 255, 255, 0.16);
+  white-space: nowrap;
+}
 #place {
   position: absolute;
   left: 50%;
@@ -341,6 +376,350 @@ button:focus-visible {
 }
 #menu.sub h1 {
   font-size: clamp(34px, 5vw, 56px);
+}
+/* Hauptseite: Emblem statt Schriftzug, der Name bleibt für Vorleseprogramme stehen */
+#menu.brand h1 {
+  width: min(560px, 100%);
+  aspect-ratio: 1652 / 578;
+  overflow: hidden;
+  text-indent: 200%;
+  white-space: nowrap;
+  text-shadow: none;
+  background: url('./assets/marke/emblem.webp') 0 50% / contain no-repeat;
+  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.7));
+}
+#menu.brand #mP {
+  margin: 10px 0 0 4px;
+  font-size: clamp(13px, 1.5vw, 17px);
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #ffc88a;
+}
+/* Laden einer Partie: die Szene aus dem Einstieg, stark abgedunkelt */
+#menu.loading {
+  background: linear-gradient(90deg, rgba(8, 7, 6, 0.94) 0, rgba(8, 7, 6, 0.78) 60%, rgba(8, 7, 6, 0.5)), url('./assets/marke/szene.webp') 50% 0 / cover no-repeat #0b0908;
+}
+/* ---------- Einstieg ---------- */
+#intro {
+  --feuer: #ff9a3c;
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  justify-items: center;
+  align-items: center;
+  background: radial-gradient(90% 60% at 50% 34%, #3a2414 0, #17100b 55%, #070605 100%);
+  user-select: none;
+}
+/* Dieselbe Szene weichgezeichnet füllt den ganzen Bildschirm, so hat das Bild keinen Rand */
+#intro::before {
+  content: '';
+  position: absolute;
+  inset: -12%;
+  background: url('./assets/marke/szene.webp') 50% 0 / cover;
+  filter: blur(34px) brightness(0.6) saturate(1.15);
+  animation: aufblenden 1.4s ease-out both;
+}
+#intro::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(80% 75% at 50% 40%, transparent 40%, rgba(5, 4, 3, 0.75)), linear-gradient(transparent 60%, rgba(6, 5, 4, 0.9) 88%);
+}
+#intro > * {
+  z-index: 1;
+}
+#intro .world {
+  position: absolute;
+  inset: 0;
+}
+#intro .stage {
+  /* Das ganze Bild bleibt sichtbar. Hochkant darf die Szene seitlich über den Rand ragen, das Emblem nicht. */
+  --breit: min(100vw, 134vh);
+  position: relative;
+  width: var(--breit);
+  aspect-ratio: 1672 / 941;
+  animation: beben 0.55s 1.02s linear;
+}
+#intro .scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform-origin: 50% 42%;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 9%, #000 91%, transparent), linear-gradient(transparent 0, #000 12%, #000 72%, transparent);
+  mask-image: linear-gradient(90deg, transparent 0, #000 9%, #000 91%, transparent), linear-gradient(transparent 0, #000 12%, #000 72%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  animation: szene 9s cubic-bezier(0.1, 0.7, 0.3, 1) both;
+}
+#intro .fire {
+  position: absolute;
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  background: radial-gradient(circle, rgba(255, 176, 74, 0.85), rgba(255, 110, 24, 0.3) 45%, transparent 70%);
+  animation: flackern 1.7s ease-in-out infinite alternate;
+}
+#intro .fire.a {
+  left: 3%;
+  top: 28%;
+  width: 17%;
+  aspect-ratio: 1;
+}
+#intro .fire.b {
+  left: 77%;
+  top: 28%;
+  width: 16%;
+  aspect-ratio: 1;
+  animation-delay: -0.7s;
+  animation-duration: 1.3s;
+}
+#intro .fire.c {
+  left: 34%;
+  top: 6%;
+  width: 32%;
+  aspect-ratio: 1;
+  opacity: 0.7;
+  animation-duration: 2.6s;
+}
+#intro .emblem {
+  position: absolute;
+  left: -0.4%;
+  top: 36.6%;
+  width: 100.8%;
+  filter: drop-shadow(0 1.4vh 2.4vh rgba(0, 0, 0, 0.85));
+  animation: einschlag 0.62s 0.45s cubic-bezier(0.55, 0, 0.9, 0.5) both;
+}
+#intro .emblem img {
+  display: block;
+  width: 100%;
+}
+#intro .shine {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  -webkit-mask: url('./assets/marke/emblem.webp') 0 0 / 100% 100%;
+  mask: url('./assets/marke/emblem.webp') 0 0 / 100% 100%;
+}
+#intro .shine::after {
+  content: '';
+  position: absolute;
+  inset: -20% auto -20% 0;
+  width: 26%;
+  background: linear-gradient(100deg, transparent, rgba(255, 244, 220, 0.75), transparent);
+  mix-blend-mode: overlay;
+  transform: translateX(-140%);
+  animation: glanz 3.4s 1.5s ease-in-out infinite;
+}
+#intro .flash {
+  position: absolute;
+  inset: -30%;
+  background: radial-gradient(closest-side, rgba(255, 236, 200, 0.95), rgba(255, 150, 50, 0.45) 40%, transparent 72%);
+  opacity: 0;
+  animation: blitz 0.7s 1.02s ease-out;
+}
+#intro .embers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#intro .embers i {
+  position: absolute;
+  bottom: -2vh;
+  border-radius: 50%;
+  background: #ffcf8a;
+  box-shadow: 0 0 8px 2px rgba(255, 130, 30, 0.8);
+  animation: funken linear infinite;
+}
+#intro .foot {
+  position: relative;
+  width: min(560px, 86vw);
+  padding: 0 0 max(4.5vh, env(safe-area-inset-bottom));
+  text-align: center;
+}
+#intro p {
+  margin: 0;
+  text-transform: uppercase;
+  animation: heben 0.7s 1.35s ease-out both;
+}
+#intro .genre {
+  font-size: clamp(13px, 1.8vw, 21px);
+  font-weight: 600;
+  letter-spacing: 0.34em;
+  text-indent: 0.34em;
+  color: #e9e4db;
+}
+#intro .slogan {
+  margin-top: 0.4em;
+  font-size: clamp(12px, 1.4vw, 16px);
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  color: var(--feuer);
+  animation-delay: 1.6s;
+}
+#intro .bar {
+  position: relative;
+  height: 9px;
+  margin: 20px 0 9px;
+  background: #1a130d;
+  box-shadow: inset 0 0 0 1px #6b5a45;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+#intro .bar i {
+  position: absolute;
+  inset: 2px;
+  background: linear-gradient(90deg, #a8480f, #ff9a3c 70%, #ffe3b0);
+  transform: scaleX(var(--anteil, 0));
+  transform-origin: 0 50%;
+  transition: transform 0.25s;
+}
+#intro small {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: #b8aa97;
+}
+#intro.failed small {
+  font-size: 16px;
+  color: #ff8a6b;
+}
+#intro.leave {
+  pointer-events: none;
+  animation: abblenden 0.9s ease-in forwards;
+}
+#intro.leave .stage {
+  animation: vorstoss 0.9s ease-in forwards;
+}
+@media (orientation: portrait) {
+  #intro .stage {
+    --breit: 100vw;
+    margin-top: 12vh;
+  }
+  /* Die Szene ragt links und rechts über den Rand, das Emblem füllt die Breite und überdeckt wie im Original die Panzerketten */
+  #intro .world {
+    inset: auto;
+    left: -44%;
+    top: -31%;
+    width: 188%;
+    aspect-ratio: 1672 / 941;
+  }
+  #intro .emblem {
+    top: 43%;
+  }
+}
+@keyframes aufblenden {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes szene {
+  from {
+    opacity: 0;
+    transform: scale(1.14);
+  }
+  12% {
+    opacity: 1;
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes einschlag {
+  from {
+    opacity: 0;
+    transform: scale(3.1) translateY(-6%);
+  }
+  40% {
+    opacity: 1;
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes beben {
+  0%,
+  100% {
+    transform: none;
+  }
+  12% {
+    transform: translate(-1.1%, 0.9%) rotate(-0.35deg);
+  }
+  28% {
+    transform: translate(0.9%, -0.7%) rotate(0.28deg);
+  }
+  46% {
+    transform: translate(-0.6%, 0.4%);
+  }
+  68% {
+    transform: translate(0.3%, -0.2%);
+  }
+}
+@keyframes blitz {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes flackern {
+  from {
+    opacity: 0.35;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 0.9;
+    transform: scale(1.08);
+  }
+}
+@keyframes glanz {
+  55%,
+  100% {
+    transform: translateX(420%);
+  }
+}
+@keyframes funken {
+  from {
+    opacity: 0;
+    transform: none;
+  }
+  12% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--weg), -96vh) scale(0.3);
+  }
+}
+@keyframes heben {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes abblenden {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vorstoss {
+  to {
+    transform: scale(1.35);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #intro *,
+  #intro.leave .stage {
+    animation: none !important;
+  }
+  #intro .flash,
+  #intro .embers {
+    display: none;
+  }
 }
 #menu.sub header {
   margin-bottom: clamp(12px, 2.5vh, 24px);
@@ -507,29 +886,11 @@ button:focus-visible {
   min-height: 58px;
   font-size: 21px;
 }
-#versus {
-  margin: 0 !important;
-  font-weight: 600;
-}
-#versus em {
-  font-style: normal;
-  color: var(--dim);
-  margin: 0 6px;
-}
-#versus i {
-  display: inline-block;
-  width: 13px;
-  height: 13px;
-  margin-right: 7px;
-  vertical-align: -1px;
-  background: var(--farbe);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
-}
 
 /* Gefecht: links du, rechts Gegner und Regeln */
 #lobby {
   display: grid;
-  grid-template: 'you foe' auto 'you rules' 1fr / minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template: 'you foe' auto 'you map' auto 'you rules' 1fr / minmax(0, 1.25fr) minmax(0, 1fr);
   gap: 0 36px;
   max-width: 1320px;
 }
@@ -541,6 +902,9 @@ button:focus-visible {
 }
 .side[data-part='foe'] {
   grid-area: foe;
+}
+.side[data-part='map'] {
+  grid-area: map;
 }
 .side[data-part='rules'] {
   grid-area: rules;
@@ -556,7 +920,7 @@ button:focus-visible {
 }
 @media (min-width: 1240px) {
   #lobby {
-    grid-template: 'you foe rules' auto / minmax(0, 1.5fr) minmax(0, 1.05fr) minmax(0, 0.95fr);
+    grid-template: 'you foe map' auto 'you foe rules' 1fr / minmax(0, 1.5fr) minmax(0, 1.05fr) minmax(0, 0.95fr);
     gap: 0 32px;
     max-width: 1560px;
   }
@@ -646,9 +1010,6 @@ button:focus-visible {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-#lobby #diff {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
 #lobby .row button {
   max-width: none;
   padding: 0 6px;
@@ -659,52 +1020,28 @@ button:focus-visible {
   font-size: 15px;
   color: var(--glow);
 }
-#slots {
-  display: grid;
-  gap: 8px;
-  margin: 12px 0 18px;
-}
-#slots > div {
-  display: grid;
-  grid-template-columns: 116px 1fr 1fr;
-  gap: 8px;
-  align-items: center;
-  padding: 8px 10px;
-  background: rgba(10, 26, 32, 0.6);
-  border-left: 6px solid var(--farbe);
-}
-#slots b {
-  font-size: 15px;
-}
-#slots .friend b {
-  color: #8df0a6;
-}
-#slots select {
-  min-width: 0;
-  min-height: 44px;
-  padding: 0 8px;
-  font: inherit;
-  font-size: 15px;
-  color: inherit;
-  background: #12303a;
-  border: 0;
-  box-shadow: inset 0 0 0 1px var(--line);
-}
 #maps button:disabled {
   opacity: 0.35;
 }
 #mapPick {
   display: grid;
-  grid-template-columns: 148px minmax(0, 1fr);
+  grid-template-columns: minmax(200px, 300px) minmax(0, 1fr);
   gap: 16px;
   align-items: center;
   margin-bottom: 16px;
 }
 #mapView {
-  width: 148px;
-  height: 148px;
-  image-rendering: pixelated;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  cursor: pointer;
+  touch-action: manipulation;
   box-shadow: 0 0 0 1px var(--glow);
+}
+@media (max-width: 560px) {
+  #mapPick {
+    grid-template-columns: 1fr;
+  }
 }
 #mapPick b {
   font-size: 20px;
@@ -920,7 +1257,7 @@ button:focus-visible {
 @media (max-width: 900px), (max-height: 520px) {
   #steps {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 6px;
     margin-bottom: 14px;
   }
@@ -932,6 +1269,7 @@ button:focus-visible {
     display: block;
   }
   #lobby[data-step='you'] .side:not([data-part='you']),
+  #lobby[data-step='map'] .side:not([data-part='map']),
   #lobby[data-step='foe'] .side:not([data-part='foe']),
   #lobby[data-step='rules'] .side:not([data-part='rules']) {
     display: none;
@@ -963,9 +1301,8 @@ button:focus-visible {
     align-items: stretch;
     gap: 6px;
   }
-  #versus {
+  #startInfo {
     order: -2;
-    font-size: 14px;
     text-align: center;
   }
 }
@@ -1055,7 +1392,7 @@ button:focus-visible {
 #hud {
   position: relative;
   display: grid;
-  grid-template: 'cmd cmd' auto 'radar build' auto / auto minmax(0, 1fr);
+  grid-template: 'cmd cmd queue' auto 'radar build build' auto / auto minmax(0, 1fr) auto;
   gap: 7px 10px;
   padding: 10px 8px max(8px, env(safe-area-inset-bottom));
   background:
@@ -1073,6 +1410,11 @@ button:focus-visible {
   stroke-linecap: round;
   stroke-linejoin: round;
   pointer-events: none;
+}
+/* Träger gewählt: Seine Knöpfe stehen vorn, sonst muss man am Handy danach wischen */
+#cSail,
+#cEscort {
+  order: -1;
 }
 #cmd {
   grid-area: cmd;
@@ -1267,6 +1609,9 @@ button:focus-visible {
   pointer-events: none;
   transition: transform 0.18s, filter 0.18s;
 }
+.card img.soldier {
+  object-position: 50% 0;
+}
 @media (hover: hover) {
   .card:hover img {
     transform: scale(1.07);
@@ -1278,8 +1623,8 @@ button:focus-visible {
   content: '';
   position: absolute;
   z-index: 1;
-  inset: 45% 0 0;
-  background: linear-gradient(180deg, transparent, rgba(4, 11, 14, 0.86) 48%, rgba(4, 11, 14, 0.96));
+  inset: 58% 0 0;
+  background: linear-gradient(180deg, transparent, rgba(4, 11, 14, 0.82) 42%, rgba(4, 11, 14, 0.95));
 }
 .card > span,
 .card > small,
@@ -1297,8 +1642,9 @@ button:focus-visible {
   padding: 0 8px;
   font-size: 13px;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.05;
+  hyphens: auto;
+  overflow-wrap: anywhere;
 }
 /* Gattung unter dem eigenen Namen des Landes */
 .card dfn {
@@ -1336,15 +1682,18 @@ button:focus-visible {
 .card > s {
   position: absolute;
   z-index: 2;
-  right: 8px;
-  bottom: 9px;
+  left: 8px;
+  bottom: 7px;
   display: flex;
   gap: 3px;
   text-decoration: none;
 }
+.card:has(> s) small {
+  padding-bottom: 14px;
+}
 .card q {
-  width: 9px;
-  height: 5px;
+  width: 15px;
+  height: 4px;
   background: #24424a;
   quotes: none;
 }
@@ -1356,8 +1705,9 @@ button:focus-visible {
   z-index: 3;
   inset: 0 0 auto;
   height: 40px;
-  padding: 10px 8px 0 32px;
-  font-size: 13px;
+  padding: 9px 7px 0 30px;
+  font-size: 12.5px;
+  white-space: nowrap;
   text-align: right;
   color: #ffd9b4;
   background: linear-gradient(180deg, rgba(232, 118, 42, 0.92), rgba(232, 118, 42, 0));
@@ -1397,6 +1747,29 @@ button:focus-visible {
   height: 4px;
   background: linear-gradient(90deg, var(--ok), #c9ffdb);
 }
+.card tt {
+  display: none;
+}
+/* Dauerproduktion */
+.card.loop tt {
+  display: block;
+  position: absolute;
+  z-index: 2;
+  left: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0 7px 1px;
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #06222a;
+  background: var(--glow);
+  border-radius: 12px;
+}
+.card.loop {
+  box-shadow: inset 0 0 0 2px var(--glow);
+}
 .card em {
   position: absolute;
   top: 5px;
@@ -1416,6 +1789,50 @@ button:focus-visible {
 }
 .card.act {
   box-shadow: inset 0 0 0 3px var(--cu);
+}
+/* Gerade ausgewählte Truppenart */
+.card.mine {
+  box-shadow: inset 0 0 0 2px #fff;
+}
+.card mark {
+  position: absolute;
+  z-index: 4;
+  top: 5px;
+  right: 5px;
+  padding: 0 5px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  color: #06262b;
+  background: var(--glow);
+}
+.card.busy mark {
+  top: 27px;
+}
+/* Rangtafel öffnen */
+.card.board {
+  background: linear-gradient(180deg, #6a4c14, #21170a 70%);
+  box-shadow: inset 0 0 0 1px #9b7426;
+}
+.card.board small {
+  color: #ffd27a;
+}
+.card.board.free {
+  box-shadow: inset 0 0 0 2px #ffd27a;
+}
+/* Bestückung der Jets */
+.card.load {
+  flex-basis: 104px;
+}
+.card.load i {
+  height: 5px;
+  z-index: 5;
+}
+.card.load.act small {
+  color: #8df0a6;
+}
+.card.load + .card:not(.load) {
+  margin-left: 8px;
 }
 /* Gespeicherte Gruppen über dem Pult */
 #squads {
@@ -1503,6 +1920,27 @@ button:focus-visible {
   line-height: 1;
   text-align: center;
   color: var(--dim);
+}
+/* Viele Arten auf einmal: schmaler, damit alle in einer Reihe bleiben */
+#squads.tight {
+  column-gap: 3px;
+}
+#squads.tight .kind {
+  width: 50px;
+}
+#squads.tight .kind .ico {
+  left: 5px;
+  top: 6px;
+  width: 18px;
+  height: 18px;
+}
+#squads.tight .kind b {
+  right: 4px;
+  font-size: 14px;
+}
+#squads.tight .kind span {
+  font-size: 10px;
+  letter-spacing: -0.2px;
 }
 #squads hr {
   width: 1px;
@@ -1602,6 +2040,289 @@ button:focus-visible {
   font-weight: 700;
   color: var(--glow);
 }
+/* Rangtafel: Fähigkeiten als Zeilen, Ränge als Spalten */
+#skills {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  bottom: 12px;
+  width: min(880px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  transform: translateX(-50%);
+  background: linear-gradient(160deg, rgba(24, 52, 60, 0.97), rgba(6, 13, 17, 0.98) 60%);
+  box-shadow: inset 0 0 0 1px #3f7f8b, inset 0 3px 0 var(--cu), 0 14px 40px rgba(0, 0, 0, 0.6);
+}
+#skills[hidden] {
+  display: none;
+}
+#skills header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px 10px;
+}
+#skills header > svg {
+  flex: none;
+  width: 50px;
+  height: 50px;
+}
+#skills h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.1;
+}
+#skills header p {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: var(--glow);
+}
+#skills .climb {
+  flex: 1;
+  font-size: 13px;
+  text-align: right;
+  color: var(--dim);
+}
+#skills .climb u {
+  display: block;
+  height: 7px;
+  margin-top: 5px;
+  background: #0a1a1f;
+}
+#skills .climb i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #c4801c, #ffd27a);
+}
+#skills .free {
+  flex: none;
+  min-width: 58px;
+  padding: 4px 8px 5px;
+  text-align: center;
+  color: var(--dim);
+  background: #0b191e;
+}
+#skills .free b,
+#skills .free span {
+  display: block;
+  line-height: 1;
+}
+#skills .free b {
+  font-size: 22px;
+}
+#skills .free span {
+  margin-top: 3px;
+  font-size: 11px;
+}
+#skills .free.some {
+  color: #241403;
+  background: linear-gradient(180deg, #ffcf5e, #c4801c);
+}
+#skills .shut {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  padding: 0;
+  font-size: 18px;
+}
+#skills .grid {
+  display: grid;
+  grid-template-columns: 172px repeat(var(--ranks), minmax(0, 1fr));
+  align-items: center;
+  gap: 8px 0;
+  padding: 0 14px 10px;
+}
+#skills .corner {
+  grid-area: 1 / 1;
+}
+#skills .rank {
+  grid-row: 1;
+  padding: 5px 0 6px;
+  text-align: center;
+  color: #4d6d74;
+  border-bottom: 2px solid #1c3a42;
+}
+#skills .rank b,
+#skills .rank small {
+  display: block;
+}
+#skills .rank b {
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: -1px;
+}
+#skills .rank small {
+  margin-top: 3px;
+  font-size: 12px;
+}
+#skills .rank.reached {
+  color: #ffd27a;
+  border-color: #c4801c;
+}
+#skills .rank.now {
+  background: linear-gradient(180deg, transparent, rgba(255, 190, 80, 0.2));
+}
+#skills .who {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14.5px;
+}
+#skills .who svg {
+  flex: none;
+  width: 40px;
+  height: 36px;
+}
+#skills .line {
+  grid-column: calc(var(--from) + 1) / calc(var(--to) + 2);
+  height: 2px;
+  margin: 0 calc(50% / (var(--to) - var(--from) + 1));
+  background: #2b535d;
+}
+#skills .step {
+  --cut: 9px;
+  grid-column: calc(var(--at) + 1);
+  position: relative;
+  justify-self: center;
+  width: 62px;
+  height: 52px;
+  min-height: 0;
+  padding: 0;
+  color: #55757c;
+  background: linear-gradient(180deg, #13262d, #0a161b);
+  box-shadow: inset 0 0 0 1px #28474f;
+}
+#skills .step svg {
+  width: 46px;
+  height: 46px;
+  opacity: 0.28;
+}
+#skills .step b {
+  position: absolute;
+  right: 7px;
+  bottom: 4px;
+  font-size: 14px;
+  line-height: 1;
+}
+#skills .step.known {
+  color: #ffe9c4;
+  background: linear-gradient(180deg, #b06a1c, #4a260a);
+  box-shadow: inset 0 0 0 1px #ffc27f;
+}
+#skills .step.open {
+  color: #dffcff;
+  background: linear-gradient(180deg, #2a7f8b, #123d46);
+  box-shadow: inset 0 0 0 2px var(--glow);
+  animation: puls 1.4s ease-in-out infinite;
+}
+#skills .step.known svg,
+#skills .step.open svg {
+  opacity: 1;
+}
+#skills .step.picked {
+  box-shadow: inset 0 0 0 2px #fff;
+}
+#skills footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 62px;
+  padding: 8px 14px;
+  background: rgba(3, 9, 12, 0.6);
+}
+#skills footer p {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.35;
+}
+#skills footer em {
+  font-style: normal;
+  color: var(--cu);
+}
+#skills .buy {
+  flex: none;
+  min-height: 44px;
+  padding: 0 18px;
+  font-weight: 700;
+  color: #1d0d04;
+  background: linear-gradient(180deg, #ffc27f, #e8762a);
+}
+#skills .buy[hidden] {
+  display: none;
+}
+@media (max-width: 640px) {
+  #skills header {
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    padding: 10px;
+  }
+  #skills header > div:first-of-type {
+    flex: 1;
+  }
+  #skills .climb {
+    order: 5;
+    flex: 1 0 100%;
+    text-align: left;
+  }
+  #skills .grid {
+    grid-template-columns: 78px repeat(var(--ranks), minmax(0, 1fr));
+    padding: 0 8px 8px;
+  }
+  #skills .who {
+    flex-direction: column;
+    gap: 0;
+    font-size: 12px;
+    line-height: 1.1;
+    text-align: center;
+  }
+  #skills .who svg {
+    width: 34px;
+    height: 28px;
+  }
+  #skills .step {
+    width: 48px;
+    height: 46px;
+  }
+  #skills .step svg {
+    width: 36px;
+    height: 38px;
+  }
+  #skills .rank b {
+    letter-spacing: -3px;
+  }
+  #skills footer {
+    padding: 8px 10px;
+  }
+  #skills footer p {
+    font-size: 14px;
+  }
+}
+@media (max-height: 620px) {
+  #skills header {
+    padding-block: 6px;
+  }
+  #skills header > svg {
+    width: 38px;
+    height: 38px;
+  }
+  #skills .grid {
+    gap: 4px 0;
+    padding-bottom: 6px;
+  }
+  #skills .step {
+    height: 40px;
+  }
+  #skills .step svg {
+    height: 36px;
+  }
+  #skills footer {
+    min-height: 50px;
+    padding-block: 5px;
+  }
+}
 /* Erklärung zur Karte unter der Maus */
 #tip {
   position: absolute;
@@ -1614,6 +2335,14 @@ button:focus-visible {
   clip-path: var(--shape);
   font-size: 14px;
   pointer-events: none;
+}
+#tip > img {
+  display: block;
+  width: calc(100% + 28px);
+  height: 170px;
+  margin: -12px -14px 10px;
+  object-fit: cover;
+  object-position: 50% 30%;
 }
 #tip b {
   display: flex;
@@ -1645,6 +2374,100 @@ button:focus-visible {
 #tip .need {
   margin: 6px 0 0;
   color: var(--bad);
+}
+/* Warteschlange: ein Bild je Auftrag, das laufende hellt sich im Uhrzeigersinn auf */
+#queue {
+  grid-area: queue;
+  display: flex;
+  gap: 4px;
+  max-width: 46vw;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#queue.empty {
+  display: none;
+}
+#queue button {
+  --cut: 5px;
+  position: relative;
+  flex: 0 0 46px;
+  height: 50px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #0a151a;
+  touch-action: pan-x;
+  -webkit-touch-callout: none;
+}
+#queue button.now {
+  flex-basis: 56px;
+}
+#queue img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.82;
+  pointer-events: none;
+}
+#queue .now img {
+  opacity: 1;
+}
+#queue .now::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: conic-gradient(transparent var(--fertig, 0deg), rgba(4, 12, 16, 0.72) 0);
+}
+#queue button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 1px #32626d;
+  pointer-events: none;
+}
+#queue .now::after {
+  box-shadow: inset 0 0 0 2px var(--cu);
+}
+#queue .loop::after {
+  box-shadow: inset 0 0 0 2px var(--glow);
+}
+#queue .waits {
+  filter: grayscale(0.8);
+}
+#queue b,
+#queue em,
+#queue tt {
+  position: absolute;
+  z-index: 1;
+  font: 700 12px/1.25 inherit;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  font-style: normal;
+  line-height: 1.3;
+  pointer-events: none;
+}
+#queue b {
+  inset: auto 0 1px;
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 1px 2px #000, 0 0 3px #000;
+}
+#queue em {
+  top: 2px;
+  right: 2px;
+  padding: 0 5px;
+  color: #1d0d04;
+  background: var(--cu);
+  border-radius: 2px;
+}
+#queue tt {
+  top: 2px;
+  left: 2px;
+  padding: 0 4px;
+  color: #06222a;
+  background: var(--glow);
+  border-radius: 6px;
 }
 /* Anzeige der Auswahl, nur auf breiten Bildschirmen */
 #info {
@@ -1680,7 +2503,7 @@ button:focus-visible {
 }
 @media (min-width: 900px) {
   #hud {
-    grid-template: 'radar build cmd' auto / auto minmax(0, 1fr) auto;
+    grid-template: 'radar build queue cmd' auto / auto minmax(0, 1fr) auto auto;
     gap: 14px;
     padding: 12px 16px;
   }
@@ -1692,44 +2515,79 @@ button:focus-visible {
   .card {
     height: 134px;
   }
-  .card {
-    flex: 0 1 118px;
-    min-width: 104px;
+  #queue {
+    flex-flow: column wrap;
+    align-content: start;
+    height: 184px;
+    max-width: 120px;
   }
-  /* Viele Karten stehen in zwei Reihen, dann ist alles auf einen Blick da. */
+  #queue button,
+  #queue button.now {
+    flex: 0 0 56px;
+    width: 56px;
+  }
+  /* Alle Karten eines Reiters passen nebeneinander und teilen sich die Breite: So sind die Bilder so groß wie möglich. */
+  .card {
+    flex: 1 1 84px;
+    min-width: 0;
+    max-width: 148px;
+  }
+  #tabs button {
+    gap: 5px;
+    max-width: 142px;
+    padding: 0 6px;
+  }
+  /* Auf schmalen Bildschirmen zwei Reihen, dann ist trotzdem alles auf einen Blick da. */
   #cards.many {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr));
     grid-auto-rows: 64px;
-    overflow-y: auto;
+    overflow: hidden;
   }
   #cards.many .card {
     height: 64px;
-    min-width: 0;
+    max-width: none;
+  }
+  #cards.many .card::before {
+    inset: 62% 0 0;
   }
   #cards.many .card span {
-    padding-right: 6px;
-    font-size: 13px;
+    padding: 0 5px 3px;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #cards.many .card:has(> s) small {
+    padding-bottom: 0;
+  }
+  #cards.many .card dfn,
+  #cards.many .card > s {
+    display: none;
   }
   #cards.many .card small {
     position: absolute;
-    right: 6px;
-    top: 5px;
+    right: 4px;
+    top: 4px;
     padding: 0 4px;
-    font-size: 12.5px;
+    font-size: 12px;
     background: rgba(3, 10, 13, 0.72);
   }
-  #cards.many .card span {
-    padding-bottom: 6px;
+  #cards.many .card:has(.learn:not([hidden])) small {
+    display: none;
   }
-  #cards.many .card em {
+  #cards.many .card em,
+  #cards.many .card mark {
     top: auto;
-    bottom: 24px;
-    right: 6px;
+    bottom: 20px;
+    right: 4px;
+  }
+  #cards.many .card[data-key]::after {
+    top: 4px;
+    left: 4px;
   }
   .card span {
-    padding-inline: 8px;
-    font-size: 14.5px;
+    padding-inline: 7px;
+    font-size: 13.5px;
   }
   .card small {
     font-size: 14.5px;
@@ -1780,34 +2638,95 @@ button:focus-visible {
 }
 @media (min-width: 1150px) and (min-height: 501px) {
   #hud {
-    grid-template: 'radar build cmd info' auto / auto minmax(0, 1fr) auto 300px;
+    grid-template: 'radar build cmd info' minmax(0, 1fr) 'radar build cmd queue' auto / auto minmax(0, 1fr) auto minmax(330px, 24vw);
+    gap: 8px 14px;
+    height: 224px;
+  }
+  /* Felder des Pults: gebürsteter Stahl mit Kante, in den Ecken Nieten */
+  #radar,
+  #build,
+  #cmd,
+  #info,
+  #queue {
+    align-self: stretch;
+  }
+  #radar,
+  #info {
+    background:
+      radial-gradient(circle at 7px 7px, #9fb6ba 0 1.5px, #14262c 2px 3px, transparent 3.5px),
+      radial-gradient(circle at calc(100% - 7px) 7px, #9fb6ba 0 1.5px, #14262c 2px 3px, transparent 3.5px),
+      radial-gradient(circle at 7px calc(100% - 7px), #9fb6ba 0 1.5px, #14262c 2px 3px, transparent 3.5px),
+      radial-gradient(circle at calc(100% - 7px) calc(100% - 7px), #9fb6ba 0 1.5px, #14262c 2px 3px, transparent 3.5px),
+      linear-gradient(160deg, #33474e, #16262c 45%, #0c171b);
+    box-shadow: inset 0 0 0 1px #4d6c74, inset 0 1px 0 1px rgba(220, 245, 247, 0.28), inset 0 -2px 0 1px rgba(0, 0, 0, 0.5);
+  }
+  #radar {
+    width: 200px;
+    height: 200px;
+    padding: 11px;
+  }
+  #cards,
+  .card {
+    height: 150px;
+  }
+  #cmd {
+    align-content: center;
   }
   #info {
     display: grid;
     align-content: center;
-    height: 184px;
-    padding: 12px 14px;
-    background: linear-gradient(160deg, #17323a, #070f13 70%);
-    box-shadow: inset 0 0 0 1px #32626d;
-    clip-path: polygon(16px 0, 100% 0, 100% 100%, 0 100%, 0 16px);
+    min-height: 0;
+    padding: 9px;
+    overflow: hidden;
+  }
+  /* Den Namen des Gebäudes zeigt schon die Anzeige rechts */
+  #sel {
+    display: none;
+  }
+  /* Warteschlange unter dem Bild, der Platz bleibt auch leer frei: Nichts springt */
+  #queue,
+  #queue.empty {
+    display: flex;
+    flex-flow: row nowrap;
+    align-items: center;
+    height: 58px;
+    max-width: none;
+    padding: 5px;
+    background: linear-gradient(180deg, #050b0e, #0c181d);
+    box-shadow: inset 0 0 0 1px #2c4a52, inset 0 2px 6px #000;
+  }
+  #queue.empty::before {
+    content: 'Keine Ausbildung';
+    margin: auto;
+    color: #55757a;
+    font-size: 13px;
+  }
+  #queue button {
+    flex: 0 0 46px;
+    width: 46px;
+    height: 48px;
+  }
+  #queue button.now {
+    flex: 0 0 74px;
+    width: 74px;
   }
 }
 #info > img {
   float: left;
 }
 #info:has(> img) {
-  grid-template-columns: 112px minmax(0, 1fr);
+  grid-template-columns: 168px minmax(0, 1fr);
   gap: 14px;
   align-items: center;
 }
 #info > img {
-  width: 112px;
-  height: 136px;
+  width: 168px;
+  height: 116px;
   object-fit: cover;
   box-shadow: 0 0 0 1px var(--line);
 }
 #info .data b {
-  font-size: 19px;
+  font-size: 17px;
   line-height: 1.1;
 }
 #info .data p {
@@ -1835,9 +2754,10 @@ button:focus-visible {
 #info dl {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 1px 12px;
+  gap: 0 12px;
   margin: 0;
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 1.25;
 }
 #info dt {
   color: var(--dim);
@@ -1886,8 +2806,13 @@ button:focus-visible {
 }
 #info .group {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
   gap: 6px;
+}
+/* Wenige Arten: größere Bilder */
+#info .group:not(:has(button:nth-child(4))) button {
+  height: 112px;
+  max-width: 120px;
 }
 #info .group button {
   --cut: 6px;
@@ -1925,7 +2850,7 @@ button:focus-visible {
     grid-template: minmax(0, 1fr) / minmax(0, 1fr) 268px;
   }
   #hud {
-    grid-template: 'radar cmd' auto 'build build' minmax(0, 1fr) / auto minmax(0, 1fr);
+    grid-template: 'radar cmd' auto 'queue queue' auto 'build build' minmax(0, 1fr) / auto minmax(0, 1fr);
     gap: 8px;
     padding: 8px;
     overflow: hidden;
@@ -2182,6 +3107,15 @@ button:focus-visible {
   font-size: 13px;
 }
 
+#maps small {
+  margin-top: -4px;
+  font-size: 12px;
+  color: var(--glow);
+}
+#maps small:empty {
+  display: none;
+}
+
 #maps img {
   width: 100%;
   aspect-ratio: 1;
@@ -2347,7 +3281,7 @@ button:focus-visible {
 /* Die Minikarte schwebt unten rechts im Spielfeld. So haben Reiter und Baukarten die volle Breite. */
 @media (max-width: 640px) and (orientation: portrait) {
   #hud {
-    grid-template: 'cmd' auto 'build' auto / minmax(0, 1fr);
+    grid-template: 'cmd queue' auto 'build build' auto / minmax(0, 1fr) auto;
   }
 
   #radar {
@@ -2381,6 +3315,10 @@ button:focus-visible {
   #toast,
   #view #toast.long {
     top: 190px;
+  }
+
+  #armyCall {
+    top: 252px;
   }
 
   #goal {
@@ -2420,7 +3358,9 @@ button:focus-visible {
     flex-direction: column;
     gap: 1px;
     min-height: 50px;
-    font-size: 13px;
+    padding: 0 1px;
+    font-size: 11px;
+    letter-spacing: -0.02em;
   }
 
   #tabs .ico {
@@ -2449,10 +3389,56 @@ button:focus-visible {
 }
 
 /* Schmale Laptops: Name vor Symbol, sonst werden die Reiter abgeschnitten */
-@media (min-width: 900px) and (max-width: 1439px) {
+@media (min-width: 900px) and (max-width: 1599px) {
   #tabs .ico,
   #sel {
     display: none;
+  }
+  /* Die Taste rückt in die Ecke, damit der Name ganz zu lesen ist */
+  #tabs button {
+    padding: 6px 2px 0;
+    font-size: 13px;
+  }
+  #tabs [data-key]::after {
+    position: absolute;
+    top: 2px;
+    right: 3px;
+    min-width: 13px;
+    padding: 0 2px;
+    font-size: 10px;
+    line-height: 13px;
+  }
+  #tabs b {
+    min-width: 16px;
+    padding: 0 3px;
+    font-size: 12px;
+    line-height: 16px;
+  }
+  #info .general dl {
+    font-size: 13px;
+  }
+}
+/* Schmale Laptops: Befehle und Anzeige rücken zusammen, der Platz gehört den Karten */
+@media (min-width: 1150px) and (max-width: 1599px) and (min-height: 501px) {
+  #hud {
+    grid-template: 'radar build cmd info' minmax(0, 1fr) 'radar build cmd queue' auto / auto minmax(0, 1fr) auto 296px;
+    gap: 8px 10px;
+    padding: 12px 10px;
+  }
+  #cmd {
+    grid-template-columns: repeat(4, 44px);
+  }
+  #info:has(> img) {
+    grid-template-columns: 136px minmax(0, 1fr);
+    gap: 10px;
+  }
+  #info > img {
+    width: 136px;
+    height: 112px;
+  }
+  #info .general > svg {
+    width: 54px;
+    height: 54px;
   }
 }
 
@@ -2543,6 +3529,26 @@ button:focus-visible {
 #quick .ready {
   box-shadow: inset 0 0 0 2px var(--glow);
 }
+#quick .missile em {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  min-width: 17px;
+  padding: 0 3px;
+  background: var(--cu);
+  color: #180c04;
+  font-size: 14px;
+  font-weight: 700;
+  font-style: normal;
+  line-height: 17px;
+  text-align: center;
+}
+#quick .missile em:empty {
+  display: none;
+}
+#quick .missile.ready {
+  background: linear-gradient(180deg, #8a3b1d, #2c110a);
+}
 #quick .super.ready {
   background: linear-gradient(180deg, #a5421f, #3a140b);
   box-shadow: inset 0 0 0 2px var(--cu);
@@ -2591,4 +3597,634 @@ button:focus-visible {
     flex-flow: row wrap;
     max-width: 60%;
   }
+}
+
+/* ---------- Bauen auf dem Handy ---------- */
+
+/* Beim Bauen gehört das Spielfeld dem Bauplatz */
+#app.placing :is(#quick, #none, #shapes) {
+  visibility: hidden;
+}
+#goal:empty {
+  display: none;
+}
+#goal em {
+  font-style: normal;
+  font-weight: 600;
+  color: #ff9c86;
+}
+@media (max-width: 899px), (max-height: 500px) {
+  #app.placing :is(#squads, #cmd) {
+    display: none;
+  }
+  #hud #place {
+    position: static;
+    grid-area: cmd;
+    transform: none;
+    width: auto;
+    max-width: none;
+    gap: 6px;
+  }
+  #hud #place button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 50px;
+    padding: 0 6px;
+    font-size: 16px;
+    line-height: 1.1;
+  }
+  #hud #place #pOk {
+    flex-grow: 1.7;
+  }
+  /* Namen dürfen umbrechen, statt mit Punkten zu enden */
+  .card > span {
+    white-space: normal;
+    hyphens: auto;
+    overflow-wrap: anywhere;
+    font-size: 12.5px;
+    line-height: 1.08;
+    letter-spacing: -0.01em;
+  }
+  #toast {
+    padding: 7px 14px;
+    font-size: 14px;
+    line-height: 1.25;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #hud #place {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    height: 116px;
+  }
+  #hud #place[hidden] {
+    display: none;
+  }
+  #hud #place button {
+    min-height: 0;
+    padding: 0 2px;
+    font-size: 12.5px;
+    letter-spacing: -0.01em;
+  }
+  #hud #place #pOk {
+    grid-column: 1 / -1;
+    font-size: 14px;
+  }
+  #toast,
+  #view #toast.long {
+    top: 8px;
+    max-width: 44%;
+    font-size: 13px;
+  }
+}
+/* Hochkant: Ein zweiter Tipp auf den offenen Reiter klappt die Karten weg */
+@media (max-width: 640px) and (orientation: portrait) {
+  #hud.folded #cards {
+    display: none;
+  }
+}
+
+/* Gefecht auf dem Handy quer: Startknopf und Paarung in einer Zeile, damit die Karten sichtbar bleiben */
+@media (max-height: 520px) and (orientation: landscape) {
+  #menu .start {
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+  }
+  #menu .start #startInfo {
+    order: 0;
+    width: auto;
+    flex: 1;
+    text-align: left;
+    font-size: 13px;
+  }
+  #menu .start #go {
+    flex: 0 0 210px;
+    min-height: 46px;
+  }
+}
+
+/* ---------- Insassen ---------- */
+
+#riders {
+  position: absolute;
+  z-index: 4;
+  left: 8px;
+  bottom: 76px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 6px 5px 10px;
+  background: linear-gradient(90deg, rgb(8 30 36 / 0.94), rgb(8 24 30 / 0.8));
+  border-left: 3px solid var(--glow);
+}
+#riders[hidden],
+#app.placing #riders,
+#view:has(#menu:not([hidden])) #riders {
+  display: none;
+}
+/* Der Punktehinweis rückt darüber */
+#view:has(#riders:not([hidden])) #quick {
+  margin-bottom: 68px;
+}
+#riders b {
+  min-width: 46px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+#riders button {
+  --cut: 6px;
+  position: relative;
+  width: 48px;
+  min-height: 48px;
+  padding: 0;
+  overflow: hidden;
+}
+#riders button img,
+#riders button svg {
+  width: 100%;
+  height: 48px;
+  object-fit: cover;
+}
+#riders em {
+  position: absolute;
+  right: 5px;
+  bottom: 2px;
+  font-style: normal;
+  font-weight: 700;
+  font-size: 14px;
+  text-shadow: 0 1px 3px #000, 0 0 3px #000;
+}
+#riders i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 5px;
+  background: var(--glow);
+}
+#riders .away img {
+  opacity: 0.45;
+}
+#riders .on {
+  outline: 2px solid var(--glow);
+  outline-offset: -2px;
+}
+#riders .jump {
+  background: linear-gradient(180deg, #d98a3a, #a9591c);
+  color: #1d0f04;
+}
+#riders .jump:disabled {
+  filter: grayscale(1) brightness(0.6);
+}
+#riders .all {
+  width: auto;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* Mehrspieler */
+#netEnter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+#netCode {
+  min-width: 0;
+  padding: 10px 14px;
+  font: inherit;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: inherit;
+  background: #0b1f27;
+  border: 1px solid var(--line);
+  border-radius: 0;
+}
+#netCode::placeholder {
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 500;
+  color: var(--dim);
+}
+#netNote:empty {
+  display: none;
+}
+#netHead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+#netHead b {
+  flex: 1;
+  font-size: 34px;
+  letter-spacing: 0.16em;
+  color: var(--glow);
+}
+#netState {
+  margin: 10px 0;
+  padding: 10px 12px;
+  background: rgb(8 30 36 / 0.7);
+  border-left: 3px solid #d98a3a;
+}
+#netState.da {
+  border-color: #7fe0a0;
+}
+#netRoom .picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+#netRoom label {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--dim);
+}
+#netRoom select {
+  min-height: 46px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 16px;
+  color: #eaf6f6;
+  background: #12303a;
+  border: 1px solid var(--line);
+  border-radius: 0;
+}
+#netRoom select:disabled {
+  opacity: 0.65;
+}
+#netStart {
+  width: 100%;
+  margin-top: 18px;
+  padding: 14px 20px;
+  font-size: 20px;
+  font-weight: 700;
+  color: #1d0f04;
+  background: linear-gradient(180deg, #f3ad62, #dd7628);
+}
+#netStart:disabled {
+  filter: grayscale(1) brightness(0.6);
+}
+#menu.online #pauseSpeed,
+#menu.online .solo,
+#menu.online [data-home] small {
+  display: none;
+}
+
+/* Ausrüstungskammer */
+#medalBar {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 8px 0;
+}
+#medals {
+  font-size: 30px;
+  color: #ffd36a;
+}
+#shopNote:empty {
+  display: none;
+}
+#shopNote {
+  padding: 10px 12px;
+  background: rgb(8 30 36 / 0.7);
+  border-left: 3px solid #d98a3a;
+}
+.wares {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.wares article {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: rgb(10 34 42 / 0.86);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.wares article.on {
+  box-shadow: inset 0 0 0 2px var(--glow);
+}
+.wares i {
+  height: 54px;
+  background: linear-gradient(135deg, var(--a) 0 50%, var(--b) 50%);
+}
+.wares i.lack-streifen {
+  background: repeating-linear-gradient(135deg, var(--a) 0 14px, var(--b) 14px 20px);
+}
+.wares i.lack-karo {
+  background: repeating-conic-gradient(var(--a) 0 25%, var(--b) 0 50%) 0 0 / 24px 24px;
+}
+.wares i.lack-digital {
+  background: repeating-conic-gradient(var(--a) 0 25%, var(--b) 0 50%, #2f8be0 0 75%, var(--a) 0) 0 0 / 14px 14px;
+}
+.wares i[class^='spur'] {
+  background: radial-gradient(closest-side, var(--a), var(--b) 70%, transparent) 0 50% / 100% 60% no-repeat;
+}
+.wares i[class^='schirm'] {
+  background: repeating-conic-gradient(from -90deg at 50% 100%, var(--a) 0 18deg, var(--b) 18deg 36deg);
+  border-radius: 60px 60px 0 0;
+}
+.wares p {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  color: var(--dim);
+}
+.wares button {
+  min-height: 44px;
+}
+.wares button.short {
+  opacity: 0.55;
+}
+
+/* ---------- Aufstellung: dein Bündnis gegen die anderen ---------- */
+.lineup {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 26px;
+  margin: 4px 0 18px;
+}
+.camp {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 10px;
+  background: linear-gradient(180deg, rgb(20 74 58 / 0.55), rgb(10 30 28 / 0.35));
+  box-shadow: inset 0 3px 0 #58d99b;
+}
+.camp.foes {
+  background: linear-gradient(180deg, rgb(98 28 20 / 0.55), rgb(38 14 12 / 0.35));
+  box-shadow: inset 0 3px 0 #ff6b57;
+}
+.camp h3 {
+  margin: 0 0 2px;
+  font-size: 15px;
+  line-height: 1.15;
+  color: #8df0bd;
+}
+.camp.foes h3 {
+  color: #ff9d8c;
+  text-align: right;
+}
+.lineup .vs {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  background: linear-gradient(135deg, #ffb469, #d85d18);
+  box-shadow: 0 0 0 4px #08151a, 0 6px 18px rgb(0 0 0 / 0.6);
+  color: #1d0d04;
+  font-size: 0;
+  pointer-events: none;
+}
+.lineup .vs::after {
+  content: 'VS';
+  transform: rotate(-45deg);
+  font-size: 20px;
+  font-style: normal;
+  font-weight: 700;
+}
+.fighter {
+  --cut: 10px;
+  position: relative;
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
+  gap: 0 10px;
+  align-content: center;
+  align-items: center;
+  width: 100%;
+  max-width: none !important;
+  min-height: 78px;
+  padding: 8px 10px 8px 16px !important;
+  overflow: hidden;
+  text-align: left;
+  background: linear-gradient(90deg, rgb(9 24 30 / 0.92), rgb(16 44 53 / 0.86));
+  clip-path: var(--shape);
+}
+/* Balken und Schimmer in der Teamfarbe */
+.fighter::before {
+  content: '' !important;
+  position: absolute !important;
+  inset: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  background: linear-gradient(90deg, var(--farbe) 0 7px, color-mix(in srgb, var(--farbe) 34%, transparent) 7px, transparent 62%) !important;
+  box-shadow: none !important;
+  pointer-events: none;
+}
+.fighter > * {
+  position: relative;
+  pointer-events: none;
+}
+.fighter canvas,
+.fighter .any {
+  grid-row: 1 / 4;
+  width: 74px;
+  height: auto;
+  filter: drop-shadow(0 4px 6px rgb(0 0 0 / 0.55));
+}
+.any {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.45;
+  background: rgb(4 11 14 / 0.6);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--dim);
+  font-size: 24px;
+  font-weight: 700;
+}
+.fighter small {
+  margin: 0;
+  color: #b9d3d6;
+  font-size: 13px;
+  line-height: 1.2;
+}
+.fighter.you small {
+  color: #ffc07a;
+  font-weight: 700;
+}
+.fighter b {
+  overflow: hidden;
+  font-size: 18px;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fighter em {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: #d8e6e7;
+  font-size: 13px;
+  font-style: normal;
+  line-height: 1.2;
+}
+.fighter em span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fighter .badge {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  padding: 2px;
+}
+.fighter[aria-pressed='true'] {
+  background: linear-gradient(90deg, rgb(14 46 56 / 0.95), rgb(30 94 108 / 0.9)) !important;
+  box-shadow: inset 0 0 0 2px var(--glow);
+}
+/* Kurzfassung neben dem Startknopf */
+#startInfo {
+  min-width: 0;
+}
+#startMap {
+  display: block;
+  margin-top: 4px;
+  color: var(--glow);
+  font-size: 14px;
+}
+.chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chips em {
+  margin: 0 4px;
+  color: var(--cu);
+  font-size: 16px;
+  font-style: normal;
+  font-weight: 700;
+}
+.chip {
+  display: block;
+  width: 44px;
+  padding: 2px;
+  background: rgb(4 11 14 / 0.7);
+  border-bottom: 4px solid var(--farbe);
+}
+.chip canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.chip .any {
+  box-shadow: none;
+  font-size: 18px;
+}
+/* Ladebildschirm: Aufstellung und Karte */
+#loadMatch {
+  display: none;
+  max-width: 860px;
+  margin-top: 22px;
+}
+#menu.loading #loadMatch:not([hidden]) {
+  display: block;
+}
+#loadMatch figure {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  margin: 0;
+}
+#loadMatch img {
+  width: 100%;
+  aspect-ratio: 1;
+  box-shadow: 0 0 0 1px var(--glow);
+}
+#loadMatch figcaption {
+  color: #c3d6d8;
+  font-size: 15px;
+  line-height: 1.35;
+}
+#loadMatch figcaption b {
+  display: block;
+  color: #fff;
+  font-size: 20px;
+}
+@media (max-width: 560px) {
+  .lineup {
+    gap: 0 10px;
+  }
+  .camp {
+    padding: 9px 6px 8px;
+  }
+  .camp h3 {
+    min-height: 24px;
+    font-size: 14px;
+  }
+  .fighter {
+    grid-template-columns: 46px minmax(0, 1fr);
+    gap: 0 7px;
+    min-height: 74px;
+    padding: 8px 5px 8px 12px !important;
+  }
+  .fighter canvas,
+  .fighter .any {
+    width: 46px;
+  }
+  .fighter b {
+    font-size: 15px;
+    white-space: normal;
+  }
+  /* In der Kopfzeile zwischen den beiden Überschriften, dort verdeckt es nichts */
+  .lineup .vs {
+    top: 17px;
+    width: 28px;
+    height: 28px;
+    box-shadow: 0 0 0 3px #08151a;
+  }
+  .lineup .vs::after {
+    font-size: 13px;
+  }
+  .chip {
+    width: 32px;
+  }
+  .chips {
+    justify-content: center;
+    gap: 4px;
+  }
+  #startInfo {
+    width: 100%;
+    text-align: center;
+  }
+}
+/* Schulden gibt es nur mit einer gespeicherten Basis */
+.purse {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+}
+#rate {
+  color: #ffd35a;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#mon.minus {
+  color: #ff7a66;
+}
+
+/* Versionsnummer, damit beim Testen klar ist, welcher Stand läuft */
+.version {
+  color: #7fe3d2;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+#menu > header .version {
+  margin: 6px 0 0;
 }

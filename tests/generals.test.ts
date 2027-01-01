@@ -1,3 +1,5 @@
+import { focusValue } from '../src/ai/ai';
+import { AI } from '../src/data/ai';
 import { COUNTRIES } from '../src/data/countries';
 import { describe, expect, it } from 'vitest';
 import { buildingFor, GENERAL_TYPES, GENERALS, type GeneralType, hasUnit, unitFor } from '../src/data/generals';
@@ -113,8 +115,8 @@ describe('Superwaffen', () => {
     expect(execute(w, 0, fire)).toContain('noch nicht bereit');
     centre.charge = SUPERWEAPON_CHARGE;
     expect(execute(w, 0, fire)).toBe('');
-    const { warning, duration, name } = SUPERWEAPONS[COUNTRIES.syndikat.superweapons[general]];
-    run(w, warning - 0.3);
+    const { duration, name } = SUPERWEAPONS[COUNTRIES.syndikat.superweapons[general]];
+    run(w, -w.superStrikes[0]!.t - 0.3);
     expect(target.hp, `${name} warnt vorher`).toBe(target.maxHp);
     run(w, duration + 2);
     expect(target.hp, name).toBeLessThan(target.maxHp * 0.6);
@@ -128,4 +130,32 @@ describe('Superwaffen', () => {
     add(w, 'waffe', 6, -2);
     expect(execute(w, 0, { type: 'build', building: 'waffe', x: 40, z: 100 })).toContain('Nur eine');
   });
+});
+
+it('jeder Computer-General setzt vor allem auf sein Fachgebiet', () => {
+  // Nur die Wahl der Einheiten: genug Geld, alle Gebäude stehen
+  const share = (general: GeneralType, seed: number): number => {
+    const w = createMatch(1, seed, [1], [null, general], ['usa', 'usa'], { map: 'duenen', money: 60000 });
+    const hq = w.buildings.find((b) => b.team === 1)!;
+    for (const [type, x, z] of [['kraftwerk', -9, 0], ['kraftwerk', -9, 6], ['kraftwerk', -9, 12], ['kaserne', 8, 8], ['fabrik', 8, -8], ['labor', 0, 12], ['flugfeld', 0, -20]] as const) spawnBuilding(w, type, 1, hq.cellX + x, hq.cellZ + z, true);
+    const seen = new Map<number, [string, number]>();
+    for (let i = 0; i < 150; i++) {
+      run(w, 1);
+      for (const u of w.units) if (u.team === 1 && u.def.weapon) seen.set(u.id, [u.type, u.def.cost]);
+    }
+    const sum = (list: [string, number][]): number => list.reduce((s, [, cost]) => s + cost, 0);
+    return sum([...seen.values()].filter(([type]) => (AI.focus[general].units as string[]).includes(type))) / sum([...seen.values()]);
+  };
+  // Der Zufall mischt mit, deshalb zählt der Schnitt aus drei Partien
+  for (const general of GENERAL_TYPES) expect([11, 12, 13].reduce((sum, seed) => sum + share(general, seed), 0) / 3, general).toBeGreaterThan(0.42);
+});
+
+it('ist der Gegner genau dagegen gerüstet, zählt das Fachgebiet weniger', () => {
+  const w = createMatch(1, 11, [1], [null, 'luft'], ['usa', 'usa'], { map: 'duenen' });
+  expect(focusValue(w, 1)).toBe(1);
+  const hq = w.buildings.find((b) => b.team === 0)!;
+  for (let i = 0; i < 5; i++) spawnUnit(w, 'stachel', 0, hq.x + 12 + i * 4, hq.z + 14);
+  expect(focusValue(w, 1)).toBeLessThan(0.75);
+  for (let i = 0; i < 12; i++) spawnUnit(w, 'rakete', 0, hq.x + 12 + i * 2, hq.z + 20);
+  expect(focusValue(w, 1)).toBe(AI.counter.least);
 });

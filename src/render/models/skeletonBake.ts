@@ -27,6 +27,9 @@ export interface SoldierModel {
   waist: number;
 }
 
+/** Bewegungen, die nach dem Ende stehen bleiben, statt von vorn zu beginnen. */
+const ONCE: ReadonlySet<string> = new Set(['feuern', 'knien_feuern', 'liegen_feuern', 'moerser', 'zeichen', 'nachladen', 'ruhen']);
+
 /** Knochen, die sich beim Zielen mit dem Oberkörper drehen. */
 const UPPER_BODY = /^(spine|chest|head|upperArm|lowerArm|hand|weapon)/;
 
@@ -59,7 +62,7 @@ function bakeClips({ gltf }: Model, skeleton: THREE.Skeleton): Pick<SoldierModel
   const clips: Record<string, BakedClip> = {};
   let rows = 0;
   for (const clip of gltf.animations) {
-    const loop = !clip.name.startsWith('sterben') && clip.name !== 'feuern';
+    const loop = !clip.name.startsWith('sterben') && !ONCE.has(clip.name);
     const frames = Math.max(1, Math.round(clip.duration * CLIP_FPS) + (loop ? 0 : 1));
     clips[clip.name] = { row: rows, frames, duration: clip.duration, loop };
     rows += frames;

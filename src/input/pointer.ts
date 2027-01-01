@@ -15,8 +15,11 @@ type Point = [x: number, y: number];
 
 type Gesture =
   /** Noch unentschieden: wird ein Klick oder eine Bewegung. */
-  | { kind: 'tap' | 'pan' | 'box' | 'inspect' | 'none'; start: Point; ground: { x: number; z: number }; touch: boolean; button: number; shift: boolean }
+  | { kind: 'tap' | 'pan' | 'box' | 'wall' | 'inspect' | 'none'; start: Point; ground: { x: number; z: number }; touch: boolean; button: number; shift: boolean }
   | { kind: 'pinch'; distance: number; zoom: number; ground: { x: number; z: number } };
+
+/** Doppelter Rechtsklick: höchstens so viele Millisekunden und Pixel auseinander. */
+const DOUBLE_RIGHT = { ms: 400, px: 16 };
 
 export class PointerInput {
   private readonly points = new Map<number, Point>();
@@ -88,6 +91,8 @@ export class PointerInput {
     if (this.points.size === 2) {
       const { distance, center } = this.twoFingers();
       this.session.dragBox = null;
+      // Der erste Finger wollte die Karte schieben, keine Mauer ziehen
+      this.actions.endWall(false);
       this.gesture = { kind: 'pinch', distance, zoom: this.stage.distance, ground: this.stage.groundAt(...center) };
       return;
     }
@@ -98,6 +103,10 @@ export class PointerInput {
     };
     this.gesture = gesture;
     if (!touch && e.button === MIDDLE_BUTTON) gesture.kind = 'pan';
+    else if (this.session.ghost?.type === 'mauer' && e.button !== RIGHT_BUTTON) {
+      gesture.kind = 'wall';
+      this.actions.beginWall(gesture.ground.x, gesture.ground.z);
+    }
     else if (touch && this.session.tool === 'box') gesture.kind = 'box';
     else if (!this.session.ghost && e.button !== RIGHT_BUTTON) {
       this.longPress = window.setTimeout(() => {
@@ -142,6 +151,10 @@ export class PointerInput {
       g.kind = g.touch ? 'pan' : g.button === 0 && !this.session.ghost ? 'box' : 'none';
     }
     if (g.kind === 'pan') this.dragGround(g.ground, p);
+    else if (g.kind === 'wall') {
+      const to = this.stage.groundAt(...p);
+      this.actions.drawWall(to.x, to.z);
+    }
     else if (g.kind === 'box') this.session.dragBox = { x0: g.start[0], y0: g.start[1], x1: p[0], y1: p[1] };
   }
 
@@ -173,6 +186,7 @@ export class PointerInput {
     }
     if (g.kind === 'inspect') this.actions.endInspect();
     else if (g.kind === 'box') this.actions.finishDragBox();
+    else if (g.kind === 'wall') this.actions.endWall();
     else if (g.kind === 'tap') this.tap(g);
   }
 
@@ -181,12 +195,23 @@ export class PointerInput {
       this.actions.tap(...g.start, { touch: g.touch, shift: g.shift });
       return;
     }
-    if (this.session.ghost) this.actions.cancelPlacing();
+    // Rechtsklick beim Mauerbau nimmt zuerst die letzte Linie zurück
+    if (this.session.ghost?.wall?.lines.length) this.actions.undoWall();
+    else if (this.session.ghost) this.actions.cancelPlacing();
     else if (this.session.tool !== 'none') {
       this.session.tool = 'none';
       this.refresh();
-    } else this.actions.tap(...g.start, { right: true });
+    } else {
+      // Zweiter Rechtsklick kurz danach an derselben Stelle: Bereich sichern
+      const now = performance.now();
+      const [x, y] = g.start;
+      const again = now - this.lastRight.time < DOUBLE_RIGHT.ms && Math.hypot(x - this.lastRight.x, y - this.lastRight.y) < DOUBLE_RIGHT.px;
+      this.lastRight = again ? { x: 0, y: 0, time: -1e9 } : { x, y, time: now };
+      if (!again || !this.actions.guardAt(x, y)) this.actions.tap(x, y, { right: true });
+    }
   }
+
+  private lastRight = { x: 0, y: 0, time: -1e9 };
 
   private wheel(e: WheelEvent): void {
     e.preventDefault();

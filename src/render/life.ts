@@ -1,7 +1,8 @@
 /** Leben in den Gebäuden: Kasernentür, Förderband der Raffinerie, Arbeiter. Reine Darstellung, die Spiellogik weiß nichts davon. */
+import { scaleOf } from './site';
 import * as THREE from 'three';
 import type { Look } from '../data/construction';
-import { BARRACKS_DOOR, BELT, BELT_MOTION, BUILDERS, DEFAULT_BELT, DEFAULT_DOOR, DOOR, WALKS, WORKER } from '../data/life';
+import { BARRACKS_DOOR, BELT, BELT_MOTION, BUILDERS, DEFAULT_BELT, DEFAULT_DOOR, DOOR, JAIL_YARD, WALKS, WORKER } from '../data/life';
 import { facingAngle } from '../core/facing';
 import type { Building, World } from '../sim/types';
 import { moveSoldier, newSoldierPose, type SoldierPose, SoldierRenderer } from './animated/soldiers';
@@ -10,6 +11,7 @@ import { type ModelAssets } from './models/assets';
 import { surfaceMaterial } from './surface';
 
 const base = new THREE.Matrix4();
+const grow = new THREE.Vector3();
 const local = new THREE.Matrix4();
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -21,6 +23,7 @@ interface Worker {
   /** Nummer des Ziels und Sekunden, die dort noch gearbeitet wird. */
   goal: number;
   rest: number;
+  to?: [number, number];
 }
 
 export class BuildingLife {
@@ -29,6 +32,8 @@ export class BuildingLife {
   private readonly frame: InstanceBatch;
   private readonly lump: InstanceBatch;
   private readonly people: SoldierRenderer;
+  private readonly inmates: SoldierRenderer;
+  private readonly yards = new WeakMap<Building, Worker[]>();
   private readonly doors = new WeakMap<Building, number>();
   private readonly crews = new WeakMap<Building, Worker[]>();
 
@@ -42,10 +47,11 @@ export class BuildingLife {
     const { vorrat } = assets.models;
     this.lump = new InstanceBatch(scene, vorrat.parts.kiste!.geometry, surfaceMaterial(vorrat.maps), { castShadow: true, receiveShadow: true }, 32);
     this.people = new SoldierRenderer(scene, assets.soldiers.arbeiter);
+    this.inmates = new SoldierRenderer(scene, assets.soldiers.haeftling);
   }
 
   private all(): { begin(): void; end(): void }[] {
-    return [this.leaf, this.dark, this.frame, this.lump, this.people];
+    return [this.leaf, this.dark, this.frame, this.lump, this.people, this.inmates];
   }
 
   begin(): void {
@@ -57,17 +63,20 @@ export class BuildingLife {
   }
 
   draw(w: World, b: Building, look: Look, time: number, dt: number): void {
-    base.makeRotationY(facingAngle(b.facing)).setPosition(b.x, b.y + 0.02, b.z);
+    const s = scaleOf(b);
+    base.makeRotationY(facingAngle(b.facing)).scale(grow.setScalar(s)).setPosition(b.x, b.y + 0.02, b.z);
     if (b.done && b.type === 'kaserne') this.door(w, b, look, dt);
     if (b.done && b.type === 'raffinerie') this.belt(w, b, look, time);
     this.workers(b, dt);
+    if (b.inmates?.length && b.done) this.inmatesOf(b, dt);
   }
 
   /** Beide Flügel schwingen auf, wenn ein Soldat fertig ist oder jemand auf der Schwelle steht. */
   private door(w: World, b: Building, look: Look, dt: number): void {
     const door = BARRACKS_DOOR[look] === undefined ? DEFAULT_DOOR : BARRACKS_DOOR[look];
     if (!door) return;
-    const [sx, sz] = [b.x + Math.sin(facingAngle(b.facing)) * (door.at[2] + 0.8), b.z + Math.cos(facingAngle(b.facing)) * (door.at[2] + 0.8)];
+    const step = door.at[2] * scaleOf(b) + 0.8;
+    const [sx, sz] = [b.x + Math.sin(facingAngle(b.facing)) * step, b.z + Math.cos(facingAngle(b.facing)) * step];
     const wanted = (b.queue.length > 0 && b.queueProgress > DOOR.opensAt) || w.units.some((u) => u.def.armor === 'infantry' && Math.abs(u.x - sx) < 1.7 && Math.abs(u.z - sz) < 1.7);
     const now = Math.min(1, Math.max(0, (this.doors.get(b) ?? 0) + (wanted ? dt / DOOR.opening : -dt / DOOR.closing)));
     this.doors.set(b, now);
@@ -98,11 +107,43 @@ export class BuildingLife {
     }
   }
 
+  /** Hofgang: Einige Häftlinge gehen im Hof auf und ab, bleiben stehen und kehren um. */
+  private inmatesOf(b: Building, dt: number): void {
+    const count = Math.min(JAIL_YARD.most, b.inmates?.length ?? 0);
+    if (!count) return;
+    const list = this.yards.get(b) ?? [];
+    this.yards.set(b, list);
+    const spot = (): [number, number] => [(Math.random() * 2 - 1) * JAIL_YARD.x, JAIL_YARD.z[0] + Math.random() * (JAIL_YARD.z[1] - JAIL_YARD.z[0])];
+    while (list.length < count) {
+      const [x, z] = list.length ? spot() : [0, JAIL_YARD.z[1]];
+      list.push({ pose: newSoldierPose(x, z, b.id * 5 + list.length), x, z, heading: Math.PI, goal: 0, rest: Math.random() * 3, to: spot() });
+    }
+    list.length = count;
+    const scale = scaleOf(b);
+    const spin = facingAngle(b.facing);
+    const [cos, sin] = [Math.cos(spin), Math.sin(spin)];
+    for (const c of list) {
+      const [gx, gz] = c.to!;
+      const way = Math.hypot(gx - c.x, gz - c.z);
+      if (c.rest > 0) c.rest -= dt;
+      else if (way < 0.05) [c.rest, c.to] = [1 + Math.random() * 5, spot()];
+      else {
+        const step = Math.min(way, (JAIL_YARD.pace / scale) * dt);
+        c.x += ((gx - c.x) / way) * step;
+        c.z += ((gz - c.z) / way) * step;
+        c.heading += wrap(Math.atan2(gx - c.x, gz - c.z) - c.heading) * Math.min(1, dt * 5);
+      }
+      const [x, z] = [c.x * scale, c.z * scale];
+      moveSoldier(this.assets.soldiers.haeftling, c.pose, { x, z, heading: c.heading, turret: c.heading, speed: 0, engaged: false, doing: c.rest > 0 ? 'frei_stehen' : 'frei_gehen' }, dt);
+      this.inmates.draw(b.team, { ...c.pose, x: b.x + x * cos + z * sin, z: b.z + z * cos - x * sin }, b.y + 0.2 * scale + 0.03, c.pose.heading + spin);
+    }
+  }
+
   private workers(b: Building, dt: number): void {
     const r = b.radius * 0.82;
     // Auf der Baustelle rund um den Rohbau, später auf festen Wegen
     const sites = b.done ? [] : Array.from({ length: BUILDERS }, (_, i): [number, number, number, number] => [[-r, r, r, -r * 0.2], [r, r * 0.6, -r * 0.3, r], [-r, -r * 0.2, -r * 0.9, r * 0.9]][i] as [number, number, number, number]);
-    const walks = b.done ? (WALKS[b.type] ?? []) : sites;
+    const walks = b.done ? (WALKS[b.type] ?? []).map((w) => w.map((v) => v * scaleOf(b)) as [number, number, number, number]) : sites;
     if (!walks.length || b.progress < 0.04) return;
     let crew = this.crews.get(b);
     if (!crew || crew.length !== walks.length) {

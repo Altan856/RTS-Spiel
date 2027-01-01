@@ -1,4 +1,5 @@
 /** Kampfjets Sperber und Habicht, dazu der Flugabwehrpanzer Stachel. Vorne ist +z. */
+import { articulate } from './airframe.ts';
 import { Mesh, type P2, type P3 } from './mesh.ts';
 import type { ModelSource } from './model.ts';
 import type { Decal, Livery } from './surface.ts';
@@ -134,14 +135,25 @@ function fittings(m: Mesh): void {
 
 export function jetSource(name: string, hull: Mesh, gear: Mesh, decals: Decal[], nozzles: P3[], livery?: Livery): ModelSource {
   fittings(hull);
-  const across = [2.15, 1.45, 0.75, 0.1, -0.45, -0.9, -1.6, -2.15].map((z) => ({ part: 'hull', normal: [0, 0, 1] as P3, offset: z, min: [-3.2, -0.6, -3.2] as P3, max: [3.2, 1.2, 2.6] as P3 }));
-  const along2 = [0.95, 1.45, 2.0, -0.95, -1.45, -2.0].map((x) => ({ part: 'hull', normal: [1, 0, 0] as P3, offset: x, min: [-3.2, -0.6, -2.9] as P3, max: [3.2, 0.6, 0.6] as P3 }));
+  console.log(`  beweglich: ${articulate(hull, name.endsWith('habicht'))}`);
+  // Blechstöße: am Rumpf rundum, auf den Flügeln schräg zur Vorderkante. Fein und nur wenig dunkler als der Lack
+  const fine = { width: 0.4, dark: 0.34 };
+  const across = [2.3, 1.75, 1.0, 0.35, -0.25, -0.85, -1.5, -2.1].map((z) => ({ ...fine, part: 'hull', normal: [0, 0, 1] as P3, offset: z, min: [-0.72, -0.7, -3.2] as P3, max: [0.72, 0.62, 2.7] as P3 }));
+  const wings = SIDES.flatMap((s) => {
+    const lean = 0.42;
+    const [c, n] = [Math.cos(lean), Math.sin(lean)];
+    const box = { min: [s > 0 ? 0.72 : -3.3, -0.4, -2.2] as P3, max: [s > 0 ? 3.3 : -0.72, 0.5, 0.6] as P3 };
+    return [
+      ...[-0.05, -0.62].map((o) => ({ ...fine, part: 'hull', normal: [s * n, 0, c] as P3, offset: o, ...box })),
+      ...[1.15, 1.95].map((x) => ({ ...fine, part: 'hull', normal: [1, 0, 0] as P3, offset: s * x, ...box })),
+    ];
+  });
   return {
     name, parts: [{ name: 'hull', mesh: hull }, { name: 'gear', mesh: gear }],
     surface: vehicleSurface({
-      livery, dustHeight: -9, dustAmount: 0.12, alone: ['gear'],
-      soot: nozzles.map((at) => ({ part: 'hull', at, radius: 0.6, strength: 0.75 })), decals,
-      seams: [...across, ...along2],
+      livery, dustHeight: -9, dustAmount: 0.12, alone: ['gear'], wear: 0.3, clean: true,
+      soot: nozzles.map((at) => ({ part: 'hull', at, radius: 0.6, strength: 0.6 })), decals,
+      seams: [...across, ...wings],
     }),
   };
 }
@@ -179,6 +191,57 @@ export function combatDrone(): ModelSource {
     surface: vehicleSurface({
       resolution: 512, dustHeight: -9, dustAmount: 0.1, place: { rotor: at }, alone: ['rotor'], soot: [],
       decals: SIDES.map((s): Decal => ({ part: 'hull', at: [s * 1.35, 0.2, -0.65], normal: [0, 1, 0], up: [0, 0, 1], size: [0.22, 0.7], shape: 'streifen', color: 'team' })),
+    }),
+  };
+}
+
+/** Abfangpanzer: auf dem Fahrwerk des Flugabwehrpanzers ein Drehkranz mit sechsläufiger Kanone, Trommelmagazin und weißer Radarhaube. Schießt Raketen aus der Luft. */
+export function interceptTank(): ModelSource {
+  const base = flakTank();
+  const keep = base.parts.filter((p) => p.name === 'hull' || p.name === 'gear');
+  const at: P3 = [0, 1.34, -0.2];
+  const turret = new Mesh();
+  turret.use('metall', DARK).cylinder(0.86, 0.8, 0.16, 28, { at: [0, 0, 0], bevel: 0.03 });
+  turret.use('lack', 'H').loft([[-0.5, -0.95], [0.5, -0.95], [0.62, -0.5], [0.62, 0.35], [-0.62, 0.35], [-0.62, -0.5]], 0.14, [[-0.4, -0.85], [0.4, -0.85], [0.5, -0.45], [0.46, 0.15], [-0.46, 0.15], [-0.5, -0.45]], 0.72, { bevel: 0.05 });
+  // Gabel, in der die Kanone hängt
+  for (const s of SIDES) {
+    turret.use('lack', 'D').box(0.14, 0.95, 0.62, { at: [s * 0.52, 0.5, 0.12], top: [0.9, 0.7], bevel: 0.03 });
+    turret.use('metall', STEEL).cylinder(0.17, 0.17, 0.1, 14, { at: [s * 0.6 - (s < 0 ? 0.1 : 0), 1.16, 0.14], rot: [0, 0, -Math.PI / 2], bevel: 0.01 });
+    turret.use('metall', DARK).box(0.1, 0.3, 0.4, { at: [s * 0.66, 0.3, -0.45], bevel: 0.02 });
+  }
+  // Radarhaube: hoher weißer Zylinder mit Kuppel
+  turret.use('lack', '#d9dad3').lathe([[0.42, 0], [0.45, 0.08], [0.45, 0.78], [0.41, 0.98], [0.28, 1.14], [0, 1.21]], 26, { at: [0, 1.5, -0.22] });
+  turret.use('metall', DARK).cylinder(0.47, 0.47, 0.07, 26, { at: [0, 1.45, -0.22], bevel: 0.01 }).cylinder(0.3, 0.42, 0.72, 18, { at: [0, 0.76, -0.22], bevel: 0.02 });
+  turret.use('metall', STEEL).cylinder(0.462, 0.462, 0.03, 26, { at: [0, 1.98, -0.22], bevel: 0 });
+  // Wärmebildkamera und Antenne
+  turret.use('lack', 'D').box(0.24, 0.24, 0.3, { at: [0.55, 1.42, -0.1], bevel: 0.03 });
+  turret.use('glas', '#1c4a5c', 1, 0.2).box(0.16, 0.14, 0.03, { at: [0.55, 1.47, 0.06], bevel: 0 }).set({ glow: 0 });
+  turret.use('metall', STEEL).rod([-0.42, 0.72, -0.75], [-0.5, 2.5, -0.85], 0.014, 5);
+
+  const barrel = new Mesh();
+  const lift = 0.62;
+  barrel.group({ at: [0, 1.16, 0.14], rot: [-lift, 0, 0] }, () => {
+    barrel.use('metall', DARK).cylinder(0.25, 0.25, 0.62, 18, { at: [0, 0, -0.32], rot: FORWARD, bevel: 0.03 });
+    barrel.use('lack', 'D').cylinder(0.3, 0.3, 0.66, 20, { at: [0, -0.46, -0.34], rot: FORWARD, bevel: 0.04 });
+    barrel.use('metall', STEEL).cylinder(0.2, 0.2, 0.06, 18, { at: [0, 0, 0.32], rot: FORWARD, bevel: 0.01 });
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      barrel.use('metall', DARK).cylinder(0.034, 0.032, 1.72, 8, { at: [Math.cos(a) * 0.115, Math.sin(a) * 0.115, 0.34], rot: FORWARD, bevel: 0 });
+    }
+    for (const z of [0.9, 1.45, 1.98]) barrel.use('metall', STEEL).cylinder(0.165, 0.165, 0.05, 16, { at: [0, 0, z], rot: FORWARD, bevel: 0.01 });
+  });
+  return {
+    name: 'schirm',
+    parts: [...keep, { name: 'turret', mesh: turret, at }, { name: 'barrel', mesh: barrel, at }],
+    surface: vehicleSurface({
+      dustHeight: 1.2, alone: ['barrel', 'gear'], place: { turret: at, barrel: at }, noBottom: ['hull'],
+      soot: [{ part: 'barrel', at: [0, 3.9, 1.7], radius: 0.5, strength: 0.9 }],
+      decals: [
+        { part: 'turret', at: [0, 3.2, 0.26], normal: [0, 0, 1], up: [0, 1, 0], size: [0.5, 0.13], shape: 'streifen', color: 'team' },
+        { part: 'hull', at: [0.5, 1.15, 1.5], normal: [0, 0.97, 0.3], up: [0, 0.3, -0.97], size: [0.32, 0.32], shape: 'raute', color: 'team' },
+        number('hull', 1, [1.6, 1.12, -0.2], '31'), number('hull', -1, [-1.6, 1.12, -0.2], '31'),
+      ],
+      seams: [{ part: 'hull', normal: [0, 0, 1], offset: 0.7, min: [-1.4, 1.2, 0], max: [1.4, 1.4, 1] }],
     }),
   };
 }

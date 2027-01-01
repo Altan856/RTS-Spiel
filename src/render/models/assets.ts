@@ -6,6 +6,7 @@ import type { Look } from '../../data/construction';
 import type { SurfaceMaps } from '../surface';
 import { type ArenaAssets, loadArena } from '../arenaAssets';
 import { addDetailLevels } from './detail';
+import { smallName } from './smallName';
 import { bakeSkeleton, type SoldierModel } from './skeletonBake';
 
 const FILES = import.meta.glob<string>('../../assets/models/*.{glb,webp}', { query: '?url', import: 'default', eager: true });
@@ -37,10 +38,15 @@ const HALF_SIZE = typeof matchMedia === 'function' && matchMedia('(pointer: coar
 
 /** Bild ohne Farbumrechnung laden, damit Daten im Alphakanal unverfälscht bleiben. */
 export async function decodeImage(url: string): Promise<ImageBitmap> {
+  const options: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+  // Im fertigen Spiel liegt die kleine Fassung schon bereit, nur beim Entwickeln wird hier verkleinert
+  if (HALF_SIZE && import.meta.env.PROD && /-(farbe|relief)-[^/]*\.webp$/.test(url)) {
+    const small = await fetch(smallName(url));
+    if (small.ok && small.headers.get('content-type')?.startsWith('image/')) return createImageBitmap(await small.blob(), options);
+  }
   const response = await fetch(url);
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
   const blob = await response.blob();
-  const options: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
   const image = await createImageBitmap(blob, options);
   if (!HALF_SIZE) return image;
   const small = await createImageBitmap(blob, { ...options, resizeWidth: image.width / 2, resizeHeight: image.height / 2, resizeQuality: 'high' });
@@ -73,17 +79,18 @@ export async function loadModel(name: string): Promise<Model> {
     parts[o.name] = { geometry, at: o.position.clone(), extras: o.userData };
   });
   await Promise.all(Object.values(parts).map((p) => addDetailLevels(p.geometry)));
+  color.name = name;
   return { name, gltf, parts, maps: { color, relief } };
 }
 
 /** Ausgebaute Fahrzeuge und Gebäude; Soldaten kommen fertig animiert dazu. */
 export const MODEL_NAMES = [
-  'bulldozer', 'bulle', 'fuchs', 'haubitze', 'sammler', 'falke', 'koloss', 'adler', 'hagel', 'stachel', 'sperber', 'habicht', 'bomber', 'baustelle', 'leben', 'vorrat', 'hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'labor', 'luftabwehr',
+  'bulldozer', 'bulle', 'fuchs', 'haubitze', 'sammler', 'falke', 'koloss', 'adler', 'hagel', 'stachel', 'sperber', 'habicht', 'bomber', 'frachter', 'baustelle', 'leben', 'vorrat', 'hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm', 'labor', 'luftabwehr',
   'wohnhaus', 'hochhaus', 'lagerhalle', 'oelpumpe',
 ] as const;
 const BASE_SOLDIERS = ['schuetze', 'rakete'] as const;
 /** Bauarbeiter, gehören zu keiner Seite. */
-const CIVILIANS = ['arbeiter'] as const;
+const CIVILIANS = ['arbeiter', 'pilot', 'fahrer', 'haeftling', 'decksmann'] as const;
 const PEOPLE = [...BASE_SOLDIERS, ...CIVILIANS];
 export type SoldierName = 'schuetze' | 'rakete' | 'scharfschuetze' | 'moerser' | 'sanitaeter' | 'pionier' | 'kommando' | 'offizier';
 export type ModelName = (typeof MODEL_NAMES)[number];
@@ -98,7 +105,9 @@ export interface LookAssets {
 /** Soldaten, die mit dem Land nachgeladen werden. Alle bewegen sich mit den Animationen des Schützen. */
 const TROOPS: SoldierName[] = ['scharfschuetze', 'moerser', 'sanitaeter', 'pionier', 'kommando', 'offizier'];
 /** Neuere Modelle, die auch das Syndikat erst beim Spielstart lädt. */
-const LATE = ['raketen', 'bunker', 'warnturm', 'handel', 'transporter', 'taifun', 'lastenheli'];
+/** Sieht in jedem Land gleich aus. */
+const LATE_SHARED = ['schirm'];
+const LATE = ['raketen', 'flak', 'abfang', 'schnellfeuer', 'pak', 'rampe', 'bunker', 'warnturm', 'handel', 'gefaengnis', 'transporter', 'taifun', 'kuppel', 'lastenheli', 'spaeher', 'frachter', 'frachthof'];
 
 /** Schiffe und Hafen, geladen nur für Karten mit Meer. */
 const NAVAL = ['patrouille', 'zerstoerer', 'kreuzer', 'schlachtschiff', 'landungsboot', 'traeger', 'werft'];
@@ -107,60 +116,109 @@ const BUILDINGS = ['hq', 'kraftwerk', 'raffinerie', 'kaserne', 'fabrik', 'turm',
 const VEHICLES = ['bulldozer', 'bulle', 'fuchs', 'haubitze', 'sammler', 'falke', 'koloss', 'adler', 'hagel', 'stachel', 'sperber', 'habicht'];
 
 /** Voll ausgestattetes Land mit seiner Spezialeinheit. */
-const full = (special: string): { own: string[]; shared: string[]; soldiers: SoldierName[] } => ({ own: [...BUILDINGS, ...VEHICLES, ...LATE, special], shared: [], soldiers: [...BASE_SOLDIERS, ...TROOPS] });
+const full = (...special: string[]): { own: string[]; shared: string[]; soldiers: SoldierName[] } => ({ own: [...BUILDINGS, ...VEHICLES, ...LATE, 'bomber', ...special], shared: [], soldiers: [...BASE_SOLDIERS, ...TROOPS] });
 
 const LOOK_MODELS: Record<Look, { own: string[]; shared: string[]; soldiers: SoldierName[] }> = {
   '': { own: [...LATE, 'waffe', 'flugfeld'], shared: [], soldiers: TROOPS },
-  usa: { own: [...BUILDINGS, ...VEHICLES, ...LATE, 'modul'], shared: ['drohne'], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
-  china: { own: [...BUILDINGS, ...VEHICLES, ...LATE], shared: ['walze'], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
-  grf: { own: [...BUILDINGS.filter((b) => b !== 'kraftwerk'), ...VEHICLES, ...LATE, 'technical'], shared: [], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
-  tuerkei: full('langdrohne'), russland: full('glutwerfer'), europa: full('lichtlanze'), arabien: full('wuestenjaeger'), indien: full('donnerkeil'),
+  usa: { own: [...BUILDINGS, ...VEHICLES, ...LATE, 'bomber', 'modul'], shared: ['drohne'], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
+  china: { own: [...BUILDINGS, ...VEHICLES, ...LATE, 'bomber'], shared: ['walze'], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
+  grf: { own: [...BUILDINGS.filter((b) => b !== 'kraftwerk'), ...VEHICLES, ...LATE, 'bomber', 'technical', 'sprengwagen', 'kamikaze'], shared: [], soldiers: [...BASE_SOLDIERS, ...TROOPS] },
+  tuerkei: full('langdrohne'), russland: full('glutwerfer', 'kamikaze'), europa: full('lichtlanze'), arabien: full('wuestenjaeger', 'kamikaze'), indien: full('donnerkeil'),
   pakistan: full('bergpanzer'), japan: full('railpanzer'), afrika: full('kampfgespann'), suedamerika: full('jaguar'),
 };
 
+type Progress = (share: number) => void;
+/** Was gerade lädt. Wer dasselbe noch einmal will, wartet mit, statt es doppelt zu holen. */
+const underway = new Map<string, { result: Promise<unknown>; listeners: Set<Progress> }>();
+function shared<T>(key: string, progress: Progress, run: (tell: Progress) => Promise<T>): Promise<T> {
+  let entry = underway.get(key);
+  if (!entry) {
+    const listeners = new Set<Progress>();
+    entry = { listeners, result: run((share) => listeners.forEach((l) => l(share))).finally(() => underway.delete(key)) };
+    underway.set(key, entry);
+  }
+  entry.listeners.add(progress);
+  return entry.result as Promise<T>;
+}
+
+/** Holt eine Liste. `gentle`: immer nur wenige zugleich, damit das laufende Spiel nicht ruckelt. */
+async function fetchAll<T, R>(list: readonly T[], gentle: boolean, get: (item: T) => Promise<R>): Promise<R[]> {
+  if (!gentle) return Promise.all(list.map(get));
+  const results: R[] = [];
+  let next = 0;
+  await Promise.all([0, 1].map(async () => {
+    while (next < list.length) {
+      const i = next++;
+      results[i] = await get(list[i]!);
+      await new Promise((r) => setTimeout(r, 25));
+    }
+  }));
+  return results;
+}
+
 /** Lädt das Aussehen eines Landes nach. `progress`: Anteil von 0 bis 1. */
-export async function loadLook(assets: ModelAssets, look: Look, progress: (share: number) => void): Promise<void> {
-  if (assets.looks.has(look)) return;
-  const { own, shared, soldiers: troops } = LOOK_MODELS[look];
-  const total = own.length + shared.length + troops.length;
+export const loadLook = (assets: ModelAssets, look: Look, progress: Progress, gentle = false): Promise<void> =>
+  assets.looks.has(look) ? Promise.resolve() : shared(`land ${look}`, progress, (tell) => fetchLook(assets, look, tell, gentle));
+
+async function fetchLook(assets: ModelAssets, look: Look, progress: Progress, gentle: boolean): Promise<void> {
+  const { own, soldiers: troops } = LOOK_MODELS[look];
+  const common = [...LOOK_MODELS[look].shared, 'mauer', ...LATE_SHARED];
+  const total = own.length + common.length + troops.length;
   let done = 0;
   const load = async (type: string, file: string): Promise<[string, Model]> => {
     const model = await loadModel(file);
     progress(++done / total);
     return [type, model];
   };
+  const named = (t: string): string => (look ? `${look}-${t}` : t);
   const [models, soldiers] = await Promise.all([
-    Promise.all([...own.map((t) => load(t, look ? `${look}-${t}` : t)), ...shared.map((t) => load(t, t))]),
-    Promise.all(troops.map((t) => load(t, look ? `${look}-${t}` : t))),
+    fetchAll([...own.map((t) => [t, named(t)] as const), ...common.map((t) => [t, t] as const)], gentle, ([t, file]) => load(t, file)),
+    fetchAll(troops, gentle, (t) => load(t, named(t))),
   ]);
-  assets.looks.set(look, { models: new Map(models), soldiers: new Map(soldiers.map(([t, m]) => [t, bakeSkeleton(m, assets.soldiers.schuetze)])) });
+  const baked = new Map<string, SoldierModel>();
+  for (const [t, m] of soldiers) {
+    baked.set(t, bakeSkeleton(m, assets.soldiers.schuetze));
+    if (gentle) await new Promise((r) => setTimeout(r, 25));
+  }
+  assets.looks.set(look, { models: new Map(models), soldiers: baked });
 }
 
 /** Häuser, die es nur in Städten gibt. Sie laden erst mit einer Karte, die eine Stadt hat. */
-const TOWN_HOUSES = ['buero', 'laden', 'tankstelle'];
-export async function loadTown(assets: ModelAssets, progress: (share: number) => void): Promise<Map<string, Model> | null> {
+const TOWN_HOUSES = ['buero', 'laden', 'tankstelle', 'altbau', 'hotel', 'glasturm', 'markthalle', 'parkhaus'];
+/** Passanten, gehören zu keiner Seite. */
+const TOWNSFOLK = ['passant', 'passantin', 'geschaeftsmann'];
+export const hasTown = (assets: ModelAssets): boolean => TOWN_HOUSES[0]! in assets.models;
+/** Liefert, was neu dazukam. null = war schon da. */
+export const loadTown = (assets: ModelAssets, progress: Progress): Promise<Map<string, Model> | null> => (hasTown(assets) ? Promise.resolve(null) : shared('stadt', progress, (tell) => fetchTown(assets, tell)));
+async function fetchTown(assets: ModelAssets, progress: Progress): Promise<Map<string, Model>> {
   const all = assets.models as Record<string, Model>;
-  if (all[TOWN_HOUSES[0]!]) return null;
   let done = 0;
-  const models = await Promise.all(TOWN_HOUSES.map(async (t): Promise<[string, Model]> => {
+  const load = async (t: string): Promise<[string, Model]> => {
     const model = await loadModel(t);
-    progress(++done / TOWN_HOUSES.length);
+    progress(++done / (TOWN_HOUSES.length + TOWNSFOLK.length));
     return [t, model];
-  }));
+  };
+  const [models, folk] = await Promise.all([Promise.all(TOWN_HOUSES.map(load)), Promise.all(TOWNSFOLK.map(load))]);
+  assets.townsfolk = folk.map(([, m]) => bakeSkeleton(m, assets.soldiers.schuetze));
   for (const [t, m] of models) all[t] = m;
   return new Map(models);
 }
 
 /** Lädt die Schiffe eines Landes zu einem schon geladenen Aussehen. Liefert, was neu dazukam. */
-export async function loadFleet(assets: ModelAssets, look: Look, progress: (share: number) => void): Promise<Map<string, Model> | null> {
+export const hasFleet = (assets: ModelAssets, look: Look): boolean => assets.looks.get(look)?.models.has('werft') ?? false;
+export const loadFleet = (assets: ModelAssets, look: Look, progress: Progress, gentle = false): Promise<Map<string, Model> | null> => {
   const own = assets.looks.get(look);
-  if (!own || own.models.has('werft')) return null;
+  return !own || own.models.has('werft') ? Promise.resolve(null) : shared(`flotte ${look}`, progress, (tell) => fetchFleet(own, look, tell, gentle));
+};
+async function fetchFleet(own: LookAssets, look: Look, progress: Progress, gentle: boolean): Promise<Map<string, Model>> {
   let done = 0;
-  const models = await Promise.all(NAVAL.map(async (t): Promise<[string, Model]> => {
+  // Japans Träger startet Sturzdrohnen statt Jets
+  const list = [...NAVAL, ...(look === 'japan' ? ['sturzdrohne'] : []), ...(look === 'grf' || look === 'russland' || look === 'arabien' ? ['sprengboot'] : [])];
+  const models = await fetchAll(list, gentle, async (t): Promise<[string, Model]> => {
     const model = await loadModel(look ? `${look}-${t}` : t);
-    progress(++done / NAVAL.length);
+    progress(++done / list.length);
     return [t, model];
-  }));
+  });
   for (const [t, m] of models) own.models.set(t, m);
   return new Map(models);
 }
@@ -177,6 +235,8 @@ export function freeUnused(assets: ModelAssets, used: readonly Look[]): void {
 }
 
 export interface ModelAssets {
+  /** Passanten, erst geladen, wenn eine Karte eine Stadt hat. */
+  townsfolk?: SoldierModel[];
   /** Nachgeladene Länder. */
   looks: Map<Look, LookAssets>;
   models: Record<ModelName, Model>;

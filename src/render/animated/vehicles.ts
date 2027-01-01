@@ -1,7 +1,7 @@
 /** Fahrzeuge: laufende Ketten und Räder, Federung, Turm, Rohrrücklauf und Ladung. */
 import * as THREE from 'three';
 import { clamp, lerp } from '../../core/math';
-import { BLADE_LIFT, VEHICLE_MOTION, type VehicleMotion } from '../../data/animation';
+import { ASSEMBLY, BLADE_LIFT, TANK_HIT, VEHICLE_MOTION, type VehicleMotion } from '../../data/animation';
 import { heightAt } from '../../map/terrain';
 import type { Team } from '../../sim/types';
 import type { Deform } from '../fog';
@@ -30,12 +30,17 @@ export interface VehiclePose {
   ground: number;
   /** Sekunden seit dem letzten Schuss. */
   sinceShot: number;
+  /** Startbehälter: 0 = liegen, 1 = stehen senkrecht. */
+  raised: number;
   /** Dasselbe für das zweite Rohr, falls vorhanden. */
   sinceShot2: number;
   sinceMark: number;
+  /** Leben beim letzten Bild, daran erkennt man einen Treffer. */
+  hp?: number;
 }
 
-const GEAR_ATTRIBUTES = { iTrack: 2 };
+/** Weg der linken und rechten Kette, dazu die gerissene Seite: Vorzeichen und wie weit sie schon am Boden liegt. */
+const GEAR_ATTRIBUTES = { iTrack: 3 };
 const X = new THREE.Vector3(1, 0, 0);
 
 const euler = new THREE.Euler();
@@ -52,7 +57,7 @@ function place(out: THREE.Matrix4, x: number, y: number, z: number, rx: number, 
 export function newVehiclePose(type: VehicleType, x: number, z: number, heading: number, turret: number): VehiclePose {
   const pose: VehiclePose = {
     motion: VEHICLE_MOTION[type], x, z, heading, turret, left: 0, right: 0, velocity: 0, turnSpeed: 0,
-    pitch: 0, pitchSpeed: 0, roll: 0, rollSpeed: 0, groundPitch: 0, groundRoll: 0, ground: 0, sinceShot: 9, sinceShot2: 9, sinceMark: 0,
+    pitch: 0, pitchSpeed: 0, roll: 0, rollSpeed: 0, groundPitch: 0, groundRoll: 0, ground: 0, raised: 1, sinceShot: 99, sinceShot2: 99, sinceMark: 0,
   };
   followGround(pose, 1);
   return pose;
@@ -87,6 +92,8 @@ export function moveVehicle(p: VehiclePose, x: number, z: number, heading: numbe
   p.right += forward + turned * M.trackHalfWidth;
   p.sinceMark += Math.abs(forward) + Math.abs(turned) * M.trackHalfWidth * 0.5;
   p.sinceShot += dt;
+  // Startbehälter richten sich auf, sobald das Fahrzeug steht
+  if (M.raise) p.raised = clamp(p.raised + ((Math.abs(p.velocity) < 0.25 ? 1 : -1.6) * dt) / (M.raiseSeconds ?? 1), 0, 1);
   p.sinceShot2 += dt;
 
   const smooth = 1 - Math.exp(-dt * 14);
@@ -121,6 +128,13 @@ export function fireVehicle(p: VehiclePose, barrel: 1 | -1 = 1): void {
   p.rollSpeed += Math.sin(side) * M.shotKick;
 }
 
+/** Einschlag: Der Panzer schaukelt in den Federn. `force` von 0 bis 1. */
+export function shakeVehicle(p: VehiclePose, force: number): void {
+  const a = Math.random() * 6.28;
+  p.pitchSpeed += Math.cos(a) * force * TANK_HIT.kick;
+  p.rollSpeed += Math.sin(a) * force * TANK_HIT.kick;
+}
+
 export function recoilOf(p: VehiclePose, t = p.sinceShot): number {
   const M = p.motion;
   if (t < M.recoilBack) return (t / M.recoilBack) * M.recoil;
@@ -141,17 +155,28 @@ export interface TurretOffset {
 export type VehicleType = keyof typeof VEHICLE_MOTION;
 export const isVehicle = (type: string): type is VehicleType => type in VEHICLE_MOTION;
 
+/** Bruchstelle der Kette: vorn unten, wo sie das vorderste Rad verlässt. Anteil am Umlauf und Lage in Fahrtrichtung. */
+function breakOf(path: THREE.Vector2[]): THREE.Vector2 {
+  const low = Math.min(...path.map((p) => p.y)) + 0.08;
+  let best = 0;
+  path.forEach((p, i) => {
+    if (p.y <= low && (path[best]!.y > low || p.x > path[best]!.x)) best = i;
+  });
+  return new THREE.Vector2(best / path.length, path[best]!.x);
+}
+
 /** Laufende Ketten und Räder, komplett auf der Grafikkarte berechnet. Reine Räderfahrzeuge haben keine Kette. */
 function gearDeform(extras: Record<string, unknown>): Deform {
   const flat = (extras.path as number[] | undefined) ?? [0, 0, 1, 0];
   const path = Array.from({ length: flat.length / 2 }, (_, i) => new THREE.Vector2(flat[i * 2], flat[i * 2 + 1]));
   return {
     key: `laufwerk${path.length}`,
-    uniforms: { trackPath: { value: path }, trackLength: { value: (extras.length as number | undefined) ?? 1 } },
+    uniforms: { trackPath: { value: path }, trackLength: { value: (extras.length as number | undefined) ?? 1 }, trackBreak: { value: breakOf(path) } },
     code: `
       attribute vec4 _a;
       attribute vec2 _b;
-      attribute vec2 iTrack;
+      attribute vec3 iTrack;
+      uniform vec2 trackBreak;
       uniform vec2 trackPath[${path.length}];
       uniform float trackLength;
       void deform(inout vec3 p, inout vec3 n) {
@@ -166,6 +191,19 @@ function gearDeform(extras: Record<string, unknown>): Deform {
           vec2 outward = vec2(along.y, -along.x);
           vec2 q = mix(p0, p1, fract(s)) + outward * p.y - along * p.z;
           vec2 m = outward * n.y - along * n.z;
+          float torn = iTrack.z * sign(_a.w);
+          if (torn > 0.) {
+            // Gerissen: läuft über die Räder ab und liegt in einer Schlangenlinie hinter dem Panzer
+            float u = fract(_a.y - way / trackLength - trackBreak.x);
+            float z = trackBreak.y - trackLength * (1. - u) * .92;
+            float bend = clamp((trackBreak.y - 3.2 - z) / 3., 0., 1.);
+            vec2 lying = vec2(z, .07) + vec2(0., -1.) * p.y - vec2(1., 0.) * p.z;
+            float k = smoothstep(0., 1., clamp(torn * 1.7 - u * .7, 0., 1.));
+            q = mix(q, lying, k);
+            q.y += sin(k * 3.1416) * .5;
+            p.x += k * sign(_a.w) * bend * (.25 + .4 * sin(z * .9));
+            m = normalize(mix(m, vec2(0., -1.) * n.y - vec2(1., 0.) * n.z, k));
+          }
           p = vec3(p.x, q.y, q.x);
           n = vec3(n.x, m.y, m.x);
         } else if (_a.x > .5) {
@@ -214,6 +252,32 @@ export class VehicleRenderer {
     }
   }
 
+  /** Luke des Kommandanten im Turm: höchste ebene Stelle links hinter dem Rohr. null = kein Turm. */
+  private hatch: THREE.Vector3 | null | undefined;
+
+  private findHatch(): THREE.Vector3 | null {
+    const g = this.model.parts.turret?.geometry;
+    if (!g) return null;
+    const [p, n] = [g.getAttribute('position'), g.getAttribute('normal')];
+    let best: THREE.Vector3 | null = null;
+    let score = -Infinity;
+    for (let i = 0; i < p.count; i++) {
+      const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+      if (n.getY(i) < 0.9 || Math.abs(x) < 0.12 || Math.abs(x) > 1.1 || z > 0.6 || z < -1.6) continue;
+      const s = y - Math.abs(Math.abs(x) - 0.5) * 0.5 - Math.abs(z + 0.4) * 0.25;
+      if (s > score) [score, best] = [s, new THREE.Vector3(Math.sign(x) * Math.max(0.35, Math.abs(x)), y, z)];
+    }
+    return best;
+  }
+
+  /** Wo die Luke gerade ist, gleich nach dem Zeichnen dieses Fahrzeugs abzufragen. */
+  hatchAt(out: THREE.Vector3): boolean {
+    this.hatch ??= this.findHatch();
+    if (!this.hatch) return false;
+    out.copy(this.hatch).applyMatrix4(turretMatrix);
+    return true;
+  }
+
   begin(): void {
     for (const b of Object.values(this.batches)) for (const p of Object.values(b)) p.begin();
   }
@@ -222,12 +286,42 @@ export class VehicleRenderer {
     for (const b of Object.values(this.batches)) for (const p of Object.values(b)) p.end();
   }
 
+  /** Fahrzeug in der Montage, `t` ist der Baufortschritt von 0 bis 1. Gibt die Höhe zurück, an der gerade ein Teil am Kran hängt. */
+  assemble(team: Team, p: VehiclePose, t: number): number | null {
+    paintFor(team);
+    const batch = this.batches.false!;
+    const share = ([from, to]: readonly [number, number]): number => {
+      const k = clamp((t - from) / (to - from), 0, 1);
+      return k * k * (3 - 2 * k);
+    };
+    const [hull, turret, barrel] = [share(ASSEMBLY.hull), share(ASSEMBLY.turret), share(ASSEMBLY.barrel)];
+    place(gearMatrix, p.x, p.ground, p.z, p.groundPitch, p.heading, p.groundRoll);
+    batch.gear?.push(gearMatrix, 0, 0, 0);
+    let load: number | null = null;
+    if (t < ASSEMBLY.hull[0]) return null;
+    hullMatrix.multiplyMatrices(gearMatrix, translation(0, (1 - hull) * ASSEMBLY.drop, 0));
+    batch.hull?.push(hullMatrix);
+    if (batch.blade) batch.blade.push(turretMatrix.copy(hullMatrix).multiply(translation(...this.model.parts.blade!.at.toArray())));
+    if (hull < 1) load = (1 - hull) * ASSEMBLY.drop + 2.1;
+    if (!batch.turret || t < ASSEMBLY.turret[0]) return load;
+    const { at } = this.model.parts.turret!;
+    turretMatrix.copy(hullMatrix).multiply(translation(at.x, at.y + (1 - turret) * ASSEMBLY.drop * 0.7, at.z));
+    batch.turret.push(turretMatrix);
+    if (turret < 1) load = at.y + (1 - turret) * ASSEMBLY.drop * 0.7 + 0.9;
+    if (batch.barrel && t >= ASSEMBLY.barrel[0]) {
+      barrelMatrix.copy(turretMatrix).multiply(translation(0, 0, (1 - barrel) * 1.8));
+      batch.barrel.push(barrelMatrix);
+      batch.barrel2?.push(barrelMatrix);
+    }
+    return load;
+  }
+
   /** `cargo`: Füllstand der Ladefläche oder Höhe des Bulldozer-Schilds, von 0 bis 1. */
-  draw(team: Team, p: VehiclePose, cargo = 0, wreck: { sink: number; turret: TurretOffset } | null = null): void {
+  draw(team: Team, p: VehiclePose, cargo = 0, wreck: { sink: number; turret: TurretOffset; torn?: number } | null = null): void {
     paintFor(team);
     const batch = this.batches[`${wreck !== null}`]!;
     place(gearMatrix, p.x, p.ground - (wreck?.sink ?? 0), p.z, p.groundPitch, p.heading, p.groundRoll);
-    batch.gear?.push(gearMatrix, p.left, p.right);
+    batch.gear?.push(gearMatrix, p.left, p.right, wreck?.torn ?? 0);
 
     // Die Wanne wippt um einen Punkt knapp über den Rädern.
     place(local, 0, 0.6, 0, p.pitch, 0, p.roll);
@@ -241,7 +335,7 @@ export class VehicleRenderer {
     }
     if (batch.blade) {
       const { at } = this.model.parts.blade!;
-      turretMatrix.copy(hullMatrix).multiply(translation(at.x, at.y, at.z)).multiply(local.makeRotationX(-BLADE_LIFT * (wreck ? 0 : cargo)));
+      turretMatrix.copy(hullMatrix).multiply(translation(at.x, at.y, at.z)).multiply(local.makeRotationX(p.motion.ramp ? -p.motion.ramp * (wreck ? 0.7 : cargo) : -BLADE_LIFT * (wreck ? 0 : cargo)));
       batch.blade.push(turretMatrix);
     }
     if (!batch.turret) return;
@@ -252,15 +346,23 @@ export class VehicleRenderer {
     turretMatrix.multiplyMatrices(hullMatrix, local);
     batch.turret.push(turretMatrix);
     if (!batch.barrel) return;
+    const store = p.motion.magazine;
+    if (store && !wreck) {
+      const k = clamp((p.sinceShot - store.from) / (store.to - store.from), 0, 1);
+      if (k > 0) batch.barrel.push(barrelMatrix.multiplyMatrices(turretMatrix, translation(0, -store.depth * (1 - k * k * (3 - 2 * k)), 0)));
+      return;
+    }
     // Rücklauf entlang des Rohrs, das bei der Haubitze schräg nach oben zeigt
     const tilt = p.motion.barrelTilt;
     const slide = (back: number): THREE.Matrix4 => (wreck ? droop : translation(0, -back * Math.sin(tilt), -back * Math.cos(tilt)));
     batch.barrel2?.push(barrelMatrix.multiplyMatrices(turretMatrix, slide(recoilOf(p, p.sinceShot2))));
-    batch.barrel.push(barrelMatrix.multiplyMatrices(turretMatrix, slide(recoilOf(p))));
+    if (p.motion.raise) batch.barrel.push(barrelMatrix.multiplyMatrices(turretMatrix, raised.makeRotationX(-p.motion.raise * p.raised * p.raised * (3 - 2 * p.raised))));
+    else batch.barrel.push(barrelMatrix.multiplyMatrices(turretMatrix, slide(recoilOf(p))));
   }
 }
 
 const shiftMatrix = new THREE.Matrix4();
+const raised = new THREE.Matrix4();
 const translation = (x: number, y: number, z: number): THREE.Matrix4 => shiftMatrix.makeTranslation(x, y, z);
 /** Bei einem Wrack hängt das Rohr herunter. */
 const droop = new THREE.Matrix4().makeRotationAxis(X, 0.1).setPosition(0, 0.06, -0.12);

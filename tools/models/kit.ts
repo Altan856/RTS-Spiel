@@ -4,10 +4,12 @@
  */
 import type { Look } from '../../src/data/construction.ts';
 import { airbase, type AirbaseStyle } from './airbase.ts';
-import { barrel, cooler, crate, dish, flag, floodlight, ladder, pipe, radarBar, rollerDoor, sandbags, slab, warningStripes } from './buildings.ts';
+import { barrel, cooler, crate, flag, floodlight, pipe, radarBar, rollerDoor, sandbags, slab, warningStripes } from './buildings.ts';
 import type { Part } from './glb.ts';
 import { type Kind, Mesh, type P2, type P3 } from './mesh.ts';
 import type { ModelSource } from './model.ts';
+import { PLANS, radarHead } from './plans.ts';
+import { embrasures, MORE_PLANS, pedestal } from './plans2.ts';
 import { staged } from './staging.ts';
 import type { Decal, Livery, SurfaceSpec } from './surface.ts';
 
@@ -98,7 +100,7 @@ export function dome(k: Kit, m: Mesh, x: number, y: number, z: number, r: number
 }
 
 /** Zinnenkranz oder glatte Brüstung um ein Flachdach. */
-function parapet(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: number, teeth: boolean): void {
+export function parapet(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: number, teeth: boolean): void {
   m.use(k.wallKind, k.wall, 0.86).box(w, 0.06, d, { at: [x, y, z], bevel: 0.01 });
   for (const s of SIDES) {
     m.use(k.wallKind, k.wall, 1.03).box(w + 0.12, 0.22, 0.12, { at: [x, y, z + (s * d) / 2], bevel: 0.02 }).box(0.12, 0.22, d + 0.12, { at: [x + (s * w) / 2, y, z], bevel: 0.02 });
@@ -137,7 +139,7 @@ function mudRoof(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d:
 }
 
 /** Geneigte Dächer. `swing`: wie weit die Ecken hochgezogen sind. */
-function hip(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: number, h: number, over: number, swing: number): void {
+export function hip(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: number, h: number, over: number, swing: number): void {
   const [ow, od] = [w + over * 2, d + over * 2];
   const long = w >= d;
   const [rw, rd] = long ? [Math.max(0.3, w - d * 0.75), 0.16] : [0.16, Math.max(0.3, d - w * 0.75)];
@@ -169,31 +171,6 @@ function hip(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: num
     m.use('lack', k.cover === 'pagode' ? k.stone : k.gold).rod([x + sx * ow * 0.4, y + h * 0.31, z + sz * od * 0.37], [x + (sx * ow) / 2, y + 0.07, z + (sz * od) / 2], 0.045, 5);
     m.rod([x + (sx * ow) / 2, y + 0.07, z + (sz * od) / 2], [x + sx * (ow / 2 + 0.16), y + swing, z + sz * (od / 2 + 0.16)], 0.05, 5);
   }
-}
-
-/** Umlaufende Dachkante um eine Terrasse, je nach Baustil Zinnen, Brüstung, Lehmkante oder Ziegelschräge. */
-function terrace(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: number): void {
-  if (k.cover === 'lehm') return mudRoof(k, m, x, y, z, w * 0.94, d * 0.94, 0.7);
-  if (k.cover === 'zinnen' || k.cover === 'kuppel' || k.cover === 'pavillon') {
-    parapet(k, m, x, y - 0.04, z, w, d, k.cover === 'zinnen');
-    if (k.cover === 'pavillon') for (const sx of SIDES) kiosk(k, m, x + sx * (w / 2 - 0.25), y + 0.15, z + d / 2 - 0.25, 0.27);
-    return;
-  }
-  const metal = k.cover === 'walm';
-  const [out, rise] = [0.36, 0.3];
-  m.use('holz', k.trim).box(w + out * 1.7, 0.07, d + out * 1.7, { at: [x, y - 0.12, z], bevel: 0.01 });
-  m.use(metal ? 'blech' : 'beton', k.roof).loft(rect(x, z, w + out * 2, d + out * 2), y - 0.06, rect(x, z, w - 0.3, d - 0.3), y + rise - 0.06, { bevel: 0.01 });
-  m.use('beton', k.stone, 0.95).box(w - 0.4, 0.03, d - 0.4, { at: [x, y + rise - 0.07, z], bevel: 0 });
-  m.use(metal ? 'blech' : 'beton', k.roof, 0.82);
-  for (const [axis, len, deep] of [['x', w, d], ['z', d, w]] as const) {
-    const n = Math.round(len / (metal ? 0.32 : 0.21));
-    for (let i = 0; i <= n; i++) for (const s of SIDES) {
-      const p = -len / 2 + (i * len) / n;
-      const at = (b: number, h: number, a = p): P3 => (axis === 'x' ? [x + a, h, z + b] : [x + b, h, z + a]);
-      m.rod(at(s * (deep / 2 + out), y - 0.03, p * (1 + (out * 2) / len)), at(s * (deep / 2 - 0.15), y + rise - 0.03, p * (1 - 0.3 / len)), metal ? 0.022 : 0.042, metal ? 4 : 5);
-    }
-  }
-  if (k.cover === 'pagode') for (const sx of SIDES) for (const sz of SIDES) m.use('lack', k.stone).rod([x + sx * (w / 2 + out), y, z + sz * (d / 2 + out)], [x + sx * (w / 2 + out + 0.18), y + 0.36, z + sz * (d / 2 + out + 0.18)], 0.05, 5);
 }
 
 /** Satteldach mit Giebeln, Dachziegeln, Gauben und Regenrinne. */
@@ -414,122 +391,6 @@ const lamps = (k: Kit, m: Mesh, points: [number, number][]): void => {
 
 /* ---------- Wahrzeichen über dem Hauptquartier ---------- */
 
-function crown(k: Kit, m: Mesh): void {
-  const [x, z] = [-1.15, -1.0];
-  switch (k.crown) {
-    case 'kuppel': {
-      block(k, m, x, z, 3.3, 3.1, 0.6, 2.1, false);
-      parapet(k, m, x, 2.68, z, 3.3, 3.1, false);
-      dome(k, m, x, 2.66, z, 1.3, { drum: 0.5, ribs: 20 });
-      for (const sx of SIDES) for (const sz of SIDES) {
-        m.use(k.wallKind, k.wall).cylinder(0.24, 0.22, 1.1, 12, { at: [x + sx * 1.5, 2.6, z + sz * 1.4] });
-        dome(k, m, x + sx * 1.5, 3.7, z + sz * 1.4, 0.27, { drum: 0.03, ribs: 8 });
-      }
-      return;
-    }
-    case 'weiss': {
-      block(k, m, x, z, 3.3, 3.1, 0.75, 2.1);
-      parapet(k, m, x, 2.82, z, 3.3, 3.1, false);
-      dome(k, m, x, 2.8, z, 1.15, { drum: 0.42, paint: k.wall, ribs: 0 });
-      for (const sx of SIDES) dome(k, m, x + sx * 1.18, 2.8, z + 0.95, 0.38, { drum: 0.16, paint: k.wall, ribs: 0 });
-      m.use('beton', k.stone, 1.1).box(1.3, 1.25, 0.3, { at: [x, 2.1, z + 1.68], bevel: 0.03 });
-      m.use('beton', k.trim);
-      archPanel(k, m, x, 2.15, z + 1.82, 0.95, 1.05, 0.04, 0);
-      return;
-    }
-    case 'kiosk': {
-      block(k, m, x, z, 3.3, 3.1, 1.1, 2.1);
-      for (const px of [-2.1, -1.15, -0.2]) window(k, m, px, 2.5, 0.56, 0.5, 0.42);
-      parapet(k, m, x, 3.16, z, 3.3, 3.1, false);
-      for (const sx of SIDES) for (const sz of SIDES) kiosk(k, m, x + sx * 1.3, 3.36, z + sz * 1.2, 0.34);
-      dome(k, m, x, 3.15, z, 0.95, { drum: 0.34 });
-      return;
-    }
-    case 'zwiebel': {
-      block(k, m, x, z, 3.3, 3.1, 1.1, 2.1);
-      for (const px of [-2.0, -0.3]) window(k, m, px, 2.55, 0.56, 0.5, 0.44);
-      hip(k, m, x, 3.36, z, 3.3, 3.1, 0.75, 0.2, 0);
-      // Mittelturm mit steilem Zeltdach und Uhr, daneben bauchige Hauben
-      m.use(k.wallKind, k.wall).box(1.25, 1.5, 1.25, { at: [x, 3.5, z], bevel: 0.03 });
-      m.use('beton', k.stone, 1.1).box(1.45, 0.12, 1.45, { at: [x, 4.98, z], bevel: 0.02 });
-      m.use('lack', '#efe9d6').cylinder(0.36, 0.36, 0.05, 20, { at: [x, 4.4, z + 0.63], rot: FORWARD, bevel: 0 });
-      m.use('metall', DARK).box(0.03, 0.28, 0.02, { at: [x, 4.4, z + 0.69], bevel: 0 }).box(0.2, 0.03, 0.02, { at: [x + 0.08, 4.39, z + 0.69], bevel: 0 });
-      m.use('blech', k.roof).lathe([[0.86, 0], [0.5, 0.5], [0.16, 1.35], [0, 1.4]], 8, { at: [x, 5.08, z], rot: [0, PI / 8, 0] });
-      m.use('metall', k.gold).lathe([[0.03, 0], [0.11, 0.09], [0.03, 0.18], [0.01, 0.6], [0, 0.61]], 10, { at: [x, 6.42, z] });
-      for (const s of SIDES) dome({ ...k, dome: 'bauchig' }, m, x + s * 1.25, 3.55, z + 0.95, 0.34, { drum: 0.35, paint: k.gold, ribs: 10 });
-      return;
-    }
-    case 'pagode': {
-      block(k, m, x, z, 3.3, 3.1, 1.0, 2.1);
-      for (const px of [-2.0, -1.15, -0.3]) window(k, m, px, 2.45, 0.56, 0.55, 0.42);
-      hip(k, m, x, 3.24, z, 3.3, 3.1, 0.55, 0.62, 0.46);
-      m.use(k.wallKind, k.wall).box(2.1, 0.85, 1.95, { at: [x, 3.6, z], bevel: 0.02 });
-      for (let i = 0; i < 6; i++) m.use('holz', k.trim).box(0.08, 0.8, 0.05, { at: [x - 0.95 + i * 0.38, 3.62, z + 0.99], bevel: 0 });
-      hip(k, m, x, 4.44, z, 2.1, 1.95, 0.5, 0.52, 0.42);
-      m.use(k.wallKind, k.wall).box(1.15, 0.6, 1.05, { at: [x, 4.8, z], bevel: 0.02 });
-      hip(k, m, x, 5.4, z, 1.15, 1.05, 0.75, 0.42, 0.4);
-      m.use('metall', k.gold).lathe([[0.04, 0], [0.12, 0.08], [0.04, 0.16], [0.09, 0.3], [0.03, 0.4], [0.01, 0.75], [0, 0.76]], 10, { at: [x, 6.1, z] });
-      return;
-    }
-    case 'glas': {
-      // Glasatrium in Stahlrahmen mit Ziegeldach daneben
-      m.use('beton', k.stone, 1.1).box(3.3, 0.14, 3.1, { at: [x, 2.1, z], bevel: 0.02 });
-      m.use('glas', '#17303b').box(2.9, 1.5, 2.7, { at: [x, 2.2, z], top: [0.94, 0.94], bevel: 0.01 });
-      for (let i = 0; i <= 6; i++) for (const s of SIDES) {
-        m.use('metall', '#c9ced0').box(0.05, 1.52, 0.05, { at: [x + (-1.45 + (i * 2.9) / 6) * 0.98, 2.2, z + s * 1.33], rot: [s * -0.055, 0, 0], bevel: 0 });
-        m.box(0.05, 1.52, 0.05, { at: [x + s * 1.43, 2.2, z + (-1.35 + (i * 2.7) / 6) * 0.98], rot: [0, 0, s * 0.055], bevel: 0 });
-      }
-      for (const y of [2.7, 3.2]) for (const s of SIDES) m.box(2.85, 0.04, 0.05, { at: [x, y, z + s * 1.34], bevel: 0 }).box(0.05, 0.04, 2.65, { at: [x + s * 1.43, y, z], bevel: 0 });
-      gable(k, m, x, 3.7, z, 2.9, 2.7, 0.95, 0.3);
-      m.use('metall', '#c9ced0').cylinder(0.05, 0.03, 1.4, 8, { at: [x + 1.1, 4.5, z] });
-      return;
-    }
-    case 'windturm': {
-      block(k, m, x, z, 3.3, 3.1, 0.9, 2.1);
-      for (const px of [-2.0, -1.15, -0.3]) window(k, m, px, 2.4, 0.56, 0.45, 0.4);
-      parapet(k, m, x, 2.98, z, 3.3, 3.1, true);
-      dome(k, m, x + 0.35, 2.96, z + 0.15, 1.0, { drum: 0.36, paint: k.gold, ribs: 18 });
-      for (const [tx, tz, h] of [[-2.35, -2.1, 2.3], [-2.35, 0.1, 1.7]] as const) {
-        m.use(k.wallKind, k.wall).box(0.75, h, 0.75, { at: [tx, 2.95, tz], top: [0.94, 0.94], bevel: 0.03 });
-        for (const s of SIDES) for (const i of [-1, 0, 1]) m.use('metall', '#2a2118').box(0.11, h * 0.42, 0.02, { at: [tx + i * 0.2, 2.95 + h * 0.5, tz + s * 0.365], bevel: 0 }).box(0.02, h * 0.42, 0.11, { at: [tx + s * 0.365, 2.95 + h * 0.5, tz + i * 0.2], bevel: 0 });
-        m.use('beton', k.stone, 1.1).box(0.86, 0.09, 0.86, { at: [tx, 2.95 + h, tz], bevel: 0.02 });
-        m.use('holz', '#6b4a2c').rod([tx - 0.55, 3.1 + h * 0.78, tz], [tx + 0.55, 3.1 + h * 0.78, tz], 0.025, 5);
-      }
-      return;
-    }
-    case 'lehm': {
-      // Gestufter Lehmturm mit Balkenköpfen
-      for (const [w, d, h, y] of [[3.3, 3.1, 1.2, 2.0], [2.2, 2.0, 1.2, 3.15], [1.2, 1.1, 1.3, 4.3]] as const) {
-        m.use('beton', k.wall).box(w, h + 0.1, d, { at: [x, y, z], top: [0.86, 0.86], bevel: 0.14 });
-        m.use('holz', '#5b4028');
-        for (const s of SIDES) for (let i = 0; i < Math.round(w * 2.2); i++) {
-          const px = x - w * 0.44 + (i * w * 0.88) / Math.max(1, Math.round(w * 2.2) - 1);
-          m.rod([px, y + h * 0.55, z + s * d * 0.4], [px, y + h * 0.55, z + s * (d * 0.5 + 0.2)], 0.03, 5);
-        }
-        for (const sx of SIDES) for (const sz of SIDES) m.use('beton', k.wall, 1.05).cylinder(0.17, 0.04, 0.55, 8, { at: [x + sx * w * 0.38, y + h - 0.05, z + sz * d * 0.38] });
-      }
-      m.use('beton', k.wall, 1.05).cylinder(0.24, 0.05, 0.8, 9, { at: [x, 5.6, z] });
-      m.use('metall', k.gold).lathe([[0.05, 0], [0.09, 0.1], [0, 0.22]], 9, { at: [x, 6.35, z] });
-      for (const px of [-1.9, -0.4]) window(k, m, px, 2.45, 0.5, 0.35, 0.4);
-      return;
-    }
-    default: {
-      // Kolonialbau mit Glockengiebel und Eckturm
-      block(k, m, x, z, 3.3, 3.1, 1.1, 2.1);
-      for (const px of [-2.0, -0.3]) window(k, m, px, 2.5, 0.56, 0.5, 0.46);
-      hip(k, m, x, 3.36, z, 3.3, 3.1, 0.75, 0.3, 0);
-      m.use(k.wallKind, k.wall).box(1.5, 1.7, 0.3, { at: [x, 2.3, z + 1.62], bevel: 0.03 });
-      m.use(k.wallKind, k.wall);
-      archPanel({ ...k, arch: 'rund' }, m, x, 3.95, z + 1.48, 1.3, 0.95, 0.28, 0);
-      m.use('metall', '#0f0d0b');
-      archPanel({ ...k, arch: 'rund' }, m, x, 3.95, z + 1.75, 0.5, 0.62, 0.03, 0);
-      m.use('metall', k.gold).lathe([[0.2, 0], [0.15, 0.12], [0.1, 0.24], [0.02, 0.28]], 12, { at: [x, 4.08, z + 1.72] });
-      m.use('beton', k.trim).box(1.7, 0.08, 0.36, { at: [x, 3.9, z + 1.62], bevel: 0.01 });
-      return;
-    }
-  }
-}
-
 /* ---------- Kraftwerke ---------- */
 
 function solarField(m: Mesh, x: number, y: number, z: number, w: number, tilt = 0.5): void {
@@ -726,20 +587,20 @@ function plant(k: Kit): ModelSource {
 
 /* ---------- Türme mit Laser oder Railgun ---------- */
 
+/** Unterbau der Türme: Sockel in der Form des Landes, Schießscharten, Tür, Drehkranz auf Höhe 2.92. */
+function bunker(k: Kit, m: Mesh): void {
+  pedestal(m, k, 2.85, 1.02);
+  embrasures(m, k, 2.85, 1.02);
+  m.use('lack', 'T').cylinder(1.16, 1.12, 0.16, 24, { at: [0, 2.58, 0], bevel: 0.02 });
+  m.use('beton', k.stone, 1.06).cylinder(1.12, 1.24, 0.24, 24, { at: [0, 2.7, 0], bevel: 0.04 });
+  m.use('metall', DARK).cylinder(0.95, 0.9, 0.12, 24, { at: [0, 2.92, 0] });
+}
+
+
 function beamTower(k: Kit): ModelSource {
   const m = thrifty();
   slab(m, 3.7);
-  m.use('beton', k.stone).cylinder(1.6, 1.5, 0.4, 8, { at: [0, 0.2, 0], rot: [0, PI / 8, 0], bevel: 0.05 });
-  m.use(k.wallKind, k.wall).cylinder(1.35, 1.0, 2.2, 8, { at: [0, 0.55, 0], rot: [0, PI / 8, 0], bevel: 0.04 });
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * PI * 2;
-    if (k.tower === 'raketen') break;
-    m.use('metall', '#d0d5d5').rod([Math.sin(a) * 1.36, 0.55, Math.cos(a) * 1.36], [Math.sin(a) * 1.01, 2.72, Math.cos(a) * 1.01], 0.06, 6);
-    m.use('licht', k.tower === 'licht' ? '#8dffb8' : '#8fdcff', 1, 1).box(0.4, 0.06, 0.03, { at: [Math.sin(a + PI / 8) * 1.02, 2.1, Math.cos(a + PI / 8) * 1.02], rot: [0, a + PI / 8, 0], bevel: 0 }).set({ glow: 0 });
-  }
-  m.use('beton', k.stone).cylinder(1.1, 1.28, 0.3, 8, { at: [0, 2.6, 0], rot: [0, PI / 8, 0], bevel: 0.04 });
-  m.use('metall', DARK).cylinder(0.95, 0.9, 0.12, 24, { at: [0, 2.92, 0] });
-  m.use('metall', k.door).box(0.6, 0.95, 0.1, { at: [0, 0.2, 1.42], rot: [-0.14, 0, 0], bevel: 0.03 });
+  bunker(k, m);
   for (const s of SIDES) m.use('blech', '#c7ccca').box(0.5, 0.8, 0.9, { at: [s * 1.55, 0.2, -0.9], bevel: 0.04 }).use('metall', DARK).box(0.3, 0.05, 0.6, { at: [s * 1.55, 1.0, -0.9], bevel: 0 });
   const top = thrifty();
   top.use('metall', STEEL).cylinder(0.94, 0.88, 0.14, 24, { at: [0, -0.02, 0] });
@@ -782,7 +643,7 @@ function beamTower(k: Kit): ModelSource {
   const gunAt: P3 = [0, 0.78, 0.35];
   const world: P3 = [0, 3.88, 0.35];
   return make(k, 'turm', [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }, { name: 'gun', mesh: gun, at: gunAt }, { name: 'radar', mesh: radarBar(0.95), at: [0, 1.16, -0.75] }], {
-    place: { top: at, gun: world, radar: [0, 4.26, -0.75] }, alone: ['gun', 'radar'], decals: [roofMark('top', [0, 3.85, -0.6], [1.0, 0.14]), band('body', [0, 2.3, 1.08], [0.8, 0.12])],
+    place: { top: at, gun: world, radar: [0, 4.26, -0.75] }, alone: ['gun', 'radar'], decals: [roofMark('top', [0, 3.85, -0.6], [1.0, 0.14])],
   });
 }
 
@@ -791,45 +652,12 @@ function beamTower(k: Kit): ModelSource {
 function command(K: Kit): ModelSource {
   const m = thrifty();
   slab(m, 7.7);
-  block(K, m, -0.3, -0.9, 6.0, 4.5, 1.9);
-  terrace(K, m, -0.3, 2.16, -0.9, 6.0, 4.5);
-  crown(K, m);
-  for (const x of [-2.6, -1.6, 1.2, 2.1]) window(K, m, x, 0.95, 1.38, 0.6, 0.6);
-  for (const s of SIDES) window(K, m, -0.3 + s * 3.02, 0.95, -1.4, 0.9, 0.6, (s * Math.PI) / 2);
-  doorway(K, m, -0.2, 1.42, 1.3, 1.35);
-  for (let i = 0; i < 3; i++) m.use('beton', K.stone, 1.05).box(2.6 - i * 0.1, 0.09, 1.0 - i * 0.26, { at: [-0.2, 0.2 + i * 0.09, 2.1 - i * 0.12], bevel: 0.02 });
-  // Runder Turm trägt das drehende Radar
-  m.use('beton', K.wall).cylinder(0.95, 0.85, 1.75, 20, { at: [1.4, 2.1, -1.6], bevel: 0.04 });
-  m.use('lack', K.trim).cylinder(0.9, 0.9, 0.16, 20, { at: [1.4, 3.3, -1.6], bevel: 0.02 });
-  m.use('beton', K.stone).cylinder(1.05, 1.0, 0.18, 20, { at: [1.4, 3.85, -1.6], bevel: 0.03 });
-  m.use('metall', STEEL).cylinder(0.6, 0.55, 0.12, 16, { at: [1.4, 4.03, -1.6] });
-  cooler(m, 1.0, 2.36, 0.3, 0.9);
-  cooler(m, 1.9, 2.36, 0.3, 0.9);
-  m.use('metall', STEEL).cylinder(0.05, 0.04, 0.4, 7, { at: [2.3, 2.3, -0.4] });
-  dish(m, { at: [2.3, 2.8, -0.4], rot: [0.8, 0.5, 0] });
-  // Ummauerter Hof
-  for (const s of SIDES) {
-    m.use('beton', K.wall).box(2.1, 0.7, 0.24, { at: [s * 2.6, 0.2, 3.45], bevel: 0.03 });
-    m.use('blech', K.roof).box(2.24, 0.12, 0.42, { at: [s * 2.6, 0.9, 3.45], top: [0.98, 0.4], bevel: 0.02 });
-    m.use('lack', K.trim).box(0.3, 1.0, 0.34, { at: [s * 1.45, 0.2, 3.45], bevel: 0.03 });
-    m.use('lack', K.gold).box(0.36, 0.08, 0.4, { at: [s * 1.45, 1.2, 3.45], bevel: 0.02 });
-  }
-  lamps(K, m, [[-1.4, 2.6], [1.0, 2.6]]);
-  crate(m, 3.1, 0.2, 2.5, 0.42, 0.2, '#6a6f4b');
-  flag(m, -3.3, 2.6, 0.2, 5.6);
+  PLANS.hq[K.look]!(K, m);
   const top = thrifty();
-  top.use('metall', STEEL).cylinder(0.2, 0.15, 0.5, 12, { at: [0, 0, 0] }).box(0.5, 0.3, 0.4, { at: [0, 0.45, -0.1], bevel: 0.05 });
-  // Gewölbte Gitterantenne
-  for (let i = 0; i < 7; i++) {
-    const a = (i - 3) * 0.2;
-    top.use('metall', '#b7bcb8').box(0.36, 1.2, 0.05, { at: [Math.sin(a) * 1.9, 0.42, 0.55 - Math.cos(a) * 0.5 + 0.25], rot: [-0.14, -a, 0], bevel: 0 });
-  }
-  for (const y of [0.55, 0.95, 1.4]) top.use('metall', DARK).rod([-1.05, y, 0.36], [1.05, y, 0.36], 0.03, 5);
-  top.rod([0, 0.6, 0.2], [0, 0.75, 1.15], 0.03, 5).box(0.22, 0.2, 0.2, { at: [0, 0.68, 1.15], bevel: 0.03 });
+  radarHead(K, top);
   const at: P3 = [1.4, 4.2, -1.6];
   return make(K, 'hq', [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }], {
     place: { top: at }, alone: ['top'],
-    decals: [band('body', [1.65, 1.8, 1.38], [2.2, 0.16]), band('body', [-2.1, 1.8, 1.38], [2.2, 0.16])],
   });
 }
 
@@ -855,28 +683,7 @@ function gantry(m: Mesh): void {
 function refinery(K: Kit): ModelSource {
   const m = thrifty();
   slab(m, 7.7);
-  block(K, m, -1.85, -1.5, 3.5, 3.5, 1.9);
-  roof(K, m, -1.6, 2.25, -1.4, 2.9, 3.1, 1.0);
-  for (const x of [-2.8, -1.9]) window(K, m, x, 1.0, 0.27, 0.55, 0.6);
-  doorway(K, m, -0.85, 0.24, 0.7, 1.1);
-  // Gemauerter Schornstein
-  m.use('beton', K.brick).cylinder(0.42, 0.3, 5.6, 20, { at: [-3, 0.2, -2.85], bevel: 0.03 });
-  for (const y of [2.4, 4.0, 5.3]) m.use('lack', y > 5 ? 'T' : K.trim).cylinder(0.41 - y * 0.02, 0.41 - y * 0.02, 0.2, 20, { at: [-3, y, -2.85], bevel: 0 });
-  // Kugeltanks auf Stützen
-  for (const [x, z, r] of [[1.05, -2.45, 0.95], [2.85, -2.2, 0.8]] as const) {
-    m.use('lack', '#d0cdc0').lathe(Array.from({ length: 11 }, (_, i): P2 => [Math.max(0.01, Math.sin((i / 10) * Math.PI)) * r, -Math.cos((i / 10) * Math.PI) * r]), 24, { at: [x, 0.75 + r, z] });
-    m.use('lack', K.trim).cylinder(r + 0.015, r + 0.015, 0.12, 24, { at: [x, 0.69 + r, z], bevel: 0 });
-    for (let k = 0; k < 7; k++) {
-      const a = (k / 7) * Math.PI * 2;
-      m.use('metall', STEEL).rod([x + Math.sin(a) * r * 0.95, 0.2, z + Math.cos(a) * r * 0.95], [x + Math.sin(a) * r * 0.95, 0.75 + r, z + Math.cos(a) * r * 0.95], 0.05, 5);
-    }
-    ladder(m, x + r + 0.02, z, 0.2, 0.6 + r, 0, 0);
-  }
-  // Destillationsturm mit Bühnen
-  m.use('metall', '#a9aca6').cylinder(0.36, 0.36, 3.9, 18, { at: [2.7, 0.2, -0.5] }).lathe([[0.36, 0], [0.26, 0.16], [0, 0.22]], 18, { at: [2.7, 4.1, -0.5] });
-  for (const y of [1.3, 2.4, 3.5]) m.use('metall', STEEL).cylinder(0.6, 0.6, 0.05, 14, { at: [2.7, y, -0.5], bevel: 0 });
-  pipe(m, [[-0.1, 1.6, -2.2], [0.3, 1.6, -2.2], [0.3, 1.6, -1.2], [2.3, 1.6, -1.2], [2.6, 1.6, -0.8]], 0.1, '#9ea49c');
-  pipe(m, [[2.7, 3.0, -0.3], [2.7, 3.0, 0.7], [1.6, 3.0, 0.7], [1.6, 0.4, 0.7]], 0.08, '#9ea49c');
+  MORE_PLANS.raffinerie[K.look]!(K, m);
   // Entladestation mit rotem Torbogen
   m.use('beton', K.stone).box(3.7, 0.36, 2.0, { at: [-0.1, 0.18, 2.55], top: [0.96, 0.86], bevel: 0.05 });
   m.use('metall', DARK).box(1.9, 0.7, 1.3, { at: [-0.1, 0.45, 2.55], top: [1.25, 1.2], bevel: 0.03 });
@@ -891,109 +698,90 @@ function refinery(K: Kit): ModelSource {
   barrel(m, -3.0, 1.85, '#4f6a4a');
   barrel(m, -3.35, 2.05, '#8c2a20');
   flag(m, 3.45, 2.6, 0.2, 4.2);
-  return make(K, 'raffinerie', [{ name: 'body', mesh: m }], { decals: [band('body', [-1.85, 1.86, 0.27], [3.0, 0.13]), band('body', [-0.1, 2.5, 3.4], [1.6, 0.13])], soot: [{ part: 'body', at: [-3, 5.8, -2.85], radius: 0.6, strength: 0.9 }] });
+  return make(K, 'raffinerie', [{ name: 'body', mesh: m }], { decals: [band('body', [-0.1, 2.5, 3.4], [1.6, 0.13])] });
 }
 
 function barracks(K: Kit): ModelSource {
   const m = thrifty();
   slab(m, 5.7);
-  // Hufeisen: Hauptbau hinten, zwei Flügel, Hof mit Tor
-  block(K, m, 0, -1.6, 5.0, 1.8, 1.7);
-  roof(K, m, 0, 2.06, -1.6, 5.0, 1.8, 0.85, 0.26);
-  for (const s of SIDES) {
-    block(K, m, s * 1.85, 0.35, 1.3, 2.1, 1.2);
-    roof(K, m, s * 1.85, 1.56, 0.35, 1.3, 2.1, 0.6, 0.2);
-    window(K, m, s * 1.85, 0.75, 1.42, 0.6, 0.45);
-    window(K, m, s * 2.52, 0.75, 0.35, 0.8, 0.45, (s * Math.PI) / 2);
-  }
-  for (const x of [-0.75, 0.75]) window(K, m, x, 1.25, -0.68, 0.5, 0.4);
-  doorway(K, m, 0, -0.72, 0.85, 1.05);
-  // Sandsäcke, Boxsack, Klimmzugstange, Waffenständer
-  sandbags(m, -2.6, 2.55, -1.1, 2.55);
-  sandbags(m, 1.1, 2.55, 2.6, 2.55);
-  m.set({ late: true });
-  m.use('metall', STEEL).rod([-0.7, 0.2, 1.4], [-0.7, 1.5, 1.4], 0.03, 5).rod([0.1, 0.2, 1.4], [0.1, 1.5, 1.4], 0.03, 5).rod([-0.7, 1.5, 1.4], [0.1, 1.5, 1.4], 0.025, 5);
-  m.use('leder', '#6d2b22').cylinder(0.14, 0.14, 0.6, 12, { at: [0.75, 0.55, 1.5], bevel: 0.04 });
-  m.use('metall', STEEL).rod([0.75, 1.15, 1.5], [0.75, 1.6, 1.5], 0.012, 4).rod([0.75, 1.6, 1.5], [1.1, 1.6, 1.2], 0.03, 5).rod([1.1, 0.2, 1.2], [1.1, 1.6, 1.2], 0.035, 5);
-  m.set({ late: false });
+  MORE_PLANS.kaserne[K.look]!(K, m);
   lamps(K, m, [[-0.95, 2.4], [0.95, 2.4]]);
-  crate(m, -2.3, 0.2, 1.95, 0.4, 0.2, '#6a6f4b');
   flag(m, 2.5, 1.9, 0.2, 4.4);
-  return make(K, 'kaserne', [{ name: 'body', mesh: m }], { decals: [band('body', [0, 1.72, -0.68], [4.6, 0.14]), ...SIDES.map((s): Decal => band('body', [s * 1.85, 1.22, 1.42], [1.1, 0.1]))] });
+  return make(K, 'kaserne', [{ name: 'body', mesh: m }], {});
 }
 
 function factory(K: Kit): ModelSource {
   const m = thrifty();
   slab(m, 7.7);
-  const [w, d, z, h] = [6.9, 5.3, -0.95, 2.6];
-  const front = z + d / 2;
-  // Klinkerhalle mit Betonpfeilern
-  for (const s of SIDES) {
-    m.use('beton', K.brick).box(0.16, h, d, { at: [(s * w) / 2, 0.2, z], bevel: 0.03 });
-    for (let i = 0; i < 5; i++) m.use('beton', K.wall).box(0.34, h + 0.1, 0.34, { at: [s * (w / 2 + 0.03), 0.2, z - d / 2 + 0.17 + (i * (d - 0.34)) / 4], bevel: 0.04 });
-    m.use('beton', K.brick).box(1.35, h, 0.18, { at: [s * 2.75, 0.2, front], bevel: 0.03 });
-    m.use('beton', K.wall).box(0.4, h + 0.15, 0.4, { at: [s * 2.12, 0.2, front + 0.04], bevel: 0.04 });
-    window(K, m, s * 2.82, 1.35, front + 0.1, 0.65, 0.6);
-    for (let i = 0; i < 4; i++) window(K, m, s * (w / 2 + 0.09), 1.35, z - 1.95 + i * 1.3, 0.75, 0.6, (s * Math.PI) / 2);
-  }
-  m.use('beton', K.brick).box(w, h, 0.16, { at: [0, 0.2, z - d / 2], bevel: 0.03 });
-  m.use('beton', K.wall).box(w + 0.4, 0.42, 0.44, { at: [0, h + 0.02, front + 0.02], bevel: 0.05 });
-  m.use('lack', K.trim).box(4.4, 0.26, 0.1, { at: [0, h + 0.1, front + 0.27], bevel: 0.02 });
-  // Zwei Dachschiffe nebeneinander, dazwischen Oberlicht
-  for (const s of SIDES) roof(K, m, s * 1.75, h + 0.52, z, 3.35, d, 1.05, 0.14);
-  // Innen: Laufkran, Montageplatz
-  m.use('beton', '#4c4840').box(w - 0.3, 0.03, d - 0.2, { at: [0, 0.2, z], bevel: 0 });
-  m.use('lack', '#c49a2e').box(6.4, 0.22, 0.3, { at: [0, 2.35, 0.3], bevel: 0.03 });
-  m.use('metall', DARK).rod([0.6, 2.35, 0.3], [0.6, 1.7, 0.3], 0.02, 4);
-  for (const s of SIDES) m.use('licht', '#fff0c8', 1, 0.9).box(0.9, 0.04, 0.12, { at: [s * 1.1, 2.62, 0.9], bevel: 0 }).set({ glow: 0 });
-  m.use('lack', K.gun).box(1.7, 0.55, 2.2, { at: [0.1, 0.5, -1.6], bevel: 0.08 });
-  // Klinkerschlote hinten
-  for (const x of [-2.9, 2.9]) {
-    m.use('beton', K.brick).cylinder(0.36, 0.27, 3.2, 16, { at: [x, 2.7, -3.1], bevel: 0.02 });
-    m.use('beton', K.wall).cylinder(0.33, 0.33, 0.14, 16, { at: [x, 5.8, -3.1], bevel: 0.02 });
-    m.use('lack', K.trim).cylinder(0.31, 0.3, 0.2, 16, { at: [x, 5.1, -3.1], bevel: 0 });
-  }
-  for (const s of SIDES) m.use('licht', K.lamp, 1, 1).cylinder(0.09, 0.08, 0.15, 9, { at: [s * 2.12, 2.96, front + 0.22] }).set({ glow: 0 });
+  PLANS.fabrik[K.look]!(K, m);
+  const front = 1.7;
   warningStripes(m, 3.6, 3.62);
   barrel(m, 3.35, 2.5, '#4f6a4a');
   barrel(m, 3.0, 2.3, '#4f6a4a');
   crate(m, -3.1, 0.2, 2.7, 0.55, 0.1, '#6a6f4b');
-  flag(m, 3.45, 3.3, 0.2, 4.4);
   const door: P3 = [0, 2.6, front - 0.12];
   return make(K, 'fabrik', [{ name: 'body', mesh: m }, rollerDoor(3.85, 2.4, door, K.door, K.gold)], {
-    place: { gate: door }, alone: ['gate'], soot: SIDES.map((s) => ({ part: 'body', at: [s * 2.9, 5.9, -3.1] as P3, radius: 0.7, strength: 0.8 })),
-    decals: [band('body', [0, 2.83, front + 0.33], [3.8, 0.13]), ...SIDES.map((s): Decal => band('body', [s * 2.82, 2.35, front + 0.1], [1.0, 0.14]))],
+    place: { gate: door }, alone: ['gate'],
   });
+}
+
+/** Haube des Zwillingsgeschützes. Lage der Rohre und Drehkranz sind bei allen gleich. */
+function turretShell(k: Kit, top: Mesh): void {
+  const shield = (): void => {
+    top.use('lack', k.gunDark).box(0.95, 0.62, 0.45, { at: [0, 0.34, 0.6], bevel: 0.09 });
+  };
+  switch (k.look) {
+    case 'arabien':
+      // Kantig, aus schrägen Platten
+      top.use('lack', k.gun).loft([[-0.75, -1.25], [0.75, -1.25], [1.12, -0.5], [1.12, 0.35], [0.55, 0.85], [-0.55, 0.85], [-1.12, 0.35], [-1.12, -0.5]], 0.1, [[-0.6, -1.1], [0.6, -1.1], [0.75, -0.5], [0.75, 0.1], [0.4, 0.4], [-0.4, 0.4], [-0.75, 0.1], [-0.75, -0.5]], 1.08, { bevel: 0.03 });
+      for (const s of SIDES) top.use('lack', k.gunDark).box(0.08, 0.5, 0.9, { at: [s * 1.12, 0.3, -0.3], rot: [0, 0, s * 0.3], bevel: 0.02 });
+      top.use('stoff', '#c9ac72').box(1.1, 0.24, 0.4, { at: [0, 0.75, -1.12], bevel: 0.1 });
+      return shield();
+    case 'indien':
+      // Trommel in zwei Stufen mit Kommandantenkuppel
+      top.use('lack', k.gun).cylinder(1.08, 1.04, 0.62, 18, { at: [0, 0.1, -0.2], bevel: 0.04 }).cylinder(0.78, 0.74, 0.4, 18, { at: [0, 0.7, -0.25], bevel: 0.04 });
+      top.use('lack', k.gunDark).cylinder(0.34, 0.3, 0.24, 14, { at: [-0.3, 1.08, -0.4], bevel: 0.03 });
+      for (let i = 0; i < 9; i++) top.use('lack', k.gunDark).box(0.3, 0.44, 0.08, { at: [Math.sin(1.0 + i * 0.535) * 1.08, 0.2, -0.2 + Math.cos(1.0 + i * 0.535) * 1.08], rot: [0, 1.0 + i * 0.535, 0], bevel: 0.02 });
+      return shield();
+    case 'afrika':
+      // Offene Lafette mit Schutzschilden und Munitionskästen
+      top.use('lack', k.gunDark).box(1.5, 0.3, 1.5, { at: [0, 0.1, -0.2], bevel: 0.05 }).box(0.7, 0.55, 0.7, { at: [0, 0.35, 0.25], bevel: 0.05 });
+      for (const s of SIDES) {
+        top.use('blech', k.gun).box(0.72, 1.05, 0.06, { at: [s * 0.78, 0.25, 0.62], rot: [-0.12, s * 0.35, 0], bevel: 0.02 }).box(0.06, 0.8, 1.0, { at: [s * 1.08, 0.25, -0.1], bevel: 0.02 });
+        top.use('lack', '#5c6140').box(0.34, 0.36, 0.55, { at: [s * 0.72, 0.4, -0.55], bevel: 0.03 });
+        top.use('stoff', '#a58a5c').box(0.55, 0.2, 0.3, { at: [s * 0.4, 0.4, -0.95], bevel: 0.08 });
+      }
+      top.use('leder', '#2b2825').box(0.4, 0.08, 0.34, { at: [0, 0.6, -0.5], bevel: 0.03 }).box(0.4, 0.4, 0.07, { at: [0, 0.66, -0.68], rot: [-0.15, 0, 0], bevel: 0.02 });
+      top.use('metall', STEEL).box(0.12, 0.6, 0.12, { at: [0.36, 0.45, 0.02], bevel: 0.01 });
+      return;
+    case 'suedamerika':
+      // Flacher Keil unter Tarnlaub
+      top.use('lack', k.gun).loft([[-1.1, -1.2], [1.1, -1.2], [1.1, 0.5], [0.6, 0.9], [-0.6, 0.9], [-1.1, 0.5]], 0.1, [[-0.9, -1.1], [0.9, -1.1], [0.8, -0.1], [0.45, 0.2], [-0.45, 0.2], [-0.8, -0.1]], 0.95, { bevel: 0.05 });
+      for (let i = 0; i < 11; i++) top.use('stoff', i % 2 ? '#4a742f' : '#66863c').lathe([[0.16, 0], [0.24, 0.08], [0, 0.22]], 7, { at: [-0.75 + ((i * 5) % 11) * 0.15, 0.9, -1.0 + ((i * 3) % 7) * 0.15] });
+      for (const s of SIDES) top.use('lack', k.gunDark).box(0.3, 0.4, 0.9, { at: [s * 1.12, 0.22, -0.4], bevel: 0.06 });
+      return shield();
+    default:
+      // Gegossener runder Turm
+      top.use('lack', k.gun).lathe([[1.08, 0.12], [1.1, 0.4], [0.98, 0.78], [0.7, 1.05], [0.3, 1.14], [0, 1.15]], 22, { at: [0, 0, -0.2] });
+      top.use('lack', k.gunDark).box(0.95, 0.62, 0.45, { at: [0, 0.34, 0.6], bevel: 0.09 }).cylinder(0.3, 0.27, 0.14, 16, { at: [-0.35, 1.08, -0.35] });
+      for (const s of SIDES) {
+        top.box(0.34, 0.42, 0.75, { at: [s * 1.1, 0.24, -0.35], bevel: 0.06 });
+        for (let i = 0; i < 4; i++) top.use('metall', DARK).cylinder(0.05, 0.055, 0.22, 7, { at: [s * 0.93, 0.62 + (i >> 1) * 0.13, 0.15 + (i % 2) * 0.16], rot: [0.8, 0, -s * 0.85] }).use('lack', k.gunDark);
+      }
+  }
 }
 
 function tower(K: Kit): ModelSource {
   if (K.tower !== 'zwilling') return beamTower(K);
   const m = thrifty();
   slab(m, 3.7);
-  // Runder Bunker, der sich nach oben verjüngt
-  m.use('beton', K.stone).cylinder(1.6, 1.5, 0.4, 24, { at: [0, 0.2, 0], bevel: 0.05 });
-  m.use('beton', K.wall).cylinder(1.45, 1.0, 2.1, 24, { at: [0, 0.55, 0], bevel: 0.05 });
-  m.use('lack', K.trim).cylinder(1.13, 1.1, 0.2, 24, { at: [0, 2.1, 0], bevel: 0.02 });
-  m.use('beton', K.stone).cylinder(1.12, 1.3, 0.3, 24, { at: [0, 2.6, 0], bevel: 0.04 });
-  m.use('metall', DARK).cylinder(0.95, 0.9, 0.12, 24, { at: [0, 2.92, 0] });
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * Math.PI * 2;
-    m.use('beton', K.stone).box(0.7, 0.3, 0.2, { at: [Math.sin(a) * 1.22, 1.3, Math.cos(a) * 1.22], rot: [0, a, 0], bevel: 0.04 });
-    m.use('metall', '#0d0e0f').box(0.5, 0.1, 0.06, { at: [Math.sin(a) * 1.32, 1.4, Math.cos(a) * 1.32], rot: [0, a, 0], bevel: 0 });
-  }
-  m.use('metall', K.door).box(0.6, 0.95, 0.1, { at: [0, 0.2, 1.52], rot: [-0.16, 0, 0], bevel: 0.03 });
+  bunker(K, m);
   sandbags(m, -1.6, 1.62, -0.5, 1.62);
   sandbags(m, 0.5, 1.62, 1.6, 1.62);
   crate(m, -1.5, 0.2, -1.3, 0.4, 0.5, '#6a6f4b');
   const top = thrifty();
   top.use('metall', STEEL).cylinder(0.94, 0.88, 0.14, 24, { at: [0, -0.02, 0] });
-  // Gegossener runder Turm
-  top.use('lack', K.gun).lathe([[1.08, 0.12], [1.1, 0.4], [0.98, 0.78], [0.7, 1.05], [0.3, 1.14], [0, 1.15]], 22, { at: [0, 0, -0.2] });
-  top.use('lack', K.gunDark).box(0.95, 0.62, 0.45, { at: [0, 0.34, 0.6], bevel: 0.09 }).cylinder(0.3, 0.27, 0.14, 16, { at: [-0.35, 1.08, -0.35] });
-  for (const s of SIDES) {
-    top.box(0.34, 0.42, 0.75, { at: [s * 1.1, 0.24, -0.35], bevel: 0.06 });
-    for (let i = 0; i < 4; i++) top.use('metall', DARK).cylinder(0.05, 0.055, 0.22, 7, { at: [s * 0.93, 0.62 + (i >> 1) * 0.13, 0.15 + (i % 2) * 0.16], rot: [0.8, 0, -s * 0.85] }).use('lack', K.gunDark);
-  }
+  turretShell(K, top);
   top.use('metall', DARK).box(0.36, 0.3, 0.34, { at: [0.36, 1.02, 0.02], bevel: 0.04 });
   top.use('glas', '#6b2a1c', 1, 0.35).cylinder(0.1, 0.1, 0.02, 12, { at: [0.36, 1.18, 0.2], rot: FORWARD, bevel: 0 }).set({ glow: 0 });
   const at: P3 = [0, 3.1, 0];
@@ -1012,36 +800,14 @@ function tower(K: Kit): ModelSource {
   return make(K, 'turm', [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }, { name: 'gun', mesh: gun(1), at: gunAt }, { name: 'gun2', mesh: gun(-1), at: gunAt }, { name: 'radar', mesh: radarBar(0.95), at: [0, 1.16, -0.75] }], {
     place: { top: at, gun: world, gun2: world, radar: [0, 4.26, -0.75] }, alone: ['gun', 'gun2', 'radar'],
     soot: SIDES.map((s) => ({ part: s > 0 ? 'gun' : 'gun2', at: [s * 0.32, 3.78, 2.8] as P3, radius: 0.55, strength: 0.9 })),
-    decals: [roofMark('top', [0, 4.2, -0.5], [1.5, 0.16]), band('body', [0, 2.2, 1.12], [1.3, 0.14])],
+    decals: [roofMark('top', [0, 4.2, -0.5], [1.5, 0.16])],
   });
 }
 
 function laboratory(K: Kit): ModelSource {
   const m = thrifty();
   slab(m, 5.7);
-  block(K, m, 0, -0.35, 4.7, 4.2, 1.45);
-  // Runde Halle mit gestuftem Dach
-  m.use('beton', K.wall).cylinder(1.55, 1.5, 0.75, 28, { at: [-0.6, 1.7, -0.4], bevel: 0.03 });
-  for (let k = 0; k < 16; k++) {
-    const a = (k / 16) * Math.PI * 2;
-    m.use('lack', K.trim).box(0.12, 0.7, 0.1, { at: [-0.6 + Math.sin(a) * 1.54, 1.72, -0.4 + Math.cos(a) * 1.54], rot: [0, a, 0], bevel: 0.01 });
-    m.use('licht', K.light, 1, 0.5).box(0.34, 0.34, 0.03, { at: [-0.6 + Math.sin(a + 0.196) * 1.53, 1.92, -0.4 + Math.cos(a + 0.196) * 1.53], rot: [0, a + 0.196, 0], bevel: 0 }).set({ glow: 0 });
-  }
-  m.use('blech', K.roof).lathe([[1.95, 0], [1.3, 0.3], [0.7, 0.72]], 28, { at: [-0.6, 2.42, -0.4] });
-  m.use('beton', K.wall).cylinder(0.72, 0.68, 0.36, 24, { at: [-0.6, 3.1, -0.4], bevel: 0.02 });
-  m.use('blech', K.roof).lathe([[1.02, 0], [0.55, 0.26], [0.1, 0.75], [0, 0.78]], 24, { at: [-0.6, 3.44, -0.4] });
-  m.use('lack', K.gold).lathe([[0.05, 0], [0.12, 0.08], [0.05, 0.18], [0.02, 0.4], [0, 0.42]], 10, { at: [-0.6, 4.18, -0.4] });
-  for (let k = 0; k < 14; k++) {
-    const a = (k / 14) * Math.PI * 2;
-    m.use('blech', K.roof, 0.75).rod([-0.6 + Math.sin(a) * 1.94, 2.45, -0.4 + Math.cos(a) * 1.94], [-0.6 + Math.sin(a) * 0.72, 3.12, -0.4 + Math.cos(a) * 0.72], 0.028, 4);
-  }
-  m.use('beton', K.wall).box(1.35, 3.5, 1.35, { at: [1.6, 0.2, -1.6], bevel: 0.06 });
-  m.use('beton', K.stone).box(1.55, 0.18, 1.55, { at: [1.6, 3.62, -1.6], bevel: 0.03 });
-  for (const y of [2.0, 2.85]) window(K, m, 1.6, y, -0.91, 0.65, 0.4);
-  for (const x of [-1.7, -0.9]) window(K, m, x, 0.8, 1.77, 0.55, 0.5);
-  doorway(K, m, 0.55, 1.74, 0.85, 1.0);
-  cooler(m, 1.75, 1.7, 0.6, 0.85);
-  for (const x of [-2.55, -2.1]) m.use('lack', '#cfccbe').cylinder(0.19, 0.19, 1.2, 14, { at: [x, 0.2, -2.6], bevel: 0.05 });
+  MORE_PLANS.labor[K.look]!(K, m);
   lamps(K, m, [[-0.35, 2.6], [1.5, 2.6]]);
   flag(m, 2.5, 1.95, 0.2, 4.0);
   const top = thrifty();
@@ -1052,38 +818,14 @@ function laboratory(K: Kit): ModelSource {
     top.use('metall', DARK).cylinder(0.08, 0.08, 0.16, 10, { at: [0, 0.78, 0] });
   });
   const at: P3 = [1.6, 3.85, -1.6];
-  return make(K, 'labor', [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }], { place: { top: at }, alone: ['top'], decals: [band('body', [0, 1.5, 1.77], [4.3, 0.13]), band('body', [1.6, 3.35, -0.91], [1.1, 0.16])] });
+  return make(K, 'labor', [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }], { place: { top: at }, alone: ['top'] });
 }
 
 function weaponCentre(K: Kit): ModelSource {
   const m = thrifty();
   slab(m, 7.7);
   const [cx, cz] = [0.95, 0.35];
-  // Runder Silo mit zwei geöffneten Halbklappen
-  m.use('beton', K.stone).cylinder(2.7, 2.5, 0.6, 32, { at: [cx, 0.2, cz], bevel: 0.05 });
-  m.use('beton', K.wall).cylinder(2.35, 2.0, 0.85, 32, { at: [cx, 0.8, cz], bevel: 0.06 });
-  m.use('lack', K.trim).cylinder(2.06, 2.02, 0.14, 32, { at: [cx, 1.5, cz], bevel: 0.02 });
-  m.use('metall', '#0b0c0d').cylinder(1.45, 1.45, 0.03, 30, { at: [cx, 1.66, cz], bevel: 0 });
-  for (const s of SIDES) {
-    m.use('blech', '#8d9186').box(0.24, 1.7, 2.9, { at: [cx + s * 2.0, 1.55, cz], rot: [0, 0, -s * 0.35], top: [1, 0.7], bevel: 0.06 });
-    for (const z of [-0.8, 0.8]) m.use('metall', STEEL).rod([cx + s * 1.5, 1.5, cz + z], [cx + s * 2.15, 2.5, cz + z], 0.07, 6);
-  }
-  for (let k = 0; k < 8; k++) {
-    const a = ((k + 0.5) / 8) * Math.PI * 2;
-    m.use('licht', K.lamp, 1, 1).box(0.2, 0.07, 0.07, { at: [cx + Math.sin(a) * 1.6, 1.68, cz + Math.cos(a) * 1.6], rot: [0, a, 0], bevel: 0 }).set({ glow: 0 });
-  }
-  m.use('lack', K.gun).cylinder(0.6, 0.6, 1.0, 20, { at: [cx, 1.66, cz], bevel: 0.02 });
-  m.use('lack', '#c9c5b6').lathe([[0.6, 0], [0.52, 0.5], [0.3, 1.1], [0, 1.5]], 20, { at: [cx, 2.66, cz] });
-  m.use('lack', 'T').cylinder(0.61, 0.61, 0.18, 20, { at: [cx, 2.3, cz], bevel: 0 });
-  // Leitturm mit rundem Antennenteller, Bunkerhaus
-  block(K, m, -2.35, -2.2, 1.8, 1.8, 3.6);
-  m.use('metall', STEEL).cylinder(0.6, 0.55, 0.3, 16, { at: [-2.35, 3.85, -2.2] });
-  for (const y of [2.0, 2.9]) window(K, m, -2.35, y, -1.28, 0.9, 0.42);
-  block(K, m, -2.45, 0.7, 1.9, 2.9, 1.35);
-  roof(K, m, -2.45, 1.72, 0.7, 1.9, 2.9, 0.75, 0.24);
-  doorway(K, m, -2.45, 2.18, 0.8, 0.95);
-  for (const x of [0.2, 1.5, 2.8]) m.use('lack', '#cfccbe').tube([[0, 0, 0, 0.05, 0.05], [0, 0.12, 0, 0.4, 0.4], [0, 1.0, 0, 0.4, 0.4], [0, 1.12, 0, 0.05, 0.05]], 16, { at: [x + 0.56, 0.7, -3.0], rot: [0, 0, Math.PI / 2] });
-  pipe(m, [[2.8, 1.1, -3.0], [2.8, 1.3, -2.4], [2.1, 1.3, -1.8]], 0.08, '#9ea49c');
+  MORE_PLANS.waffe[K.look]!(K, m);
   sandbags(m, -0.6, 3.5, 3.4, 3.5);
   floodlight(m, 3.5, -3.5, 3.6);
   lamps(K, m, [[-1.5, 2.9], [-3.4, 2.9]]);
@@ -1097,18 +839,16 @@ function weaponCentre(K: Kit): ModelSource {
   });
   const at: P3 = [-2.35, 4.2, -2.2];
   return make(K, 'waffe', [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }], {
-    place: { top: at }, alone: ['top'], soot: [{ part: 'body', at: [cx, 1.7, cz], radius: 1.7, strength: 0.4 }], decals: [band('body', [-2.35, 3.6, -1.28], [1.6, 0.16]), band('body', [-2.45, 1.42, 2.16], [1.6, 0.1])],
+    place: { top: at }, alone: ['top'], soot: [{ part: 'body', at: [cx, 1.7, cz], radius: 1.7, strength: 0.4 }],
   });
 }
 
 function airDefence(K: Kit): ModelSource {
   const m = thrifty();
   slab(m, 3.7);
-  m.use('beton', K.stone).cylinder(1.6, 1.45, 0.5, 24, { at: [0, 0.2, 0], bevel: 0.05 });
-  m.use('beton', K.wall).cylinder(1.3, 1.05, 1.05, 24, { at: [0, 0.65, 0], bevel: 0.05 });
-  m.use('lack', K.trim).cylinder(1.13, 1.1, 0.14, 24, { at: [0, 1.42, 0], bevel: 0.02 });
+  pedestal(m, K, 1.72, 1.0);
+  m.use('lack', 'T').cylinder(1.12, 1.08, 0.14, 24, { at: [0, 1.58, 0], bevel: 0.02 });
   m.use('metall', DARK).cylinder(0.95, 0.9, 0.18, 24, { at: [0, 1.7, 0] });
-  m.use('metall', K.door).box(0.55, 0.85, 0.1, { at: [0.75, 0.2, 1.3], rot: [-0.14, 0.4, 0], bevel: 0.03 });
   sandbags(m, -1.6, 1.62, -0.3, 1.62);
   sandbags(m, 0.6, 1.62, 1.6, 1.62);
   m.use('blech', '#70796f').box(0.6, 0.75, 1.1, { at: [1.6, 0.2, -0.7], bevel: 0.05 });
@@ -1134,7 +874,7 @@ function airDefence(K: Kit): ModelSource {
   }
   const at: P3 = [0, 1.9, 0];
   return make(K, 'luftabwehr', [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }, { name: 'gun', mesh: launcher, at: [0, 1.4, -0.03] }, { name: 'radar', mesh: radarBar(1.4), at: [0, 0.85, -0.85] }], {
-    place: { top: at, gun: [0, 3.3, -0.03], radar: [0, 2.75, -0.85] }, alone: ['gun', 'radar'], soot: SIDES.map((s) => ({ part: 'gun', at: [s * 0.66, 3.4, -1.1] as P3, radius: 0.6, strength: 0.7 })), decals: [band('body', [0, 1.02, 1.24], [1.6, 0.16]), roofMark('top', [0, 2.64, -0.3], [0.8, 0.16])],
+    place: { top: at, gun: [0, 3.3, -0.03], radar: [0, 2.75, -0.85] }, alone: ['gun', 'radar'], soot: SIDES.map((s) => ({ part: 'gun', at: [s * 0.66, 3.4, -1.1] as P3, radius: 0.6, strength: 0.7 })), decals: [roofMark('top', [0, 2.64, -0.3], [0.8, 0.16])],
   });
 }
 

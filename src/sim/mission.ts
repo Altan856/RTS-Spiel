@@ -1,6 +1,6 @@
 /** Missionen: Ausgangslage, Ziele und Ereignisse. Läuft als Teil der Spiellogik und steht im Spielstand. */
 import { CAMPAIGNS, type Goal, type MissionDef } from '../data/missions';
-import { CELL, cellAt, cellX, cellZ } from '../map/terrain';
+import { CELL, cellAt, cellX, cellZ, WORLD } from '../map/terrain';
 import { freeSpot } from './collision';
 import { ownerOf } from './houses';
 import { orderMove } from './orders';
@@ -17,6 +17,8 @@ export interface MissionState {
   done: boolean[];
   /** Wie viele Ereignisse schon eingetreten sind. */
   events: number;
+  /** Versenkte feindliche Schiffe. */
+  sunk?: number;
 }
 
 export const missionOf = (m: MissionState): MissionDef => CAMPAIGNS[m.campaign]!.missions[m.index]!;
@@ -31,6 +33,15 @@ export function createMission(campaign: number, index: number, colors: readonly 
   for (const t of def.troops ?? []) place(w, t.team, t.list, t.x, t.z);
   return w;
 }
+
+/** Eigene Bodentruppen im Zielgebiet. */
+export function inZone(w: World, g: Extract<Goal, { type: 'erreichen' }>): number {
+  const [x, z] = zoneOf(w, g);
+  return w.units.filter((u) => u.team === 0 && !u.dead && u.fall <= 0 && u.def.armor !== 'air' && u.def.armor !== 'ship' && Math.hypot(u.x - x, u.z - z) < g.radius * CELL).length;
+}
+
+/** Mitte eines Zielgebiets auf der Karte. */
+export const zoneOf = (w: World, g: Extract<Goal, { type: 'erreichen' }>): [x: number, z: number] => (g.at === 'mitte' ? [WORLD / 2, WORLD / 2] : [w.homes[1][0] * CELL, w.homes[1][1] * CELL]);
 
 /** Stellt Einheiten an die nächsten freien Stellen, Schiffe ins Wasser. */
 function place(w: World, team: Team, list: UnitType[], x: number, z: number, attack = false): void {
@@ -49,7 +60,7 @@ function place(w: World, team: Team, list: UnitType[], x: number, z: number, att
 
 function reached(w: World, g: Goal): boolean {
   const own = w.buildings.filter((b) => b.team === 0 && b.done);
-  const foe = w.buildings.filter((b) => b.team === 1);
+  const foe = w.buildings.filter((b) => b.team === 1 && b.type !== 'mauer');
   switch (g.type) {
     case 'vernichten': return foe.length === 0;
     case 'zerstoeren': return !foe.some((b) => b.type === g.building);
@@ -57,6 +68,10 @@ function reached(w: World, g: Goal): boolean {
     case 'einnehmen': return own.some((b) => b.type === g.building && b.captured);
     case 'bauen': return own.filter((b) => b.type === g.building).length >= g.count;
     case 'ausbilden': return countUnits(w, 0, g.unit) >= g.count;
+    case 'versenken': return (w.mission!.sunk ?? 0) >= g.count;
+    case 'erreichen': {
+      return inZone(w, g) >= g.count;
+    }
     case 'oelpumpen': return w.houses.filter((h) => h.type === 'oelpumpe' && ownerOf(h) === 0).length >= g.count;
   }
 }
@@ -79,4 +94,8 @@ export function stepMission(w: World): void {
     w.emit({ type: 'story', text: e.text });
   }
   if (m.done.every(Boolean)) w.result = 1;
+  else if (def.deadline && w.time >= def.deadline.seconds) {
+    w.emit({ type: 'story', text: def.deadline.text });
+    w.result = -1;
+  }
 }

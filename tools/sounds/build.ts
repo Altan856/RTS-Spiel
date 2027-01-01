@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { CLIPS, type Clip, type Source } from './clips.ts';
+import { layered } from './mix.ts';
 
 const OUT = new URL('../../src/assets/ton/', import.meta.url).pathname;
 const RATE = 44100;
@@ -104,9 +105,19 @@ function looped(x: Float32Array, c: Clip): Float32Array {
   return Float32Array.from({ length: n + 2 * pad }, (_, i) => body[(i - pad + n) % n]!);
 }
 
-function write(name: string, x: Float32Array, rate: string): number {
+/** Aufnahme ab dem Einsatz, mit den Schichten aus `mix.ts`. Mono, solange nicht `stereo` verlangt ist. */
+function mixed(x: Float32Array, from: number, c: Clip, take: number): { x: Float32Array; channels: 1 | 2 } {
+  const n = Math.round(c.seconds * RATE);
+  const cut = Float32Array.from({ length: n }, (_, i) => x[from + i] ?? 0);
+  const [l, r] = layered(cut, c.mix!, take * 31 + c.name.length * 7 + c.name.charCodeAt(0));
+  const peak = c.peak ?? 1;
+  if (c.stereo) return { x: Float32Array.from({ length: n * 2 }, (_, i) => (i % 2 ? r : l)[i >> 1]! * peak), channels: 2 };
+  return { x: l.map((v, i) => ((v + r[i]!) / 2) * peak), channels: 1 };
+}
+
+function write(name: string, x: Float32Array, rate: string, channels = 1): number {
   const path = `${OUT}${name}.mp3`;
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', String(RATE), '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', rate, '-map_metadata', '-1', path], { input: Buffer.from(x.buffer) });
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', String(RATE), '-ac', String(channels), '-i', '-', '-c:a', 'libmp3lame', '-b:a', rate, '-map_metadata', '-1', path], { input: Buffer.from(x.buffer) });
   return readFileSync(path).length;
 }
 
@@ -128,7 +139,11 @@ for (const c of CLIPS) {
     }
     for (const f of readdirSync(OUT)) if (f.startsWith(`${c.name}-`) && /-\d\.mp3$/.test(f)) rmSync(OUT + f);
     let bytes = 0;
-    takes.slice(0, c.takes).forEach((t, i) => (bytes += write(`${c.name}-${i}`, c.loop ? looped(t.x, c) : shape(t.x, t.at, c), c.loop ? '56k' : '80k')));
+    if (c.mix) takes.slice(0, c.takes).forEach((t, i) => {
+      const { x, channels } = mixed(t.x, t.at, c, i);
+      bytes += write(`${c.name}-${i}`, x, channels === 2 ? '112k' : '80k', channels);
+    });
+    else takes.slice(0, c.takes).forEach((t, i) => (bytes += write(`${c.name}-${i}`, c.loop ? looped(t.x, c) : shape(t.x, t.at, c), c.loop ? '56k' : '80k')));
     total += bytes;
     console.log(`${c.name}: ${Math.min(takes.length, c.takes)} × ${c.seconds} s, ${(bytes / 1000).toFixed(0)} kB, bei ${takes.slice(0, c.takes).map((t) => (t.at / RATE).toFixed(2)).join(' ')}`);
   } catch (e) {

@@ -22,12 +22,11 @@ const arm = (w: World, p: PowerType, level = 1): void => {
 const ids = (list: Unit[]): number[] => list.map((u) => u.id);
 
 describe('Fähigkeiten', () => {
-  it('jeder General in jedem Land hat eine eigene Zusammenstellung mit Atomrakete am Ende', () => {
+  it('jeder General in jedem Land hat eine eigene Zusammenstellung aus vier Fähigkeiten', () => {
     const sets = COUNTRY_TYPES.flatMap((c) => GENERAL_TYPES.map((g) => powersOf(g, c)));
     expect(new Set(sets.map((s) => [...s].sort().join())).size).toBe(sets.length);
     for (const s of sets) {
-      expect(new Set(s).size).toBe(5);
-      expect(s.at(-1)).toBe('atomrakete');
+      expect(new Set(s).size).toBe(4);
     }
     expect(new Set(sets.flat()).size).toBe(POWER_TYPES.length);
   });
@@ -37,10 +36,10 @@ describe('Fähigkeiten', () => {
     w.careers[0].points = 5;
     w.careers[0].rank = 5;
     expect(execute(w, 0, { type: 'learn', power: 'gift' })).toContain('nicht');
-    expect(execute(w, 0, { type: 'learn', power: 'atomrakete' })).toBe('');
+    expect(execute(w, 0, { type: 'learn', power: 'rep' })).toBe('');
   });
 
-  it.each(['sperrfeuer', 'napalm', 'gift', 'drohnen', 'orbital', 'atomrakete', 'luft'] as const)('%s trifft Gegner im Ziel und verschont weit entfernte', (power) => {
+  it.each(['sperrfeuer', 'napalm', 'gift', 'drohnen', 'orbital', 'luft'] as const)('%s trifft Gegner im Ziel und verschont weit entfernte', (power) => {
     const w = match();
     const near = Array.from({ length: 5 }, (_, i) => spawnUnit(w, 'koloss', 1, 120 + i * 4, 120, { stance: 'ruhe' }));
     const far = spawnUnit(w, 'koloss', 1, 60, 170, { stance: 'ruhe' });
@@ -73,7 +72,7 @@ describe('Fähigkeiten', () => {
     expect(w.money[0]! - before).toBe(SUPPLIES[0]);
     arm(w, 'reserve', 3);
     execute(w, 0, { type: 'power', power: 'reserve', x: 100, z: 120 });
-    run(w, 40);
+    run(w, 75);
     const tanks = w.units.filter((u) => u.team === 0 && u.def.armor === 'vehicle');
     expect(tanks).toHaveLength(5);
     for (const t of tanks) expect(Math.hypot(t.x - 100, t.z - 120)).toBeLessThan(20);

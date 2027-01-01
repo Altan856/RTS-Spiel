@@ -2,10 +2,12 @@
 import * as THREE from 'three';
 import { MapRng } from '../core/rng';
 import { TAU } from '../core/math';
-import { DECK, SEA_LEVEL } from '../data/map';
-import { BRIDGE_CELLS, CELL, cellAt, heightAt, MAP, roadDistance, STREETS, WORLD } from '../map/terrain';
+import { DECK, SEA_LEVEL, SPAN } from '../data/map';
+import { type Span, spanHeight, spanPoint } from '../map/roads';
+import { BRIDGE_CELLS, CELL, cellAt, deckAt, groundAt, heightAt, MAP, roadDistance, SPANS, STREETS, WORLD } from '../map/terrain';
 import type { World } from '../sim/types';
 import { roadTextures } from './arenaAssets';
+import { placeBridges } from './bridges';
 import { withFog } from './fog';
 import { InstanceBatch, pose } from './instances';
 import { loadModel, type Model } from './models/assets';
@@ -45,6 +47,7 @@ export class Streets {
   private readonly traffic: Traffic | null = null;
 
   constructor(private readonly scene: THREE.Scene, private readonly onCrush: (x: number, y: number, z: number, car: boolean) => void) {
+    placeBridges();
     if (!STREETS.roads.length) return;
     const material = roadMaterial();
     this.show(roadGeometry(), material, 0.7);
@@ -282,7 +285,7 @@ function roadGeometry(): THREE.BufferGeometry {
         const reach = deck ? half : wide;
         const row = across.map((u) => {
           const [x, z] = [p.x + d.y * u * reach, p.y - d.x * u * reach];
-          const y = deck ? DECK : heightAt(Math.max(0, Math.min(WORLD, x)), Math.max(0, Math.min(WORLD, z)));
+          const y = deck ? deckAt(p.x, p.y) : heightAt(Math.max(0, Math.min(WORLD, x)), Math.max(0, Math.min(WORLD, z)));
           return g.vertex(x, y + (r.city ? LIFT.city : LIFT.country), z, [u * reach, way + length * t, r.city ? 1 : 0, half]);
         });
         if (before) for (let k = 0; k + 1 < row.length; k++) g.quad(before[k + 1]!, before[k]!, row[k]!, row[k + 1]!);
@@ -335,6 +338,7 @@ function bridgeGeometry(): THREE.BufferGeometry | null {
   };
   for (const r of STREETS.roads) {
     let way = 0;
+    let gone = 0;
     for (let i = 0; i + 1 < r.points.length; i++) {
       const [ax, az] = r.points[i]!.map((v) => v * CELL) as [number, number];
       const [bx, bz] = r.points[i + 1]!.map((v) => v * CELL) as [number, number];
@@ -342,9 +346,11 @@ function bridgeGeometry(): THREE.BufferGeometry | null {
       const [dx, dz] = [(bx - ax) / length, (bz - az) / length];
       const turn = Math.atan2(dx, dz);
       const n = Math.max(1, Math.round(length / 1.5));
+      const way0 = gone;
+      gone += length;
       for (let s = 0; s < n; s++, way++) {
         const [x, z] = [ax + dx * ((s + 0.5) / n) * length, az + dz * ((s + 0.5) / n) * length];
-        if (!BRIDGE_CELLS[cellAt(x, z)]) continue;
+        if (!BRIDGE_CELLS[cellAt(x, z)] || SPANS.some((b) => b.points === r.points && (way0 + ((s + 0.5) / n) * length) / CELL > b.all[0] && (way0 + ((s + 0.5) / n) * length) / CELL < b.all[1])) continue;
         const [half, step] = [r.half * CELL, length / n + 0.12];
         box(half * 2 + 0.5, 0.42, step, x, DECK - 0.2, z, turn);
         for (const side of [-1, 1]) {
@@ -362,6 +368,7 @@ function bridgeGeometry(): THREE.BufferGeometry | null {
       }
     }
   }
+  for (const b of SPANS) boxes.push(...highBridge(b));
   if (!boxes.length) return null;
   const [position, normal]: number[][] = [[], []];
   for (const b of boxes) {
@@ -373,6 +380,76 @@ function bridgeGeometry(): THREE.BufferGeometry | null {
   g.setAttribute('position', new THREE.Float32BufferAttribute(position!, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normal!, 3));
   return g;
+}
+
+/** Hohe Schrägseilbrücke: Auffahrten mit Mauern, Fahrbahnträger, Pfeiler und zwei Pylonen, von denen die Seile zur Fahrbahn laufen. */
+function highBridge(b: Span): THREE.BufferGeometry[] {
+  const parts: THREE.BufferGeometry[] = [];
+  const half = b.half * CELL;
+  const at = (s: number): { x: number; y: number; z: number; dx: number; dz: number } => {
+    const p = spanPoint(b, s);
+    return { x: p.x * CELL, y: spanHeight(b, s), z: p.z * CELL, dx: p.dx, dz: p.dz };
+  };
+  /** Balken zwischen zwei Punkten. */
+  const beam = (w: number, h: number, from: readonly [number, number, number], to: readonly [number, number, number]): void => {
+    const [dx, dy, dz] = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+    const flat = Math.hypot(dx, dz);
+    parts.push(new THREE.BoxGeometry(w, h, Math.hypot(flat, dy) + 0.06).rotateX(-Math.atan2(dy, flat)).rotateY(Math.atan2(dx, dz)).translate((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2));
+  };
+  const step = 0.75;
+  const count = Math.ceil((b.all[1] - b.all[0]) / step);
+  for (let i = 0; i < count; i++) {
+    const [p, q] = [at(b.all[0] + i * step), at(Math.min(b.all[1], b.all[0] + (i + 1) * step))];
+    const side = (o: number, y: number): [[number, number, number], [number, number, number]] => [[p.x + p.dz * o, p.y + y, p.z - p.dx * o], [q.x + q.dz * o, q.y + y, q.z - q.dx * o]];
+    const s = b.all[0] + (i + 0.5) * step;
+    const wet = s > b.wet[0] - 0.5 && s < b.wet[1] + 0.5;
+    beam(half * 2 + 0.7, 0.5, ...side(0, -0.27));
+    for (const k of [-1, 1]) {
+      const edge = k * (half + 0.2);
+      beam(0.34, 0.34, ...side(edge, 0.12));
+      beam(0.07, 0.07, ...side(edge, 0.62));
+      beam(0.07, 0.07, ...side(edge, 0.9));
+      if (i % 2 === 0) beam(0.1, 0.1, [p.x + p.dz * edge, p.y, p.z - p.dx * edge], [p.x + p.dz * edge + 0.001, p.y + 0.95, p.z - p.dx * edge]);
+      // Über dem Wasser Längsträger, an Land eine Mauer bis zum Boden
+      if (wet) beam(0.5, 0.75, ...side(k * half * 0.62, -0.85));
+      else {
+        const floor = groundAt(p.x, p.z) - 0.6;
+        const high = p.y - 0.4 - floor;
+        if (high > 0.2) parts.push(new THREE.BoxGeometry(0.5, high, step * CELL + 0.1).rotateY(Math.atan2(p.dx, p.dz)).translate((p.x + q.x) / 2 + p.dz * k * (half + 0.05), floor + high / 2, (p.z + q.z) / 2 - p.dx * k * (half + 0.05)));
+      }
+    }
+    if (wet && i % 6 === 0) beam(half * 2, 0.4, [p.x - p.dz * 0.001, p.y - 0.75, p.z], [p.x + p.dx * 0.5, p.y - 0.75, p.z + p.dz * 0.5]);
+  }
+  const block = (x: number, z: number, turn: number, w: number, l: number, from: number, to: number, slim = 1): void => {
+    const g = new THREE.CylinderGeometry(Math.SQRT1_2 * slim, Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).scale(w, to - from, l);
+    parts.push(g.rotateY(turn).translate(x, (from + to) / 2, z));
+  };
+  const width = b.wet[1] - b.wet[0];
+  // Ufermauern und Pfeiler der Seitenfelder
+  for (const s of [b.wet[0], b.wet[1], b.wet[0] + width * SPAN.tower * 0.5, b.wet[1] - width * SPAN.tower * 0.5]) {
+    const p = at(s);
+    for (const k of [-1, 1]) block(p.x + p.dz * k * half * 0.62, p.z - p.dx * k * half * 0.62, Math.atan2(p.dx, p.dz), 1.5, 1.7, SEA_LEVEL - 3, p.y - 1.1, 0.82);
+    block(p.x, p.z, Math.atan2(p.dx, p.dz), half * 2 + 0.6, 1.5, p.y - 1.5, p.y - 0.6);
+  }
+  for (const [s, out] of [[b.wet[0] + width * SPAN.tower, -1], [b.wet[1] - width * SPAN.tower, 1]] as const) {
+    const p = at(s);
+    const turn = Math.atan2(p.dx, p.dz);
+    const top = p.y + SPAN.rise;
+    // Sockel mit Rammschutz im Wasser
+    block(p.x, p.z, turn, half * 2 + 5.4, 4.6, SEA_LEVEL - 3, SEA_LEVEL + 1.1, 0.94);
+    for (const k of [-1, 1]) {
+      const [x, z] = [p.x + p.dz * k * (half + 1), p.z - p.dx * k * (half + 1)];
+      block(x, z, turn, 1.5, 2.3, SEA_LEVEL + 1, top, 0.62);
+      // Seile fächerförmig zu beiden Seiten
+      for (let c = 1; c <= 7; c++) for (const dir of [-1, 1]) {
+        const reach = (dir === out ? Math.min(width * SPAN.tower + 6, 15) : Math.min(width * (0.5 - SPAN.tower) - 0.6, 20)) * (c / 7);
+        const q = at(s + dir * reach);
+        beam(0.13, 0.13, [x, top - 0.6 - (7 - c) * 0.75, z], [q.x + q.dz * k * (half + 0.2), q.y + 0.2, q.z - q.dx * k * (half + 0.2)]);
+      }
+    }
+    for (const y of [p.y - 1.0, top - 0.9]) block(p.x, p.z, turn, half * 2 + 2.4, 1.3, y - 0.45, y + 0.45);
+  }
+  return parts.map((g) => g);
 }
 
 /** Asphalt und Gehwegplatten aus Fotoscans, Markierungen, Flicken und Ölspuren aus dem Shader. */

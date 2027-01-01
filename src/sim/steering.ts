@@ -2,13 +2,13 @@
  * Vorausschauendes Fahren: Jede Einheit prüft einige Richtungen vor sich und nimmt die beste freie.
  * Ist alles zu, wartet sie, bittet parkende Kameraden um Platz oder setzt ein Stück zurück.
  */
-import { STEERING } from '../data/rules';
+import { SAILING, STEERING } from '../data/rules';
 import { WORLD } from '../map/terrain';
 import { type Capsule, capsuleOf, freeSpot, gapBetween, wreckCapsules } from './collision';
 import { setGoal } from './orders';
 import { lineIsFree } from './pathing';
 import type { Unit, World } from './types';
-import { flies, layerOf, squeezes } from './units';
+import { flies, layerOf, squeezes, swims } from './units';
 
 interface Neighbour {
   c: Capsule;
@@ -68,6 +68,7 @@ const result: Steering = { angle: 0, pace: 1 };
 
 /** Beste Richtung zum Wegpunkt. `room`: Entfernung bis zum Ziel, dahinter ist egal, was steht. */
 export function steer(w: World, u: Unit, angle: number, room: number, dt: number): Steering {
+  if (swims(u)) return sail(w, u, angle, room, dt);
   u.steerIn -= dt;
   if (u.steerIn <= 0) {
     u.steerIn = STEERING.every * (0.8 + w.rng.next() * 0.4);
@@ -87,6 +88,15 @@ export function steer(w: World, u: Unit, angle: number, room: number, dt: number
       u.noProgressFor = other.noProgressFor = 0;
     }
   }
+  // Soldaten Nase an Nase in einer schmalen Gasse schieben sich aneinander vorbei
+  if (!u.def.turnRate && !flies(u) && u.noProgressFor > STEERING.patienceInfantry && u.squeezeFor <= 0 && u.steerPace < 0.1 && !u.target) {
+    const other = faceToFace(u, angle);
+    if (other && !other.def.turnRate) {
+      u.squeezeFor = other.squeezeFor = STEERING.squeezeInfantry;
+      u.noProgressFor = other.noProgressFor = 0;
+      u.steerIn = other.steerIn = 0;
+    }
+  }
   if (u.steerPace > 0.08) u.blockedFor = Math.max(0, u.blockedFor - dt * 2);
   else {
     u.blockedFor += dt;
@@ -103,15 +113,116 @@ export function steer(w: World, u: Unit, angle: number, room: number, dt: number
   return result;
 }
 
+/** Höchstfahrt, im Verband auch weniger. */
+const topOf = (u: Unit): number => Math.min(u.def.speed, u.pace ?? Infinity);
+
+/** Wohin fährt der andere? Wer einen Auftrag hat, ist gleich auf seinem Kurs, auch wenn er gerade erst wendet oder Fahrt aufnimmt. */
+function courseOf(n: Unit, c: Capsule): [vx: number, vz: number, hx: number, hz: number] {
+  const under = (n.order === 'move' || n.order === 'attackMove') && n.waypoint;
+  if (!under) return [Math.sin(n.heading) * n.speed, Math.cos(n.heading) * n.speed, c.hx, c.hz];
+  const [dx, dz] = [under[0] - n.x, under[1] - n.z];
+  const far = Math.hypot(dx, dz);
+  if (far < 2) return [0, 0, c.hx, c.hz];
+  const pace = Math.max(n.speed, topOf(n) * 0.7);
+  const half = Math.hypot(c.hx, c.hz);
+  return [(dx / far) * pace, (dz / far) * pace, (dx / far) * half, (dz / far) * half];
+}
+
+/** Eigene Schiffe in Fahrt weichen einander nicht in Schlangenlinien aus. Sie regeln nur das Tempo und schieben sich zur Not aneinander vorbei. */
+const inConvoy = (u: Unit, n: Unit): boolean => n.team === u.team && (n.order !== 'idle' || n.speed > 0.4);
+
+/** Liegt einer aus dem Verband dicht vor dem Bug, wird sein Tempo gehalten. */
+function convoyPace(u: Unit, angle: number): number {
+  const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+  let pace = 1;
+  for (const { u: n } of around(u, u.def.body.length + 20)) {
+    // Der Träger bremst nicht hinter seinen Begleitern, sonst warten beide aufeinander
+    if (!n || !inConvoy(u, n) || n.escort?.ship === u.id) continue;
+    const [dx, dz] = [n.x - u.x, n.z - u.z];
+    const along = dx * sin + dz * cos;
+    const room = along - (n.def.body.length + u.def.body.length) / 2;
+    if (along <= 0 || room > 6 || Math.abs(dx * cos - dz * sin) > (n.def.body.width + u.def.body.width) / 2 + 1) continue;
+    pace = Math.min(pace, Math.max(0.12, ((n.speed / u.def.speed) * Math.max(0, room + 2)) / 6));
+  }
+  return pace;
+}
+
+/** Kurse, die ein Schiff abwägt, als Abweichung vom geraden Weg. */
+const COURSES = Array.from({ length: 11 }, (_, i) => (i - 5) * 0.18);
+const ahead: Capsule = { x: 0, z: 0, hx: 0, hz: 0, r: 0 };
+const other: Capsule = { x: 0, z: 0, hx: 0, hz: 0, r: 0 };
+
+/**
+ * Schiffe wenden langsam und sind lang, deshalb schauen sie einige Sekunden voraus: Sie rechnen für mehrere Kurse durch,
+ * wo sie und die anderen dann sind, und nehmen den, der niemandem zu nahe kommt und am wenigsten vom Weg und vom bisherigen Kurs abweicht.
+ */
+function sail(w: World, u: Unit, angle: number, room: number, dt: number): Steering {
+  const { every, seconds, margin, patience, ghost } = SAILING;
+  if (room < u.closest - 0.8 || room > u.closest + 12) {
+    u.closest = room;
+    u.noProgressFor = 0;
+  } else u.noProgressFor += dt;
+  u.blockedFor = u.reverseFor = 0;
+  u.steerIn -= dt;
+  if (u.steerIn <= 0) {
+    u.steerIn = every * (0.8 + w.rng.next() * 0.4);
+    const { width, length } = u.def.body;
+    // Mit dem Tempo rechnen, das es wirklich fährt. Sonst weicht ein gebremstes Schiff Zusammenstößen aus, die nie kommen
+    const pace = Math.max(u.speed, topOf(u) * 0.7, 0.8);
+    const horizon = Math.min(seconds, room / pace);
+    // Steckt es zwischen anderen fest, schieben sie sich langsam aneinander vorbei
+    if (u.noProgressFor > patience && u.squeezeFor <= 0 && room > length) [u.squeezeFor, u.noProgressFor] = [ghost, 0];
+    const near = u.squeezeFor > 0 ? [] : around(u, pace * seconds + length + 30).filter((n) => n.u && n.u.escort?.ship !== u.id && !inConvoy(u, n.u)); // Dem Träger machen seine Begleiter Platz
+    const follow = u.squeezeFor > 0 ? 1 : convoyPace(u, angle);
+    let least = Infinity;
+    // Der bisherige Kurs, bevor die Schleife ihn überschreibt
+    const before = u.steerOffset;
+    for (const offset of COURSES) {
+      const [sin, cos] = [Math.sin(angle + offset), Math.cos(angle + offset)];
+      let cost = Math.abs(offset) * SAILING.detour + Math.abs(offset - before) * SAILING.steady;
+      let slow = follow;
+      const half = (length - width) / 2;
+      [ahead.hx, ahead.hz, ahead.r] = [sin * half, cos * half, width / 2];
+      for (const { c, u: n } of near) {
+        const [vx, vz, hx, hz] = courseOf(n!, c);
+        [other.hx, other.hz, other.r] = [hx, hz, c.r];
+        // Je Nachbar zählt nur der schlimmste Moment, sonst wiegt langes Nebeneinanderfahren schwerer als ein Zusammenstoß
+        let worst = 0;
+        for (let t = 0.8; t <= horizon; t += 0.8) {
+          [ahead.x, ahead.z] = [u.x + sin * pace * t, u.z + cos * pace * t];
+          [other.x, other.z] = [c.x + vx * t, c.z + vz * t];
+          const { distance } = gapBetween(ahead, other, gap);
+          if (distance >= margin) continue;
+          worst = Math.max(worst, ((margin - distance) / margin) * (SAILING.fear / (1 + t * 0.25)));
+          // Dicht vor dem Bug wird Fahrt weggenommen, statt aufzulaufen
+          const inFront = (c.x - u.x) * sin + (c.z - u.z) * cos;
+          if (distance < 1 && t < 3.3 && inFront > 0) slow = Math.min(slow, Math.max(0.15, (n!.speed / u.def.speed) * 0.8));
+        }
+        cost += worst;
+      }
+      const probe = Math.min(room, length * 0.5 + pace * 2.5);
+      if (offset && !lineIsFree(w, u.x, u.z, u.x + sin * probe, u.z + cos * probe, Math.min(width / 2, 4))) cost += SAILING.shore;
+      if (cost >= least) continue;
+      [least, u.steerOffset, u.steerPace] = [cost, offset, slow];
+    }
+  }
+  result.angle = angle + u.steerOffset;
+  result.pace = u.steerPace;
+  return result;
+}
+
 function decide(w: World, u: Unit, angle: number, room: number): void {
   const vehicle = Boolean(u.def.turnRate);
   const { width, length } = u.def.body;
   const front = length / 2;
   const look = Math.min(vehicle ? STEERING.look + u.speed * 0.7 : STEERING.lookInfantry, room + 0.4);
-  const neighbours = around(u, Math.max(look + front + 4, vehicle && u.speed > 1.5 ? STEERING.oncomingLook : 0));
+  const all = around(u, Math.max(look + front + 4, vehicle && u.speed > 1.5 ? STEERING.oncomingLook : 0));
+  // Wer im selben Trupp in dieselbe Richtung fährt, ist kein Hindernis: Dicht hinter ihm wird nur sein Tempo gehalten
+  const follow = vehicle && u.squeezeFor <= 0 ? columnPace(u, all, angle, room) : 1;
+  const neighbours = vehicle ? all.filter((n) => !n.u || !inColumn(u, n.u, angle)) : all;
   if (!neighbours.length) {
     u.steerOffset = 0;
-    u.steerPace = 1;
+    u.steerPace = follow;
     return;
   }
   const r = width / 2 + (vehicle ? STEERING.clearance : 0.12);
@@ -134,7 +245,34 @@ function decide(w: World, u: Unit, angle: number, room: number): void {
     // Schon geradeaus frei: mehr muss nicht geprüft werden.
     if (best > 0.98 && !(traffic && !amount)) break;
   }
+  u.steerPace = Math.min(u.steerPace, follow);
   if (u.steerOffset) u.steerSide = u.steerOffset > 0 ? 1 : -1;
+}
+
+/** Fährt der andere mit demselben Auftrag ungefähr in meine Richtung? */
+const inColumn = (u: Unit, n: Unit, angle: number): boolean =>
+  n.team === u.team && n.goalCell === u.goalCell && n.order === u.order && n.def.turnRate !== undefined && n.order !== 'idle' && !n.target && n.reverseFor <= 0 &&
+  n.def.speed > u.def.speed * STEERING.overtake && (n.speed > 0.8 || u.speed < 1.5 || n.steerPace > 0.3) && Math.cos(Math.atan2(n.goalX - n.x, n.goalZ - n.z) - angle) > 0.3;
+
+/** Abstand zum Vordermann in derselben Spur. */
+function columnPace(u: Unit, list: Neighbour[], angle: number, room: number): number {
+  const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+  let pace = 1;
+  // Fast am Platz: hineinfahren, sonst steht die ganze Reihe hinter ihm
+  if (room < STEERING.parkFrom) return 1;
+  for (const { u: n } of list) {
+    if (!n || !inColumn(u, n, angle)) continue;
+    const [dx, dz] = [n.x - u.x, n.z - u.z];
+    const along = dx * sin + dz * cos;
+    if (along <= 0.5 || Math.abs(dx * cos - dz * sin) > (n.def.body.width + u.def.body.width) / 2 + 0.25) continue;
+    // Sehen sich beide als Vordermann, etwa weil sich ihre Wege kreuzen, fährt der mit der kleineren Nummer
+    const back = Math.atan2(n.goalX - n.x, n.goalZ - n.z);
+    if (u.id < n.id && -dx * Math.sin(back) - dz * Math.cos(back) > 0) continue;
+    const gapTo = along - (n.def.body.length + u.def.body.length) / 2;
+    if (gapTo > 4) continue;
+    pace = Math.min(pace, Math.max(0.1, (n.speed / u.def.speed) * 0.92 + (gapTo - 1.2) * 0.22));
+  }
+  return pace;
 }
 
 /** Vorzeichen der Abweichung nach rechts, aus Sicht des Fahrers. */

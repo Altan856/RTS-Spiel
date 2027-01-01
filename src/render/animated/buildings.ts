@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { type Facing, facingAngle } from '../../core/facing';
 import { smoothstep } from '../../core/math';
-import type { BuildingType } from '../../data/buildings';
+import { BUILDINGS, type BuildingType } from '../../data/buildings';
 import { CRANE, type CraneLift, type Look, type SiteDef, SITES, siteOf, TOP_LANDS } from '../../data/construction';
 import type { Team } from '../../sim/types';
 import { type Deform, shadowMaterial } from '../fog';
@@ -34,6 +34,32 @@ const PHASES: Deform = {
       p.y = _a.z + (p.y - _a.z) * (1. - gone * gone);
     }`,
 };
+/** Wie `PHASES`, dazu eine Wandfarbe je Haus. */
+const HOUSE_PHASES: Deform = {
+  key: 'bauphasen-haus',
+  code: PHASES.code.replace('attribute float iDamage;', 'attribute float iDamage;\n    attribute vec4 iWall;\n    flat varying vec4 vWall;').replace('vDamage = iDamage;', 'vDamage = iDamage;\n      vWall = iWall;'),
+};
+
+/** Bruchstück: Jedes zeichnet das ganze Gebäude, der Shader lässt nur seinen Teil stehen. */
+const SHARDS: Deform = {
+  key: 'bruchstueck',
+  code: `
+    attribute vec4 _a;
+    attribute vec2 _b;
+    attribute vec4 iShard;
+    attribute vec4 iWall;
+    varying vec3 vLocal;
+    flat varying vec4 vShard;
+    flat varying vec4 vWall;
+    void deform(inout vec3 p, inout vec3 n) {
+      vLocal = p;
+      vShard = iShard;
+      vWall = iWall;
+      glowScale = 0.;
+      // Gerüst und Kran gehören nicht zum fertigen Haus
+      if (_b.y <= 1.) p = vec3(0., -30., 0.);
+    }`,
+};
 
 const CRANE_PARTS = ['mast', 'jib', 'trolley', 'cable', 'hook'] as const;
 /** Der Ausleger des Kraftwerk-Krans passt für Gebäude mit drei Zellen, größere bekommen einen längeren. */
@@ -55,6 +81,9 @@ interface Batches {
 
 /** Bewegte Teile eines Gebäudes in diesem Bild. */
 export interface BuildingMotion {
+  /** Zivilhäuser: Höhe gegenüber dem Modell und Wandfarbe mit Deckkraft. */
+  tall?: number;
+  wall?: readonly [number, number, number, number];
   /** Drehung von Radar oder Geschütz. */
   angle: number;
   pitch?: number;
@@ -80,6 +109,7 @@ export class BuildingRenderer {
   private readonly buildings = new Map<string, Batches>();
   private readonly crane: Record<(typeof CRANE_PARTS)[number] | 'ring' | 'traeger', InstanceBatch> & { modul?: InstanceBatch };
   private readonly rubble: InstanceBatch;
+  private readonly walls = new Map<string, Record<'stueck' | 'pfosten' | 'tor' | 'pfeiler', InstanceBatch>>();
   private readonly gates = new Map<string, THREE.Vector3>();
   /** Oberes Ende der Fahnenmasten. */
   private readonly flags = new Map<string, [number, number, number]>();
@@ -101,6 +131,43 @@ export class BuildingRenderer {
       traeger: one(models.baustelle.parts.traeger!.geometry, debris),
     };
     this.rubble = one(models.baustelle.parts.schutt!.geometry, debris);
+    // Ein Stapel entsteht schon jetzt, damit der Shader beim ersten Einsturz fertig ist
+    this.shardsOf('kraftwerk');
+  }
+
+  private readonly sources = new Map<string, Model>();
+  private readonly shards = new Map<string, InstanceBatch>();
+  private shardsOf(key: string): InstanceBatch | null {
+    const known = this.shards.get(key);
+    if (known) return known;
+    const model = this.sources.get(key);
+    if (!model) return null;
+    const material = surfaceMaterial(model.maps, { deform: SHARDS, walls: true, shards: true });
+    material.side = THREE.DoubleSide;
+    const batch = new InstanceBatch(this.scene, (model.parts.body ?? model.parts.building!).geometry, material, { receiveShadow: true, attributes: { iShard: 4, iWall: 4 } }, 12);
+    this.shards.set(key, batch);
+    return batch;
+  }
+
+  private keyOf(look: Look, type: BuildingType): string {
+    // Ist das Land noch nicht geladen, hilft das allgemeine Aussehen.
+    return this.buildings.has(look + type) ? look + type : this.buildings.has(type) ? type : this.stock + type;
+  }
+
+  /** Ein Bruchstück an seiner Stelle. `shard`: Seite in x und z, Stockwerk, Höhe eines Stockwerks im Modell. */
+  drawShard(look: Look, type: BuildingType, team: Team, at: THREE.Matrix4, shard: readonly [number, number, number, number], wall?: readonly number[]): void {
+    paintFor(team);
+    this.shardsOf(this.keyOf(look, type))?.push(at, ...shard, ...(wall ?? [1, 1, 1, 0]));
+  }
+
+  /** Abgesprengtes Oberteil, etwa der Turm einer Abwehranlage. false = dieses Gebäude hat keins. */
+  drawBlownTop(look: Look, type: BuildingType, team: Team, at: THREE.Matrix4): boolean {
+    const key = this.keyOf(look, type);
+    const batch = this.buildings.get(key);
+    if (!batch?.top || !this.tops[key]) return false;
+    paintFor(team);
+    this.drawTop(key, batch, at, { angle: 0 });
+    return true;
   }
 
   private phasing(): InstanceOptions {
@@ -109,13 +176,16 @@ export class BuildingRenderer {
 
   /** Nimmt ein Gebäude in einem bestimmten Aussehen auf. */
   private add(look: Look, type: BuildingType, model: Model): void {
+    this.sources.set(look + type, model);
     const { scene } = this;
     const { parts } = model;
     const phasing = this.phasing();
     const shadows = { castShadow: true, receiveShadow: true };
     const batches = (): Batches => {
       const { maps } = model;
-      const phased = surfaceMaterial(maps, { deform: PHASES, damage: true });
+      const civil = BUILDINGS[type].civil !== undefined;
+      const phased = surfaceMaterial(maps, civil ? { deform: HOUSE_PHASES, damage: true, walls: true } : { deform: PHASES, damage: true });
+      if (civil) phasing.attributes = { ...phasing.attributes, iWall: 4 };
       const solid = surfaceMaterial(maps);
       const moving = (name: string): InstanceBatch | null => (parts[name] ? new InstanceBatch(scene, parts[name].geometry, solid, shadows, 4) : null);
       return {
@@ -133,9 +203,19 @@ export class BuildingRenderer {
   }
 
   /** Gebäude eines nachgeladenen Landes. */
+  /** Land, dessen Modelle einspringen, solange andere noch laden. */
+  stock: Look = '';
+  private wallsOf(look: Look): ReturnType<typeof this.walls.get> {
+    return this.walls.get(look) ?? this.walls.get(this.stock);
+  }
+
   addLook(look: Look, assets: LookAssets): void {
     for (const [type, model] of assets.models) {
-      if (type in SITES) this.add(look, type as BuildingType, model);
+      if (type === 'mauer') {
+        const material = surfaceMaterial(model.maps);
+        const piece = (name: string): InstanceBatch => new InstanceBatch(this.scene, model.parts[name]!.geometry, material, { castShadow: true, receiveShadow: true }, 32);
+        this.walls.set(look, { stueck: piece('stueck'), pfosten: piece('pfosten'), tor: piece('tor'), pfeiler: piece('pfeiler') });
+      } else if (type in SITES) this.add(look, type as BuildingType, model);
       if (type === 'modul') {
         this.crane.modul = new InstanceBatch(this.scene, model.parts.modul!.geometry, surfaceMaterial(model.maps), { castShadow: true, receiveShadow: true }, 4);
       }
@@ -144,7 +224,7 @@ export class BuildingRenderer {
 
   private all(): InstanceBatch[] {
     const own = [...this.buildings.values()].flatMap((b) => [b.body, b.site, b.top, b.gun, b.gun2, b.radar, b.gate, ...b.spins.map((s) => s.batch)]).filter((b) => b !== null);
-    return [...own, ...Object.values(this.crane), this.rubble];
+    return [...own, ...[...this.walls.values()].flatMap((b) => Object.values(b)), ...Object.values(this.crane), this.rubble, ...this.shards.values()];
   }
 
   begin(): void {
@@ -160,14 +240,16 @@ export class BuildingRenderer {
     return this.flags.get(look + type) ?? this.flags.get(type);
   }
 
-  draw(look: Look, type: BuildingType, team: Team, x: number, y: number, z: number, facing: Facing, progress: number, motion: BuildingMotion): void {
+  /** `size`: andere Größe als im Bauplan, für die kleinen Stellungen einer Abwehranlage. Sie entstehen ohne eigenen Kran. */
+  draw(look: Look, type: BuildingType, team: Team, x: number, y: number, z: number, facing: Facing, progress: number, motion: BuildingMotion, size?: number): void {
     const lean = motion.lean ?? 0;
-    // Ist das Land noch nicht geladen, hilft das allgemeine Aussehen.
-    const key = this.buildings.has(look + type) ? look + type : type;
+    const key = this.keyOf(look, type);
     paintFor(team);
-    const batch = this.buildings.get(key)!;
-    pose(x, y, z, 1, 1, 1, lean, facingAngle(facing), lean * 0.6, base);
-    batch.body.push(base, progress, motion.damage ?? 0);
+    const batch = this.buildings.get(key);
+    if (!batch) return;
+    const s = size ?? BUILDINGS[type].scale ?? 1;
+    pose(x, y, z, s, s * (motion.tall ?? 1), s, lean, facingAngle(facing), lean * 0.6, base);
+    batch.body.push(base, progress, motion.damage ?? 0, ...(BUILDINGS[type].civil ? motion.wall ?? [1, 1, 1, 0] : []));
     const top = this.tops[key]?.top;
     const topIsThere = progress >= TOP_LANDS;
     if (top && topIsThere) this.drawTop(key, batch, pose(top.x, top.y, top.z, 1, 1, 1, 0, progress < 1 ? 0 : motion.angle, 0, local).premultiply(base), motion);
@@ -177,9 +259,34 @@ export class BuildingRenderer {
       batch.gate.push(pose(gate.x, gate.y, gate.z, 1, 1 - 0.93 * (motion.gate ?? 0), 1, 0, 0, 0, local).premultiply(base));
     }
     if (topIsThere) batch.spins.forEach((s, i) => s.batch.push(part.makeRotationZ((motion.spin ?? 0) * (1 - i * 0.13) + i).setPosition(s.at).premultiply(base)));
-    if (progress >= 1 || lean) return;
+    if (progress >= 1 || lean || size) return;
     batch.site.push(base, progress, 0);
     this.drawCrane(key, siteOf(type, look), batch, progress);
+  }
+
+  /** Pfosten einer Mauer. `rise`: wie weit das Stück schon steht, 0 bis 1. */
+  drawWallPost(look: Look, team: Team, x: number, y: number, z: number, rise: number, lean: number): void {
+    paintFor(team);
+    this.wallsOf(look)?.pfosten.push(pose(x, y, z, 1, rise, 1, lean, 0, lean * 0.7));
+  }
+
+  /** Torflügel, versinkt beim Öffnen im Boden. `open` 0 bis 1, `turn`: Richtung der Mauer. */
+  drawGateLeaf(look: Look, team: Team, x: number, y: number, z: number, turn: number, rise: number, open: number): void {
+    paintFor(team);
+    this.wallsOf(look)?.tor.push(pose(x, y - open * 2.04 * Math.max(1, rise), z, 1, rise, 1, 0, turn, 0));
+  }
+
+  drawGatePillar(look: Look, team: Team, x: number, y: number, z: number, turn: number, rise: number): void {
+    paintFor(team);
+    this.wallsOf(look)?.pfeiler.push(pose(x, y, z, 1, rise, 1, 0, turn, 0));
+  }
+
+  /** Wandstück zwischen zwei Feldern, folgt dem Gefälle. */
+  drawWallPiece(look: Look, team: Team, a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, rise: number, lean: number): void {
+    const [dx, dz] = [b.x - a.x, b.z - a.z];
+    const flat = Math.hypot(dx, dz);
+    paintFor(team);
+    this.wallsOf(look)?.stueck.push(pose((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, 1, rise, flat / 2, -Math.atan2(b.y - a.y, flat), Math.atan2(dx, dz), lean));
   }
 
   /** Oberteil samt Rohren und Radar an einer beliebigen Stelle, auch am Kranhaken. */

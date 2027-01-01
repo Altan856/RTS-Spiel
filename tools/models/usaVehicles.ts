@@ -359,7 +359,7 @@ function scoutHelicopter(): ModelSource {
   // Heck mit ummanteltem Rotor
   m.use('lack', 'H').box(0.18, 1.5, 0.5, { at: [0, 0.35, -5.05], top: [0.7, 0.8], shift: [0, -0.15], bevel: 0.03 }).box(0.16, 1.0, 0.24, { at: [0, 0.3, -4.2], bevel: 0.03 }).box(0.16, 0.2, 0.9, { at: [0, 0.18, -4.6], bevel: 0.03 }).box(0.16, 0.2, 0.9, { at: [0, 1.2, -4.6], bevel: 0.03 });
   m.use('metall', '#0e1011').cylinder(0.44, 0.44, 0.06, 20, { at: [-0.03, 0.76, -4.62], rot: [0, 0, -Math.PI / 2], bevel: 0 });
-  for (let k = 0; k < 5; k++) m.use('metall', STEEL).box(0.03, 0.82, 0.09, { at: [0.05, 0.76 - 0.41, -4.62], rot: [0, 0, 0], bevel: 0 }).box(0.03, 0.09, 0.82, { at: [0.06, 0.72, -4.62], rot: [(k * Math.PI) / 5, 0, 0], bevel: 0 });
+  m.tailRotor([0.055, 0.76, -4.62], [0, 1, 2, 3, 4, 5, 6].map((k) => (k * Math.PI * 2) / 7), 0.41, 0.09, STEEL);
   // Drehkanone am Kinn und Sensorkugel
   m.use('metall', DARK).cylinder(0.15, 0.15, 0.14, 10, { at: [0, -0.26, 1.5] }).cylinder(0.05, 0.04, 0.85, 8, { at: [0, -0.24, 1.55], ...along, bevel: 0 });
   m.use('lack', DEEP).lathe([[0, -0.16], [0.12, -0.1], [0.16, 0], [0.12, 0.1], [0, 0.16]], 12, { at: [0, -0.1, 2.45] });
@@ -404,7 +404,7 @@ function attackHelicopter(): ModelSource {
     m.use('licht', s > 0 ? '#42e07a' : '#ff4030', 1, 0.9).box(0.07, 0.06, 0.1, { at: [s * 2.86, 0.58, -0.4], bevel: 0 }).set({ glow: 0 });
   }
   m.use('lack', 'H').box(0.16, 1.7, 0.9, { at: [0, 0.95, -5.4], top: [0.8, 0.65], shift: [0, -0.4], bevel: 0.03 });
-  for (let k = 0; k < 4; k++) m.use('metall', DARK).box(0.035, 1.0, 0.15, { at: [0.3, 2.1, -5.7], rot: [0.4 + k * 1.4, 0, 0], bevel: 0 });
+  m.tailRotor([0.3, 2.1, -5.7], [0, 1, 2, 3].map((k) => 0.4 + (k * Math.PI) / 2), 1.0, 0.15, DARK);
   // Bugsensoren und Kettenkanone
   m.use('lack', DEEP).box(0.5, 0.34, 0.36, { at: [0, 0.0, 3.5], bevel: 0.08 }).box(0.34, 0.26, 0.3, { at: [0, 0.34, 3.4], bevel: 0.07 });
   m.use('glas', '#2a7f9c', 1, 0.35).box(0.18, 0.16, 0.02, { at: [0.12, 0.08, 3.69], bevel: 0 }).box(0.16, 0.12, 0.02, { at: [0, 0.4, 3.56], bevel: 0 }).set({ glow: 0 });
@@ -460,10 +460,19 @@ function stealthFighter(): ModelSource {
 function stealthBomber(): ModelSource {
   const BLACK = '#3a3e42';
   const m = new Mesh();
-  const half: P2[] = [[0, -1.7], [0.95, -2.35], [2.55, -1.15], [3.0, -1.75], [3.05, -1.35], [0.75, 1.4], [0, 2.9]];
-  const rim = [...half.slice(1, -1).map(([x, z]): P2 => [-x, z]).reverse(), [0, 2.9] as P2, ...half.slice(1, -1).reverse(), [0, -1.7] as P2].reverse();
-  m.use('lack', BLACK).loft(rim, -0.06, rim.map(([x, z]): P2 => [x * 0.42, z * 0.5]), 0.46, { bevel: 0.01 });
-  m.use('lack', '#2c3033').loft(rim.map(([x, z]): P2 => [x * 0.5, z * 0.6]), -0.32, rim, -0.06, { bevel: 0.01 });
+  // Aus lauter einfachen Flächen: Mittelteil, zwei Außenflügel und die Zacken der Hinterkante
+  const shade = '#2c3033';
+  const centre: P2[] = [[-0.95, -1.85], [0.95, -1.85], [0.95, 1.15], [0, 2.95], [-0.95, 1.15]];
+  m.use('lack', BLACK).loft(centre, -0.05, [[-0.42, -1.25], [0.42, -1.25], [0.46, 0.45], [0, 1.5], [-0.46, 0.45]], 0.5, { bevel: 0.012 });
+  m.use('lack', shade).loft([[-0.5, -1.5], [0.5, -1.5], [0.5, 0.75], [0, 1.9], [-0.5, 0.75]], -0.34, centre, -0.05, { bevel: 0.012 });
+  m.use('lack', shade).loft([[-0.55, -1.86], [0, -2.5], [0.55, -1.86]], -0.05, [[-0.4, -1.86], [0, -2.36], [0.4, -1.86]], 0.05, { bevel: 0 });
+  for (const s of SIDES) {
+    // Der Flügel reicht bis unter die Schräge des Mittelteils, so bleibt keine Fuge
+    const heights = [0.3, 0.02, 0.02, 0.3];
+    m.use('lack', BLACK).loft(mirror([[0.5, -1.84], [3.1, -1.72], [3.2, -1.32], [0.5, 1.62]], s), -0.05, mirror([[0.5, -1.55], [3.04, -1.68], [3.1, -1.36], [0.5, 0.95]], s), s > 0 ? heights : [...heights].reverse(), { bevel: 0.008 });
+    m.use('lack', shade).loft(mirror([[0.5, -1.6], [2.7, -1.6], [2.75, -1.35], [0.5, 1.2]], s), -0.2, mirror([[0.5, -1.84], [3.1, -1.72], [3.2, -1.32], [0.5, 1.62]], s), -0.05, { bevel: 0.008 });
+    m.use('lack', shade).loft(mirror([[0.95, -1.8], [1.5, -2.42], [2.05, -1.77]], s), -0.05, mirror([[1.05, -1.8], [1.5, -2.3], [1.95, -1.77]], s), 0.05, { bevel: 0 });
+  }
   m.use('glas', '#3a3010');
   shell(m, [[0.34, 0.5], [0.3, 1.25]], [0.4, 0.28], [[0.16, 0.6], [0.12, 0.95]], [0.66, 0.58], 0.01);
   for (const s of SIDES) {

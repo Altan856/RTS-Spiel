@@ -1,3 +1,4 @@
+import { GRID, SEA_ROOM } from '../src/map/terrain';
 import { harvestRoom } from '../src/sim/units';
 import { cellAt, WORLD } from '../src/map/terrain';
 import { isBlocked } from '../src/sim/pathing';
@@ -19,8 +20,9 @@ export function findProblems(w: World): string[] {
   for (const u of w.units) {
     const name = `${u.type} ${u.id} bei t=${w.time.toFixed(1)}`;
     if (![u.x, u.y, u.z, u.heading, u.turret, u.hp, u.speed].every(Number.isFinite)) problems.push(`${name}: keine Zahl`);
-    // Flugzeuge der Generalsfähigkeiten kommen von draußen
-    if (!u.sortie && (u.x < 0 || u.z < 0 || u.x > WORLD || u.z > WORLD)) problems.push(`${name}: außerhalb der Karte`);
+    // Flugzeuge der Generalsfähigkeiten und Transportflugzeuge kommen von draußen, letztere dürfen sich aber nicht entfernen
+    const out = u.def.hauler ? 110 : 0;
+    if (!u.sortie && (u.x < -out || u.z < -out || u.x > WORLD + out || u.z > WORLD + out)) problems.push(`${name}: außerhalb der Karte`);
     if (u.hp > u.maxHp + 0.001) problems.push(`${name}: zu viele Lebenspunkte`);
     if (u.cargo < 0 || u.cargo > harvestRoom(w, u) + 0.001) problems.push(`${name}: Ladung ${u.cargo}`);
   }
@@ -59,4 +61,17 @@ export function playMatch(difficulty: Difficulty, seed: number): { world: World;
     mostUnits = Math.max(mostUnits, world.units.length);
   }
   return { world, problems, mostUnits };
+}
+
+/** Kleinster Winkel zwischen zwei Richtungen. */
+export const angleBetween = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+/** Zelle mitten auf dem freien Wasser: rundum möglichst viel Platz, möglichst nah an der Kartenmitte. */
+export function openWater(): number {
+  let [best, most] = [0, -1];
+  for (let i = 0; i < SEA_ROOM.length; i++) {
+    const score = SEA_ROOM[i]! * 1000 - Math.hypot((i % GRID) - GRID / 2, Math.floor(i / GRID) - GRID / 2);
+    if (score > most) [best, most] = [i, score];
+  }
+  return best;
 }
