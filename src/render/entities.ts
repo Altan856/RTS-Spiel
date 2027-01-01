@@ -1281,11 +1281,22 @@ const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
       const { renderer, model } = c.kind === 'pilot' ? pilots : c.kind === 'besatzung' ? this.soldiers.get('fahrer')! : this.soldierOf(c.team, 'schuetze');
       let p = this.captivePoses.get(c.id);
       if (!p) this.captivePoses.set(c.id, (p = newSoldierPose(x, z, c.id, c.heading)));
-      const walking = c.jail !== null;
-      moveSoldier(model, p, { x, z, heading: c.heading, turret: c.heading, speed: 0, engaged: false, doing: c.flee ? 'fliehen' : walking ? 'abgefuehrt' : c.kind === 'verwundet' ? 'verwundet' : 'ergeben' }, dt);
+      const walking = c.jail !== null || c.to !== undefined;
+      moveSoldier(model, p, { x, z, heading: c.heading, turret: c.heading, speed: 0, engaged: false, doing: c.flee ? 'fliehen' : c.hoist ? 'seil' : c.to !== undefined ? 'frei_gehen' : walking ? 'abgefuehrt' : c.kind === 'verwundet' ? 'verwundet' : 'ergeben' }, dt);
       // Wer aus der Luke klettert, springt erst vom Panzer herunter
       const out = c.flee ? clamp(1 - (w.time - c.lands) / CAPTIVES.crew.climb, 0, 1) : 0;
-      renderer.draw(c.team, p, heightAt(x, z) + 2 * Math.sqrt(out), p.heading);
+      const wave = c.sea ? rideWaves(x, z, c.heading, 2, 2) : null;
+      const foot = wave ? SEA_LEVEL + wave.y + 0.22 : heightAt(x, z) + 2 * Math.sqrt(out);
+      const heli = c.hoist && w.units.find((o) => o.id === c.hoist!.by);
+      if (heli) {
+        // Am Seil hinauf in den Hubschrauber, das Seil kommt erst herunter
+        const k = clamp((c.hoist!.k - 0.25) / 0.75, 0, 1);
+        const top = heli.y - 1.3;
+        const at = lerp(foot, top - 1.2, k);
+        this.rope.push(pose(x, heli.y - (heli.y - at - 1.4) * clamp(c.hoist!.k / 0.25, 0, 1), z, 1, (heli.y - at - 1.4) * clamp(c.hoist!.k / 0.25, 0, 1), 1));
+        renderer.draw(c.team, p, at, p.heading + k * 3);
+      } else renderer.draw(c.team, p, foot, p.heading);
+      if (wave) this.raftBatch.push(pose(x, SEA_LEVEL + wave.y + 0.12, z, 0.62, 0.62, 0.62, wave.pitch, c.heading, wave.roll));
     }
     for (const id of this.captivePoses.keys()) if (!seen.has(id)) this.captivePoses.delete(id);
   }
@@ -1464,11 +1475,11 @@ const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
   /** Der Pilot kommt mit dem Schleudersitz heraus und schwebt davon. Reine Kulisse. */
   private drawEjected(r: Wreck, from: { x: number; y: number; z: number }, dt: number): void {
     // Bordjets und unbemannte Maschinen haben keinen
-    if (UNITS[r.type].crew || r.age < CAPTIVES.seat.delay || r.age > 14 || r.id % 4 === 0) return;
+    if ((UNITS[r.type].crew && r.type !== 'bordjet') || r.age < CAPTIVES.seat.delay || r.age > 19 || r.id % 4 === 0) return;
     const t = r.age - CAPTIVES.seat.delay;
     // Dieselbe Bahn, mit der das Spiel den Landepunkt bestimmt
     const { x, y, z } = seatPath(from, r.heading, t);
-    if (y < heightAt(x, z) + 0.2) return;
+    if (y < Math.max(SEA_LEVEL, heightAt(x, z)) + 0.2) return;
     if (t < 0.45 && dt > 0) this.effects.seatRocket(x, y, z);
     const open = clamp((t - 0.6) / 0.5, 0, 1);
     if (open > 0) {

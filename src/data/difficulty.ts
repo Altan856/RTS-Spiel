@@ -1,6 +1,6 @@
-/** Die Nummern bleiben wegen alter Spielstände, wie sie sind: „Normal“ kam später dazu und hat die 3. Reihenfolge in `LEVELS`. */
-export type Difficulty = 0 | 1 | 2 | 3;
-export const LEVELS: readonly Difficulty[] = [0, 3, 1, 2];
+/** Die Nummern bleiben wegen alter Spielstände, wie sie sind: „Normal“ (3) und „Erfahren“ (4) kamen später dazu. Reihenfolge in `LEVELS`. */
+export type Difficulty = 0 | 1 | 2 | 3 | 4;
+export const LEVELS: readonly Difficulty[] = [0, 3, 4, 1, 2];
 
 export interface DifficultyDef {
   name: string;
@@ -37,6 +37,7 @@ export interface DifficultyDef {
 export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
   0: { name: 'Leicht', income: 0.65, firstWave: 300, waveGap: 95, waveSize: 4, firstMost: 5, tactics: false, raids: false, airstrikeEvery: 0, turnsUntil: Infinity, turnGap: 110, crowd: 0.7, fleet: 0.4, superweapon: false },
   3: { name: 'Normal', income: 1, firstWave: 260, waveGap: 95, waveSize: 6, firstMost: 8, tactics: true, raids: true, airstrikeEvery: 240, turnsUntil: Infinity, turnGap: 110, crowd: 0.75, fleet: 0.7, superweapon: true, oneFront: { pause: 70, longest: 170, fleet: 480 } },
+  4: { name: 'Erfahren', income: 1, firstWave: 245, waveGap: 88, waveSize: 6, firstMost: 9, tactics: true, raids: true, airstrikeEvery: 225, turnsUntil: Infinity, turnGap: 95, crowd: 0.76, fleet: 0.7, superweapon: true, oneFront: { pause: 32, longest: 200, fleet: 400 } },
   1: { name: 'Hart', income: 1, firstWave: 230, waveGap: 82, waveSize: 6, firstMost: 9, tactics: true, raids: true, airstrikeEvery: 210, turnsUntil: 780, turnGap: 80, crowd: 0.78, fleet: 0.7, superweapon: true },
   2: { name: 'Sehr schwer', income: 1.5, firstWave: 130, waveGap: 55, waveSize: 8, firstMost: 16, tactics: true, raids: true, airstrikeEvery: 130, turnsUntil: 0, turnGap: 0, crowd: 1, fleet: 1.1, superweapon: true },
 };

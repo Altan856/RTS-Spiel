@@ -3,7 +3,7 @@ import type { UnitType } from './units';
 
 export const CAPTIVES = {
   /** Aus diesen Flugzeugen kommt der Pilot mit dem Schleudersitz heraus. Bei Hubschraubern überlebt er mit dieser Wahrscheinlichkeit den Absturz. */
-  ejects: ['sperber', 'habicht'] as readonly UnitType[],
+  ejects: ['sperber', 'habicht', 'bordjet'] as readonly UnitType[],
   helicopters: ['falke', 'adler'] as readonly UnitType[],
   helicopterLuck: 0.5,
   /** Schleudersitz: Drift nach vorn und zur Seite, Sinkrate und Höhe, in der der Schirm aufgeht. Darstellung und Spiel rechnen damit. */
@@ -28,6 +28,13 @@ export const CAPTIVES = {
   /** Panzer, denen der Turm nicht wegfliegt: So oft steigt noch einer aus, so weit rennt er weg, so schnell, und so lange braucht er aus der Luke. */
   crew: { share: 0.9, run: [7, 11], pace: 5.4, climb: 0.7, delay: 0.5 },
   revived: 0.4,
+  /** Piloten halten länger durch, im Wasser auf ihrer Rettungsinsel. */
+  pilotFor: 170,
+  /**
+   * Rettung mit dem Transporthubschrauber: So nah muss er sein, so lange dauert das Hochziehen, von so weit her kommt ein freier von selbst,
+   * diesen Abstand hält er dann von feindlicher Flugabwehr, und so viele Piloten passen hinein. `walk`: Schritttempo zum Flugzeug.
+   */
+  rescue: { reach: 3.4, seconds: 1.9, near: 14, auto: 420, shy: 12, seats: 4, walk: 3.2, unload: 0.7, home: 9 },
   /** Ein Kamerad zieht den Verletzten erst aus der Schusslinie: so lange und so schnell, weg vom nächsten Gegner in dieser Nähe. */
   drag: { seconds: 2.8, pace: 1.35, from: 45, behind: 1.15 },
   /** So viele Ausbrecher greifen höchstens wieder zur Waffe, wenn das Gefängnis fällt. */

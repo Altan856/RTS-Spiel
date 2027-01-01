@@ -105,7 +105,7 @@ export const MARKING = { bonus: 1.18, seconds: 1.5 } as const;
 export const ESCORT = { ring: 8, second: 1.5, ahead: 26, aside: 20, gather: 95, leash: 90, guardFrom: 3, guardShare: 0.34, swing: 0.14, late: 42, pace: 0.94, wait: 0.72, arrive: 5, room: 3, catchUp: 0.12, lead: 55, slowest: 0.12, /** So nah am Platz (Anteil der Länge) reicht es beim Ankern. */ near: 0.55, /** Wasser zwischen zwei Trägern nebeneinander. */ sister: 12 } as const;
 
 /** Schiffsformation: Wasser zwischen zwei Schiffen nebeneinander und hintereinander. */
-export const FLEET = { abreast: 15, astern: 12, /** So dicht liegen die gemerkten Punkte im Kielwasser der Kolonne, und so viele höchstens. */ stride: 4, wake: 160, /** So weit voraus steuert jeder in der Kolonne. */ look: 26, /** Liegt eines daneben, versucht es nach so vielen Sekunden noch einmal. */ again: 5 } as const;
+export const FLEET = { /** So weit um den Verband halten Geleitschiffe von selbst nach Gegnern Ausschau. */ watch: 80,  abreast: 15, astern: 12, /** So dicht liegen die gemerkten Punkte im Kielwasser der Kolonne, und so viele höchstens. */ stride: 4, wake: 160, /** So weit voraus steuert jeder in der Kolonne. */ look: 26, /** Liegt eines daneben, versucht es nach so vielen Sekunden noch einmal. */ again: 5 } as const;
 
 export const BATTLE_LINE = { together: 66, sight: 128, distance: 27, gap: 6, slide: 34, pace: 0.36, join: 40, room: 4, /** So weit dreht sich eine bestehende Linie je Neuberechnung höchstens (Bogenmaß). */ swing: 0.012 };
 
@@ -350,6 +350,8 @@ export const ALERT = {
   helpMates: 48,
   /** So viele Sekunden setzen Helfer nach, auch weit weg vom eigenen Platz, und so lange ist ein Schütze im Nebel zu sehen. */
   helpFor: 9,
+  /** Schiffe liegen weit auseinander: So weit hören sie den Hilferuf, im selben Verband und sonst, und so weit dürfen sie dafür weg. */
+  ships: { fleet: 170, near: 105, leash: 150 },
   leashHelp: 60,
   spottedFor: 4,
 };

@@ -335,6 +335,9 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 222. Jets bewegen Ruder, Kanzel, Bombenschacht und Fahrwerk, Nachbrenner, Einschusslöcher, Flügelbruch, Gleitbomben mit Flügeln, Bremsschirm, Pilot steigt aus
 - [x] 223. Schiffe: Bugwelle, Gischt über dem Vordeck, Matrosen auf allen Kriegsschiffen mit Alarm und Löschtrupp, Flaggen und Signallampe im Verband
 - [x] 224. Boden: Kommandant in der Turmluke, Jubel nach dem Fall großer Ziele, Nachladetrupp an der Raketenabwehr, Gabelstapler, Fahnen schlagen bei Explosionen
+- [x] 225. Schiffe verteidigen sich gegenseitig, auch in der Fahrt und ohne Formation
+- [x] 226. Bomben fallen länger und sind größer, mit Schweif. Neue Stufe „Erfahren“ zwischen Normal und Hart
+- [x] 227. Piloten mit dem Transporthubschrauber retten, auch aus dem Wasser. Sie geben danach einem Flugzeug einen Rang
 - [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 

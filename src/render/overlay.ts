@@ -557,7 +557,8 @@ function drawTowns(ctx: CanvasRenderingContext2D, stage: Stage, w: World): void 
 function drawCaptives(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, alpha: number): void {
   const w = s.world;
   for (const c of w.captives) {
-    if (w.time < c.lands || !isVisibleAt(w, c.x, c.z)) continue;
+    // Eigene Piloten sieht man immer, ihr Funkgerät verrät den Ort. Wer schon gerettet ist, braucht kein Zeichen mehr
+    if (w.time < c.lands || c.to !== undefined || (!isVisibleAt(w, c.x, c.z) && !(c.kind === 'pilot' && allied(w, c.team, HUMAN)))) continue;
     const [x, y] = stage.toScreen(lerp(c.prevX, c.x, alpha), (c.jail === null && c.kind === 'verwundet' ? 1.6 : 3) + heightAt(c.x, c.z), lerp(c.prevZ, c.z, alpha));
     const own = allied(w, c.team, HUMAN);
     const color = own ? '#7fd0ff' : '#ffd35a';

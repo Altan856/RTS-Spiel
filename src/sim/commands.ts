@@ -27,6 +27,7 @@ import { UNITS, type UnitType } from '../data/units';
 import { builderAt, buildersOf, isBuilder, startBuilding } from './builders';
 import { learn } from './career';
 import { fireRamp } from './missiles';
+import { aimRescue } from './rescue';
 import { launchSuperweapon } from './superweapons';
 import { CELL, cellAt, SEA_CELLS } from '../map/terrain';
 import { atShore, canBoard, evacuate, findShelter, freeRoom, isInfantry, letOut, orderEnter, startDrop, whoFits } from './houses';
@@ -170,6 +171,7 @@ function carryOut(w: World, team: Team, c: Command): string {
     case 'move':
     case 'attackMove': {
       const units = c.type === 'move' ? withEscorts(w, ownUnits(w, team, c.units)) : ownUnits(w, team, c.units);
+      aimRescue(w, units, c.x, c.z);
       const planes = ownPlanes(w, team, c.units);
       if (planes.length) {
         const problem = launchAirlift(w, team, c.x, c.z, planes);

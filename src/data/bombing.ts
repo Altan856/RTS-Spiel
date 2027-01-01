@@ -11,13 +11,13 @@ export const BOMBING = {
   /** Hoch oben sieht das Radar sie von weitem: Flugabwehrraketen und Flak reichen dort so viel weiter, höchstens bis `most`. */
   radar: { kinds: ['sam', 'flak'] as readonly WeaponKind[], factor: 1.5, most: 86 },
   /** Fallzeit: Sekunden mal Wurzel der Höhe. */
-  fall: 0.42,
+  fall: 0.64,
   /** Anteil der Fluggeschwindigkeit, den die Bombe im Fallen mitnimmt. Um diesen Weg wird früher ausgeklinkt. */
-  carry: 0.5,
+  carry: 0.36,
   /** Gleitbomben der Jets: Mit ausgeklappten Flügeln segeln sie so weit, und der Bomber dreht ab, bevor er über dem Ziel ist. */
-  glide: { lead: 38, seconds: 2.7 },
+  glide: { lead: 38, seconds: 4.4 },
   /** Beladene Bomber sind träge: Anteil der üblichen Wirkung von Täuschkörpern und Ausweichmanövern. */
-  sluggish: 0.52,
+  sluggish: 0.62,
   /** Flak trifft so hoch oben eher mit Glück: Anteil ihres üblichen Schadens. */
   flakHigh: 0.55,
   /** Störsender: Je weiterer Bomber in diesem Umkreis steigt die Chance, dass eine Rakete danebengeht. */
@@ -27,15 +27,17 @@ export const BOMBING = {
   /** Ab dieser Schieflage zum Ziel wird noch nicht ausgeklinkt. */
   aim: 0.3,
   /** Eine Bombe ist klein und schnell: Treffer, die sie aushält, und Anteil der üblichen Trefferchance der Abfangraketen. */
-  bomb: { toughness: 1, agile: 0.58, size: 0.55 },
+  bomb: { toughness: 1, agile: 0.52, size: 0.55 },
   /** Gegen fallende Bomben feuert die Abwehr so viel schneller als sonst. */
-  haste: 2.4,
+  haste: 1.7,
+  /** Frühestens so viele Sekunden vor dem Einschlag wird eine Bombe getroffen, also schon hoch am Himmel. */
+  from: 3,
   /** So viele Abfangraketen bekommt eine Bombe höchstens, wenn genug da sind. */
   perBomb: 2,
   /** So tief wird eine Bombe noch getroffen. */
   lowest: 3,
   /** Schnellfeuer und Flak gegen alles, was vom Himmel fällt: Trefferchance je Feuerstoß, Pause dazwischen, Reichweite und Höhe. */
-  guns: { chance: { gatling: 0.24, flak: 0.14 } as Partial<Record<WeaponKind, number>>, every: 0.32, reach: 24, height: 21, from: 1.3 },
+  guns: { chance: { gatling: 0.16, flak: 0.1 } as Partial<Record<WeaponKind, number>>, every: 0.32, reach: 24, height: 21, from: 2.4 },
   /** Der Abfangschild schießt auch auf Bomber, hebt sich dabei aber so viele Raketen für Bomben und Raketen auf. */
   hunter: { keep: 8, weapon: { kind: 'sam', damage: 58, cooldown: 1.2, range: 56, sure: 40, muzzle: { forward: 0.6, height: 3.4, side: 0.5 } } },
   /** Täuschkörper der gerufenen Flugzeuge. */

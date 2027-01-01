@@ -284,7 +284,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
     armor: 'air', builtAt: 'flugfeld', sight: 36, turnRate: 2.4, limit: 4, loiter: { radius: 5.5, pace: 0.36 }, stealth: 0.38, marks: 26,
   },
   lastenheli: {
-    name: 'Transporthubschrauber', text: 'Fliegt acht Soldaten über jedes Hindernis. Sie seilen sich am Ziel ab.', cost: 800, buildTime: 13, hp: 380, speed: 11, radius: 2.1, body: { width: 8, length: 9 },
+    name: 'Transporthubschrauber', text: 'Fliegt acht Soldaten über jedes Hindernis. Sie seilen sich am Ziel ab. Holt außerdem abgesprungene Piloten, auch aus dem Wasser. Sie geben danach einem Flugzeug einen Rang.', cost: 800, buildTime: 13, hp: 380, speed: 11, radius: 2.1, body: { width: 8, length: 9 },
     armor: 'air', builtAt: 'flugfeld', sight: 12, turnRate: 2.6, carries: { room: 13 },
   },
   frachter: {

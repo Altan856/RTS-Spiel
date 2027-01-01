@@ -1,10 +1,12 @@
 /** Festnehmen, abführen, einsperren, retten und ausbrechen. Gefangene sind keine Einheiten: Niemand zielt auf sie, und sie nehmen keine Befehle an. */
 import { CAPTIVES as C, type CaptiveKind } from '../data/captives';
+import { SEA_LEVEL } from '../data/map';
 import { cellAt, heightAt, SEA_CELLS, WORLD } from '../map/terrain';
 import { distAt, fieldToCell, freeCellNear, inFront, isBlocked, nextWaypoint } from './pathing';
 import { execute } from './commands';
 import { earn } from './income';
 import type { Building, Captive, Team, Unit, World } from './types';
+import { stepRescue, toJet } from './rescue';
 import { allied, spawnUnit } from './world';
 
 const UNREACHED = 65535;
@@ -17,8 +19,11 @@ export const jailFor = (w: World, team: Team, x: number, z: number): Building | 
 
 export function addCaptive(w: World, kind: CaptiveKind, team: Team, x: number, z: number, heading: number, wait = 0): void {
   if (w.captives.filter((c) => c.jail === null).length >= C.most) return;
-  if (x < 4 || z < 4 || x > WORLD - 4 || z > WORLD - 4 || SEA_CELLS[cellAt(x, z)]) return;
-  w.captives.push({ id: w.nextId++, kind, team, x, z, prevX: x, prevZ: z, heading, lands: w.time + wait, until: w.time + wait + C.lieFor, jail: null, by: null, grip: 0, waypoint: null, repathIn: 0 });
+  if (x < 4 || z < 4 || x > WORLD - 4 || z > WORLD - 4) return;
+  // Im Wasser überlebt nur ein Pilot, er hat eine Rettungsinsel dabei
+  const sea = SEA_CELLS[cellAt(x, z)] === 1;
+  if (sea && kind !== 'pilot') return;
+  w.captives.push({ ...(sea && { sea }), id: w.nextId++, kind, team, x, z, prevX: x, prevZ: z, heading, lands: w.time + wait, until: w.time + wait + (kind === 'pilot' ? C.pilotFor : C.lieFor), jail: null, by: null, grip: 0, waypoint: null, repathIn: 0 });
 }
 
 /** Schleudersitz: Hier und dann kommt der Pilot am Fallschirm herunter. Dieselbe Bahn zeichnet die Darstellung. */
@@ -35,9 +40,10 @@ export function ejectPilot(w: World, u: Unit, wreckId: number, crash: { x: numbe
   if (C.ejects.includes(u.type)) {
     if (wreckId % 4 === 0) return;
     const S = C.seat;
-    let t = S.riseFor + (u.y + 1 + S.rise - heightAt(u.x, u.z) - 0.2) / S.fall;
+    const floor = (x: number, z: number): number => Math.max(SEA_LEVEL, heightAt(x, z));
+    let t = S.riseFor + (u.y + 1 + S.rise - floor(u.x, u.z) - 0.2) / S.fall;
     const spot = seatPath(u, u.heading, t);
-    t += (heightAt(u.x, u.z) - heightAt(spot.x, spot.z)) / S.fall;
+    t += (floor(u.x, u.z) - floor(spot.x, spot.z)) / S.fall;
     const { x, z } = seatPath(u, u.heading, t);
     addCaptive(w, 'pilot', u.team, x, z, u.heading, t + S.delay);
   } else if (C.helicopters.includes(u.type) && w.rng.next() < C.helicopterLuck) addCaptive(w, 'pilot', u.team, crash.x + w.rng.centered() * 5, crash.z + w.rng.centered() * 5, u.heading, 2.6);
@@ -75,10 +81,22 @@ function flee(w: World, c: Captive, dt: number): void {
 }
 
 export function stepCaptives(w: World, dt: number): void {
+  stepRescue(w, dt);
   if (!w.captives.length) return;
   for (const c of w.captives) {
     [c.prevX, c.prevZ] = [c.x, c.z];
     if (w.time < c.lands) continue;
+    if (c.to !== undefined) {
+      toJet(w, c, dt);
+      continue;
+    }
+    // Der Hubschrauber, der ihn hochzog, ist weg: Er fällt zurück
+    if (c.hoist && !w.units.some((u) => u.id === c.hoist!.by && !u.dead && u.rescue === c.id)) c.hoist = undefined;
+    if (c.hoist) continue;
+    if (c.kind === 'pilot' && !c.waits) {
+      c.waits = true;
+      w.emit({ type: 'captive', what: 'wartet', kind: c.kind, team: c.team, x: c.x, z: c.z, amount: 0 });
+    }
     if (c.flee) {
       flee(w, c, dt);
       continue;
@@ -88,7 +106,7 @@ export function stepCaptives(w: World, dt: number): void {
       continue;
     }
     if (c.jail !== null) walk(w, c, dt);
-    if (!c.gone) meet(w, c, dt);
+    if (!c.gone && !c.sea) meet(w, c, dt);
     if (!c.gone && c.jail === null && w.time > c.until) c.gone = true;
   }
   if (w.captives.some((c) => c.gone)) w.captives = w.captives.filter((c) => !c.gone);

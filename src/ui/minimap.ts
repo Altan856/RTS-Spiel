@@ -182,7 +182,7 @@ export class Minimap {
     }
     // Gefangene, die noch keiner hat: weißes Fähnchen, damit man sie findet
     for (const c of w.captives) {
-      if (c.jail !== null || w.time < c.lands || !isVisibleAt(w, c.x, c.z)) continue;
+      if (c.jail !== null || c.to !== undefined || w.time < c.lands || (!isVisibleAt(w, c.x, c.z) && !(c.kind === 'pilot' && allied(w, c.team, HUMAN)))) continue;
       const [x, y, r] = [c.x * this.perUnit, c.z * this.perUnit, 7 + Math.sin(w.time * 5) * 2];
       ctx.fillStyle = allied(w, c.team, HUMAN) ? '#7fd0ff' : '#ffffff';
       ctx.beginPath();

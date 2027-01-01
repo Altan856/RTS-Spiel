@@ -540,6 +540,9 @@ export function withinWatch(w: World, u: Unit, t: Entity, keeps: boolean): boole
   return u.rival?.by === t && w.time < u.rival.until && out < answer;
 }
 
+/** Nummer des Führungsschiffs, daran erkennt sich ein Verband. Wer allein fährt, ist sein eigener. */
+const fleetOf = (u: Unit): number => u.escort?.ship ?? u.id;
+
 /** Getroffene Einheiten wehren sich, und die ganze Gruppe kämpft mit: Nachbarn, der eigene Trupp und alle aus derselben Formation. */
 function callForHelp(w: World, t: Entity, source: Entity): void {
   // Wer schießt, verrät sich: Auch aus dem Nebel heraus ist der Schütze kurz zu sehen
@@ -548,12 +551,17 @@ function callForHelp(w: World, t: Entity, source: Entity): void {
   if (t.kind === 'unit' && w.time - t.calledAt < 0.8) return;
   if (t.kind === 'unit') t.calledAt = w.time;
   for (const u of w.units) {
+    // Wer schon zu Hilfe eilt, bleibt dran, solange geschossen wird
+    if (u.target && w.time < u.helpUntil && u.def.armor === 'ship' && allied(w, u.team, t.team)) u.helpUntil = w.time + ALERT.helpFor;
     if (!allied(w, u.team, t.team) || u.dead || u.target || u.flight || u.stance !== 'frei' || !u.def.weapon) continue;
     // Wer nur fahren soll, fährt weiter. Wartende und kämpfend Vorrückende greifen ein
-    if (u.order !== 'idle' && u.order !== 'attackMove') continue;
+    // Geleitschiffe greifen auch mitten in der Fahrt ein und kehren danach auf ihren Platz zurück
+    const sails = t.kind === 'unit' && t.def.armor === 'ship' && u.def.armor === 'ship';
+    const fleet = sails && t.kind === 'unit' && u.team === t.team && fleetOf(u) === fleetOf(t);
+    if (u.order !== 'idle' && u.order !== 'attackMove' && !(fleet && (u.escort || (u.leads && !u.def.squadron)) && u.order === 'move')) continue;
     const away = Math.hypot(u.x - t.x, u.z - t.z);
     const mate = t.kind === 'unit' && u.team === t.team && ((u.squad !== 0 && u.squad === t.squad) || (u.formation !== '' && t.formation !== ''));
-    if (u !== t && away > (mate ? ALERT.helpMates : ALERT.help)) continue;
+    if (u !== t && away > (fleet ? ALERT.ships.fleet : sails ? ALERT.ships.near : mate ? ALERT.helpMates : ALERT.help)) continue;
     u.helpUntil = w.time + ALERT.helpFor;
     if (effectFrom(u, u.def.weapon.kind, source)) u.target = source;
     // Kann er den Angreifer nicht treffen, sucht er sich sofort ein anderes Ziel in der Nähe

@@ -68,7 +68,7 @@ function remembered(): MatchChoice {
     const old = JSON.parse(loadText(KEY) ?? '{}') as Partial<MatchChoice> & { levels?: number };
     const s = { ...START, ...old };
     // Das frühere „Normal“ heißt jetzt „Hart“. Wer es zuletzt gewählt hatte, bekommt die neue mittlere Stufe
-    if (old.levels !== LEVELS.length && s.difficulty === 1) s.difficulty = 3;
+    if ((old.levels ?? 3) < 4 && s.difficulty === 1) s.difficulty = 3;
     const known =
       s.mode in MODES && Array.isArray(s.slots) && s.slots.every((o) => (o.country === null || o.country in COUNTRIES) && (o.general === null || o.general in GENERALS)) &&
       s.country in COUNTRIES && s.general in GENERALS && (s.foeCountry === null || s.foeCountry in COUNTRIES) && (s.foe === null || s.foe in GENERALS) &&

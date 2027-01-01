@@ -3,11 +3,13 @@
  * Kommt ein Gegner nah genug, laufen sie ihm entgegen und kehren danach auf ihren Platz zurück.
  */
 import { clamp, wrapAngle } from '../core/math';
-import { ESCORT, FLEET, type Shape } from '../data/rules';
+import { ALERT, ESCORT, FLEET, type Shape } from '../data/rules';
 import { cellAt, SEA_ROOM, WORLD } from '../map/terrain';
 import { standHere } from './orders';
 import { fieldToCell, lineIsFree } from './pathing';
+import { effectFrom } from './combat';
 import type { Unit, World } from './types';
+import { allied, isHuman, isSeen } from './world';
 import { moveTowards } from './units';
 
 const E = ESCORT;
@@ -252,6 +254,19 @@ function offset(ship: Unit, u: Unit): { ahead: number; aside: number } {
   return { ahead: dx * Math.sin(h) + dz * Math.cos(h), aside: dx * Math.cos(h) - dz * Math.sin(h) };
 }
 
+/** Geleitschiff hält Ausschau: Kommt ein bewaffneter Gegner dem Verband nah, greift es ein, bevor der erste Schuss fällt. */
+function lookOut(w: World, u: Unit, ship: Unit, dt: number): void {
+  const beat = (t: number): number => Math.floor(t + (u.id % 10) / 10);
+  if (beat(w.time) === beat(w.time - dt) || !u.def.weapon) return;
+  let least: number = FLEET.watch;
+  for (const o of w.units) {
+    if (o.dead || !o.def.weapon || allied(w, o.team, u.team) || o.flight || !effectFrom(u, u.def.weapon.kind, o) || (isHuman(w, u.team) && !w.revealAll && !isSeen(w, o, u.team))) continue;
+    const d = Math.min(Math.hypot(o.x - ship.x, o.z - ship.z), Math.hypot(o.x - u.x, o.z - u.z));
+    if (d < least) [least, u.target] = [d, o];
+  }
+  if (u.target) u.helpUntil = w.time + ALERT.helpFor;
+}
+
 /**
  * Hält den Platz im Ring. false = kein Geleit oder gerade im Gefecht, dann gilt die übliche Bewegung.
  * Unterwegs steuert jeder einen Punkt weit VOR seinem Platz an. So dreht niemand um: Wer zurückhängt, holt auf, wer zu weit vorn ist, wird nur langsamer.
@@ -269,9 +284,11 @@ export function keepStation(w: World, u: Unit, dt: number): boolean {
     standHere(u);
     return false;
   }
-  // Wer dem Träger zu nahe kommt, wird bekämpft, aber niemand jagt über das halbe Meer
-  if (u.target && u.order !== 'move') {
-    if (Math.hypot(u.target.x - ship.x, u.target.z - ship.z) < E.leash) {
+  const helps = w.time < u.helpUntil;
+  if (!u.target && u.stance === 'frei' && !u.def.squadron && u.order !== 'move') lookOut(w, u, ship, dt);
+  // Wer dem Verband zu nahe kommt oder einen Partner angreift, wird bekämpft, aber niemand jagt über das halbe Meer
+  if (u.target && (u.order !== 'move' || helps)) {
+    if (Math.hypot(u.target.x - ship.x, u.target.z - ship.z) < (helps ? ALERT.ships.leash : E.leash)) {
       u.pace = undefined;
       return false;
     }

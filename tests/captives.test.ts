@@ -33,7 +33,7 @@ describe('Gefangene', () => {
     expect(w.captives[0]!.jail).toBe(prison!.id);
     const before = w.earned[0];
     run(w, 40);
-    expect(what).toEqual(['verhaftet', 'eingeliefert']);
+    expect(what).toEqual(['wartet', 'verhaftet', 'eingeliefert']);
     expect(prison!.inmates).toEqual([{ kind: 'pilot', team: 1 }]);
     expect(w.earned[0] - before).toBeGreaterThan(CAPTIVES.reward.pilot);
     expect(w.captives.length).toBe(0);

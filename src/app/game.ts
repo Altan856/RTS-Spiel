@@ -101,6 +101,8 @@ function openingView(w: World, team: Team): [number, number] {
 export class Game {
   readonly session = new Session(createBackdrop());
   readonly view: GameView;
+  /** Wann zuletzt ein abgesprungener Pilot gemeldet wurde. */
+  private pilotTold = -99;
   private readonly audio: GameAudio;
   private readonly actions: Actions;
   private readonly pointer: PointerInput;
@@ -1083,7 +1085,17 @@ export class Game {
           break;
         }
         if (e.team !== HUMAN) break;
-        if (e.what === 'verhaftet') note('FESTGENOMMEN', '#ffd35a');
+        if (e.what === 'wartet') {
+          if (w.time - this.pilotTold > 25) {
+            this.pilotTold = w.time;
+            this.session.ping = { x: e.x, z: e.z, time: w.time };
+            this.showToast('Dein Pilot ist abgesprungen! Ein Transporthubschrauber kann ihn holen', true, 5);
+          }
+        } else if (e.what === 'geborgen') note('GEBORGEN', '#7fd0ff');
+        else if (e.what === 'eingestiegen') {
+          this.showToast('Geretteter Pilot übernimmt ein Flugzeug: +1 Rang', true);
+          this.audio.play('rank');
+        } else if (e.what === 'verhaftet') note('FESTGENOMMEN', '#ffd35a');
         else if (e.what === 'eingeliefert') {
           note(`+${e.amount}`, '#ffd35a');
           this.showToast(`${who} eingeliefert: +${e.amount}`, true);

@@ -122,7 +122,7 @@ const sizeOf = (t: Threat): number => (isBomb(t) ? traitsOf(t).size! : t.kind ==
 /** Alles, was gerade in der Luft und abfangbar ist, das Dringendste zuerst. */
 function threats(w: World): Threat[] {
   const list: Threat[] = [];
-  for (const b of w.bombs) if ((b.path || b.drop) && !b.shotDown && b.t <= INTERCEPT.from + 2.5) list.push(b);
+  for (const b of w.bombs) if ((b.path || b.drop) && !b.shotDown && b.t <= (b.drop ? BOMBING.from : INTERCEPT.from) + 2.5) list.push(b);
   for (const p of w.projectiles) if (STOPPABLE[p.kind] && !p.shotDown && !p.lost && p.distance > INTERCEPT.shortest && !(p.target.kind === 'unit' && p.target.def.armor === 'air')) list.push(p);
   // Schwere zuerst, dann das, was am schnellsten einschlägt
   return list.sort((a, b) => Number(isHeavy(b)) - Number(isHeavy(a)) || secondsLeft(a) - secondsLeft(b));
@@ -145,13 +145,14 @@ function engage(w: World, from: Entity, def: ShieldDef, t: Threat): boolean {
   const start: [number, number, number] = [from.x, from.y + def.height, from.z];
   // Treffpunkt: so früh wie möglich, aber dort, wo die Rakete dann wirklich ist
   const until = isQuick(t) ? INTERCEPT.until * 0.4 : INTERCEPT.until;
-  let meet = min(left - (isQuick(t) ? 0.2 : 0.5), INTERCEPT.from);
+  const earliest = isDrop(t) ? BOMBING.from : INTERCEPT.from;
+  let meet = min(left - (isQuick(t) ? 0.2 : 0.5), earliest);
   let point = threatAt(t, max(meet, until));
   let seconds = 0;
   for (let i = 0; i < 4; i++) {
     const way = Math.sqrt(sq(point[0] - start[0]) + sq(point[1] - start[1]) + sq(point[2] - start[2]));
     seconds = max(isQuick(t) ? 0.25 : 0.45, (way * 1.12) / def.speed);
-    meet = min(left - seconds, INTERCEPT.from);
+    meet = min(left - seconds, earliest);
     if (meet < until) return false;
     point = threatAt(t, meet);
   }

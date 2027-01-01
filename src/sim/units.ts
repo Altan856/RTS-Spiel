@@ -229,7 +229,7 @@ function stepFighter(w: World, u: Unit, dt: number): void {
     gather(w, u, dt);
     return;
   }
-  if (u.order === 'move') {
+  if (u.order === 'move' && !((u.escort || u.leads) && u.target && w.time < u.helpUntil)) {
     const moving = !moveTowards(w, u, u.goalX, u.goalZ, (wide) => fieldToCell(w, u.goalCell, wide), dt);
     if (!moving) standHere(u);
     if (u.passingTarget && !u.passingTarget.dead) fight(w, u, u.passingTarget, dt, moving);
@@ -374,7 +374,7 @@ function scan(w: World, u: Unit): void {
   const found = findTarget(w, u, weapon, reach, (t) => t.def.weapon !== undefined || (t.kind === 'building' && t.civil) || distanceTo(u, t) < weapon.range + 2);
   if (found && (!u.target || distanceTo(u, u.target) > weapon.range)) u.target = found;
   // Wartende Einheiten lassen sich nicht beliebig weit weglocken.
-  const leash = w.time < u.helpUntil ? ALERT.leashHelp : w.time - u.lastHit < 6 ? ALERT.leashHit : ALERT.leash;
+  const leash = w.time < u.helpUntil ? (swims(u) ? ALERT.ships.leash : ALERT.leashHelp) : w.time - u.lastHit < 6 ? ALERT.leashHit : ALERT.leash;
   if (u.order === 'idle' && u.target && Math.hypot(u.x - u.homeX, u.z - u.homeZ) > leash) u.target = null;
 }
 

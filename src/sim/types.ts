@@ -218,6 +218,11 @@ export interface Unit extends EntityBase {
   stray?: 'jagt' | 'sturz' | 'weg';
   /** Führt eine Schiffsformation an, auch ohne Träger. `slowest`: Tempo, bei dem alle mitkommen. */
   leads?: { shape: 'linie' | 'kolonne' | 'karree'; slowest: number; /** Kielwasser der Kolonne: x und z im Wechsel, das Neueste zuletzt. */ track?: number[]; start?: number };
+  /** Transporthubschrauber: Pilot, den er gerade holt, wie viele schon an Bord sind, und wohin er sie bringt. */
+  rescue?: number;
+  pilots?: number;
+  bringTo?: number;
+  unloadIn?: number;
   /** Schiff mit eigenem Befehl des Spielers: Es schließt sich keinem Träger von selbst an. */
   apart?: boolean;
   sortie: Sortie | null;
@@ -620,6 +625,14 @@ export interface Captive {
   /** Soldat, der gerade von selbst hingeht. */
   sent?: number;
   gone?: boolean;
+  /** Pilot im Wasser, sitzt auf einer Rettungsinsel. */
+  sea?: boolean;
+  /** Wird gerade von diesem Hubschrauber hochgezogen, Anteil 0 bis 1. */
+  hoist?: { by: number; k: number };
+  /** Gemeldet, dass er auf Rettung wartet. */
+  waits?: boolean;
+  /** Gerettet: geht zu diesem Flugzeug und gibt ihm einen Rang. */
+  to?: number;
 }
 
 /** Kiste auf der Karte: Vorräte oder zwei Panzer. */
@@ -667,7 +680,7 @@ export type GameEvent =
   /** Ein Gebäude hat Geld eingebracht. */
   | { type: 'income'; building: Building; amount: number }
   /** Gefangene. `team`: Seite, die festnimmt oder rettet. */
-  | { type: 'captive'; what: 'verhaftet' | 'eingeliefert' | 'gerettet' | 'ausgetauscht' | 'ausbruch' | 'keinPlatz'; kind: CaptiveKind; team: Team; x: number; z: number; amount: number }
+  | { type: 'captive'; what: 'verhaftet' | 'eingeliefert' | 'gerettet' | 'ausgetauscht' | 'ausbruch' | 'keinPlatz' | 'wartet' | 'geborgen' | 'eingestiegen'; kind: CaptiveKind; team: Team; x: number; z: number; amount: number }
   /** Verbündete Computer greifen zugleich an. */
   | { type: 'jointAttack'; team: Team }
   | { type: 'missileReady'; team: Team; stock: number }

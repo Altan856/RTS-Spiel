@@ -69,3 +69,51 @@ describe('Schiffe in Formation', () => {
     expect(rest.every((u) => !u.escort && !u.leads && !u.formation)).toBe(true);
   });
 });
+
+describe('Verteidigung auf See', () => {
+  const attack = (w: World, victim: Unit): Unit[] => {
+    const foes = [0, 1, 2].map((i) => spawnUnit(w, 'zerstoerer', 1, victim.x + 62, victim.z - 20 + i * 26, { heading: -1.57 }));
+    execute(w, 1, { type: 'attack', units: ids(foes), target: victim.id });
+    return foes;
+  };
+  const fighting = (w: World, seconds: number): number => {
+    const fired = new Set<number>();
+    w.emit = (e) => void (e.type === 'shot' && e.shooter.team === 0 && fired.add(e.shooter.id));
+    run(w, seconds);
+    return fired.size;
+  };
+
+  it('wird ein Partner angegriffen, kämpfen die anderen mit und kehren danach zurück', () => {
+    const { w, ships } = fleet('linie');
+    run(w, 35);
+    const victim = [...ships].sort((a, b) => b.x - a.x)[0]!;
+    const foes = attack(w, victim);
+    expect(fighting(w, 30)).toBeGreaterThanOrEqual(4);
+    for (const f of foes) if (!f.dead) destroy(w, f, null);
+    run(w, 45);
+    const left = ships.filter((u) => !u.dead);
+    expect(left.every((u) => !u.target)).toBe(true);
+    expect(left.filter((u) => u.escort || u.leads).length).toBe(left.length);
+  });
+
+  it('auch während der Fahrt und ohne Formation', () => {
+    const moving = fleet('linie');
+    run(moving.w, 35);
+    execute(moving.w, 0, { type: 'move', units: ids(moving.ships), x: 260, z: 520 });
+    run(moving.w, 6);
+    const foes = attack(moving.w, [...moving.ships].sort((a, b) => b.x - a.x)[0]!);
+    const helped = new Set<number>();
+    for (let t = 0; t < 90; t++) {
+      run(moving.w, 0.5);
+      for (const u of moving.ships) if (u.target) helped.add(u.id);
+    }
+    expect(helped.size).toBeGreaterThanOrEqual(4);
+    expect(foes.filter((f) => f.dead).length).toBeGreaterThanOrEqual(2);
+    // Danach geht die Fahrt weiter
+    expect(moving.ships.filter((u) => !u.dead).every((u) => u.order === 'move')).toBe(true);
+    const loose = fleet('linie');
+    execute(loose.w, 0, { type: 'formation', units: ids(loose.ships), on: false });
+    attack(loose.w, [...loose.ships].sort((a, b) => b.x - a.x)[0]!);
+    expect(fighting(loose.w, 45)).toBeGreaterThanOrEqual(2);
+  });
+});

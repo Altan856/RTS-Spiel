@@ -56,7 +56,7 @@ describe('Bomber', () => {
     const { w, hq, count } = arena();
     wing(w, hq, 1);
     let falling = 0;
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 115; i++) {
       run(w, 0.1);
       for (const b of w.bombs) if (b.drop && b.drop.seconds > 1) falling++;
     }

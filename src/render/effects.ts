@@ -1921,12 +1921,14 @@ export class Effects {
         const [x, y, z] = bombAt(b, t);
         const [nx, ny, nz] = bombAt(b, t - 0.03);
         const flat = Math.hypot(nx - x, nz - z);
-        const size = b.kind === 'napalm' ? 1 : 0.7;
+        const size = b.kind === 'napalm' ? 1.3 : 1.15;
+        // Dünner heller Schweif, damit man sie auch von weit oben fallen sieht
+        this.ribbons.extend(b, x, y, z, 0.32, 1.1, [0.95, 0.96, 0.98, 0.5]);
         const [tilt, course] = [Math.atan2(y - ny, flat || 1e-3), Math.atan2(b.x - b.drop.x, b.z - b.drop.z)];
         this.bombBatch.push(pose(x, y, z, size, size, size, tilt, course));
         // Gleitbomben der Jets klappen kurz nach dem Ausklinken Flügel aus
         const open = clamp((b.drop.seconds - t - JET.glider.after) / JET.glider.unfold, 0, 1);
-        if (b.kind === 'jet' && open > 0) this.gliderWings.push(pose(x, y + 0.1, z, open, 1, 1, tilt, course));
+        if (b.kind === 'jet' && open > 0) this.gliderWings.push(pose(x, y + 0.12, z, open * 1.35, 1.35, 1.35, tilt, course));
         continue;
       }
       const ground = heightAt(b.x, b.z);
