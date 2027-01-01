@@ -171,6 +171,18 @@ export class Minimap {
     for (const b of w.buildings) if (b.type === 'hq' && isSeen(w, b)) this.badge(b.x, b.z, colors[b.team]!);
     const dot = (isCompact() ? MAP_DOTS.compact : MAP_DOTS.unit) * px;
     for (const u of w.units) if (isSeen(w, u)) this.mark(u, dot, this.session.selection.has(u) ? '#ffffff' : colors[u.team]!);
+    // Artillerie des Gegners, die gerade geschossen hat, blinkt
+    for (const u of w.units) {
+      if (u.dead || (u.betrayed ?? 0) < w.time || allied(w, u.team, HUMAN)) continue;
+      const beat = (w.time * 1.6) % 1;
+      ctx.globalAlpha = 1 - beat;
+      ctx.strokeStyle = '#ff5a3c';
+      ctx.lineWidth = 1.5 * px;
+      ctx.beginPath();
+      ctx.arc(u.x * this.perUnit, u.z * this.perUnit, (2.5 + beat * 7) * px, 0, 7);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
     for (const s of w.superStrikes) {
       ctx.strokeStyle = Math.sin(w.time * 9) > 0 ? '#fff' : '#ff4a35';
       ctx.lineWidth = 3;

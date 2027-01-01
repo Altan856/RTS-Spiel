@@ -1,7 +1,7 @@
 /** Raketen mit echter Flugbahn: Start, Bogen, Einschlag, und die Abwehr, die ihnen entgegenfliegt. */
 import { clamp, lerp, sq, wrapAngle } from '../core/math';
 import { BOMBING } from '../data/bombing';
-import { INTERCEPT, type MissileKind, MISSILES, MAGAZINES, RAMP, type ShieldDef, SHIELDS, STOPPABLE } from '../data/missiles';
+import { CATCHER, INTERCEPT, type MissileKind, MISSILES, MAGAZINES, RAMP, type ShieldDef, SHIELDS, STOPPABLE } from '../data/missiles';
 import { RULES } from '../data/rules';
 import { CELL, heightAt, WORLD } from '../map/terrain';
 import type { Bomb, Building, Entity, Interceptor, Team, Threat, Unit, World } from './types';
@@ -219,6 +219,12 @@ export function stepMissiles(w: World, dt: number): void {
 
   const incoming = threats(w);
   if (incoming.length) fireAtFalling(w, incoming);
+  for (const u of w.units) {
+    if (u.type !== 'schirm' || u.dead || u.stun > 0) continue;
+    u.shield = min(CATCHER.stock, (u.shield ?? CATCHER.stock) + dt / CATCHER.every);
+    u.shieldIn = max(0, (u.shieldIn ?? 0) - dt);
+    if (u.shield >= 1 && u.shieldIn <= 0) catchOne(w, u, incoming);
+  }
   const batteries = w.buildings.filter((b) => b.type === 'abfang' && working(w, b));
   const cars = w.units.filter(inPosition);
   if (!batteries.length && !cars.length) return;
@@ -276,6 +282,28 @@ function fireAtFalling(w: World, incoming: Threat[]): void {
     if (u.flight || u.houseId || !u.def.weapon) continue;
     const skill = Math.max(chance[u.def.weapon.kind] ?? 0, ...(u.def.mounts ?? []).map((m) => chance[m.weapon.kind] ?? 0));
     if (skill) fire(u, skill);
+  }
+}
+
+/** Abfangpanzer: ein Feuerstoß auf die Rakete, die als Nächstes einschlägt. */
+function catchOne(w: World, u: Unit, incoming: Threat[]): void {
+  const { reach, interval, skill, from, until } = CATCHER;
+  for (const t of incoming) {
+    const left = secondsLeft(t);
+    if (isGone(t) || isHeavy(t) || left > from || left < until || allied(w, teamOf(t), u.team)) continue;
+    const [ix, iz] = impactOf(t);
+    if (sq(ix - u.x) + sq(iz - u.z) > sq(reach) || !menaces(w, t, u.team)) continue;
+    const [x, y, z] = threatAt(t, left);
+    u.shield! -= 1;
+    u.shieldIn = interval;
+    u.turret = Math.atan2(x - u.x, z - u.z);
+    const hit = w.rng.next() < skill * easeOf(t);
+    w.emit({ type: 'skyFire', x: u.x + Math.sin(u.turret) * 1.4, y: u.y + 3.2, z: u.z + Math.cos(u.turret) * 1.4, to: { x, y, z }, hit });
+    if (!hit) return;
+    t.hits = (t.hits ?? 0) + 1;
+    if (t.hits >= toughnessOf(t)) t.shotDown = true;
+    w.emit({ type: 'missileDown', team: u.team, x, y, z, kind: t.kind, down: t.shotDown === true, size: sizeOf(t) });
+    return;
   }
 }
 

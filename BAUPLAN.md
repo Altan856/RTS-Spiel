@@ -353,7 +353,7 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 240. Minikarte neu gezeichnet: schärfer, mit Zeichen für Truppenarten, Städte und Hauptquartiere
 - [x] 241. Mauern höher und kugelfest, Soldaten stehen darauf und schießen
 - [x] 242. Mehr Bauplatz und echte, gut sichtbare Berge
-- [ ] 243. Gegen Raketen: aufgelockerte Formation, Warnkreise mit Ausweichen, Abfangpanzer, Gegenfeuer
+- [x] 243. Gegen Raketen: aufgelockerte Formation, Warnkreise mit Ausweichen, Abfangpanzer, Gegenfeuer
 - [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 

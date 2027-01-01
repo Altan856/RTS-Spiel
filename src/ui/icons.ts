@@ -64,6 +64,7 @@ export const KIND_ICONS = {
 
 export const SHAPE_ICONS = {
   linie: line('<path fill="currentColor" d="M1.5 6h3v3h-3zM7 6h3v3h-3zM12.5 6h3v3h-3zM18 6h3v3h-3z"/><path d="M4 12h3v3h-3zM10.5 12h3v3h-3zM17 12h3v3h-3z"/>'),
+  offen: line('<path fill="currentColor" d="M2 3h3v3H2zM10.5 3h3v3h-3zM19 3h3v3h-3z"/><path d="M6.2 10.5h3v3h-3zM14.8 10.5h3v3h-3zM2 18h3v3H2zM10.5 18h3v3h-3zM19 18h3v3h-3z"/>'),
   kolonne: line('<path fill="currentColor" d="M7 1.5h3v3h-3zM13.5 1.5h3v3h-3z"/><path d="M7 7.5h3v3h-3zM13.5 7.5h3v3h-3zM7 13.5h3v3h-3zM13.5 13.5h3v3h-3zM7 19.5h3v3h-3zM13.5 19.5h3v3h-3z"/>'),
   karree: line('<path fill="currentColor" d="M3 3h3v3h-3zM10.5 3h3v3h-3zM18 3h3v3h-3zM3 10.5h3v3h-3zM18 10.5h3v3h-3zM3 18h3v3h-3zM10.5 18h3v3h-3zM18 18h3v3h-3z"/><path d="M10.5 10.5h3v3h-3z"/>'),
   aus: line('<path d="M6 6l12 12M18 6L6 18"/>'),

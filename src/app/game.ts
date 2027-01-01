@@ -1199,6 +1199,13 @@ export class Game {
         this.armyCall.show(`${e.team === HUMAN ? 'Deine Verstärkung ist da' : 'Der Gegner bekommt Verstärkung'}: ${e.count} ${landConnected ? 'Kämpfer' : 'Schiffe'}`, e.team === HUMAN, () => this.actions.visit(e.x, e.z));
         if (e.team === HUMAN) for (const squad of new Set(w.units.slice(-e.count).map((u) => u.squad).filter(Boolean))) this.actions.groupSquad(squad);
         break;
+      case 'salvoWarning': {
+        // Gezeigt wird, was eigene Leute betrifft oder gerade im Blick ist
+        const near = (o: { x: number; z: number; team: Team }): boolean => allied(w, o.team, HUMAN) && Math.hypot(o.x - e.x, o.z - e.z) < e.radius + 8;
+        const ours = !allied(w, e.team, HUMAN) && (w.units.some((u) => !u.dead && near(u)) || w.buildings.some(near));
+        if (ours || isVisibleAt(w, e.x, e.z)) this.session.warnings.push({ x: e.x, z: e.z, radius: e.radius, from: w.time, until: w.time + e.seconds });
+        break;
+      }
       case 'truce':
         if (e.left) this.showToast(`Noch ${e.left} Sekunden Frieden`, true, 5);
         else {

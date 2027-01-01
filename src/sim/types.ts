@@ -202,6 +202,13 @@ export interface Unit extends EntityBase {
   refit: number;
   /** Träger: Das Deck brennt, schon gemeldet. */
   ablaze?: boolean;
+  /** Werfer: Stelle, auf die die nächste Salve geht, ab wann und bis wann. */
+  salvo?: { x: number; z: number; at: number; until: number };
+  /** Soldat läuft aus einem Einschlagkreis, oder liegt bis zu diesem Zeitpunkt flach. */
+  dodge?: { x: number; z: number; cell: number; until: number } | null;
+  prone?: number;
+  /** Geschütz hat sich beim Schießen verraten, bis dahin sieht es der Gegner auf der Karte. */
+  betrayed?: number;
   /** Flugabwehr: Platz hinter den kämpfenden Panzern. */
   cover?: { x: number; z: number; cell: number; until: number } | null;
   /** Platz in der Schlachtlinie, solange zwei Flotten kämpfen. */
@@ -221,7 +228,7 @@ export interface Unit extends EntityBase {
   /** Bordjet, dessen Träger gesunken ist: kämpft allein weiter und nimmt keine Befehle mehr an. `sturz`: am Ende auf ein Ziel, `weg`: von der Karte. */
   stray?: 'jagt' | 'sturz' | 'weg';
   /** Führt eine Schiffsformation an, auch ohne Träger. `slowest`: Tempo, bei dem alle mitkommen. */
-  leads?: { shape: 'linie' | 'kolonne' | 'karree'; slowest: number; /** Kielwasser der Kolonne: x und z im Wechsel, das Neueste zuletzt. */ track?: number[]; start?: number };
+  leads?: { shape: Shape; slowest: number; /** Kielwasser der Kolonne: x und z im Wechsel, das Neueste zuletzt. */ track?: number[]; start?: number };
   /** Transporthubschrauber: Pilot, den er gerade holt, wie viele schon an Bord sind, und wohin er sie bringt. */
   rescue?: number;
   pilots?: number;
@@ -689,6 +696,8 @@ export type GameEvent =
   | { type: 'missileLaunch'; team: Team; x: number; y: number; z: number; kind: 'marsch'; to: { x: number; z: number }; seconds: number }
   /** Friedenszeit: `left` Sekunden übrig, 0 = vorbei. */
   | { type: 'truce'; left: number }
+  /** Hier schlagen gleich Raketen ein. */
+  | { type: 'salvoWarning'; team: Team; x: number; z: number; radius: number; seconds: number }
   /** Feldschlacht: Die einmalige Verstärkung trifft ein. */
   | { type: 'reserve'; team: Team; x: number; z: number; count: number }
   /** Eine Armee marschiert in Sichtweite auf oder ein Trägerverband läuft aus. */
@@ -814,6 +823,8 @@ export interface World {
   repairFields: RepairField[];
   superStrikes: SuperStrike[];
   scans: Scan[];
+  /** Stellen, an denen gleich Raketen einschlagen. */
+  dangers?: { x: number; z: number; radius: number; team: Team; by: number; until: number }[];
   /** Feldschlacht: Stärke jeder Armee zu Beginn. */
   battle?: { start: PerTeam<number>; size: BattleSize; reserves: Team[] };
   /** Ereignisse und Siegziel, null in Kampagne und Einführung. */

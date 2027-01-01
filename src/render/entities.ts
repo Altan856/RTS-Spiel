@@ -72,7 +72,7 @@ const HELICOPTERS = ['falke', 'adler', 'drohne', 'lastenheli', 'langdrohne', 'sp
 type TurretType = Exclude<keyof typeof TURRETS, 'lift' | 'radar'>;
 const isTurret = (type: string): type is TurretType => type in TURRETS && type !== 'lift' && type !== 'radar';
 const STAND_INS: Partial<Record<string, string>> = {
-  bordjet: 'sperber', sturzdrohne: 'sperber', sprengboot: 'patrouille', kamikaze: 'falke', sprengwagen: 'fuchs', technical: 'fuchs', transporter: 'fuchs', taifun: 'hagel', kuppel: 'hagel', lastenheli: 'falke', spaeher: 'falke', langdrohne: 'falke', glutwerfer: 'hagel', lichtlanze: 'stachel', wuestenjaeger: 'fuchs', donnerkeil: 'hagel', bergpanzer: 'bulle', railpanzer: 'bulle', kampfgespann: 'fuchs', jaguar: 'bulle', schlachtschiff: 'kreuzer',
+  bordjet: 'sperber', sturzdrohne: 'sperber', sprengboot: 'patrouille', kamikaze: 'falke', sprengwagen: 'fuchs', technical: 'fuchs', transporter: 'fuchs', taifun: 'hagel', kuppel: 'hagel', schirm: 'stachel', lastenheli: 'falke', spaeher: 'falke', langdrohne: 'falke', glutwerfer: 'hagel', lichtlanze: 'stachel', wuestenjaeger: 'fuchs', donnerkeil: 'hagel', bergpanzer: 'bulle', railpanzer: 'bulle', kampfgespann: 'fuchs', jaguar: 'bulle', schlachtschiff: 'kreuzer',
   scharfschuetze: 'schuetze', moerser: 'rakete', sanitaeter: 'schuetze', pionier: 'schuetze', kommando: 'schuetze', offizier: 'schuetze',
 };
 /** Nachbarfelder einer Mauer, die ersten vier zeigen nach vorn, die anderen vier genau entgegengesetzt. */
@@ -113,7 +113,7 @@ const isJet = (type: UnitType): type is JetType => (JETS as readonly string[]).i
 type HelicopterType = (typeof HELICOPTERS)[number];
 const isHelicopter = (type: UnitType): type is HelicopterType => (HELICOPTERS as readonly string[]).includes(type);
 /** Diese Fahrzeuge hinterlassen Kettenspuren. */
-const TRACKED: ReadonlySet<UnitType> = new Set(['bulle', 'walze', 'koloss', 'haubitze', 'stachel', 'bulldozer', 'glutwerfer', 'bergpanzer', 'railpanzer']);
+const TRACKED: ReadonlySet<UnitType> = new Set(['bulle', 'walze', 'koloss', 'haubitze', 'stachel', 'schirm', 'bulldozer', 'glutwerfer', 'bergpanzer', 'railpanzer']);
 
 interface Fallen {
   type: SoldierName;
@@ -591,6 +591,7 @@ export class EntityRenderer {
   private activityOf(w: World, u: Unit, p: SoldierPose): ClipName | undefined {
     if (u.fall > 0) return u.onRope ? 'seil' : 'schirm';
     if (u.speed > 0.5) return undefined;
+    if ((u.prone ?? 0) > w.time) return 'hinwerfen';
     const react = this.reacts.get(u);
     if (react && this.time < react.until) return react.clip;
     if (u.order === 'idle' && w.captives.some((c) => c.puller === u.id)) return 'ziehen';

@@ -1,4 +1,5 @@
 /** Verhalten der Einheiten in einem Zeitschritt: bewegen, kämpfen, sammeln. */
+import { salvoReady } from './shelling';
 import { findCover, isAirGuard } from './cover';
 import { DAMAGE_CONTROL } from '../data/ships';
 import { EVENT_RULES, STYLES } from '../data/variety';
@@ -218,6 +219,21 @@ function stepFighter(w: World, u: Unit, dt: number): void {
     }
   }
 
+  // Raketen im Anflug: aus dem Kreis laufen oder flach hinwerfen
+  if (u.dodge) {
+    const { x, z, cell, until } = u.dodge;
+    if (w.time < until && !moveTowards(w, u, x, z, (wide) => fieldToCell(w, cell, wide), dt)) {
+      relaxTurret(u, dt);
+      return;
+    }
+    u.dodge = null;
+  }
+  if (u.prone !== undefined && w.time < u.prone) {
+    u.speed = 0;
+    if (u.target && !u.target.dead && distanceTo(u, u.target) <= u.def.weapon!.range) fight(w, u, u.target, dt, false);
+    return;
+  }
+
   if (u.order === 'guard') {
     stepGuard(w, u, dt);
     return;
@@ -404,6 +420,7 @@ function fight(w: World, u: Unit, t: Entity, dt: number, moving: boolean): void 
   }
   if (!aimed || u.cooldown > 0) return;
   // Fällt das Ziel schon durch das, was in der Luft ist? Dann Schuss sparen und das nächste suchen.
+  if (!salvoReady(w, u, t, weapon)) return;
   if (!u.burstLeft && isDoomed(w, t)) {
     if (u.order !== 'attack') u.target = null;
     return;

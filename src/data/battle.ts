@@ -13,7 +13,7 @@ export const BATTLE = {
   /** Stärke des Gegners im Verhältnis zu deiner. */
   foe: { 0: 0.7, 3: 0.9, 4: 1, 1: 1.1, 2: 1.25 } as Record<Difficulty, number>,
   /** Zusammensetzung an Land, Anteile. `own`: Einheiten, die nur dieses Land oder dieser General hat. */
-  mix: { bulle: 20, koloss: 7, fuchs: 8, stachel: 5, haubitze: 6, hagel: 4, schuetze: 28, rakete: 13, scharfschuetze: 3, sanitaeter: 2, falke: 4 } as Partial<Record<UnitType, number>>,
+  mix: { bulle: 20, koloss: 7, fuchs: 8, stachel: 4, schirm: 3, haubitze: 6, hagel: 4, schuetze: 28, rakete: 13, scharfschuetze: 3, sanitaeter: 2, falke: 4 } as Partial<Record<UnitType, number>>,
   own: 8,
   /** Reihenfolge der Schiffe. Die kleine Flotte nimmt die ersten. */
   ships: ['traeger', 'schlachtschiff', 'kreuzer', 'zerstoerer', 'zerstoerer', 'patrouille', 'kreuzer', 'zerstoerer', 'patrouille', 'schlachtschiff', 'zerstoerer', 'kreuzer', 'patrouille', 'zerstoerer', 'kreuzer', 'patrouille', 'zerstoerer', 'kreuzer', 'patrouille', 'zerstoerer'] as UnitType[],

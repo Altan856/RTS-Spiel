@@ -51,6 +51,7 @@ export const VEHICLE_MOTION = {
     ...TANK, stiffness: 50, damping: 8, pitchPerAccel: 0.009, shotKick: 0.75, recoil: 0.62, recoilReturn: 0.75,
     trackHalfWidth: 1.6, groundLength: 2.2, groundWidth: 1.5, markSpacing: 0.8, exhaust: [0.95, 1.5, 3],
   },
+  schirm: { ...TANK, stiffness: 55, pitchPerAccel: 0.01, shotKick: 0.03, recoil: 0.04, recoilBack: 0.02, recoilReturn: 0.06, barrelTilt: 0.62 },
   stachel: { ...TANK, stiffness: 55, pitchPerAccel: 0.01, shotKick: 0.06, recoil: 0.07, recoilBack: 0.02, recoilReturn: 0.07, barrelTilt: 0.5 },
   hagel: {
     ...TANK, stiffness: 42, damping: 6.5, pitchPerAccel: 0.008, rollPerTurn: 0.01, shotKick: 0.28, recoil: 0,

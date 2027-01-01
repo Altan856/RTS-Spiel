@@ -31,13 +31,13 @@ export function inFormation(units: Unit[]): boolean {
   return able.length > 1 && able.every((u) => u.formation);
 }
 
-const spaceOf = (u: Unit): number => (u.def.turnRate ? Math.max(u.def.body.width, u.def.body.length * 0.72) / 2 + STEERING.parkingRoom : u.def.body.width / 2 + MARCH.infantryGap);
+const spaceOf = (u: Unit, loose = 1): number => loose * (u.def.turnRate ? Math.max(u.def.body.width, u.def.body.length * 0.72) / 2 + STEERING.parkingRoom : u.def.body.width / 2 + MARCH.infantryGap);
 
 /** Breite der Gruppe im freien Gelände. */
 function naturalWidth(units: Unit[], shape: Shape): number {
-  const { wide, most } = FORMATIONS[shape];
-  const area = units.reduce((sum, u) => sum + sq(spaceOf(u) * 2), 0);
-  return Math.min(most, Math.max(...units.map((u) => spaceOf(u) * 2)) + Math.sqrt(area * wide));
+  const { wide, most, loose } = FORMATIONS[shape];
+  const area = units.reduce((sum, u) => sum + sq(spaceOf(u, loose) * 2), 0);
+  return Math.min(most, Math.max(...units.map((u) => spaceOf(u, loose) * 2)) + Math.sqrt(area * wide));
 }
 
 /** Karree: Zellen von außen nach innen, die stärksten Fahrzeuge vorn und außen, Artillerie und Sanitäter in der Mitte. Zwei Soldaten teilen sich eine Zelle. */
@@ -82,30 +82,31 @@ function layout(units: Unit[], angle: number, width: number, shape: Shape): Map<
     const [mx, mz] = [units.reduce((n, u) => n + u.x, 0) / units.length, units.reduce((n, u) => n + u.z, 0) / units.length];
     return square(units, sin, cos, mx, mz);
   }
+  const { loose } = FORMATIONS[shape];
   const rows: { units: Unit[]; foot: boolean }[] = [];
   for (const kind of [Row.heavy, Row.rifle, Row.infantry, Row.light, Row.long]) {
     // Wer schon weiter vorn ist, bleibt vorn, sonst müssten sich die Reihen durcheinander drängen
     const list = units.filter((u) => rowOf(u) === kind).sort((a, b) => b.x * sin + b.z * cos - (a.x * sin + a.z * cos));
     if (!list.length) continue;
-    const perRow = Math.max(1, Math.floor(width / (list.reduce((sum, u) => sum + spaceOf(u) * 2, 0) / list.length)));
+    const perRow = Math.max(1, Math.floor(width / (list.reduce((sum, u) => sum + spaceOf(u, loose) * 2, 0) / list.length)));
     const count = Math.ceil(list.length / perRow);
     // Gleichmäßig verteilt statt einer vollen und einer fast leeren Reihe
     for (let i = 0; i < count; i++) rows.push({ units: list.slice(Math.round((i * list.length) / count), Math.round(((i + 1) * list.length) / count)), foot: !list[0]!.def.turnRate });
   }
-  const widthOf = (row: Unit[]): number => row.reduce((sum, u) => sum + spaceOf(u) * 2, 0);
+  const widthOf = (row: Unit[]): number => row.reduce((sum, u) => sum + spaceOf(u, loose) * 2, 0);
   const front = Math.max(0, ...rows.filter((r) => !r.foot).map((r) => widthOf(r.units)));
   const places = new Map<Unit, { side: number; back: number }>();
   let depth = 0;
   for (const { units: row, foot } of rows) {
     row.sort((a, b) => a.x * cos - a.z * sin - (b.x * cos - b.z * sin));
     // Soldaten nutzen die ganze Deckung der Fahrzeuge
-    const extra = foot ? Math.max(0, Math.min((front - widthOf(row)) / row.length, MARCH.infantrySpread - spaceOf(row[0]!) * 2)) : 0;
-    const room = Math.max(...row.map((u) => (u.def.turnRate ? Math.max(spaceOf(u), u.def.body.length / 2 + STEERING.parkingRoom) : spaceOf(u) + 0.25)));
+    const extra = foot ? Math.max(0, Math.min((front - widthOf(row)) / row.length, MARCH.infantrySpread - spaceOf(row[0]!, loose) * 2)) : 0;
+    const room = Math.max(...row.map((u) => (u.def.turnRate ? Math.max(spaceOf(u, loose), u.def.body.length / 2 + STEERING.parkingRoom) : spaceOf(u, loose) + 0.25)));
     let side = -(widthOf(row) + extra * row.length) / 2;
     for (const u of row) {
-      side += spaceOf(u) + extra / 2;
+      side += spaceOf(u, loose) + extra / 2;
       places.set(u, { side, back: depth + room });
-      side += spaceOf(u) + extra / 2;
+      side += spaceOf(u, loose) + extra / 2;
     }
     depth += room * 2;
   }
@@ -182,7 +183,7 @@ function locate(u: Unit, m: March, back = 2, ahead = 8): number {
 /** Punkt auf der eigenen Spur ein Stück voraus. null: Der Weg geht direkt zum eigenen Platz. */
 export function laneAhead(u: Unit): Place | null {
   const own = u.march;
-  if (!own || u.cover || own.group.gathering || !own.group.path.length || (u.target && u.order !== 'attack')) return null;
+  if (!own || u.cover || u.dodge || own.group.gathering || !own.group.path.length || (u.target && u.order !== 'attack')) return null;
   const m = own.group;
   own.at = locate(u, m, 1, 4);
   const i = own.at + Math.max(2, Math.ceil((3 + u.def.speed * 0.6) / MARCH.stride));

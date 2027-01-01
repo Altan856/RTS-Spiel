@@ -1,4 +1,4 @@
-import { combatDrone, flakTank, interceptor, strikeJet } from './aircraft.ts';
+import { combatDrone, flakTank, interceptor, interceptTank, strikeJet } from './aircraft.ts';
 import { BUILDING_SOURCES } from './buildings.ts';
 import { bomber, gunship, heavyTank, rocketLauncher } from './generals.ts';
 import { CHINA_LIVERY, CHINA_SOURCES } from './china.ts';
@@ -62,6 +62,7 @@ const ALL: Record<string, () => ModelSource> = {
   sperber: interceptor,
   habicht: strikeJet,
   stachel: flakTank,
+  schirm: interceptTank,
   drohne: combatDrone,
   koloss: heavyTank,
   adler: gunship,

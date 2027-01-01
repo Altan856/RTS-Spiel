@@ -3,7 +3,7 @@
  * Kommt ein Gegner nah genug, laufen sie ihm entgegen und kehren danach auf ihren Platz zurück.
  */
 import { clamp, wrapAngle } from '../core/math';
-import { ALERT, ESCORT, FLEET, type Shape } from '../data/rules';
+import { FORMATIONS, ALERT, ESCORT, FLEET, type Shape } from '../data/rules';
 import { cellAt, SEA_ROOM, WORLD } from '../map/terrain';
 import { standHere } from './orders';
 import { fieldToCell, lineIsFree } from './pathing';
@@ -95,14 +95,15 @@ export function formFleet(units: readonly Unit[], shape: Shape, to?: { x: number
     formRing(lead, others.filter(canEscort), others.filter(isCarrier));
     return;
   }
-  if (shape === 'linie') {
+  if (shape === 'linie' || shape === 'offen') {
+    const gap = FLEET.abreast * FORMATIONS[shape].loose;
     // Links bleibt links: der Reihe nach verteilt, auf beiden Seiten möglichst gleich viele
     const row = [...others].sort((a, b) => aside(a) - aside(b) || a.id - b.id);
     const half = Math.floor(row.length / 2);
     for (const [side, list] of [[-1, row.slice(0, half).reverse()], [1, row.slice(half)]] as const) {
       let edge = lead.def.body.width / 2;
       list.forEach((u, i) => {
-        edge += FLEET.abreast + u.def.body.width / 2;
+        edge += gap + u.def.body.width / 2;
         u.escort = { ship: lead.id, ahead: 0, aside: side * edge, rank: i + 1 };
         edge += u.def.body.width / 2;
       });

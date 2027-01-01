@@ -34,7 +34,7 @@ export const AI = {
   focus: {
     panzer: { early: ['labor'], more: ['fabrik'], producer: 'fabrik', units: ['bulle', 'koloss', 'bergpanzer', 'railpanzer', 'walze', 'jaguar', 'glutwerfer'], boost: 2, most: 26, escort: 4, reserve: 700 },
     luft: { early: ['flugfeld'], more: ['flugfeld'], producer: 'flugfeld', units: ['falke', 'adler', 'sperber', 'habicht', 'drohne', 'langdrohne'], boost: 2, most: 18, escort: 6, reserve: 1300 },
-    artillerie: { early: ['labor'], more: ['fabrik'], producer: 'fabrik', units: ['haubitze', 'hagel', 'taifun', 'donnerkeil', 'glutwerfer'], boost: 3, most: 14, escort: 7, reserve: 700 },
+    artillerie: { early: ['labor'], more: ['fabrik'], producer: 'fabrik', units: ['haubitze', 'hagel', 'taifun', 'donnerkeil', 'glutwerfer'], boost: 3.6, most: 14, escort: 7, reserve: 700 },
   } as Record<GeneralType, Focus>,
   /** Das Fachgebiet verliert an Gewicht, wenn der Gegner genau dagegen gerüstet ist: je Abwehreinheit so viel, höchstens bis `least`. */
   counter: {
@@ -137,6 +137,8 @@ export const AI = {
   aircraftMax: { keiner: 5, panzer: 3, luft: 14, artillerie: 2 } as Record<GeneralType | 'keiner', number>,
   /** Zusätzliches Gewicht für den Flugabwehrpanzer je feindlichem Flugzeug. */
   flakPerAircraft: 7,
+  /** Abfangpanzer: höchstens so viele, Gewicht je feindlichem Raketenwerfer. Ab `loose` Werfern marschiert die Armee aufgelockert. */
+  catchers: { most: 3, perLauncher: 9, loose: 2 },
   /** Aufklärungsdrohne: ab so vielen Flugzeugen, Chance je Überlegung für einen neuen Ort, Strecke bis zum Gegner und seitliche Streuung. */
   scoutAfter: 2,
   scoutMoves: 0.08,

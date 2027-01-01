@@ -188,6 +188,8 @@ function savingFor(w: World, team: Team, own: Building[], armed: number): Buildi
   return have < most && own.some((b) => b.type === producer && b.done && !b.queue.length) ? producer : null;
 }
 
+/** Raketenwerfer auf der anderen Seite. */
+export const launchersOf = (w: World, team: Team): number => w.units.filter((u) => !u.dead && !allied(w, u.team, team) && (u.def.weapon?.kind === 'salvo' || u.def.weapon?.kind === 'ballistic')).length;
 const enemyAircraft = (w: World, team: Team): number => w.units.filter((u) => !allied(w, u.team, team) && u.def.armor === 'air').length;
 
 function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: Building): void {
@@ -259,7 +261,7 @@ function planEconomy(w: World, team: Team, ai: AiState, own: Building[], base: B
     if (b.type === 'fabrik' && !landConnected && vehicles >= AI.islandGarrison + (landingCraft(w, team).length ? AI.landing.extra : 0)) continue;
     if (b.type === 'fabrik') {
       const flak = enemyAircraft(w, team) * AI.flakPerAircraft;
-      execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.vehicles[general], ...unique, taifun: AI.taifun, stachel: flak, ...(countUnits(w, team, 'kuppel') < 2 && { kuppel: flak * AI.farDefenceShare }) }) });
+      execute(w, team, { type: 'train', unit: pick(w, team, { ...AI.vehicles[general], ...unique, taifun: AI.taifun, stachel: flak, ...(countUnits(w, team, 'schirm') < AI.catchers.most && { schirm: launchersOf(w, team) * AI.catchers.perLauncher }), ...(countUnits(w, team, 'kuppel') < 2 && { kuppel: flak * AI.farDefenceShare }) }) });
     }
     if (b.type === 'flugfeld' && w.units.filter((u) => u.team === team && u.def.armor === 'air' && !u.def.crew && !u.def.hauler).length < AI.aircraftMax[general] * (landConnected ? 1 : 2) * style.aircraft) {
       const planes = w.units.filter((u) => u.team === team && u.def.armor === 'air' && !u.def.crew && !u.def.hauler).length;

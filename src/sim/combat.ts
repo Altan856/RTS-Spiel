@@ -1,4 +1,6 @@
 /** Zielwahl, Schüsse, Schaden, Zerstörung. */
+import { betray, warnOfShot } from './shelling';
+import { SALVO } from '../data/rules';
 import { DAMAGE_CONTROL } from '../data/ships';
 import { covered, isWall, wallBetween, wholeGate } from './walls';
 import { EVENT_RULES } from '../data/variety';
@@ -161,6 +163,9 @@ export function aimAt(e: Entity, target: Entity, dt: number, turnRate: number): 
   return off < ((e.kind === 'unit' && e.def.heavyTurret?.tolerance) || 0.22);
 }
 
+/** Wer flach liegt, den treffen davon weniger Splitter. */
+const FROM_ABOVE: ReadonlySet<WeaponKind> = new Set(['salvo', 'ballistic', 'artillery', 'mortar', 'bomb']);
+
 /** Setzt die Nachladezeit und rechnet den Rest des letzten Schritts an, damit die Feuerrate stimmt. */
 export function reload(e: Entity, seconds: number, dt: number): void {
   e.cooldown = Math.max(e.cooldown, -dt) + seconds;
@@ -185,6 +190,10 @@ export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponD
   const far = reachFor(weapon, target);
   // Eine feindliche Mauer im Weg fängt den Schuss ab
   target = wallBetween(w, shooter, target, weapon.kind) ?? target;
+  warnOfShot(w, shooter, target, weapon);
+  if (shooter.kind === 'unit') betray(w, shooter, weapon);
+  // Die Salve geht dorthin, wohin sie gerichtet wurde, auch wenn das Ziel inzwischen weg ist
+  const spot = weapon.kind === 'salvo' && shooter.kind === 'unit' && shooter.salvo ? shooter.salvo : target;
   const sure = weapon.sure === undefined ? undefined : weapon.sure * far;
   const outside = sure === undefined ? 0 : clamp((away - sure) / Math.max(1, weapon.range * far - sure), 0, 1);
   const jam = weapon.kind === 'sam' ? jamming(w, target) : 0;
@@ -220,9 +229,9 @@ export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponD
     kind: weapon.kind as Projectile['kind'],
     x, y, z, prevX: x, prevY: y, prevZ: z, startY: y,
     target, source: shooter,
-    targetX: target.x + aheadX + w.rng.centered() * spread,
+    targetX: spot.x + aheadX + w.rng.centered() * spread,
     targetY: aimHeight(target) + (weapon.kind === 'flak' ? w.rng.centered() * 4 : 0),
-    targetZ: target.z + aheadZ + w.rng.centered() * spread,
+    targetZ: spot.z + aheadZ + w.rng.centered() * spread,
     damage, splash: weapon.splash ?? 0,
     speed: weapon.speed ?? PROJECTILE_SPEED[weapon.kind as Projectile['kind']],
     distance: Math.max(Math.hypot(target.x - x, target.z - z), 1), travelled: 0,
@@ -454,6 +463,7 @@ export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKi
   const before = t.hp;
   // Eine Mauer zwischen Schütze und Soldat fängt das meiste ab
   if (t.kind === 'unit' && t.def.armor === 'infantry' && source.kind !== 'power' && kind !== 'flame' && covered(w, t, source.x, source.z)) amount *= WALLS.cover.share;
+  if (t.kind === 'unit' && t.prone !== undefined && w.time < t.prone && FROM_ABOVE.has(kind)) amount *= SALVO.prone;
   if (t.kind === 'unit' && t.marked && w.time < t.marked.until && t.marked.side === w.sides[source.team]) amount *= MARKING.bonus;
   let loss = amount * effectOn(kind, t) * (t.kind === 'building' && !t.done ? RULES.constructionDamage : 1) * facing(t, kind, source) * (t.kind === 'unit' && t.led && w.time < t.ledUntil ? t.led.armour : 1);
   if (t.kind === 'building' && t.repairing && loss < t.hp) loss -= patchUp(w, t, loss);

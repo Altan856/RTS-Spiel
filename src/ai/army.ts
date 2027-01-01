@@ -2,6 +2,7 @@
  * Der Computer greift mit einer richtigen Armee an: Anmarsch in Formation, Halt in Sichtweite, Artillerie und Jets schießen die Stellungen weich,
  * dann rückt die ganze Linie vor. Läuft es schlecht, decken die Panzer den Rückzug. Nur Befehle, wie beim Menschen.
  */
+import { launchersOf } from './ai';
 import { AI } from '../data/ai';
 import { DIFFICULTIES } from '../data/difficulty';
 import { MARCH } from '../data/rules';
@@ -39,7 +40,7 @@ export function launchArmy(w: World, team: Team, ai: AiState, base: Spot, enemy:
   const reach = guns.length ? Math.min(...guns.map((u) => u.def.weapon!.range)) * AI.tactics.siege.standOff : 0;
   const stage = approach(w, team, tower ?? target, base, null, Math.max(A.halt, reach));
   for (const u of troops) u.inWave = true;
-  execute(w, team, { type: 'formation', units: ids(troops), on: true, shape: 'linie' });
+  execute(w, team, { type: 'formation', units: ids(troops), on: true, shape: launchersOf(w, team) >= AI.catchers.loose ? 'offen' : 'linie' });
   ai.groups.push({ units: ids(troops), role: 'armee', stage: 'anmarsch', x: stage.x, z: stage.z, target: target.id, since: w.time });
   // Hubschrauber sind viel schneller, sie warten und kommen erst zum Beschuss nach
   execute(w, team, { type: 'attackMove', units: ids(troops.filter((u) => !flies(u) || troops.every(flies))), x: stage.x, z: stage.z });

@@ -3,7 +3,7 @@ import { HEAVY, mainTurret, type MountDef, MOUNTS, shipBody, shipScale, shipWeap
 import { type Armor, damagePerSecond, type WeaponDef } from './weapons';
 
 export type UnitType = 'bulldozer' | 'schuetze' | 'rakete' | 'fuchs' | 'bulle' | 'sammler' | 'haubitze' | 'falke' | 'koloss' | 'adler' | 'hagel' | 'stachel' | 'sperber' | 'habicht' | 'drohne' | 'walze' | 'technical'
-  | 'scharfschuetze' | 'pionier' | 'sanitaeter' | 'moerser' | 'kommando' | 'offizier' | 'transporter' | 'lastenheli' | 'taifun' | 'kuppel' | 'spaeher' | 'sprengwagen' | 'sturzdrohne' | 'sprengboot' | 'kamikaze'
+  | 'scharfschuetze' | 'pionier' | 'sanitaeter' | 'moerser' | 'kommando' | 'offizier' | 'transporter' | 'lastenheli' | 'taifun' | 'kuppel' | 'schirm' | 'spaeher' | 'sprengwagen' | 'sturzdrohne' | 'sprengboot' | 'kamikaze'
   | 'patrouille' | 'zerstoerer' | 'kreuzer' | 'landungsboot' | 'schlachtschiff' | 'traeger' | 'bordjet' | 'langdrohne' | 'frachter' | 'glutwerfer' | 'lichtlanze' | 'wuestenjaeger' | 'donnerkeil' | 'bergpanzer' | 'railpanzer' | 'kampfgespann' | 'jaguar';
 
 export interface UnitDef {
@@ -287,6 +287,11 @@ export const UNITS: Record<UnitType, UnitDef> = {
     name: 'Kuppel', text: 'Fahrbare Fernabwehr: holt Flugzeuge und alle Raketen vom Himmel, auch Atom- und Hyperschallraketen, lange bevor sie da sind, und sieht sie mit eigenem Radar kommen. Schießt nur im Stehen, wehrlos gegen Bodentruppen.', cost: 1700, buildTime: 20, hp: 340, speed: 5, radius: 1.9, body: { width: 3.2, length: 6.8 },
     armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', limit: 8, sight: 10, turnRate: 2, aimRate: 1.6, heavyTurret: { acceleration: 3, tolerance: 0.2 }, radar: 66,
     weapon: { kind: 'sam', damage: 300, cooldown: 7.5, range: 86, sure: 66, speed: 66, burst: { count: 4, interval: 0.4 }, fan: true, seeker: 0.35, stationary: true, muzzle: { forward: -2.4, height: 6.4, side: 0.5 } },
+  },
+  schirm: {
+    name: 'Hagelfänger', text: 'Fährt mit der Armee und schießt Raketen, Salven und Fernraketen mit einer sechsläufigen Kanone aus der Luft, auch während der Fahrt. Mehrere zusammen halten auch eine große Salve auf. Leicht gepanzert, bleibt beim Angriff hinter den Panzern.', cost: 950, buildTime: 13, hp: 340, speed: 7, radius: 1.65, body: { width: 3.2, length: 5.1 },
+    armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', sight: 11, turnRate: 2.8, acceleration: 3.4, aimRate: 7,
+    weapon: { kind: 'gatling', damage: 5, cooldown: 0.12, range: 15, muzzle: { forward: 2, height: 3.1 } },
   },
   spaeher: {
     name: 'Aufklärungsdrohne', text: 'Unbewaffnet, aber sieht weiter als alles andere. Markiert Feinde unter sich: Markierte Ziele nehmen von allen deinen Truppen mehr Schaden. Schnell und schwer zu orten, Flugabwehr trifft sie erst aus der Nähe.', cost: 420, buildTime: 7, hp: 160, speed: 20, radius: 1.5, body: { width: 6, length: 4 },
