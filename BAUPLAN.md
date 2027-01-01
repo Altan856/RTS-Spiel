@@ -354,6 +354,7 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 241. Mauern höher und kugelfest, Soldaten stehen darauf und schießen
 - [x] 242. Mehr Bauplatz und echte, gut sichtbare Berge
 - [x] 243. Gegen Raketen: aufgelockerte Formation, Warnkreise mit Ausweichen, Abfangpanzer, Gegenfeuer
+- [x] 244. Karten im Baumenü: ganzes Bild und Text getrennt, kein dunkler Kasten mehr über dem Fahrzeug
 - [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 

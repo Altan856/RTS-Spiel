@@ -20,6 +20,8 @@
   --b: rgba(255, 255, 255, 0.07);
   --bs: inset 0 1px 0 rgba(255, 255, 255, 0.07);
   --f: linear-gradient(180deg, rgba(32, 40, 48, 0.9), rgba(18, 23, 28, 0.92));
+  --k: #26303a;
+  --k2: #1a2128;
 }
 #app[data-look='stahl'] {
   --h: radial-gradient(90% 130% at 50% 0, #3a3d38, transparent 62%), linear-gradient(180deg, #2b2e2a, #141613);
@@ -42,6 +44,8 @@
   --b: linear-gradient(180deg, #474b41, #2a2d26);
   --bs: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px #191b16, 0 2px 0 rgba(0, 0, 0, 0.45);
   --f: linear-gradient(180deg, #3b3f37, #22251f);
+  --k: #34382f;
+  --k2: #1f221c;
 }
 #app[data-look='nacht'] {
   --h: linear-gradient(180deg, #0a1017, #05080c);
@@ -64,6 +68,8 @@
   --b: #0d151d;
   --bs: inset 0 0 0 1px #1d2a36;
   --f: rgba(8, 13, 19, 0.92);
+  --k: #121c26;
+  --k2: #0a1118;
 }
 
 #app[data-look] {
@@ -270,6 +276,128 @@
   }
 }
 
+/* Am PC hat jede Karte zwei Teile: oben das ganze Bild, darunter der Text auf ruhigem Grund. Nichts liegt mehr über dem Fahrzeug. */
+@media (min-width: 900px) and (min-height: 501px) {
+  #app[data-look] {
+    /* Reiter und Karten teilen sich die Höhe des Pults genau auf, nichts wird unten abgeschnitten */
+    #build {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      min-height: 0;
+    }
+    #tabs {
+      flex: none;
+    }
+    #cards {
+      flex: 1;
+      height: auto;
+      min-height: 0;
+    }
+    .card {
+      height: auto;
+      background: linear-gradient(180deg, var(--k), var(--k2));
+    }
+    /* Uhr der laufenden Ausbildung: heller als früher, Name und Bild bleiben gut lesbar */
+    .card > u {
+      background: conic-gradient(transparent var(--fertig, 0deg), rgba(4, 9, 12, 0.5) 0);
+    }
+    .card::before {
+      display: none;
+    }
+    .card > img,
+    .card > svg,
+    .card > u {
+      inset: 0 0 auto;
+      height: 56%;
+    }
+    .card > img {
+      object-position: 50% 50%;
+      mask-image: linear-gradient(180deg, #000 78%, transparent);
+    }
+    .card > img.soldier {
+      object-position: 50% 0;
+    }
+    .card > svg {
+      padding: 20px 12px 2px;
+      object-fit: contain;
+    }
+    .card span {
+      font-size: 14px;
+      text-shadow: none;
+    }
+    .card small {
+      padding-bottom: 8px;
+      font-size: 15px;
+    }
+    .card mark {
+      top: 42%;
+      bottom: auto;
+    }
+    .card.loop tt {
+      top: 42%;
+    }
+
+    /* Zwei Reihen: Text links, Bild rechts, der Übergang ist weich */
+    #cards.many {
+      grid-auto-rows: minmax(0, 1fr);
+      gap: 6px;
+    }
+    #cards.many .card {
+      height: auto;
+    }
+    #cards.many .card > img,
+    #cards.many .card > svg {
+      inset: 0 0 0 auto;
+      width: min(60%, 116px);
+      height: 100%;
+      mask-image: linear-gradient(90deg, transparent, #000 48%);
+    }
+    #cards.many .card > svg {
+      padding: 8px;
+      mask-image: none;
+    }
+    #cards.many .card > u {
+      inset: 0 0 0 auto;
+      width: min(60%, 116px);
+      height: 100%;
+      mask-image: linear-gradient(90deg, transparent, #000 48%);
+    }
+    #cards.many .card span {
+      z-index: 4;
+      max-width: 66%;
+      padding: 0 0 1px 9px;
+      overflow: visible;
+      font-size: 13px;
+      line-height: 1.08;
+      white-space: normal;
+      text-shadow: 0 0 6px var(--k2), 0 0 3px var(--k2);
+    }
+    #cards.many .card small {
+      position: relative;
+      inset: auto;
+      padding: 0 0 6px 9px;
+      font-size: 13px;
+      background: none;
+    }
+    #cards.many .card em,
+    #cards.many .card mark {
+      top: 5px;
+      right: 5px;
+      bottom: auto;
+    }
+    #cards.many .card.busy mark {
+      top: 27px;
+    }
+    #cards.many .card.loop tt {
+      top: 5px;
+      left: 32px;
+      transform: none;
+      font-size: 13px;
+    }
+  }
+}
+
 #app[data-look='glas'] #tabs [aria-selected='true'] {
   color: #12181d;
   background: #f1f6f9;
@@ -294,8 +422,8 @@
   }
   #tabs span,
   .card > span {
-    font-size: 13px;
-    letter-spacing: 0.02em;
+    font-size: 12.5px;
+    letter-spacing: 0;
     text-transform: uppercase;
   }
   .card small {
@@ -307,6 +435,11 @@
   box-shadow: inset 0 -3px 0 #ff5638;
 }
 
+@media (min-width: 900px) and (min-height: 501px) {
+  #app[data-look='stahl'] #cards .card > span {
+    font-size: 12.5px;
+  }
+}
 @media (max-width: 899px) {
   #app[data-look='stahl'] #tabs span {
     font-size: 10.5px;

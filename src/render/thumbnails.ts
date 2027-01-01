@@ -178,7 +178,8 @@ export function renderThumbnails(renderer: THREE.WebGLRenderer, models: ModelAss
       const { model, center, radius } = buildSubject(type, models, look);
       scene.add(model);
       scene.background = backdropOf(backdropFor(type));
-      const distance = (radius / Math.sin((14 * Math.PI) / 180)) * 0.92;
+      const foot = type in UNITS && UNITS[type as UnitType].armor === 'infantry';
+      const distance = (radius / Math.sin((14 * Math.PI) / 180)) * (foot ? 0.92 : 1);
       // Soldaten auf Augenhöhe, alles andere schräg von oben
       if (type in UNITS && UNITS[type as UnitType].armor === 'infantry') camera.position.set(distance * 0.62, distance * 0.12, distance * 0.78).add(center);
       else camera.position.set(distance * 0.55, distance * 0.42, distance * 0.72).add(center);

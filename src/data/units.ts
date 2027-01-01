@@ -289,7 +289,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
     weapon: { kind: 'sam', damage: 300, cooldown: 7.5, range: 86, sure: 66, speed: 66, burst: { count: 4, interval: 0.4 }, fan: true, seeker: 0.35, stationary: true, muzzle: { forward: -2.4, height: 6.4, side: 0.5 } },
   },
   schirm: {
-    name: 'Hagelfänger', text: 'Fährt mit der Armee und schießt Raketen, Salven und Fernraketen mit einer sechsläufigen Kanone aus der Luft, auch während der Fahrt. Mehrere zusammen halten auch eine große Salve auf. Leicht gepanzert, bleibt beim Angriff hinter den Panzern.', cost: 950, buildTime: 13, hp: 340, speed: 7, radius: 1.65, body: { width: 3.2, length: 5.1 },
+    name: 'Hagelfänger', role: 'Raketenabwehr', text: 'Fährt mit der Armee und schießt Raketen, Salven und Fernraketen mit einer sechsläufigen Kanone aus der Luft, auch während der Fahrt. Mehrere zusammen halten auch eine große Salve auf. Leicht gepanzert, bleibt beim Angriff hinter den Panzern.', cost: 950, buildTime: 13, hp: 340, speed: 7, radius: 1.65, body: { width: 3.2, length: 5.1 },
     armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', sight: 11, turnRate: 2.8, acceleration: 3.4, aimRate: 7,
     weapon: { kind: 'gatling', damage: 5, cooldown: 0.12, range: 15, muzzle: { forward: 2, height: 3.1 } },
   },
