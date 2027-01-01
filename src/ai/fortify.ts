@@ -84,14 +84,14 @@ function plan(w: World, team: Team, ai: AiState, own: Building[], base: Building
   return best && { lines: best.lines, gate: best.gate, foe };
 }
 
-/** Ein paar wartende Schützen gehen hinter der Mauer in Deckung. */
+/** Ein paar wartende Schützen besetzen die Mauer. */
 function man(w: World, team: Team): void {
   const wall = w.buildings.filter((b) => b.team === team && isWall(b) && b.done && !b.gate && !b.dead);
   if (!wall.length) return;
   const gate = w.buildings.find((b) => b.team === team && b.gate && b.done && !b.dead) ?? wall[wall.length >> 1]!;
   const spot = wall.reduce((p, b) => (Math.hypot(b.x - gate.x, b.z - gate.z) < Math.hypot(p.x - gate.x, p.z - gate.z) ? b : p));
   const free = w.units.filter((u) => u.team === team && isInfantry(u) && u.def.weapon && !u.inWave && !u.dead && u.order === 'idle' && !u.target);
-  const there = free.filter((u) => Math.hypot(u.x - spot.x, u.z - spot.z) < 12).length;
+  const there = free.filter((u) => Math.hypot(u.x - spot.x, u.z - spot.z) < 12).length + wall.reduce((n, b) => n + b.occupants.length, 0) + w.units.filter((u) => u.team === team && !u.dead && u.order === 'enter' && wall.some((b) => b.id === u.houseId)).length;
   if (there >= AI.walls.men) return;
   const going = free.filter((u) => Math.hypot(u.x - spot.x, u.z - spot.z) >= 12).sort((a, b) => Math.hypot(a.x - spot.x, a.z - spot.z) - Math.hypot(b.x - spot.x, b.z - spot.z)).slice(0, AI.walls.men - there);
   if (going.length) execute(w, team, { type: 'man', units: going.map((u) => u.id), wall: spot.id });

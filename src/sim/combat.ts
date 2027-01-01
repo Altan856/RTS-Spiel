@@ -1,6 +1,6 @@
 /** Zielwahl, Schüsse, Schaden, Zerstörung. */
 import { DAMAGE_CONTROL } from '../data/ships';
-import { covered, isWall, wholeGate } from './walls';
+import { covered, isWall, wallBetween, wholeGate } from './walls';
 import { EVENT_RULES } from '../data/variety';
 import { isEvent } from './variety';
 import { soundSirens } from './warning';
@@ -76,7 +76,7 @@ export function findTarget(
     const far = reachFor(weapon, t);
     const reach = radius * far + t.radius;
     if (Math.abs(t.x - x) > reach || Math.abs(t.z - z) > reach) return;
-    if (allied(w, t.team, shooter.team) || t.dead || (t.kind === 'building' && isWall(t))) return;
+    if (allied(w, t.team, shooter.team) || t.dead || (t.kind === 'building' && isWall(t) && !t.occupants.length)) return;
     const effect = effectWith(shooter, weapon, t);
     if (!effect) return;
     const d = distanceTo(shooter, t);
@@ -183,6 +183,8 @@ export function shoot(w: World, shooter: Entity, target: Entity, weapon: WeaponD
   const away = Math.hypot(target.x - shooter.x, target.z - shooter.z);
   // Flugabwehr füllt den Himmel schon von weitem, trifft aber erst aus der Nähe verlässlich
   const far = reachFor(weapon, target);
+  // Eine feindliche Mauer im Weg fängt den Schuss ab
+  target = wallBetween(w, shooter, target, weapon.kind) ?? target;
   const sure = weapon.sure === undefined ? undefined : weapon.sure * far;
   const outside = sure === undefined ? 0 : clamp((away - sure) / Math.max(1, weapon.range * far - sure), 0, 1);
   const jam = weapon.kind === 'sam' ? jamming(w, target) : 0;

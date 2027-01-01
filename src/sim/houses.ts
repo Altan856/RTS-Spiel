@@ -2,6 +2,7 @@
  * Alles, worin Soldaten sitzen können: Zivilgebäude, eigene Bunker, Truppentransporter und Transporthubschrauber.
  * Aus Häusern, Bunkern und manchen Fahrzeugen schießen sie weiter. Feindlich besetzte Häuser kann man stürmen.
  */
+import { WALLS } from '../data/walls';
 import { AIRLIFT } from '../data/airlift';
 import { UNITS, type UnitType } from '../data/units';
 import { TAU } from '../core/math';
@@ -24,7 +25,7 @@ export const isHouse = (e: { kind: string; civil?: true }): e is House => e.civi
 /** Wem ein Haus gerade gehört, null = leer. */
 export const ownerOf = (h: House): Team | null => (h.occupants.length ? h.team : null);
 /** Plätze für Soldaten, 0 = hier kann niemand hinein. */
-export const capacityOf = (e: Entity): number => (e.kind === 'building' && e.def.hub ? HUB_SEATS : e.kind === 'unit' ? (e.def.carries?.room ?? 0) : (e.def.civil?.capacity ?? e.def.shelter ?? 0));
+export const capacityOf = (e: Entity): number => (e.kind === 'building' && e.def.hub ? HUB_SEATS : e.kind === 'unit' ? (e.def.carries?.room ?? 0) : e.gate ? 0 : (e.def.civil?.capacity ?? e.def.shelter ?? 0));
 /** Plätze, die jemand an Bord braucht. */
 export const placesOf = (e: Entity, type: UnitType): number => (UNITS[type].armor === 'infantry' ? 1 : e.kind === 'unit' ? (e.def.carries?.vehicles ?? Infinity) : e.def.hub ? AIRLIFT.vehicles : Infinity);
 export const loadOf = (e: Entity): number => e.occupants.reduce((sum, o) => sum + placesOf(e, o.type), 0);
@@ -393,7 +394,7 @@ function fireOut(w: World, h: Entity, dt: number): void {
     h.turret = Math.atan2(target.x - h.x, target.z - h.z);
     const half = h.kind === 'building' ? (h.def.size * CELL) / 2 : 1.3;
     const floors = h.kind === 'building' ? Math.max(1, Math.floor(h.def.height / 2.4)) : 1;
-    const muzzle = { forward: half, height: 1.5 + Math.floor(w.rng.next() * floors) * 2.2, side: w.rng.next() * half * 0.7 };
+    const muzzle = { forward: half, height: h.type === 'mauer' ? WALLS.walk + 1.3 : 1.5 + Math.floor(w.rng.next() * floors) * 2.2, side: w.rng.next() * half * 0.7 };
     shoot(w, h, target, { ...weapon, range, damage: weapon.damage * RANKS.damage[o.rank]!, muzzle });
     h.cooldown = 0;
     reload(h, weapon.cooldown * (0.9 + w.rng.next() * 0.2), 0);

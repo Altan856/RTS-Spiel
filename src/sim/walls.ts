@@ -3,9 +3,11 @@ import { HILLS } from '../data/landscape';
 import { WALLS } from '../data/walls';
 import { CELL, cellAt, GRID, groundAt, ORE_AT, ROAD_CELLS, ROCK_CELLS } from '../map/terrain';
 import { setGoal } from './orders';
+import { freeRoom, orderEnter } from './houses';
 import { doorOf, isBlocked, isWalled } from './pathing';
 import { keepsFree, waysStayOpen } from './placement';
-import type { Building, Team, Unit, World } from './types';
+import type { WeaponKind } from '../data/weapons';
+import type { Building, Entity, Team, Unit, World } from './types';
 import { allied, buildingDefOf, buildingsChanged, newBuilding } from './world';
 
 export const isWall = (b: { type: string }): boolean => b.type === 'mauer';
@@ -207,9 +209,40 @@ export function covered(w: World, u: Unit, fromX: number, fromZ: number): boolea
   return false;
 }
 
-/** Verteilt Soldaten hinter der Mauer, auf der Seite, auf der die meisten schon stehen, vom angetippten Stück aus nach beiden Seiten. */
-export function manWall(w: World, units: Unit[], start: Building): void {
+/** Erstes feindliches Mauerstück zwischen Schütze und Ziel. Flugzeuge, hohe Gebäude und wer selbst oben steht, schießen und stehen darüber. */
+export function wallBetween(w: World, from: Entity, to: Entity, kind: WeaponKind): Building | null {
+  if (!WALLS.stops.includes(kind)) return null;
+  const high = (e: Entity): boolean => (e.kind === 'unit' ? e.y - groundAt(e.x, e.z) > 2.5 || e.def.armor === 'ship' : isWall(e) || e.def.height > WALLS.over);
+  if (high(to) || (from.kind === 'unit' ? high(from) : from.def.height >= 3)) return null;
+  const [dx, dz] = [to.x - from.x, to.z - from.z];
+  const far = Math.hypot(dx, dz);
+  let last = -1;
+  for (let d = 1; d < far - 0.8; d += CELL / 2) {
+    const cell = cellAt(from.x + (dx * d) / far, from.z + (dz * d) / far);
+    if (cell === last) continue;
+    last = cell;
+    const id = w.occupied[cell];
+    if (!id || id === to.id || id === from.id) continue;
+    const b = w.buildings.find((o) => o.id === id);
+    if (b && isWall(b) && b.done && !b.dead && !allied(w, b.team, from.team)) return b;
+  }
+  return null;
+}
+
+/** Verteilt Soldaten auf die Mauer, vom angetippten Stück aus nach beiden Seiten. Wer oben keinen Platz findet, geht dahinter in Deckung, auf der Seite, auf der die meisten schon stehen. */
+export function manWall(w: World, all: Unit[], start: Building): void {
   const wall = wholeWall(w, start).filter((b) => b.done).sort((a, b) => Math.hypot(a.x - start.x, a.z - start.z) - Math.hypot(b.x - start.x, b.z - start.z));
+  let units = [...all];
+  // Wer schon zu einem Stück unterwegs ist, hält dort seinen Platz
+  const room = (b: Building): number => freeRoom(b) - w.units.filter((u) => !u.dead && u.order === 'enter' && u.houseId === b.id && !all.includes(u)).length;
+  for (const b of wall) {
+    if (!units.length) return;
+    const near = units.sort((p, q) => Math.hypot(p.x - b.x, p.z - b.z) - Math.hypot(q.x - b.x, q.z - b.z));
+    const up = near.slice(0, Math.max(0, room(b)));
+    if (up.length) orderEnter(up, b);
+    units = near.slice(up.length);
+  }
+  if (!units.length) return;
   const [mx, mz] = [units.reduce((s, u) => s + u.x, 0) / units.length, units.reduce((s, u) => s + u.z, 0) / units.length];
   const spots: [number, number][] = [];
   for (const b of wall) {

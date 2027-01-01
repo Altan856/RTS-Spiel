@@ -407,7 +407,7 @@ export class Actions {
     }
     // Bulldozer gewählt und eine Baustelle angetippt: dort weiterbauen
     if (target && this.continueSite(units, target, o)) return;
-    // Eigene Mauer: Soldaten gehen dahinter in Deckung, alle anderen fahren einfach dorthin
+    // Eigene Mauer: Soldaten steigen hinauf, alle anderen fahren einfach dorthin
     if (target?.kind === 'building' && target.team === HUMAN && isWall(target) && units.length && (o.touch || o.right)) {
       const soldiers = units.filter(isInfantry);
       if (soldiers.length && target.done) {
@@ -415,7 +415,7 @@ export class Actions {
         s.mark(target.x, target.z, MOVE_MARK);
         this.audio.play('order');
         this.audio.answer(soldiers, 'fahren');
-        this.ui.toast('Gehen hinter der Mauer in Deckung', true);
+        this.ui.toast('Besetzen die Mauer', true);
       } else this.giveOrder(units, null, ground);
       return;
     }

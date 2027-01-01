@@ -265,7 +265,8 @@ function drawRallyPoints(ctx: CanvasRenderingContext2D, stage: Stage, s: Session
 function drawLoads(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, alpha: number): void {
   const w = s.world;
   for (const e of [...w.units, ...w.buildings]) {
-    if (e.dead || !e.occupants.length || !allied(w, e.team, 0)) continue;
+    // Auf der Mauer sieht man die Soldaten selbst
+    if (e.dead || !e.occupants.length || e.type === 'mauer' || !allied(w, e.team, 0)) continue;
     const [ex, ez] = e.kind === 'unit' ? [lerp(e.prevX, e.x, alpha), lerp(e.prevZ, e.z, alpha)] : [e.x, e.z];
     const [x, y] = stage.toScreen(ex, e.y + (e.kind === 'building' ? e.def.height + 0.6 : e.def.hauler ? 6.4 : 3.4), ez);
     if (x < -40 || x > stage.width + 40 || y < -20 || y > stage.height + 20) continue;

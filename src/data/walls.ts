@@ -1,3 +1,5 @@
+import type { WeaponKind } from './weapons';
+
 /** Mauern: gezogen von Feld zu Feld. Kosten, Leben und Bauzeit je Stück stehen bei den Gebäuden unter `mauer`. */
 export const WALLS = {
   /** Längste Mauer in einem Zug, in Stücken. */
@@ -8,6 +10,15 @@ export const WALLS = {
   snap: 3.2,
   /** Soldaten so nah hinter einer Mauer bekommen nur diesen Anteil des Schadens, wenn der Schuss von der anderen Seite kommt. */
   cover: { reach: 3.1, share: 0.4 },
+  /** So viel höher als das Modell steht die Mauer, und in dieser Höhe laufen die Soldaten darauf. Abstand der beiden zur Mitte ihres Stücks. */
+  tall: 1.55,
+  walk: 2.32,
+  apart: 0.5,
+  /** Soldaten auf der Mauer sehen so viele Felder weit. */
+  sight: 11,
+  /** Diese Waffen schießen flach und bleiben in einer feindlichen Mauer stecken. Was höher ist als `over`, ragt darüber hinaus und wird trotzdem getroffen. */
+  stops: ['mg', 'gatling', 'cannon', 'tower', 'rocket', 'missile', 'railgun', 'laser', 'sniper', 'flame'] as readonly WeaponKind[],
+  over: 4.2,
   /** Abstand der Schützen von der Mitte der Mauer und zur Seite. */
   stand: 1.55,
   side: 0.52,

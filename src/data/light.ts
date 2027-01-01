@@ -40,12 +40,15 @@ export const DAYTIME_TYPES = Object.keys(DAYTIMES) as Daytime[];
 
 /** Lichtkegel am Boden: Größe, und wievielmal heller der Boden in der Mitte wird. */
 export const LAMPS = {
-  street: { radius: 6.6, strength: 24, color: '#ffc478', height: 4.72, reach: 1.15 },
+  street: { radius: 7.4, strength: 7.5, color: '#ffc478', height: 4.72, reach: 1.15 },
   /** Schein der Gebäude: reicht weit über die Bodenplatte hinaus, `edge` ist der Abstand in Einheiten. */
   yard: { spread: 1.5, edge: 8, strength: 2.1, color: '#ffd39a' },
-  /** Schwacher Schein um Truppen, damit man sie nachts findet. */
-  troop: { radius: 4.2 },
-  beam: { length: 9, width: 5.2, strength: 13, color: '#fff0cf' },
+  /** Häuser in der Stadt: nur ein Schimmer aus den Fenstern, hell machen sie die Laternen. */
+  house: { spread: 1.2, edge: 2.2, strength: 0.7, color: '#ffc98c' },
+  /** Schwacher Schein um Truppen, damit man sie nachts findet. Wer dicht beieinander steht, teilt sich einen: ein Licht je Feld dieser Größe, sonst würde ein Trupp zur Sonne. */
+  troop: { radius: 4.8, grid: 5, strength: 1.5, color: '#ffd9ab' },
+  /** Scheinwerfer: läuft nach vorn und zu den Seiten ins Dunkel aus, ohne Kante. */
+  beam: { length: 17, width: 9.5, strength: 5.2, color: '#ffeecb' },
 };
 
 /**

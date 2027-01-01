@@ -947,7 +947,7 @@ export class EntityRenderer {
       const o = id ? this.wallsById(w).get(id) : undefined;
       return o && o.team === b.team && !o.dead ? o : null;
     };
-    const rise = (o: Building): number => Math.max(0.1, o.progress) * (o.done ? 1 - 0.32 * clamp((0.8 - o.hp / o.maxHp) / 0.8, 0, 1) : 1);
+    const rise = (o: Building): number => WALLS.tall * Math.max(0.1, o.progress) * (o.done ? 1 - 0.32 * clamp((0.8 - o.hp / o.maxHp) / 0.8, 0, 1) : 1);
     if (b.gate) {
       this.drawGate(w, b, look, rise(b), dt, next);
       return;
@@ -958,6 +958,7 @@ export class EntityRenderer {
     WALL_SIDES.forEach(([dx, dz], i) => {
       if (doors[i]) this.buildings.drawWallPiece(look, b.team, b, { x: b.x + dx * CELL * 0.5, y: heightAt(b.x + dx * CELL * 0.5, b.z + dz * CELL * 0.5), z: b.z + dz * CELL * 0.5 }, rise(b), lean);
     });
+    if (b.occupants.length) this.drawWatch(b, next);
     const sides = WALL_SIDES.map(([dx, dz]) => {
       const o = next(dx, dz);
       return o?.gate ? null : o;
@@ -969,6 +970,26 @@ export class EntityRenderer {
     const straight = linked.filter(Boolean).length === 2 && [0, 1, 2, 3].some((i) => linked[i] && linked[i + 4]);
     if (!straight || (b.cellX + b.cellZ) % 5 === 0) this.buildings.drawWallPost(look, b.team, b.x, b.y, b.z, rise(b), lean);
   }
+
+  /** Soldaten auf dem Wehrgang: nebeneinander längs der Mauer, Blick zum Gegner. */
+  private drawWatch(b: Building, next: (dx: number, dz: number) => Building | null): void {
+    const poses = this.watch.get(b) ?? [];
+    this.watch.set(b, poses);
+    const along = WALL_SIDES.find(([dx, dz]) => next(dx, dz)) ?? [1, 0];
+    const size = Math.hypot(along[0], along[1]);
+    b.occupants.forEach((o, i) => {
+      if (!isSoldier(o.type)) return;
+      const off = b.occupants.length > 1 ? (i - (b.occupants.length - 1) / 2) * 2 * WALLS.apart : 0;
+      const [x, z] = [b.x + (along[0] / size) * off, b.z + (along[1] / size) * off];
+      const { renderer } = this.soldierOf(b.team, o.type);
+      const p = (poses[i] ??= newSoldierPose(x, z, b.id * 3 + i, b.turret));
+      const turn = Math.atan2(Math.sin(b.turret - p.heading), Math.cos(b.turret - p.heading));
+      // Wer gerade schießt, hat kurz danach noch Nachladezeit übrig
+      Object.assign(p, { x, z, heading: p.heading + turn * 0.12, clip: (o.cooldown > 0.36 ? 'feuern' : 'sichern') satisfies ClipName, time: this.time + i * 1.7 + b.id, blend: 1 });
+      renderer.draw(b.team, p, b.y + WALLS.walk, p.heading);
+    });
+  }
+  private readonly watch = new WeakMap<Building, SoldierPose[]>();
 
   /** Wie weit ein Torflügel offen ist, 0 bis 1. */
   private readonly doors = new WeakMap<Building, number>();

@@ -2679,6 +2679,10 @@ button:focus-visible {
     padding: 9px;
     overflow: hidden;
   }
+  /* Den Namen des Gebäudes zeigt schon die Anzeige rechts */
+  #sel {
+    display: none;
+  }
   /* Warteschlange unter dem Bild, der Platz bleibt auch leer frei: Nichts springt */
   #queue,
   #queue.empty {

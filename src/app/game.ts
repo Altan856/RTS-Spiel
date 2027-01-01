@@ -1,5 +1,6 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
 
+import { mountLooks } from '../ui/looks';
 import { ArmyCall } from '../ui/armyCall';
 import { FINISHES, SHOP } from '../data/shop';
 import { ShopPage } from '../ui/shop';
@@ -178,6 +179,7 @@ export class Game {
       this.audio.unlock();
       if (this.session.mode === 'menu') this.audio.menuMusic();
     }, { once: true });
+    mountLooks();
     this.menu = new Menu(this.audio, {
       start: (choice) => this.start(choice),
       resume: () => this.resume(),

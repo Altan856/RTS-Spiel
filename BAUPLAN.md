@@ -348,6 +348,12 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 235. Soldaten fallen durch Gewehre und MG, kaum durch Kanonen. Kampfpanzer haben ein Turm-MG
 - [x] 236. Bomben fallen 3 Sekunden und folgen fahrenden Zielen nicht. Jede Rakete am Jäger ist sichtbar
 - [x] 237. Neue Leiste unten mit großem Bild der Auswahl und Warteschlange
+- [x] 238. Nachtlicht: weiche Scheinwerfer ohne weiße Balken, Truppen und Häuser leuchten nicht mehr übereinander, weniger Lichtflächen
+- [x] 239. Leiste in drei Aussehen wählbar: Glas, Stahl, Nachtblau
+- [x] 240. Minikarte neu gezeichnet: schärfer, mit Zeichen für Truppenarten, Städte und Hauptquartiere
+- [x] 241. Mauern höher und kugelfest, Soldaten stehen darauf und schießen
+- [ ] 242. Mehr Bauplatz und echte, gut sichtbare Berge
+- [ ] 243. Gegen Raketen: aufgelockerte Formation, Warnkreise mit Ausweichen, Abfangpanzer, Gegenfeuer
 - [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 

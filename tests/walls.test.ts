@@ -6,7 +6,7 @@ import { damageEntity } from '../src/sim/combat';
 import { execute } from '../src/sim/commands';
 import { step } from '../src/sim/step';
 import type { World } from '../src/sim/types';
-import { covered, isWall, planWall, standing, wholeWall } from '../src/sim/walls';
+import { covered, isWall, planWall, wallBetween, standing, wholeWall } from '../src/sim/walls';
 import { createMatch, spawnBuilding, spawnUnit, TICK } from '../src/sim/world';
 
 function match(): { w: World; x: number; z: number } {
@@ -71,6 +71,8 @@ it('schützt Soldaten nur vor Schüssen von der anderen Seite', () => {
   execute(w, 0, { type: 'wall', lines: [[x, z, x + 7 * CELL, z]] });
   for (const b of walls(w)) [b.done, b.progress, b.hp] = [true, 1, b.maxHp];
   const wall = walls(w)[3]!;
+  // Oben ist alles besetzt, die nächsten stellen sich dahinter
+  for (const b of walls(w)) b.occupants = Array.from({ length: 2 }, () => ({ type: 'schuetze' as const, hp: 70, xp: 0, rank: 0, cooldown: 99 }));
   const men = Array.from({ length: 6 }, (_, i) => spawnUnit(w, 'schuetze', 0, wall.x + i - 3, wall.z + 9));
   expect(execute(w, 0, { type: 'man', units: men.map((u) => u.id), wall: wall.id })).toBe('');
   run(w, 12);
@@ -101,4 +103,44 @@ it('gibt den Weg frei, wenn ein Stück fällt, und zählt nicht als Basis', () =
   for (const o of w.buildings) if (o.team === 0 && !isWall(o)) o.dead = true;
   w.buildings = w.buildings.filter((o) => !o.dead);
   expect(standing(w, false)).toBe(false);
+});
+
+it('hält Kugeln und Granaten des Gegners auf, Artillerie kommt darüber, die eigene Seite schießt hindurch', () => {
+  const { w, x, z } = match();
+  const hq = w.buildings.find((b) => b.team === 0)!;
+  w.revealAll = true;
+  const cells = [0, 1, 2, 3, 4, 5, 6].map((i) => spawnBuilding(w, 'mauer', 0, Math.floor(x / CELL) + i, Math.floor(z / CELL), true));
+  const wall = cells[3]!;
+  const mine = spawnUnit(w, 'bulle', 0, wall.x, wall.z + 5);
+  const tank = spawnUnit(w, 'bulle', 1, wall.x, wall.z - 5);
+  const gun = spawnUnit(w, 'haubitze', 1, wall.x, wall.z - 20);
+  expect(wallBetween(w, tank, mine, 'cannon')).toBe(wall);
+  expect(wallBetween(w, mine, tank, 'cannon')).toBeNull();
+  expect(wallBetween(w, gun, mine, 'artillery')).toBeNull();
+  // Hohe Gebäude ragen darüber hinaus
+  expect(wallBetween(w, tank, hq, 'cannon')).toBeNull();
+  const before = mine.hp;
+  for (const u of [mine, gun]) u.stance = 'ruhe';
+  execute(w, 1, { type: 'attack', units: [tank.id], target: mine.id });
+  run(w, 1.5);
+  expect(mine.hp).toBe(before);
+  expect(wall.hp).toBeLessThan(wall.maxHp);
+});
+
+it('Soldaten steigen auf die Mauer, schießen von oben, und kommen wieder herunter', () => {
+  const { w, x, z } = match();
+  w.revealAll = true;
+  const pieces = [0, 1, 2, 3, 4, 5, 6].map((i) => spawnBuilding(w, 'mauer', 0, Math.floor(x / CELL) + i, Math.floor(z / CELL), true));
+  const men = Array.from({ length: 10 }, (_, i) => spawnUnit(w, 'schuetze', 0, pieces[0]!.x + i * 1.2, pieces[0]!.z + 7));
+  expect(execute(w, 0, { type: 'man', units: men.map((u) => u.id), wall: pieces[3]!.id })).toBe('');
+  run(w, 9);
+  const up = (): number => pieces.reduce((n, b) => n + b.occupants.length, 0);
+  expect(up()).toBe(10);
+  expect(Math.max(...pieces.map((b) => b.occupants.length))).toBe(2);
+  const foe = spawnUnit(w, 'schuetze', 1, pieces[3]!.x, pieces[3]!.z - 12);
+  foe.stance = 'ruhe';
+  run(w, 5);
+  expect(foe.dead).toBe(true);
+  execute(w, 0, { type: 'evacuate', house: pieces[3]!.id });
+  expect(up()).toBe(8);
 });

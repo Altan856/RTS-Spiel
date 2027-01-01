@@ -1,4 +1,5 @@
 /** Spielwelt anlegen, Einheiten und Gebäude erzeugen, Zustand abfragen. */
+import { WALLS } from '../data/walls';
 import type { BattleSize } from '../data/battle';
 import { drawUp } from './battle';
 import { addVariety } from './variety';
@@ -414,7 +415,7 @@ function look(w: World, team: Team, v: Uint8Array): void {
     }
   };
   for (const u of w.units) if (allied(w, u.team, team)) reveal(u, u.def.sight);
-  for (const b of w.buildings) if (allied(w, b.team, team)) reveal(b, b.done ? b.def.sight : RULES.constructionSight);
+  for (const b of w.buildings) if (allied(w, b.team, team)) reveal(b, b.done ? (b.type === 'mauer' && b.occupants.length ? WALLS.sight : b.def.sight) : RULES.constructionSight);
   for (const h of w.houses) if (allied(w, h.team, team) && h.occupants.length) reveal(h, h.def.sight);
   for (const b of w.buildings) if (!(b.known & (1 << team)) && footprint(b).some((c) => v[c] === 2)) b.known |= 1 << team;
   // Satellit und Aufklärung zeigen nur für kurze Zeit, gemerkt wird davon nichts

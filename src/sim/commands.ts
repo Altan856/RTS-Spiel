@@ -366,7 +366,7 @@ function carryOut(w: World, team: Team, c: Command): string {
     case 'man': {
       const wall = ownBuildings(w, team, [c.wall]).find((b) => isWall(b) && b.done);
       const soldiers = ownUnits(w, team, c.units).filter(isInfantry);
-      if (!wall || !soldiers.length) return 'Nur Soldaten können hinter einer Mauer in Deckung gehen';
+      if (!wall || !soldiers.length) return 'Nur Soldaten können auf eine Mauer steigen';
       manWall(w, soldiers, wall);
       return OK;
     }

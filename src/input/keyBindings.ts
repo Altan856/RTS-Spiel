@@ -43,7 +43,7 @@ export class KeyBindings {
   label(action: KeyAction): string {
     const code = this.codes.get(action) ?? '';
     const printed = this.layout?.get(code);
-    if (printed && !NAMES[code]?.match(/^.{2,}$/)) return printed.toUpperCase();
+    if (printed && !NAMES[code]?.match(/^.{2,}$/)) return printed === 'ß' ? printed : printed.toUpperCase();
     return NAMES[code] ?? code.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num ');
   }
 

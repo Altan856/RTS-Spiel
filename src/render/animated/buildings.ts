@@ -273,7 +273,7 @@ export class BuildingRenderer {
   /** Torflügel, versinkt beim Öffnen im Boden. `open` 0 bis 1, `turn`: Richtung der Mauer. */
   drawGateLeaf(look: Look, team: Team, x: number, y: number, z: number, turn: number, rise: number, open: number): void {
     paintFor(team);
-    this.wallsOf(look)?.tor.push(pose(x, y - open * 2.04, z, 1, rise, 1, 0, turn, 0));
+    this.wallsOf(look)?.tor.push(pose(x, y - open * 2.04 * Math.max(1, rise), z, 1, rise, 1, 0, turn, 0));
   }
 
   drawGatePillar(look: Look, team: Team, x: number, y: number, z: number, turn: number, rise: number): void {
