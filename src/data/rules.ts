@@ -362,13 +362,20 @@ export const ALERT = {
  * `answer`: So weit draußen darf stehen, wer sie beschießt, und wird trotzdem bekämpft, `remember` Sekunden lang nach dem letzten Treffer.
  */
 export const GUARD = {
-  radius: 21, jetRadius: 40,
+  radius: 21, heliRadius: 36, jetRadius: 40,
   ground: { rim: 7, chase: 13, answer: 24 },
   jets: { rim: 14, chase: 26, answer: 60 },
   remember: 10,
   /** Jets ohne Ziel nutzen die Ruhe zum Nachladen, sobald nur noch dieser Anteil der Munition übrig ist. */
   refillBelow: 0.5,
 } as const;
+
+/**
+ * Flugabwehr im Verband bleibt `behind` Meter hinter den kämpfenden Kameraden. Als solche zählen alle im Umkreis `reach`, deren Ziel höchstens `sameGoal` vom eigenen entfernt liegt
+ * und die ihren Gegner fast in Reichweite haben (`contact`). Erst wenn sich die Front um `shift` verschiebt, rückt sie nach, und `linger` Sekunden nach dem letzten Schuss fährt sie weiter.
+ * `weakBelow`: Nur Waffen, die Fahrzeugen kaum schaden, gelten als reine Flugabwehr.
+ */
+export const COVER = { behind: 9, reach: 45, sameGoal: 45, contact: 3, shift: 5, linger: 2.5, weakBelow: 0.31 } as const;
 
 /** Truppen denken mit und verschwenden keine Schüsse. */
 export const FOCUS = {

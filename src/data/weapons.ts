@@ -32,20 +32,20 @@ export const FATAL = {
  * Luft und Boden sind getrennt: Gegen Flugzeuge helfen nur Raketentrupps, Flugabwehr und Jäger.
  */
 export const EFFECT: Record<WeaponKind, Record<Armor, number>> = {
-  mg: { infantry: 1, vehicle: 0.35, building: 0.2, air: 0, ship: 0.15 },
-  cannon: { infantry: 0.5, vehicle: 1, building: 0.75, air: 0, ship: 0.9 },
-  rocket: { infantry: 0.35, vehicle: 1.25, building: 0.9, air: 1.6, ship: 1.2 },
+  mg: { infantry: 1.25, vehicle: 0.35, building: 0.2, air: 0, ship: 0.15 },
+  cannon: { infantry: 0.25, vehicle: 1, building: 0.75, air: 0, ship: 0.9 },
+  rocket: { infantry: 0.2, vehicle: 1.25, building: 0.9, air: 1.6, ship: 1.2 },
   artillery: { infantry: 1, vehicle: 0.8, building: 1.7, air: 0, ship: 0.9 },
   tower: { infantry: 0.9, vehicle: 1, building: 1, air: 0, ship: 1 },
   bomb: { infantry: 1, vehicle: 1, building: 1.3, air: 0, ship: 1.5 },
   salvo: { infantry: 1, vehicle: 0.8, building: 1.2, air: 0, ship: 0.9 },
-  gatling: { infantry: 0.9, vehicle: 0.3, building: 0.15, air: 1.45, ship: 0.15 },
+  gatling: { infantry: 1.2, vehicle: 0.3, building: 0.15, air: 1.45, ship: 0.15 },
   sam: { infantry: 0, vehicle: 0, building: 0, air: 1.2, ship: 0 },
-  missile: { infantry: 0.35, vehicle: 1.25, building: 0.9, air: 0, ship: 1.4 },
+  missile: { infantry: 0.2, vehicle: 1.25, building: 0.9, air: 0, ship: 1.4 },
   sniper: { infantry: 1.6, vehicle: 0.08, building: 0.04, air: 0, ship: 0 },
   mortar: { infantry: 1.1, vehicle: 0.6, building: 0.9, air: 0, ship: 0.3 },
   ballistic: { infantry: 1, vehicle: 1, building: 1.8, air: 0, ship: 1 },
-  railgun: { infantry: 0.4, vehicle: 1.5, building: 1, air: 1.3, ship: 1.5 },
+  railgun: { infantry: 0.25, vehicle: 1.5, building: 1, air: 1.3, ship: 1.5 },
   laser: { infantry: 0.85, vehicle: 0.85, building: 0.45, air: 1.6, ship: 0.5 },
   /** Sprenggranaten mit Zeitzünder, siehe `airBurst` in `combat.ts`. */
   flak: { infantry: 0, vehicle: 0, building: 0, air: 1, ship: 0 },

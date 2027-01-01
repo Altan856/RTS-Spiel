@@ -83,6 +83,9 @@ export interface UnitDef {
 /** Bordkanone unter der Nase: sucht sich ihr Ziel selbst, während die Raketen auf etwas anderes gehen. */
 const CHIN_GUN: MountDef = { at: [0, 1.6, -0.5], rest: 0, arc: 1.9, rate: 5, weapon: { kind: 'mg', damage: 5.5, cooldown: 0.12, range: 14, muzzle: { forward: 1.1, height: 0 } } };
 
+/** MG auf dem Turm der Kampfpanzer: hält Soldaten fern, schwächer als ein Spähwagen. Die Kanone ist für Fahrzeuge und Gebäude da. */
+const roofGun = (height: number, side = 0.45): MountDef => ({ at: [side, 0, height], rest: 0, arc: Math.PI, rate: 4, weapon: { kind: 'mg', damage: 3, cooldown: 0.3, range: 9, muzzle: { forward: 0.9, height: 0 } } });
+
 export const UNITS: Record<UnitType, UnitDef> = {
   bulldozer: {
     name: 'Bulldozer', text: 'Errichtet Gebäude und setzt Baustellen fort.', cost: 480, buildTime: 10, hp: 420, speed: 7, radius: 1.7, body: { width: 3.2, length: 5.2 },
@@ -110,6 +113,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
     armor: 'vehicle', builtAt: 'fabrik', sight: 10, turnRate: 2.6, acceleration: 3,
     aimRate: 3.4, heavyTurret: { acceleration: 11, tolerance: 0.12 },
     weapon: { kind: 'cannon', damage: 56, cooldown: 1.7, range: 13, muzzle: { forward: 3.9, height: 1.73 } },
+    mounts: [roofGun(2.55)],
   },
   sammler: {
     name: 'Sammler', text: 'Holt Vorräte und bringt sie zum Depot.', cost: 720, buildTime: 12, hp: 500, speed: 7, radius: 1.7, body: { width: 3.0, length: 5.9 },
@@ -137,6 +141,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
     armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', special: true, sight: 10, turnRate: 1.9, acceleration: 2.2,
     aimRate: 2.4, heavyTurret: { acceleration: 7, tolerance: 0.12 },
     weapon: { kind: 'cannon', damage: 68, cooldown: 0.95, range: 14, muzzle: { forward: 4.9, height: 2.2, side: 0.42 } },
+    mounts: [roofGun(3.1)],
   },
   adler: {
     name: 'Adler', text: 'Schwerer Kampfhubschrauber: Salven aus zehn Raketen pflügen ganze Gruppen um, die Bordkanone hält Soldaten fern.', cost: 1240, buildTime: 17, hp: 680, speed: 10.5, radius: 2, body: { width: 8.2, length: 8.2 },
@@ -220,11 +225,13 @@ export const UNITS: Record<UnitType, UnitDef> = {
     name: 'Bergpanzer', text: 'Leichter Kampfpanzer mit Ladeautomatik: flink und mit doppelter Feuerrate.', cost: 720, buildTime: 10, hp: 360, speed: 8.6, radius: 1.75, body: { width: 3.2, length: 4.8 },
     armor: 'vehicle', builtAt: 'fabrik', special: true, sight: 11, turnRate: 3.2, acceleration: 4.2, aimRate: 4.2, heavyTurret: { acceleration: 14, tolerance: 0.12 },
     weapon: { kind: 'cannon', damage: 34, cooldown: 0.8, range: 13.5, muzzle: { forward: 3.5, height: 1.68 } },
+    mounts: [roofGun(2.4)],
   },
   railpanzer: {
     name: 'Railgun-Panzer', text: 'Elektromagnetische Kanone. Durchschlägt jede Panzerung und trifft sogar Flugzeuge.', cost: 1440, buildTime: 17, hp: 560, speed: 5.8, radius: 2, body: { width: 3.6, length: 5.6 },
     armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', special: true, sight: 11, turnRate: 2.2, acceleration: 2.4, aimRate: 2.2, heavyTurret: { acceleration: 6, tolerance: 0.1 },
     weapon: { kind: 'railgun', damage: 135, cooldown: 4.2, range: 21, muzzle: { forward: 3.95, height: 1.72 } },
+    mounts: [roofGun(2.5)],
   },
   kampfgespann: {
     name: 'Kampfgespann', text: 'Motorrad mit Beiwagen und schwerem MG. Billig, sehr schnell, am besten im Schwarm.', cost: 260, buildTime: 4.5, hp: 110, speed: 15, radius: 1, body: { width: 1.9, length: 2.7 },
@@ -235,6 +242,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
     name: 'Jaguar', text: 'Achtrad-Jagdpanzer: schnell auf jeder Straße, lange Kanone, wenig Panzerung.', cost: 780, buildTime: 11, hp: 380, speed: 9.4, radius: 1.85, body: { width: 3.1, length: 6 },
     armor: 'vehicle', builtAt: 'fabrik', special: true, sight: 12, turnRate: 2.9, acceleration: 4, aimRate: 3.4, heavyTurret: { acceleration: 10, tolerance: 0.12 },
     weapon: { kind: 'cannon', damage: 62, cooldown: 1.75, range: 15.5, muzzle: { forward: 3.6, height: 2.12 } },
+    mounts: [roofGun(2.85)],
   },
   scharfschuetze: {
     name: 'Scharfschütze', text: 'Schaltet Soldaten aus großer Entfernung mit einem Schuss aus. Fast wirkungslos gegen Fahrzeuge.', cost: 360, buildTime: 9, hp: 60, speed: 4.4, radius: 0.7, body: { width: 0.85, length: 0.85 },
@@ -263,6 +271,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
     name: 'Kommando', text: 'Elitekämpfer mit schwerem Gewehr. Stark gegen alles am Boden, nur einer erlaubt.', cost: 1200, buildTime: 20, hp: 260, speed: 6.2, radius: 0.7, body: { width: 0.85, length: 0.85 },
     armor: 'infantry', secret: true, builtAt: 'kaserne', requires: 'labor', limit: 1, sight: 14, aimRate: 14,
     weapon: { kind: 'cannon', damage: 34, cooldown: 0.42, range: 15, muzzle: { forward: 1.4, height: 1.67 } },
+    mounts: [{ at: [0, 0, 1.67], rest: 0, arc: 1.2, rate: 14, weapon: { kind: 'mg', damage: 5, cooldown: 0.3, range: 15, muzzle: { forward: 1.4, height: 0 } } }],
   },
   transporter: {
     name: 'Truppentransporter', text: 'Bringt sechs Soldaten geschützt nach vorn. Sie schießen aus den Luken.', cost: 560, buildTime: 9, hp: 420, speed: 9.5, radius: 1.7, body: { width: 3, length: 5.6 },

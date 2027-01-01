@@ -182,7 +182,7 @@ function locate(u: Unit, m: March, back = 2, ahead = 8): number {
 /** Punkt auf der eigenen Spur ein Stück voraus. null: Der Weg geht direkt zum eigenen Platz. */
 export function laneAhead(u: Unit): Place | null {
   const own = u.march;
-  if (!own || own.group.gathering || !own.group.path.length || (u.target && u.order !== 'attack')) return null;
+  if (!own || u.cover || own.group.gathering || !own.group.path.length || (u.target && u.order !== 'attack')) return null;
   const m = own.group;
   own.at = locate(u, m, 1, 4);
   const i = own.at + Math.max(2, Math.ceil((3 + u.def.speed * 0.6) / MARCH.stride));

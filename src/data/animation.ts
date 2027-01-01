@@ -271,6 +271,9 @@ export const VAPOUR = { from: 0.55, full: 1.35, rise: 7, fall: 2.6, width: 5.6, 
 export const BOMBER: { jets: readonly (readonly [number, number, number])[]; tips: readonly [number, number] } = { jets: [-2.02, -1.28, 1.28, 2.02].map((x) => [x, -0.3, -4.3] as const), tips: [7.6, -3.7] };
 export const CONTRAIL = { bomber: { size: 0.75, life: 5.5, tint: [0.95, 0.97, 1, 0.5] }, jet: { size: 0.24, life: 1.7, tint: [0.96, 0.98, 1, 0.5] }, step: 1.8, tips: { sperber: [2.2, -1.3], habicht: [2.6, -0.6], frachter: [0, 0] } } as const;
 
+/** Raketen am Jäger: drei Paare. Hat das Modell nur zwei, kommt eins in die Lücke, wenn sie breiter als `gap` ist, sonst weiter innen. `standard`: für Modelle ohne Aufhängung. */
+export const RAILS = { pairs: 3, radius: 0.085, length: 1.65, gap: 0.8, innermost: 0.62, standard: [[1.75, -0.16, -1.1], [1.25, -0.16, -0.8], [0.78, -0.2, -0.5]] as [number, number, number][] };
+
 /** Kampfjets: Ausschläge der Ruder (Bogenmaß), Kanzel, Bombenschacht, Schäden, Nachbrenner, Landung. */
 export const JET = {
   /** Querruder und Leitwerk je Drehgeschwindigkeit und Steigen, höchstens `most`. */

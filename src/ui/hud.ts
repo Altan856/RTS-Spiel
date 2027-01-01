@@ -587,7 +587,7 @@ export class Hud {
     const button = document.createElement('button');
     button.className = 'card';
     if (title) this.explain(button, title, picture.startsWith('<img') ? picture : '');
-    button.innerHTML = `${picture}<b class="edge"></b><u></u><em hidden></em><span></span><small></small><i></i>`;
+    button.innerHTML = `${picture}<b class="edge"></b><u></u><em hidden></em><span></span><small></small><i></i><tt>∞</tt>`;
     const badge = button.querySelector('em')!;
     const priceLabel = button.querySelector('small')!;
     const bar = button.querySelector('i')!;
@@ -783,7 +783,7 @@ export class Hud {
         const need = lacking();
         return this.tipText(def.name, cost, def.text, members, need ? `Braucht: ${buildingDefOf(this.session.world, HUMAN, need).name}` : '');
       };
-      const c = this.createCard(box, def.name, String(cost), title, this.thumbnail(SQUAD_FACE[squad]), () => this.actions.trainSquad(squad, at));
+      const c = this.createCard(box, def.name, String(cost), title, this.thumbnail(SQUAD_FACE[squad]), (e) => (e.shiftKey ? this.actions.toggleRepeat(squad, def.name, at) : this.actions.trainSquad(squad, at)), () => this.looped(squad) && this.actions.toggleRepeat(squad, def.name, at));
       c.button.classList.add('squad');
       c.button.dataset.card = squad;
       c.button.querySelector('span')!.insertAdjacentHTML('afterend', `<dfn>${def.units.length} Mann</dfn>`);
@@ -798,12 +798,17 @@ export class Hud {
           }
           c.button.classList.toggle('off', !available);
           c.button.classList.toggle('poor', available && this.session.world.money[HUMAN] < cost);
+          c.button.classList.toggle('loop', this.looped(squad));
         },
       };
     });
   }
 
   /** `at`: Auftrag geht an genau dieses Gebäude, und nur dessen Warteschlange zählt. */
+  private looped(what: UnitType | SquadType): boolean {
+    return this.session.world.buildings.some((b) => b.team === HUMAN && b.repeat?.includes(what));
+  }
+
   private unitCard(box: HTMLElement, type: UnitType, at?: number): Card {
     const def = unitFor(this.session.world.generals[HUMAN], type, this.session.world.countries[HUMAN]);
     const title = (): string => {
@@ -816,7 +821,7 @@ export class Hud {
     };
     const c = this.createCard(
       box, def.name, String(def.cost), title, this.thumbnail(type),
-      () => this.actions.train(type, at),
+      (e) => (e.shiftKey ? this.actions.toggleRepeat(type, def.name, at) : this.actions.train(type, at)),
       () => this.actions.cancelTraining(type, def.name),
     );
     if (def.role) c.button.querySelector('span')!.insertAdjacentHTML('afterend', `<dfn>${def.role}</dfn>`);
@@ -838,6 +843,7 @@ export class Hud {
         // Gerade ausgewählt: heller Rahmen und Anzahl
         const chosen = this.session.selectedUnits().filter((u) => u.type === type).length;
         c.button.classList.toggle('mine', chosen > 0);
+        c.button.classList.toggle('loop', this.looped(type));
         mark.hidden = !chosen;
         setText(mark, `${chosen} gewählt`);
         let count = 0;

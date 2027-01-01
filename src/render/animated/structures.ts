@@ -1,4 +1,5 @@
 /** Flugzeuge: Hubschrauber mit drehendem Rotor und Kampfjets mit einziehbarem Fahrwerk. */
+import { type Rail, railsOf } from '../rails';
 import { AIRLIFT } from '../../data/airlift';
 import * as THREE from 'three';
 import { LANDING, type MountDef } from '../../data/ships';
@@ -218,6 +219,8 @@ export class JetRenderer {
   private readonly hub: THREE.Vector3 | null;
   /** Rechte Düse im Modell, links liegt sie gespiegelt. */
   readonly nozzle: { x: number; y: number; z: number };
+  /** Plätze für die Raketen der Jäger. */
+  readonly rails: readonly Rail[];
   /** Ältere Modelle ohne Markierungen bleiben starr. */
   private readonly moves: boolean;
 
@@ -225,6 +228,7 @@ export class JetRenderer {
     this.hub = model.parts.rotor?.at ?? null;
     this.nozzle = nozzleOf(model.parts.hull!.geometry);
     this.moves = model.parts.hull!.geometry.hasAttribute('_a');
+    this.rails = railsOf(model.parts.hull!.geometry);
     for (const burnt of [false, true]) {
       const material = surfaceMaterial(model.maps, { burnt });
       const hull = this.moves ? surfaceMaterial(model.maps, { burnt, deform: AIRFRAME, damage: !burnt }) : material;

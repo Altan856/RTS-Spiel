@@ -477,8 +477,8 @@ function drawGuards(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): vo
   if (s.tool === 'sail' && s.pointer) areas.set('neu', { ...stage.groundAt(s.pointer.x, s.pointer.y), r: 6 });
   if (s.tool === 'guard' && s.pointer) {
     const { x, z } = stage.groundAt(s.pointer.x, s.pointer.y);
-    const jets = s.selectedUnits().every((u) => u.flight);
-    areas.set('neu', { x, z, r: jets ? GUARD.jetRadius : GUARD.radius });
+    const units = s.selectedUnits().filter((u) => u.def.weapon);
+    areas.set('neu', { x, z, r: units.every((u) => u.flight) ? GUARD.jetRadius : units.every((u) => u.def.armor === 'air') ? GUARD.heliRadius : GUARD.radius });
   }
   for (const a of areas.values()) {
     worldCircle(ctx, stage, a, a.r, 'rgba(109,255,158,.8)', 2, [10, 7]);

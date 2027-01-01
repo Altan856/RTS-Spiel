@@ -84,7 +84,7 @@ export function findTarget(
     if (d > radius * far || (weapon.minRange && d < weapon.minRange)) return;
     if (blind && !isSeen(w, t, shooter.team)) return;
     if (isDoomed(w, t) || !accept(t)) return;
-    const penalty = t.kind === 'building' ? (t.def.weapon || t.civil ? 2 : 14) : !t.def.weapon ? 4 : 0;
+    const penalty = t.kind === 'building' ? (t.def.weapon || t.civil ? 2 : 14) : (!t.def.weapon ? 4 : 0) + (weapon.kind === 'bomb' && t.speed > 1 ? BOMBING.moving : 0);
     // Wird es schon von genug anderen beschossen, ist das nächste Ziel oft die bessere Wahl.
     const crowd = Math.min(2, Math.max(0, (w.focus.get(t.id) ?? 0) / t.hp - 1)) * FOCUS.spread;
     const score = (d / effect + penalty + crowd) * (draws(w, shooter, weapon, t) ? BOMBING.escort.pull : 1);

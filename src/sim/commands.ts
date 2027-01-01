@@ -95,6 +95,8 @@ export type Command =
   /** Ganzer Trupp, Preis wie die einzelnen Soldaten zusammen. */
   | { type: 'trainSquad'; squad: SquadType; at?: number }
   | { type: 'cancelTraining'; unit: UnitType }
+  /** Dauerproduktion an oder aus: Das Gebäude bildet diese Truppe immer wieder aus. */
+  | { type: 'repeat'; what: UnitType | SquadType; on: boolean; at?: number }
   /** `into`: Neue Truppen gehen dort hinein, zum Beispiel in einen Bunker oder an Bord. */
   | { type: 'rally'; buildings: number[]; x: number; z: number; into?: number }
   | { type: 'repair'; buildings: number[]; on: boolean }
@@ -117,6 +119,7 @@ function shapeOf(fleet: readonly Unit[]): Shape | '' {
 }
 
 const setFree = (units: Unit[]): void => units.forEach((u) => u.def.crew && u.flight && (u.flight.free = true));
+const POOR = 'Nicht genug Vorräte';
 /** Gebäude, aus denen Einheiten kommen. */
 export const PRODUCERS: ReadonlySet<BuildingType> = new Set(Object.values(UNITS).map((u) => u.builtAt));
 
@@ -424,6 +427,8 @@ function carryOut(w: World, team: Team, c: Command): string {
       return train(w, team, c.unit, c.at);
     case 'trainSquad':
       return trainSquad(w, team, c.squad, c.at);
+    case 'repeat':
+      return repeat(w, team, c.what, c.on, c.at);
     case 'cancelTraining':
       return cancelTraining(w, team, c.unit);
     case 'rally':
@@ -493,7 +498,7 @@ export function missingForBuilding(w: World, team: Team, type: BuildingType): st
   }
   if (!buildersOf(w, team).length) return 'Dafür brauchst du einen Bulldozer aus dem Hauptquartier';
   if (def.requires && !hasBuilding(w, team, def.requires)) return `Dafür brauchst du: ${buildingDefOf(w, team, def.requires).name}`;
-  if (w.money[team] < def.cost) return 'Nicht genug Vorräte';
+  if (w.money[team] < def.cost) return POOR;
   return OK;
 }
 
@@ -522,7 +527,7 @@ function train(w: World, team: Team, type: UnitType, at?: number): string {
     if (needed && !hasBuilding(w, team, needed)) return `Dafür brauchst du: ${buildingDefOf(w, team, needed).name}`;
   }
   if (def.limit && countUnits(w, team, type) + w.buildings.reduce((n, b) => n + (b.team === team ? b.queue.filter((q) => q === type).length : 0), 0) >= def.limit) return def.limit === 1 ? `Nur ein ${def.name} erlaubt` : `Höchstens ${def.limit} Einheiten dieser Art`;
-  if (w.money[team] < def.cost) return 'Nicht genug Vorräte';
+  if (w.money[team] < def.cost) return POOR;
   if (countUnits(w, team) + countQueued(w, team) >= unitCap(w, team)) return `Truppenlimit erreicht (${unitCap(w, team)})`;
   if (def.jet && openSlots(w, team, (t) => defOf(w, team, t).jet !== undefined) <= 0) return 'Kein freier Stellplatz am Flughafen';
   const able = w.buildings.filter((b) => b.team === team && b.done && !b.dead && b.type === def.builtAt);
@@ -539,7 +544,7 @@ function trainSquad(w: World, team: Team, squad: SquadType, at?: number): string
   const { units, requires }: SquadDef = SQUADS[squad];
   for (const needed of ['kaserne', requires] as const) if (needed && !hasBuilding(w, team, needed)) return `Dafür brauchst du: ${buildingDefOf(w, team, needed).name}`;
   const cost = squadCost(w, team, squad);
-  if (w.money[team] < cost) return 'Nicht genug Vorräte';
+  if (w.money[team] < cost) return POOR;
   if (countUnits(w, team) + countQueued(w, team) + units.length > unitCap(w, team)) return `Kein Platz für den ganzen Trupp, Truppenlimit ${unitCap(w, team)}`;
   const able = w.buildings.filter((b) => b.team === team && b.done && !b.dead && b.type === 'kaserne');
   const producer = able.find((b) => b.id === at) ?? able.reduce((a, b) => (b.queue.length < a.queue.length ? b : a));
@@ -550,7 +555,38 @@ function trainSquad(w: World, team: Team, squad: SquadType, at?: number): string
   return OK;
 }
 
+const isSquad = (what: UnitType | SquadType): what is SquadType => what in SQUADS;
+
+function repeat(w: World, team: Team, what: UnitType | SquadType, on: boolean, at?: number): string {
+  const makers = w.buildings.filter((b) => b.team === team && b.repeat?.includes(what));
+  if (!on) {
+    for (const b of makers) b.repeat = b.repeat!.filter((t) => t !== what);
+    return makers.length ? OK : 'Keine Dauerproduktion';
+  }
+  if (!isSquad(what) && !hasUnit(w.generals[team], what, w.countries[team])) return 'Diese Einheit hat dein General nicht';
+  const { builtAt, requires } = isSquad(what) ? { builtAt: 'kaserne' as const, requires: (SQUADS[what] as SquadDef).requires } : defOf(w, team, what);
+  for (const needed of [builtAt, requires]) if (needed && !hasBuilding(w, team, needed)) return `Dafür brauchst du: ${buildingDefOf(w, team, needed).name}`;
+  const able = w.buildings.filter((b) => b.team === team && b.done && !b.dead && b.type === builtAt);
+  const load = (b: Building): number => (b.repeat?.length ?? 0) * 5 + b.queue.length;
+  const producer = able.find((b) => b.id === at) ?? able.reduce((a, b) => (load(b) < load(a) ? b : a));
+  producer.repeat = [...(producer.repeat ?? []).filter((t) => t !== what), what];
+  return OK;
+}
+
+/** Ist die Warteschlange leer, kommt die nächste Truppe der Dauerproduktion an die Reihe. */
+export function stepRepeat(w: World): void {
+  for (const b of w.buildings) {
+    if (!b.repeat?.length || b.queue.length || !b.done || b.dead) continue;
+    const next = b.repeat[0]!;
+    const problem = isSquad(next) ? trainSquad(w, b.team, next, b.id) : train(w, b.team, next, b.id);
+    // Der Reihe nach, auch wenn eine gerade nicht geht, etwa weil der Flughafen voll ist. Auf Geld wird gewartet
+    if (problem !== POOR) b.repeat = [...b.repeat.slice(1), next];
+  }
+}
+
 function cancelTraining(w: World, team: Team, type: UnitType): string {
+  // Abbrechen beendet auch die Dauerproduktion
+  const looped = repeat(w, team, type, false) === OK;
   for (const b of w.buildings) {
     if (b.team !== team) continue;
     const i = b.queue.lastIndexOf(type);
@@ -561,7 +597,7 @@ function cancelTraining(w: World, team: Team, type: UnitType): string {
     w.money[team] += defOf(w, team, type).cost;
     return OK;
   }
-  return 'Kein Auftrag vorhanden';
+  return looped ? OK : 'Kein Auftrag vorhanden';
 }
 
 /** Warum diese Forschung gerade nicht geht, sonst leer. */

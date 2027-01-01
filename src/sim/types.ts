@@ -1,3 +1,4 @@
+import type { SquadType } from '../data/squads';
 import type { BattleSize } from '../data/battle';
 import type { EventType, StyleType, VictoryType } from '../data/variety';
 import type { Shape } from '../data/rules';
@@ -201,6 +202,8 @@ export interface Unit extends EntityBase {
   refit: number;
   /** Träger: Das Deck brennt, schon gemeldet. */
   ablaze?: boolean;
+  /** Flugabwehr: Platz hinter den kämpfenden Panzern. */
+  cover?: { x: number; z: number; cell: number; until: number } | null;
   /** Platz in der Schlachtlinie, solange zwei Flotten kämpfen. */
   line?: { x: number; z: number; heading: number } | null;
   /** Platz im Geleit: welcher Träger, wie weit voraus und wie weit zur Seite. */
@@ -231,6 +234,8 @@ export interface Unit extends EntityBase {
 
 /** Zustand eines Kampfjets. */
 export interface Flight {
+  /** Bomber: Stelle, auf die dieser Anflug zielt. */
+  aim?: { target: number; x: number; z: number; until: number };
   /** Geparkt, mit dem Aufzug nach oben, zur Bahn, Start, freier Flug, Rückflug, Landeanflug, Ausrollen, zum Stellplatz. */
   phase: 'parked' | 'hoist' | 'out' | 'roll' | 'fly' | 'home' | 'final' | 'rollout' | 'in';
   /** Nummer des Flughafens und Stellplatz dort. 0 und -1 = heimatlos. */
@@ -297,6 +302,8 @@ export interface Building extends EntityBase {
   alerted: number;
   /** Gehört der Auftrag an dieser Stelle zu einem Trupp? 0 = nein. */
   queueSquad: number[];
+  /** Dauerproduktion: Diese Truppen kommen der Reihe nach, bis man sie abbricht. */
+  repeat?: (UnitType | SquadType)[];
   queueProgress: number;
   rally: [number, number] | null;
   /** Gebäude oder Fahrzeug, in das neue Truppen gehen. */

@@ -613,6 +613,15 @@ export class Actions {
     this.command({ type: 'stop', units: ids(this.session.selectedUnits()) });
   }
 
+  /** Doppelter Rechtsklick auf freies Feld: dorthin fahren und den Bereich sichern. `false`, wenn hier etwas anderes gemeint ist. */
+  guardAt(px: number, py: number): boolean {
+    const target = this.entityAt(px, py, false);
+    const units = this.session.selectedUnits();
+    if (target || !units.some((u) => u.def.weapon)) return false;
+    this.guard(this.stage.groundAt(px, py));
+    return true;
+  }
+
   /** Die Auswahl sichert ab jetzt diesen Bereich. */
   private guard(ground: { x: number; z: number }): void {
     const units = this.session.selectedUnits().filter((u) => u.def.weapon);
@@ -796,6 +805,17 @@ export class Actions {
   train(unit: UnitType, at?: number): void {
     if (this.session.world.creative) this.conjure(unit, [unit]);
     else if (this.command({ type: 'train', unit, at })) this.audio.play('click');
+  }
+
+  /** Umschalt + Klick: Diese Truppe kommt immer wieder aus dem Gebäude, bis man sie abbricht. */
+  toggleRepeat(what: UnitType | SquadType, name: string, at?: number): void {
+    const w = this.session.world;
+    if (w.creative) return;
+    const on = !w.buildings.some((b) => b.team === HUMAN && b.repeat?.includes(what));
+    if (!this.command({ type: 'repeat', what, on, at })) return;
+    this.audio.play('click');
+    this.ui.toast(on ? `Dauerproduktion: ${name}. Rechtsklick beendet sie` : `Dauerproduktion beendet: ${name}`, true);
+    this.ui.refresh();
   }
 
   /** Sandbox: Diese Karte ist jetzt der Stempel. Noch einmal gedrückt legt ihn weg. */

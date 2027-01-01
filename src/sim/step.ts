@@ -1,3 +1,4 @@
+import { stepRepeat } from './commands';
 import { isWall, standing } from './walls';
 import { beaten, stepBattle } from './battle';
 import { stepVariety } from './variety';
@@ -54,6 +55,7 @@ export function step(w: World): void {
 
   stepCreative(w);
   stepTrade(w, dt);
+  stepRepeat(w);
   stepCaptives(w, dt);
 
   stepEscorts(w, dt);

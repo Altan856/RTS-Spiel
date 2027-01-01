@@ -1747,6 +1747,29 @@ button:focus-visible {
   height: 4px;
   background: linear-gradient(90deg, var(--ok), #c9ffdb);
 }
+.card tt {
+  display: none;
+}
+/* Dauerproduktion */
+.card.loop tt {
+  display: block;
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 34%;
+  transform: translate(-50%, -50%);
+  padding: 0 8px 2px;
+  font-family: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #06222a;
+  background: var(--glow);
+  border-radius: 12px;
+}
+.card.loop {
+  box-shadow: inset 0 0 0 2px var(--glow);
+}
 .card em {
   position: absolute;
   top: 5px;

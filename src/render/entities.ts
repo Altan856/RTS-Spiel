@@ -1,4 +1,6 @@
 /** Zeichnet alle Einheiten, Gebäude, Wracks und Jets. Gleiche Modelle liegen in gemeinsamen Stapeln. */
+import { Rails } from './rails';
+import { RAILS } from '../data/animation';
 import { gunSpot } from '../sim/guns';
 import { HUMAN } from '../core/player';
 import { footing } from '../sim/airlift';
@@ -195,6 +197,7 @@ export class EntityRenderer {
   private readonly workshop: Workshop;
   private readonly groundCrew: GroundCrew;
   private readonly burners: Burners;
+  private readonly rails: Rails;
   private readonly bowWaves: BowWaves;
   private readonly signals: Signals;
   private readonly gunParts: GunParts;
@@ -234,6 +237,7 @@ export class EntityRenderer {
     this.workshop = new Workshop(scene);
     this.groundCrew = new GroundCrew(scene, assets);
     this.burners = new Burners(scene);
+    this.rails = new Rails(scene);
     this.bowWaves = new BowWaves(scene);
     this.signals = new Signals(scene);
     this.gunParts = new GunParts(scene);
@@ -325,7 +329,8 @@ export class EntityRenderer {
     if (e.type === 'shot' && this.inView(e.x, e.z) && this.shownWorld && isVisibleAt(this.shownWorld, e.x, e.z)) this.gunParts.shot(e);
     if (e.type === 'shot' && e.shooter.kind === 'unit') {
       const vehicle = this.vehiclePoses.get(e.shooter);
-      if (vehicle) fireVehicle(vehicle, e.shooter.type === 'koloss' ? e.shooter.side : 1);
+      // Das MG auf dem Turm lässt das Rohr nicht zurückspringen
+      if (vehicle && e.mount === undefined) fireVehicle(vehicle, e.shooter.type === 'koloss' ? e.shooter.side : 1);
       if (e.shooter.def.armor === 'ship' && e.weapon in NAVAL_RECOIL) {
         let list = this.recoils.get(e.shooter);
         if (!list) this.recoils.set(e.shooter, (list = []));
@@ -505,7 +510,7 @@ export class EntityRenderer {
     this.climbers = w.units.filter((u) => u.onRope && u.fall > 0 && !u.dead);
     this.looks = perTeam(w.teams.length, (t) => COUNTRIES[w.countries[t]].look);
     const all = [
-      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), ...[...this.bombers.values()].map((b) => b.batch), this.vapour.batch, ...this.freighters.values(), ...this.chutes, this.canopies, this.rope, this.crate, this.raftBatch, this.workshop, this.groundCrew, this.burners, this.bowWaves, this.signals, this.gunParts,
+      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), ...[...this.bombers.values()].map((b) => b.batch), this.vapour.batch, ...this.freighters.values(), ...this.chutes, this.canopies, this.rope, this.crate, this.raftBatch, this.workshop, this.groundCrew, this.burners, this.rails, this.bowWaves, this.signals, this.gunParts,
     ];
     for (const r of all) r.begin();
     for (const s of this.ships.values()) s.time = this.time;
@@ -1178,7 +1183,13 @@ export class EntityRenderer {
     const k = u.evade > 0 ? 1 - u.evade / FLARES.evadeSeconds : 0;
     const spin = k * k * (3 - 2 * k) * Math.PI * -2 * u.steerSide;
     if (u.evade > 0 && dt > 0) this.effects.flareTrail(x, y, z, dt);
-    this.pick(this.fighters, u.team, type)?.draw(u.team, x, y, z, b.pitch, heading, b.roll + spin, 1 - clamp((alt - JET.gear.below + JET.gear.travel) / JET.gear.travel, 0, 1), false, scale, f.phase === 'parked' ? 0 : this.time * 41 + u.id, state);
+    const fighter = this.pick(this.fighters, u.team, type);
+    // Jäger mit Raketen: Für jeden Schuss hängt eine unter dem Flügel, die festen Lasten des Modells bleiben weg
+    if (fighter && u.def.weapon?.kind === 'rocket' && u.def.jet!.ammo === RAILS.pairs * 2) {
+      state.load = 0;
+      this.rails.add(fighter.rails, f.ammo, x, y, z, b.pitch, heading, b.roll + spin, scale);
+    }
+    fighter?.draw(u.team, x, y, z, b.pitch, heading, b.roll + spin, 1 - clamp((alt - JET.gear.below + JET.gear.travel) / JET.gear.travel, 0, 1), false, scale, f.phase === 'parked' ? 0 : this.time * 41 + u.id, state);
     this.landing(u, x, y, z, heading, dt);
     // Enge Kurven und Ausweichmanöver pressen den Dampf aus der Luft über den Flügeln
     const pulling = flying > 0.9 ? clamp((Math.abs(turn) - VAPOUR.from) / (VAPOUR.full - VAPOUR.from), u.evade > 0 || f.flee ? 0.75 : 0, 1) : 0;

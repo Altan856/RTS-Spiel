@@ -35,7 +35,7 @@ interface SavedUnit {
 
 interface SavedBuilding {
   type: BuildingType; team: Team; cellX: number; cellZ: number; hp: number; progress: number;
-  queue: UnitType[]; queueSquad: number[]; queueProgress: number; known: number; rally: [number, number] | null; into: [list: 'house' | 'building', index: number] | null;
+  queue: UnitType[]; queueSquad: number[]; repeat?: Building['repeat']; queueProgress: number; known: number; rally: [number, number] | null; into: [list: 'house' | 'building', index: number] | null;
   charge: number; stun: number; facing: Building['facing']; captured: boolean; occupants: Occupant[]; research: Building['research'];
   /** Nur bei Toren. */
   gate?: Building['gate']; maxHp?: number;
@@ -125,7 +125,7 @@ export function saveWorld(w: World): SaveGame {
     })),
     buildings: w.buildings.map((b) => ({
       type: b.type, team: b.team, cellX: b.cellX, cellZ: b.cellZ, hp: b.hp, progress: b.progress,
-      queue: b.queue, queueSquad: b.queueSquad, queueProgress: b.queueProgress, known: b.known, rally: b.rally, into: indexOfShelter(w, b.rallyInto),
+      queue: b.queue, queueSquad: b.queueSquad, ...(b.repeat?.length && { repeat: b.repeat }), queueProgress: b.queueProgress, known: b.known, rally: b.rally, into: indexOfShelter(w, b.rallyInto),
       charge: b.charge, stun: b.stun, facing: b.facing, captured: b.captured, occupants: b.occupants, research: b.research, ...(b.gate && { gate: b.gate, maxHp: b.maxHp }), ...(b.plan && !b.done && { plan: b.plan }),
     })),
     houses: w.houses.map((h) => ({ type: h.type, cellX: h.cellX, cellZ: h.cellZ, hp: h.hp, team: h.team, occupants: h.occupants })),

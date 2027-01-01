@@ -804,12 +804,12 @@ function attackRun(w: World, u: Unit, dt: number): void {
   const spread = weapon.spread ?? 0;
   const all = u.def.jet!.ammo;
   const along = ((all - f.ammo - 0.5) / all - 0.5) * BOMB_RUN.length;
-  // Fahrenden Zielen wird vorgehalten, sonst wären sie bis zum Einschlag längst weg
-  const ahead = t.kind === 'unit' ? t.speed * BOMBING.glide.seconds : 0;
-  const nose = t.kind === 'unit' ? t.heading : 0;
+  // Gezielt wird einmal je Anflug auf die Stelle, an der das Ziel gerade ist. Wer weiterfährt, entkommt den Bomben
+  if (!f.aim || f.aim.target !== t.id || w.time > f.aim.until) f.aim = { target: t.id, x: t.x, z: t.z, until: w.time + 3 };
+  const { aim } = f;
   dropBomb(w, u, { kind: 'jet', damage: weapon.damage, radius: weapon.splash ?? 4, target: t.id },
-    clamp(t.x + Math.sin(nose) * ahead + Math.sin(u.heading) * along + w.rng.centered() * spread, 1, WORLD - 1),
-    clamp(t.z + Math.cos(nose) * ahead + Math.cos(u.heading) * along + w.rng.centered() * spread, 1, WORLD - 1), BOMBING.glide.seconds);
+    clamp(aim.x + Math.sin(u.heading) * along + w.rng.centered() * spread, 1, WORLD - 1),
+    clamp(aim.z + Math.cos(u.heading) * along + w.rng.centered() * spread, 1, WORLD - 1), BOMBING.glide.seconds);
   w.incoming.set(t.id, (w.incoming.get(t.id) ?? 0) + weapon.damage);
 }
 

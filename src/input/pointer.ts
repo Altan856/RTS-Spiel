@@ -18,6 +18,9 @@ type Gesture =
   | { kind: 'tap' | 'pan' | 'box' | 'wall' | 'inspect' | 'none'; start: Point; ground: { x: number; z: number }; touch: boolean; button: number; shift: boolean }
   | { kind: 'pinch'; distance: number; zoom: number; ground: { x: number; z: number } };
 
+/** Doppelter Rechtsklick: höchstens so viele Millisekunden und Pixel auseinander. */
+const DOUBLE_RIGHT = { ms: 400, px: 16 };
+
 export class PointerInput {
   private readonly points = new Map<number, Point>();
   private gesture: Gesture | null = null;
@@ -198,8 +201,17 @@ export class PointerInput {
     else if (this.session.tool !== 'none') {
       this.session.tool = 'none';
       this.refresh();
-    } else this.actions.tap(...g.start, { right: true });
+    } else {
+      // Zweiter Rechtsklick kurz danach an derselben Stelle: Bereich sichern
+      const now = performance.now();
+      const [x, y] = g.start;
+      const again = now - this.lastRight.time < DOUBLE_RIGHT.ms && Math.hypot(x - this.lastRight.x, y - this.lastRight.y) < DOUBLE_RIGHT.px;
+      this.lastRight = again ? { x: 0, y: 0, time: -1e9 } : { x, y, time: now };
+      if (!again || !this.actions.guardAt(x, y)) this.actions.tap(x, y, { right: true });
+    }
   }
+
+  private lastRight = { x: 0, y: 0, time: -1e9 };
 
   private wheel(e: WheelEvent): void {
     e.preventDefault();

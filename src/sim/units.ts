@@ -1,4 +1,5 @@
 /** Verhalten der Einheiten in einem Zeitschritt: bewegen, kämpfen, sammeln. */
+import { findCover, isAirGuard } from './cover';
 import { DAMAGE_CONTROL } from '../data/ships';
 import { EVENT_RULES, STYLES } from '../data/variety';
 import { isEvent } from './variety';
@@ -8,7 +9,7 @@ import { DIFFICULTIES } from '../data/difficulty';
 import { ALERT, BROADSIDE, FLARES, GUARD, HARVEST, HELM, RANKS, RULES, SAILING, SQUEEZE, STEERING, TRANSPORT } from '../data/rules';
 import { UPGRADE_FACTORS } from '../data/upgrades';
 import { CELL, cellAt, cellX, cellZ, GRID, heightAt, ROAD_CELLS, SEA_ROOM, STREETS, WORLD } from '../map/terrain';
-import { aimAt, damageRaw, destroy, findTarget, isDoomed, reload, rivalOf, shoot, turnTurret, withinWatch } from './combat';
+import { aimAt, damageRaw, destroy, findTarget, isDoomed, reachFor, reload, rivalOf, shoot, turnTurret, withinWatch } from './combat';
 import { setGoal, standHere } from './orders';
 import { SEA_LEVEL } from '../data/map';
 import { doorOf, fieldToBuilding, fieldToCell, freeCellNear, gateOnWay, isBlocked, lineIsFree, nextWaypoint, onWater, walkAs } from './pathing';
@@ -211,6 +212,10 @@ function stepFighter(w: World, u: Unit, dt: number): void {
   if (u.scanIn <= 0 && u.order !== 'guard') {
     u.scanIn = 0.25 + w.rng.next() * 0.12;
     scan(w, u);
+    if (isAirGuard(u)) {
+      if (u.order === 'attackMove') findCover(w, u);
+      else u.cover = null;
+    }
   }
 
   if (u.order === 'guard') {
@@ -227,6 +232,15 @@ function stepFighter(w: World, u: Unit, dt: number): void {
   // Erst aufstellen, dann gemeinsam los
   if (u.march?.group.gathering && (!u.target || u.order === 'attack')) {
     gather(w, u, dt);
+    return;
+  }
+  if (u.cover && u.order === 'attackMove') {
+    const { x, z, cell } = u.cover;
+    const moving = Math.hypot(u.x - x, u.z - z) > 2.5 && !moveTowards(w, u, x, z, (wide) => fieldToCell(w, cell, wide), dt);
+    if (!moving) u.speed = 0;
+    const t = u.target;
+    if (t && !t.dead && distanceTo(u, t) <= u.def.weapon!.range * reachFor(u.def.weapon!, t)) fight(w, u, t, dt, moving);
+    else relaxTurret(u, dt);
     return;
   }
   if (u.order === 'move' && !((u.escort || u.leads) && u.target && w.time < u.helpUntil)) {
