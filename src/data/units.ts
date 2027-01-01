@@ -84,7 +84,7 @@ export interface UnitDef {
 const CHIN_GUN: MountDef = { at: [0, 1.6, -0.5], rest: 0, arc: 1.9, rate: 5, weapon: { kind: 'mg', damage: 5.5, cooldown: 0.12, range: 14, muzzle: { forward: 1.1, height: 0 } } };
 
 /** MG auf dem Turm der Kampfpanzer: hält Soldaten fern, schwächer als ein Spähwagen. Die Kanone ist für Fahrzeuge und Gebäude da. */
-const roofGun = (height: number, side = 0.45): MountDef => ({ at: [side, 0, height], rest: 0, arc: Math.PI, rate: 4, weapon: { kind: 'mg', damage: 3, cooldown: 0.3, range: 9, muzzle: { forward: 0.9, height: 0 } } });
+const roofGun = (height: number, side = 0.45): MountDef => ({ at: [side, 0, height], rest: 0, arc: Math.PI, rate: 4, weapon: { kind: 'mg', damage: 5, cooldown: 0.3, range: 11, muzzle: { forward: 0.9, height: 0 } } });
 
 export const UNITS: Record<UnitType, UnitDef> = {
   bulldozer: {

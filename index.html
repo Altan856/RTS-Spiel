@@ -153,7 +153,8 @@
       <li><b>Bauen:</b> Gebäude wählen und frei platzieren, der nächste freie Bulldozer fährt hin. Ausfahrten und Wege müssen offen bleiben. Ruht eine Baustelle, Bulldozer wählen und sie antippen (PC: Rechtsklick).</li>
       <li><b>Drehen:</b> Beim Platzieren dreht der Knopf „Drehen“ (Taste K) das Gebäude. Der Pfeil zeigt, wo die Fahrzeuge herauskommen.</li>
       <li><b>Auswahl:</b> Doppeltippen auf eine Einheit wählt alle gleichen im Bild. Am PC: Q alle Bodentruppen, W Luft, E alle der gleichen Art, R Soldaten, T Panzer. Die Kamera bleibt dabei stehen, Enter fährt zur Auswahl. Auftrag abbrechen: Karte lange drücken, Rechtsklick oder Umschalt+Taste.</li>
-      <li><b>Dauerproduktion:</b> Umschalt gedrückt halten und eine Truppe anklicken, dann kommt sie immer wieder. Noch einmal oder Rechtsklick beendet es.</li>
+      <li><b>Dauerproduktion:</b> Umschalt gedrückt halten und eine Truppe anklicken, dann kommt sie immer wieder. Noch einmal oder Rechtsklick beendet es. Am Handy das Bild in der Warteschlange lange drücken.</li>
+      <li><b>Warteschlange:</b> Jedes Bild ist ein Auftrag, das vordere zeigt den Fortschritt. Ein Tipp bricht ihn ab, das Geld kommt zurück.</li>
       <li><b>Luft und Boden:</b> Panzer und Schützen treffen keine Flugzeuge. Dagegen helfen Raketentrupps, Stachel, der Himmelswall und der Jäger Sperber. Jets starten vom Flughafen, fliegen ihren Angriff und kommen zum Nachladen zurück.</li>
       <li><b>Gebäude anklicken:</b> Kaserne, Fabrik, Flughafen und Hauptquartier zeigen sofort, was sie bauen. Der Auftrag geht dann genau an dieses Gebäude.</li>
       <li><b>Haltung:</b> Truppen greifen Gegner in der Nähe von selbst an und helfen einander. Mit dem Fadenkreuz-Knopf bleiben sie stattdessen stehen oder schießen nur auf Befehl.</li>
@@ -212,6 +213,7 @@
     <button id="cBox"><span>Rahmen</span></button><button id="cRep"><span>Reparieren</span></button><button id="cEvac"><span>Aussteigen</span></button><button id="cGate"><span>Tor</span></button><button id="cSell"><span>Verkaufen</span></button><button id="cNone"><span>Abwählen</span></button>
   </div>
   <aside id="info" aria-label="Auswahl"></aside>
+  <div id="queue" class="empty" role="group" aria-label="Warteschlange"></div>
 </div>
 </div>
 <script type="module" src="/src/main.ts"></script>

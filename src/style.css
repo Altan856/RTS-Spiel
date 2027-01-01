@@ -1392,7 +1392,7 @@ button:focus-visible {
 #hud {
   position: relative;
   display: grid;
-  grid-template: 'cmd cmd' auto 'radar build' auto / auto minmax(0, 1fr);
+  grid-template: 'cmd cmd queue' auto 'radar build build' auto / auto minmax(0, 1fr) auto;
   gap: 7px 10px;
   padding: 10px 8px max(8px, env(safe-area-inset-bottom));
   background:
@@ -1755,12 +1755,12 @@ button:focus-visible {
   display: block;
   position: absolute;
   z-index: 2;
-  left: 50%;
-  top: 34%;
-  transform: translate(-50%, -50%);
-  padding: 0 8px 2px;
+  left: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0 7px 1px;
   font-family: inherit;
-  font-size: 20px;
+  font-size: 17px;
   font-weight: 700;
   line-height: 1.1;
   color: #06222a;
@@ -2375,6 +2375,100 @@ button:focus-visible {
   margin: 6px 0 0;
   color: var(--bad);
 }
+/* Warteschlange: ein Bild je Auftrag, das laufende hellt sich im Uhrzeigersinn auf */
+#queue {
+  grid-area: queue;
+  display: flex;
+  gap: 4px;
+  max-width: 46vw;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#queue.empty {
+  display: none;
+}
+#queue button {
+  --cut: 5px;
+  position: relative;
+  flex: 0 0 46px;
+  height: 50px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #0a151a;
+  touch-action: pan-x;
+  -webkit-touch-callout: none;
+}
+#queue button.now {
+  flex-basis: 56px;
+}
+#queue img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.82;
+  pointer-events: none;
+}
+#queue .now img {
+  opacity: 1;
+}
+#queue .now::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: conic-gradient(transparent var(--fertig, 0deg), rgba(4, 12, 16, 0.72) 0);
+}
+#queue button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 1px #32626d;
+  pointer-events: none;
+}
+#queue .now::after {
+  box-shadow: inset 0 0 0 2px var(--cu);
+}
+#queue .loop::after {
+  box-shadow: inset 0 0 0 2px var(--glow);
+}
+#queue .waits {
+  filter: grayscale(0.8);
+}
+#queue b,
+#queue em,
+#queue tt {
+  position: absolute;
+  z-index: 1;
+  font: 700 12px/1.25 inherit;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  font-style: normal;
+  line-height: 1.3;
+  pointer-events: none;
+}
+#queue b {
+  inset: auto 0 1px;
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 1px 2px #000, 0 0 3px #000;
+}
+#queue em {
+  top: 2px;
+  right: 2px;
+  padding: 0 5px;
+  color: #1d0d04;
+  background: var(--cu);
+  border-radius: 2px;
+}
+#queue tt {
+  top: 2px;
+  left: 2px;
+  padding: 0 4px;
+  color: #06222a;
+  background: var(--glow);
+  border-radius: 6px;
+}
 /* Anzeige der Auswahl, nur auf breiten Bildschirmen */
 #info {
   grid-area: info;
@@ -2409,7 +2503,7 @@ button:focus-visible {
 }
 @media (min-width: 900px) {
   #hud {
-    grid-template: 'radar build cmd' auto / auto minmax(0, 1fr) auto;
+    grid-template: 'radar build queue cmd' auto / auto minmax(0, 1fr) auto auto;
     gap: 14px;
     padding: 12px 16px;
   }
@@ -2420,6 +2514,17 @@ button:focus-visible {
   #cards,
   .card {
     height: 134px;
+  }
+  #queue {
+    flex-flow: column wrap;
+    align-content: start;
+    height: 184px;
+    max-width: 120px;
+  }
+  #queue button,
+  #queue button.now {
+    flex: 0 0 56px;
+    width: 56px;
   }
   /* Alle Karten eines Reiters passen nebeneinander und teilen sich die Breite: So sind die Bilder so groß wie möglich. */
   .card {
@@ -2533,29 +2638,86 @@ button:focus-visible {
 }
 @media (min-width: 1150px) and (min-height: 501px) {
   #hud {
-    grid-template: 'radar build cmd info' auto / auto minmax(0, 1fr) auto 300px;
+    grid-template: 'radar build cmd info' minmax(0, 1fr) 'radar build cmd queue' auto / auto minmax(0, 1fr) auto minmax(330px, 24vw);
+    gap: 8px 14px;
+    height: 224px;
+  }
+  /* Felder des Pults: gebürsteter Stahl mit Kante, in den Ecken Nieten */
+  #radar,
+  #build,
+  #cmd,
+  #info,
+  #queue {
+    align-self: stretch;
+  }
+  #radar,
+  #info {
+    background:
+      radial-gradient(circle at 7px 7px, #9fb6ba 0 1.5px, #14262c 2px 3px, transparent 3.5px),
+      radial-gradient(circle at calc(100% - 7px) 7px, #9fb6ba 0 1.5px, #14262c 2px 3px, transparent 3.5px),
+      radial-gradient(circle at 7px calc(100% - 7px), #9fb6ba 0 1.5px, #14262c 2px 3px, transparent 3.5px),
+      radial-gradient(circle at calc(100% - 7px) calc(100% - 7px), #9fb6ba 0 1.5px, #14262c 2px 3px, transparent 3.5px),
+      linear-gradient(160deg, #33474e, #16262c 45%, #0c171b);
+    box-shadow: inset 0 0 0 1px #4d6c74, inset 0 1px 0 1px rgba(220, 245, 247, 0.28), inset 0 -2px 0 1px rgba(0, 0, 0, 0.5);
+  }
+  #radar {
+    width: 200px;
+    height: 200px;
+    padding: 11px;
+  }
+  #cards,
+  .card {
+    height: 150px;
+  }
+  #cmd {
+    align-content: center;
   }
   #info {
     display: grid;
     align-content: center;
-    height: 184px;
-    padding: 12px 14px;
-    background: linear-gradient(160deg, #17323a, #070f13 70%);
-    box-shadow: inset 0 0 0 1px #32626d;
-    clip-path: polygon(16px 0, 100% 0, 100% 100%, 0 100%, 0 16px);
+    min-height: 0;
+    padding: 9px;
+    overflow: hidden;
+  }
+  /* Warteschlange unter dem Bild, der Platz bleibt auch leer frei: Nichts springt */
+  #queue,
+  #queue.empty {
+    display: flex;
+    flex-flow: row nowrap;
+    align-items: center;
+    height: 58px;
+    max-width: none;
+    padding: 5px;
+    background: linear-gradient(180deg, #050b0e, #0c181d);
+    box-shadow: inset 0 0 0 1px #2c4a52, inset 0 2px 6px #000;
+  }
+  #queue.empty::before {
+    content: 'Keine Ausbildung';
+    margin: auto;
+    color: #55757a;
+    font-size: 13px;
+  }
+  #queue button {
+    flex: 0 0 46px;
+    width: 46px;
+    height: 48px;
+  }
+  #queue button.now {
+    flex: 0 0 74px;
+    width: 74px;
   }
 }
 #info > img {
   float: left;
 }
 #info:has(> img) {
-  grid-template-columns: 112px minmax(0, 1fr);
+  grid-template-columns: 168px minmax(0, 1fr);
   gap: 14px;
   align-items: center;
 }
 #info > img {
-  width: 112px;
-  height: 136px;
+  width: 168px;
+  height: 116px;
   object-fit: cover;
   box-shadow: 0 0 0 1px var(--line);
 }
@@ -2645,7 +2807,7 @@ button:focus-visible {
 }
 /* Wenige Arten: größere Bilder */
 #info .group:not(:has(button:nth-child(4))) button {
-  height: 118px;
+  height: 112px;
   max-width: 120px;
 }
 #info .group button {
@@ -2684,7 +2846,7 @@ button:focus-visible {
     grid-template: minmax(0, 1fr) / minmax(0, 1fr) 268px;
   }
   #hud {
-    grid-template: 'radar cmd' auto 'build build' minmax(0, 1fr) / auto minmax(0, 1fr);
+    grid-template: 'radar cmd' auto 'queue queue' auto 'build build' minmax(0, 1fr) / auto minmax(0, 1fr);
     gap: 8px;
     padding: 8px;
     overflow: hidden;
@@ -3115,7 +3277,7 @@ button:focus-visible {
 /* Die Minikarte schwebt unten rechts im Spielfeld. So haben Reiter und Baukarten die volle Breite. */
 @media (max-width: 640px) and (orientation: portrait) {
   #hud {
-    grid-template: 'cmd' auto 'build' auto / minmax(0, 1fr);
+    grid-template: 'cmd queue' auto 'build build' auto / minmax(0, 1fr) auto;
   }
 
   #radar {
@@ -3255,20 +3417,20 @@ button:focus-visible {
 /* Schmale Laptops: Befehle und Anzeige rücken zusammen, der Platz gehört den Karten */
 @media (min-width: 1150px) and (max-width: 1599px) and (min-height: 501px) {
   #hud {
-    grid-template: 'radar build cmd info' auto / auto minmax(0, 1fr) auto 236px;
-    gap: 10px;
+    grid-template: 'radar build cmd info' minmax(0, 1fr) 'radar build cmd queue' auto / auto minmax(0, 1fr) auto 296px;
+    gap: 8px 10px;
     padding: 12px 10px;
   }
   #cmd {
     grid-template-columns: repeat(4, 44px);
   }
   #info:has(> img) {
-    grid-template-columns: 78px minmax(0, 1fr);
+    grid-template-columns: 136px minmax(0, 1fr);
     gap: 10px;
   }
   #info > img {
-    width: 78px;
-    height: 104px;
+    width: 136px;
+    height: 112px;
   }
   #info .general > svg {
     width: 54px;

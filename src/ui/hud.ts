@@ -4,7 +4,7 @@ import { LOADOUTS, type LoadType, loadsOf, USUAL, usualLoad } from '../data/load
 import { EVENTS, ZONES } from '../data/variety';
 import { FORMATIONS, type Shape, SHAPES } from '../data/rules';
 import { COMMAND_HELP } from '../data/help';
-import { type SquadDef, SQUADS, SQUAD_TYPES, type SquadType } from '../data/squads';
+import { type SquadDef, SQUAD_FACE, SQUADS, SQUAD_TYPES, type SquadType } from '../data/squads';
 import { type Kind, KIND_TYPES, KINDS } from '../input/kinds';
 import { isWall } from '../sim/walls';
 import { squadCost } from '../sim/commands';
@@ -41,6 +41,7 @@ import { MAGAZINES, RAMP } from '../data/missiles';
 import { COMMAND_ICONS, KIND_ICONS, SHAPE_ICONS, POWER_ICONS, STANCE_ICONS, SUPER_ICONS, MISSILE_ICON, BOARD_ICON, TAB_ICONS, UPGRADE_ICONS } from './icons';
 import { Dossier } from './dossier';
 import { InfoPanel } from './infoPanel';
+import { QueueStrip } from './queue';
 import { SkillBoard } from './skills';
 import { DEFENCES, SOLDIERS, type Tab, tabOfBuilding, tabOfUnit } from '../data/tabs';
 
@@ -62,7 +63,6 @@ const HOLD_MS = 480;
 
 /** So breit muss eine Karte am PC mindestens sein, sonst stehen sie in zwei Reihen. */
 const CARD_ROOM = 84;
-const SQUAD_FACE: Record<SquadType, UnitType> = { sturm: 'offizier', panzerjagd: 'rakete', spezial: 'scharfschuetze' };
 
 export class Hud {
   private ridersShown = '';
@@ -79,6 +79,7 @@ export class Hud {
   private squadsShown = '';
   private quickShown = '-';
   private readonly info: InfoPanel;
+  private readonly queue: QueueStrip;
   private readonly dossier: Dossier;
   private readonly board: SkillBoard;
 
@@ -90,6 +91,7 @@ export class Hud {
     private readonly keys: KeyBindings,
   ) {
     this.board = new SkillBoard(session, actions);
+    this.queue = new QueueStrip(session, actions, (t) => thumbnails.get(t) ?? '');
     this.info = new InfoPanel(session, actions, thumbnails, () => this.board.toggle());
     this.dossier = new Dossier(session, thumbnails);
     for (const [id, icon] of Object.entries(COMMAND_ICONS)) document.getElementById(id)?.insertAdjacentHTML('afterbegin', icon);
@@ -298,6 +300,7 @@ export class Hud {
     setText(byId('pTurn'), wall ? 'Zurück' : 'Drehen');
     byId<HTMLButtonElement>('pTurn').disabled = wall !== undefined && !wall.lines.length;
     this.info.update();
+    this.queue.update();
     this.dossier.update();
     this.board.update();
   }

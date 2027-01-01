@@ -814,7 +814,7 @@ export class Actions {
     const on = !w.buildings.some((b) => b.team === HUMAN && b.repeat?.includes(what));
     if (!this.command({ type: 'repeat', what, on, at })) return;
     this.audio.play('click');
-    this.ui.toast(on ? `Dauerproduktion: ${name}. Rechtsklick beendet sie` : `Dauerproduktion beendet: ${name}`, true);
+    this.ui.toast(on ? `Dauerproduktion: ${name}. Läuft, bis du sie abbrichst` : `Dauerproduktion beendet: ${name}`, true);
     this.ui.refresh();
   }
 
@@ -876,6 +876,15 @@ export class Actions {
     }
     const problem = execute(this.session.world, HUMAN, { type: 'cancelTraining', unit });
     if (!problem) this.ui.toast(`${name} abgebrochen`, true);
+    this.ui.refresh();
+  }
+
+  /** Bild in der Warteschlange angetippt: diesen Auftrag abbrechen, auch wenn er nur auf Geld wartet. */
+  cancelQueued(unit: UnitType, name: string, at: number, squad: number | undefined, what: UnitType | SquadType): void {
+    const loops = what in SQUADS && !squad;
+    if (!this.command(loops ? { type: 'repeat', what, on: false } : { type: 'cancelTraining', unit, at, squad })) return;
+    this.audio.play('click');
+    this.ui.toast(`${name} abgebrochen`, true);
     this.ui.refresh();
   }
 

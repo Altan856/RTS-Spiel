@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { execute } from '../src/sim/commands';
 import { destroy } from '../src/sim/combat';
-import type { Unit, World } from '../src/sim/types';
+import type { Building, Unit, World } from '../src/sim/types';
 import type { UnitType } from '../src/data/units';
 import { createMatch, spawnBuilding, spawnUnit } from '../src/sim/world';
 import { run } from './helpers';
@@ -87,5 +87,28 @@ describe('Dauerproduktion', () => {
     for (const unit of ['schuetze', 'rakete'] as const) expect(execute(w, 0, { type: 'cancelTraining', unit })).toBe('');
     expect(camp.repeat).toEqual([]);
     expect(execute(w, 0, { type: 'repeat', what: 'bulle', on: true })).toContain('Dafür brauchst du');
+  });
+
+  it('aus der Warteschlange lässt sich ein einzelner Auftrag oder ein ganzer Trupp abbrechen, das Geld kommt zurück', () => {
+    const w = world();
+    const hq = w.buildings.find((b) => b.team === 0)!;
+    for (let i = 0; i < 2; i++) spawnBuilding(w, 'kraftwerk', 0, hq.cellX - 8 + i * 5, hq.cellZ + 9, true);
+    spawnBuilding(w, 'labor', 0, hq.cellX - 12, hq.cellZ, true);
+    const [a, b] = [0, 8].map((z) => spawnBuilding(w, 'kaserne', 0, hq.cellX + 9, hq.cellZ + z, true)) as [Building, Building];
+    const before = (w.money[0] = 20000);
+    for (const at of [a.id, b.id]) execute(w, 0, { type: 'train', unit: 'schuetze', at });
+    execute(w, 0, { type: 'trainSquad', squad: 'sturm', at: b.id });
+    execute(w, 0, { type: 'train', unit: 'schuetze', at: b.id });
+    const squad = b.queueSquad.find((n) => n)!;
+    const members = b.queue.length;
+    expect(execute(w, 0, { type: 'cancelTraining', unit: 'schuetze', at: b.id })).toBe('');
+    // Der einzelne hinten fällt weg, der Trupp bleibt vollständig
+    expect(b.queue).toHaveLength(members - 1);
+    expect(a.queue).toHaveLength(1);
+    expect(execute(w, 0, { type: 'cancelTraining', unit: b.queue[1]!, at: b.id, squad })).toBe('');
+    expect(b.queue).toEqual(['schuetze']);
+    for (const at of [a.id, b.id]) execute(w, 0, { type: 'cancelTraining', unit: 'schuetze', at });
+    expect(w.money[0]).toBe(before);
+    expect(execute(w, 0, { type: 'cancelTraining', unit: 'schuetze' })).not.toBe('');
   });
 });

@@ -33,7 +33,7 @@ export const FATAL = {
  */
 export const EFFECT: Record<WeaponKind, Record<Armor, number>> = {
   mg: { infantry: 1.25, vehicle: 0.35, building: 0.2, air: 0, ship: 0.15 },
-  cannon: { infantry: 0.25, vehicle: 1, building: 0.75, air: 0, ship: 0.9 },
+  cannon: { infantry: 0.25, vehicle: 1, building: 0.95, air: 0, ship: 0.9 },
   rocket: { infantry: 0.2, vehicle: 1.25, building: 0.9, air: 1.6, ship: 1.2 },
   artillery: { infantry: 1, vehicle: 0.8, building: 1.7, air: 0, ship: 0.9 },
   tower: { infantry: 0.9, vehicle: 1, building: 1, air: 0, ship: 1 },

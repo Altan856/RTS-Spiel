@@ -13,7 +13,7 @@ import { garrison, takesFrom } from './garrison';
 import { isLandingCraft, landAt, startUnloading } from './landing';
 import { walkAs } from './pathing';
 import type { Shape } from '../data/rules';
-import { SQUAD_PRICE, type SquadDef, SQUADS, type SquadType } from '../data/squads';
+import { SQUAD_PRICE, SQUAD_TYPES, type SquadDef, SQUADS, type SquadType } from '../data/squads';
 import { land, orderStrike, recallJets, squadronsOf } from './carrier';
 import { type Facing, isFacing } from '../core/facing';
 import type { BuildingType } from '../data/buildings';
@@ -94,7 +94,8 @@ export type Command =
   | { type: 'train'; unit: UnitType; at?: number }
   /** Ganzer Trupp, Preis wie die einzelnen Soldaten zusammen. */
   | { type: 'trainSquad'; squad: SquadType; at?: number }
-  | { type: 'cancelTraining'; unit: UnitType }
+  /** `at`: dieses Gebäude. `squad`: der ganze Trupp mit dieser Nummer. */
+  | { type: 'cancelTraining'; unit: UnitType; at?: number; squad?: number }
   /** Dauerproduktion an oder aus: Das Gebäude bildet diese Truppe immer wieder aus. */
   | { type: 'repeat'; what: UnitType | SquadType; on: boolean; at?: number }
   /** `into`: Neue Truppen gehen dort hinein, zum Beispiel in einen Bunker oder an Bord. */
@@ -430,7 +431,7 @@ function carryOut(w: World, team: Team, c: Command): string {
     case 'repeat':
       return repeat(w, team, c.what, c.on, c.at);
     case 'cancelTraining':
-      return cancelTraining(w, team, c.unit);
+      return c.squad ? cancelSquad(w, team, c.squad) : cancelTraining(w, team, c.unit, c.at);
     case 'rally':
       for (const b of ownBuildings(w, team, c.buildings)) {
         if (!PRODUCERS.has(b.type)) continue;
@@ -584,12 +585,28 @@ export function stepRepeat(w: World): void {
   }
 }
 
-function cancelTraining(w: World, team: Team, type: UnitType): string {
+function cancelSquad(w: World, team: Team, squad: number): string {
+  const b = w.buildings.find((o) => o.team === team && o.queueSquad.includes(squad));
+  if (!b) return 'Kein Auftrag vorhanden';
+  const members = b.queue.filter((_, i) => b.queueSquad[i] === squad).sort().join();
+  const type = SQUAD_TYPES.find((s) => [...SQUADS[s].units].sort().join() === members);
+  if (b.queueSquad[0] === squad) b.queueProgress = 0;
+  b.queue = b.queue.filter((_, i) => b.queueSquad[i] !== squad);
+  b.queueSquad = b.queueSquad.filter((id) => id !== squad);
+  if (!type) return OK;
+  w.money[team] += squadCost(w, team, type);
+  repeat(w, team, type, false);
+  return OK;
+}
+
+function cancelTraining(w: World, team: Team, type: UnitType, at?: number): string {
   // Abbrechen beendet auch die Dauerproduktion
   const looped = repeat(w, team, type, false) === OK;
   for (const b of w.buildings) {
-    if (b.team !== team) continue;
-    const i = b.queue.lastIndexOf(type);
+    if (b.team !== team || (at !== undefined && b.id !== at)) continue;
+    // Mitglieder eines Trupps bleiben zusammen
+    let i = b.queue.length - 1;
+    while (i >= 0 && (b.queue[i] !== type || b.queueSquad[i])) i--;
     if (i < 0) continue;
     b.queue.splice(i, 1);
     b.queueSquad.splice(i, 1);

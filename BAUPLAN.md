@@ -347,7 +347,7 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 234. Flugabwehr bleibt im Verband hinter den kämpfenden Panzern
 - [x] 235. Soldaten fallen durch Gewehre und MG, kaum durch Kanonen. Kampfpanzer haben ein Turm-MG
 - [x] 236. Bomben fallen 3 Sekunden und folgen fahrenden Zielen nicht. Jede Rakete am Jäger ist sichtbar
-- [ ] 237. Neue Leiste unten mit großem Bild der Auswahl und Warteschlange
+- [x] 237. Neue Leiste unten mit großem Bild der Auswahl und Warteschlange
 - [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 
