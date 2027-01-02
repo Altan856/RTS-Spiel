@@ -37,7 +37,7 @@ export function versusHtml(list: readonly Contender[]): string {
     const unit = f.country && f.general ? PREVIEWS[`../assets/vorschau/${COUNTRIES[f.country].look}-${GENERALS[f.general].unit}.webp`] : undefined;
     const facts = f.general ? `<p class="facts"><span class="plus">${GENERALS[f.general].strengths.join(', ')}</span><span class="minus">${GENERALS[f.general].weaknesses.join(', ')}</span></p>` : '';
     return `<article class="duelist${f.you ? ' you' : ''}${f.country ? '' : ' blind'}" style="--farbe:${TEAM_COLORS[f.color].paint}"><div class="art" aria-hidden="true">` +
-      (f.country ? `<canvas data-flag="${f.country}" data-still></canvas>${unit ? `<img class="unit" alt="" src="${unit}">` : ''}<img class="face" alt="" src="${faceOf(f.country, f.general)}">` : '<span>?</span>') +
+      (f.country ? `<canvas data-flag="${f.country}" data-still></canvas><canvas class="banner" data-flag="${f.country}" data-still></canvas>${unit ? `<img class="unit" alt="" src="${unit}">` : ''}<img class="face" alt="" src="${faceOf(f.country, f.general)}">` : '<span>?</span>') +
       `</div><div class="words"><small class="${f.state ?? ''}">${f.role}${f.status ? `<em> · ${f.status}</em>` : ''}</small>` +
       field('country', 'Land', `<b>${f.country ? COUNTRIES[f.country].name : 'Zufall'}</b>`) +
       field('general', 'General', `${f.general ? GENERAL_ICONS[f.general] : ''}<span>${f.general ? nameOfGeneral(f.country, f.general) : 'General: Zufall'}</span>`) + facts +

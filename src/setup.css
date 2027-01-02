@@ -152,6 +152,9 @@
   position: absolute;
   bottom: 0;
 }
+.duelist .art .banner {
+  display: none;
+}
 .duelist .face {
   right: 0;
   height: 100%;
@@ -956,10 +959,27 @@
   }
   /* Ein General je Seite: das Gesicht oben groß, der Text darunter */
   .camp[data-count='1'] .face {
+    inset: auto 0 29%;
+    width: 100%;
+    height: 56%;
+    max-width: none;
+    object-fit: contain;
+  }
+  /* Hochkant ist die Karte zu schmal für die Flagge: Oben hängt sie ganz, dahinter liegt sie groß und dunkel */
+  .camp[data-count='1'] .art::after {
+    background: linear-gradient(0deg, rgb(4 12 15 / 0.97) 0, rgb(4 12 15 / 0.9) 27%, transparent 42%);
+  }
+  .camp[data-count='1'] .art canvas:first-child {
+    opacity: 0.3;
+    filter: blur(5px);
+  }
+  .camp[data-count='1'] .art .banner {
+    display: block;
     inset: 0 0 auto;
     width: 100%;
-    height: 68%;
-    max-width: none;
+    height: auto;
+    opacity: 1;
+    box-shadow: 0 10px 22px rgb(0 0 0 / 0.55);
   }
 }
 /* Sehr kleine Handys */
@@ -981,8 +1001,13 @@
     grid-auto-rows: 40px;
   }
   .setup .mapInfo small,
-  .camp[data-count='3'] .words small {
+  .camp[data-count='3'] .words small,
+  .camp[data-count='1'] .words small {
     display: none;
+  }
+  .camp[data-count='1'] .f-general {
+    white-space: nowrap;
+    font-size: 13px;
   }
   .setup .mapInfo button {
     min-height: 36px;
