@@ -523,7 +523,7 @@ const TROOPS: Record<string, Weapon> = { schuetze: 'gewehr', rakete: 'werfer', s
 
 function sources(n: Nation): Record<string, () => ModelSource> {
   const { look, livery } = n.kit;
-  const style: Style = { look, wall: n.kit.wall, stone: n.kit.stone, roof: n.kit.roof, trim: n.kit.trim, gun: livery.camo[0], livery, ship: n.ship };
+  const style: Style = { look, wall: n.kit.wall, stone: n.kit.stone, roof: n.kit.roof, trim: n.kit.trim, gun: livery.camo[0], livery, ship: n.ship, kit: n.kit };
   const own: NonNullable<Nation['own']> = { ...(n.own ?? ownShapes(look)), ...SUPPORT[look] };
   const list: Record<string, () => ModelSource> = { ...buildingSources(n.kit), ...lateSources(style), ...shipSources(style), ...(UNMANNED.has(style.look) && unmannedSources(style)) };
   for (const type of Object.keys(BASE) as (keyof typeof BASE)[]) list[`${look}-${type}`] = () => own[type]?.(livery, `${look}-${type}`) ?? vehicle(n, type);

@@ -6,6 +6,7 @@ import type { AirbaseStyle } from './airbase.ts';
 import { defenceSources } from './defence.ts';
 import { cargobase } from './cargobase.ts';
 import { freighter } from './freighter.ts';
+import { market } from './markets.ts';
 import type { Look } from '../../src/data/construction.ts';
 import { DARK, FORWARD, GLASS, hatch, shell, sight, smoke, station, STEEL } from './armour.ts';
 import { scoutDrone } from './drones.ts';
@@ -33,6 +34,8 @@ export interface Style {
   livery?: Livery;
   /** Anstrich und Bauart der Schiffe, sonst nach `look`. */
   ship?: import('./ships.ts').Paint;
+  /** Baukasten des Landes, sonst nach `look`. */
+  kit?: import('./kit.ts').Kit;
 }
 
 const nameOf = (s: Style, type: string): string => (s.look ? `${s.look}-${type}` : type);
@@ -378,7 +381,7 @@ function tradePost(s: Style): ModelSource {
         m.use('licht', ['#ffcb70', '#ff8a4a', '#ffe6a8'][k % 3]!, 1, 1.3).box(0.08, 0.1, 0.08, { at, bevel: 0.02 }).set({ glow: 0 });
       }
     });
-  } else {
+  } else if (!market(m, s.look, s.kit)) {
     // Umschlagplatz: gestapelte Container, Portalkran, Büro
     container(m, -1.5, 0.2, -1.9, '#8c4a36');
     container(m, 0.8, 0.2, -1.95, '#3f5f6e');
@@ -825,7 +828,7 @@ export function lateSources(s: Style): Record<string, () => ModelSource> {
     ...defenceSources(s),
     [nameOf(s, 'raketen')]: () => rocketSite(s), [nameOf(s, 'flak')]: () => flakSite(s), [nameOf(s, 'bunker')]: () => bunker(s), [nameOf(s, 'handel')]: () => tradePost(s), [nameOf(s, 'gefaengnis')]: () => prison(s), [nameOf(s, 'warnturm')]: () => warnTower(s),
     ...(s.look && { [`${s.look}-bomber`]: () => bomberOf(s.look as Exclude<Look, ''>, s.livery) }),
-    [nameOf(s, 'frachter')]: () => freighter(s.look), [nameOf(s, 'frachthof')]: () => cargobase(s.look, transportStyle(s)), [nameOf(s, 'transporter')]: () => carrier(s), [nameOf(s, 'taifun')]: () => longRange(s), [nameOf(s, 'kuppel')]: () => skyShield(s), [nameOf(s, 'lastenheli')]: () => liftHelicopter(s), [nameOf(s, 'spaeher')]: () => scoutDrone(s),
+    [nameOf(s, 'frachter')]: () => freighter(s.look), [nameOf(s, 'frachthof')]: () => cargobase(s.look, transportStyle(s), s.kit), [nameOf(s, 'transporter')]: () => carrier(s), [nameOf(s, 'taifun')]: () => longRange(s), [nameOf(s, 'kuppel')]: () => skyShield(s), [nameOf(s, 'lastenheli')]: () => liftHelicopter(s), [nameOf(s, 'spaeher')]: () => scoutDrone(s),
   };
 }
 

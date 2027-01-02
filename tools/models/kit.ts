@@ -99,6 +99,13 @@ export function dome(k: Kit, m: Mesh, x: number, y: number, z: number, r: number
   m.use('metall', k.gold).lathe([[0.02, 0], [r * 0.09 + 0.02, 0.05], [0.03, 0.12], [r * 0.06 + 0.015, 0.18], [0.012, 0.25], [0.008, 0.25 + r * 0.3], [0, 0.26 + r * 0.3]], 10, { at: [x, tip - 0.04, z] });
 }
 
+/** Kleine Kuppel ohne Rippen, mit Metallspitze. */
+export function cap(k: Kit, m: Mesh, x: number, y: number, z: number, r: number, sides = 12): void {
+  const round = k.dome === 'bauchig' ? 1.12 : 1;
+  m.use('blech', k.roof).lathe([[r, 0], [r * round, r * 0.25], [r * 0.88 * round, r * 0.6], [r * 0.5, r * 0.95], [0, r * 1.15]], sides, { at: [x, y, z] });
+  m.use('metall', k.gold).lathe([[0.05, 0], [0.02, 0.16], [0, 0.34]], 6, { at: [x, y + r * 1.1, z] });
+}
+
 /** Zinnenkranz oder glatte Brüstung um ein Flachdach. */
 export function parapet(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: number, teeth: boolean): void {
   m.use(k.wallKind, k.wall, 0.86).box(w, 0.06, d, { at: [x, y, z], bevel: 0.01 });
@@ -125,7 +132,7 @@ function drawKiosk(k: Kit, m: Mesh, x: number, y: number, z: number, r: number):
 }
 
 /** Lehmdach: weiche Kante, Hörner an den Ecken, Balkenköpfe in der Wand. */
-function mudRoof(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: number, h: number): void {
+export function mudRoof(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: number, h: number): void {
   m.use('beton', k.wall, 0.88).box(w, 0.08, d, { at: [x, y - 0.02, z], bevel: 0.02 });
   for (const s of SIDES) {
     m.use('beton', k.wall).box(w + 0.16, 0.26, 0.2, { at: [x, y - 0.02, z + (s * d) / 2], top: [0.98, 0.55], bevel: 0.07 }).box(0.2, 0.26, d + 0.16, { at: [x + (s * w) / 2, y - 0.02, z], top: [0.55, 0.98], bevel: 0.07 });
@@ -174,7 +181,7 @@ export function hip(k: Kit, m: Mesh, x: number, y: number, z: number, w: number,
 }
 
 /** Satteldach mit Giebeln, Dachziegeln, Gauben und Regenrinne. */
-function gable(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: number, h: number, over: number): void {
+export function gable(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: number, h: number, over: number): void {
   const long = w >= d;
   const [L, D] = long ? [w, d] : [d, w];
   m.group({ at: [x, y, z], rot: [0, long ? 0 : PI / 2, 0] }, () => {
@@ -885,6 +892,6 @@ export function buildingSources(k: Kit): Record<string, () => ModelSource> {
   return {
     [`${k.look}-hq`]: () => command(k), [`${k.look}-kraftwerk`]: () => plant(as('kraftwerk')), [`${k.look}-raffinerie`]: () => refinery(as('raffinerie')), [`${k.look}-kaserne`]: () => barracks(as('kaserne')),
     [`${k.look}-fabrik`]: () => factory(as('fabrik')), [`${k.look}-turm`]: () => tower(k), [`${k.look}-labor`]: () => laboratory(k), [`${k.look}-waffe`]: () => weaponCentre(as('waffe')),
-    [`${k.look}-luftabwehr`]: () => airDefence(k), [`${k.look}-flugfeld`]: () => airbase(k.look, k.airbase),
+    [`${k.look}-luftabwehr`]: () => airDefence(k), [`${k.look}-flugfeld`]: () => airbase(k.look, k.airbase, k),
   };
 }

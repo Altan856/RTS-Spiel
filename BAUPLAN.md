@@ -368,7 +368,8 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 256. Sandbox startet nie mehr als Feldschlacht ohne Baumenü, große Flaggen stehen ruhig
 - [x] 257. Handy hat eigene Aufteilung: Startmenü ohne Scrollen, hochkant und quer, alle Befehle im Spiel sichtbar
 - [x] 258. Hagelfänger deutlich schwächer, Startseite auf dem Handy mit ganzer Flagge und größerem General, scharfes USA-Bild
-- [ ] 259. Flughafen: jedes Land mit eigener Bauform, danach Basar, Gefängnis, Waffenzentrale, Abwehranlagen
+- [x] 259. Flughafen, Transportflugplatz und Handelsgebäude: jedes Land mit eigener Bauform
+- [ ] 261. Gefängnis, Waffenzentrale und Abwehranlagen: jedes Land mit eigener Bauform
 - [ ] 260. Einheiten je Land neu: Transporter und Spähwagen, Sammler und Bulldozer, Panzer, Raketen und Fernabwehr
 - [ ] 255. Eigene Bilder für alle 39 Generäle, Texte dafür sind geliefert
 - [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten
