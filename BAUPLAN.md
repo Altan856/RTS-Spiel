@@ -370,8 +370,9 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 258. Hagelfänger deutlich schwächer, Startseite auf dem Handy mit ganzer Flagge und größerem General, scharfes USA-Bild
 - [x] 259. Flughafen, Transportflugplatz und Handelsgebäude: jedes Land mit eigener Bauform
 - [ ] 261. Gefängnis, Waffenzentrale und Abwehranlagen: jedes Land mit eigener Bauform
-- [ ] 260. Einheiten je Land neu: Transporter und Spähwagen, Sammler und Bulldozer, Panzer, Raketen und Fernabwehr
-- [ ] 255. Eigene Bilder für alle 39 Generäle, Texte dafür sind geliefert
+- [x] 260. Transporter und Spähwagen: jedes Land mit eigener Form
+- [ ] 262. Sammler und Bulldozer, Panzer, Raketen und Fernabwehr: jedes Land mit eigener Form
+- [x] 255. Eigene Bilder für alle 39 Generäle, auf der Startseite, beim Laden und in der Auswahl
 - [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 

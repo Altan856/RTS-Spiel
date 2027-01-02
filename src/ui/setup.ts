@@ -12,7 +12,7 @@ import { homesFor } from '../map/homes';
 import type { Pictures } from '../render/thumbnails';
 import { byId } from './dom';
 import { GENERAL_ICONS } from './icons';
-import { type Contender, nameOfGeneral, versusHtml, type VersusField } from './versus';
+import { faceOf, type Contender, nameOfGeneral, versusHtml, type VersusField } from './versus';
 import { mountFlags, startFlags } from './waveFlags';
 
 /** Bilder der Generals-Einheiten je Land, damit die Auswahl stimmt, bevor die Modelle geladen sind. */
@@ -188,7 +188,7 @@ export class SetupView {
       this.sheet(`${s.role}: Land`, 'laender', any + COUNTRY_TYPES.map((c) => `<button data-v="${c}" aria-pressed="${c === s.country}">${flag(c)}<b>${COUNTRIES[c].name}</b><small>${COUNTRIES[c].perk}</small>${COUNTRIES[c].special ? `<small class="special">Spezialeinheit: ${UNITS[COUNTRIES[c].special!].name}</small>` : ''}</button>`).join(''), choose);
     } else if (key === 'general') {
       this.sheet(`${s.role}: General`, 'generaele', any + GENERAL_TYPES.map((g) =>
-        `<button data-v="${g}" aria-pressed="${g === s.general}"><img alt="" src="${this.generalPicture(s.country, g)}">${GENERAL_ICONS[g]}<b>${nameOfGeneral(s.country, g)}</b><small>${GENERALS[g].title}</small>${this.generalFacts(s.country, g)}</button>`).join(''), choose);
+        `<button data-v="${g}" aria-pressed="${g === s.general}"><img alt="" src="${this.generalPicture(s.country, g)}">${s.country ? `<img class="face" alt="" src="${faceOf(s.country, g)}">` : ''}${GENERAL_ICONS[g]}<b>${nameOfGeneral(s.country, g)}</b><small>${GENERALS[g].title}</small>${this.generalFacts(s.country, g)}</button>`).join(''), choose);
     } else if (key === 'color') {
       this.sheet(`${s.role}: Farbe`, 'farben', TEAM_COLOR_TYPES.map((c) => {
         const other = seats.find((o) => o !== s && o.color === c);

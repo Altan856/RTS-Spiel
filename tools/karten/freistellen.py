@@ -1,4 +1,4 @@
-"""Stellt Porträts mit gleichmäßigem Hintergrund frei. Aufruf: python3 tools/karten/freistellen.py <ausgabeordner> <bild> ... (braucht opencv-python-headless und Pillow)
+"""Stellt Porträts mit gleichmäßigem Hintergrund frei. Aufruf: python3 tools/karten/freistellen.py <ausgabeordner> <bild>[=<name>] ... (braucht opencv-python-headless und Pillow)
 
 Der Hintergrund wird als weicher Farbverlauf aus den Rändern geschätzt. Was davon abweicht, ist die Figur. GrabCut zieht die Kante nach, am Saum wird der Farbstich entfernt.
 """
@@ -11,7 +11,9 @@ from PIL import Image
 
 
 def cut(path: str) -> Image.Image:
-    rgb = np.array(Image.open(path).convert("RGB").resize((720, 600), Image.LANCZOS))
+    source = Image.open(path).convert("RGB")
+    source.thumbnail((860, 860), Image.LANCZOS)
+    rgb = np.array(source)
     h, w = rgb.shape[:2]
     lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
@@ -57,8 +59,10 @@ def cut(path: str) -> Image.Image:
 
 if __name__ == "__main__":
     target = Path(sys.argv[1])
-    for name in sys.argv[2:]:
+    for entry in sys.argv[2:]:
+        # `bild.jpg=tuerkei-panzer` gibt dem Ergebnis einen neuen Namen
+        name, _, title = entry.partition("=")
         picture = cut(name)
-        picture.thumbnail((560, 560))
-        picture.save(target / Path(name).name, quality=86, method=6)
-        print(Path(name).name, picture.size)
+        picture.thumbnail((640, 640), Image.LANCZOS)
+        picture.save(target / f"{title or Path(name).stem}.webp", quality=84, method=6)
+        print(title or Path(name).stem, picture.size)

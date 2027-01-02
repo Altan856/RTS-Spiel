@@ -5,6 +5,7 @@
 import type { AirbaseStyle } from './airbase.ts';
 import { defenceSources } from './defence.ts';
 import { cargobase } from './cargobase.ts';
+import { countryCarrier } from './carriers.ts';
 import { freighter } from './freighter.ts';
 import { market } from './markets.ts';
 import type { Look } from '../../src/data/construction.ts';
@@ -426,6 +427,8 @@ function axles(list: number[], x: number, r: number, width: number): Mesh {
 
 /** Gepanzerter Truppentransporter. */
 function carrier(s: Style): ModelSource {
+  const own = countryCarrier(s.look, s.livery, nameOf(s, 'transporter'));
+  if (own) return own;
   const m = new Mesh();
   const ramp = new Mesh();
   const usa = s.look === 'usa';

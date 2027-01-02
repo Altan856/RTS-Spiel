@@ -15,6 +15,7 @@ import type { ModelSource } from './model.ts';
 import { type Paint, shipSources, unmannedSources } from './ships.ts';
 import { soldier, type Weapon } from './soldier.ts';
 import { attackHelicopter, battleTank, heavyFighter, strikeBomber } from './russia.ts';
+import { countryScout } from './carriers.ts';
 import { DIVE_DRONE, jet, ownShapes } from './shapes.ts';
 import { SUPPORT } from './support.ts';
 import type { Decal, Livery, SurfaceSpec } from './surface.ts';
@@ -527,6 +528,7 @@ function sources(n: Nation): Record<string, () => ModelSource> {
   const own: NonNullable<Nation['own']> = { ...(n.own ?? ownShapes(look)), ...SUPPORT[look] };
   const list: Record<string, () => ModelSource> = { ...buildingSources(n.kit), ...lateSources(style), ...shipSources(style), ...(UNMANNED.has(style.look) && unmannedSources(style)) };
   for (const type of Object.keys(BASE) as (keyof typeof BASE)[]) list[`${look}-${type}`] = () => own[type]?.(livery, `${look}-${type}`) ?? vehicle(n, type);
+  list[`${look}-fuchs`] = () => countryScout(look, livery, `${look}-fuchs`) ?? vehicle(n, 'fuchs');
   list[`${look}-sammler`] = () => finish(n, 'sammler', harvester());
   list[`${look}-bulldozer`] = () => finish(n, 'bulldozer', bulldozer());
   if (look === 'japan') list['japan-sturzdrohne'] = () => jet(DIVE_DRONE)(livery, 'japan-sturzdrohne');
