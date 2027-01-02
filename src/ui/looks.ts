@@ -2,6 +2,7 @@
 import { loadText, saveText } from '../app/storage';
 import { DEFAULT_LOOK, LOOK_TYPES, LOOKS, type LookType } from '../data/looks';
 import { byId } from './dom';
+import type { Rule } from './setup';
 
 const KEY = 'rts-oberflaeche';
 
@@ -10,6 +11,15 @@ function show(look: LookType): void {
   for (const b of document.querySelectorAll<HTMLElement>('.looks button')) b.setAttribute('aria-pressed', String(b.dataset.v === look));
   for (const p of document.querySelectorAll('.looksText')) p.textContent = LOOKS[look].text;
 }
+
+export const currentLook = (): LookType => (byId('app').dataset.look as LookType | undefined) ?? DEFAULT_LOOK;
+export function setLook(look: string): void {
+  if (!(look in LOOKS)) return;
+  saveText(KEY, look);
+  show(look as LookType);
+}
+/** Dieselbe Wahl als Feld im Startmenü, jeder bestimmt sie für sich. */
+export const lookRule = (value: LookType): Rule => ({ key: 'look', label: 'Deine Leiste', value, own: true, options: LOOK_TYPES.map((t) => ({ value: t, name: LOOKS[t].name, text: LOOKS[t].text })) });
 
 export function mountLooks(): void {
   for (const box of document.querySelectorAll<HTMLElement>('.looks')) {

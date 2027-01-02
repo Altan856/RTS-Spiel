@@ -6,12 +6,13 @@ import { COUNTRIES, COUNTRY_TYPES, type CountryType } from '../data/countries';
 import { GENERAL_TYPES, GENERALS, type GeneralType, unitFor } from '../data/generals';
 import { MAP_GRID, MAP_TYPES, MAPS, type MapType } from '../data/map';
 import { SUPERWEAPONS } from '../data/superweapons';
-import { TEAM_COLOR_TYPES, TEAM_COLORS, type TeamColor } from '../data/teamColors';
+import { TEAM_COLOR_TYPES, TEAM_COLORS } from '../data/teamColors';
 import { UNITS } from '../data/units';
 import { homesFor } from '../map/homes';
 import type { Pictures } from '../render/thumbnails';
 import { byId } from './dom';
 import { GENERAL_ICONS } from './icons';
+import { type Contender, nameOfGeneral, versusHtml, type VersusField } from './versus';
 import { mountFlags, startFlags } from './waveFlags';
 
 /** Bilder der Generals-Einheiten je Land, damit die Auswahl stimmt, bevor die Modelle geladen sind. */
@@ -21,23 +22,8 @@ export const mapPicture = (map: MapType): string => preview(`karte-${map}`) ?? '
 
 export interface Option { value: string; name: string; text?: string }
 /** Regel mit fester Auswahl. */
-export interface Rule { key: string; label: string; value: string; options: readonly Option[]; text?: string }
-export type SeatField = 'country' | 'general' | 'color' | 'start';
-export interface Seat {
-  role: string;
-  /** Kleine Zeile darunter, etwa die Schwierigkeit. */
-  status: string;
-  /** `bereit`, `wartet` oder nichts. */
-  state?: 'bereit' | 'wartet';
-  you: boolean;
-  side: number;
-  country: CountryType | null;
-  general: GeneralType | null;
-  color: TeamColor;
-  /** Gewählter Startplatz, null = wird ausgelost. */
-  start: number | null;
-  /** Was sich hier ändern lässt. */
-  open: readonly SeatField[];
+export interface Rule { key: string; label: string; value: string; options: readonly Option[]; /** Gehört jedem selbst, auch wenn der Gastgeber die Regeln bestimmt. */ own?: boolean }
+export interface Seat extends Contender {
   /** Darf Land und General dem Zufall überlassen. */
   random: boolean;
 }
@@ -55,7 +41,6 @@ type Pick = (seat: number | null, key: string, value: string) => void;
 
 const RANDOM = '<span class="any">?</span>';
 const flag = (c: CountryType | null): string => (c ? `<canvas data-flag="${c}"></canvas>` : RANDOM);
-const generalName = (c: CountryType | null, g: GeneralType | null): string => (!g ? 'Zufall' : c ? COUNTRIES[c].generals[g].replace(/^General(in)? /, '') : GENERALS[g].title);
 const seaOf = (m: MapType): string => (MAPS[m].islands ? 'Inseln' : MAPS[m].naval ? 'Land und Meer' : MAPS[m].towns ? 'Stadt' : 'Land');
 
 /** Offene Auswahl, es gibt nur eine auf einmal. */
@@ -69,16 +54,14 @@ export function closePicker(): boolean {
 
 export class SetupView {
   private state: SetupState | null = null;
-  /** Wessen General unten ausführlich steht. */
-  private shown = 0;
   private readonly drawn = new Map<string, string>();
 
   constructor(private readonly root: HTMLElement, private readonly pictures: Pictures, private readonly pick: Pick) {
     root.classList.add('setup');
-    root.innerHTML = '<div class="modes" role="tablist"></div><p class="modeText"></p>' +
-      '<section class="seats"></section>' +
-      '<section class="field"><div class="plan"><canvas width="480" height="480" role="img" aria-label="Karte mit Startplätzen"></canvas></div><div class="mapInfo"></div></section>' +
-      '<section class="rules"></section><section class="about"></section>';
+    root.innerHTML = '<div class="bar"><div class="modes" role="tablist"></div><p class="modeText"></p></div>' +
+      '<section class="stage"></section>' +
+      '<section class="field"><canvas width="480" height="480" role="img" aria-label="Karte mit Startplätzen"></canvas></section>' +
+      '<section class="terms"><div class="mapInfo"></div><div class="rules"></div></section>';
     root.addEventListener('click', (e) => this.click(e));
   }
 
@@ -96,7 +79,6 @@ export class SetupView {
   }
 
   open(): void {
-    this.shown = 0;
     if (this.state) this.show(this.state);
     startFlags();
   }
@@ -104,38 +86,14 @@ export class SetupView {
   show(state: SetupState): void {
     this.state = state;
     const { mode, seats, map, rules, locked } = state;
-    this.shown = Math.min(this.shown, seats.length - 1);
     this.fill('modes', mode.options.map((o) => `<button role="tab" data-mode="${o.value}" aria-selected="${o.value === mode.value}"${locked ? ' disabled' : ''}>${o.name}</button>`).join(''));
     this.fill('modeText', mode.options.find((o) => o.value === mode.value)?.text ?? '');
-    this.fill('seats', this.seatsHtml(seats));
+    this.fill('stage', versusHtml(seats));
     const { name, text, homes } = MAPS[map];
     const own = seats.find((s) => s.you)!;
     this.fill('mapInfo', `<div><b>${name}</b><small>${seaOf(map)}, bis ${homes.length} Spieler</small></div>${locked ? '' : '<button data-maps>Karte ändern</button>'}<p>${text}. ${own.start === null ? 'Tippe einen Startplatz an, sonst wird ausgelost.' : `Du startest auf Platz ${own.start + 1}.`}</p>`);
-    this.fill('rules', `<h2>${locked ? 'Regeln, bestimmt der Gastgeber' : 'Regeln'}</h2><div>${rules.map((r) => `<button data-rule="${r.key}"${locked ? ' disabled' : ''}><small>${r.label}</small><b>${r.options.find((o) => o.value === r.value)?.name ?? ''}</b></button>`).join('')}</div>`);
-    this.fill('about', this.aboutHtml(seats[this.shown]!));
+    this.fill('rules', `${rules.map((r) => `<button data-rule="${r.key}"${locked && !r.own ? ' disabled' : ''}><small>${r.label}</small><b>${r.options.find((o) => o.value === r.value)?.name ?? ''}</b></button>`).join('')}`);
     this.drawMap();
-  }
-
-  private seatsHtml(seats: readonly Seat[]): string {
-    const mine = seats.find((s) => s.you)!.side;
-    const sides = [...new Set([mine, ...seats.map((s) => s.side)])];
-    const row = (s: Seat): string => {
-      const i = seats.indexOf(s);
-      const cell = (key: SeatField, label: string, html: string): string =>
-        `<button class="f-${key}" data-seat="${i}" data-field="${key}" aria-label="${s.role}: ${label}"${s.open.includes(key) ? '' : ' disabled'}>${html}</button>`;
-      const place = s.start === null ? '<b>?</b>' : `<b>${s.start + 1}</b>`;
-      return `<div class="seat${s.you ? ' you' : ''}${i === this.shown ? ' shown' : ''}" data-i="${i}" style="--farbe:${TEAM_COLORS[s.color].paint}">` +
-        `<div class="who"><b>${s.role}</b><small${s.state ? ` class="${s.state}"` : ''}>${s.status}</small></div>` +
-        cell('country', 'Land', `${flag(s.country)}<b>${s.country ? COUNTRIES[s.country].name : 'Zufall'}</b>`) +
-        cell('general', 'General', `${s.general ? GENERAL_ICONS[s.general] : RANDOM}<span><b>${generalName(s.country, s.general)}</b><small>${s.general ? GENERALS[s.general].title : 'General'}</small></span>`) +
-        cell('color', 'Farbe', '<i></i>') + cell('start', 'Startplatz', place) + '</div>';
-    };
-    const several = sides.length > 2;
-    return '<div class="cols" aria-hidden="true"><span>Spieler</span><span>Land</span><span>General</span><span>Farbe</span><span>Platz</span></div>' + sides.map((side, n) => {
-      const list = seats.filter((s) => s.side === side);
-      const title = side === mine ? (list.length > 1 ? 'Dein Bündnis' : 'Deine Seite') : several ? `Gegner ${n}` : list.length > 1 ? 'Gegnerisches Bündnis' : 'Gegner';
-      return `<div class="team ${side === mine ? 'mine' : 'foes'}"><h2>${title}</h2>${list.map(row).join('')}</div>`;
-    }).join('');
   }
 
   /** Bild der Spezialeinheit eines Generals. */
@@ -153,32 +111,18 @@ export class SetupView {
       (own && country ? `<span>Einheit: ${own.name}${own.role ? ` (${own.role})` : ''}</span><span>Superwaffe: ${SUPERWEAPONS[COUNTRIES[country].superweapons[g]].name}</span>` : '');
   }
 
-  private aboutHtml(s: Seat): string {
-    if (!s.country && !s.general) return `<h2>${s.role}</h2><p class="blind">Land und General werden ausgelost. Wer es ist, siehst du beim Start.</p>`;
-    const general = s.general ? `<article><img alt="" src="${this.generalPicture(s.country, s.general)}"><div><b>${generalName(s.country, s.general)}</b><small>${GENERALS[s.general].title}</small>${this.generalFacts(s.country, s.general)}</div></article>` : '';
-    const { perk, look, special } = s.country ? COUNTRIES[s.country] : { perk: '', look: '', special: undefined };
-    const image = special && preview(`${look}-spezial`);
-    const land = s.country ? `<article>${image ? `<img alt="" src="${image}">` : ''}<div><b>${COUNTRIES[s.country].name}</b><small>${perk}</small>${special ? `<span><strong>${UNITS[special].name}:</strong> ${UNITS[special].text}</span>` : ''}</div></article>` : '';
-    return `<h2>${s.you ? 'Dein General' : s.role}</h2><div>${general}${land}</div>`;
-  }
-
   private click(e: MouseEvent): void {
     const target = e.target as HTMLElement;
     const button = target.closest('button');
     const { state } = this;
     if (!state) return;
-    const seat = target.closest<HTMLElement>('.seat')?.dataset.i;
-    if (seat !== undefined) {
-      this.shown = Number(seat);
-      this.show(state);
-    }
-    if (target.closest('.plan')) return this.tapMap(e);
+    if (target.closest('.field')) return this.tapMap(e);
     if (!button || button.disabled) return;
     const { mode, rule, field } = button.dataset;
     if (mode) this.pick(null, state.mode.key, mode);
     else if ('maps' in button.dataset) this.chooseMap();
     else if (rule) this.chooseRule(state.rules.find((r) => r.key === rule)!);
-    else if (field) this.chooseFor(Number(button.dataset.seat), field as SeatField);
+    else if (field) this.chooseFor(Number(button.dataset.seat), field as VersusField);
   }
 
   /** Startplatz auf der Karte antippen, noch einmal: wieder auslosen. */
@@ -234,16 +178,16 @@ export class SetupView {
     }).join(''), (v) => this.pick(null, 'map', v));
   }
 
-  private chooseFor(i: number, key: SeatField): void {
+  private chooseFor(i: number, key: VersusField): void {
     const { seats, map } = this.state!;
     const s = seats[i]!;
     const choose = (v: string): void => this.pick(i, key, v);
     const any = s.random ? `<button data-v="" aria-pressed="${s[key as 'country' | 'general'] === null}">${RANDOM}<b>Zufall</b></button>` : '';
     if (key === 'country') {
-      this.sheet(`${s.role}: Land`, 'laender', any + COUNTRY_TYPES.map((c) => `<button data-v="${c}" aria-pressed="${c === s.country}">${flag(c)}<b>${COUNTRIES[c].name}</b><small>${COUNTRIES[c].perk}</small></button>`).join(''), choose);
+      this.sheet(`${s.role}: Land`, 'laender', any + COUNTRY_TYPES.map((c) => `<button data-v="${c}" aria-pressed="${c === s.country}">${flag(c)}<b>${COUNTRIES[c].name}</b><small>${COUNTRIES[c].perk}</small>${COUNTRIES[c].special ? `<small class="special">Spezialeinheit: ${UNITS[COUNTRIES[c].special!].name}</small>` : ''}</button>`).join(''), choose);
     } else if (key === 'general') {
       this.sheet(`${s.role}: General`, 'generaele', any + GENERAL_TYPES.map((g) =>
-        `<button data-v="${g}" aria-pressed="${g === s.general}"><img alt="" src="${this.generalPicture(s.country, g)}">${GENERAL_ICONS[g]}<b>${generalName(s.country, g)}</b><small>${GENERALS[g].title}</small>${this.generalFacts(s.country, g)}</button>`).join(''), choose);
+        `<button data-v="${g}" aria-pressed="${g === s.general}"><img alt="" src="${this.generalPicture(s.country, g)}">${GENERAL_ICONS[g]}<b>${nameOfGeneral(s.country, g)}</b><small>${GENERALS[g].title}</small>${this.generalFacts(s.country, g)}</button>`).join(''), choose);
     } else if (key === 'color') {
       this.sheet(`${s.role}: Farbe`, 'farben', TEAM_COLOR_TYPES.map((c) => {
         const other = seats.find((o) => o !== s && o.color === c);

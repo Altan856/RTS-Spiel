@@ -10,7 +10,8 @@ import type { Ladder } from '../app/progress';
 import { CampaignPages } from './campaign';
 import { byId, press, setText } from './dom';
 import { MAPS, type MapType } from '../data/map';
-import { type Fighter, lineupHtml } from './lineup';
+import { type Fighter, rolesOf } from './lineup';
+import { versusHtml } from './versus';
 import { Lobby, type MatchChoice } from './lobby';
 import { closePicker, mapPicture } from './setup';
 import { mountFlags } from './waveFlags';
@@ -210,7 +211,7 @@ export class Menu {
       box.textContent = '';
       return;
     }
-    box.innerHTML = `${lineupHtml(list)}<figure><img alt="" src="${mapPicture(map)}"><figcaption><b>${MAPS[map].name}</b>${MAPS[map].text}</figcaption></figure>`;
+    box.innerHTML = `${versusHtml(list.map((f, i) => ({ ...f, role: rolesOf(list)[i]!, status: '', start: null, open: [] })))}<figure><img alt="" src="${mapPicture(map)}"><figcaption><b>${MAPS[map].name}</b>${MAPS[map].text}</figcaption></figure>`;
     mountFlags(box);
   }
 

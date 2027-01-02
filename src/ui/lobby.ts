@@ -11,9 +11,9 @@ import { TEAM_COLOR_TYPES, TEAM_COLORS, type TeamColor } from '../data/teamColor
 import { MAP_TYPES, MAPS, type MapType } from '../data/map';
 import type { Pictures } from '../render/thumbnails';
 import { byId, setText } from './dom';
-import { type Fighter, rolesOf, shortLineup } from './lineup';
+import { type Fighter, rolesOf } from './lineup';
+import { currentLook, lookRule, setLook } from './looks';
 import { type Rule, type Seat, SetupView } from './setup';
-import { mountFlags } from './waveFlags';
 
 const KEY = 'rts-gefecht';
 /** Was für ein Gefecht gewählt wurde. null = Zufall. */
@@ -98,7 +98,8 @@ export class Lobby {
 
   constructor(pictures: Pictures, start: (choice: MatchChoice) => void) {
     this.view = new SetupView(byId('lobby'), pictures, (seat, key, value) => {
-      if (seat === null) this.setRule(key, value);
+      if (key === 'look') setLook(value);
+      else if (seat === null) this.setRule(key, value);
       else this.setSeat(seat, key, value);
       this.show();
     });
@@ -117,6 +118,7 @@ export class Lobby {
 
   /** Beim Öffnen der Seite. */
   open(): void {
+    this.show();
     this.view.open();
   }
 
@@ -178,15 +180,13 @@ export class Lobby {
     const roles = rolesOf(list);
     const level = DIFFICULTIES[choice.difficulty].name;
     const seats = list.map((f, i): Seat => ({
-      ...f, role: roles[i]!, status: f.you ? 'Spielt an diesem Gerät' : `Computer, ${level}`, start: f.you ? choice.start : null, random: !f.you,
+      ...f, role: roles[i]!, status: f.you ? '' : `Computer, ${level}`, start: f.you ? choice.start : null, random: !f.you,
       open: f.you ? ['country', 'general', 'color', 'start'] : ['country', 'general', 'color'],
     }));
     this.view.show({
       mode: { key: 'mode', label: 'Spielart', value: choice.mode, options: MODE_TYPES.map((m) => ({ value: m, name: MODES[m].name, text: MODES[m].text })) },
       seats, map: choice.map, players: list.length, rules: this.rules(), locked: false,
     });
-    byId('versus').innerHTML = shortLineup(list);
-    mountFlags(byId('versus'));
     setText(byId('startMap'), `${MODES[choice.mode].name}, ${MAPS[choice.map].name}`);
   }
 
@@ -199,13 +199,13 @@ export class Lobby {
       return [ruleOf.difficulty(choice.difficulty), {
         key: 'army', label: 'Größe der Armeen', value: choice.army,
         options: BATTLE_SIZES.map((a) => ({ value: a, name: BATTLE.sizes[a].name, text: ships ? `Je Seite etwa ${BATTLE.sizes[a].ships} Schiffe mit Flugzeugträger` : `Je Seite etwa ${BATTLE.sizes[a].troops} Kämpfer, dazu Jets` })),
-      }, ...common];
+      }, ...common, lookRule(currentLook())];
     }
     return [
       ruleOf.difficulty(choice.difficulty), ruleOf.money(choice.money), ruleOf.truce(choice.truce),
       { key: 'victory', label: 'Siegziel', value: choice.victory ?? '', options: [{ value: '', name: 'Zufall', text: 'Mal so, mal so. Was gilt, erfährst du zu Beginn.' }, ...VICTORY_TYPES.map((v) => ({ value: v, name: VICTORY[v].name, text: VICTORY[v].text }))] },
       { key: 'events', label: 'Ereignisse', value: choice.happenings ? '1' : '', options: [{ value: '1', name: 'An', text: 'Ab und zu passiert etwas auf der Karte' }, { value: '', name: 'Aus' }] },
-      ...common,
+      ...common, lookRule(currentLook()),
     ];
   }
 }

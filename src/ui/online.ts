@@ -12,6 +12,7 @@ import { cleanCode, findRival, Link, newCode, type Refusal } from '../net/link';
 import type { Pictures } from '../render/thumbnails';
 import { byId, setText } from './dom';
 import { ruleOf } from './lobby';
+import { currentLook, lookRule, setLook } from './looks';
 import { type Seat, SetupView } from './setup';
 
 /** Was jeder für sich wählt. `start`: Platz auf der Karte, null = auslosen. */
@@ -208,6 +209,11 @@ export class Online {
   }
 
   private change(seat: number | null, what: string, value: string): void {
+    if (what === 'look') {
+      setLook(value);
+      this.show();
+      return;
+    }
     const me = this.players[this.seat]!;
     if (seat !== null) {
       if (what === 'country') me.country = value as CountryType;
@@ -278,7 +284,7 @@ export class Online {
     this.view.show({
       mode: { key: 'form', label: 'Spielart', value: rules.form, options: [{ value: 'gegen', name: 'Gegeneinander', text: 'Ihr beide gegeneinander.' }, { value: 'zusammen', name: 'Zusammen gegen 2 Computer', text: 'Ihr kämpft Seite an Seite und seht dasselbe.' }] },
       seats: [own, other, ...computers], map: rules.map, players: together ? 4 : 2, locked: guest,
-      rules: [...(together ? [ruleOf.difficulty(rules.difficulty)] : []), ruleOf.money(rules.money), ruleOf.truce(rules.truce), ruleOf.daytime(rules.daytime), ruleOf.speed(rules.speed)],
+      rules: [...(together ? [ruleOf.difficulty(rules.difficulty)] : []), ruleOf.money(rules.money), ruleOf.truce(rules.truce), ruleOf.daytime(rules.daytime), ruleOf.speed(rules.speed), lookRule(currentLook())],
     });
     const state = byId('netState');
     state.classList.toggle('da', rivalHere);

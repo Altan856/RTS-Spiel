@@ -11,34 +11,57 @@
 }
 .page:is([data-page='skirmish'], [data-page='raum'], [data-page='multi']) {
   width: 100%;
-  max-width: 1480px;
+  max-width: 1900px;
 }
 
-.setup {
-  display: grid;
-  grid-template: 'modes modes' auto 'text text' auto 'seats field' auto 'rules field' auto 'about field' 1fr / minmax(0, 1fr) clamp(290px, min(31vw, 54vh), 460px);
-  gap: 0 28px;
+#menu #soon:empty {
+  display: none;
 }
-.setup h2 {
-  margin: 0 0 8px !important;
-  font-size: 15px !important;
-  line-height: 1.2;
+/* Alles auf einen Blick: oben die Bühne „Land gegen Land“, unten Karte, Regeln und Start */
+.page:is([data-page='skirmish'], [data-page='raum']):not([hidden]) {
+  flex: 1 1 auto !important;
+  display: flex;
+  flex-direction: column;
+}
+#menu.sub:is([data-page='skirmish'], [data-page='raum']) {
+  padding: clamp(8px, 1.6vh, 20px) clamp(14px, 3vw, 52px) 0;
+}
+#menu.sub:is([data-page='skirmish'], [data-page='raum']) header {
+  margin-bottom: clamp(4px, 1vh, 12px);
+}
+#menu.sub:is([data-page='skirmish'], [data-page='raum']) h1 {
+  font-size: clamp(28px, 4.6vh, 46px);
+}
+#menu:is([data-page='skirmish'], [data-page='raum']) .start {
+  bottom: 0;
+  padding: 8px 0 clamp(8px, 1.6vh, 18px);
+  background: linear-gradient(0deg, rgba(5, 12, 16, 0.97) 80%, transparent);
+}
+.setup {
+  --map: clamp(176px, 30vh, 380px);
+  flex: 1;
+  display: grid;
+  grid-template: 'bar bar' auto 'stage stage' minmax(214px, 1fr) 'field terms' auto / var(--map) minmax(0, 1fr);
+  gap: clamp(8px, 1.4vh, 16px) 22px;
 }
 .setup button {
   clip-path: none;
 }
-
-/* Spielart */
-.setup .modes {
-  grid-area: modes;
+.setup .bar {
+  grid-area: bar;
   display: flex;
+  align-items: center;
+  gap: 24px;
   border-bottom: 2px solid var(--line);
 }
+.setup .modes {
+  display: flex;
+}
 .setup .modes button {
-  flex: 0 1 auto;
-  min-height: 46px;
-  padding: 0 clamp(12px, 1.7vw, 26px);
-  font-size: 17px;
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: 0 clamp(12px, 1.5vw, 24px);
+  font-size: 16px;
   font-weight: 700;
   color: #a9c5c8;
   background: none;
@@ -49,294 +72,253 @@
   background: linear-gradient(180deg, #ffb469, #ea7c2c);
 }
 .setup .modeText {
-  grid-area: text;
   max-width: none !important;
-  margin: 10px 0 14px !important;
+  margin: 0 !important;
+  font-size: 14px !important;
+  line-height: 1.25;
   color: #b9d3d6;
 }
-
-/* Mitspieler */
-.setup .seats {
-  grid-area: seats;
-}
-.setup .cols,
-.seat {
+.setup .stage {
+  grid-area: stage;
   display: grid;
-  grid-template-columns: minmax(108px, 1fr) minmax(0, 1.25fr) minmax(0, 1.55fr) 62px 62px;
+}
+
+/* ---------- Land gegen Land ---------- */
+.versus {
+  position: relative;
+  display: grid;
+  --vs: clamp(50px, 8.4vh, 88px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: calc(var(--vs) + 22px);
+  min-height: 200px;
+}
+.camp {
+  display: flex;
   gap: 4px;
 }
-.setup .cols {
-  padding: 0 4px 5px 20px;
-  font-size: 13px;
-  color: var(--dim);
+.camp.friends {
+  box-shadow: 0 -3px 0 #58d99b;
 }
-.setup .cols span:nth-child(n + 2) {
-  padding-left: 12px;
+.camp.foes {
+  box-shadow: 0 -3px 0 #ff6b57;
 }
-.setup .cols span:nth-child(n + 4) {
-  padding: 0;
-  text-align: center;
-}
-.team {
-  margin-bottom: 14px;
-  padding: 10px 4px 4px;
-  background: linear-gradient(180deg, rgb(22 92 70 / 0.42), rgb(9 30 30 / 0.5));
-  border-top: 3px solid #58d99b;
-}
-.team.foes {
-  background: linear-gradient(180deg, rgb(112 32 22 / 0.42), rgb(34 14 13 / 0.5));
-  border-color: #ff6b57;
-}
-.team h2 {
-  padding-left: 12px;
-  color: #8df0bd !important;
-}
-.team.foes h2 {
-  color: #ffa293 !important;
-}
-.seat {
-  position: relative;
-  min-height: 62px;
-  padding-left: 16px;
-  background: rgb(5 14 18 / 0.72);
-  border-left: 0 solid var(--farbe);
-}
-.seat::before {
-  content: '';
+.versus .vs {
   position: absolute;
-  inset: 0 auto 0 0;
-  width: 7px;
-  background: var(--farbe);
-}
-.seat + .seat {
-  margin-top: 4px;
-}
-.seat.shown {
-  background: linear-gradient(90deg, rgb(24 74 86 / 0.9), rgb(8 24 30 / 0.8));
-}
-.seat .who {
+  z-index: 3;
+  left: 50%;
+  top: 50%;
   display: grid;
-  align-content: center;
-  gap: 2px;
-  cursor: pointer;
+  place-items: center;
+  width: var(--vs);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%) skewX(-10deg);
+  font-size: calc(var(--vs) * 0.5);
+  font-style: normal;
+  font-weight: 700;
+  color: #1d0d04;
+  background: linear-gradient(135deg, #ffc27f, #e0661c);
+  box-shadow: 0 0 0 5px #08151a, 0 10px 34px rgb(0 0 0 / 0.7);
+  pointer-events: none;
 }
-.seat .who b {
-  font-size: 18px;
-  line-height: 1.1;
-}
-.seat.you .who b {
-  color: #ffc07a;
-}
-.seat .who small {
-  font-size: 13px;
-  line-height: 1.2;
-  color: var(--dim);
-}
-.seat .who .bereit {
-  color: var(--ok);
-}
-.seat .who .wartet {
-  color: var(--warn);
-}
-.seat button {
+.duelist {
+  position: relative;
+  flex: 1 1 0;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 0;
-  padding: 6px 12px;
-  text-align: left;
-  background: rgb(255 255 255 / 0.055);
-  box-shadow: none;
+  align-items: flex-end;
+  overflow: hidden;
+  background: #0a1a20;
+  border-bottom: 5px solid var(--farbe);
+  container-type: inline-size;
 }
-@media (hover: hover) {
-  .seat button:hover:not(:disabled),
-  .setup .rules button:hover:not(:disabled) {
-    background: rgb(99 226 232 / 0.2);
+/* Die Flagge füllt die ganze Karte, darüber liegt ein Hauch der Teamfarbe */
+.duelist .art,
+.duelist .art::after {
+  position: absolute;
+  inset: 0;
+}
+.duelist .art::after {
+  content: '';
+  background: linear-gradient(0deg, rgb(4 12 15 / 0.96) 0, rgb(4 12 15 / 0.62) 42%, transparent 78%), linear-gradient(90deg, rgb(4 12 15 / 0.5), transparent 60%);
+}
+.duelist .art canvas {
+  position: absolute;
+  inset: -27% -5%;
+  width: 110%;
+  height: 154%;
+  object-fit: fill;
+  opacity: 0.82;
+}
+.duelist .art img {
+  position: absolute;
+  bottom: 0;
+}
+.duelist .face {
+  right: 0;
+  height: 100%;
+  max-width: 78%;
+  object-fit: contain;
+  object-position: 50% 100%;
+  filter: drop-shadow(0 0 16px rgb(0 0 0 / 0.55));
+}
+.versus .fire {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: -4px;
+  width: calc(var(--vs) * 2.7);
+  height: calc(100% + 24px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+/* Das Zeichen glüht und pulsiert leicht */
+@keyframes glut {
+  50% {
+    filter: brightness(1.22);
+    box-shadow: 0 0 0 5px #08151a, 0 0 46px 8px rgb(255 120 30 / 0.75);
   }
 }
-.seat button:disabled {
-  color: #cfe0e2;
-  background: none;
-  cursor: default;
+.versus .vs {
+  animation: glut 1.7s ease-in-out infinite;
 }
-.seat button:focus-visible,
-.setup .rules button:focus-visible,
-#pick button:focus-visible {
-  outline: 2px solid var(--glow);
-  outline-offset: -2px;
+.duelist .unit {
+  display: none;
 }
-.seat canvas,
-.seat .any {
-  flex: 0 0 auto;
-  width: 50px;
-  height: auto;
-}
-.seat .any {
-  width: 42px;
-  font-size: 20px;
-}
-.seat .badge {
-  flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
-}
-.seat button b {
-  overflow: hidden;
-  font-size: 16px;
-  line-height: 1.15;
-  text-overflow: ellipsis;
-}
-.seat .f-general span:last-child {
+.duelist .art > span {
+  position: absolute;
+  inset: 0;
   display: grid;
-}
-.seat .f-general small {
-  overflow: hidden;
-  font-size: 13px;
-  line-height: 1.2;
-  color: var(--dim);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.seat .f-color,
-.seat .f-start {
-  justify-content: center;
-  padding: 0;
-}
-.seat .f-color i {
-  width: 30px;
-  height: 30px;
-  background: var(--farbe);
-  border: 2px solid rgb(255 255 255 / 0.75);
-}
-.seat button.f-start:disabled {
-  color: var(--dim);
-  background: none;
-}
-
-/* Karte */
-.setup .field {
-  grid-area: field;
-}
-.setup .plan canvas {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1;
-  cursor: pointer;
-  touch-action: manipulation;
-  border: 2px solid var(--line);
-}
-.setup .mapInfo {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 12px;
-  align-items: center;
-  padding: 10px 0 16px;
-}
-.setup .mapInfo b {
-  display: block;
-  font-size: 21px;
-  line-height: 1.1;
-}
-.setup .mapInfo small {
-  font-size: 14px;
-  color: var(--dim);
-}
-.setup .mapInfo button {
+  place-items: center;
+  font-size: clamp(90px, 18vh, 190px);
   font-weight: 700;
+  color: rgb(99 226 232 / 0.16);
 }
-.setup .mapInfo p {
-  grid-column: 1 / -1;
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.35;
-  color: #b9d3d6;
+.duelist.blind {
+  background: repeating-linear-gradient(135deg, #0c2027 0 16px, #0a1a20 16px 32px);
 }
-
-/* Regeln: oben der Name, darunter der Wert */
-.setup .rules {
-  grid-area: rules;
-  margin-bottom: 18px;
-}
-.setup .rules div {
+.duelist .words {
+  position: relative;
+  z-index: 1;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
-}
-.setup .rules button {
-  display: grid;
-  align-content: center;
+  justify-items: start;
   gap: 2px;
-  min-height: 56px;
-  padding: 4px 12px;
+  width: 100%;
+  padding: 10px 12px;
+}
+.duelist small {
+  font-size: 13px;
+  line-height: 1.25;
+  color: #c9dcde;
+}
+.duelist.you small {
+  color: #ffc07a;
+}
+.duelist small em {
+  font-style: normal;
+}
+.duelist small.bereit {
+  color: var(--ok);
+}
+.duelist small.wartet {
+  color: var(--warn);
+}
+.duelist .words button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 2px 10px 2px 0;
   text-align: left;
-  background: rgb(14 40 49 / 0.88);
+  background: none;
   box-shadow: none;
 }
-.setup .rules small {
-  font-size: 13px;
-  line-height: 1.2;
-  color: #a9c5c8;
+.duelist .words button:focus-visible {
+  outline: 2px solid var(--glow);
 }
-.setup .rules b {
-  font-size: 16px;
-  line-height: 1.15;
-  color: #fff;
+.duelist .f-country b {
+  overflow: hidden;
+  font-size: clamp(22px, 9cqi, 40px);
+  line-height: 1.02;
+  text-overflow: ellipsis;
+  text-shadow: 0 2px 10px #000;
 }
-.setup .rules button:not(:disabled) b::after {
+.duelist button.f-country::after,
+.duelist button.f-general::after {
   content: '▾';
-  margin-left: 9px;
+  font-size: 17px;
   color: var(--cu);
 }
-
-/* Gewählter General und sein Land */
-.setup .about {
-  grid-area: about;
+@media (hover: hover) {
+  .duelist .words button:hover {
+    color: #ffc07a;
+    background: none;
+  }
 }
-.setup .about > div {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-.setup .about article {
-  display: grid;
-  grid-template-rows: 148px auto;
-  background: rgb(8 24 30 / 0.86);
-}
-.setup .about article > img {
-  width: 100%;
-  height: 148px;
-  object-fit: cover;
-  object-position: 50% 46%;
-  mask-image: linear-gradient(#000 70%, transparent);
-}
-.setup .about article > div {
-  display: grid;
-  align-content: start;
-  gap: 3px;
-  padding: 2px 14px 14px;
-  font-size: 14px;
-  line-height: 1.35;
-}
-.setup .about article > :only-child {
-  grid-row: 1 / -1;
-  padding-top: 14px;
-}
-.setup .about article b {
-  font-size: 19px;
+.duelist .f-general {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
   line-height: 1.15;
 }
-.setup .about article small {
+.duelist .badge {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 3px;
+}
+.duelist .facts {
+  display: none;
+}
+.duelist .extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+.duelist .extras button {
   font-size: 14px;
-  color: var(--glow);
+  font-weight: 600;
+  color: #d5e5e6;
 }
-.setup .about strong {
-  color: #fff;
+.duelist .f-color i {
+  width: 20px;
+  height: 20px;
+  background: var(--farbe);
+  border: 2px solid rgb(255 255 255 / 0.85);
 }
-.setup .blind {
-  margin: 0 !important;
-  padding: 16px;
-  background: rgb(8 24 30 / 0.86);
+@container (max-width: 190px) {
+  .duelist small:not(.bereit, .wartet) em,
+  .duelist .f-color span {
+    display: none;
+  }
+  .duelist .words {
+    padding: 8px 9px;
+  }
+  .duelist .f-general {
+    font-size: 14px;
+  }
+  .duelist .extras button {
+    min-height: 30px;
+    font-size: 13px;
+  }
+}
+/* Nur wenige Karten nebeneinander: Platz für die Spezialeinheit und die Stärken */
+@container (min-width: 420px) {
+  .duelist .words {
+    padding: 14px 20px;
+  }
+  .duelist .face {
+    right: 2%;
+  }
+  .duelist .facts {
+    display: grid;
+    max-width: 52%;
+    margin: 0 0 2px !important;
+    font-size: 14px !important;
+    line-height: 1.3;
+    text-shadow: 0 1px 5px #000;
+  }
 }
 .plus::before {
   content: '+ ';
@@ -348,20 +330,103 @@
   font-weight: 700;
   color: var(--bad);
 }
-.ownLook {
+
+/* ---------- Karte und Regeln ---------- */
+.setup .field {
+  grid-area: field;
+}
+.setup .field canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  border: 2px solid var(--line);
+}
+.setup .terms {
+  grid-area: terms;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 8px;
+}
+.setup .mapInfo {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: 4px 20px;
   align-items: center;
-  gap: 6px 18px;
-  margin: 18px 0 6px;
 }
-.ownLook h2,
-.ownLook .row,
-.ownLook p {
-  margin: 0 !important;
+.setup .mapInfo b {
+  display: block;
+  font-size: 21px;
+  line-height: 1.1;
 }
-.ownLook .row {
-  flex: 0 1 460px;
+.setup .mapInfo small {
+  font-size: 13px;
+  color: var(--dim);
+}
+.setup .mapInfo button {
+  min-height: 40px;
+  font-weight: 700;
+}
+.setup .mapInfo p {
+  max-width: none;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.3;
+  color: #b9d3d6;
+}
+.setup .rules {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: minmax(46px, 1fr);
+  gap: 4px;
+}
+.setup .rules button {
+  display: grid;
+  align-content: center;
+  gap: 1px;
+  min-height: 0;
+  padding: 2px 14px;
+  text-align: left;
+  background: rgb(14 40 49 / 0.88);
+  box-shadow: none;
+}
+@media (hover: hover) {
+  .setup .rules button:hover:not(:disabled) {
+    background: rgb(99 226 232 / 0.2);
+  }
+}
+.setup .rules button:focus-visible,
+#pick button:focus-visible {
+  outline: 2px solid var(--glow);
+  outline-offset: -2px;
+}
+.setup .rules small {
+  font-size: 13px;
+  line-height: 1.2;
+  color: #a9c5c8;
+}
+.setup .rules b {
+  font-size: 17px;
+  line-height: 1.15;
+  color: #fff;
+}
+.setup .rules button:not(:disabled) b::after {
+  content: '▾';
+  margin-left: 9px;
+  color: var(--cu);
+}
+.any {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.45;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--dim);
+  background: rgb(4 11 14 / 0.6);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 /* ---------- Auswahlfenster ---------- */
@@ -586,31 +651,51 @@
   margin: 0;
 }
 
-/* ---------- Schmal oder niedrig: alles untereinander ---------- */
+/* ---------- Schmal: alles enger, wenn nötig mit Scrollen ---------- */
 @media (max-width: 900px) {
   .setup {
-    grid-template: 'modes' auto 'text' auto 'seats' auto 'field' auto 'rules' auto 'about' auto / minmax(0, 1fr);
+    --map: 32vw;
+    grid-template: 'bar bar' auto 'stage stage' auto 'field terms' auto / var(--map) minmax(0, 1fr);
+    gap: 10px 12px;
+  }
+  .setup .bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    border: 0;
   }
   .setup .modes {
     overflow-x: auto;
     scrollbar-width: none;
+    border-bottom: 2px solid var(--line);
   }
-  .setup .modes button {
-    flex: 0 0 auto;
-    padding: 0 14px;
-    font-size: 16px;
+  .setup .modeText {
+    padding-top: 6px;
   }
-  .setup .field {
-    display: grid;
-    grid-template-columns: 42% minmax(0, 1fr);
-    gap: 14px;
-    align-items: start;
-    margin-bottom: 16px;
+  .setup .terms {
+    display: contents;
   }
   .setup .mapInfo {
+    grid-area: terms;
     grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-    padding: 0;
+    align-content: start;
+  }
+  .setup .rules {
+    grid-column: 1 / -1;
+  }
+  .versus {
+    --vs: 38px;
+    gap: 10px;
+    min-height: 250px;
+  }
+  .versus .vs {
+    box-shadow: 0 0 0 3px #08151a;
+  }
+  .camp:not([data-count='1']) {
+    flex-direction: column;
+  }
+  .camp:not([data-count='1']) .duelist {
+    min-height: 142px;
   }
   .doors {
     grid-template-columns: minmax(0, 1fr);
@@ -627,7 +712,7 @@
     width: 100%;
   }
 }
-/* Handy: je Mitspieler zwei Zeilen */
+/* Handy */
 @media (max-width: 640px) {
   #menu.sub:is([data-page='skirmish'], [data-page='raum'], [data-page='multi'], [data-page='replay']) header {
     gap: 12px;
@@ -640,54 +725,23 @@
     letter-spacing: 0;
     white-space: nowrap;
   }
-  .setup .cols {
+  .setup .rules {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 46px;
+  }
+  .setup .mapInfo p {
     display: none;
   }
-  .seat {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 52px 52px;
-    gap: 3px;
-    padding-left: 11px;
+  .duelist .face {
+    max-width: 100%;
+    height: 74%;
+    top: 0;
   }
-  .seat .who {
-    grid-row: 1;
-    grid-column: 1 / 3;
-    min-height: 44px;
-    padding-left: 4px;
+  .duelist .extras {
+    gap: 0 10px;
   }
-  .seat .f-country,
-  .seat .f-general {
-    grid-row: 2;
-    min-height: 54px;
-    padding: 5px 7px;
-    gap: 7px;
-  }
-  .seat .f-country {
-    grid-column: 1;
-  }
-  .seat .f-general {
-    grid-column: 2 / 5;
-  }
-  .seat .f-color {
-    grid-row: 1;
-    grid-column: 3;
-  }
-  .seat .f-start {
-    grid-row: 1;
-    grid-column: 4;
-  }
-  .seat canvas,
-  .seat .any {
-    width: 40px;
-  }
-  .seat .badge {
-    width: 30px;
-    height: 30px;
-  }
-  .setup .about > div {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .setup .rules div {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .versus .vs {
+    top: 24%;
   }
   #pick {
     place-items: end stretch;
@@ -828,5 +882,23 @@
   }
   #rePlay {
     flex-basis: 104px;
+  }
+}
+
+/* ---------- Ladebildschirm: dieselbe Bühne groß ---------- */
+#menu #loadMatch {
+  width: 100%;
+  max-width: 1500px;
+}
+#loadMatch .versus {
+  height: clamp(210px, 46vh, 520px);
+}
+#loadMatch figure {
+  margin-top: 16px;
+}
+@media (max-width: 900px) {
+  #loadMatch .versus {
+    height: auto;
+    min-height: 260px;
   }
 }

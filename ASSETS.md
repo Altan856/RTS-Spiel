@@ -16,6 +16,7 @@ Nur Inhalte, die in einem verkauften Spiel verwendet werden dürfen.
 | Kampfmusik „Battle Theme A“, „Dramatic Boss Encounter“, „Epic Endgame Cinematic“ (cynicmusic), „Determined Pursuit“ (Emma_MA), „Epic Boss Battle“ (Juhani Junkala), gekürzt und in der Lautstärke angepasst | `src/assets/musik/heldenmut.mp3`, `wucht.mp3`, `letzteschlacht.mp3`, `verfolgung.mp3`, `endgegner.mp3` | https://opengameart.org | CC0 1.0 |
 | Sirenen des Warnturms | `src/assets/ton/l-sirene*-0.mp3`, `basisalarm-0.mp3` | selbst erzeugt mit `tools/sounds/siren.ts` | eigenes Werk |
 | Titelbild: Emblem, Szene im Einstieg und App-Symbol, zugeschnitten mit `tools/marke/zuschnitt.py` | `src/assets/marke/`, `public/symbol-*.png` | vom Projektinhaber geliefert | Rechte beim Projektinhaber |
+| Generäle für die Startseite, freigestellt aus den Kartenbildern der Offiziere mit `tools/karten/freistellen.py` | `src/assets/generaele/` | vom Projektinhaber geliefert | Rechte beim Projektinhaber |
 | Kartenbilder der Soldaten je Land, zugeschnitten mit `tools/karten/soldaten.py` | `src/assets/soldaten/` | vom Projektinhaber geliefert | Rechte beim Projektinhaber |
 | Trommelauftakte je Land | `src/assets/musik/auftakt-*.mp3` | selbst erzeugt mit `tools/sounds/drums.ts` | eigenes Werk |
 | Gustav Holst, „Mars“, gespielt von der USAF Heritage of America Band | `src/assets/musik/mars.mp3` | https://archive.org/details/Holst-ThePlanets | gemeinfrei: Werk von 1916, Aufnahme der US-Regierung |
