@@ -902,3 +902,96 @@
     min-height: 260px;
   }
 }
+
+/* ---------- Schlussszene ---------- */
+#ending {
+  position: absolute;
+  z-index: 40;
+  inset: 0;
+  display: grid;
+  grid-template-rows: clamp(44px, 12vh, 120px) 1fr clamp(44px, 12vh, 120px);
+  cursor: pointer;
+}
+#app:has(#ending:not([hidden])) {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+#app:has(#ending:not([hidden])) #hud {
+  display: none;
+}
+#app:has(#ending:not([hidden])) :is(#top, #goal, #supers, #squads, #quick, #toast, #riders, #none, #shapes) {
+  visibility: hidden;
+}
+#ending > i {
+  background: #000;
+  animation: balken 0.9s ease-out backwards;
+}
+#ending > i:last-child {
+  --von: 100%;
+}
+@keyframes balken {
+  from {
+    transform: translateY(var(--von, -100%));
+  }
+}
+#ending > div {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  background: radial-gradient(ellipse 46% 60% at 50% 50%, rgb(4 10 12 / 0.62), transparent);
+}
+#ending canvas {
+  width: clamp(180px, 24vw, 380px);
+  height: auto;
+  filter: drop-shadow(0 12px 22px rgb(0 0 0 / 0.7));
+  animation: hissen 2s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+@keyframes hissen {
+  from {
+    opacity: 0;
+    transform: translateY(34vh);
+  }
+}
+#ending h2 {
+  margin: 4px 0 0;
+  font-size: clamp(54px, 12vw, 150px);
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #ffd98a;
+  text-shadow: 0 0 46px rgb(255 160 50 / 0.75), 0 5px 0 rgb(0 0 0 / 0.5);
+  animation: einschlag 0.55s 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
+}
+@keyframes einschlag {
+  from {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+#ending p {
+  margin: 8px 0 0;
+  font-size: clamp(16px, 2.2vw, 26px);
+  color: #eaf6f6;
+  text-shadow: 0 2px 8px #000;
+  animation: einschlag 0.6s 1.2s ease-out backwards;
+}
+/* Verloren: Die Welt verliert ihre Farbe, und die Flagge fällt */
+#ending.lost {
+  backdrop-filter: grayscale(0.75) brightness(0.72);
+}
+#ending.lost h2 {
+  color: #ff7a62;
+  text-shadow: 0 0 40px rgb(190 30 10 / 0.8), 0 5px 0 rgb(0 0 0 / 0.5);
+}
+#ending.lost canvas {
+  animation: fallen 4.2s 1.3s cubic-bezier(0.5, 0, 0.9, 0.6) forwards;
+}
+@keyframes fallen {
+  18% {
+    transform: rotate(-5deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(44vh) rotate(26deg);
+  }
+}

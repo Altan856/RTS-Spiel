@@ -1,5 +1,9 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
 
+import { WORLD } from '../map/terrain';
+import { hideEnding, showEnding } from '../ui/ending';
+import { parkedFlight } from '../sim/jets';
+import { spawnUnit } from '../sim/world';
 import { Recorder } from './recorder';
 import { ReplayPage } from '../ui/replay';
 import { mountLooks } from '../ui/looks';
@@ -79,7 +83,9 @@ const UI_INTERVAL = 0.15;
 const CURSOR_INTERVAL = 0.06;
 const SAVE_INTERVAL = 12;
 /** Sekunden zwischen Sieg oder Niederlage und dem Ergebnisbildschirm. */
+/** Kurze Pause nach der Einführung, sonst läuft nach dem Ende die Schlussszene. */
 const END_DELAY = 2.6;
+const ENDING = { seconds: 8, glide: 1.1, close: 40, flyby: 1.4, jets: 5, every: 0.55 } as const;
 const QUALITY_KEY = 'rts-quality';
 
 /** Nach so vielen Sekunden kommt der Bericht der Aufklärung. */
@@ -759,7 +765,62 @@ export class Game {
     this.hud.showTab('b');
   }
 
+  /** Schlussszene: wohin die Kamera gleitet, wie lange sie läuft und was noch kommt. */
+  private ending: { x: number; z: number; won: boolean; age: number; next: number; flown: boolean } | null = null;
+
+  /** Gewonnen: zu den eigenen Truppen. Verloren: zurück zur brennenden Basis. */
+  private beginEnding(): void {
+    const w = this.session.world;
+    const won = wonBy(w, HUMAN);
+    const own = w.units.filter((u) => u.team === HUMAN && !u.dead && !u.flight && u.def.weapon);
+    const [hx, hz] = [w.homes[HUMAN][0] * CELL, w.homes[HUMAN][1] * CELL];
+    // Der dichteste Haufen, nicht die Mitte zwischen zwei weit entfernten Gruppen
+    const near = (u: { x: number; z: number }): number => own.filter((o) => Math.hypot(o.x - u.x, o.z - u.z) < 22).length;
+    const heart = won ? own.reduce<Unit | null>((best, u) => (!best || near(u) > near(best) ? u : best), null) : null;
+    this.ending = { x: heart?.x ?? hx, z: heart?.z ?? hz, won, age: 0, next: 0.8, flown: false };
+    this.endIn = ENDING.seconds;
+    this.session.selection.clear();
+    this.actions.cancel();
+    this.toast.hide();
+    // Ohne Leiste gehört das ganze Bild der Szene
+    this.hud.setVisible(false);
+    showEnding(won, w.countries[HUMAN], won ? 'Die Schlacht ist gewonnen' : 'Die Basis ist gefallen', () => (this.endIn = Math.min(this.endIn, 0)));
+    this.resize();
+  }
+
+  private playEnding(e: NonNullable<Game['ending']>, dt: number): void {
+    const { stage } = this.view;
+    const share = 1 - Math.exp(-dt * ENDING.glide);
+    stage.look.x += (e.x - stage.look.x) * share;
+    stage.look.z += (e.z - stage.look.z) * share;
+    stage.distance += (ENDING.close - stage.distance) * share;
+    e.age += dt;
+    if (e.age > e.next) {
+      e.next = e.age + ENDING.every * (0.6 + Math.random() * 0.8);
+      if (e.won) this.view.salute(e.x, e.z);
+      else this.view.doom(e.x, e.z);
+    }
+    // Der Sieger schickt eine Staffel im Tiefflug darüber. Im Mehrspieler nicht, dort rechnen beide Geräte dieselbe Welt
+    if (e.flown || e.age < ENDING.flyby || this.session.lock) return;
+    e.flown = true;
+    const w = this.session.world;
+    const team = e.won ? HUMAN : w.teams.find((t) => !allied(w, t, HUMAN));
+    const field = w.buildings[0];
+    if (team === undefined || !field) return;
+    // Sie fliegen zum nächsten Kartenrand hinaus, kommen also von der anderen Seite
+    const [dx, dz] = ([[-1, 0, e.x], [1, 0, WORLD - e.x], [0, 1, WORLD - e.z], [0, -1, e.z]] as const).reduce((a, b) => (b[2] < a[2] ? b : a));
+    for (let i = 0; i < ENDING.jets; i++) {
+      const [row, side] = [Math.ceil(i / 2), i % 2 ? 1 : -1];
+      const jet = spawnUnit(w, 'sperber', team, e.x - dx * (58 + row * 5) + dz * side * row * 5, e.z - dz * (58 + row * 5) + dx * side * row * 5, { heading: Math.atan2(dx, dz), flight: parkedFlight(field, 0, 6) });
+      Object.assign(jet.flight!, { phase: 'fly', base: 0, alt: 13, prevAlt: 13 });
+      jet.stray = 'weg';
+      jet.speed = jet.def.speed;
+    }
+  }
+
   private finish(): void {
+    this.ending = null;
+    hideEnding();
     if (this.training) {
       this.training.end();
       this.training = null;
@@ -849,6 +910,8 @@ export class Game {
     w.emit = (e) => this.handle(e);
     this.view.reset();
     this.tape.reset();
+    this.ending = null;
+    hideEnding();
     this.actions.reset();
     this.pointer.reset();
     this.stats.reset();
@@ -1030,7 +1093,9 @@ export class Game {
     }
     this.tape.track(this.session.world);
     if (this.session.world.result) {
+      if (!this.ending && !this.training) this.beginEnding();
       this.endIn -= dt;
+      if (this.ending) this.playEnding(this.ending, dt);
       if (this.endIn <= 0) this.finish();
       return;
     }
@@ -1296,6 +1361,10 @@ export class Game {
         this.showToast(`${UPGRADES[e.upgrade].name} erforscht: ${UPGRADES[e.upgrade].text}`, true);
         this.audio.announce('forschung');
         this.audio.play('done');
+        break;
+      case 'storm':
+        if (isVisibleAt(w, e.house.x, e.house.z)) this.audio.play(e.what === 'tuer' ? 'clang' : 'gatling', e.house);
+        if (e.what === 'frei' && (e.unit.team === HUMAN || e.house.team === HUMAN)) this.session.notes.push({ x: e.house.x, y: e.house.y + 4, z: e.house.z, text: 'GESTÜRMT', color: e.unit.team === HUMAN ? '#8df0bd' : '#ff7a5c', age: 0, calm: true });
         break;
       case 'garrison':
         // Am Flugzeug nicht bei jedem Einzelnen, erst wenn es voll ist

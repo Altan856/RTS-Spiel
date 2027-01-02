@@ -2,6 +2,7 @@
  * Alles, worin Soldaten sitzen können: Zivilgebäude, eigene Bunker, Truppentransporter und Transporthubschrauber.
  * Aus Häusern, Bunkern und manchen Fahrzeugen schießen sie weiter. Feindlich besetzte Häuser kann man stürmen.
  */
+import { addCaptive } from './captives';
 import { WALLS } from '../data/walls';
 import { AIRLIFT } from '../data/airlift';
 import { UNITS, type UnitType } from '../data/units';
@@ -188,7 +189,20 @@ export function stepEnter(w: World, u: Unit, dt: number): void {
     u.speed = 0;
     return;
   }
-  if (h.occupants.length && !own && !storm(w, u, h as House)) return;
+  if (h.occupants.length && !own) {
+    u.speed = 0;
+    u.heading = u.turret = Math.atan2(h.x - u.x, h.z - u.z);
+    if (u.stormAt === undefined) {
+      // Die ganze Gruppe wartet an der Tür, dann geht einer nach dem anderen hinein
+      const mates = w.units.filter((o) => o !== u && !o.dead && o.houseId === h.id && o.stormAt !== undefined && o.team === u.team);
+      u.stormAt = mates.length ? Math.max(...mates.map((o) => o.stormAt!)) + GARRISON.storm.fight : w.time + GARRISON.storm.stack;
+      if (!mates.length) w.emit({ type: 'storm', what: 'tuer', house: h, unit: u, won: false });
+    }
+    if (w.time < u.stormAt) return;
+    u.stormAt = undefined;
+    if (!storm(w, u, h as House)) return;
+  }
+  u.stormAt = undefined;
   join(w, u, h);
 }
 
@@ -212,6 +226,18 @@ export function stepAboard(w: World, u: Unit, id: number): void {
   stopHere(u);
 }
 
+/** Springt aus dem Haus, rennt ein Stück und bricht verletzt zusammen. Wer ihn findet, nimmt ihn fest oder rettet ihn. */
+function flee(w: World, h: House, foe: Occupant): void {
+  const a = w.rng.next() * TAU;
+  const out = h.radius + 1.2;
+  const before = w.captives.length;
+  addCaptive(w, 'verwundet', h.team, h.x + Math.sin(a) * out, h.z + Math.cos(a) * out, a);
+  const c = w.captives[before];
+  if (!c) return;
+  c.soldier = foe.type;
+  c.flee = [h.x + Math.sin(a) * (out + GARRISON.storm.run), h.z + Math.cos(a) * (out + GARRISON.storm.run)];
+}
+
 /** Häuserkampf: Der Stärkere gewinnt öfter. true = Das Haus ist frei. */
 function storm(w: World, u: Unit, h: House): boolean {
   const foe = h.occupants[0]!;
@@ -223,10 +249,15 @@ function storm(w: World, u: Unit, h: House): boolean {
     w.losses[h.team]++;
     earnCareer(w, u.team, defOf(w, h.team, foe.type).cost);
     u.hp *= 0.75;
-    return h.occupants.length === 0;
+    const free = h.occupants.length === 0;
+    w.emit({ type: 'storm', what: free ? 'frei' : 'kampf', house: h, unit: u, won: true });
+    // Der Letzte gibt manchmal auf und rennt verletzt davon
+    if (free && w.rng.next() < GARRISON.storm.flees) flee(w, h, foe);
+    return free;
   }
   foe.hp *= 0.75;
   u.dead = true;
+  w.emit({ type: 'storm', what: 'kampf', house: h, unit: u, won: false });
   w.kills[h.team]++;
   w.losses[u.team]++;
   earnCareer(w, h.team, u.def.cost);

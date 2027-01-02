@@ -139,7 +139,7 @@ export function execute(w: World, team: Team, c: Command): string {
   if ('units' in c && c.units && c.type !== 'formation' && c.type !== 'stance' && c.type !== 'arm' && c.type !== 'smoke') for (const u of ownUnits(w, team, c.units)) {
     u.raid = false;
     // Jeder neue Befehl beendet Patrouille und Hilfe für Verletzte
-    u.patrol = u.aid = u.post = undefined;
+    u.patrol = u.aid = u.post = u.stormAt = undefined;
   }
   try {
     return carryOut(w, team, c);

@@ -324,3 +324,9 @@ export const GUST = { reach: 34, seconds: 1.9 } as const;
  * Ein Treffer, der mindestens den Anteil `chip` des Lebens kostet, schlägt schon vorher `chips` Stücke heraus. `thrown`: So hoch und weit fliegt ein Soldat von der Mauer.
  */
 export const WALL_BLAST = { pieces: 18, size: [0.2, 0.66], push: [5, 13], lift: [4, 11], aside: 6, gravity: 17, bounce: 0.3, most: 420, lie: 14, chip: 0.07, chips: 4, thrown: { up: 6.5, out: 5.5 } } as const;
+
+/**
+ * Druckwelle großer Explosionen ab Größe `from`: Soldaten näher als `throws` (mal Größe) wirft es kurz um, bis `reels` taumeln sie, bis `glass` bersten Scheiben.
+ * `dead`: So hoch und weit fliegen Gefallene, mal Zufall. `hop`: So hoch hebt es Überlebende an.
+ */
+export const SHOCK = { from: 0.9, throws: 2.6, reels: 5.5, glass: 8, dead: { up: [3.2, 6.2], out: [3, 7] }, hop: 2.9, down: 1.1, again: 1.6 } as const;

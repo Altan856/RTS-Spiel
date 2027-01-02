@@ -207,6 +207,8 @@ export interface Unit extends EntityBase {
   /** Soldat läuft aus einem Einschlagkreis, oder liegt bis zu diesem Zeitpunkt flach. */
   dodge?: { x: number; z: number; cell: number; until: number } | null;
   prone?: number;
+  /** Steht an der Tür eines besetzten Hauses: Ab dann stürmt er hinein. */
+  stormAt?: number;
   /** Sanitäter: Verletzter, um den er sich kümmert, und sein Posten davor. */
   aid?: number;
   post?: { x: number; z: number };
@@ -752,6 +754,8 @@ export type GameEvent =
   /** `dodge`: Manöver ohne Täuschkörper. */
   | { type: 'flare'; unit: Unit; dodge: boolean }
   /** `unit`: wer gerade ein- oder ausgestiegen ist, damit man es sieht. */
+  /** Häuserkampf: `tuer` wird eingetreten, `kampf` im Haus, `frei` ist das Haus erobert. */
+  | { type: 'storm'; what: 'tuer' | 'kampf' | 'frei'; house: Entity; unit: Unit; won: boolean }
   | { type: 'garrison'; shelter: Entity; team: Team; inside: boolean; unit?: Unit }
   | { type: 'stepsOut'; shelter: Entity; unit: Unit }
   | { type: 'deckFire'; ship: Unit; burns: boolean }

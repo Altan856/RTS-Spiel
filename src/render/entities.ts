@@ -1,4 +1,6 @@
 /** Zeichnet alle Einheiten, Gebäude, Wracks und Jets. Gleiche Modelle liegen in gemeinsamen Stapeln. */
+import { BaseLife } from './baseLife';
+import { SHOCK } from '../data/animation';
 import { WALL_BLAST } from '../data/animation';
 import { WallBlast } from './wallBlast';
 import { box } from './workshop';
@@ -203,6 +205,7 @@ export class EntityRenderer {
   private readonly crate: InstanceBatch;
   private readonly raftBatch: InstanceBatch;
   private readonly stretchers: InstanceBatch;
+  private readonly baseLife: BaseLife;
   private readonly wallBlast: WallBlast;
   private readonly workshop: Workshop;
   private readonly groundCrew: GroundCrew;
@@ -245,6 +248,7 @@ export class EntityRenderer {
     this.crate = new InstanceBatch(scene, new THREE.BoxGeometry(0.95, 0.75, 0.8).translate(0, 0.38, 0), new THREE.MeshStandardMaterial({ color: '#8a7a4e', roughness: 0.9 }), { castShadow: true, receiveShadow: true }, 4);
     this.raftBatch = new InstanceBatch(scene, raftGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { castShadow: true, receiveShadow: true }, 8);
     this.stretchers = new InstanceBatch(scene, mergeGeometries([box(0.86, 0.05, 2.2, 0, 0.2, 0, '#7d8a5a'), ...[-0.43, 0.43].map((x) => box(0.07, 0.07, 2.8, x, 0.2, 0, '#5b4a33')), ...[-0.43, 0.43].flatMap((x) => [-0.85, 0.85].map((z) => box(0.06, 0.18, 0.06, x, 0.09, z, '#3b3f3a')))]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { castShadow: true, receiveShadow: true }, 12);
+    this.baseLife = new BaseLife(scene, assets, (team, type) => this.soldierOf(team, type), (x, y, z, dt) => this.effects.weldSparks(x, y, z, dt));
     this.wallBlast = new WallBlast(scene, (x, y, z, dx, dz, strength) => this.effects.wallDust(x, y, z, dx, dz, strength));
     this.workshop = new Workshop(scene);
     this.groundCrew = new GroundCrew(scene, assets);
@@ -508,6 +512,40 @@ export class EntityRenderer {
   }
 
   /** Streifschuss: Wer auf einmal viel Leben verliert und steht, taumelt. */
+  /** Druckwelle: wirft nahe Soldaten um, weiter weg taumeln sie, an Häusern bersten die Scheiben. Nur Darstellung. */
+  shock(x: number, z: number, size: number): void {
+    const w = this.shownWorld;
+    if (!w || size < SHOCK.from) return;
+    for (const u of w.units) {
+      if (u.dead || u.def.armor !== 'infantry' || u.fall > 0 || u.dug || u.speed > 3) continue;
+      const d = Math.hypot(u.x - x, u.z - z);
+      if (d > SHOCK.reels * size || this.time < (this.reacts.get(u)?.next ?? 0)) continue;
+      const near = d < SHOCK.throws * size;
+      const until = this.time + (near ? SHOCK.down : SOLDIER_MOTION.stagger.seconds);
+      this.reacts.set(u, { clip: near ? 'hinwerfen' : 'taumeln', until, next: until + SHOCK.again });
+      if (near) this.hops.set(u, this.time);
+    }
+    for (const b of [...w.buildings, ...w.houses]) {
+      if (b.dead || !b.done || b.type === 'mauer') continue;
+      const [dx, dz] = [x - b.x, z - b.z];
+      const d = Math.hypot(dx, dz);
+      if (d > SHOCK.glass * size + b.radius || d < 0.5 || this.time < (this.shattered.get(b) ?? 0) || !this.inView(b.x, b.z)) continue;
+      this.shattered.set(b, this.time + SHOCK.again);
+      const [nx, nz] = [dx / d, dz / d];
+      for (let i = 0; i < 4; i++) {
+        const along = (Math.random() - 0.5) * b.radius * 1.3;
+        this.effects.glass(b.x + nx * b.radius * 0.95 - nz * along, b.y + b.def.height * (0.25 + Math.random() * 0.5), b.z + nz * b.radius * 0.95 + nx * along, nx, nz, 4);
+      }
+    }
+  }
+  private readonly hops = new WeakMap<Unit, number>();
+  private readonly shattered = new WeakMap<Building, number>();
+  /** Höhe, in die es ihn gerade hebt. */
+  private hop(u: Unit): number {
+    const t = this.time - (this.hops.get(u) ?? -9);
+    return t > 0.6 ? 0 : Math.max(0, SHOCK.hop * t * (1 - t / 0.6) * 1.6);
+  }
+
   private staggers(u: Unit): void {
     const S = SOLDIER_MOTION.stagger;
     const lost = ((this.health.get(u) ?? u.hp) - u.hp) / u.maxHp;
@@ -531,6 +569,7 @@ export class EntityRenderer {
     this.wakes.begin(dt);
     this.flags.begin(dt);
     for (const h of w.houses) if (this.inView(h.x, h.z)) this.drawHouse(h);
+    this.baseLife.draw(w, this.inView, this.distance, dt);
     for (const c of w.variety?.crates ?? []) {
       const high = (c.lands - w.time) * PARACHUTE.crateFall;
       if (high > 0) this.openChute(0, pose(c.x, heightAt(c.x, c.z) + high + PARACHUTE.above + 1.2, c.z, PARACHUTE.size * 1.1, PARACHUTE.size * 1.1, PARACHUTE.size * 1.1, 0, c.id, Math.sin(this.time * 2) * PARACHUTE.swing));
@@ -593,7 +632,7 @@ export class EntityRenderer {
       // Fällt gleichmäßig zwischen zwei Schritten der Simulation
       const y = Math.max(heightAt(x, z), onRamp(u), footing(w, u)?.y ?? -99) + Math.max(0, u.fall + (u.fall > 0 ? (1 - alpha) * TICK * fallRate(u) : 0));
       if (u.fall > 0) this.drawDescent(u, x, y, z);
-      renderer.draw(u.team, p, y - (u.dug ? TRENCH.deep * Math.min(1, (w.time - u.dug.since) / TRENCH.seconds) : 0), p.heading);
+      renderer.draw(u.team, p, y + this.hop(u) - (u.dug ? TRENCH.deep * Math.min(1, (w.time - u.dug.since) / TRENCH.seconds) : 0), p.heading);
     } else if (u.sortie && u.sortie.type !== 'jet') this.drawBigPlane(u, x, z, heading, dt);
     else if (u.def.hauler) this.drawFreighter(u, x, z, heading, dt, alpha);
     else if (isJet(u.type)) this.drawJet(u, u.type, x, z, heading, dt, alpha);
@@ -608,6 +647,7 @@ export class EntityRenderer {
     if ((u.prone ?? 0) > w.time) return 'hinwerfen';
     const react = this.reacts.get(u);
     if (react && this.time < react.until) return react.clip;
+    if (u.stormAt !== undefined) return u.stormAt - w.time < 0.5 ? 'arbeiten' : 'sichern';
     if (u.aid !== undefined) return 'heilen';
     if (u.order === 'idle' && w.captives.some((c) => c.puller === u.id)) return 'ziehen';
     if (u.order === 'capture' && u.workLeft > 0) return 'arbeiten';
@@ -1446,7 +1486,11 @@ const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
     const wall = this.wallUnder(t);
     const away = Math.atan2(t.x - e.fromX, t.z - e.fromZ);
     const push = clip === 'sterben_explosion' ? 1 : 0.25;
-    this.fallen.push({ type: t.type, team: t.team, pose: p, heading, y: heightAt(t.x, t.z), age: 0, ...(wall && { air: { y: WALLS.walk, vy: WALL_BLAST.thrown.up * push, vx: Math.sin(away) * WALL_BLAST.thrown.out * push, vz: Math.cos(away) * WALL_BLAST.thrown.out * push, spin: push === 1 ? 5 + Math.random() * 4 : 0 } }) });
+    // Auch am Boden hebt es ihn aus und wirft ihn vom Einschlag weg
+    const tossed = clip === 'sterben_explosion' && known;
+    const between = ([a, b]: readonly [number, number]): number => a + Math.random() * (b - a);
+    const out = wall ? WALL_BLAST.thrown.out * push : between(SHOCK.dead.out);
+    this.fallen.push({ type: t.type, team: t.team, pose: p, heading, y: heightAt(t.x, t.z), age: 0, ...((wall || tossed) && { air: { y: wall ? WALLS.walk : 0.05, vy: wall ? WALL_BLAST.thrown.up * push : between(SHOCK.dead.up), vx: Math.sin(away) * out, vz: Math.cos(away) * out, spin: push === 1 ? 5 + Math.random() * 4 : 0 } }) });
   }
 
   /** Mauer, auf der dieser Soldat gerade noch stand. Er wird für seinen Sturz dicht daneben abgesetzt. */

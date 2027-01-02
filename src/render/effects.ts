@@ -152,6 +152,9 @@ const isAirborne = (t: Entity): boolean => t.kind === 'unit' && t.def.armor === 
 
 /** So lange brennt jemand weiter, in Sekunden. */
 const ALIGHT = 1.8;
+/** So oft blitzt es je Zweikampf im Haus. */
+const STORM_FLASHES = 9;
+
 /** Flammen auf einem Wrack: Versatz und Größe. */
 const WRECK_FIRE = [[0, -0.5, 1], [0.7, 0.5, 0.72], [-0.75, 0.25, 0.62]] as const;
 
@@ -420,6 +423,9 @@ export class Effects {
         break;
       case 'interceptorLaunch':
         if (isVisibleAt(w, e.x, e.z)) this.launchPuff(e.x, e.y, e.z, e.size);
+        break;
+      case 'storm':
+        if (isVisibleAt(w, e.house.x, e.house.z)) this.storming(e.house, e.unit, e.what);
         break;
       case 'smoke':
         if (isVisibleAt(w, e.x, e.z)) this.smokeVolley(e.unit, e.x, e.z);
@@ -1184,6 +1190,70 @@ export class Effects {
     }
   }
 
+  /** Häuserkampf: Die Tür fliegt auf, dann blitzt es hinter den Fenstern. */
+  private storming(h: Entity, u: Unit, what: 'tuer' | 'kampf' | 'frei'): void {
+    const size = h.kind === 'building' ? (h.def.size * 2) / 2 : h.radius;
+    const [dx, dz] = [u.x - h.x, u.z - h.z];
+    const far = Math.hypot(dx, dz) || 1;
+    if (what === 'tuer') {
+      const [x, z] = [h.x + (dx / far) * size, h.z + (dz / far) * size];
+      for (let i = 0; i < 10; i++) this.smoke.add(x + mid(), h.y + 0.4 + rnd() * 1.6, z + mid(), (-dx / far) * 2 + mid() * 3, 0.6 + rnd(), (-dz / far) * 2 + mid() * 3, 0.8 + rnd() * 0.5, 0.4, 1.7, [0.6, 0.5, 0.4, 0.5]);
+      for (let i = 0; i < 4; i++) this.debris.push({ x, y: h.y + 1, z, vx: mid() * 7, vy: 3 + rnd() * 3, vz: mid() * 7, life: 0.9 + rnd() * 0.5, angle: rnd() * 7, size: 0.3 + rnd() * 0.3, burning: false });
+      return;
+    }
+    const tall = h.kind === 'building' ? h.def.height : 3;
+    for (let i = 0; i < STORM_FLASHES; i++) this.windows.push({ x: h.x, y: h.y, z: h.z, size, tall, at: i * 0.07 + rnd() * 0.1 });
+    if (what === 'frei') for (let i = 0; i < 9; i++) this.smoke.add(h.x + mid() * size * 2, h.y + tall * (0.3 + rnd() * 0.5), h.z + mid() * size * 2, mid() * 2, 1 + rnd(), mid() * 2, 1.4 + rnd(), 0.6, 2.2, [0.45, 0.43, 0.4, 0.42]);
+  }
+  /** Mündungsfeuer hinter Fenstern, das gleich aufblitzt. */
+  private windows: { x: number; y: number; z: number; size: number; tall: number; at: number }[] = [];
+
+  private drawWindows(dt: number): void {
+    for (const f of this.windows) {
+      f.at -= dt;
+      if (f.at > 0) continue;
+      const side = Math.floor(rnd() * 4);
+      const [nx, nz] = [[1, 0], [-1, 0], [0, 1], [0, -1]][side]!;
+      const [along, y] = [mid() * f.size * 1.3, f.y + f.tall * (0.25 + rnd() * 0.5)];
+      const [x, z] = [f.x + nx! * (f.size + 0.15) + nz! * along, f.z + nz! * (f.size + 0.15) + nx! * along];
+      this.fire.add(x, y, z, 0, 0, 0, 0.07, 1.5, 0.8, [1, 0.82, 0.45, 1], { sprite: SPRITE.flash });
+      if (rnd() < 0.4) this.glass(x, y, z, nx!, nz!, 3);
+    }
+    this.windows = this.windows.filter((f) => f.at > 0);
+  }
+
+  /** Scheiben bersten: glitzernde Splitter regnen vor die Wand. */
+  glass(x: number, y: number, z: number, nx: number, nz: number, count: number): void {
+    for (let i = 0; i < count; i++) this.fire.add(x + mid() * 0.6, y + mid() * 0.5, z + mid() * 0.6, nx * (2 + rnd() * 3) + mid() * 2, 1 + rnd() * 2, nz * (2 + rnd() * 3) + mid() * 2, 0.7 + rnd() * 0.5, 0.13, 0.05, [0.72, 0.92, 1, 0.95], { sprite: SPRITE.soft, gravity: 11 });
+  }
+
+  /** Schweißlicht an einem Fahrzeug in der Werkstatt. */
+  weldSparks(x: number, y: number, z: number, dt: number): void {
+    if (chance(14, dt)) this.fire.add(x, y, z, 0, 0, 0, 0.06, 1.1, 0.5, [0.72, 0.88, 1, 0.95], { sprite: SPRITE.flash });
+    if (chance(26, dt)) this.fire.add(x, y, z, mid() * 4, 1.2 + rnd() * 2.2, mid() * 4, 0.35 + rnd() * 0.3, 0.1, 0.05, [1, 0.85, 0.5, 1], { sprite: SPRITE.soft, gravity: 10 });
+  }
+
+  /** Salut nach dem Sieg: Leuchtkugeln steigen auf und zerplatzen. */
+  salute(x: number, z: number): void {
+    const [px, pz] = [x + mid() * 34, z + mid() * 26 - 6];
+    const y = heightAt(px, pz) + 11 + rnd() * 6;
+    const tone = ([[1, 0.82, 0.35, 1], [0.55, 1, 0.65, 1], [1, 1, 0.95, 1], [1, 0.45, 0.3, 1]] as const)[Math.floor(rnd() * 4)]!;
+    this.fire.add(px, y, pz, 0, 0, 0, 0.12, 5, 2, [1, 0.95, 0.8, 0.9], { sprite: SPRITE.flash });
+    for (let i = 0; i < 46; i++) {
+      const [a, up] = [rnd() * TAU, mid() * 2];
+      const v = 5 + rnd() * 3.5;
+      const flat = Math.sqrt(1 - Math.min(1, up * up));
+      this.fire.add(px, y, pz, Math.cos(a) * flat * v, up * v, Math.sin(a) * flat * v, 1.1 + rnd() * 0.7, 0.42, 0.08, [...tone], { sprite: SPRITE.soft, gravity: 3.5 });
+    }
+    this.onExplosion(px, pz, 0.35, true);
+  }
+
+  /** Letzte Explosionen in der gefallenen Basis. */
+  doom(x: number, z: number): void {
+    const [px, pz] = [x + mid() * 30, z + mid() * 26];
+    this.explode(px, heightAt(px, pz) + 0.6, pz, 1.1 + rnd() * 1.1, rnd() < 0.5 ? 'oelbrand' : 'pilz');
+  }
+
   /** Betonstaub einer getroffenen oder gesprengten Mauer, er rollt vom Einschlag weg. */
   wallDust(x: number, y: number, z: number, dx: number, dz: number, strength: number): void {
     const count = Math.round(13 * strength);
@@ -1505,6 +1575,7 @@ export class Effects {
     this.time += dt;
     this.drawFields(w, dt);
     this.drawSmokes(w, dt);
+    this.drawWindows(dt);
     this.drawAlight(w, dt);
     this.flames.update(this.time);
     this.ribbons.update(dt);

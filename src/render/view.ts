@@ -98,6 +98,7 @@ export class GameView {
     this.effects = new Effects(scene, models.arena.blast, models.arena.groundColor, this.stage.look, (x, z, size, small) => {
       if (!small) gustAt(x, z, size);
       onExplosion(x, z, size, small);
+      if (!small) this.entities?.shock(x, z, size);
     });
     this.streets = this.createStreets();
     this.grass = new Grass(scene);
@@ -170,6 +171,14 @@ export class GameView {
 
   private createStreets(): Streets {
     return new Streets(this.stage.scene, (x, y, z, car) => this.effects.crushed(x, y, z, car));
+  }
+
+  /** Schlussszene: Leuchtkugeln für den Sieger, letzte Explosionen beim Verlierer. */
+  salute(x: number, z: number): void {
+    this.effects.salute(x, z);
+  }
+  doom(x: number, z: number): void {
+    this.effects.doom(x, z);
   }
 
   /** Nach dem Wechsel zu einer anderen Welt aufrufen. */
