@@ -23,7 +23,7 @@
     <i class="flash"></i>
   </div>
   <div class="embers" aria-hidden="true"></div>
-  <div class="foot"><p class="genre">%GAME_GENRE%</p><p class="slogan">%GAME_SLOGAN%</p><div class="bar"><i></i></div><small>Lädt …</small><p class="version">Version %GAME_VERSION%</p></div>
+  <div class="foot"><p class="genre">%GAME_GENRE%</p><p class="slogan">%GAME_SLOGAN%</p><div class="bar"><i></i></div><small>Lädt …</small><em>Schwaches Internet, es geht gleich weiter …</em><button id="introAgain">Nochmal versuchen</button><p class="version">Version %GAME_VERSION%</p></div>
 </div>
 <div id="view">
   <canvas id="gl"></canvas><canvas id="ov"></canvas><div id="siren" hidden></div>
@@ -52,6 +52,7 @@
     <div id="load" role="progressbar" aria-label="Laden"><i></i><span>Lädt …</span></div>
     <div id="loadMatch" hidden></div>
     <nav class="page list" data-page="main">
+      <button id="rejoin" class="first" hidden><b>Zurück in die Partie</b><small></small></button>
       <button id="cont" class="first" hidden><b>Weiterspielen</b><small>Dein letztes Gefecht</small></button>
       <button id="learn" class="first"><b>Einführung</b><small>In fünf Minuten alles Wichtige lernen</small></button>
       <button data-go="solo"><b>Einzelspieler</b><small>Gefecht, Kampagne, Herausforderung</small></button>
@@ -82,6 +83,7 @@
     </div>
     <div class="page" data-page="multi" data-title="Mehrspieler" hidden>
       <div class="doors">
+        <button id="netBack" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M20 8L4 24l16 16V30h10a6 6 0 0 0 0-12H20zm10 4a12 12 0 0 1 0 24v6a18 18 0 0 0 0-36z"/></svg><b>Zurück in die Partie</b><small></small></button>
         <button id="netCreate"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 40V20L24 8l16 12v20H28V28h-8v12z"/></svg><b>Raum erstellen</b><small>Du bist Gastgeber, bestimmst Karte und Regeln und lädst deinen Mitspieler mit Code oder Link ein</small></button>
         <div id="netEnter"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M30 6a12 12 0 0 0-11.400 15.700L6 34.300V42h9v-5h5v-5h5l1.600-1.600A12 12 0 1 0 30 6zm4 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"/></svg><b>Mit Code beitreten</b><small>Den Code bekommst du vom Gastgeber</small><span><input id="netCode" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Raumcode"><button id="netJoin"><b>Beitreten</b></button></span></div>
         <button id="netQuick"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M27 4L10 27h11l-3 17 19-25H25z"/></svg><b>Schnelles Spiel</b><small>Spielt sofort mit jemandem, der gerade auch sucht</small></button>
@@ -215,6 +217,22 @@
   <div id="queue" class="empty" role="group" aria-label="Warteschlange"></div>
 </div>
 </div>
+<script>
+// Bricht schon das Programm selbst beim Laden ab, hilft nur ein neuer Versuch: erst von selbst, dann über den Knopf
+window.addEventListener('error', function (e) {
+  if (!e.target || e.target.tagName !== 'SCRIPT') return;
+  var n = Number(sessionStorage.getItem('rts-neustart') || 0);
+  if (n < 4) {
+    sessionStorage.setItem('rts-neustart', n + 1);
+    setTimeout(function () { location.reload(); }, 1200 * (n + 1));
+    return;
+  }
+  sessionStorage.removeItem('rts-neustart');
+  document.querySelector('#intro small').textContent = 'Das Internet ist zu schwach oder weg.';
+  document.getElementById('intro').classList.add('failed');
+  document.getElementById('introAgain').onclick = function () { location.reload(); };
+}, true);
+</script>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

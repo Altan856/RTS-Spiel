@@ -375,6 +375,10 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 263. Flughäfen stehen eben auf einem Betonfundament, Ladebildschirm füllt das Handy
 - [x] 265. Schiffe nehmen am ganzen Rumpf Schaden, Antippen und Markierung passen zur Schiffsform
 - [x] 266. Siegesparade mit schweren Panzern, Soldaten, Jets und jubelnden Bewohnern
+- [x] 268. Mehrspieler: Der Server gibt den Takt vor, schlechtes Netz bremst nur noch das eigene Gerät, man kommt jederzeit zurück
+- [x] 269. Räume: Wer weg ist, blockiert keinen Platz mehr
+- [x] 270. Laden übersteht Abbrüche, mit Knopf „Nochmal versuchen“
+- [x] 271. Schlussszene endet nur über den Knopf, lange Auswahllisten lassen sich auf dem Handy scrollen
 - [ ] 267. Realistische Bilder für Panzer und Flugzeuge in den Knöpfen (Prompts und Vorlagen sind beim Projektinhaber)
 - [x] 264. Fernrakete, Fernabwehr und Hagelfänger: jedes Land mit eigener Form
 - [x] 255. Eigene Bilder für alle 39 Generäle, auf der Startseite, beim Laden und in der Auswahl

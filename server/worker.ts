@@ -1,28 +1,33 @@
 /**
- * Liefert das Spiel aus und vermittelt im Mehrspieler zwischen zwei Geräten.
- * Jeder Raum ist ein eigenes kleines Objekt bei Cloudflare. Es reicht Nachrichten nur weiter und kennt keine Spielregeln.
- * Gespeichert wird nur ein zufälliger Schlüssel je Platz, damit man nach einem Verbindungsabbruch auf denselben Platz zurückkommt.
+ * Liefert das Spiel aus und führt im Mehrspieler die Räume. Jeder Raum ist ein eigenes kleines Objekt bei Cloudflare.
+ * Vor der Partie reicht er Nachrichten weiter, in der Partie gibt der Spieltisch den Takt vor, siehe `table.ts`.
+ * Gespeichert werden ein zufälliger Schlüssel je Platz und die laufende Partie, damit man jederzeit zurückkommt. Danach wird alles gelöscht.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { NET } from '../src/data/net';
+import type { Seat } from '../src/net/protocol';
+import { freeSeat } from './seats';
+import { Table, type TableState } from './table';
 
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   RAUM: DurableObjectNamespace<Raum>;
 }
-interface Seat {
-  platz: 0 | 1;
+interface Ticket {
+  platz: Seat;
   schluessel: string;
-  /** Nachrichten in der laufenden Sekunde. */
+  /** Nachrichten in der laufenden Sekunde, zugleich die Zeit der letzten. */
   seit: number;
   anzahl: number;
 }
 
 const WAITING = 'warteraum';
-/** So viele Nachrichten je Sekunde darf ein Gerät schicken. Im Spiel sind es rund zehn. */
-const PER_SECOND = 60;
-/** So lange bleibt ein leerer Raum bestehen, damit man nach einem Funkloch zurückkommt. */
-const KEEP_MS = 90_000;
+/** So viele Nachrichten je Sekunde darf ein Gerät schicken. Im Spiel sind es rund zwei, beim Aufholen mehr. */
+const PER_SECOND = 90;
+const MINUTE = 60_000;
+/** So oft sieht die Uhr nach, und so oft wird der Stand gesichert. */
+const CLOCK_MS = 25;
+const SAVE_MS = 5000;
 
 const validCode = (code: string): boolean => code.length === NET.codeLength && [...code].every((c) => NET.codeLetters.includes(c));
 const newCode = (): string => {
@@ -42,52 +47,59 @@ export default {
 };
 
 export class Raum extends DurableObject<Env> {
+  private keys: string[] = [];
+  private table: Table | null = null;
+  private clock: ReturnType<typeof setInterval> | null = null;
+  private savedAt = 0;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // Lebenszeichen beantwortet Cloudflare selbst, dafür muss der Raum nicht wach sein
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('p', 'q'));
+    void ctx.blockConcurrencyWhile(async () => {
+      this.keys = (await ctx.storage.get<string[]>('schluessel')) ?? [];
+      const state = await ctx.storage.get<TableState>('partie');
+      if (state) this.table = this.openTable(state, (await ctx.storage.get<Uint8Array>('abbild')) ?? null);
+    });
+  }
+
   override async fetch(request: Request): Promise<Response> {
     const { searchParams, pathname } = new URL(request.url);
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
     const answer = new Response(null, { status: 101, webSocket: client });
-    const refuse = (reason: string): Response => {
-      server.accept();
-      server.send(JSON.stringify({ t: 'nein', grund: reason }));
-      server.close(4000, reason);
-      return answer;
-    };
     if (pathname.endsWith(WAITING)) {
       this.pairUp(server);
       return answer;
     }
-    const open = this.seats();
-    const key = searchParams.get('schluessel') ?? '';
-    const saved = (await this.ctx.storage.get<string[]>('schluessel')) ?? [];
-    let platz: 0 | 1;
-    if (key && saved.includes(key)) {
-      // Zurück nach einem Abbruch: Die alte Verbindung wird abgelöst
-      platz = saved.indexOf(key) as 0 | 1;
-      for (const { socket, seat } of open) if (seat.platz === platz) socket.close(4001, 'ersetzt');
-    } else if (searchParams.has('neu')) {
-      if (open.length || saved.length) return refuse('vergeben');
-      platz = 0;
-    } else {
-      if (!saved.length) return refuse('leer');
-      if (saved.length > 1) return refuse('voll');
-      platz = 1;
+    const taken = ([0, 1] as const).map((s) => this.connected(s)) as [boolean, boolean];
+    const platz = freeSeat(this.keys, taken, searchParams.get('schluessel') ?? '', searchParams.has('neu'), this.table !== null);
+    if (typeof platz === 'string') {
+      server.accept();
+      server.send(JSON.stringify({ t: 'nein', grund: platz }));
+      server.close(4000, platz);
+      return answer;
     }
-    const schluessel = saved[platz] ?? crypto.randomUUID();
-    saved[platz] = schluessel;
-    await this.ctx.storage.put('schluessel', saved);
+    const back = this.keys[platz] !== undefined && this.keys[platz] === searchParams.get('schluessel');
+    // Wer den Platz vorher hatte, ist weg oder verbindet sich gerade neu
+    for (const { socket, ticket } of this.seats()) if (ticket.platz === platz) socket.close(4001, 'ersetzt');
+    const schluessel = back ? this.keys[platz]! : crypto.randomUUID();
+    this.keys[platz] = schluessel;
+    for (let i = 0; i < platz; i++) this.keys[i] ??= '';
+    await this.ctx.storage.put('schluessel', this.keys);
     await this.ctx.storage.deleteAlarm();
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ platz, schluessel, seit: 0, anzahl: 0 } satisfies Seat);
-    const other = this.seats().some((s) => s.seat.platz !== platz);
-    server.send(JSON.stringify({ t: 'platz', platz, schluessel, da: other }));
-    this.others(server, JSON.stringify({ t: 'dazu', platz, zurueck: Boolean(key) }));
+    server.serializeAttachment({ platz, schluessel, seit: Math.floor(Date.now() / 1000), anzahl: 0 } satisfies Ticket);
+    server.send(JSON.stringify({ t: 'platz', platz, schluessel, da: this.connected(platz ? 0 : 1), ...(this.table && !this.table.over && { partie: this.table.setup }) }));
+    this.others(platz, JSON.stringify({ t: 'dazu', platz, zurueck: back }));
     return answer;
   }
 
   /** Warteraum für „Schnelles Spiel“: Die ersten zwei bekommen denselben neuen Raum genannt. */
   private pairUp(server: WebSocket): void {
-    const waiting = this.ctx.getWebSockets('wartet')[0];
+    const now = Date.now();
+    const waiting = this.ctx.getWebSockets('wartet').find((s) => s.readyState === WebSocket.OPEN && now - this.heard(s) < NET.silent * 1000);
     this.ctx.acceptWebSocket(server, ['wartet']);
+    server.serializeAttachment({ seit: Math.floor(now / 1000) });
     if (!waiting) {
       server.send(JSON.stringify({ t: 'warten' }));
       return;
@@ -99,42 +111,126 @@ export class Raum extends DurableObject<Env> {
     server.close(1000, 'gefunden');
   }
 
-  private seats(): { socket: WebSocket; seat: Seat }[] {
+  /* ---------- Plätze ---------- */
+
+  private seats(): { socket: WebSocket; ticket: Ticket }[] {
     return this.ctx.getWebSockets().flatMap((socket) => {
-      const seat = socket.deserializeAttachment() as Seat | null;
-      return seat && socket.readyState === WebSocket.OPEN ? [{ socket, seat }] : [];
+      const ticket = socket.deserializeAttachment() as Ticket | null;
+      return ticket?.schluessel && socket.readyState === WebSocket.OPEN ? [{ socket, ticket }] : [];
     });
   }
 
-  private others(from: WebSocket, message: string): void {
-    for (const { socket } of this.seats()) if (socket !== from) socket.send(message);
+  /** Wann kam zuletzt etwas von diesem Gerät? */
+  private heard(socket: WebSocket): number {
+    const { seit } = socket.deserializeAttachment() as { seit: number };
+    return Math.max(seit * 1000, this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? 0);
   }
 
-  override webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): void {
-    const seat = socket.deserializeAttachment() as Seat | null;
-    if (!seat) return;
-    if (typeof message !== 'string' || message.length > NET.largest) {
+  /** Ein Gerät im Funkloch meldet sich nicht ab. Ohne Lebenszeichen gilt sein Platz als frei. */
+  private connected(platz: Seat): boolean {
+    return this.seats().some(({ socket, ticket }) => ticket.platz === platz && ticket.schluessel === this.keys[platz] && Date.now() - this.heard(socket) < NET.silent * 1000);
+  }
+
+  private others(platz: Seat, message: string): void {
+    for (const { socket, ticket } of this.seats()) if (ticket.platz !== platz) socket.send(message);
+  }
+
+  /* ---------- Partie ---------- */
+
+  private openTable(state: TableState | { setup: unknown; takt: number }, photo: Uint8Array | null): Table {
+    return new Table({
+      send: (platz, m) => {
+        for (const { socket, ticket } of this.seats()) if (ticket.platz === platz) socket.send(m instanceof Uint8Array ? new Uint8Array(m) : JSON.stringify(m));
+      },
+      connected: (platz) => this.connected(platz),
+      savePhoto: (p) => void this.ctx.storage.put('abbild', p),
+    }, state, photo);
+  }
+
+  private save(): void {
+    this.savedAt = Date.now();
+    if (this.table) void this.ctx.storage.put('partie', this.table.saved);
+  }
+
+  /** Die Uhr läuft nur, solange jemand da ist. */
+  private wind(): void {
+    if (this.clock || !this.table || this.table.over) return;
+    let looked = 0;
+    this.clock = setInterval(() => {
+      const now = Date.now();
+      if (now - looked > 1000) {
+        looked = now;
+        for (const { socket, ticket } of this.seats()) if (now - this.heard(socket) >= NET.silent * 1000) {
+          socket.close(4004, 'still');
+          this.left(ticket.platz);
+        }
+      }
+      const runs = this.table?.tick(now) ?? false;
+      if (now - this.savedAt > SAVE_MS || !runs) this.save();
+      if (runs) return;
+      clearInterval(this.clock!);
+      this.clock = null;
+    }, CLOCK_MS);
+  }
+
+  private left(platz: Seat): void {
+    this.table?.gone(platz, Date.now());
+    this.others(platz, JSON.stringify({ t: 'weg', platz }));
+  }
+
+  override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const ticket = socket.deserializeAttachment() as Ticket | null;
+    if (!ticket?.schluessel) return;
+    const size = typeof message === 'string' ? message.length : message.byteLength;
+    if (size > NET.largest) {
       socket.close(4002, 'zu gross');
       return;
     }
     const second = Math.floor(Date.now() / 1000);
-    if (seat.seit !== second) [seat.seit, seat.anzahl] = [second, 0];
-    seat.anzahl++;
-    socket.serializeAttachment(seat);
-    if (seat.anzahl > PER_SECOND) {
+    if (ticket.seit !== second) [ticket.seit, ticket.anzahl] = [second, 0];
+    ticket.anzahl++;
+    socket.serializeAttachment(ticket);
+    if (ticket.anzahl > PER_SECOND) {
       socket.close(4003, 'zu viel');
       return;
     }
-    this.others(socket, message);
+    if (typeof message !== 'string') {
+      this.table?.receivePhoto(ticket.platz, new Uint8Array(message));
+      this.save();
+      return;
+    }
+    let m: { t: string } & Record<string, unknown>;
+    try {
+      m = JSON.parse(message) as typeof m;
+    } catch {
+      return;
+    }
+    if (m.t === 'los') {
+      // Nur der Gastgeber startet, und nicht mitten in einer laufenden Partie
+      if (ticket.platz !== 0 || (this.table && !this.table.over)) return;
+      await this.ctx.storage.delete('abbild');
+      this.table = this.openTable({ setup: m, takt: Number(m.takt) }, null);
+      this.save();
+      this.others(ticket.platz, message);
+      return;
+    }
+    if (this.table && ['her', 'tu', 'da', 'fertig', 'ende'].includes(m.t)) {
+      this.table.receive(ticket.platz, m, Date.now());
+      this.wind();
+      return;
+    }
+    this.others(ticket.platz, message);
   }
 
   override async webSocketClose(socket: WebSocket): Promise<void> {
-    const seat = socket.deserializeAttachment() as Seat | null;
-    if (!seat) return;
-    // Wurde er nur von einer neuen Verbindung desselben Geräts abgelöst, merkt der andere nichts davon
-    if (this.seats().some((s) => s.socket !== socket && s.seat.platz === seat.platz)) return;
-    this.others(socket, JSON.stringify({ t: 'weg', platz: seat.platz }));
-    if (!this.seats().some((s) => s.socket !== socket)) await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
+    const ticket = socket.deserializeAttachment() as Ticket | null;
+    if (!ticket?.schluessel) return;
+    // Wurde er nur von einer neuen Verbindung abgelöst, merkt der andere nichts davon
+    if (this.seats().some((s) => s.socket !== socket && s.ticket.platz === ticket.platz)) return;
+    this.left(ticket.platz);
+    if (this.seats().some((s) => s.socket !== socket)) return;
+    this.save();
+    await this.ctx.storage.setAlarm(Date.now() + (this.table && !this.table.over ? NET.keepMatch : NET.keepRoom) * MINUTE);
   }
 
   override async webSocketError(socket: WebSocket): Promise<void> {
@@ -142,6 +238,9 @@ export class Raum extends DurableObject<Env> {
   }
 
   override async alarm(): Promise<void> {
-    if (!this.seats().length) await this.ctx.storage.deleteAll();
+    if (this.seats().length) return;
+    this.keys = [];
+    this.table = null;
+    await this.ctx.storage.deleteAll();
   }
 }

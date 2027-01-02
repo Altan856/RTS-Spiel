@@ -18,8 +18,11 @@ import { playAs } from '../core/player';
 import { MapRng } from '../core/rng';
 import { NET } from '../data/net';
 import { TEAM_COLOR_TYPES } from '../data/teamColors';
-import type { Link } from '../net/link';
-import { Lockstep, type NetMessage } from '../net/lockstep';
+import { forgetMatch, type Link } from '../net/link';
+import { NoNetwork } from '../core/fetching';
+import { clamp } from '../core/math';
+import { Lockstep } from '../net/lockstep';
+import type { FromServer } from '../net/protocol';
 import { type NetSetup, Online, teamOf } from '../ui/online';
 import { capacityOf, loadOf } from '../sim/houses';
 import { isWall } from '../sim/walls';
@@ -158,10 +161,8 @@ export class Game {
   private readonly layouts: LayoutButtons;
   private shop?: ShopPage;
   private link: Link | null = null;
-  /** Wer schon geladen hat, und wann der andere zuletzt fehlte. */
-  private ready = [false, false];
+  /** Seit wann vom Server nichts kommt, zugleich Zeitpunkt für den nächsten Hinweis. */
   private waitingSince = 0;
-  private goneSince = 0;
   private pictureColor: TeamColor = DEFAULT_COLORS[HUMAN]!;
 
   constructor(private readonly models: ModelAssets) {
@@ -218,12 +219,14 @@ export class Game {
     this.online = new Online({
       begin: (setup, link) => this.startNet(setup, link),
       message: (m) => this.netMessage(m),
-      joined: (back) => {
-        this.showToast(back ? 'Verbindung steht wieder' : 'Mitspieler ist da', true);
-        this.session.lock?.rejoin();
+      photo: (data) => void this.session.lock?.adopt(data),
+      again: () => {
+        this.showToast('Verbindung steht wieder', true);
+        this.session.lock?.arrive();
       },
-      left: () => this.rivalGone(),
-      shaky: () => this.showToast('Verbindung unterbrochen, versuche es weiter …'),
+      joined: () => this.showToast('Mitspieler ist wieder verbunden', true),
+      left: () => this.showToast('Dein Mitspieler hat gerade keine Verbindung. Die Partie läuft weiter.', true, 4),
+      shaky: () => this.showToast('Dein Internet ist kurz weg, es verbindet sich von selbst wieder …'),
       failed: (text) => this.netOver(text),
     }, (page) => this.menu.goTo(page), this.pictures);
     this.shop = new ShopPage(() => this.applyStyle());
@@ -246,6 +249,7 @@ export class Game {
     this.resize();
     this.menu.ready(restoreGame() !== null);
     const code = this.online.invited();
+    this.online.showReturn();
     if (code) {
       this.menu.goTo('multi');
       this.online.joinInvited(code);
@@ -400,8 +404,17 @@ export class Game {
       if (job !== this.loading) return;
       menu.showLoading(null);
       menu.showMatch(null);
-      menu.open('result', restoreGame() !== null, 'Laden fehlgeschlagen', 'Prüfe deine Internetverbindung und versuche es noch einmal.');
-      throw error;
+      const online = this.link !== null;
+      const offline = error instanceof NoNetwork;
+      menu.open('result', restoreGame() !== null, 'Laden fehlgeschlagen', offline ? 'Dein Internet ist gerade zu schwach. Was schon geladen ist, bleibt da.' : `Grund: ${error instanceof Error ? error.message.slice(0, 160) : 'unbekannt'}`);
+      menu.offerNext('Nochmal versuchen', () => {
+        menu.offerNext(null);
+        // Im Mehrspieler läuft die Partie auf dem Server weiter, da geht es mitten hinein
+        if (online) this.online?.back();
+        else void this.whenLoaded(countries, colors, map, then, me, line);
+      });
+      console.error(error);
+      return;
     }
     this.pictures.look = look;
     view.setStock(look);
@@ -515,7 +528,6 @@ export class Game {
     const colors = seats.map((p) => p?.color ?? spare.shift()!);
     const computers = sides.map((_, t) => t as Team).filter((t) => !humans.includes(t));
     this.link = link;
-    this.ready = [false, false];
     void this.whenLoaded(chosen, colors, rules.map, () => {
       const w = createMatch(rules.difficulty, seed, computers, generals, chosen, {
         varied: true, goal: 'vernichten', colors, money: rules.money, speed: SPEEDS[rules.speed]!.factor, map: rules.map, sides, daytime: rules.daytime, truce: (rules.truce ?? 0) * 60, picks: seats.map((p) => p?.start ?? null),
@@ -524,44 +536,32 @@ export class Game {
       // Erst jetzt die Seite wechseln: Bis hierher läuft im Hintergrund noch das Menü-Gefecht mit seinen zwei Seiten
       playAs(me);
       this.enterWorld(w);
-      this.session.lock = new Lockstep(w, me, [...humans], seat === 0, (m) => link.send(m), {
+      const lock = new Lockstep(w, [humans[0]!, humans[1]!], seat, { send: (m) => link.send(m), sendPhoto: (p) => link.sendPhoto(p) }, {
         refused: (problem) => {
           this.showToast(problem);
           this.audio.play('error');
         },
         replaced: (world) => this.replaceWorld(world),
+        standIn: (who, on) => who !== seat && this.showToast(on ? 'Der Computer spielt für deinen Mitspieler weiter, bis er zurückkommt.' : 'Dein Mitspieler ist zurück und spielt wieder selbst.', true, 5),
       });
+      this.session.lock = lock;
       this.menu.setOnline(true);
-      this.waitingSince = this.goneSince = 0;
+      this.waitingSince = 0;
+      this.cushion = NET.buffer;
       const { look } = this.view.stage;
       [look.x, look.z] = openingView(w, me);
       this.play();
       this.showToast(rules.form === 'gegen' ? `Dein Gegner: ${COUNTRIES[players[seat ? 0 : 1]!.country].name}` : `Ihr kämpft zusammen: ${COUNTRIES[players[seat ? 0 : 1]!.country].name} an deiner Seite`, true);
-      this.ready[seat] = true;
-      link.send({ t: 'bereit' });
+      // Ab jetzt schickt der Server die Partie, auch wenn sie längst läuft
+      lock.arrive();
     }, me, { sides, generals });
   }
 
   private netMessage(m: { t: string }): void {
-    if (m.t === 'bereit') {
-      const other = this.session.lock?.me === this.session.world.humans[1] ? 0 : 1;
-      this.ready[other] = true;
-      // Wer schneller geladen hat, sagt es noch einmal, falls der andere da noch nicht zuhörte
-      if (this.session.lock && this.ready.every(Boolean)) this.link?.send({ t: 'los!' });
-      return;
-    }
-    if (m.t === 'los!') {
-      this.ready = [true, true];
-      return;
-    }
-    if (m.t === 'ende') {
-      this.rivalGone(true);
-      return;
-    }
-    this.session.lock?.receive(m as NetMessage);
+    if (m.t === 'zuege' || m.t === 'foto') this.session.lock?.receive(m as FromServer);
   }
 
-  /** Angeglichener Stand: Die Ansicht zeigt ab jetzt die neue Welt, die Kamera bleibt. */
+  /** Anderer Stand nach dem Aufholen oder Angleichen: Die Ansicht zeigt ab jetzt die neue Welt, die Kamera bleibt. */
   private replaceWorld(w: World): void {
     const chosen = new Set([...this.session.selection].map((e) => e.id));
     this.session.setWorld(w);
@@ -569,32 +569,28 @@ export class Game {
     for (const e of [...w.units, ...w.buildings]) if (chosen.has(e.id)) this.session.selection.add(e);
   }
 
-  /** Mitspieler weg. Meldet er sich nicht zurück, übernimmt der Computer seine Seite. */
-  private rivalGone(forGood = false): void {
+  /** Die Partie gibt es auf dem Server nicht mehr, oder jemand anderes sitzt auf dem Platz. Auf diesem Gerät geht sie gegen den Computer weiter. */
+  private netOver(text: string): void {
     const { lock, world } = this.session;
-    if (!lock || world.result) return;
-    if (!forGood) {
-      this.goneSince = performance.now();
-      this.showToast('Mitspieler hat die Verbindung verloren, warte auf ihn …');
+    this.link = null;
+    if (!lock) {
+      if (this.session.mode !== 'play') this.cancelLoading();
       return;
     }
-    this.goneSince = 0;
-    const team = world.humans.find((t) => t !== lock.me)!;
-    lock.drop(team);
-    world.ai[team] = createAi(world.difficulty);
-    this.showToast('Mitspieler hat die Partie verlassen. Der Computer übernimmt seine Seite.');
+    lock.stop();
+    this.session.lock = null;
+    this.menu.setOnline(false);
+    const other = world.humans.find((t) => t !== lock.me);
+    if (other !== undefined) world.ai[other] ??= createAi(world.difficulty);
+    this.showToast(`${text} Du spielst gegen den Computer weiter.`, false, 6);
   }
 
-  /** Verbindung endgültig weg. */
-  private netOver(text: string): void {
-    if (this.session.lock && !this.session.world.result) this.rivalGone(true);
-    this.showToast(text);
-  }
-
-  /** Mehrspieler verlassen: dem anderen Bescheid sagen und wieder Seite 0 sein. */
+  /** Mehrspieler verlassen. Bis die Partie entschieden ist, kann man zurück, so lange spielt der Computer. */
   private endNet(): void {
     if (!this.session.lock && !this.link) return;
-    this.link?.send({ t: 'ende' });
+    const over = this.session.world.result !== 0;
+    this.link?.send({ t: over ? 'fertig' : 'ende' });
+    if (over) forgetMatch();
     this.session.lock?.stop();
     this.session.lock = this.link = null;
     this.online?.leave();
@@ -602,12 +598,27 @@ export class Game {
     playAs(0);
   }
 
-  /** Rechnet so viele Schritte, wie die Zeit und die Befehle der anderen erlauben. */
-  private stepNet(lock: Lockstep): void {
-    // Wer hinterherhängt, holt mit einem Schritt mehr je Bild auf
-    if (lock.behind) this.accumulator += TICK * 0.5;
+  /** So viele Züge bleiben als Vorrat liegen. Hakt die Leitung, werden es mehr, läuft sie ruhig, wieder weniger. */
+  private cushion: number = NET.buffer;
+
+  /** Rechnet, was der Server schon freigegeben hat. Auf den Mitspieler wartet hier niemand. */
+  private stepNet(lock: Lockstep, dt: number): void {
+    const now = performance.now();
+    if (lock.lag > NET.rush) lock.hush();
+    if (lock.hurrying) {
+      // Schnelldurchlauf: so viel, wie in ein Bild passt
+      this.accumulator = 0;
+      while (lock.hurrying && lock.ready && performance.now() - now < NET.rushMs) lock.advance();
+      if (now > this.waitingSince && lock.lag > NET.rush) {
+        this.waitingSince = now + 1000;
+        this.showToast(`Hole auf, noch ${Math.ceil(lock.lag * NET.turn * TICK)} Sekunden Spielzeit …`, true);
+      }
+      return;
+    }
+    // Ein wenig schneller oder langsamer, bis der Vorrat stimmt. Das merkt man nicht
+    this.accumulator += dt * this.session.world.speed * clamp((lock.lag - this.cushion) * 0.04, -0.12, 0.6);
     while (this.accumulator >= TICK) {
-      if (!this.ready.every(Boolean) || !lock.ready) {
+      if (!lock.ready) {
         this.accumulator = Math.min(this.accumulator, TICK);
         break;
       }
@@ -615,12 +626,16 @@ export class Game {
       lock.advance();
       this.waitingSince = 0;
     }
-    const now = performance.now();
-    if (this.goneSince && now - this.goneSince > NET.giveUp * 1000) this.rivalGone(true);
-    if (lock.ready && this.ready.every(Boolean)) return;
-    this.waitingSince ||= now;
+    if (lock.ready) {
+      this.cushion = Math.max(NET.buffer, this.cushion - dt * 0.03);
+      return;
+    }
+    if (!this.waitingSince) {
+      this.waitingSince = now;
+      if (lock.begun) this.cushion = Math.min(NET.mostBuffer, this.cushion + 0.6);
+    }
     if (now - this.waitingSince > NET.waitNote * 1000) {
-      this.showToast('Warte auf den Mitspieler …', true);
+      this.showToast(lock.begun ? 'Dein Internet hakt. Gleich geht es weiter …' : `Mitspieler lädt noch. Spätestens nach ${NET.startWait} Sekunden geht es los.`, true);
       this.waitingSince = now + 2500;
     }
   }
@@ -743,6 +758,7 @@ export class Game {
   /** Hauptmenü mit laufendem Gefecht im Hintergrund. */
   private home(): void {
     this.endNet();
+    playAs(0);
     this.session.mode = 'menu';
     this.session.paused = false;
     this.audio.enabled = false;
@@ -785,6 +801,10 @@ export class Game {
     const heart = won ? own.reduce<Unit | null>((best, u) => (!best || near(u) > near(best) ? u : best), null) : null;
     this.ending = { x: heart?.x ?? hx, z: heart?.z ?? hz, won, age: 0, next: 0.8, flown: false };
     this.endIn = ENDING.seconds;
+    if (this.session.lock) {
+      this.link?.send({ t: 'fertig' });
+      forgetMatch();
+    }
     // Die Bewohner sind auf Karten ohne Stadt noch nicht geladen
     if (won) void loadFolk(this.models).catch(() => undefined);
     this.session.selection.clear();
@@ -1092,7 +1112,7 @@ export class Game {
 
     const started = performance.now();
     this.accumulator += dt * this.session.world.speed;
-    if (this.session.lock) this.stepNet(this.session.lock);
+    if (this.session.lock) this.stepNet(this.session.lock, dt);
     while (!this.session.lock && this.accumulator >= TICK) {
       this.accumulator -= TICK;
       // Während der Parade ruht das Schlachtfeld
@@ -1153,7 +1173,7 @@ export class Game {
     this.saveIn -= dt;
     if (this.saveIn <= 0) {
       this.saveIn = SAVE_INTERVAL;
-      if (!this.session.sandboxHint && !this.training && !this.session.lock) storeGame(this.session.world);
+      if (!this.session.sandboxHint && !this.training && !this.session.lock && this.session.world.humans.length < 2) storeGame(this.session.world);
     }
   }
 

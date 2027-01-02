@@ -583,6 +583,22 @@ button:focus-visible {
   font-variant-numeric: tabular-nums;
   color: #b8aa97;
 }
+#intro em,
+#introAgain {
+  display: none;
+}
+#intro.shaky em {
+  display: block;
+  font-size: 13px;
+  font-style: normal;
+  color: #ffc98a;
+}
+#intro.failed #introAgain {
+  display: block;
+  margin: 12px auto 4px;
+  padding: 13px 26px;
+  font-size: 17px;
+}
 #intro.failed small {
   font-size: 16px;
   color: #ff8a6b;

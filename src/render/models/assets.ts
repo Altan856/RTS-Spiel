@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { load } from '../../core/fetching';
 import type { Look } from '../../data/construction';
 import type { SurfaceMaps } from '../surface';
 import { type ArenaAssets, loadArena } from '../arenaAssets';
@@ -31,7 +32,7 @@ export interface Model {
   maps: SurfaceMaps;
 }
 
-export const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 /** Handys bekommen halb so große Texturen, das spart drei Viertel des Grafikspeichers. */
 const HALF_SIZE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
@@ -41,10 +42,10 @@ export async function decodeImage(url: string): Promise<ImageBitmap> {
   const options: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
   // Im fertigen Spiel liegt die kleine Fassung schon bereit, nur beim Entwickeln wird hier verkleinert
   if (HALF_SIZE && import.meta.env.PROD && /-(farbe|relief)-[^/]*\.webp$/.test(url)) {
-    const small = await fetch(smallName(url));
+    const small = await load(smallName(url));
     if (small.ok && small.headers.get('content-type')?.startsWith('image/')) return createImageBitmap(await small.blob(), options);
   }
-  const response = await fetch(url);
+  const response = await load(url);
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
   const blob = await response.blob();
   const image = await createImageBitmap(blob, options);
@@ -63,9 +64,15 @@ export async function loadTexture(url: string, colorSpace: THREE.ColorSpace): Pr
   return texture;
 }
 
+export async function loadGltf(url: string): Promise<GLTF> {
+  const response = await load(url);
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  return loader.parseAsync(await response.arrayBuffer(), '');
+}
+
 export async function loadModel(name: string): Promise<Model> {
   const [gltf, relief, color] = await Promise.all([
-    loader.loadAsync(urlOf(`${name}.glb`)),
+    loadGltf(urlOf(`${name}.glb`)),
     loadTexture(urlOf(`${name}-relief.webp`), THREE.NoColorSpace),
     loadTexture(urlOf(`${name}-farbe.webp`), THREE.SRGBColorSpace),
   ]);

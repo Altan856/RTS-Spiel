@@ -14,6 +14,7 @@ declare module 'cloudflare:workers' {
 interface DurableObjectState {
   storage: {
     get<T>(key: string): Promise<T | undefined>;
+    delete(key: string): Promise<boolean>;
     put(key: string, value: unknown): Promise<void>;
     deleteAll(): Promise<void>;
     setAlarm(at: number): Promise<void>;
@@ -21,6 +22,12 @@ interface DurableObjectState {
   };
   acceptWebSocket(socket: WebSocket, tags?: string[]): void;
   getWebSockets(tag?: string): WebSocket[];
+  blockConcurrencyWhile<T>(run: () => Promise<T>): Promise<T>;
+  setWebSocketAutoResponse(pair: WebSocketRequestResponsePair): void;
+  getWebSocketAutoResponseTimestamp(socket: WebSocket): Date | null;
+}
+declare class WebSocketRequestResponsePair {
+  constructor(request: string, response: string);
 }
 interface DurableObjectNamespace<_T> {
   getByName(name: string): { fetch(request: Request): Promise<Response> };

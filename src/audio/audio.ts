@@ -1,4 +1,5 @@
 /** Töne: echte Aufnahmen, räumlich verteilt, mit Entfernung, Nachhall und mitlaufenden Motoren. Herkunft und Lizenzen in ASSETS.md. */
+import { load } from '../core/fetching';
 import { loadText, saveText } from '../app/storage';
 import { clamp } from '../core/math';
 import type { CountryType } from '../data/countries';
@@ -116,7 +117,7 @@ export class GameAudio {
       Object.entries(FILES).map(async ([path, url]) => {
         const name = /([\w-]+)-\d+\.mp3$/.exec(path)![1]!;
         try {
-          const buffer = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+          const buffer = await ctx.decodeAudioData(await (await load(url, true)).arrayBuffer());
           const list = this.clips.get(name);
           if (list) list.push(buffer);
           else this.clips.set(name, [buffer]);

@@ -438,6 +438,8 @@
   z-index: 60;
   inset: 0;
   display: grid;
+  /* Feste Höhe, sonst wächst das Fenster über den Bildschirm hinaus und lässt sich nicht scrollen */
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
   padding: 20px;
   background: rgb(2 7 9 / 0.74);
@@ -477,9 +479,12 @@
 #pick .choices {
   display: grid;
   gap: 6px;
+  /* Kacheln behalten ihre Höhe, was nicht passt, wird gescrollt */
+  grid-auto-rows: max-content;
   padding: 4px 16px 16px;
   overflow: auto;
   overscroll-behavior: contain;
+  touch-action: pan-y;
 }
 #pick .choices button {
   display: grid;
@@ -902,7 +907,8 @@
   }
   #pick .choices {
     gap: 5px;
-    padding: 0 8px 12px;
+    /* Unter der letzten Reihe bleibt Platz für die Leiste des Handys */
+    padding: 0 8px calc(28px + env(safe-area-inset-bottom));
   }
   #pick .laender .choices {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1225,7 +1231,15 @@
   inset: 0;
   display: grid;
   grid-template-rows: clamp(44px, 12vh, 120px) 1fr clamp(44px, 12vh, 120px);
-  cursor: pointer;
+}
+#endSkip {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  padding: 9px 14px;
+  font-size: 14px;
+  color: #d9e6e6;
+  background: rgb(6 16 20 / 0.72);
 }
 #app:has(#ending:not([hidden])) {
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
