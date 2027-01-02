@@ -1204,6 +1204,19 @@
     min-height: 260px;
   }
 }
+/* Handy hochkant: Die Bühne füllt den Bildschirm, darunter bleibt genau Platz für die Karte */
+@media (max-width: 640px) and (orientation: portrait) {
+  #loadMatch .versus {
+    height: max(300px, calc(100dvh - 412px));
+  }
+  #loadMatch .camp[data-count='1'] .face {
+    inset: auto 0 15%;
+    height: 66%;
+  }
+  #loadMatch .camp[data-count='1'] .art::after {
+    background: linear-gradient(0deg, rgb(4 12 15 / 0.97) 0, rgb(4 12 15 / 0.85) 14%, transparent 30%);
+  }
+}
 
 /* ---------- Schlussszene ---------- */
 #ending {

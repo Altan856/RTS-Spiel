@@ -80,7 +80,7 @@ export function step(w: World): void {
   for (const r of w.wrecks) r.age += dt;
   resolveCollisions(w);
   holdTrenches(w);
-  for (const u of w.units) updateHeight(u);
+  for (const u of w.units) updateHeight(w, u);
   stepMissiles(w, dt);
   clearShotDown(w);
   stepProjectiles(w, dt);

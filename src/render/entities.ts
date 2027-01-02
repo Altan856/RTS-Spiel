@@ -41,7 +41,7 @@ import { CELL, GRID, heightAt, WORLD } from '../map/terrain';
 import { MOUNTAINS } from '../data/landscape';
 import { liftDepth } from '../sim/carrier';
 import { type Building, type Entity, type GameEvent, type House, MAX_TEAMS, type PerTeam, perTeam, type Team, type Unit, type World, type Wreck } from '../sim/types';
-import { AIR_HEIGHT, allied, fallRate, isSeen, isVisibleAt, TICK } from '../sim/world';
+import { floorAt, AIR_HEIGHT, allied, fallRate, isSeen, isVisibleAt, TICK } from '../sim/world';
 import { type HouseLook, houseLook } from './houseLook';
 import { type BuildingMotion, BuildingRenderer } from './animated/buildings';
 import { FlagRenderer } from './animated/flags';
@@ -933,6 +933,15 @@ export class EntityRenderer {
     if (dt > 0) this.effects.sinking(r.x, r.z, r.heading, length, t, dt);
   }
 
+  /** Boden unter einem Flugzeug: das Gelände oder die Platte eines Flughafens. */
+  private floor(x: number, z: number): number {
+    for (const b of this.shownWorld?.buildings ?? []) {
+      const reach = b.def.flat && !b.dead ? b.def.size * CELL * 0.5 + 6 : 0;
+      if (Math.abs(x - b.x) < reach && Math.abs(z - b.z) < reach) return floorAt(b, x, z);
+    }
+    return heightAt(x, z);
+  }
+
   private bladeOf(u: Unit, dt: number): number {
     const working = u.order === 'build' && u.workSpot !== null && Math.hypot(u.x - u.workSpot[0], u.z - u.workSpot[1]) < 9;
     const now = this.blades.get(u) ?? 1;
@@ -954,7 +963,7 @@ export class EntityRenderer {
     b.heading = heading;
     const air = u.hover;
     // Gelandet steht er auf den Rädern, in der Luft schaukelt er leicht
-    const ground = heightAt(x, z);
+    const ground = this.floor(x, z);
     const ease = air * air * (3 - 2 * air);
     // Über Brücken steigen sie, Kamikaze-Drohnen stürzen am Ende hinab: Die Höhe kommt aus der Spiellogik
     b.high = b.high === undefined || Math.abs(b.high - u.y) > 12 ? u.y : b.high + (u.y - b.high) * (1 - Math.exp(-dt * 9));
@@ -982,7 +991,7 @@ export class EntityRenderer {
       return;
     }
     const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
-    const ground = heightAt(x, z);
+    const ground = this.floor(x, z);
     const unrolled = clamp(r.out / 0.65, 0, 1);
     const fallen = clamp((r.gone - 0.35) / 0.6, 0, 1);
     for (const side of [-1, 1]) {
@@ -1260,7 +1269,7 @@ export class EntityRenderer {
     const scale = JET_SCALE[type] ?? 1;
     const state = this.jetState(u, b, turn, dt);
     // Das Deck liegt 0,9 unter der Höhe, mit der die Spiellogik rechnet.
-    const y = (u.def.crew ? SEA_LEVEL - 0.9 : heightAt(x, z) * Math.max(0, 1 - alt / 6)) + alt + 0.9 * scale;
+    const y = (u.def.crew ? SEA_LEVEL - 0.9 : this.floor(x, z) * Math.max(0, 1 - alt / 6)) + alt + 0.9 * scale;
     // Ausweichmanöver: eine ganze Rolle, dabei fallen Täuschkörper
     const k = u.evade > 0 ? 1 - u.evade / FLARES.evadeSeconds : 0;
     const spin = k * k * (3 - 2 * k) * Math.PI * -2 * u.steerSide;

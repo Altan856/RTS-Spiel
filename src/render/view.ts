@@ -25,6 +25,7 @@ import { Effects, type ExplosionListener } from './effects';
 import { EntityRenderer } from './entities';
 import { ContactShadows } from './contact';
 import { Yards } from './yards';
+import { Foundations } from './foundations';
 import { resetFog, driftClouds, setHaze, setHazeDistance, updateFog } from './fog';
 import { InstanceBatch, pose } from './instances';
 import type { Model, ModelAssets, ModelName } from './models/assets';
@@ -63,6 +64,7 @@ export class GameView {
   private readonly rings: InstanceBatch;
   private readonly contacts: ContactShadows;
   private readonly yards: Yards;
+  private readonly foundations: Foundations;
   private readonly ghostMaterial = new THREE.MeshStandardMaterial({
     color: GHOST_OK, transparent: true, opacity: 0.6, depthWrite: false,
   });
@@ -105,6 +107,7 @@ export class GameView {
     this.entities = new EntityRenderer(scene, this.effects, models, this.stage.inView);
     this.contacts = new ContactShadows(scene);
     this.yards = new Yards(scene);
+    this.foundations = new Foundations(scene);
     this.lamps = new Lamps(scene);
     this.trenches = new Trenches(scene);
     this.runways = new RunwayLights(scene);
@@ -275,7 +278,9 @@ export class GameView {
     updateFog(w, dt);
     driftClouds(dt);
     this.contacts.draw(w, alpha, this.stage.inView, this.entities.stillLeaving);
-    this.yards.draw(w, w.teams.map((t) => COUNTRIES[w.countries[t]].look), this.stage.inView);
+    const looks = w.teams.map((t) => COUNTRIES[w.countries[t]].look);
+    this.yards.draw(w, looks, this.stage.inView);
+    this.foundations.draw(w, looks, this.stage.inView);
     this.birds.draw(dt, this.stage.inView);
     this.crowd?.setQuality(this.stage.quality);
     this.crowd?.draw(w, dt, this.stage.inView, this.stage.look, this.stage.distance);

@@ -5,7 +5,7 @@ import { drawUp } from './battle';
 import { addVariety } from './variety';
 import { foundTowns } from './towns';
 import {  STYLES, STYLE_TYPES, SEA_STYLES, type StyleType, type VictoryType } from '../data/variety';
-import { clamp } from '../core/math';
+import { clamp, lerp } from '../core/math';
 import type { Daytime } from '../data/light';
 import { newMounts } from './mounts';
 import type { Facing } from '../core/facing';
@@ -277,6 +277,14 @@ function topUnder(x: number, z: number, half: number): number {
   return top;
 }
 
+/** Höhe, auf der jemand am Platz `b` steht: auf der ebenen Platte, daneben geht es sanft auf das Gelände über. */
+export function floorAt(b: Building | undefined, x: number, z: number): number {
+  const ground = heightAt(x, z);
+  if (!b?.def.flat) return ground;
+  const out = Math.max(Math.abs(x - b.x), Math.abs(z - b.z)) - (b.def.size * CELL) / 2;
+  return out >= 6 ? ground : lerp(b.y, ground, Math.max(0, out) / 6);
+}
+
 /** Gebäude, das noch nicht auf der Karte steht. */
 export function newBuilding(w: World, type: BuildingType, team: Team, cx: number, cz: number, done: boolean, facing: Facing = 0): Building {
   const def = buildingDefOf(w, team, type);
@@ -287,7 +295,7 @@ export function newBuilding(w: World, type: BuildingType, team: Team, cx: number
     kind: 'building',
     id: w.nextId++,
     type, team, def,
-    cellX: cx, cellZ: cz, facing, x, z, y: def.shore ? Math.max(0, heightAt(x, z)) : def.hub ? topUnder(x, z, (def.size * CELL) / 2) : heightAt(x, z),
+    cellX: cx, cellZ: cz, facing, x, z, y: def.shore ? Math.max(0, heightAt(x, z)) : def.flat ? topUnder(x, z, (def.size * CELL) / 2) : heightAt(x, z),
     hp: done ? def.hp : def.hp * RULES.constructionStartHp, maxHp: def.hp,
     radius: def.size * CELL * 0.46, dead: false,
     done, progress: done ? 1 : 0,

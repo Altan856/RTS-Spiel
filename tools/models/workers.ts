@@ -266,12 +266,12 @@ const DOZERS: Partial<Record<Look, Dozer>> = {
 
 function dozerHood(m: Mesh, o: Dozer): void {
   m.use('lack', o.paint);
-  if (o.hood === 'rund') m.tube([[0, 0.1, -1.4, 0.74, 0.55], [0, 1.6, -1.38, 0.72, 0.54], [0, 2.2, -1.34, 0.62, 0.46], [0, 2.34, -1.32, 0.45, 0.34]], 20, { ...along, boxy: 3.4 });
+  if (o.hood === 'rund') m.tube([[0, 0.1, -1.4, 0.74, 0.55], [0, 1.45, -1.38, 0.72, 0.54], [0, 1.9, -1.34, 0.62, 0.46], [0, 2.04, -1.32, 0.45, 0.34]], 20, { ...along, boxy: 3.4 });
   else {
-    const [end, drop, w] = o.hood === 'lang' ? [2.38, 0.14, 0.76] : o.hood === 'schraeg' ? [2.3, 0.62, 0.8] : [1.7, 0.1, 0.84];
+    const [end, drop, w] = o.hood === 'lang' ? [2.04, 0.14, 0.76] : o.hood === 'schraeg' ? [2.1, 0.62, 0.8] : [1.7, 0.1, 0.84];
     m.loft([[-w, 0.05], [w, 0.05], [w - 0.06, end], [-w + 0.06, end]], 0.95, [[-w + 0.08, 0.08], [w - 0.08, 0.08], [w - 0.16, end - 0.1], [-w + 0.16, end - 0.1]], [2.02, 2.02, 2.02 - drop, 2.02 - drop], { bevel: 0.07 });
   }
-  const front = o.hood === 'kurz' ? 1.72 : o.hood === 'rund' ? 2.3 : o.hood === 'lang' ? 2.38 : 2.3;
+  const front = o.hood === 'kurz' ? 1.72 : o.hood === 'rund' ? 2.0 : o.hood === 'lang' ? 2.04 : 2.1;
   const high = o.hood === 'schraeg' ? 0.42 : 0.72;
   for (let i = 0; i < Math.round(high / 0.085); i++) m.use('metall', DARK).box(1.05, 0.035, 0.05, { at: [0, 1.05 + i * 0.085, front], bevel: 0 });
   for (const s of SIDES) for (let i = 0; i < (o.hood === 'kurz' ? 4 : 6); i++) m.use('metall', DARK).box(0.04, 0.38, 0.1, { at: [s * (o.hood === 'kurz' ? 0.81 : 0.755), 1.18, 0.45 + i * 0.24], rot: [0, 0, s * 0.08], bevel: 0 });

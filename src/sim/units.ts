@@ -30,7 +30,7 @@ import { stepJet } from './jets';
 import { steer } from './steering';
 import { glide, helm, wayInTurn } from './helm';
 import type { Building, Entity, Team, Unit, World } from './types';
-import { AIR_HEIGHT, allied, distanceTo, flaresOf, isHuman, isSeen, TICK } from './world';
+import { AIR_HEIGHT, allied, distanceTo, flaresOf, floorAt, isHuman, isSeen, TICK } from './world';
 import { earn } from './income';
 import { keepStation } from './escort';
 
@@ -135,11 +135,12 @@ function leaveBuilding(w: World, u: Unit, dt: number): void {
 }
 
 /** Höhe nach der Bewegung nachführen. */
-export function updateHeight(u: Unit): void {
+export function updateHeight(w: World, u: Unit): void {
   if (u.def.hauler) return;
   if (u.flight) {
-    // Am Boden folgt der Jet dem Gelände, in der Luft nicht mehr.
-    u.y = heightAt(u.x, u.z) * Math.max(0, 1 - u.flight.alt / 6) + u.flight.alt;
+    // Am Boden folgt der Jet dem Platz oder dem Gelände, in der Luft nicht mehr.
+    const { alt, base } = u.flight;
+    u.y = alt < 6 ? floorAt(w.buildings.find((b) => b.id === base), u.x, u.z) * (1 - alt / 6) + alt : alt;
     return;
   }
   if (flies(u)) {

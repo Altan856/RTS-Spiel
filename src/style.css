@@ -3639,7 +3639,7 @@ button:focus-visible {
   align-items: center;
   margin: 0;
 }
-#loadMatch img {
+#loadMatch figure img {
   width: 100%;
   aspect-ratio: 1;
   box-shadow: 0 0 0 1px var(--glow);

@@ -7,7 +7,7 @@ import { CELL, cellAt, heightAt } from '../map/terrain';
 import { slotPosition } from '../sim/jets';
 import { isBlocked } from '../sim/pathing';
 import type { Building, Team, Unit, World } from '../sim/types';
-import { isVisibleAt } from '../sim/world';
+import { floorAt, isVisibleAt } from '../sim/world';
 import { type ClipName, moveSoldier, newSoldierPose, type SoldierPose, SoldierRenderer } from './animated/soldiers';
 import { InstanceBatch, pose } from './instances';
 import type { ModelAssets } from './models/assets';
@@ -183,13 +183,13 @@ export class BaseLife {
         // Schlauch zum Flugzeug und ein Tankwart
         const [hx, hz] = [jet.x - t.x, jet.z - t.z];
         const long = Math.hypot(hx, hz);
-        this.hoses.push(pose(t.x, heightAt(t.x, t.z) + 0.9, t.z, 1, 1, long * 0.8, 0.08, Math.atan2(hx, hz)));
+        this.hoses.push(pose(t.x, floorAt(b, t.x, t.z) + 0.9, t.z, 1, 1, long * 0.8, 0.08, Math.atan2(hx, hz)));
         const [x, z] = [t.x + (hx / long) * 1.5 + (hz / long) * 0.7, t.z + (hz / long) * 1.5 - (hx / long) * 0.7];
         const p = this.walker(`tankwart${b.id}`, x, z).pose;
         moveSoldier(this.assets.soldiers.arbeiter, p, { x, z, heading: Math.atan2(hx, hz), turret: 0, speed: 0, engaged: false, doing: 'arbeiten' }, dt);
-        this.workers.draw(b.team, p, heightAt(x, z), p.heading);
+        this.workers.draw(b.team, p, floorAt(b, x, z), p.heading);
       }
     }
-    this.trucks.push(pose(t.x, heightAt(t.x, t.z) + 0.03, t.z, 1, 1, 1, 0, t.angle));
+    this.trucks.push(pose(t.x, floorAt(b, t.x, t.z) + 0.03, t.z, 1, 1, 1, 0, t.angle));
   }
 }
