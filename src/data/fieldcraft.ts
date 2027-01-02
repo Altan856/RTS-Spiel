@@ -22,5 +22,5 @@ export const SMOKE = {
   reload: 35, radius: 6.5, seconds: 10, grow: 0.9, ahead: 3.2, see: 6.5, deceive: 0.7, share: 0.8,
 } as const;
 
-/** Der Computer ab dieser Stelle in `LEVELS`: Wachen nahe der Basis graben sich ein, angeschlagene Panzer nebeln sich ein. */
-export const AI_FIELDCRAFT = { from: 2, near: 46, every: 2, below: 0.45, hit: 1.5 } as const;
+/** Der Computer ab dieser Stelle in `LEVELS`: Wachen nahe der Basis graben sich ein, aber mit Abstand `clear` zu Gebäuden und Toren. Angeschlagene Panzer nebeln sich ein. */
+export const AI_FIELDCRAFT = { from: 2, near: 46, clear: 3, every: 2, below: 0.45, hit: 1.5 } as const;

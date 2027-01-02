@@ -60,6 +60,18 @@ describe('Schützengraben', () => {
     expect(a!.x).toBeLessThan(195);
   });
 
+  it('eine Grabenlinie versperrt eigenen Panzern nicht den Weg, und niemand wird weggeschoben', () => {
+    const w = field();
+    const men = line(w, 'schuetze', 0, 200, 20, 1.2);
+    execute(w, 0, { type: 'dig', units: ids(men), on: true });
+    run(w, 1);
+    const tank = spawnUnit(w, 'bulle', 0, 190, 311, { heading: Math.PI / 2 });
+    execute(w, 0, { type: 'move', units: [tank.id], x: 212, z: 311 });
+    run(w, 7);
+    expect(tank.x).toBeGreaterThan(208);
+    for (const u of men) expect(u.x).toBeCloseTo(200);
+  });
+
   it('nur Soldaten graben, und der Spielstand merkt sich die Gräben', () => {
     const w = field();
     const [man] = line(w, 'schuetze', 0, 200, 1);
