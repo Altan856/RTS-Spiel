@@ -651,26 +651,55 @@
   margin: 0;
 }
 
-/* ---------- Schmal: alles enger, wenn nötig mit Scrollen ---------- */
-@media (max-width: 900px) {
-  .setup {
-    --map: 32vw;
-    grid-template: 'bar bar' auto 'stage stage' auto 'field terms' auto / var(--map) minmax(0, 1fr);
-    gap: 10px 12px;
+/* ---------- Handy: eigene Aufteilung, alles ohne Scrollen auf einem Bildschirm ---------- */
+.setup .modes .short {
+  display: none;
+}
+@media (max-width: 900px), (max-height: 500px) {
+  #menu.sub:is([data-page='skirmish'], [data-page='raum']) {
+    padding: 8px 10px 0;
   }
-  .setup .bar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
-    border: 0;
+  #menu.sub:is([data-page='skirmish'], [data-page='raum'], [data-page='multi'], [data-page='replay']) header {
+    gap: 12px;
+    margin-bottom: 6px;
+  }
+  #menu.sub:is([data-page='skirmish'], [data-page='raum'], [data-page='multi'], [data-page='replay']) h1 {
+    font-size: 26px;
+  }
+  #menu.sub:is([data-page='skirmish'], [data-page='raum'], [data-page='multi'], [data-page='replay']) header .version {
+    font-size: 12px;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+  #menu.sub:is([data-page='skirmish'], [data-page='raum'], [data-page='multi'], [data-page='replay']) #back {
+    min-height: 40px;
+  }
+  /* Spielarten: alle fünf nebeneinander, mit kurzen Namen */
+  .setup .modes > button > span:first-child {
+    display: none;
+  }
+  .setup .modes .short {
+    display: inline;
   }
   .setup .modes {
-    overflow-x: auto;
-    scrollbar-width: none;
-    border-bottom: 2px solid var(--line);
+    flex: 1;
   }
-  .setup .modeText {
-    padding-top: 6px;
+  .setup .modes button {
+    flex: 1 1 0;
+    min-height: 40px;
+    padding: 0 2px;
+    font-size: 15px;
+  }
+  .setup .modeText,
+  .setup .mapInfo p,
+  #startInfo {
+    display: none;
+  }
+  .setup {
+    --map: 92px;
+    min-height: 0;
+    grid-template: 'bar bar' auto 'stage stage' minmax(190px, 1fr) 'field terms' auto 'rules rules' auto / var(--map) minmax(0, 1fr);
+    gap: 7px 10px;
   }
   .setup .terms {
     display: contents;
@@ -678,82 +707,231 @@
   .setup .mapInfo {
     grid-area: terms;
     grid-template-columns: minmax(0, 1fr);
-    align-content: start;
+    align-content: center;
+    gap: 6px;
+  }
+  .setup .mapInfo b {
+    font-size: 19px;
   }
   .setup .rules {
-    grid-column: 1 / -1;
+    grid-area: rules;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: 44px;
+    gap: 3px;
   }
+  .setup .rules button {
+    padding: 0 7px;
+  }
+  .setup .rules small {
+    overflow: hidden;
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .setup .rules b {
+    overflow: hidden;
+    font-size: 14px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .setup .rules button:not(:disabled) b::after {
+    margin-left: 4px;
+    font-size: 11px;
+  }
+  #menu:is([data-page='skirmish'], [data-page='raum']) .start {
+    padding: 7px 0 10px;
+  }
+  #menu:is([data-page='skirmish'], [data-page='raum']) .start :is(#go, #netStart) {
+    width: 100%;
+    min-height: 52px;
+  }
+
+  /* Die Bühne: das „VS“ und das Feuer bleiben in ihrer eigenen Spalte und verdecken nichts */
   .versus {
-    --vs: 38px;
-    gap: 10px;
-    min-height: 250px;
+    --vs: 34px;
+    gap: 40px;
+    min-height: 0;
   }
   .versus .vs {
+    top: 38%;
     box-shadow: 0 0 0 3px #08151a;
   }
+  .versus .fire {
+    z-index: 0;
+    width: 74px;
+  }
+  .camp {
+    z-index: 1;
+  }
+  .duelist .words {
+    padding: 8px 9px;
+  }
+  .duelist .words button {
+    min-height: 34px;
+  }
+  .duelist .f-country b {
+    font-size: 21px;
+  }
+  .duelist .f-general {
+    gap: 6px;
+    font-size: 14px;
+  }
+  .duelist .badge {
+    width: 22px;
+    height: 22px;
+    padding: 2px;
+  }
+  .duelist .extras {
+    gap: 0 12px;
+  }
+  .duelist .extras button {
+    min-height: 30px;
+    font-size: 13px;
+  }
+  /* Mehrere je Seite: flache Karten untereinander, Farbe oben rechts */
   .camp:not([data-count='1']) {
     flex-direction: column;
   }
-  .camp:not([data-count='1']) .duelist {
-    min-height: 142px;
+  .camp:not([data-count='1']) .words {
+    gap: 0;
+    padding: 4px 8px;
   }
+  .camp:not([data-count='1']) .words button {
+    min-height: 27px;
+  }
+  .camp:not([data-count='1']) .words small {
+    font-size: 11.5px;
+  }
+  .camp:not([data-count='1']) .f-country b {
+    font-size: 18px;
+  }
+  .camp:not([data-count='1']) .f-general {
+    font-size: 12.5px;
+  }
+  .camp:not([data-count='1']) .f-general .badge {
+    display: none;
+  }
+  .camp:not([data-count='1']) .words {
+    position: static;
+  }
+  .camp:not([data-count='1']) .words > :not(.extras) {
+    position: relative;
+    z-index: 1;
+  }
+  .camp:not([data-count='1']) .extras {
+    position: absolute;
+    z-index: 2;
+    top: 3px;
+    right: 5px;
+  }
+  .camp:not([data-count='1']) .face {
+    opacity: 0.75;
+  }
+  .camp:not([data-count='1']) .extras .f-start {
+    display: none;
+  }
+
   .doors {
     grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
   }
   .doors > * {
     min-height: 0;
-    padding: 16px;
+    padding: 14px;
   }
   .doors svg {
-    width: 40px;
-    height: 40px;
+    width: 36px;
+    height: 36px;
   }
-  #menu .start #netStart {
-    width: 100%;
+  #netHead {
+    flex-wrap: nowrap;
+    gap: 10px;
+    margin-bottom: 6px;
   }
-}
-/* Handy */
-@media (max-width: 640px) {
-  #menu.sub:is([data-page='skirmish'], [data-page='raum'], [data-page='multi'], [data-page='replay']) header {
-    gap: 12px;
+  #netHead #netState {
+    flex: 1 1 0;
+    padding: 6px 9px;
+    font-size: 13px;
+    line-height: 1.25;
   }
-  #menu.sub[data-page='replay'] h1 {
-    font-size: 29px;
+  #netHead > div {
+    gap: 8px;
   }
-  #menu.sub:is([data-page='skirmish'], [data-page='raum'], [data-page='multi'], [data-page='replay']) header .version {
-    font-size: 12px;
-    letter-spacing: 0;
-    white-space: nowrap;
-  }
-  .setup .rules {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: 46px;
-  }
-  .setup .mapInfo p {
+  #netHead > div > span {
     display: none;
   }
-  .duelist .face {
-    max-width: 100%;
-    height: 74%;
-    top: 0;
+  #netHead b {
+    flex: none;
+    font-size: 22px;
+    letter-spacing: 0.1em;
   }
-  .duelist .extras {
-    gap: 0 10px;
+  #netShare {
+    min-height: 40px;
+    padding: 0 10px;
   }
-  .versus .vs {
-    top: 24%;
-  }
+
+  /* Auswahl kommt von unten und passt möglichst ganz auf den Bildschirm */
   #pick {
     place-items: end stretch;
-    padding: 40px 0 0;
+    padding: 24px 0 0;
   }
   #pick .panel {
     width: 100% !important;
   }
-  #pick .laender .choices,
-  #pick .karten .choices {
+  #pick header {
+    padding: 4px 4px 4px 14px;
+  }
+  #pick h2 {
+    font-size: 18px;
+  }
+  #pick .choices {
+    gap: 5px;
+    padding: 0 8px 12px;
+  }
+  #pick .laender .choices {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  #pick .laender .choices button {
+    grid-template-columns: 50px minmax(0, 1fr);
+    gap: 1px 9px;
+    align-content: center;
+    min-height: 72px;
+    padding: 6px 8px;
+  }
+  #pick .laender :is(canvas, .any) {
+    grid-row: 1 / 3;
+    align-self: center;
+    width: 50px;
+  }
+  #pick .laender .choices b {
+    align-self: end;
+    font-size: 15px;
+  }
+  #pick .laender .choices small {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 11px;
+    line-height: 1.25;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+  #pick .laender .choices .special {
+    display: none;
+  }
+  #pick .karten .choices {
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  }
+  #pick .karten .choices button {
+    padding: 4px 4px 7px;
+  }
+  #pick .karten .choices b {
+    font-size: 14px;
+  }
+  #pick .karten .choices small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 640px) {
   #pick .generaele .choices {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -776,8 +954,85 @@
     top: 50%;
     margin: -31px 0 0;
   }
-  #netHead b {
-    font-size: 26px;
+  /* Ein General je Seite: das Gesicht oben groß, der Text darunter */
+  .camp[data-count='1'] .face {
+    inset: 0 0 auto;
+    width: 100%;
+    height: 68%;
+    max-width: none;
+  }
+}
+/* Sehr kleine Handys */
+@media (max-width: 380px) {
+  .setup .rules button:not(:disabled) b::after {
+    display: none;
+  }
+  .setup .rules b {
+    font-size: 13.5px;
+  }
+}
+@media (max-width: 640px) and (max-height: 660px) {
+  .setup {
+    --map: 76px;
+    grid-template-rows: auto minmax(150px, 1fr) auto auto;
+    gap: 5px 10px;
+  }
+  .setup .rules {
+    grid-auto-rows: 40px;
+  }
+  .setup .mapInfo small,
+  .camp[data-count='3'] .words small {
+    display: none;
+  }
+  .setup .mapInfo button {
+    min-height: 36px;
+  }
+  #menu:is([data-page='skirmish'], [data-page='raum']) .start {
+    padding: 5px 0 8px;
+  }
+  #menu:is([data-page='skirmish'], [data-page='raum']) .start :is(#go, #netStart) {
+    min-height: 46px;
+  }
+}
+/* Handy quer: links die Bühne, rechts Karte und Regeln, der Startknopf sitzt oben rechts */
+@media (max-height: 500px) and (min-width: 560px) {
+  #menu.sub:is([data-page='skirmish'], [data-page='raum']) {
+    padding-bottom: 8px;
+  }
+  .setup {
+    --map: 84px;
+    grid-template: 'bar bar bar' auto 'stage field terms' auto 'stage rules rules' minmax(0, 1fr) / minmax(0, 1.25fr) var(--map) minmax(0, 1fr);
+  }
+  .setup .modes button {
+    min-height: 34px;
+  }
+  .setup .rules {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(34px, 1fr);
+  }
+  .setup .mapInfo button {
+    min-height: 34px;
+  }
+  #menu:is([data-page='skirmish'], [data-page='raum']) .start {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    bottom: auto;
+    padding: 0;
+    background: none;
+  }
+  #menu:is([data-page='skirmish'], [data-page='raum']) .start :is(#go, #netStart) {
+    flex: none;
+    width: 230px;
+    min-width: 0;
+    min-height: 42px;
+    font-size: 18px;
+  }
+  #netHead {
+    padding-right: 0;
+  }
+  #pick .laender .choices {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 

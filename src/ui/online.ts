@@ -282,7 +282,7 @@ export class Online {
     const spare = TEAM_COLOR_TYPES.filter((c) => c !== me.color && c !== rival.color);
     const computers = (together ? [0, 1] : []).map((i): Seat => ({ role: `Gegner ${i + 1}`, status: `Computer, ${DIFFICULTIES[rules.difficulty].name}`, you: false, side: 1, country: null, general: null, color: spare[i]!, start: null, open: [], random: false }));
     this.view.show({
-      mode: { key: 'form', label: 'Spielart', value: rules.form, options: [{ value: 'gegen', name: 'Gegeneinander', text: 'Ihr beide gegeneinander.' }, { value: 'zusammen', name: 'Zusammen gegen 2 Computer', text: 'Ihr kämpft Seite an Seite und seht dasselbe.' }] },
+      mode: { key: 'form', label: 'Spielart', value: rules.form, options: [{ value: 'gegen', name: 'Gegeneinander', text: 'Ihr beide gegeneinander.' }, { value: 'zusammen', name: 'Zusammen gegen 2 Computer', short: 'Zusammen', text: 'Ihr kämpft Seite an Seite und seht dasselbe.' }] },
       seats: [own, other, ...computers], map: rules.map, players: together ? 4 : 2, locked: guest,
       rules: [...(together ? [ruleOf.difficulty(rules.difficulty)] : []), ruleOf.money(rules.money), ruleOf.truce(rules.truce), ruleOf.daytime(rules.daytime), ruleOf.speed(rules.speed), lookRule(currentLook())],
     });

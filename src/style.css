@@ -3687,3 +3687,41 @@ button:focus-visible {
 #menu > header .version {
   margin: 6px 0 0;
 }
+
+/* ---------- Handy: Sind Truppen gewählt, stehen alle ihre Befehle nebeneinander, ohne zu schieben ---------- */
+@media (max-width: 640px) {
+  #cmd:has(#cStop:not(.idle)) :is(#cDoz, #cBase, #cBox) {
+    display: none;
+  }
+  #cmd:has(#cStop:not(.idle)) {
+    gap: 3px;
+  }
+  #cmd:has(#cStop:not(.idle)) button {
+    flex: 1 1 0;
+    min-width: 41px;
+    max-width: none;
+    padding: 5px 0 4px;
+  }
+  #cmd:has(#cStop:not(.idle)) span {
+    font-size: 9.5px;
+    letter-spacing: -0.02em;
+  }
+  #cmd:has(#cStop:not(.idle)) .ico {
+    width: 21px;
+    height: 21px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #cmd:has(#cStop:not(.idle)) :is(#cDoz, #cBase, #cBox) {
+    display: none;
+  }
+  #cmd:has(#cStop:not(.idle)) {
+    grid-auto-rows: 36px;
+    gap: 4px;
+  }
+  #cmd:has(#cStop:not(.idle)) button {
+    height: 36px;
+    min-height: 0;
+    padding: 0;
+  }
+}

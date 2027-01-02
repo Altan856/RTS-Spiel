@@ -20,7 +20,8 @@ const PREVIEWS = import.meta.glob<string>('../assets/vorschau/*.webp', { query: 
 const preview = (name: string): string | undefined => PREVIEWS[`../assets/vorschau/${name}.webp`];
 export const mapPicture = (map: MapType): string => preview(`karte-${map}`) ?? '';
 
-export interface Option { value: string; name: string; text?: string }
+/** `short`: Name für schmale Bildschirme. */
+export interface Option { value: string; name: string; short?: string; text?: string }
 /** Regel mit fester Auswahl. */
 export interface Rule { key: string; label: string; value: string; options: readonly Option[]; /** Gehört jedem selbst, auch wenn der Gastgeber die Regeln bestimmt. */ own?: boolean }
 export interface Seat extends Contender {
@@ -86,7 +87,7 @@ export class SetupView {
   show(state: SetupState): void {
     this.state = state;
     const { mode, seats, map, rules, locked } = state;
-    this.fill('modes', mode.options.map((o) => `<button role="tab" data-mode="${o.value}" aria-selected="${o.value === mode.value}"${locked ? ' disabled' : ''}>${o.name}</button>`).join(''));
+    this.fill('modes', mode.options.map((o) => `<button role="tab" data-mode="${o.value}" aria-selected="${o.value === mode.value}"${locked ? ' disabled' : ''}><span>${o.name}</span><span class="short" aria-hidden="true">${o.short ?? o.name}</span></button>`).join(''));
     this.fill('modeText', mode.options.find((o) => o.value === mode.value)?.text ?? '');
     this.fill('stage', versusHtml(seats));
     const { name, text, homes } = MAPS[map];

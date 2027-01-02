@@ -190,7 +190,7 @@ export class Lobby {
       open: f.you ? ['country', 'general', 'color', 'start'] : ['country', 'general', 'color'],
     }));
     this.view.show({
-      mode: { key: 'mode', label: 'Spielart', value: this.mode, options: MODE_TYPES.filter((m) => !(this.sandbox && m === 'feld')).map((m) => ({ value: m, name: MODES[m].name, text: MODES[m].text })) },
+      mode: { key: 'mode', label: 'Spielart', value: this.mode, options: MODE_TYPES.filter((m) => !(this.sandbox && m === 'feld')).map((m) => ({ value: m, name: MODES[m].name, short: MODES[m].short, text: MODES[m].text })) },
       seats, map: choice.map, players: list.length, rules: this.rules(), locked: false,
     });
     setText(byId('startMap'), `${MODES[this.mode].name}, ${MAPS[choice.map].name}`);
