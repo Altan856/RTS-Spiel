@@ -86,6 +86,7 @@ export function createWorld(difficulty: Difficulty, seed: number, map: MapType =
     variety: null,
     towns: [],
     hazards: [],
+    smokes: [],
     hazardIn: 0,
     upgrades: each(() => []),
     ore: ORE_SPOTS.map((o) => ({ cell: o.cell, x: cellX(o.cell), z: cellZ(o.cell), amount: o.amount, max: o.amount, growing: 0 })),

@@ -1,5 +1,7 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
 
+import { Recorder } from './recorder';
+import { ReplayPage } from '../ui/replay';
 import { mountLooks } from '../ui/looks';
 import { ArmyCall } from '../ui/armyCall';
 import { FINISHES, SHOP } from '../data/shop';
@@ -193,7 +195,7 @@ export class Game {
       mission: (campaign, index) => this.startMission(campaign, index),
       challenge: (l) => this.startChallenge(l),
       cancelLoading: () => this.cancelLoading(),
-      moved: (page) => page === 'shop' ? this.shop?.show() : page !== 'raum' && page !== 'pause' && !this.session.lock && this.online?.leave(),
+      moved: (page) => this.pageMoved(page),
       setSpeed: (factor) => {
         if (this.session.lock) return;
         this.session.world.speed = factor;
@@ -445,6 +447,18 @@ export class Game {
     this.hud.reset();
     this.hud.showTab('b');
   }
+
+  /** Eine Menüseite wurde geöffnet. */
+  private pageMoved(page: string): void {
+    if (page === 'replay') this.replay.open();
+    else this.replay.close();
+    if (page === 'shop') this.shop?.show();
+    else if (page !== 'raum' && page !== 'pause' && !this.session.lock) this.online?.leave();
+  }
+
+  /** Aufzeichnung der laufenden Partie für den Zeitraffer am Ende. */
+  private readonly tape = new Recorder();
+  private readonly replay = new ReplayPage(this.tape);
 
   private drawPictures(look: Look): void {
     this.pictures.add(look, renderThumbnails(this.view.stage.renderer, this.models, look));
@@ -761,6 +775,7 @@ export class Game {
     const seconds = String(Math.floor(w.time % 60)).padStart(2, '0');
     const outcome = won ? w.teams.length > 2 ? 'Alle Gegner sind besiegt.' : 'Der Gegner ist besiegt.' : w.teams.length > 2 && w.teams.some((t) => t !== HUMAN && allied(w, t, HUMAN)) ? 'Euer Bündnis ist gefallen.' : 'Deine Basis ist gefallen.';
     const orders = earn(w.time / 60, won, w.mission !== null);
+    this.replay.load({ map: w.map, colors: w.colors, names: w.teams.map((t) => `${t === HUMAN ? 'Du' : allied(w, t, HUMAN) ? 'Verbündeter' : 'Gegner'}, ${COUNTRIES[w.countries[t]].name}`), end: w.time });
     this.offerNext(w);
     const story = w.mission && won ? missionOf(w.mission).outcome : outcome;
     this.showResult(
@@ -806,6 +821,7 @@ export class Game {
     this.pointer.reset();
     this.hud.setVisible(false);
     this.perf.setPlaying(false);
+    byId('reOpen').hidden = !this.session.world.result || !this.replay.worthIt;
     this.menu.open('result', restoreGame() !== null, title, text);
     this.endProbe();
     this.benchmark = null;
@@ -832,6 +848,7 @@ export class Game {
     setTeamColors(w.colors);
     w.emit = (e) => this.handle(e);
     this.view.reset();
+    this.tape.reset();
     this.actions.reset();
     this.pointer.reset();
     this.stats.reset();
@@ -1011,6 +1028,7 @@ export class Game {
       );
       return;
     }
+    this.tape.track(this.session.world);
     if (this.session.world.result) {
       this.endIn -= dt;
       if (this.endIn <= 0) this.finish();
@@ -1137,6 +1155,7 @@ export class Game {
         this.audio.play('boom', e, 1.1);
         break;
       case 'killed':
+        this.tape.fell(e.entity, w.time);
         if (e.entity.kind === 'unit' && e.entity.def.squadron && e.entity.team === HUMAN) this.showToast('Träger gesunken! Seine fliegenden Jets verschießen noch alles, was sie haben');
         this.session.selection.delete(e.entity);
         if (e.entity.kind === 'unit' && e.entity.sortie) this.showToast(e.entity.team === HUMAN ? 'Eines deiner Einsatzflugzeuge wurde abgeschossen' : 'Feindliches Einsatzflugzeug abgeschossen!', e.entity.team !== HUMAN);

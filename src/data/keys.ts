@@ -19,6 +19,7 @@ export const KEY_ACTIONS = {
   stance: { label: 'Haltung wechseln', group: 'Truppen', code: 'KeyD' },
   formation: { label: 'Formation ein oder aus', group: 'Truppen', code: 'KeyF' },
   guard: { label: 'Bereich sichern', group: 'Truppen', code: 'KeyG' },
+  special: { label: 'Soldaten eingraben, Panzer einnebeln', group: 'Truppen', code: 'Digit0' },
   sail: { label: 'Träger: Schiff fahren', group: 'Truppen', code: 'Semicolon' },
   deck: { label: 'Träger: zwischen Schiff und Jets wechseln', group: 'Truppen', code: 'Minus' },
   builder: { label: 'Nächster Bulldozer', group: 'Bauen', code: 'Tab' },

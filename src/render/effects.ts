@@ -1,4 +1,5 @@
 /** Kurzlebige Effekte: Mündungsfeuer, Geschosse, Explosionen, Trümmer, Brandflecken, Rauch. */
+import { SMOKE } from '../data/fieldcraft';
 import { DECK } from '../data/ships';
 import { HUMAN } from '../core/player';
 import { QUALITY, type QualityLevel } from '../data/graphics';
@@ -419,6 +420,9 @@ export class Effects {
         break;
       case 'interceptorLaunch':
         if (isVisibleAt(w, e.x, e.z)) this.launchPuff(e.x, e.y, e.z, e.size);
+        break;
+      case 'smoke':
+        if (isVisibleAt(w, e.x, e.z)) this.smokeVolley(e.unit, e.x, e.z);
         break;
       case 'bombHit':
         if (isVisibleAt(w, e.x, e.z) || e.kind === 'taktik') this.bombHit(e.kind, e.x, e.z, e.radius);
@@ -1488,6 +1492,7 @@ export class Effects {
     this.doomsday.update(w, dt);
     this.time += dt;
     this.drawFields(w, dt);
+    this.drawSmokes(w, dt);
     this.drawAlight(w, dt);
     this.flames.update(this.time);
     this.ribbons.update(dt);
@@ -1526,6 +1531,33 @@ export class Effects {
         const [sin, cos] = [Math.sin(u.heading), Math.cos(u.heading)];
         for (const [side, along, k] of [[-0.75, 0.9, 0.9], [0.8, -0.4, 1.1], [-0.3, -1.4, 0.8]] as const) this.burnAt(u.x + cos * side + sin * along, u.y + 0.9, u.z - sin * side + cos * along, k, strength * 0.9, u.id * 0.37 + along);
         if (dt > 0 && chance(6, dt)) this.smoke.add(u.x, u.y + 2.6, u.z, mid() * 0.5, 2.2, mid() * 0.5, 1.4 + rnd() * 0.6, 0.7, 2.6, [0.08, 0.07, 0.065, 0.45]);
+      }
+    }
+  }
+
+  /** Wurfbecher: kleine Granaten fliegen im Fächer voraus und platzen zu Nebel. */
+  private smokeVolley(u: Unit, x: number, z: number): void {
+    const y = u.y + 1.9;
+    this.fire.add(u.x, y, u.z, 0, 0, 0, 0.08, 1.6, 0.8, [1, 0.86, 0.6, 0.9], { sprite: SPRITE.flash });
+    for (let i = 0; i < 8; i++) {
+      const a = u.turret + ((i - 3.5) / 3.5) * 1.1;
+      const v = 11 + rnd() * 3;
+      this.smoke.add(u.x, y, u.z, Math.sin(a) * v, 3.5 + rnd() * 2, Math.cos(a) * v, 0.55, 0.25, 1.1, [0.93, 0.93, 0.92, 0.8], { gravity: 9 });
+    }
+    for (let i = 0; i < 26; i++) {
+      const [a, r] = [rnd() * Math.PI * 2, Math.sqrt(rnd()) * SMOKE.radius * 0.8];
+      this.smoke.add(x + Math.cos(a) * r, heightAt(x, z) + 0.6 + rnd() * 1.4, z + Math.sin(a) * r, Math.cos(a) * 1.6, 0.5 + rnd() * 0.5, Math.sin(a) * 1.6, 2.2 + rnd() * 1.6, 0.8, 4.6, [0.9, 0.9, 0.89, 0.85]);
+    }
+  }
+
+  /** Stehende Nebelwände quellen nach, bis sie sich auflösen. */
+  private drawSmokes(w: World, dt: number): void {
+    for (const s of w.smokes) {
+      if (dt <= 0 || w.time - s.from < 0.4 || s.until - w.time < 1.2 || !isVisibleAt(w, s.x, s.z)) continue;
+      for (let i = 0; i < 2; i++) {
+        if (!chance(8 * Math.min(1, this.smoke.room * 2), dt)) continue;
+        const [a, r] = [rnd() * Math.PI * 2, Math.sqrt(rnd()) * s.radius * 0.82];
+        this.smoke.add(s.x + Math.cos(a) * r, heightAt(s.x, s.z) + 0.7 + rnd() * 1.6, s.z + Math.sin(a) * r, 0.5 + mid() * 0.5, 0.25 + rnd() * 0.3, mid() * 0.5, 2.6 + rnd() * 1.2, 2.2, 5.2, [0.9, 0.9, 0.89, 0.72]);
       }
     }
   }

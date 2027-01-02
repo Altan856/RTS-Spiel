@@ -2223,6 +2223,13 @@ button:focus-visible {
 #cmd button.idle {
   display: none;
 }
+/* Nebelgranaten laden nach */
+#cmd button.wait {
+  opacity: 0.5;
+}
+#cmd button.wait span {
+  display: block;
+}
 @media (min-width: 900px) {
   #hud {
     grid-template: 'radar build queue cmd' auto / auto minmax(0, 1fr) auto auto;

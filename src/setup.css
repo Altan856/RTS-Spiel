@@ -629,10 +629,13 @@
 }
 /* Handy: je Mitspieler zwei Zeilen */
 @media (max-width: 640px) {
-  #menu.sub:is([data-page='skirmish'], [data-page='raum'], [data-page='multi']) header {
+  #menu.sub:is([data-page='skirmish'], [data-page='raum'], [data-page='multi'], [data-page='replay']) header {
     gap: 12px;
   }
-  #menu.sub:is([data-page='skirmish'], [data-page='raum'], [data-page='multi']) header .version {
+  #menu.sub[data-page='replay'] h1 {
+    font-size: 29px;
+  }
+  #menu.sub:is([data-page='skirmish'], [data-page='raum'], [data-page='multi'], [data-page='replay']) header .version {
     font-size: 12px;
     letter-spacing: 0;
     white-space: nowrap;
@@ -721,5 +724,109 @@
   }
   #netHead b {
     font-size: 26px;
+  }
+}
+
+/* ---------- Wiederholung nach der Partie ---------- */
+#menu.sub[data-page='replay'] {
+  padding-top: clamp(12px, 2.6vh, 30px);
+  background: rgba(5, 12, 16, 0.93);
+}
+#menu.sub[data-page='replay'] header {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 14px;
+}
+#replay {
+  display: grid;
+  grid-template: 'map side' 1fr 'bar side' auto / auto minmax(260px, 420px);
+  gap: 12px 26px;
+  justify-content: start;
+}
+#reMap {
+  grid-area: map;
+  width: min(calc(100vh - 190px), 62vw);
+  height: auto;
+  aspect-ratio: 1;
+  border: 2px solid var(--line);
+}
+#replay .reSide {
+  grid-area: side;
+}
+#replay h2 {
+  margin: 16px 0 6px;
+}
+#reSides p {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 4px;
+  padding: 7px 12px;
+  background: rgb(14 40 49 / 0.88);
+  border-left: 6px solid var(--farbe);
+}
+#reClashes {
+  display: grid;
+  gap: 4px;
+}
+#reClashes button {
+  display: grid;
+  grid-template-columns: 28px 52px 1fr;
+  gap: 10px;
+  align-items: center;
+  padding: 0 12px;
+  text-align: left;
+  background: rgb(14 40 49 / 0.88);
+  box-shadow: none;
+  clip-path: none;
+}
+#reClashes i {
+  font-style: normal;
+  font-weight: 700;
+  line-height: 24px;
+  text-align: center;
+  color: #1d0d04;
+  background: var(--cu);
+}
+#reClashes em {
+  font-style: normal;
+  font-weight: 700;
+}
+#reGraph {
+  width: 100%;
+  height: auto;
+  background: rgb(8 24 30 / 0.86);
+  cursor: pointer;
+}
+#replay .reBar {
+  grid-area: bar;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+#rePlay {
+  flex: 0 0 120px;
+  font-weight: 700;
+  color: #1d0d04;
+  background: linear-gradient(180deg, #ffb469, #ea7c2c);
+}
+#reSeek {
+  flex: 1;
+  height: 44px;
+  accent-color: var(--cu);
+}
+#reTime {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  #replay {
+    grid-template: 'map' auto 'bar' auto 'side' auto / minmax(0, 1fr);
+  }
+  #reMap {
+    width: 100%;
+  }
+  #rePlay {
+    flex-basis: 104px;
   }
 }

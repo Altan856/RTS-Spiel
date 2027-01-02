@@ -1,4 +1,5 @@
 /** Zielwahl, Schüsse, Schaden, Zerstörung. */
+import { smokeBetween, trenchShare } from './fieldcraft';
 import { betray, warnOfShot } from './shelling';
 import { SALVO } from '../data/rules';
 import { DAMAGE_CONTROL } from '../data/ships';
@@ -88,6 +89,7 @@ export function findTarget(
     if (d > radius * far || (weapon.minRange && d < weapon.minRange)) return;
     if (blind && !isSeen(w, t, shooter.team)) return;
     if (isDoomed(w, t) || !accept(t)) return;
+    if (w.smokes.length && !FROM_ABOVE.has(weapon.kind) && smokeBetween(w, shooter, t)) return;
     const penalty = t.kind === 'building' ? (t.def.weapon || t.civil ? 2 : 14) : (!t.def.weapon ? 4 : 0) + (weapon.kind === 'bomb' && t.speed > 1 ? BOMBING.moving : 0);
     // Wird es schon von genug anderen beschossen, ist das nächste Ziel oft die bessere Wahl.
     const crowd = Math.min(2, Math.max(0, (w.focus.get(t.id) ?? 0) / t.hp - 1)) * FOCUS.spread;
@@ -497,6 +499,7 @@ export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKi
   if (t.kind === 'building' && t.occupants.length && isWall(t) && hitWatch(w, t, amount, kind, source)) return;
   // Eine Mauer zwischen Schütze und Soldat fängt das meiste ab
   if (t.kind === 'unit' && t.def.armor === 'infantry' && source.kind !== 'power' && kind !== 'flame' && covered(w, t, source.x, source.z)) amount *= WALLS.cover.share;
+  if (t.kind === 'unit' && t.dug && source.kind !== 'power') amount *= trenchShare(w, t, kind, source, FROM_ABOVE.has(kind));
   if (t.kind === 'unit' && t.prone !== undefined && w.time < t.prone && FROM_ABOVE.has(kind)) amount *= SALVO.prone;
   if (t.kind === 'unit' && t.marked && w.time < t.marked.until && t.marked.side === w.sides[source.team]) amount *= MARKING.bonus;
   let loss = amount * effectOn(kind, t) * (t.kind === 'building' && !t.done ? RULES.constructionDamage : 1) * facing(t, kind, source) * (t.kind === 'unit' && t.led && w.time < t.ledUntil ? t.led.armour : 1);

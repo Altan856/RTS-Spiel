@@ -1,4 +1,5 @@
 /** Was Klicks, Gesten, Tasten und Knöpfe im Spiel auslösen. Übersetzt alles in Befehle. */
+import { canDig, hasSmoke } from '../sim/fieldcraft';
 import type { LoadType } from '../data/loadouts';
 import { isWall, planWalls, wholeWall } from '../sim/walls';
 import { crewOf } from '../sim/carrier';
@@ -617,6 +618,26 @@ export class Actions {
 
   stop(): void {
     this.command({ type: 'stop', units: ids(this.session.selectedUnits()) });
+  }
+
+  /** Soldaten graben sich ein. Sind schon alle unten, klettern sie wieder heraus. */
+  toggleDig(): void {
+    const men = this.session.selectedUnits().filter(canDig);
+    const on = men.some((u) => !u.dug);
+    if (!this.command({ type: 'dig', units: ids(men), on })) return;
+    this.ui.toast(on ? 'Soldaten graben sich ein' : 'Raus aus dem Graben', true);
+    this.audio.play('order');
+  }
+
+  smokeScreen(): void {
+    if (this.command({ type: 'smoke', units: ids(this.session.selectedUnits().filter(hasSmoke)) })) this.audio.play('pop');
+  }
+
+  /** Eine Taste für beides: Panzer nebeln, sind nur Soldaten gewählt, graben sie. */
+  special(): void {
+    const units = this.session.selectedUnits();
+    if (units.some(hasSmoke)) this.smokeScreen();
+    else if (units.some(canDig)) this.toggleDig();
   }
 
   /** Doppelter Rechtsklick auf freies Feld: dorthin fahren und den Bereich sichern. `false`, wenn hier etwas anderes gemeint ist. */

@@ -24,6 +24,7 @@ interface SavedUnit {
   flight: Flight | null; field: number;
   occupants: Occupant[];
   load?: Unit['load'];
+  dug?: Unit['dug'];
   loaded?: Unit['loaded'];
   raid?: boolean;
   leaks?: number;
@@ -120,7 +121,7 @@ export function saveWorld(w: World): SaveGame {
     units: w.units.filter((u) => !u.def.crew || u.sortie).map((u) => ({
       type: u.type, team: u.team, x: round(u.x), z: round(u.z), heading: round(u.heading), hp: u.hp,
       xp: u.xp, rank: u.rank, cargo: u.cargo, occupants: u.occupants, inWave: u.inWave, stun: u.stun,
-      flight: u.flight && { ...u.flight, base: 0 }, guard: u.guard, sortie: u.sortie, stance: u.stance, load: u.load, loaded: u.loaded, raid: u.raid, leaks: u.leaks, leaksUntil: u.leaksUntil, leaksBy: u.leaksBy, formation: u.formation, squad: u.squad, homeX: round(u.homeX), homeZ: round(u.homeZ),
+      flight: u.flight && { ...u.flight, base: 0 }, guard: u.guard, sortie: u.sortie, stance: u.stance, load: u.load, loaded: u.loaded, raid: u.raid, ...(u.dug && { dug: u.dug }), leaks: u.leaks, leaksUntil: u.leaksUntil, leaksBy: u.leaksBy, formation: u.formation, squad: u.squad, homeX: round(u.homeX), homeZ: round(u.homeZ),
       field: w.buildings.findIndex((b) => b.id === u.flight?.base),
     })),
     buildings: w.buildings.map((b) => ({

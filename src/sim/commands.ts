@@ -2,6 +2,7 @@
  * Alle Eingriffe ins Spiel laufen über Befehle. Mensch und KI benutzen dieselben.
  * Befehle enthalten nur einfache Werte, damit man sie später auch über ein Netz schicken kann.
  */
+import { canDig, climbOut, digIn, hasSmoke, throwSmoke } from './fieldcraft';
 import { type LoadType, loadsOf } from '../data/loadouts';
 import { TRANSPORT } from '../data/rules';
 import { BUILDINGS } from '../data/buildings';
@@ -50,6 +51,10 @@ export type Command =
   /** Bereich sichern: Gegner darin bekämpfen und immer wieder dorthin zurückkehren. */
   | { type: 'guard'; units: number[]; x: number; z: number }
   | { type: 'stop'; units: number[] }
+  /** Soldaten graben sich ein oder klettern heraus. */
+  | { type: 'dig'; units: number[]; on: boolean }
+  /** Panzer werfen Nebelgranaten. */
+  | { type: 'smoke'; units: number[] }
   /** Zur Reparatur in die Basis, ohne `target` ins nächste passende Gebäude. */
   | { type: 'mend'; units: number[]; target?: number }
   /** Formation ein- oder ausschalten. */
@@ -283,6 +288,18 @@ function carryOut(w: World, team: Team, c: Command): string {
       for (const ship of [...units.filter((u) => u.def.squadron), ...squadronsOf(w, [...units])]) if (ship.strike) recallJets(w, ship);
       for (const u of units) if (isBuilder(u)) u.stayPut = true;
       return OK;
+    }
+    case 'dig': {
+      const men = ownUnits(w, team, c.units).filter(canDig);
+      if (!men.length) return 'Nur Soldaten können sich eingraben';
+      if (c.on) digIn(w, men);
+      else for (const u of men) climbOut(w, u);
+      return OK;
+    }
+    case 'smoke': {
+      const tanks = ownUnits(w, team, c.units).filter(hasSmoke);
+      if (!tanks.length) return 'Nur Panzer haben Nebelgranaten';
+      return throwSmoke(w, tanks) ? OK : 'Die Nebelgranaten laden noch';
     }
     case 'mend': {
       let sent = 0;

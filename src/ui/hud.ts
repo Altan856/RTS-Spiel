@@ -1,4 +1,5 @@
 /** Leiste im Spiel: Kupfer, Energie, Ziel, Knöpfe und Karten zum Bauen. */
+import { canDig, hasSmoke } from '../sim/fieldcraft';
 import { armyLeft } from '../sim/battle';
 import { LOADOUTS, type LoadType, loadsOf, USUAL, usualLoad } from '../data/loadouts';
 import { EVENTS, ZONES } from '../data/variety';
@@ -132,6 +133,8 @@ export class Hud {
       actions.setFormation(shape as Shape | '');
     };
     byId('cStop').onclick = () => actions.stop();
+    byId('cDig').onclick = () => actions.toggleDig();
+    byId('cSmoke').onclick = () => actions.smokeScreen();
     byId('cNone').onclick = byId('none').onclick = () => actions.clearSelection();
     byId('cDoz').onclick = () => actions.nextBuilder();
     byId('cBase').onclick = () => actions.showBase();
@@ -167,7 +170,7 @@ export class Hud {
   /** Tastenkürzel auf Knöpfen und Karten. */
   private showKeys(): void {
     const hints: [string, KeyAction][] = [
-      ['cBox', 'box'], ['cAm', 'attackMove'], ['cGuard', 'guard'], ['cSail', 'sail'], ['cDeck', 'deck'], ['cStance', 'stance'], ['cForm', 'formation'], ['cStop', 'stop'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'], ['pTurn', 'turn'],
+      ['cBox', 'box'], ['cAm', 'attackMove'], ['cGuard', 'guard'], ['cSail', 'sail'], ['cDeck', 'deck'], ['cStance', 'stance'], ['cForm', 'formation'], ['cStop', 'stop'], ['cDig', 'special'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'], ['pTurn', 'turn'],
     ];
     for (const [id, action] of hints) {
       const b = byId(id);
@@ -439,13 +442,23 @@ export class Hud {
     const armed = units.filter((u) => u.def.weapon);
     const needed: Record<string, boolean> = {
       cDoz: !s.world.creative, cBase: true, cBox: true, cSide: s.world.creative, cFoes: s.world.creative, cErase: s.world.creative, cEscort: units.some((u) => u.def.squadron),
-      cAm: armed.length > 0, cGuard: armed.length > 0, cSail: units.some((u) => u.def.squadron), cDeck: units.some((u) => u.def.squadron || u.def.crew), cStance: armed.length > 0, cForm: units.filter(canMarch).length > 1, cStop: units.length > 0,
+      cAm: armed.length > 0, cGuard: armed.length > 0, cSail: units.some((u) => u.def.squadron), cDeck: units.some((u) => u.def.squadron || u.def.crew), cStance: armed.length > 0, cForm: units.filter(canMarch).length > 1, cStop: units.length > 0, cDig: units.some(canDig), cSmoke: units.some(hasSmoke),
       cNone: s.selection.size > 0, cEvac: s.selectedShelter() !== null || units.some((u) => u.def.carries && !u.def.hauler),
       cRep: units.length ? units.some((u) => isHurt(u) && mendsAt(u) !== null) : s.selectedBuildings().some((b) => b.done && b.hp < b.maxHp),
       cGate: building !== undefined && building.done && isWall(building) && building.team === HUMAN,
       cSell: building !== undefined && !(building.done && building.type === 'hq'),
     };
     for (const [id, on] of Object.entries(needed)) byId(id).classList.toggle('idle', !on);
+    // Was es in dieser Partie gar nicht gibt, nimmt auch am PC keinen Platz weg
+    for (const id of ['cSail', 'cDeck', 'cEscort']) byId(id).hidden = !hasSea;
+    for (const id of ['cSide', 'cFoes', 'cErase']) byId(id).hidden = !s.world.creative;
+    byId('cDoz').hidden = s.world.creative;
+    const men = units.filter(canDig);
+    byId('cDig').classList.toggle('on', men.length > 0 && men.every((u) => u.dug));
+    const tanks = units.filter(hasSmoke);
+    const wait = tanks.length ? Math.ceil(Math.max(0, Math.min(...tanks.map((u) => (u.smokeAt ?? 0) - s.world.time)))) : 0;
+    byId('cSmoke').classList.toggle('wait', wait > 0);
+    setText(byId('cSmoke').querySelector('span')!, wait > 0 ? `${wait} s` : 'Nebel');
     byId('none').hidden = !s.selection.size;
     setText(byId('none').querySelector('b')!, s.selection.size > 1 ? String(s.selection.size) : '');
     setText(byId('cEvac').querySelector('span')!, !s.selectedShelter() && units.some((u) => u.def.carries) ? 'Einsteigen' : 'Aussteigen');

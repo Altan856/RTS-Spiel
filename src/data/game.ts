@@ -4,4 +4,4 @@ export const GAME_NAME = 'Warhead Marshals';
 export const GAME_GENRE = 'Modern Real-Time Strategy';
 export const GAME_SLOGAN = 'Build. Strike. Prevail.';
 /** Fortlaufende Nummer, bei jedem Hochladen um 1 höher. Steht im Ladebild, im Hauptmenü und in der Pause. */
-export const GAME_VERSION = 26;
+export const GAME_VERSION = 27;

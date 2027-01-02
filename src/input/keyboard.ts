@@ -71,6 +71,7 @@ export class KeyboardInput {
       case 'stance': return this.actions.cycleStance();
       case 'formation': return this.actions.cycleFormation();
       case 'stop': return this.actions.stop();
+      case 'special': return this.actions.special();
       case 'army': return this.actions.selectKind('alle');
       case 'tanks': return this.actions.selectKind('panzer');
       case 'soldiers': return this.actions.selectKind('soldaten');

@@ -83,6 +83,8 @@ export const COMMAND_ICONS: Record<string, string> = {
   cDeck: line('<path d="M2 15h20l-3 5H6z"/><path d="M15 15v-4h3v4"/><path d="M4 9h7M8 6l3 3-3 3M20 6h-6"/>'),
   cSail: line('<path d="M3 14h18l-3 6H6z"/><path d="M12 14V4M12 4l6 7h-6M9 14V9"/>'),
   cForm: line('<path d="M12 2l3 4H9zM6 10l3 4H3zM18 10l3 4h-6zM6 18l3 4H3zM12 18l3 4H9zM18 18l3 4h-6z"/>'),
+  cDig: line('<path d="M2 20h20M3 16h5a1.500 1.500 0 0 1 0 4M10 16h5a1.500 1.500 0 0 1 0 4M17 16h4M6 12h5a1.500 1.500 0 0 1 0 4M13 12h5a1.500 1.500 0 0 1 0 4M12 2v6M9 5l3 3 3-3"/>'),
+  cSmoke: line('<path d="M6 18a4 4 0 0 1-.5-8A6 6 0 0 1 17 8.500a4.700 4.700 0 0 1 1 9.400z"/><path d="M4 21.500h9M16 21.500h4"/>'),
   cStop: line('<path d="M8 2.5h8l5.5 5.5v8L16 21.5H8L2.5 16V8z"/><path d="M8 12h8"/>'),
   cStance: line('<circle cx="12" cy="12" r="7"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6"/>'),
   cRep: line('<path d="M14 6a5 5 0 0 1 7-3l-3 3 1 2 2 1 3-3a5 5 0 0 1-7 6L8 21a2.5 2.5 0 0 1-4-4l9-8a5 5 0 0 1 1-3z" transform="translate(-1.5 0)"/>'),

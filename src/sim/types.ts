@@ -207,6 +207,10 @@ export interface Unit extends EntityBase {
   /** Soldat läuft aus einem Einschlagkreis, oder liegt bis zu diesem Zeitpunkt flach. */
   dodge?: { x: number; z: number; cell: number; until: number } | null;
   prone?: number;
+  /** Eingegraben: Stelle, Richtung der Sandsäcke, seit wann, und ab wann er wieder heraus ist. */
+  dug?: { x: number; z: number; heading: number; since: number; out?: number };
+  /** Panzer: Ab dann sind die Nebelbecher wieder geladen. */
+  smokeAt?: number;
   /** Geschütz hat sich beim Schießen verraten, bis dahin sieht es der Gegner auf der Karte. */
   betrayed?: number;
   /** Flugabwehr: Platz hinter den kämpfenden Panzern. */
@@ -696,6 +700,7 @@ export type GameEvent =
   | { type: 'missileLaunch'; team: Team; x: number; y: number; z: number; kind: 'marsch'; to: { x: number; z: number }; seconds: number }
   /** Friedenszeit: `left` Sekunden übrig, 0 = vorbei. */
   | { type: 'truce'; left: number }
+  | { type: 'smoke'; unit: Unit; x: number; z: number }
   /** Hier schlagen gleich Raketen ein. */
   | { type: 'salvoWarning'; team: Team; x: number; z: number; radius: number; seconds: number }
   /** Feldschlacht: Die einmalige Verstärkung trifft ein. */
@@ -834,6 +839,8 @@ export interface World {
   /** Letzte Warnung vor einem gemeinsamen Angriff. */
   jointAt?: number;
   hazards: Hazard[];
+  /** Nebelwände auf dem Feld. */
+  smokes: { x: number; z: number; radius: number; from: number; until: number }[];
   hazardIn: number;
   /** Erforschte Verbesserungen je Seite. */
   upgrades: PerTeam<UpgradeType[]>;

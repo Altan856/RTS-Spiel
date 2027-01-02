@@ -1,4 +1,6 @@
 /** Zeichnet alle Einheiten, Gebäude, Wracks und Jets. Gleiche Modelle liegen in gemeinsamen Stapeln. */
+import { TRENCH } from '../data/fieldcraft';
+import { dugIn } from '../sim/fieldcraft';
 import { Rails } from './rails';
 import { RAILS } from '../data/animation';
 import { gunSpot } from '../sim/guns';
@@ -580,7 +582,7 @@ export class EntityRenderer {
       // Fällt gleichmäßig zwischen zwei Schritten der Simulation
       const y = Math.max(heightAt(x, z), onRamp(u), footing(w, u)?.y ?? -99) + Math.max(0, u.fall + (u.fall > 0 ? (1 - alpha) * TICK * fallRate(u) : 0));
       if (u.fall > 0) this.drawDescent(u, x, y, z);
-      renderer.draw(u.team, p, y, p.heading);
+      renderer.draw(u.team, p, y - (u.dug ? TRENCH.deep * Math.min(1, (w.time - u.dug.since) / TRENCH.seconds) : 0), p.heading);
     } else if (u.sortie && u.sortie.type !== 'jet') this.drawBigPlane(u, x, z, heading, dt);
     else if (u.def.hauler) this.drawFreighter(u, x, z, heading, dt, alpha);
     else if (isJet(u.type)) this.drawJet(u, u.type, x, z, heading, dt, alpha);
@@ -591,6 +593,7 @@ export class EntityRenderer {
   private activityOf(w: World, u: Unit, p: SoldierPose): ClipName | undefined {
     if (u.fall > 0) return u.onRope ? 'seil' : 'schirm';
     if (u.speed > 0.5) return undefined;
+    if (u.dug) return dugIn(w, u) ? (u.target ? undefined : 'deckung') : 'arbeiten';
     if ((u.prone ?? 0) > w.time) return 'hinwerfen';
     const react = this.reacts.get(u);
     if (react && this.time < react.until) return react.clip;

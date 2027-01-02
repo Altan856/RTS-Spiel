@@ -1,3 +1,4 @@
+import { holdTrenches, stepSmokes } from './fieldcraft';
 import { stepRepeat } from './commands';
 import { isWall, standing } from './walls';
 import { beaten, stepBattle } from './battle';
@@ -75,12 +76,14 @@ export function step(w: World): void {
   stepWorkshops(w, dt);
   for (const r of w.wrecks) r.age += dt;
   resolveCollisions(w);
+  holdTrenches(w);
   for (const u of w.units) updateHeight(u);
   stepMissiles(w, dt);
   clearShotDown(w);
   stepProjectiles(w, dt);
   stepSuperweapons(w, dt);
   stepHazards(w, dt);
+  stepSmokes(w);
   regrow(w, dt);
   stepPowers(w, dt);
 

@@ -1,4 +1,5 @@
 /** Die 3D-Ansicht: hält alle Teile der Darstellung zusammen und zeichnet ein Bild. */
+import { Trenches } from './trenches';
 import { HUMAN } from '../core/player';
 import { Crowd } from './crowd';
 import { FLAK } from '../data/flak';
@@ -73,6 +74,7 @@ export class GameView {
   private readonly warmUp: WarmUp;
   private frames = 0;
   private readonly lamps: Lamps;
+  private readonly trenches: Trenches;
   private readonly runways: RunwayLights;
   private readonly searchlights: Searchlights;
   private readonly forklifts: Forklifts;
@@ -103,6 +105,7 @@ export class GameView {
     this.contacts = new ContactShadows(scene);
     this.yards = new Yards(scene);
     this.lamps = new Lamps(scene);
+    this.trenches = new Trenches(scene);
     this.runways = new RunwayLights(scene);
     this.searchlights = new Searchlights(scene);
     this.forklifts = new Forklifts(scene);
@@ -178,6 +181,7 @@ export class GameView {
     // Die Passanten sind erst da, seit eine Karte mit Stadt geladen wurde
     if (!this.crowd && this.models.townsfolk) this.crowd = new Crowd(this.stage.scene, this.models.townsfolk);
     this.crowd?.reset();
+    this.trenches.reset();
     this.entities.clear();
     resetFog();
     this.stage.shake = 0;
@@ -268,6 +272,7 @@ export class GameView {
     this.crowd?.draw(w, dt, this.stage.inView, this.stage.look, this.stage.distance);
     this.lamps.draw(w, alpha, this.stage.inView, this.streets.lanterns(), this.streets.headlights());
     this.runways.draw(w, dt, alpha, this.stage.inView);
+    this.trenches.draw(w, this.stage.inView);
     this.searchlights.draw(w, dt);
     this.forklifts.draw(w, this.stage.inView, this.stage.distance, dt);
     this.stage.updateCamera();
