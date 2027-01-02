@@ -34,6 +34,7 @@ import { whyNotLearn } from '../sim/career';
 import { choicesOf, superPrice, superweaponOf, weaponCentre } from '../sim/superweapons';
 import { type Building, MAX_TEAMS, type Unit, type World } from '../sim/types';
 import { targetsOf } from '../data/weapons';
+import { outage } from '../sim/power';
 import { allied, buildingDefOf, countUnits, defOf, hasBuilding, isSeen, lowPower } from '../sim/world';
 import { HUB_SEATS, hubLoad, hubOf, missingForAirborne, planesOf } from '../sim/airlift';
 import { capacityOf, loadOf } from '../sim/houses';
@@ -62,6 +63,8 @@ interface CardParts {
 }
 
 const HOLD_MS = 480;
+/** So oft erinnert die Zentrale an fehlenden Strom, in Sekunden Spielzeit. */
+const POWER_NOTE = 25;
 
 /** So breit muss eine Karte am PC mindestens sein, sonst stehen sie in zwei Reihen. */
 const CARD_ROOM = 84;
@@ -91,6 +94,7 @@ export class Hud {
     private readonly audio: GameAudio,
     private readonly thumbnails: Pictures,
     private readonly keys: KeyBindings,
+    private readonly toast: (text: string) => void,
   ) {
     this.board = new SkillBoard(session, actions);
     this.queue = new QueueStrip(session, actions, (t) => thumbnails.get(t) ?? '');
@@ -275,6 +279,20 @@ export class Hud {
     if (over >= INCOME_VIEW.from) setText(byId('rate'), `+${Math.round(((w.earned[HUMAN] - list[0]!.sum) / over) * 6) * 10} / min`);
   }
 
+  /** Nächster Hinweis auf fehlenden Strom, in Spielzeit. */
+  private powerNote = 0;
+  private warnPower(w: World, dim: boolean): void {
+    if (!dim) {
+      this.powerNote = 0;
+      return;
+    }
+    if (w.time < this.powerNote && this.powerNote - w.time <= POWER_NOTE) return;
+    this.powerNote = w.time + POWER_NOTE;
+    const off = w.buildings.filter((b) => b.team === HUMAN && outage(w, b) === 'aus').length;
+    this.audio.announce('strom');
+    this.toast(`Kein Strom! ${off ? `${off} ${off === 1 ? 'Anlage ist' : 'Anlagen sind'} aus. ` : ''}Baue ${buildingDefOf(w, HUMAN, 'kraftwerk').name}.`);
+  }
+
   update(): void {
     if (this.session.mode !== 'play') return;
     const w = this.session.world;
@@ -284,8 +302,8 @@ export class Hud {
     setText(byId('pw'), `${w.power[HUMAN].used} / ${w.power[HUMAN].made}`);
     byId('pwr').hidden = COUNTRIES[w.countries[HUMAN]].noPower === true;
     const dim = lowPower(w, HUMAN);
-    if (dim && !byId('pwr').classList.contains('low')) this.audio.announce('strom');
     byId('pwr').classList.toggle('low', dim);
+    this.warnPower(w, dim);
     this.followSelection();
     for (const card of this.cards) card.update();
     this.updateSquads();
@@ -685,6 +703,7 @@ export class Hud {
     return {
       button: c.button,
       update: () => {
+        if (type === 'kraftwerk') c.button.classList.toggle('need', lowPower(this.session.world, HUMAN));
         const w = this.session.world;
         const available = w.creative || buildersOf(w, HUMAN).length > 0 && (!def.requires || hasBuilding(w, HUMAN, def.requires)) &&
           !(def.limit && w.buildings.filter((b) => b.team === HUMAN && b.type === type).length >= def.limit);

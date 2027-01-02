@@ -375,6 +375,7 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 263. Flughäfen stehen eben auf einem Betonfundament, Ladebildschirm füllt das Handy
 - [x] 265. Schiffe nehmen am ganzen Rumpf Schaden, Antippen und Markierung passen zur Schiffsform
 - [x] 266. Siegesparade mit schweren Panzern, Soldaten, Jets und jubelnden Bewohnern
+- [x] 272. Strommangel sofort sichtbar: Anzeige oben blinkt rot, jede betroffene Anlage zeigt „Kein Strom“
 - [x] 268. Mehrspieler: Der Server gibt den Takt vor, schlechtes Netz bremst nur noch das eigene Gerät, man kommt jederzeit zurück
 - [x] 269. Räume: Wer weg ist, blockiert keinen Platz mehr
 - [x] 270. Laden übersteht Abbrüche, mit Knopf „Nochmal versuchen“

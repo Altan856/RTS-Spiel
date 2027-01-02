@@ -11,7 +11,8 @@ import { targetsOf } from '../data/weapons';
 import { RANKS } from '../data/rules';
 import type { UnitType } from '../data/units';
 import { firepower } from '../data/units';
-import { defOf, lowPower } from '../sim/world';
+import { outage } from '../sim/power';
+import { defOf } from '../sim/world';
 import type { Actions } from '../input/actions';
 import type { Pictures } from '../render/thumbnails';
 import { builderAt } from '../sim/builders';
@@ -147,9 +148,11 @@ export class InfoPanel {
       return left ? `Im Bau, noch ${left} Stück` : 'Deckung für Soldaten';
     }
     if (!b.done) return builderAt(this.session.world, b) ? `Im Bau: ${Math.floor(b.progress * 100)} %` : 'Wartet auf einen Bulldozer';
+    const power = outage(this.session.world, b);
+    if (power === 'aus') return 'Kein Strom: Die Anlage ist aus. Baue ein Kraftwerk';
     if (b.research) return `Forscht: ${UPGRADES[b.research.upgrade].name}, ${Math.ceil(b.research.left)} s`;
     if (b.queue.length) return `Bildet aus: ${defOf(this.session.world, b.team, b.queue[0]!).name}${b.queue.length > 1 ? ` und ${b.queue.length - 1} weitere` : ''}`;
-    if (b.def.income && lowPower(this.session.world, b.team)) return 'Strommangel: nur halbe Einnahmen';
+    if (power === 'halb' && b.def.income) return 'Strommangel: nur halbe Einnahmen';
     return b.repairing ? 'Wird repariert' : 'In Betrieb';
   }
 

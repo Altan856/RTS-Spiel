@@ -24,7 +24,8 @@ import { CELL, cellAt, GRID, heightAt } from '../map/terrain';
 import type { Entity, House } from '../sim/types';
 import { superweaponOf } from '../sim/superweapons';
 import { capacityOf, loadOf } from '../sim/houses';
-import { isVisibleAt, allied, isSeen } from '../sim/world';
+import { isVisibleAt, allied, isSeen, lowPower } from '../sim/world';
+import { outage } from '../sim/power';
 import { isCompact } from '../ui/compact';
 import type { Stage } from './stage';
 import { CAPTIVES } from '../data/captives';
@@ -57,6 +58,7 @@ export function drawOverlay(overlay: Overlay, stage: Stage, s: Session, dt: numb
   const w = s.world;
   for (const u of w.units) if (isSeen(w, u)) drawStatus(ctx, stage, s, u, alpha);
   for (const b of w.buildings) if (isSeen(w, b)) drawStatus(ctx, stage, s, b, alpha);
+  drawOutages(ctx, stage, w);
   for (const h of w.houses) drawHouse(ctx, stage, s, h);
   drawIntruders(ctx, stage, s, alpha);
   drawMarked(ctx, stage, s, alpha);
@@ -160,6 +162,59 @@ function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: 
     ctx.stroke();
   }
 }
+
+/** Ohne Strom: blinkender Blitz über jeder betroffenen eigenen Anlage. Was ganz steht, ist rot und beschriftet, was nur langsamer läuft, gelb. */
+function drawOutages(ctx: CanvasRenderingContext2D, stage: Stage, w: World): void {
+  if (!lowPower(w, HUMAN)) return;
+  const bright = performance.now() % 900 < 560;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 13px "Saira Semi Condensed", sans-serif';
+  for (const b of w.buildings) {
+    const state = b.team === HUMAN ? outage(w, b) : null;
+    if (!state) continue;
+    const [x, y] = stage.toScreen(b.x, b.y + b.def.height * 0.62, b.z);
+    if (x < -40 || x > stage.width + 40 || y < -40 || y > stage.height + 40) continue;
+    const off = state === 'aus';
+    const r = off ? 17 : 11;
+    ctx.globalAlpha = bright ? 1 : 0.68;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, 7);
+    ctx.fillStyle = off ? '#d3200e' : '#3a2b06';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = off ? '#fff' : '#f2c14e';
+    ctx.stroke();
+    // Blitz
+    const k = r / 17;
+    ctx.beginPath();
+    BOLT.forEach(([px, py], i) => (i ? ctx.lineTo(x + px * k, y + py * k) : ctx.moveTo(x + px * k, y + py * k)));
+    ctx.closePath();
+    ctx.fillStyle = off ? '#fff' : '#f2c14e';
+    ctx.fill();
+    if (!off) continue;
+    // Durchgestrichen, damit auch ohne Farbe klar ist: hier fließt nichts
+    ctx.strokeStyle = '#d3200e';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x - 11, y - 11);
+    ctx.lineTo(x + 11, y + 11);
+    ctx.stroke();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Weit herausgezoomt reicht das Zeichen, sonst überlappen die Schriften
+    if (stage.pixelsPerUnit < 7) continue;
+    const width = ctx.measureText('Kein Strom').width + 14;
+    ctx.fillStyle = 'rgba(70,8,2,.92)';
+    ctx.fillRect(x - width / 2, y + r + 4, width, 19);
+    ctx.fillStyle = '#fff';
+    ctx.fillText('Kein Strom', x, y + r + 14);
+  }
+  ctx.restore();
+}
+const BOLT = [[2, -11], [-7, 2], [-1, 2], [-3, 11], [7, -3], [1, -3]] as const;
 
 /** Roter Pfeil über jedem Feind in der eigenen Basis, bis er weg ist. Am Bildrand zeigt er in dessen Richtung. */
 function drawIntruders(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, alpha: number): void {

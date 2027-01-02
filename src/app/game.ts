@@ -178,7 +178,7 @@ export class Game {
     });
     this.pictures.add('', renderThumbnails(stage.renderer, models));
     this.pictures.loads = renderLoads(stage.renderer);
-    this.hud = new Hud(this.session, this.actions, this.audio, this.pictures, this.keys);
+    this.hud = new Hud(this.session, this.actions, this.audio, this.pictures, this.keys, (text) => this.showToast(text, false, 5));
     this.minimap = new Minimap(this.session, stage, (x, z) => this.actions.moveSelectionTo(x, z));
     this.pointer = new PointerInput(byId<HTMLCanvasElement>('gl'), this.session, stage, this.actions, () => this.hud.update());
     this.keyboard = new KeyboardInput(this.session, this.actions, this.keys, {

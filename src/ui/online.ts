@@ -180,6 +180,7 @@ export class Online {
         this.show();
       },
       shaky: () => (this.playing ? this.hooks.shaky() : this.note('Schwaches Internet, versuche es weiter …')),
+      full: () => this.note('Der Raum ist noch besetzt. Ich sehe gleich wieder nach …'),
       message: (m) => this.receive(m),
       failed: (why) => {
         this.link = null;

@@ -13,6 +13,8 @@ export interface LinkEvents {
   photo(data: Uint8Array): void;
   /** Verbindung weg, es wird neu versucht. */
   shaky(): void;
+  /** Beide Plätze sind besetzt, es wird noch ein paar Mal nachgesehen. */
+  full(): void;
   failed(why: Refusal): void;
 }
 
@@ -48,6 +50,8 @@ export const forgetMatch = (): void => keep(null);
 
 /** Versuche, bevor der erste Verbindungsaufbau als gescheitert gilt. Bei schwachem Netz klappt oft erst der zweite oder dritte. */
 const FIRST_TRIES = 5;
+/** So oft wird bei vollem Raum noch einmal nachgesehen. */
+const FULL_TRIES = 6;
 
 export class Link {
   private socket: WebSocket | null = null;
@@ -55,6 +59,7 @@ export class Link {
   private seat: Seat | null = null;
   private closed = false;
   private tries = 0;
+  private full = 0;
   private heard = 0;
   private readonly pulse: ReturnType<typeof setInterval>;
   /** In der Partie gibt es kein Aufgeben, nur der Spieler selbst kann gehen. */
@@ -116,6 +121,13 @@ export class Link {
           this.events.left();
           return;
         case 'nein':
+          // Wer eben aus dem Netz gefallen ist, hält seinen Platz noch ein paar Sekunden besetzt. Danach ist er frei
+          if (m.grund === 'voll' && this.seat === null && this.full++ < FULL_TRIES) {
+            this.socket = null;
+            this.events.full();
+            setTimeout(() => !this.closed && !this.socket && this.connect(), 2500);
+            return;
+          }
           this.fail(m.grund ?? 'verbindung');
           return;
         default:

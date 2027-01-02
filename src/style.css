@@ -157,13 +157,35 @@ button:focus-visible {
   color: var(--dim);
 }
 .stat.low {
-  background: linear-gradient(180deg, #8a2a1c, #4b130b);
-  box-shadow: inset 0 0 0 1px var(--bad);
-  animation: puls 1.1s ease-in-out infinite;
+  /* Die Leisten zum Auswählen färben diese Felder selbst, Alarm geht vor */
+  color: #fff !important;
+  background: #c4200f !important;
+  box-shadow: inset 0 0 0 2px #ff8d78, 0 0 18px rgba(255, 50, 25, 0.75) !important;
+  animation: stromaus 0.9s steps(1) infinite;
 }
-@keyframes puls {
+.stat.low::after {
+  content: 'Kein Strom';
+  font-size: 14px;
+}
+/* Hochkant ist oben kein Platz für den Text, die Anlagen selbst sind beschriftet */
+@media (max-width: 620px) {
+  .stat.low::after {
+    content: none;
+  }
+}
+@keyframes stromaus {
   50% {
-    filter: brightness(1.35);
+    color: #ffc9be !important;
+    filter: brightness(0.5);
+  }
+}
+/* Kraftwerk in der Bauleiste: das hilft jetzt */
+.card.need {
+  animation: gebraucht 0.9s ease-in-out infinite;
+}
+@keyframes gebraucht {
+  50% {
+    box-shadow: inset 0 0 0 3px #ff5a3c;
   }
 }
 #top button {
