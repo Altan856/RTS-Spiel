@@ -196,7 +196,7 @@ export function combatDrone(): ModelSource {
 }
 
 /** Abfangpanzer: auf dem Fahrwerk des Flugabwehrpanzers ein Drehkranz mit sechsläufiger Kanone, Trommelmagazin und weißer Radarhaube. Schießt Raketen aus der Luft. */
-export function interceptTank(): ModelSource {
+export function interceptTank(dome?: (turret: Mesh) => void): ModelSource {
   const base = flakTank();
   const keep = base.parts.filter((p) => p.name === 'hull' || p.name === 'gear');
   const at: P3 = [0, 1.34, -0.2];
@@ -210,9 +210,10 @@ export function interceptTank(): ModelSource {
     turret.use('metall', DARK).box(0.1, 0.3, 0.4, { at: [s * 0.66, 0.3, -0.45], bevel: 0.02 });
   }
   // Radarhaube: hoher weißer Zylinder mit Kuppel
-  turret.use('lack', '#d9dad3').lathe([[0.42, 0], [0.45, 0.08], [0.45, 0.78], [0.41, 0.98], [0.28, 1.14], [0, 1.21]], 26, { at: [0, 1.5, -0.22] });
+  if (dome) dome(turret);
+  else turret.use('lack', '#d9dad3').lathe([[0.42, 0], [0.45, 0.08], [0.45, 0.78], [0.41, 0.98], [0.28, 1.14], [0, 1.21]], 26, { at: [0, 1.5, -0.22] });
   turret.use('metall', DARK).cylinder(0.47, 0.47, 0.07, 26, { at: [0, 1.45, -0.22], bevel: 0.01 }).cylinder(0.3, 0.42, 0.72, 18, { at: [0, 0.76, -0.22], bevel: 0.02 });
-  turret.use('metall', STEEL).cylinder(0.462, 0.462, 0.03, 26, { at: [0, 1.98, -0.22], bevel: 0 });
+  if (!dome) turret.use('metall', STEEL).cylinder(0.462, 0.462, 0.03, 26, { at: [0, 1.98, -0.22], bevel: 0 });
   // Wärmebildkamera und Antenne
   turret.use('lack', 'D').box(0.24, 0.24, 0.3, { at: [0.55, 1.42, -0.1], bevel: 0.03 });
   turret.use('glas', '#1c4a5c', 1, 0.2).box(0.16, 0.14, 0.03, { at: [0.55, 1.47, 0.06], bevel: 0 }).set({ glow: 0 });

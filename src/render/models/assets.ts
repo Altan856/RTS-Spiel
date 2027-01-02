@@ -105,9 +105,7 @@ export interface LookAssets {
 /** Soldaten, die mit dem Land nachgeladen werden. Alle bewegen sich mit den Animationen des Schützen. */
 const TROOPS: SoldierName[] = ['scharfschuetze', 'moerser', 'sanitaeter', 'pionier', 'kommando', 'offizier'];
 /** Neuere Modelle, die auch das Syndikat erst beim Spielstart lädt. */
-/** Sieht in jedem Land gleich aus. */
-const LATE_SHARED = ['schirm'];
-const LATE = ['raketen', 'flak', 'abfang', 'schnellfeuer', 'pak', 'rampe', 'bunker', 'warnturm', 'handel', 'gefaengnis', 'transporter', 'taifun', 'kuppel', 'lastenheli', 'spaeher', 'frachter', 'frachthof'];
+const LATE = ['raketen', 'flak', 'abfang', 'schnellfeuer', 'pak', 'rampe', 'bunker', 'warnturm', 'handel', 'gefaengnis', 'transporter', 'taifun', 'kuppel', 'schirm', 'lastenheli', 'spaeher', 'frachter', 'frachthof'];
 
 /** Schiffe und Hafen, geladen nur für Karten mit Meer. */
 const NAVAL = ['patrouille', 'zerstoerer', 'kreuzer', 'schlachtschiff', 'landungsboot', 'traeger', 'werft'];
@@ -162,7 +160,7 @@ export const loadLook = (assets: ModelAssets, look: Look, progress: Progress, ge
 
 async function fetchLook(assets: ModelAssets, look: Look, progress: Progress, gentle: boolean): Promise<void> {
   const { own, soldiers: troops } = LOOK_MODELS[look];
-  const common = [...LOOK_MODELS[look].shared, 'mauer', ...LATE_SHARED];
+  const common = [...LOOK_MODELS[look].shared, 'mauer'];
   const total = own.length + common.length + troops.length;
   let done = 0;
   const load = async (type: string, file: string): Promise<[string, Model]> => {
