@@ -105,15 +105,21 @@ export class Lobby {
     });
     byId('go').onclick = () => {
       saveText(KEY, JSON.stringify({ ...this.choice, levels: LEVELS.length }));
-      start({ ...structuredClone(this.choice), sandbox: this.sandbox });
+      start({ ...structuredClone(this.choice), mode: this.mode, sandbox: this.sandbox });
     };
     this.show();
+  }
+
+  /** Spielart, die wirklich gilt. In der Sandbox gibt es keine Feldschlacht, dort könnte man nichts bauen. */
+  private get mode(): Mode {
+    return this.sandbox && this.choice.mode === 'feld' ? 'duell' : this.choice.mode;
   }
 
   /** Dieselbe Seite dient dem Gefecht und der Sandbox. */
   setSandbox(on: boolean): void {
     this.sandbox = on;
     byId('go').textContent = on ? 'Sandbox starten' : 'Gefecht starten';
+    byId('lobby').closest<HTMLElement>('.page')!.dataset.title = on ? 'Sandbox' : 'Gefecht';
   }
 
   /** Beim Öffnen der Seite. */
@@ -160,7 +166,7 @@ export class Lobby {
 
   /** Alle Seiten brauchen verschiedene Farben: Wer die eines anderen nimmt, tauscht mit ihm. */
   private paint(side: number, color: TeamColor): void {
-    const colors = colorsOf(this.choice);
+    const colors = colorsOf({ colors: this.choice.colors, mode: this.mode });
     const other = colors.indexOf(color);
     if (other >= 0) colors[other] = colors[side]!;
     colors[side] = color;
@@ -169,9 +175,9 @@ export class Lobby {
 
   private fighters(): Fighter[] {
     const { choice } = this;
-    const colors = colorsOf(choice);
+    const colors = colorsOf({ colors: choice.colors, mode: this.mode });
     const all: Slot[] = [{ country: choice.country, general: choice.general }, { country: choice.foeCountry, general: choice.foe }, ...choice.slots];
-    return MODES[choice.mode].sides.map((side, i) => ({ ...all[i]!, side, color: colors[i]!, you: i === 0 }));
+    return MODES[this.mode].sides.map((side, i) => ({ ...all[i]!, side, color: colors[i]!, you: i === 0 }));
   }
 
   private show(): void {
@@ -184,17 +190,17 @@ export class Lobby {
       open: f.you ? ['country', 'general', 'color', 'start'] : ['country', 'general', 'color'],
     }));
     this.view.show({
-      mode: { key: 'mode', label: 'Spielart', value: choice.mode, options: MODE_TYPES.map((m) => ({ value: m, name: MODES[m].name, text: MODES[m].text })) },
+      mode: { key: 'mode', label: 'Spielart', value: this.mode, options: MODE_TYPES.filter((m) => !(this.sandbox && m === 'feld')).map((m) => ({ value: m, name: MODES[m].name, text: MODES[m].text })) },
       seats, map: choice.map, players: list.length, rules: this.rules(), locked: false,
     });
-    setText(byId('startMap'), `${MODES[choice.mode].name}, ${MAPS[choice.map].name}`);
+    setText(byId('startMap'), `${MODES[this.mode].name}, ${MAPS[choice.map].name}`);
   }
 
   private rules(): Rule[] {
     const { choice } = this;
     const common = [ruleOf.daytime(choice.daytime), ruleOf.speed(choice.speed)];
     // In der Feldschlacht gibt es keine Basis, die Regeln dafür entfallen
-    if (choice.mode === 'feld') {
+    if (this.mode === 'feld') {
       const ships = MAPS[choice.map].islands;
       return [ruleOf.difficulty(choice.difficulty), {
         key: 'army', label: 'Größe der Armeen', value: choice.army,

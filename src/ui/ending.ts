@@ -6,7 +6,7 @@ import { mountFlags } from './waveFlags';
 export function showEnding(won: boolean, country: CountryType, line: string, skip: () => void): void {
   const box = byId('ending');
   box.className = won ? 'won' : 'lost';
-  box.innerHTML = `<i></i><div><canvas data-flag="${country}" data-storm></canvas><h2>${won ? 'Sieg' : 'Niederlage'}</h2><p>${COUNTRIES[country].name}${line ? `: ${line}` : ''}</p></div><i></i>`;
+  box.innerHTML = `<i></i><div><canvas data-flag="${country}" data-still></canvas><h2>${won ? 'Sieg' : 'Niederlage'}</h2><p>${COUNTRIES[country].name}${line ? `: ${line}` : ''}</p></div><i></i>`;
   box.hidden = false;
   box.onclick = skip;
   mountFlags(box);

@@ -266,6 +266,9 @@ export class Game {
   /* ---------- Ablauf ---------- */
 
   start(choice: MatchChoice): void {
+    // Wer in der Sandbox zuletzt den Gegner gesteuert hat, spielt jetzt wieder auf der eigenen Seite
+    if (!this.link) playAs(0);
+    if (choice.sandbox && choice.mode === 'feld') choice = { ...choice, mode: 'duell' };
     this.audio.unlock();
     const { difficulty, country, general, foeCountry, foe, money, speed, map, mode, slots } = choice;
     const any = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
@@ -286,7 +289,7 @@ export class Game {
         const { look } = this.view.stage;
         [look.x, look.z] = openingView(this.session.world, HUMAN);
         this.play();
-        this.showToast('Sandbox: Karte rechts wählen und auf das Feld tippen. Alles ist kostenlos und sofort da. Mit „Seite wechseln“ steuerst du den Gegner.', true, 8);
+        this.showToast('Sandbox: Unten ein Bild wählen und auf das Feld tippen. Alles ist kostenlos und sofort da. Mit „Seite wechseln“ steuerst du den Gegner.', true, 8);
         return;
       }
       this.showStart(countries[1]!, generals[1]!);
