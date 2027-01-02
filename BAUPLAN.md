@@ -360,6 +360,9 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 247. Sandbox: Seite wechseln und den Gegner voll steuern, Gruppen auch über den Ziffernblock
 - [x] 248. Startmenü für Gefecht und Mehrspieler neu geordnet
 - [x] 249. Schützengräben und Sandsäcke, Nebelgranaten für Panzer, Wiederholung am Ende
+- [x] 250. Hänger behoben: gestrichelte Kreise hinter der Kamera bremsten das Spiel auf 2 Bilder je Sekunde
+- [ ] 251. Startmenü passt auf einen Bildschirm, groß „Land gegen Land“, Platz für eigene Generalsbilder
+- [ ] 252. Mauern werden sichtbar weggesprengt, Sanitäter holen Verwundete, Transporthubschrauber sichtbar im Einsatz
 - [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 

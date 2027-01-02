@@ -1,4 +1,5 @@
 /** Zweite Zeichenfläche über dem 3D-Bild: Lebensbalken, Rangabzeichen, Auswahlrahmen, Zielmarken. */
+import { clipToScreen, type Spot, traceGround } from './groundLine';
 import { WALLS } from '../data/walls';
 import { UNITS } from '../data/units';
 import { TOWN_HOLD } from '../data/city';
@@ -131,8 +132,11 @@ function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: 
       ctx.lineWidth = 2;
       ctx.setLineDash([9, 7]);
       ctx.beginPath();
-      ctx.moveTo(x, y + 22);
-      ctx.lineTo(tx, ty);
+      const cut = clipToScreen(x, y + 22, tx, ty, stage.width, stage.height);
+      if (cut) {
+        ctx.moveTo(cut[0], cut[1]);
+        ctx.lineTo(cut[2], cut[3]);
+      }
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.beginPath();
@@ -197,12 +201,7 @@ function drawShields(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): v
   const placing = s.ghost?.type === 'abfang' ? s.ghost : null;
   const ring = (x: number, z: number, reach: number, strong: boolean): void => {
     ctx.beginPath();
-    for (let i = 0; i < 72; i++) ctx.lineTo(...stage.toScreen(x + Math.sin((i / 36) * Math.PI) * reach, 0.2, z + Math.cos((i / 36) * Math.PI) * reach));
-    ctx.closePath();
-    if (strong) {
-      ctx.fillStyle = 'rgba(110,205,255,.10)';
-      ctx.fill();
-    }
+    traceGround(ctx, stage, circle(x, z, reach), true);
     ctx.strokeStyle = strong ? 'rgba(140,220,255,.95)' : 'rgba(140,220,255,.45)';
     ctx.lineWidth = strong ? 2.5 : 1.5;
     ctx.setLineDash(strong ? [] : [8, 7]);
@@ -243,14 +242,12 @@ function drawHouse(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, h: H
 function drawRallyPoints(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
   for (const b of s.selectedBuildings()) {
     if (!b.rally) continue;
-    const from = stage.toScreen(b.x, 0, b.z);
     const to = stage.toScreen(b.rally[0], 0, b.rally[1]);
     ctx.strokeStyle = ctx.fillStyle = '#ffe2a6';
     ctx.lineWidth = 1.5;
     ctx.setLineDash([6, 5]);
     ctx.beginPath();
-    ctx.moveTo(...from);
-    ctx.lineTo(...to);
+    traceGround(ctx, stage, [[b.x, 0, b.z], [b.rally[0], 0, b.rally[1]]]);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.beginPath();
@@ -397,11 +394,10 @@ function drawSite(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void
     ctx.lineWidth = 2;
     ctx.setLineDash(dash);
     ctx.beginPath();
-    for (const [side, ahead] of points) {
+    traceGround(ctx, stage, points.map(([side, ahead]): Spot => {
       const [px, pz] = at({ x, z, facing }, side, ahead);
-      ctx.lineTo(...stage.toScreen(px, 0.1, pz));
-    }
-    ctx.closePath();
+      return [px, 0.1, pz];
+    }), true);
     ctx.stroke();
     ctx.setLineDash([]);
   };
@@ -659,6 +655,9 @@ function drawVariety(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): v
 export const sideColor = (w: World, side: number | null): string | null => (side === null ? null : TEAM_COLORS[w.colors[w.teams.find((t) => w.sides[t] === side) ?? 0]].ui);
 
 /** Kreis am Boden in Spieleinheiten, mit richtiger Perspektive. */
+/** Punkte eines Kreises am Boden. */
+const circle = (x: number, z: number, radius: number): Spot[] => Array.from({ length: 48 }, (_, i) => [x + Math.cos((i / 24) * Math.PI) * radius, 0.2, z + Math.sin((i / 24) * Math.PI) * radius]);
+
 function worldCircle(
   ctx: CanvasRenderingContext2D, stage: Stage, at: { x: number; z: number }, radius: number, color: string, line: number, dash: number[] = [],
 ): void {
@@ -666,10 +665,7 @@ function worldCircle(
   ctx.lineWidth = line;
   ctx.setLineDash(dash);
   ctx.beginPath();
-  for (let i = 0; i <= 48; i++) {
-    const a = (i / 48) * Math.PI * 2;
-    ctx.lineTo(...stage.toScreen(at.x + Math.cos(a) * radius, 0.2, at.z + Math.sin(a) * radius));
-  }
+  traceGround(ctx, stage, circle(at.x, at.z, radius), true);
   ctx.stroke();
   ctx.setLineDash([]);
 }

@@ -26,6 +26,9 @@ function partOf(o: THREE.Mesh | THREE.Points): DrawPart | null {
   return o instanceof THREE.Points || o.material instanceof THREE.ShaderMaterial ? 'effekte' : null;
 }
 
+/** Platz weit außerhalb des Bildes. */
+const OFF_SCREEN = -99999;
+
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -231,7 +234,10 @@ export class Stage {
 
   /** Bildschirmposition eines Punkts in der Welt. */
   toScreen(x: number, y: number, z: number): [number, number] {
-    this.vector.set(x, y, z).project(this.camera);
+    this.vector.set(x, y, z).applyMatrix4(this.camera.matrixWorldInverse);
+    // Hinter der Kamera gibt es keinen Ort auf dem Bild, sonst tauchte er gespiegelt vorn wieder auf
+    if (this.vector.z > -0.1) return [OFF_SCREEN, OFF_SCREEN];
+    this.vector.applyMatrix4(this.camera.projectionMatrix);
     return [((this.vector.x + 1) * this.width) / 2, ((1 - this.vector.y) * this.height) / 2];
   }
 }
