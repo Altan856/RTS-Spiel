@@ -1136,6 +1136,9 @@ export class Game {
             this.showToast('Dein Pilot ist abgesprungen! Ein Transporthubschrauber kann ihn holen', true, 5);
           }
         } else if (e.what === 'geborgen') note('GEBORGEN', '#7fd0ff');
+        else if (e.what === 'versorgt') note('VERBUNDEN', '#8df0bd');
+        else if (e.what === 'eingeladen') note('AN BORD', '#8df0bd');
+        else if (e.what === 'geheilt') note('GEHEILT', '#8df0bd');
         else if (e.what === 'eingestiegen') {
           this.showToast('Geretteter Pilot übernimmt ein Flugzeug: +1 Rang', true);
           this.audio.play('rank');

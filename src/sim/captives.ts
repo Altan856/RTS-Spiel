@@ -1,12 +1,13 @@
 /** Festnehmen, abführen, einsperren, retten und ausbrechen. Gefangene sind keine Einheiten: Niemand zielt auf sie, und sie nehmen keine Befehle an. */
-import { CAPTIVES as C, type CaptiveKind } from '../data/captives';
+import { CAPTIVES as C, type CaptiveKind, MEDIC } from '../data/captives';
 import { SEA_LEVEL } from '../data/map';
 import { cellAt, heightAt, SEA_CELLS, WORLD } from '../map/terrain';
 import { distAt, fieldToCell, freeCellNear, inFront, isBlocked, nextWaypoint } from './pathing';
 import { execute } from './commands';
 import { earn } from './income';
 import type { Building, Captive, Team, Unit, World } from './types';
-import { stepRescue, toJet } from './rescue';
+import { helpNear } from './medics';
+import { canRescue, stepRescue, toJet } from './rescue';
 import { allied, spawnUnit } from './world';
 
 const UNREACHED = 65535;
@@ -52,7 +53,9 @@ export function ejectPilot(w: World, u: Unit, wreckId: number, crash: { x: numbe
 /** Wird ein Soldat erschossen, bleibt er manchmal schwer verletzt liegen. */
 export function isWounded(w: World, u: Unit): boolean {
   if (u.def.armor !== 'infantry' || u.fall > 0 || SEA_CELLS[cellAt(u.x, u.z)] || w.rng.next() >= C.woundedShare || w.captives.length >= C.most) return false;
+  const before = w.captives.length;
   addCaptive(w, 'verwundet', u.team, u.x, u.z, u.heading);
+  if (w.captives[before]) w.captives[before].soldier = u.type;
   return true;
 }
 
@@ -80,6 +83,9 @@ function flee(w: World, c: Captive, dt: number): void {
   else [c.x, c.z] = [x, z];
 }
 
+/** Hat diese Seite einen Transporthubschrauber, der kommen könnte? */
+const flyers = (w: World, team: Team): boolean => w.units.some((u) => canRescue(u) && u.team === team);
+
 export function stepCaptives(w: World, dt: number): void {
   stepRescue(w, dt);
   if (!w.captives.length) return;
@@ -93,6 +99,15 @@ export function stepCaptives(w: World, dt: number): void {
     // Der Hubschrauber, der ihn hochzog, ist weg: Er fällt zurück
     if (c.hoist && !w.units.some((u) => u.id === c.hoist!.by && !u.dead && u.rescue === c.id)) c.hoist = undefined;
     if (c.hoist) continue;
+    if (c.load) {
+      if (w.units.some((u) => u.id === c.load!.by && !u.dead && u.rescue === c.id)) continue;
+      c.load = undefined;
+    }
+    // Verbunden, aber kein Hubschrauber ist gekommen: Er steht vor Ort wieder auf
+    if (c.stable !== undefined && c.jail === null && (w.time - c.stable > MEDIC.wait || !flyers(w, c.team))) {
+      rescue(w, c);
+      continue;
+    }
     if (c.kind === 'pilot' && !c.waits) {
       c.waits = true;
       w.emit({ type: 'captive', what: 'wartet', kind: c.kind, team: c.team, x: c.x, z: c.z, amount: 0 });
@@ -136,7 +151,12 @@ function meet(w: World, c: Captive, dt: number): void {
   if (c.by !== near.team) [c.by, c.grip] = [near.team, 0];
   c.grip += 0.2;
   if (c.grip < C.seconds) return;
-  if (allied(w, near.team, c.team)) return c.kind === 'verwundet' && near.order === 'idle' && !near.target ? startDrag(w, c, near) : rescue(w, c);
+  if (allied(w, near.team, c.team)) {
+    if (c.kind !== 'verwundet') return rescue(w, c);
+    // Schon in Deckung oder verbunden: Jetzt warten alle auf den Sanitäter oder den Hubschrauber
+    if (c.stable !== undefined || (c.safe && helpNear(w, c))) return;
+    return near.order === 'idle' && !near.target ? startDrag(w, c, near) : rescue(w, c);
+  }
   const jail = jailFor(w, near.team, c.x, c.z);
   if (!jail) {
     // Ohne Gefängnis wird er bewacht, solange jemand danebensteht
@@ -163,8 +183,10 @@ function fetch(w: World, c: Captive): void {
   if (w.units.some((u) => u.id === c.sent && !u.dead && u.order === 'move')) return;
   let best: number = C.fetch;
   let who: Unit | null = null;
+  // Um verbundene oder in Deckung gezogene Verletzte kümmert sich der Sanitäter
+  if (c.stable !== undefined || w.units.some((u) => u.aid === c.id && !u.dead)) return;
   for (const u of w.units) {
-    if (u.order !== 'idle' || u.target || u.stance === 'halten' || Math.abs(u.x - c.x) > best || Math.abs(u.z - c.z) > best || !manned(u)) continue;
+    if ((c.safe && allied(w, u.team, c.team)) || u.patrol !== undefined || u.order !== 'idle' || u.target || u.stance === 'halten' || Math.abs(u.x - c.x) > best || Math.abs(u.z - c.z) > best || !manned(u)) continue;
     const d = Math.hypot(u.x - c.x, u.z - c.z);
     if (d < best && (allied(w, u.team, c.team) || jailFor(w, u.team, c.x, c.z))) [best, who] = [d, u];
   }
@@ -208,7 +230,10 @@ function drag(w: World, c: Captive, dt: number): void {
     if (pull.left > 0) return;
   }
   c.pull = c.puller = undefined;
-  if (!loose) rescue(w, c);
+  if (loose) return;
+  c.safe = true;
+  // Ist ein Sanitäter in der Nähe, übernimmt der. Sonst hilft ihm der Kamerad selbst auf
+  if (!helpNear(w, c)) rescue(w, c);
 }
 
 function rescue(w: World, c: Captive): void {
@@ -218,8 +243,8 @@ function rescue(w: World, c: Captive): void {
     amount = C.rescued[c.kind];
     earn(w, c.team, amount);
   } else {
-    const u = spawnUnit(w, 'schuetze', c.team, c.x, c.z, { heading: c.heading });
-    u.hp = u.maxHp * C.revived;
+    const u = spawnUnit(w, c.soldier ?? 'schuetze', c.team, c.x, c.z, { heading: c.heading });
+    u.hp = u.maxHp * (c.stable !== undefined ? MEDIC.revived : C.revived);
   }
   w.emit({ type: 'captive', what: 'gerettet', kind: c.kind, team: c.team, x: c.x, z: c.z, amount });
 }

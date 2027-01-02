@@ -637,6 +637,8 @@ export function destroy(w: World, t: Entity, source: DamageSource | null, weapon
   }
   // Aus einem getroffenen Transportflugzeug springen noch ein paar ab
   if (t.kind === 'unit' && t.def.hauler && t.y > 7) bailOut(w, t);
+  // Die Mauer wird unter ihnen weggesprengt: Ein Teil überlebt den Sturz nicht
+  if (t.kind === 'building' && isWall(t) && t.occupants.length && source && weapon) throwOff(w, t, source, weapon);
   // Wer im Bunker oder Fahrzeug saß, kommt angeschlagen heraus. In der Luft überlebt niemand.
   if (t.occupants.length) {
     if (t.kind === 'unit' && (t.y > 3 || t.def.armor === 'ship')) t.occupants = [];
@@ -659,6 +661,18 @@ export function destroy(w: World, t: Entity, source: DamageSource | null, weapon
     if (t.def.oneWay) detonate(w, t, source !== null);
     else leaveWreck(w, t);
   }
+}
+
+/** Soldaten auf einer gesprengten Mauer: Etwa jeder zweite stirbt, die anderen kommen angeschlagen unten an. */
+function throwOff(w: World, b: Building, source: DamageSource, weapon: WeaponKind): void {
+  const from = 'x' in source ? source : b;
+  const d = Math.hypot(b.x - from.x, b.z - from.z) || 1;
+  b.occupants = b.occupants.filter((o) => {
+    if (w.rng.next() >= WALLS.thrown) return true;
+    const man = spawnUnit(w, o.type, b.team, b.x + ((b.x - from.x) / d) * 1.2, b.z + ((b.z - from.z) / d) * 1.2, { heading: b.turret, xp: o.xp, rank: o.rank });
+    destroy(w, man, source, weapon);
+    return false;
+  });
 }
 
 /** Wer nah an der Rampe sitzt, kommt noch hinaus und schwebt angeschlagen zu Boden. */

@@ -1,4 +1,7 @@
 /** Zeichnet alle Einheiten, Gebäude, Wracks und Jets. Gleiche Modelle liegen in gemeinsamen Stapeln. */
+import { WALL_BLAST } from '../data/animation';
+import { WallBlast } from './wallBlast';
+import { box } from './workshop';
 import { TRENCH } from '../data/fieldcraft';
 import { dugIn } from '../sim/fieldcraft';
 import { Rails } from './rails';
@@ -124,6 +127,8 @@ interface Fallen {
   heading: number;
   y: number;
   age: number;
+  /** Fliegt noch: Höhe über dem Boden, Tempo und Drehung. */
+  air?: { y: number; vy: number; vx: number; vz: number; spin: number };
 }
 
 interface Ruin {
@@ -197,6 +202,8 @@ export class EntityRenderer {
   private climbers: Unit[] = [];
   private readonly crate: InstanceBatch;
   private readonly raftBatch: InstanceBatch;
+  private readonly stretchers: InstanceBatch;
+  private readonly wallBlast: WallBlast;
   private readonly workshop: Workshop;
   private readonly groundCrew: GroundCrew;
   private readonly burners: Burners;
@@ -237,6 +244,8 @@ export class EntityRenderer {
     this.rope = new InstanceBatch(scene, new THREE.CylinderGeometry(0.035, 0.035, 1, 5).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#2a2620', roughness: 0.9 }), { castShadow: true }, 8);
     this.crate = new InstanceBatch(scene, new THREE.BoxGeometry(0.95, 0.75, 0.8).translate(0, 0.38, 0), new THREE.MeshStandardMaterial({ color: '#8a7a4e', roughness: 0.9 }), { castShadow: true, receiveShadow: true }, 4);
     this.raftBatch = new InstanceBatch(scene, raftGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { castShadow: true, receiveShadow: true }, 8);
+    this.stretchers = new InstanceBatch(scene, mergeGeometries([box(0.86, 0.05, 2.2, 0, 0.2, 0, '#7d8a5a'), ...[-0.43, 0.43].map((x) => box(0.07, 0.07, 2.8, x, 0.2, 0, '#5b4a33')), ...[-0.43, 0.43].flatMap((x) => [-0.85, 0.85].map((z) => box(0.06, 0.18, 0.06, x, 0.09, z, '#3b3f3a')))]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { castShadow: true, receiveShadow: true }, 12);
+    this.wallBlast = new WallBlast(scene, (x, y, z, dx, dz, strength) => this.effects.wallDust(x, y, z, dx, dz, strength));
     this.workshop = new Workshop(scene);
     this.groundCrew = new GroundCrew(scene, assets);
     this.burners = new Burners(scene);
@@ -315,6 +324,7 @@ export class EntityRenderer {
     this.signals.clear();
     this.turrets = new WeakMap();
     this.fallen = [];
+    this.wallBlast.reset();
     this.ruins = [];
     this.rafts = [];
     this.marks.clear();
@@ -513,7 +523,7 @@ export class EntityRenderer {
     this.climbers = w.units.filter((u) => u.onRope && u.fall > 0 && !u.dead);
     this.looks = perTeam(w.teams.length, (t) => COUNTRIES[w.countries[t]].look);
     const all = [
-      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), ...[...this.bombers.values()].map((b) => b.batch), this.vapour.batch, ...this.freighters.values(), ...this.chutes, this.canopies, this.rope, this.crate, this.raftBatch, this.workshop, this.groundCrew, this.burners, this.rails, this.bowWaves, this.signals, this.gunParts,
+      ...this.vehicles.values(), ...[...this.soldiers.values()].map((s) => s.renderer), ...this.helicopters.values(), this.buildings, this.life, ...this.fighters.values(), ...this.ships.values(), ...[...this.bombers.values()].map((b) => b.batch), this.vapour.batch, ...this.freighters.values(), ...this.chutes, this.canopies, this.rope, this.crate, this.raftBatch, this.stretchers, this.workshop, this.groundCrew, this.burners, this.rails, this.bowWaves, this.signals, this.gunParts,
     ];
     for (const r of all) r.begin();
     for (const s of this.ships.values()) s.time = this.time;
@@ -537,6 +547,7 @@ export class EntityRenderer {
       if ((this.inView(x, z) || (k < 1 && this.inView(x, z - 12)) || (r.big && this.inView(x, z - 8))) && isVisibleAt(w, x, z)) this.drawWreck(r, dt);
     }
     this.drawFallen(w, dt);
+    this.wallBlast.draw(w, dt, this.inView);
     this.drawRuins(w, dt);
     this.drawRafts(dt);
     this.drawCaptives(w, dt, alpha);
@@ -597,6 +608,7 @@ export class EntityRenderer {
     if ((u.prone ?? 0) > w.time) return 'hinwerfen';
     const react = this.reacts.get(u);
     if (react && this.time < react.until) return react.clip;
+    if (u.aid !== undefined) return 'heilen';
     if (u.order === 'idle' && w.captives.some((c) => c.puller === u.id)) return 'ziehen';
     if (u.order === 'capture' && u.workLeft > 0) return 'arbeiten';
     if (u.def.heals && w.units.some((o) => o !== u && o.team === u.team && w.time - o.healedAt < 0.2 && Math.hypot(o.x - u.x, o.z - u.z) < u.def.heals!.radius)) return 'heilen';
@@ -1319,7 +1331,7 @@ const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
       if (w.time < c.lands) continue;
       const [x, z] = [lerp(c.prevX, c.x, alpha), lerp(c.prevZ, c.z, alpha)];
       if (!this.inView(x, z) || !isVisibleAt(w, x, z)) continue;
-      const { renderer, model } = c.kind === 'pilot' ? pilots : c.kind === 'besatzung' ? this.soldiers.get('fahrer')! : this.soldierOf(c.team, 'schuetze');
+      const { renderer, model } = c.kind === 'pilot' ? pilots : c.kind === 'besatzung' ? this.soldiers.get('fahrer')! : this.soldierOf(c.team, c.soldier && isSoldier(c.soldier) ? c.soldier : 'schuetze');
       let p = this.captivePoses.get(c.id);
       if (!p) this.captivePoses.set(c.id, (p = newSoldierPose(x, z, c.id, c.heading)));
       const walking = c.jail !== null || c.to !== undefined;
@@ -1336,7 +1348,9 @@ const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
         const at = lerp(foot, top - 1.2, k);
         this.rope.push(pose(x, heli.y - (heli.y - at - 1.4) * clamp(c.hoist!.k / 0.25, 0, 1), z, 1, (heli.y - at - 1.4) * clamp(c.hoist!.k / 0.25, 0, 1), 1));
         renderer.draw(c.team, p, at, p.heading + k * 3);
-      } else renderer.draw(c.team, p, foot, p.heading);
+      } else renderer.draw(c.team, p, foot + (c.stable !== undefined && c.jail === null ? 0.26 : 0), p.heading);
+      // Verbunden liegt er auf einer Trage
+      if (c.stable !== undefined && c.jail === null) this.stretchers.push(pose(x, foot, z, 1, 1, 1, 0, p.heading));
       if (wave) this.raftBatch.push(pose(x, SEA_LEVEL + wave.y + 0.12, z, 0.62, 0.62, 0.62, wave.pitch, c.heading, wave.roll));
     }
     for (const id of this.captivePoses.keys()) if (!seen.has(id)) this.captivePoses.delete(id);
@@ -1406,6 +1420,7 @@ const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
   private killed(e: Killed): void {
     const { entity: t } = e;
     if (t.kind === 'building') {
+      if (t.type === 'mauer') this.wallBlast.blow(t, e.fromX, e.fromZ);
       const house = this.houseLooks.get(t as unknown as House);
       this.ruins.push({ type: t.type, facing: t.facing, team: t.team, x: t.x, y: t.y, z: t.z, height: t.def.height, progress: Math.min(t.progress, 0.9999), turret: t.turret, size: t.def.size * CELL, turn: Math.random() * 6.28, lean: (Math.random() - 0.5) * 0.5, age: 0, shards: this.breakUp(house ? { ...t, facing: house.facing } : t), ...(house && { facing: house.facing, wall: house.wall, civil: true }) });
       return;
@@ -1427,12 +1442,37 @@ const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
     }
     dieSoldier(p, clip);
     if (e.weapon === 'flame') this.charred.set(p, 3.4);
-    this.fallen.push({ type: t.type, team: t.team, pose: p, heading, y: heightAt(t.x, t.z), age: 0 });
+    // Stand er eben noch auf einer Mauer, fliegt er in hohem Bogen herunter
+    const wall = this.wallUnder(t);
+    const away = Math.atan2(t.x - e.fromX, t.z - e.fromZ);
+    const push = clip === 'sterben_explosion' ? 1 : 0.25;
+    this.fallen.push({ type: t.type, team: t.team, pose: p, heading, y: heightAt(t.x, t.z), age: 0, ...(wall && { air: { y: WALLS.walk, vy: WALL_BLAST.thrown.up * push, vx: Math.sin(away) * WALL_BLAST.thrown.out * push, vz: Math.cos(away) * WALL_BLAST.thrown.out * push, spin: push === 1 ? 5 + Math.random() * 4 : 0 } }) });
   }
 
+  /** Mauer, auf der dieser Soldat gerade noch stand. Er wird für seinen Sturz dicht daneben abgesetzt. */
+  private wallUnder(t: { x: number; z: number; id: number }): boolean {
+    return this.manned.some((b) => Math.abs(b.x - t.x) < 2.2 && Math.abs(b.z - t.z) < 2.2) && !this.soldierPoses.has(t as Unit);
+  }
+  /** Mauerstücke mit Besatzung im letzten Bild. */
+  private manned: { x: number; z: number }[] = [];
+
   private drawFallen(w: World, dt: number): void {
+    this.manned = w.buildings.filter((b) => b.type === 'mauer' && b.occupants.length > 0);
     for (const f of this.fallen) {
       f.age += dt;
+      if (f.air && dt > 0) {
+        const a = f.air;
+        a.vy -= WALL_BLAST.gravity * dt;
+        a.y += a.vy * dt;
+        f.pose.x += a.vx * dt;
+        f.pose.z += a.vz * dt;
+        f.y = heightAt(f.pose.x, f.pose.z);
+        f.heading += a.spin * dt;
+        if (a.y <= 0) {
+          f.air = undefined;
+          this.effects.wallDust(f.pose.x, f.y, f.pose.z, 0, 0, 0.15);
+        }
+      }
       advanceDeath(f.pose, dt);
       const fire = this.charred.get(f.pose) ?? 0;
       if (fire > 0 && isVisibleAt(w, f.pose.x, f.pose.z)) {
@@ -1441,7 +1481,7 @@ const [side, up, back] = [nozzle.x * scale, nozzle.y * scale, nozzle.z * scale];
       }
       if (!this.inView(f.pose.x, f.pose.z) || !isVisibleAt(w, f.pose.x, f.pose.z)) continue;
       const sink = Math.max(0, f.age - SOLDIER_MOTION.lieFor) * SOLDIER_MOTION.sinkSpeed;
-      this.soldierOf(f.team, f.type).renderer.draw(f.team, f.pose, f.y - sink, f.heading);
+      this.soldierOf(f.team, f.type).renderer.draw(f.team, f.pose, f.y + (f.air?.y ?? 0) - sink, f.heading);
     }
     this.fallen = this.fallen.filter((f) => f.age < SOLDIER_MOTION.lieFor + 2);
   }

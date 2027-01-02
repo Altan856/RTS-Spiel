@@ -1,4 +1,5 @@
 /** Was Klicks, Gesten, Tasten und Knöpfe im Spiel auslösen. Übersetzt alles in Befehle. */
+import { PATROL } from '../data/patrol';
 import { canDig, hasSmoke } from '../sim/fieldcraft';
 import type { LoadType } from '../data/loadouts';
 import { isWall, planWalls, wholeWall } from '../sim/walls';
@@ -115,6 +116,8 @@ export class Actions {
   /* ---------- Auswahl ---------- */
 
   select(list: Entity[], add = false): void {
+    // Ein angefangener Patrouillenweg gehört zur bisherigen Auswahl
+    if (this.session.tool === 'patrol') this.session.tool = 'none';
     this.audio.answer(list.filter((e) => e.kind === 'unit' && e.team === HUMAN), 'da');
     if (!add) this.session.selection.clear();
     for (const e of list) this.session.selection.add(e);
@@ -373,6 +376,16 @@ export class Actions {
     }
     if (isPower(s.tool)) {
       this.usePower(s.tool, ground.x, ground.z);
+      return;
+    }
+    if (s.tool === 'patrol') {
+      // Bleibt an: Jeder weitere Tipp verlängert den Weg
+      const route: [number, number][] = [...s.route, [ground.x, ground.z]];
+      if (!this.command({ type: 'patrol', units: ids(s.selectedUnits()), points: route })) return;
+      s.route = route;
+      s.mark(ground.x, ground.z, MOVE_MARK);
+      this.audio.play('order');
+      if (route.length >= PATROL.most) s.tool = 'none';
       return;
     }
     if (s.tool === 'guard') {
@@ -689,12 +702,16 @@ export class Actions {
     if (this.session.selectedUnits().some((u) => u.def.squadron)) this.toggleTool('sail');
   }
 
-  toggleTool(tool: 'box' | 'attackMove' | 'guard' | 'sail'): void {
+  toggleTool(tool: 'box' | 'attackMove' | 'guard' | 'sail' | 'patrol'): void {
     if (tool !== 'box' && !this.session.selectedUnits().length) return;
     this.cancelPlacing();
     this.session.tool = this.session.tool === tool ? 'none' : tool;
     if (this.session.tool === 'box') this.ui.toast('Über die Einheiten ziehen', true);
     if (this.session.tool === 'guard') this.ui.toast(this.session.selectedUnits().every((u) => u.def.squadron) ? 'Bereich antippen, den die Jets sichern sollen' : 'Bereich antippen, den die Truppen sichern sollen', true);
+    if (this.session.tool === 'patrol') {
+      this.session.route = [];
+      this.ui.toast('Einmal tippen: Rundgang um die Stelle. Weitere Punkte antippen: Die Truppe läuft sie der Reihe nach ab', true);
+    }
     if (this.session.tool === 'sail') this.ui.toast('Wasser antippen, dorthin fährt der Träger', true);
     if (this.session.tool === 'attackMove') this.ui.toast('Ziel antippen: kämpft sich dorthin durch', true);
     this.ui.refresh();
@@ -993,7 +1010,7 @@ export class Actions {
     if (s.tool === 'conjure') return 'build';
     if (s.tool === 'erase') return 'attack';
     if (s.tool === 'attackMove') return 'attackMove';
-    if (s.tool === 'guard') return 'guard';
+    if (s.tool === 'guard' || s.tool === 'patrol') return 'guard';
     if (s.tool === 'sail') return 'move';
     const target = this.entityAt(px, py, false);
     s.hovered = target;

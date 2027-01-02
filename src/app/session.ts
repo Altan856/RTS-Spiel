@@ -14,7 +14,7 @@ import type { Building, Entity, House, Team, Unit, World } from '../sim/types';
 
 export type Mode = 'menu' | 'play' | 'end';
 /** Was der nächste Klick auf die Karte bewirkt. */
-export type Tool = 'none' | 'box' | 'attackMove' | 'guard' | 'sail' | 'super' | 'missile' | 'airborne' | 'conjure' | 'erase' | PowerType;
+export type Tool = 'none' | 'box' | 'attackMove' | 'guard' | 'patrol' | 'sail' | 'super' | 'missile' | 'airborne' | 'conjure' | 'erase' | PowerType;
 
 export interface Ghost {
   type: BuildingType;
@@ -62,6 +62,8 @@ export class Session {
   get side(): Team {
     return HUMAN;
   }
+  /** Patrouille: Punkte, die seit dem Drücken des Knopfs angetippt wurden. */
+  route: [number, number][] = [];
   ghost: Ghost | null = null;
   /** Zuletzt gewählte Ausrichtung, gilt auch für das nächste Gebäude. */
   facing: Facing = 0;

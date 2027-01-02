@@ -1184,16 +1184,28 @@ export class Effects {
     }
   }
 
+  /** Betonstaub einer getroffenen oder gesprengten Mauer, er rollt vom Einschlag weg. */
+  wallDust(x: number, y: number, z: number, dx: number, dz: number, strength: number): void {
+    const count = Math.round(13 * strength);
+    for (let i = 0; i < count; i++) {
+      const v = (1.5 + rnd() * 6) * (0.4 + strength * 0.6);
+      this.smoke.add(x + mid() * 1.8, y + 0.4 + rnd() * 2.6, z + mid() * 1.8, dx * v + mid() * 3, 0.7 + rnd() * 1.6, dz * v + mid() * 3, 1.3 + rnd() * 1.5, 0.9, 2.4 + strength * 2.6, [0.74, 0.7, 0.62, 0.5]);
+    }
+    if (strength >= 1) {
+      this.fire.add(x, y + 1.4, z, 0, 0, 0, 0.11, 4.2, 2, [1, 0.85, 0.55, 0.9], { sprite: SPRITE.flash });
+      this.scorch(x, z, 2.6);
+    }
+  }
+
   /** Staub am Fuß eines Tors, solange es sich bewegt. */
   gateDust(x: number, y: number, z: number, dx: number, dz: number): void {
     if (rnd() < 0.35) this.smoke.add(x + dx * mid() * 2 + dz * mid() * 0.8, y + 0.15, z + dz * mid() * 2 + dx * mid() * 0.8, mid() * 0.8, 0.5, mid() * 0.8, 0.9, 0.35, 1.1, [0.66, 0.58, 0.46, 0.34]);
   }
 
   private death(e: Entity): void {
-    if (e.type === 'mauer') {
-      for (let i = 0; i < 7; i++) this.smoke.add(e.x + mid() * 1.6, e.y + 0.5 + rnd() * 1.2, e.z + mid() * 1.6, mid() * 2, 1.2, mid() * 2, 1.4, 0.9, 2.4, [0.72, 0.67, 0.58, 0.5]);
-      for (let i = 0; i < 5 && this.debris.length < 120; i++) this.debris.push({ x: e.x, y: e.y + 1, z: e.z, vx: mid() * 8, vy: 3 + rnd() * 4, vz: mid() * 8, life: 1.2 + rnd(), angle: rnd() * 7, size: 0.4 + rnd() * 0.6, burning: false });
-    } else if (e.kind === 'building') this.collapse(e);
+    // Mauern zerlegt `wallBlast.ts`
+    if (e.type === 'mauer') return;
+    if (e.kind === 'building') this.collapse(e);
     else if (e.def.armor === 'infantry') {
       for (let i = 0; i < 4; i++) {
         this.smoke.add(e.x, 0.8, e.z, mid() * 2, 1, mid() * 2, 0.6, 0.6, 1.4, [0.6, 0.45, 0.35, 0.5]);

@@ -2,6 +2,7 @@
  * Alle Eingriffe ins Spiel laufen über Befehle. Mensch und KI benutzen dieselben.
  * Befehle enthalten nur einfache Werte, damit man sie später auch über ein Netz schicken kann.
  */
+import { startPatrol } from './patrol';
 import { canDig, climbOut, digIn, hasSmoke, throwSmoke } from './fieldcraft';
 import { type LoadType, loadsOf } from '../data/loadouts';
 import { TRANSPORT } from '../data/rules';
@@ -53,6 +54,8 @@ export type Command =
   | { type: 'stop'; units: number[] }
   /** Soldaten graben sich ein oder klettern heraus. */
   | { type: 'dig'; units: number[]; on: boolean }
+  /** Patrouille: ein Punkt ist ein Rundgang, mehrere sind Wegpunkte. */
+  | { type: 'patrol'; units: number[]; points: [number, number][] }
   /** Panzer werfen Nebelgranaten. */
   | { type: 'smoke'; units: number[] }
   /** Zur Reparatur in die Basis, ohne `target` ins nächste passende Gebäude. */
@@ -133,7 +136,11 @@ export const PRODUCERS: ReadonlySet<BuildingType> = new Set(Object.values(UNITS)
 export function execute(w: World, team: Team, c: Command): string {
   // Wege und Plätze gelten für diese Seite: Ihre eigenen Tore sind offen
   walkAs(team);
-  if ('units' in c && c.units && c.type !== 'formation' && c.type !== 'stance' && c.type !== 'arm') for (const u of ownUnits(w, team, c.units)) u.raid = false;
+  if ('units' in c && c.units && c.type !== 'formation' && c.type !== 'stance' && c.type !== 'arm' && c.type !== 'smoke') for (const u of ownUnits(w, team, c.units)) {
+    u.raid = false;
+    // Jeder neue Befehl beendet Patrouille und Hilfe für Verletzte
+    u.patrol = u.aid = u.post = undefined;
+  }
   try {
     return carryOut(w, team, c);
   } finally {
@@ -289,6 +296,8 @@ function carryOut(w: World, team: Team, c: Command): string {
       for (const u of units) if (isBuilder(u)) u.stayPut = true;
       return OK;
     }
+    case 'patrol':
+      return Array.isArray(c.points) ? startPatrol(w, team, ownUnits(w, team, c.units), c.points) : 'Hier geht das nicht';
     case 'dig': {
       const men = ownUnits(w, team, c.units).filter(canDig);
       if (!men.length) return 'Nur Soldaten können sich eingraben';

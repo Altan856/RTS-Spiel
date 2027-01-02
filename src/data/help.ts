@@ -12,6 +12,7 @@ export const COMMAND_HELP: Record<string, { name: string; text: string }> = {
   cErase: { name: 'Zerstören', text: 'Sandbox: Danach antippen, was verschwinden soll.' },
   cStance: { name: 'Haltung', text: 'Wechselt zwischen Angreifen, Stellung halten und nur auf Befehl schießen.' },
   cForm: { name: 'Formation', text: 'Wähle Linie, Kolonne oder Karree. Alle marschieren zusammen, in Engstellen wird daraus von selbst eine Kolonne.' },
+  cPatrol: { name: 'Patrouille', text: 'Danach auf die Karte klicken: Ein Klick ergibt einen Rundgang um die Stelle, weitere Klicks legen Wegpunkte fest. Die Truppe läuft sie ab, bis ein neuer Befehl kommt, und greift an, was sie sieht.' },
   cDig: { name: 'Eingraben', text: 'Soldaten heben einen Graben aus und stapeln Sandsäcke davor. Von vorn kommt nur die Hälfte durch, von der Seite und hinten fast alles. Jeder Marschbefehl holt sie wieder heraus.' },
   cSmoke: { name: 'Nebelgranaten', text: 'Panzer werfen eine Nebelwand. Etwa zehn Sekunden kann niemand hindurchzielen, Lenkraketen verlieren oft ihr Ziel. Danach müssen die Becher nachladen. Artillerie schießt weiter.' },
   cStop: { name: 'Stopp', text: 'Bricht den Befehl ab. Truppen bleiben stehen, Jets und Bomber fliegen heim.' },

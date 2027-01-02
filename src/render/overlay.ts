@@ -488,10 +488,41 @@ function drawPowerTarget(ctx: CanvasRenderingContext2D, stage: Stage, s: Session
   worldCircle(ctx, stage, stage.groundAt(s.pointer.x, s.pointer.y), radius, superweapon ? '#ff6b57' : '#ffe2a6', 2);
 }
 
+/** Wege der gewählten Patrouillen: gestrichelte Runde mit Nummern, der nächste Punkt ist ausgefüllt. */
+function drawPatrols(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
+  const ids = new Set(s.selectedUnits().map((u) => u.patrol));
+  for (const p of s.world.patrols) {
+    if (!ids.has(p.id)) continue;
+    ctx.strokeStyle = 'rgba(255,214,122,.9)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([11, 8]);
+    ctx.beginPath();
+    traceGround(ctx, stage, p.points.map(([x, z]): Spot => [x, heightAt(x, z) + 0.2, z]), p.points.length > 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = "700 13px 'Saira Semi Condensed', sans-serif";
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    p.points.forEach(([px, pz], i) => {
+      const [x, y] = stage.toScreen(px, heightAt(px, pz) + 0.2, pz);
+      if (x < -20 || x > stage.width + 20 || y < -20 || y > stage.height + 20) return;
+      ctx.fillStyle = i === p.at ? '#ffd67a' : 'rgba(8,22,26,.88)';
+      ctx.beginPath();
+      ctx.arc(x, y, 10, 0, 7);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = i === p.at ? '#1d0d04' : '#ffd67a';
+      ctx.fillText(String(i + 1), x, y + 1);
+    });
+    ctx.textBaseline = 'alphabetic';
+  }
+}
+
 /** Gesicherte Bereiche der Auswahl, beim Zielen auch der neue. */
 function drawGuards(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
   const areas = new Map<string, { x: number; z: number; r: number }>();
   for (const u of s.selectedUnits()) if (u.guard) areas.set(`${u.guard.x}/${u.guard.z}/${u.guard.r}`, u.guard);
+  drawPatrols(ctx, stage, s);
   for (const u of s.selectedUnits()) if (u.strike) areas.set(`jets${u.id}`, { x: u.strike.x, z: u.strike.z, r: u.strike.target ? 5 : GUARD.jetRadius });
   if (s.tool === 'sail' && s.pointer) areas.set('neu', { ...stage.groundAt(s.pointer.x, s.pointer.y), r: 6 });
   if (s.tool === 'guard' && s.pointer) {
@@ -580,19 +611,22 @@ function drawCaptives(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, a
     if (w.time < c.lands || c.to !== undefined || (!isVisibleAt(w, c.x, c.z) && !(c.kind === 'pilot' && allied(w, c.team, HUMAN)))) continue;
     const [x, y] = stage.toScreen(lerp(c.prevX, c.x, alpha), (c.jail === null && c.kind === 'verwundet' ? 1.6 : 3) + heightAt(c.x, c.z), lerp(c.prevZ, c.z, alpha));
     const own = allied(w, c.team, HUMAN);
-    const color = own ? '#7fd0ff' : '#ffd35a';
-    ctx.globalAlpha = c.jail === null ? 0.75 + 0.25 * Math.sin(w.time * 5 + c.id) : 0.9;
-    ctx.fillStyle = 'rgba(8,22,26,.85)';
+    const stable = own && c.stable !== undefined && c.jail === null;
+    const color = stable ? '#ffffff' : own ? '#7fd0ff' : '#ffd35a';
+    ctx.globalAlpha = c.jail === null && !stable ? 0.75 + 0.25 * Math.sin(w.time * 5 + c.id) : 0.95;
+    ctx.fillStyle = stable ? '#2f9a4a' : 'rgba(8,22,26,.85)';
     ctx.beginPath();
     ctx.arc(x, y, 11, 0, 7);
     ctx.fill();
     ctx.strokeStyle = color;
     ctx.lineWidth = 2;
     ctx.stroke();
-    if (c.grip > 0) {
+    // Der Ring füllt sich beim Festnehmen und beim Verbinden
+    const ring = c.grip > 0 ? c.grip / CAPTIVES.seconds : stable ? 0 : c.treated ?? 0;
+    if (ring > 0) {
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(x, y, 14, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, c.grip / CAPTIVES.seconds));
+      ctx.arc(x, y, 14, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, ring));
       ctx.stroke();
       ctx.lineWidth = 2;
     }

@@ -318,3 +318,9 @@ export const LOADERS = { from: 1, cart: [3.3, 1.4], launcher: [1.7, 0.2], most: 
 export const FORKLIFT = { at: ['raffinerie', 'handel', 'frachthof', 'labor'], closer: 95, pace: 2.3, rest: 2.6, before: 1.5, wait: 3.2, most: 8 } as const;
 /** Böen an Fahnen nach einer Explosion: Reichweite und Dauer. */
 export const GUST = { reach: 34, seconds: 1.9 } as const;
+
+/**
+ * Gesprengte Mauer: `pieces` Brocken je Stück, ihre Größe, Schub vom Einschlag weg, Auftrieb und Streuung zur Seite. Höchstens `most` auf einmal, sie liegen `lie` Sekunden.
+ * Ein Treffer, der mindestens den Anteil `chip` des Lebens kostet, schlägt schon vorher `chips` Stücke heraus. `thrown`: So hoch und weit fliegt ein Soldat von der Mauer.
+ */
+export const WALL_BLAST = { pieces: 18, size: [0.2, 0.66], push: [5, 13], lift: [4, 11], aside: 6, gravity: 17, bounce: 0.3, most: 420, lie: 14, chip: 0.07, chips: 4, thrown: { up: 6.5, out: 5.5 } } as const;

@@ -3,18 +3,19 @@
  * Dort steigen sie aus, gehen zu einem Flugzeug und geben ihm mit ihrer Erfahrung einen Rang. Freie Hubschrauber fliegen von selbst los,
  * wenn beim Piloten keine feindliche Flugabwehr steht.
  */
-import { CAPTIVES } from '../data/captives';
+import { CAPTIVES, MEDIC } from '../data/captives';
 import { RANKS } from '../data/rules';
 import { EFFECT } from '../data/weapons';
 import { earn } from './income';
 import { setGoal } from './orders';
 import type { Building, Captive, Entity, Team, Unit, World } from './types';
-import { allied } from './world';
+import { freeSpot } from './collision';
+import { allied, spawnUnit } from './world';
 
 const R = CAPTIVES.rescue;
 export const canRescue = (u: Unit): boolean => u.type === 'lastenheli' && !u.dead;
 const far = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
-const waiting = (w: World, c: Captive, team: Team): boolean => c.kind === 'pilot' && allied(w, c.team, team) && c.jail === null && !c.gone && c.to === undefined && w.time >= c.lands;
+const waiting = (w: World, c: Captive, team: Team): boolean => (c.kind === 'pilot' || (c.kind === 'verwundet' && c.stable !== undefined)) && allied(w, c.team, team) && c.jail === null && !c.gone && c.to === undefined && w.time >= c.lands;
 
 /** Steht beim Piloten feindliche Flugabwehr, die den Hubschrauber erreicht? */
 function guarded(w: World, at: Captive, team: Team): boolean {
@@ -54,7 +55,7 @@ export function stepRescue(w: World, dt: number): void {
   for (const u of w.units) {
     if (!canRescue(u)) continue;
     if (u.rescue !== undefined) pickUp(w, u, dt);
-    else if (u.pilots) deliver(w, u, dt);
+    else if (u.pilots || u.patients?.length) deliver(w, u, dt);
     else if (think) lookAround(w, u);
   }
 }
@@ -80,6 +81,7 @@ function pickUp(w: World, u: Unit, dt: number): void {
     if (u.order === 'idle') flyTo(w, u, c.x, c.z);
     return;
   }
+  if (c.kind === 'verwundet') return loadWounded(w, u, c, dt);
   // Darüber stehen bleiben, Seil hinunter, Pilot herauf
   if (u.order !== 'idle') {
     [u.order, u.homeX, u.homeZ] = ['idle', u.x, u.z];
@@ -93,17 +95,51 @@ function pickUp(w: World, u: Unit, dt: number): void {
   u.rescue = undefined;
   w.emit({ type: 'captive', what: 'geborgen', kind: 'pilot', team: u.team, x: u.x, z: u.z, amount: 0 });
   // Liegt noch einer in der Nähe, kommt er gleich mit
-  const next = u.pilots < R.seats ? w.captives.filter((o) => o !== c && waiting(w, o, u.team) && !fetched(w, o, u) && far(o, u) < 60 && !guarded(w, o, u.team)).sort((a, b) => far(a, u) - far(b, u))[0] : undefined;
-  if (next) {
-    u.rescue = next.id;
-    flyTo(w, u, next.x, next.z);
+  if (u.pilots < R.seats) goOn(w, u, c);
+}
+
+/** Liegt noch einer in der Nähe, kommt er gleich mit. */
+function goOn(w: World, u: Unit, c: Captive): void {
+  const next = w.captives.filter((o) => o !== c && waiting(w, o, u.team) && !fetched(w, o, u) && far(o, u) < 60 && !guarded(w, o, u.team)).sort((a, b) => far(a, u) - far(b, u))[0];
+  if (!next) return;
+  u.rescue = next.id;
+  flyTo(w, u, next.x, next.z);
+}
+
+/** Für Verletzte landet er, dann werden sie auf der Trage hineingeschoben. */
+function loadWounded(w: World, u: Unit, c: Captive, dt: number): void {
+  if (u.order !== 'idle') {
+    [u.order, u.homeX, u.homeZ] = ['idle', u.x, u.z];
+    u.speed = 0;
   }
+  u.boardedAt = w.time;
+  c.until = Math.max(c.until, w.time + 12);
+  c.stable = Math.max(c.stable ?? 0, w.time - MEDIC.wait + 12);
+  if (u.hover > 0.12) return;
+  const l = (c.load ??= { by: u.id, k: 0 });
+  l.k += dt / MEDIC.load;
+  const way = Math.min(1, dt / Math.max(0.05, (1 - l.k) * MEDIC.load + 0.05));
+  c.heading = Math.atan2(u.x - c.x, u.z - c.z);
+  c.x += (u.x - c.x) * way;
+  c.z += (u.z - c.z) * way;
+  if (l.k < 1) return;
+  c.gone = true;
+  (u.patients ??= []).push(c.soldier ?? 'schuetze');
+  u.rescue = undefined;
+  w.emit({ type: 'captive', what: 'eingeladen', kind: 'verwundet', team: u.team, x: u.x, z: u.z, amount: 0 });
+  if (u.patients.length < MEDIC.seats) goOn(w, u, c);
+}
+
+/** Kaserne für Verletzte, sonst die Zentrale. */
+function wardFor(w: World, u: Unit): Entity | null {
+  const of = (type: string): Entity[] => w.buildings.filter((b) => b.team === u.team && b.type === type && b.done && !b.dead).sort((a, b) => far(a, u) - far(b, u));
+  return of('kaserne')[0] ?? of('hq')[0] ?? null;
 }
 
 function deliver(w: World, u: Unit, dt: number): void {
   const haven = [...w.buildings, ...w.units].find((e) => e.id === u.bringTo && !e.dead) ?? null;
   if (!haven) {
-    const to = havenFor(w, u);
+    const to = u.patients?.length ? wardFor(w, u) : havenFor(w, u);
     if (!to) return;
     u.bringTo = to.id;
     flyTo(w, u, ...beside(to));
@@ -120,6 +156,15 @@ function deliver(w: World, u: Unit, dt: number): void {
   u.unloadIn = (u.unloadIn ?? 1.2) - dt;
   if (u.unloadIn > 0) return;
   u.unloadIn = R.unload;
+  if (u.patients?.length) {
+    const type = u.patients.shift()!;
+    const man = spawnUnit(w, type, u.team, ...freeSpot(w, type, u.x + 2.4, u.z + 1.2));
+    man.hp = man.maxHp * MEDIC.healed;
+    w.emit({ type: 'captive', what: 'geheilt', kind: 'verwundet', team: u.team, x: man.x, z: man.z, amount: 0 });
+    // Sind auch Piloten an Bord, geht es danach zum Flughafen weiter
+    if (!u.patients.length) u.bringTo = u.unloadIn = undefined;
+    return;
+  }
   u.pilots!--;
   if (!u.pilots) u.bringTo = u.unloadIn = undefined;
   stepOff(w, u, haven);

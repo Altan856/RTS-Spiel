@@ -1,4 +1,5 @@
 /** Leiste im Spiel: Kupfer, Energie, Ziel, Knöpfe und Karten zum Bauen. */
+import { canPatrol } from '../sim/patrol';
 import { canDig, hasSmoke } from '../sim/fieldcraft';
 import { armyLeft } from '../sim/battle';
 import { LOADOUTS, type LoadType, loadsOf, USUAL, usualLoad } from '../data/loadouts';
@@ -133,6 +134,7 @@ export class Hud {
       actions.setFormation(shape as Shape | '');
     };
     byId('cStop').onclick = () => actions.stop();
+    byId('cPatrol').onclick = () => actions.toggleTool('patrol');
     byId('cDig').onclick = () => actions.toggleDig();
     byId('cSmoke').onclick = () => actions.smokeScreen();
     byId('cNone').onclick = byId('none').onclick = () => actions.clearSelection();
@@ -442,7 +444,7 @@ export class Hud {
     const armed = units.filter((u) => u.def.weapon);
     const needed: Record<string, boolean> = {
       cDoz: !s.world.creative, cBase: true, cBox: true, cSide: s.world.creative, cFoes: s.world.creative, cErase: s.world.creative, cEscort: units.some((u) => u.def.squadron),
-      cAm: armed.length > 0, cGuard: armed.length > 0, cSail: units.some((u) => u.def.squadron), cDeck: units.some((u) => u.def.squadron || u.def.crew), cStance: armed.length > 0, cForm: units.filter(canMarch).length > 1, cStop: units.length > 0, cDig: units.some(canDig), cSmoke: units.some(hasSmoke),
+      cAm: armed.length > 0, cGuard: armed.length > 0, cSail: units.some((u) => u.def.squadron), cDeck: units.some((u) => u.def.squadron || u.def.crew), cStance: armed.length > 0, cForm: units.filter(canMarch).length > 1, cStop: units.length > 0, cPatrol: units.some(canPatrol), cDig: units.some(canDig), cSmoke: units.some(hasSmoke),
       cNone: s.selection.size > 0, cEvac: s.selectedShelter() !== null || units.some((u) => u.def.carries && !u.def.hauler),
       cRep: units.length ? units.some((u) => isHurt(u) && mendsAt(u) !== null) : s.selectedBuildings().some((b) => b.done && b.hp < b.maxHp),
       cGate: building !== undefined && building.done && isWall(building) && building.team === HUMAN,
@@ -463,6 +465,7 @@ export class Hud {
     setText(byId('none').querySelector('b')!, s.selection.size > 1 ? String(s.selection.size) : '');
     setText(byId('cEvac').querySelector('span')!, !s.selectedShelter() && units.some((u) => u.def.carries) ? 'Einsteigen' : 'Aussteigen');
     byId('cGuard').classList.toggle('on', s.tool === 'guard');
+    byId('cPatrol').classList.toggle('on', s.tool === 'patrol' || (units.length > 0 && units.every((u) => u.patrol !== undefined)));
     byId('cSail').classList.toggle('on', s.tool === 'sail');
     byId('cErase').classList.toggle('on', s.tool === 'erase');
     setText(byId('cSide').querySelector('span')!, HUMAN === 0 ? 'Meine Seite' : 'Gegner');

@@ -207,6 +207,13 @@ export interface Unit extends EntityBase {
   /** Soldat läuft aus einem Einschlagkreis, oder liegt bis zu diesem Zeitpunkt flach. */
   dodge?: { x: number; z: number; cell: number; until: number } | null;
   prone?: number;
+  /** Sanitäter: Verletzter, um den er sich kümmert, und sein Posten davor. */
+  aid?: number;
+  post?: { x: number; z: number };
+  /** Transporthubschrauber: Verletzte an Bord. */
+  patients?: UnitType[];
+  /** Nummer der Patrouille, zu der die Einheit gehört. */
+  patrol?: number;
   /** Eingegraben: Stelle, Richtung der Sandsäcke, seit wann, und ab wann er wieder heraus ist. */
   dug?: { x: number; z: number; heading: number; since: number; out?: number };
   /** Panzer: Ab dann sind die Nebelbecher wieder geladen. */
@@ -652,6 +659,13 @@ export interface Captive {
   sea?: boolean;
   /** Wird gerade von diesem Hubschrauber hochgezogen, Anteil 0 bis 1. */
   hoist?: { by: number; k: number };
+  /** Verletzter: was für ein Soldat er war, wie weit der Sanitäter ist, seit wann er verbunden ist, und der Hubschrauber, der ihn gerade einlädt. */
+  soldier?: UnitType;
+  treated?: number;
+  /** Ein Kamerad hat ihn schon aus der Schusslinie gezogen. */
+  safe?: boolean;
+  stable?: number;
+  load?: { by: number; k: number };
   /** Gemeldet, dass er auf Rettung wartet. */
   waits?: boolean;
   /** Gerettet: geht zu diesem Flugzeug und gibt ihm einen Rang. */
@@ -710,7 +724,7 @@ export type GameEvent =
   /** Ein Gebäude hat Geld eingebracht. */
   | { type: 'income'; building: Building; amount: number }
   /** Gefangene. `team`: Seite, die festnimmt oder rettet. */
-  | { type: 'captive'; what: 'verhaftet' | 'eingeliefert' | 'gerettet' | 'ausgetauscht' | 'ausbruch' | 'keinPlatz' | 'wartet' | 'geborgen' | 'eingestiegen'; kind: CaptiveKind; team: Team; x: number; z: number; amount: number }
+  | { type: 'captive'; what: 'verhaftet' | 'eingeliefert' | 'gerettet' | 'ausgetauscht' | 'ausbruch' | 'keinPlatz' | 'wartet' | 'geborgen' | 'eingestiegen' | 'versorgt' | 'eingeladen' | 'geheilt'; kind: CaptiveKind; team: Team; x: number; z: number; amount: number }
   /** Verbündete Computer greifen zugleich an. */
   | { type: 'jointAttack'; team: Team }
   | { type: 'missileReady'; team: Team; stock: number }
@@ -840,6 +854,8 @@ export interface World {
   jointAt?: number;
   hazards: Hazard[];
   /** Nebelwände auf dem Feld. */
+  /** Laufende Patrouillen: Wegpunkte, welcher gerade dran ist, seit wann, und seit wann sie dort stehen. */
+  patrols: { id: number; team: Team; points: [number, number][]; at: number; since: number; there: number }[];
   smokes: { x: number; z: number; radius: number; from: number; until: number }[];
   hazardIn: number;
   /** Erforschte Verbesserungen je Seite. */
