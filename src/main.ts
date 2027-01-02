@@ -4,6 +4,7 @@ import '@fontsource/saira-semi-condensed/latin-500.css';
 import '@fontsource/saira-semi-condensed/latin-600.css';
 import '@fontsource/saira-semi-condensed/latin-700.css';
 import './style.css';
+import './setup.css';
 import './themes.css';
 import { Game } from './app/game';
 import { loadModels } from './render/models/assets';

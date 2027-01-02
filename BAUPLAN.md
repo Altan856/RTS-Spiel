@@ -358,7 +358,7 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 245. Soldaten auf der Mauer: eigenes Leben, Zinnen halten Kugeln halb ab, Feuer wandert zum nächsten besetzten Stück
 - [x] 246. Bomber: Teppich über Gruppen mit einmaligem Vorhalten, mehrere Bomber teilen sich die Ziele auf
 - [x] 247. Sandbox: Seite wechseln und den Gegner voll steuern, Gruppen auch über den Ziffernblock
-- [ ] 248. Startmenü für Gefecht und Mehrspieler neu geordnet
+- [x] 248. Startmenü für Gefecht und Mehrspieler neu geordnet
 - [ ] 249. Schützengräben und Sandsäcke, Nebelgranaten für Panzer, Wiederholung am Ende
 - [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)

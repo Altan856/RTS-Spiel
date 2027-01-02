@@ -69,35 +69,8 @@
       <button id="show"><b>Animationsprobe</b><small>Alle Einheiten im Dauergefecht ansehen</small></button>
     </nav>
     <div class="page" data-page="skirmish" data-title="Gefecht" data-up="solo" hidden>
-      <div id="steps" role="tablist"><button data-step="you" aria-pressed="true">Du</button><button data-step="map">Karte</button><button data-step="foe">Teams</button><button data-step="rules">Regeln</button></div>
-      <div id="lobby" data-step="you">
-        <section class="side" data-part="you">
-          <h2>Dein Land</h2><div class="lands" id="lands"></div><p id="perk"></p><div id="landCard" hidden><img alt="" data-p="hq"><img alt="" data-p="spezial"><p><small>Spezialeinheit</small><b></b><span></span></p></div>
-          <h2>Dein General</h2><div id="gens"></div>
-          <h2>Deine Farbe</h2><div class="colors" id="color"></div>
-          <h2>Deine Leiste</h2><div class="row looks"></div><p class="looksText"></p>
-        </section>
-        <section class="side" data-part="foe">
-          <h2>Spielart</h2><div class="row" id="mode"></div><p id="modeText"></p>
-          <h2>Größe der Armeen</h2><div class="row" id="army"></div><p id="armyText"></p>
-          <div id="lineup"></div>
-          <h2 id="editWho"></h2><div class="lands small" id="foeLand"></div>
-          <div class="row" id="foe"></div>
-          <div class="colors" id="foeColor" aria-label="Farbe"></div>
-          <h2>Schwierigkeit</h2><div class="row" id="diff"></div>
-        </section>
-        <section class="side" data-part="map">
-          <h2>Karte</h2><div id="mapPick"><canvas id="mapView" width="480" height="480" role="img" aria-label="Karte mit Startplätzen"></canvas><div><b id="mapName"></b><p id="mapText"></p></div></div><div id="maps"></div>
-        </section>
-        <section class="side" data-part="rules">
-          <h2>Friedenszeit</h2><div class="row" id="truce"></div><p id="truceText"></p>
-          <h2>Siegziel</h2><div class="row" id="victory"></div><p id="victoryText"></p>
-          <h2>Ereignisse</h2><div class="row" id="events"><button data-v="1">An</button><button data-v="">Aus</button></div>
-          <h2>Startgeld</h2><div class="row" id="money"></div>
-          <h2>Tageszeit</h2><div class="row" id="daytime"></div>
-          <h2>Spieltempo</h2><div class="row" id="speed"></div>
-        </section>
-      </div>
+      <div id="lobby"></div>
+      <div class="ownLook"><h2>Deine Leiste</h2><div class="row looks"></div><p class="looksText"></p></div>
       <div class="start"><div id="startInfo"><div id="versus"></div><small id="startMap"></small></div><button id="go">Gefecht starten</button></div>
     </div>
     <div class="page" data-page="campaign" data-title="Kampagne" hidden><div id="campaigns"></div></div>
@@ -108,15 +81,16 @@
       <p id="shopNote" role="status"></p>
       <div id="shopList"></div>
     </div>
-    <div class="page list" data-page="multi" data-title="Mehrspieler" hidden>
-      <button id="netCreate"><b>Raum erstellen</b><small>Du bekommst einen Code und einen Link für deinen Mitspieler</small></button>
-      <div id="netEnter"><input id="netCode" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Raumcode"><button id="netJoin"><b>Beitreten</b></button></div>
-      <button id="netQuick"><b>Schnelles Spiel</b><small>Spielt mit jemandem, der gerade auch sucht</small></button>
+    <div class="page" data-page="multi" data-title="Mehrspieler" hidden>
+      <div class="doors">
+        <button id="netCreate"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 40V20L24 8l16 12v20H28V28h-8v12z"/></svg><b>Raum erstellen</b><small>Du bist Gastgeber, bestimmst Karte und Regeln und lädst deinen Mitspieler mit Code oder Link ein</small></button>
+        <div id="netEnter"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M30 6a12 12 0 0 0-11.400 15.700L6 34.300V42h9v-5h5v-5h5l1.600-1.600A12 12 0 1 0 30 6zm4 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"/></svg><b>Mit Code beitreten</b><small>Den Code bekommst du vom Gastgeber</small><span><input id="netCode" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Raumcode"><button id="netJoin"><b>Beitreten</b></button></span></div>
+        <button id="netQuick"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M27 4L10 27h11l-3 17 19-25H25z"/></svg><b>Schnelles Spiel</b><small>Spielt sofort mit jemandem, der gerade auch sucht</small></button>
+      </div>
       <p id="netNote" role="status"></p>
     </div>
     <div class="page" data-page="raum" data-title="Raum" data-up="multi" hidden>
-      <div id="netHead"><span>Code</span><b id="netCodeShown"></b><button id="netShare">Link teilen</button></div>
-      <p id="netState" role="status"></p>
+      <div id="netHead"><p id="netState" role="status"></p><div><span>Code</span><b id="netCodeShown"></b><button id="netShare">Link teilen</button></div></div>
       <div id="netRoom"></div>
       <div class="start"><button id="netStart">Partie starten</button></div>
     </div>
@@ -211,6 +185,7 @@
     </nav>
     <p id="soon" role="status"></p>
   </section>
+  <div id="pick" hidden></div>
 </div>
 <div id="hud" hidden>
   <div id="radar"><canvas id="map" width="648" height="648" aria-label="Minikarte"></canvas></div>

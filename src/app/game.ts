@@ -214,7 +214,7 @@ export class Game {
       left: () => this.rivalGone(),
       shaky: () => this.showToast('Verbindung unterbrochen, versuche es weiter …'),
       failed: (text) => this.netOver(text),
-    }, (page) => this.menu.goTo(page));
+    }, (page) => this.menu.goTo(page), this.pictures);
     this.shop = new ShopPage(() => this.applyStyle());
     new KeyEditor(this.keys);
     new BackKey(() => this.stepBack());

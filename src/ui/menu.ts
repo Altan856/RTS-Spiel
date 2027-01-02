@@ -11,7 +11,8 @@ import { CampaignPages } from './campaign';
 import { byId, press, setText } from './dom';
 import { MAPS, type MapType } from '../data/map';
 import { type Fighter, lineupHtml } from './lineup';
-import { Lobby, mapPicture, type MatchChoice } from './lobby';
+import { Lobby, type MatchChoice } from './lobby';
+import { closePicker, mapPicture } from './setup';
 import { mountFlags } from './waveFlags';
 
 /** Füllt den Ladebalken. */
@@ -161,6 +162,7 @@ export class Menu {
 
   /** Einen Schritt zurück: Laden abbrechen, eine Seite zurück, weiterspielen oder zum Hauptmenü. false = schon ganz am Anfang. */
   stepBack(): boolean {
+    if (closePicker()) return true;
     if (this.root.hidden) return false;
     if (this.loadingNow) {
       if (!this.started) return false;
@@ -173,6 +175,7 @@ export class Menu {
   }
 
   private show(path: string[]): void {
+    closePicker();
     this.path = path;
     const name = path.at(-1)!;
     setText(byId('soon'), '');
