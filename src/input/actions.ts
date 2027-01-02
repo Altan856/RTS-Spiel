@@ -32,6 +32,7 @@ import { atShore, canBoard, capacityOf, freeRoom, isHouse, isInfantry, ownerOf }
 import { isLandingCraft } from '../sim/landing';
 import { WALLS } from '../data/walls';
 import { nextFacing } from '../core/facing';
+import { hullEnds, toLine } from '../core/hull';
 import { } from '../sim/march';
 import { isHurt, mendsAt } from '../sim/mend';
 import type { Building, Entity, House, Unit } from '../sim/types';
@@ -293,8 +294,12 @@ export class Actions {
     const [y0, y1] = [Math.min(box.y0, box.y1), Math.max(box.y0, box.y1)];
     const inside = this.session.world.units.filter((u) => {
       if (u.team !== HUMAN || onDeck(u) || u.def.hauler) return false;
-      const [x, y] = this.stage.toScreen(u.x, u.y + 0.8, u.z);
-      return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+      // Bei Schiffen genügt es, Bug, Mitte oder Heck einzufangen
+      const spots = u.def.armor === 'ship' ? [[u.x, u.z] as const, ...hullEnds(u)] : [[u.x, u.z] as const];
+      return spots.some(([sx, sz]) => {
+        const [x, y] = this.stage.toScreen(sx, u.y + 0.8, sz);
+        return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+      });
     });
     // Sammler nur, wenn keine Kampfeinheit im Rahmen ist.
     const fighters = inside.filter((u) => u.def.weapon);
@@ -316,8 +321,7 @@ export class Actions {
       const tall = u.def.armor === 'infantry' ? 2.1 : 1.5;
       const [x0, y0] = this.stage.toScreen(u.x, u.y, u.z);
       const [x1, y1] = this.stage.toScreen(u.x, u.y + tall, u.z);
-      const t = Math.min(1, Math.max(0, ((px - x0) * (x1 - x0) + (py - y0) * (y1 - y0)) / Math.max(1, (x1 - x0) ** 2 + (y1 - y0) ** 2)));
-      const d = Math.hypot(px - x0 - (x1 - x0) * t, py - y0 - (y1 - y0) * t) - u.radius * this.stage.pixelsPerUnit * 0.75;
+      const d = u.def.armor === 'ship' ? this.toHull(u, px, py) : toLine(px, py, x0, y0, x1, y1) - u.radius * this.stage.pixelsPerUnit * 0.75;
       if (d > margin) continue;
       const wanted = commanding === this.isFoe(u);
       const score = Math.max(0, d) + (wanted ? 0 : 7);
@@ -330,6 +334,14 @@ export class Actions {
       if (isSeen(world, b) && Math.abs(g.x - b.x) < r + 0.6 && g.z > b.z - r - 2.5 && g.z < b.z + r + 0.6) return b;
     }
     return nearest;
+  }
+
+  /** Bildpunkte bis zur Bordwand, 0 und weniger = auf dem Schiff. Gemessen an der Mittellinie vom Heck bis zum Bug. */
+  private toHull(u: Unit, px: number, py: number): number {
+    const [bow, stern] = hullEnds(u);
+    const [x0, y0] = this.stage.toScreen(stern[0], u.y + 1, stern[1]);
+    const [x1, y1] = this.stage.toScreen(bow[0], u.y + 1, bow[1]);
+    return toLine(px, py, x0, y0, x1, y1) - (u.def.body.width / 2) * this.stage.pixelsPerUnit;
   }
 
   /** Langes Drücken: Steckbrief der Einheit oder des Gebäudes unter dem Zeiger. false = dort ist nichts. */

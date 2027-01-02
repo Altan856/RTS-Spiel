@@ -55,7 +55,7 @@ export const VOICES: Record<Speaker, Record<Line, readonly string[]>> = {
 export const ANNOUNCER = {
   gebaut: 'Bau abgeschlossen.', einheit: 'Einheit bereit.', angriff: 'Unsere Basis wird angegriffen!', truppen: 'Unsere Einheiten werden angegriffen!', luft: 'Achtung, feindliche Flugzeuge!',
   geld: 'Nicht genug Vorräte.', strom: 'Wir brauchen mehr Energie.', super: 'Superwaffe bereit.', superfeind: 'Achtung! Der Gegner setzt eine Superwaffe ein!', rang: 'Beförderung. Neuer Generalspunkt.',
-  forschung: 'Forschung abgeschlossen.', verloren: 'Gebäude verloren.', sieg: 'Gegner vernichtet. Der Sieg ist unser!', niederlage: 'Wir haben verloren.', start: 'Willkommen zurück, General.', stellung: 'Stellung eingenommen.',
+  forschung: 'Forschung abgeschlossen.', verloren: 'Gebäude verloren.', sieg: 'Wir haben gewonnen! Der Sieg ist unser!', niederlage: 'Wir haben verloren.', start: 'Willkommen zurück, General.', stellung: 'Stellung eingenommen.',
 } as const;
 export type Announcement = keyof typeof ANNOUNCER;
 /** Dieselbe Ansage frühestens nach so vielen Sekunden wieder, und so viel Pause zwischen zwei verschiedenen. */

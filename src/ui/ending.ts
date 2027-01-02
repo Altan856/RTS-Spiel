@@ -12,6 +12,14 @@ export function showEnding(won: boolean, country: CountryType, line: string, ski
   mountFlags(box);
 }
 
+/** Schnitt zur Parade: kurzes Schwarz, danach ein schmales Banner oben, damit man die Kolonne ganz sieht. */
+export function showParade(country: CountryType): void {
+  const box = byId('ending');
+  box.className = 'parade';
+  box.innerHTML = `<header><canvas data-flag="${country}" data-still></canvas><div><h2>Wir haben gewonnen!</h2><p>Siegesparade: ${COUNTRIES[country].name}</p></div></header><b></b>`;
+  mountFlags(box);
+}
+
 export function hideEnding(): void {
   const box = byId('ending');
   box.hidden = true;

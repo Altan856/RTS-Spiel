@@ -12,15 +12,20 @@ import { RunwayLights } from './runwayLights';
 import { Forklifts } from './forklifts';
 import { Searchlights } from './searchlights';
 import { facingAngle } from '../core/facing';
-import { wrapAngle } from '../core/math';
+import { hullOutline } from '../core/hull';
+import { lerpAngle, wrapAngle } from '../core/math';
+import { SEA_LEVEL } from '../data/map';
+import type { UnitType } from '../data/units';
 import * as THREE from 'three';
 import type { Session } from '../app/session';
 import type { Look } from '../data/construction';
-import { COUNTRIES } from '../data/countries';
+import type { Route } from '../app/paradeRoute';
+import { COUNTRIES, type CountryType } from '../data/countries';
+import type { Parade } from './parade';
 import { CLIMATES } from '../data/climate';
 import { heightAt, MAP, mapType } from '../map/terrain';
 import { whyNotHere } from '../sim/placement';
-import type { GameEvent, World } from '../sim/types';
+import type { GameEvent, Unit, World } from '../sim/types';
 import { Effects, type ExplosionListener } from './effects';
 import { EntityRenderer } from './entities';
 import { ContactShadows } from './contact';
@@ -62,6 +67,7 @@ export class GameView {
   private readonly effects: Effects;
   private readonly entities: EntityRenderer;
   private readonly rings: InstanceBatch;
+  private readonly ringPaint = new THREE.MeshBasicMaterial({ color: '#9ff0b0', transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
   private readonly contacts: ContactShadows;
   private readonly yards: Yards;
   private readonly foundations: Foundations;
@@ -117,9 +123,7 @@ export class GameView {
     this.rings = new InstanceBatch(
       scene,
       new THREE.RingGeometry(0.86, 1, 36).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({
-        color: '#9ff0b0', transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
-      }),
+      this.ringPaint,
       { renderOrder: 2 },
     );
   }
@@ -184,8 +188,28 @@ export class GameView {
     this.effects.doom(x, z);
   }
 
+  /** Siegesparade: Die Straße wird geräumt, Balken und Zeichen über den Einheiten verschwinden. */
+  startParade(w: World, route: Route, country: CountryType): Parade {
+    const { x, z, dx, dz, half } = route;
+    this.streets.closed = (px, pz) => Math.abs((px - x) * dx + (pz - z) * dz) < 60 && Math.abs((pz - z) * dx - (px - x) * dz) < half + 2.6;
+    this.plain = true;
+    // Auf offenem Land sind Gras und Bäume für den Umzug plattgefahren
+    if (!route.street) for (let s = -40; s <= 32; s += 4) {
+      this.grass.press(x + dx * s, z + dz * s, half + 2, 1);
+      this.scenery.blast(x + dx * s, z + dz * s, half + 1.5);
+    }
+    return this.entities.startParade(this.stage.scene, w, route, country);
+  }
+  endParade(): void {
+    this.entities.endParade();
+    this.streets.closed = null;
+    this.plain = false;
+  }
+  private plain = false;
+
   /** Nach dem Wechsel zu einer anderen Welt aufrufen. */
   reset(): void {
+    this.endParade();
     this.effects.clear();
     this.streets.reset();
     this.scenery.reset();
@@ -283,7 +307,7 @@ export class GameView {
     this.foundations.draw(w, looks, this.stage.inView);
     this.birds.draw(dt, this.stage.inView);
     this.crowd?.setQuality(this.stage.quality);
-    this.crowd?.draw(w, dt, this.stage.inView, this.stage.look, this.stage.distance);
+    if (!this.plain) this.crowd?.draw(w, dt, this.stage.inView, this.stage.look, this.stage.distance);
     this.lamps.draw(w, alpha, this.stage.inView, this.streets.lanterns(), this.streets.headlights());
     this.runways.draw(w, dt, alpha, this.stage.inView);
     this.trenches.draw(w, this.stage.inView);
@@ -295,13 +319,20 @@ export class GameView {
     const turn = this.frames++ % WARM_EVERY === 0;
     if (this.warmAll || this.frames % WANTED_EVERY === 1) this.wanted = this.modelsIn(w);
     this.warmUp.render(this.warmAll ? Infinity : turn ? 1 : 0, this.wanted, () => this.stage.render(), this.warmAll);
-    drawOverlay(this.overlay, this.stage, s, dt, alpha);
+    if (this.plain) this.overlay.clear();
+    else drawOverlay(this.overlay, this.stage, s, dt, alpha);
   }
 
   private drawRings(s: Session, alpha: number): void {
     this.rings.begin();
     const marked = s.hovered && !s.hovered.dead && !s.selection.has(s.hovered) ? [...s.selection, s.hovered] : s.selection;
+    for (const b of this.hullRings.values()) b.begin();
     for (const e of marked) {
+      // Um ein Schiff läuft die Markierung an der ganzen Bordwand entlang
+      if (e.kind === 'unit' && e.def.armor === 'ship') {
+        this.hullRing(e).push(pose(e.prevX + (e.x - e.prevX) * alpha, SEA_LEVEL + 0.3, e.prevZ + (e.z - e.prevZ) * alpha, 1, 1, 1, 0, lerpAngle(e.prevHeading, e.heading, alpha)));
+        continue;
+      }
       const building = e.kind === 'building';
       // Der Transportflugplatz ist so groß, dass ein Ring alles verdecken würde
       if (building && e.def.hub) continue;
@@ -313,6 +344,23 @@ export class GameView {
       this.rings.push(pose(x, y + 0.2, z, r, 1, r));
     }
     this.rings.end();
+    for (const b of this.hullRings.values()) b.end();
+  }
+
+  private readonly hullRings = new Map<UnitType, InstanceBatch>();
+  private hullRing(u: Unit): InstanceBatch {
+    let b = this.hullRings.get(u.type);
+    if (!b) {
+      const { width, length } = u.def.body;
+      const band = Math.max(0.3, width * 0.07);
+      const [inner, outer] = [hullOutline(width, length, 0.5), hullOutline(width, length, 0.5 + band)];
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([...inner, ...outer].flatMap(([x, z]) => [x, 0, z]), 3));
+      const n = inner.length;
+      g.setIndex(inner.flatMap((_, i) => [i, n + i, (i + 1) % n, (i + 1) % n, n + i, n + ((i + 1) % n)]));
+      this.hullRings.set(u.type, (b = new InstanceBatch(this.stage.scene, g, this.ringPaint, { renderOrder: 2 })));
+    }
+    return b;
   }
 
   /** Durchsichtige Vorschau beim Platzieren eines Gebäudes. */

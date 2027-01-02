@@ -1,7 +1,10 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
 
 import { WORLD } from '../map/terrain';
-import { hideEnding, showEnding } from '../ui/ending';
+import { PARADE } from '../data/parade';
+import type { Parade } from '../render/parade';
+import { planRoute } from './paradeRoute';
+import { hideEnding, showEnding, showParade } from '../ui/ending';
 import { parkedFlight } from '../sim/jets';
 import { spawnUnit } from '../sim/world';
 import { Recorder } from './recorder';
@@ -46,7 +49,7 @@ import { MAPS, type MapType } from '../data/map';
 import { CAMPAIGNS, CHALLENGE } from '../data/missions';
 import { createMission, missionOf } from '../sim/mission';
 import { ladder, type Ladder, missionWon, saveLadder } from './progress';
-import { freeUnused, loadFleet, hasFleet, hasTown, loadLook, loadTown, type ModelAssets } from '../render/models/assets';
+import { freeUnused, loadFleet, hasFleet, hasTown, loadFolk, loadLook, loadTown, type ModelAssets } from '../render/models/assets';
 import { Pictures, renderLoads, renderThumbnails } from '../render/thumbnails';
 import { setTeamColors } from '../render/surface';
 import { GameView } from '../render/view';
@@ -769,7 +772,7 @@ export class Game {
   }
 
   /** Schlussszene: wohin die Kamera gleitet, wie lange sie läuft und was noch kommt. */
-  private ending: { x: number; z: number; won: boolean; age: number; next: number; flown: boolean } | null = null;
+  private ending: { x: number; z: number; won: boolean; age: number; next: number; flown: boolean; /** undefined = kommt noch, null = dafür ist kein Platz. */ parade?: { show: Parade; session: Session; since: number } | null } | null = null;
 
   /** Gewonnen: zu den eigenen Truppen. Verloren: zurück zur brennenden Basis. */
   private beginEnding(): void {
@@ -782,6 +785,8 @@ export class Game {
     const heart = won ? own.reduce<Unit | null>((best, u) => (!best || near(u) > near(best) ? u : best), null) : null;
     this.ending = { x: heart?.x ?? hx, z: heart?.z ?? hz, won, age: 0, next: 0.8, flown: false };
     this.endIn = ENDING.seconds;
+    // Die Bewohner sind auf Karten ohne Stadt noch nicht geladen
+    if (won) void loadFolk(this.models).catch(() => undefined);
     this.session.selection.clear();
     this.actions.cancel();
     this.toast.hide();
@@ -791,8 +796,43 @@ export class Game {
     this.resize();
   }
 
+  /** Schnitt vom Schlachtfeld zur Siegesparade. */
+  private beginParade(e: NonNullable<Game['ending']>): void {
+    const { stage } = this.view;
+    const w = this.session.world;
+    const route = planRoute(w, e, stage.height > stage.width);
+    e.parade = null;
+    if (!route) return;
+    const country = w.countries[HUMAN];
+    const show = this.view.startParade(w, route, country);
+    // Gezeichnet wird eine eigene kleine Welt, die echte bleibt, wie sie ist. Auch im Mehrspieler gefahrlos
+    e.parade = { show, session: Object.assign(Object.create(this.session) as Session, { world: show.world }), since: 0 };
+    [stage.look.x, stage.look.z, stage.distance] = [route.x - route.dx * PARADE.camera.upstream, route.z - route.dz * PARADE.camera.upstream, PARADE.camera.from];
+    stage.shake = 0;
+    this.endIn = PARADE.seconds;
+    showParade(country);
+    this.audio.startMusic(country);
+    this.audio.play('cheer');
+    this.audio.announce('sieg');
+  }
+
   private playEnding(e: NonNullable<Game['ending']>, dt: number): void {
     const { stage } = this.view;
+    if (e.won && e.parade === undefined && e.age > PARADE.after) this.beginParade(e);
+    if (e.parade) {
+      const p = e.parade;
+      p.since += dt;
+      p.show.move(dt);
+      const C = PARADE.camera;
+      stage.distance = C.from + (C.to - C.from) * Math.min(1, p.since / PARADE.seconds);
+      // Hochkant braucht es mehr Abstand, sonst fehlen die Zuschauer am Rand
+      if (stage.height > stage.width) stage.distance *= C.tall;
+      if (p.since > e.next) {
+        e.next = p.since + 1.1 + Math.random();
+        this.view.salute(stage.look.x, stage.look.z - 10);
+      }
+      return;
+    }
     const share = 1 - Math.exp(-dt * ENDING.glide);
     stage.look.x += (e.x - stage.look.x) * share;
     stage.look.z += (e.z - stage.look.z) * share;
@@ -804,6 +844,7 @@ export class Game {
       else this.view.doom(e.x, e.z);
     }
     // Der Sieger schickt eine Staffel im Tiefflug darüber. Im Mehrspieler nicht, dort rechnen beide Geräte dieselbe Welt
+    if (e.won && e.parade === undefined) return;
     if (e.flown || e.age < ENDING.flyby || this.session.lock) return;
     e.flown = true;
     const w = this.session.world;
@@ -821,7 +862,12 @@ export class Game {
     }
   }
 
+  /** Der Sieg ist schon angesagt. */
+  private paraded = false;
+
   private finish(): void {
+    this.paraded = Boolean(this.ending?.parade);
+    this.view.endParade();
     this.ending = null;
     hideEnding();
     if (this.training) {
@@ -876,7 +922,7 @@ export class Game {
   private showResult(title: string, text: string): void {
     this.endProbe();
     this.session.mode = 'end';
-    if (this.session.world.result) this.audio.announce(wonBy(this.session.world, HUMAN) ? 'sieg' : 'niederlage');
+    if (this.session.world.result && !this.paraded) this.audio.announce(wonBy(this.session.world, HUMAN) ? 'sieg' : 'niederlage');
     this.session.world.revealAll = true;
     this.session.selection.clear();
     this.audio.enabled = false;
@@ -911,6 +957,7 @@ export class Game {
     this.lastAlarm = -99;
     setTeamColors(w.colors);
     w.emit = (e) => this.handle(e);
+    this.paraded = false;
     this.view.reset();
     this.tape.reset();
     this.ending = null;
@@ -1048,7 +1095,8 @@ export class Game {
     if (this.session.lock) this.stepNet(this.session.lock);
     while (!this.session.lock && this.accumulator >= TICK) {
       this.accumulator -= TICK;
-      if (this.probe?.phase.frozen) continue;
+      // Während der Parade ruht das Schlachtfeld
+      if (this.probe?.phase.frozen || this.ending?.parade) continue;
       this.benchmark?.beforeStep();
       this.showcase?.beforeStep();
       step(this.session.world);
@@ -1064,14 +1112,14 @@ export class Game {
       this.minimap.draw();
       this.heat = this.battleHeat();
       const { look, distance } = this.view.stage;
-      this.audio.setLoops(ambience(this.session.world, { ...look, range: distance * 1.1 + 20 }, this.heat));
+      this.audio.setLoops(this.ending?.parade ? { 'l-panzer': 0.75, 'l-duese': 0.25 } : ambience(this.session.world, { ...look, range: distance * 1.1 + 20 }, this.heat));
       this.hearBuilders();
       this.hearDistress();
       if (this.perf.visible) this.updatePerfPanel();
     }
     this.audio.updateMusic(this.heat, dt);
     // Bewegungen und Effekte laufen im selben Tempo wie die Simulation.
-    if (!this.probe?.phase.blank) this.view.draw(this.session, dt * this.session.world.speed, this.accumulator / TICK);
+    if (!this.probe?.phase.blank) this.view.draw(this.ending?.parade?.session ?? this.session, dt * this.session.world.speed, this.accumulator / TICK);
     if (this.probe) {
       const now = this.probe.frame(elapsed, simulated - started, performance.now() - simulated);
       if (now === 'wechsel') this.showProbe();

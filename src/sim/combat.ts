@@ -8,6 +8,7 @@ import { EVENT_RULES } from '../data/variety';
 import { isEvent } from './variety';
 import { soundSirens } from './warning';
 import { clamp, lerp, sq, turnTowards, wrapAngle } from '../core/math';
+import { hullGap } from '../core/hull';
 import { FLIGHT } from '../data/airfield';
 import { WALLS } from '../data/walls';
 import { ALERT, CRASH, DAMAGE_STAGES, FACING, FLARES, FOCUS, GARRISON, GUARD, RANKS, RULES, TRANSPORT, WRECKS, MARKING } from '../data/rules';
@@ -282,12 +283,12 @@ export function stepProjectiles(w: World, dt: number): void {
       const flying = p.target.kind === 'unit' && armorOf(p.target) === 'air';
       // Auch knapp daneben kostet: Splitter treffen das Flugzeug
       if (p.lost && flying && !p.target.dead && isHoming(p.kind)) damageEntity(w, p.target, p.damage * (p.wide ? AIR_DEFENCE.splinter : AIR_DEFENCE.lured), p.kind, p.source);
-      const struck = !p.lost && !p.target.dead && Math.hypot(p.target.x - p.targetX, p.target.z - p.targetZ) < p.target.radius + 1.6;
+      const struck = strikes(p);
       if (struck && p.jams) p.target.stun = Math.max(p.target.stun, p.jams);
       if (struck && p.kind === 'torpedo') tearOpen(w, p.target as Unit, p.source.team);
       if (struck && fatal(w, p.target, p.kind, p.damage, p.yaw)) annihilate(w, p.target as Unit, p.kind, p.source);
       if (p.splash && !flying) splash(w, p.targetX, p.targetZ, p.splash, p.damage * luck(w, p), p.kind, p.source);
-      else if (!p.lost && !p.target.dead && Math.hypot(p.target.x - p.targetX, p.target.z - p.targetZ) < p.target.radius + 1.6) {
+      else if (strikes(p)) {
         damageEntity(w, p.target, p.damage * luck(w, p), p.kind, p.source);
       }
       continue;
@@ -412,8 +413,14 @@ function counter(w: World, p: Projectile, u: Unit): void {
   w.emit({ type: 'flare', unit: u, dodge: !flare });
 }
 
+const isHull = (t: Entity): boolean => t.kind === 'unit' && t.def.armor === 'ship';
+/** Liegt der Einschlag am Ziel? */
+const strikes = (p: Projectile): boolean => !p.lost && !p.target.dead && (isHull(p.target) ? hullGap(p.target as Unit, p.targetX, p.targetZ) : Math.hypot(p.target.x - p.targetX, p.target.z - p.targetZ) - p.target.radius) < 1.6;
+
 /** Abstand einer Explosion vom Ziel, etwas nach innen gerechnet. Gebäude sind eckig, auch an der Ecke zählt der Weg bis zur Wand. */
 function blastDistance(t: Entity, x: number, z: number): number {
+  // Ein Schiff ist lang: Ein Einschlag am Bug zählt genauso wie einer in der Mitte
+  if (isHull(t)) return hullGap(t as Unit, x, z);
   const inner = t.radius * 0.7;
   if (t.kind === 'building') return Math.hypot(Math.max(0, Math.abs(t.x - x) - inner), Math.max(0, Math.abs(t.z - z) - inner));
   return Math.max(0, Math.hypot(t.x - x, t.z - z) - inner);

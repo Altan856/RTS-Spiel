@@ -188,6 +188,11 @@ const TOWNSFOLK = ['passant', 'passantin', 'geschaeftsmann'];
 export const hasTown = (assets: ModelAssets): boolean => TOWN_HOUSES[0]! in assets.models;
 /** Liefert, was neu dazukam. null = war schon da. */
 export const loadTown = (assets: ModelAssets, progress: Progress): Promise<Map<string, Model> | null> => (hasTown(assets) ? Promise.resolve(null) : shared('stadt', progress, (tell) => fetchTown(assets, tell)));
+/** Nur die Leute, für die Siegesparade auf Karten ohne Stadt. */
+export const loadFolk = (assets: ModelAssets): Promise<void> => (assets.townsfolk ? Promise.resolve() : shared('leute', () => undefined, async () => {
+  const models = await Promise.all(TOWNSFOLK.map((t) => loadModel(t)));
+  assets.townsfolk ??= models.map((m) => bakeSkeleton(m, assets.soldiers.schuetze));
+}));
 async function fetchTown(assets: ModelAssets, progress: Progress): Promise<Map<string, Model>> {
   const all = assets.models as Record<string, Model>;
   let done = 0;

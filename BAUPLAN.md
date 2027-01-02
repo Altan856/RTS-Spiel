@@ -373,6 +373,9 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 260. Transporter und Spähwagen: jedes Land mit eigener Form
 - [x] 262. Sammler, Bulldozer und Panzer: jedes Land mit eigener Form
 - [x] 263. Flughäfen stehen eben auf einem Betonfundament, Ladebildschirm füllt das Handy
+- [x] 265. Schiffe nehmen am ganzen Rumpf Schaden, Antippen und Markierung passen zur Schiffsform
+- [x] 266. Siegesparade mit schweren Panzern, Soldaten, Jets und jubelnden Bewohnern
+- [ ] 267. Realistische Bilder für Panzer und Flugzeuge in den Knöpfen (Prompts und Vorlagen sind beim Projektinhaber)
 - [x] 264. Fernrakete, Fernabwehr und Hagelfänger: jedes Land mit eigener Form
 - [x] 255. Eigene Bilder für alle 39 Generäle, auf der Startseite, beim Laden und in der Auswahl
 - [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten

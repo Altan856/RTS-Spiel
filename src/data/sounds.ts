@@ -27,6 +27,8 @@ const one = (clip: string, gain: number, rest: Partial<SoundDef> & { rate?: numb
 };
 
 export const SOUNDS = {
+  /** Jubelnde Menge bei der Siegesparade. */
+  cheer: one('jubel', 0.9, { gap: 5 }),
   // Waffen
   mg: one('mg', 0.46, { gap: 0.05 }),
   gatling: one('gatling', 0.55, { gap: 0.055 }),

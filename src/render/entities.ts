@@ -1,5 +1,7 @@
 /** Zeichnet alle Einheiten, Gebäude, Wracks und Jets. Gleiche Modelle liegen in gemeinsamen Stapeln. */
 import { BaseLife } from './baseLife';
+import { Parade } from './parade';
+import type { Route } from '../app/paradeRoute';
 import { SHOCK } from '../data/animation';
 import { WALL_BLAST } from '../data/animation';
 import { WallBlast } from './wallBlast';
@@ -554,6 +556,21 @@ export class EntityRenderer {
     this.reacts.set(u, { clip: 'taumeln', until: this.time + S.seconds, next: this.time + S.seconds });
   }
 
+  private parade: Parade | null = null;
+  /** Stellt die Siegesparade auf. Ab dann wird ihre Welt gezeichnet. */
+  startParade(scene: THREE.Scene, w: World, route: Route, country: CountryType): Parade {
+    this.endParade();
+    return (this.parade = new Parade(scene, w, route, country, this.assets.townsfolk ?? [], {
+      people: (team, type) => this.soldierOf(team, type),
+      cloth: (c, x, y, z, scale, wind) => this.flags.cloth(c, x, y, z, scale, wind),
+      smoke: (x, y, z, color) => this.effects.paradeSmoke(x, y, z, color),
+    }));
+  }
+  endParade(): void {
+    this.parade?.dispose();
+    this.parade = null;
+  }
+
   update(w: World, dt: number, alpha: number): void {
     this.time += dt;
     for (const s of [this.burners, this.bowWaves, this.signals]) s.tick(this.time);
@@ -569,7 +586,8 @@ export class EntityRenderer {
     this.wakes.begin(dt);
     this.flags.begin(dt);
     for (const h of w.houses) if (this.inView(h.x, h.z)) this.drawHouse(h);
-    this.baseLife.draw(w, this.inView, this.distance, dt);
+    if (this.parade) this.parade.draw(dt, this.inView);
+    else this.baseLife.draw(w, this.inView, this.distance, dt);
     for (const c of w.variety?.crates ?? []) {
       const high = (c.lands - w.time) * PARACHUTE.crateFall;
       if (high > 0) this.openChute(0, pose(c.x, heightAt(c.x, c.z) + high + PARACHUTE.above + 1.2, c.z, PARACHUTE.size * 1.1, PARACHUTE.size * 1.1, PARACHUTE.size * 1.1, 0, c.id, Math.sin(this.time * 2) * PARACHUTE.swing));

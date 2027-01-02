@@ -10,7 +10,8 @@ import { EVENT_RULES, ZONES } from '../data/variety';
 import { crewOf } from '../sim/carrier';
 import { at } from '../core/facing';
 import type { Session } from '../app/session';
-import { clamp, lerp } from '../core/math';
+import { hullEnds } from '../core/hull';
+import { clamp, lerp, lerpAngle } from '../core/math';
 import { BUILDINGS } from '../data/buildings';
 import { RAMP, SHIELDS } from '../data/missiles';
 import { intrudersOf } from '../app/intruders';
@@ -42,6 +43,10 @@ export class Overlay {
     this.canvas.width = width * ratio;
     this.canvas.height = height * ratio;
     this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  }
+
+  clear(): void {
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
 }
 
@@ -88,7 +93,8 @@ function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: 
   if (x < -40 || x > stage.width + 40 || y < -20 || y > stage.height + 20) return;
 
   const building = e.kind === 'building';
-  const width = Math.max(building ? 44 : 18, e.radius * 2 * stage.pixelsPerUnit * (building ? 0.7 : 0.85));
+  const ship = e.kind === 'unit' && e.def.armor === 'ship';
+  const width = Math.max(building ? 44 : 18, (ship ? e.def.body.length * 0.5 : e.radius * 2 * (building ? 0.7 : 0.85)) * stage.pixelsPerUnit);
   const health = clamp(e.hp / e.maxHp, 0, 1);
   if (selected || damaged || unfinished) {
     ctx.fillStyle = BAR_BACK;
@@ -186,11 +192,19 @@ function drawMarked(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, alp
     if (!u.marked || u.dead || w.time > u.marked.until || u.marked.side !== w.sides[HUMAN] || !isSeen(w, u)) continue;
     const [x, y] = stage.toScreen(lerp(u.prevX, u.x, alpha), u.y + 0.8, lerp(u.prevZ, u.z, alpha));
     if (x < -20 || x > stage.width + 20 || y < -20 || y > stage.height + 20) continue;
-    const r = Math.max(9, u.radius * 1.3 * stage.pixelsPerUnit);
+    // Um ein Schiff passt die Klammer vom Bug bis zum Heck
+    let [w2, h2, cx, cy] = [0, 0, x, y].map((v, i) => (i < 2 ? Math.max(9, u.radius * 1.3 * stage.pixelsPerUnit) : v)) as [number, number, number, number];
+    if (u.def.armor === 'ship') {
+      const ends = hullEnds(u, lerp(u.prevX, u.x, alpha), lerp(u.prevZ, u.z, alpha), lerpAngle(u.prevHeading, u.heading, alpha)).map(([ex, ez]) => stage.toScreen(ex, u.y + 1.5, ez));
+      const [bow, stern] = ends as [[number, number], [number, number]];
+      const rim = u.def.body.width * 0.62 * stage.pixelsPerUnit;
+      [w2, h2, cx, cy] = [Math.abs(bow[0] - stern[0]) / 2 + rim, Math.abs(bow[1] - stern[1]) / 2 + rim, (bow[0] + stern[0]) / 2, (bow[1] + stern[1]) / 2];
+    }
+    const arm = Math.min(w2, h2) * 0.5;
     for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-      ctx.moveTo(x + a * r, y + b * r * 0.5);
-      ctx.lineTo(x + a * r, y + b * r);
-      ctx.lineTo(x + a * r * 0.5, y + b * r);
+      ctx.moveTo(cx + a * w2, cy + b * (h2 - arm));
+      ctx.lineTo(cx + a * w2, cy + b * h2);
+      ctx.lineTo(cx + a * (w2 - arm), cy + b * h2);
     }
   }
   ctx.stroke();

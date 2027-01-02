@@ -1290,6 +1290,51 @@
   text-shadow: 0 2px 8px #000;
   animation: einschlag 0.6s 1.2s ease-out backwards;
 }
+/* Siegesparade: Banner oben, das Bild darunter bleibt frei */
+#ending.parade {
+  display: block;
+}
+#ending.parade > b {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  pointer-events: none;
+  animation: schnitt 0.9s ease-out forwards;
+}
+@keyframes schnitt {
+  30% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+#ending.parade header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 2vw, 26px);
+  padding: max(14px, env(safe-area-inset-top)) 16px clamp(26px, 5vh, 46px);
+  background: linear-gradient(rgb(4 10 12 / 0.88), rgb(4 10 12 / 0.62) 62%, transparent);
+}
+#ending.parade canvas {
+  flex: none;
+  width: clamp(84px, 11vw, 168px);
+  animation: none;
+}
+#ending.parade h2 {
+  margin: 0;
+  font-size: clamp(25px, 4.4vw, 62px);
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0.01em;
+  text-wrap: balance;
+}
+#ending.parade p {
+  margin: 4px 0 0;
+  font-size: clamp(14px, 1.6vw, 22px);
+  text-align: left;
+}
 /* Verloren: Die Welt verliert ihre Farbe, und die Flagge fällt */
 #ending.lost {
   backdrop-filter: grayscale(0.75) brightness(0.72);

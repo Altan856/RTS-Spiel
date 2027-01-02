@@ -1248,6 +1248,11 @@ export class Effects {
     this.onExplosion(px, pz, 0.35, true);
   }
 
+  /** Farbiger Rauch hinter den Jets der Siegesparade. */
+  paradeSmoke(x: number, y: number, z: number, [r, g, b]: readonly [number, number, number]): void {
+    this.smoke.add(x + mid() * 0.4, y + mid() * 0.3, z + mid() * 0.4, mid() * 0.5, mid() * 0.3, mid() * 0.5, 1.2 + rnd() * 0.5, 0.5, 2, [r, g, b, 0.66]);
+  }
+
   /** Letzte Explosionen in der gefallenen Basis. */
   doom(x: number, z: number): void {
     const [px, pz] = [x + mid() * 30, z + mid() * 26];

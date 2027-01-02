@@ -1,5 +1,6 @@
 /** Verstrahlte, brennende und vergiftete Gebiete. Sie schaden allen, die darin stehen, und vergehen mit der Zeit. */
 import { HAZARD_TICK, HAZARDS } from '../data/superweapons';
+import { hullGap } from '../core/hull';
 import { damageRaw } from './combat';
 import type { World } from './types';
 
@@ -17,7 +18,7 @@ export function stepHazards(w: World, dt: number): void {
     let worst = 0;
     let team = u.team;
     for (const h of w.hazards) {
-      if (!near(u, h)) continue;
+      if (u.def.armor === 'ship' ? hullGap(u, h.x, h.z) >= h.radius : !near(u, h)) continue;
       const d = HAZARDS[h.kind][u.def.armor === 'infantry' ? 'infantry' : 'vehicle'] * Math.min(1, h.left / 8);
       if (d > worst) [worst, team] = [d, h.team];
     }
