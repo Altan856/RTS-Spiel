@@ -162,6 +162,7 @@ export class Game {
     this.actions = new Actions(this.session, stage, this.audio, {
       toast: (text, info) => this.showToast(text, info),
       refresh: () => this.hud.update(),
+      sideChanged: () => this.changeSide(),
     });
     this.pictures.add('', renderThumbnails(stage.renderer, models));
     this.pictures.loads = renderLoads(stage.renderer);
@@ -277,7 +278,7 @@ export class Game {
         const { look } = this.view.stage;
         [look.x, look.z] = openingView(this.session.world, HUMAN);
         this.play();
-        this.showToast('Sandbox: Karte rechts wählen und auf das Feld tippen. Alles ist kostenlos und sofort da.', true, 8);
+        this.showToast('Sandbox: Karte rechts wählen und auf das Feld tippen. Alles ist kostenlos und sofort da. Mit „Seite wechseln“ steuerst du den Gegner.', true, 8);
         return;
       }
       this.showStart(countries[1]!, generals[1]!);
@@ -346,7 +347,7 @@ export class Game {
    * Holt, was für den Start nötig ist: das eigene Land, dazu Stadt und eigene Flotte, wenn die Karte sie braucht.
    * Dann geht es los. Die Modelle der anderen Länder kommen im Hintergrund nach, bis dahin springen eigene ein.
    */
-  private async whenLoaded(countries: CountryType[], colors: readonly TeamColor[], map: MapType, then: () => void, me: Team = HUMAN, line: { sides?: readonly number[]; generals?: readonly (GeneralType | null)[] } = {}): Promise<void> {
+  private async whenLoaded(countries: CountryType[], colors: readonly TeamColor[], map: MapType, then: () => void, me: Team = 0, line: { sides?: readonly number[]; generals?: readonly (GeneralType | null)[] } = {}): Promise<void> {
     const job = ++this.loading;
     const { models, view, menu } = this;
     const { look } = COUNTRIES[countries[me]!];
@@ -433,6 +434,16 @@ export class Game {
       return true;
     }
     return this.menu.stepBack();
+  }
+
+  /** Sandbox: Bilder, Namen und Karten der Seite zeigen, die jetzt gesteuert wird. */
+  private changeSide(): void {
+    const { look } = COUNTRIES[this.session.world.countries[HUMAN]];
+    if (!this.pictures.has(look) && this.models.looks.has(look)) this.drawPictures(look);
+    this.pictures.look = look;
+    this.minimap.repaint();
+    this.hud.reset();
+    this.hud.showTab('b');
   }
 
   private drawPictures(look: Look): void {
@@ -807,6 +818,8 @@ export class Game {
   }
 
   private enterWorld(w: World): void {
+    // Allein sitzt man immer auf Seite 0, auch wenn in der Sandbox zuletzt der Gegner gesteuert wurde
+    if (!this.link) playAs(0);
     this.armyCall.hide();
     useMap(w.map);
     if (this.view.setMap()) this.minimap.repaint();

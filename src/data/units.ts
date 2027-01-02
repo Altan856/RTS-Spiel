@@ -172,7 +172,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
     weapon: { kind: 'rocket', damage: 88, cooldown: 0.17, range: 25, splash: 2.4, muzzle: { forward: 1, height: -0.2, side: 1.2 } },
   },
   habicht: {
-    name: 'Habicht', text: 'Fliegt hoch, wo ihn nur Flugabwehr und Jäger erreichen, und wirft zwölf Gleitbomben schon weit vor dem Ziel. Zu mehreren stören sie das Radar, begleitende Jäger lenken die Flugabwehr ab. Stark gegen Gebäude und dichte Gruppen, trifft keine Flugzeuge.', cost: 1120, buildTime: 15, hp: 340, speed: 21, radius: 1.6, body: { width: 4.8, length: 5.8 },
+    name: 'Habicht', text: 'Fliegt hoch, wo ihn nur Flugabwehr und Jäger erreichen, und wirft zwölf Gleitbomben schon weit vor dem Ziel. Zu mehreren stören sie das Radar, begleitende Jäger lenken die Flugabwehr ab. Über Gruppen legt er einen Bombenteppich und hält dabei vor. Wer nach dem Abwurf abbiegt, entkommt. Trifft keine Flugzeuge.', cost: 1120, buildTime: 15, hp: 340, speed: 21, radius: 1.6, body: { width: 4.8, length: 5.8 },
     armor: 'air', builtAt: 'flugfeld', requires: 'labor', sight: 13, turnRate: 1.6, jet: { ammo: 12, reloadSeconds: 1 },
     weapon: { kind: 'bomb', damage: 55, cooldown: 0.05, range: 15, splash: 6, spread: 1.8, muzzle: { forward: 0, height: 0 } },
   },

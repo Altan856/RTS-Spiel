@@ -16,12 +16,14 @@ import { destroy } from './combat';
 import { freeSlot, parkedFlight, parkHeading, slotPosition } from './jets';
 import { inOpenSea, whyNotHere } from './placement';
 import type { Building, Team, World } from './types';
-import { createAi, defOf, findEntity, isHuman, spawnBuilding, spawnUnit } from './world';
+import { allied, createAi, defOf, findEntity, isHuman, seatHumans, spawnBuilding, spawnUnit } from './world';
 
 /** Macht aus einer frischen Partie eine Sandbox: aufgedeckt, ohne Sieger, alle Ränge offen, der Gegner schläft. */
 export function openSandbox(w: World): void {
   w.creative = w.sandbox = w.revealAll = true;
   w.truce = 0;
+  // Beide Seiten lassen sich von Hand steuern
+  seatHumans(w, [...w.teams], 0);
   for (const team of w.teams) {
     w.ai[team] = null;
     if (!isHuman(w, team)) continue;
@@ -32,7 +34,7 @@ export function openSandbox(w: World): void {
 
 /** Weckt oder beruhigt die Computergegner. */
 export function wakeFoes(w: World, on: boolean): void {
-  for (const team of w.teams) if (!isHuman(w, team)) w.ai[team] = on ? createAi(w.difficulty) : null;
+  for (const team of w.teams) if (!allied(w, team, 0)) w.ai[team] = on ? createAi(w.difficulty) : null;
 }
 
 /** Baustellen gleich fertigstellen. */
@@ -77,16 +79,16 @@ export function eraseEntity(w: World, id: number): string {
   return '';
 }
 
-/** Jeden Schritt: Kasse voll, Aufträge fertig, Fähigkeiten und Raketen bereit. Gilt nur für den Menschen. */
+/** Jeden Schritt: Kasse voll, Aufträge fertig, Fähigkeiten und Raketen bereit. Gilt für Seiten, die von Hand gesteuert werden, nicht für geweckte Computergegner. */
 export function stepCreative(w: World): void {
   if (!w.creative) return;
   for (const team of w.teams) {
-    if (!isHuman(w, team)) continue;
+    if (!isHuman(w, team) || w.ai[team]) continue;
     w.money[team] = SANDBOX.money;
     for (const p of POWER_TYPES) w.cooldowns[team][p] = 0;
   }
   for (const b of w.buildings) {
-    if (b.dead || !isHuman(w, b.team)) continue;
+    if (b.dead || !isHuman(w, b.team) || w.ai[b.team]) continue;
     if (!b.done) {
       finishNow(w, [b]);
       continue;

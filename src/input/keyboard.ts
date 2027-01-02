@@ -38,7 +38,7 @@ export class KeyboardInput {
     const action = this.keys.actionFor(e.code);
     if (e.code.startsWith('Arrow') || (action && !e.ctrlKey && !e.metaKey && !e.altKey && !this.session.paused)) e.preventDefault();
     // Gruppe merken wie gewohnt mit Strg. Manche Browser behalten Strg + Zahl für sich, dort geht Umschalt.
-    const digit = /^Digit([1-9])$/.exec(e.code);
+    const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (digit && !e.repeat && !e.metaKey && !e.altKey && !this.session.paused) {
       const n = Number(digit[1]);
       e.preventDefault();

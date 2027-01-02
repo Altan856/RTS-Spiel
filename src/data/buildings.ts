@@ -129,7 +129,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     requires: 'kaserne', sight: 25, height: 13.5, warns: 95, guides: { radius: 32, haste: 1.2 },
   },
   mauer: {
-    name: 'Mauer', text: 'Zum Ziehen: je länger, desto teurer. Zu hoch, um darüber zu schießen: Kugeln, Granaten und Lenkraketen des Gegners bleiben darin stecken, nur Artillerie kommt darüber. Auf jedem Stück stehen zwei Soldaten und schießen weiter als am Boden.', cost: 40, size: 1, hp: 820, power: 0, buildTime: 1.1,
+    name: 'Mauer', text: 'Zum Ziehen: je länger, desto teurer. Zu hoch, um darüber zu schießen: Kugeln, Granaten und Lenkraketen des Gegners bleiben darin stecken, nur Artillerie kommt darüber. Auf jedem Stück stehen zwei Soldaten und schießen weiter als am Boden. Die Zinnen halten Kugeln zur Hälfte ab, Scharfschützen, Artillerie und Bomben treffen voll.', cost: 40, size: 1, hp: 820, power: 0, buildTime: 1.1,
     requires: 'kaserne', sight: 3, height: 3.3, shelter: 2,
   },
   bunker: {

@@ -1,4 +1,5 @@
 /** Kampfjets: starten vom Flughafen, fliegen Angriffe im Vorbeiflug und kehren zum Nachladen zurück. */
+import { planCarpet } from './carpet';
 import { DECK, DAMAGE_CONTROL } from '../data/ships';
 import { dropBomb, jettison, stepSortie } from './sorties';
 import { allied, defOf, isHuman, isSeen, atPeace } from './world';
@@ -783,8 +784,24 @@ function attackRun(w: World, u: Unit, dt: number): void {
   const off = Math.abs(wrapAngle(angle - u.heading));
   const aimed = off < 0.32;
   if (u.cooldown > 0 || f.flee || (bombs ? distance > BOMB_RUN.window && (distance > window || off > BOMBING.aim) : f.away || !aimed || distance > weapon.range)) return;
+  // Gezielt wird einmal je Anflug. Auf Gruppen legt er einen Teppich dorthin, wo sie beim Einschlag sein dürften, sonst auf die Stelle, an der das Ziel gerade ist
+  if (bombs && (!f.aim || f.aim.target !== t.id || w.time > f.aim.until)) {
+    const plan = planCarpet(w, u, t, u.heading, f.ammo, BOMBING.glide.seconds + CARPET_RELEASE);
+    if (plan === 'gedeckt') {
+      // Die anderen erledigen das schon: durchziehen, Bomben sparen, noch einmal anfliegen
+      f.away = true;
+      return;
+    }
+    f.aim = { target: t.id, x: plan?.x ?? t.x, z: plan?.z ?? t.z, until: w.time + 3, ...(plan && { carpet: { length: plan.length, width: plan.width, all: plan.bombs, left: plan.bombs } }) };
+  }
+  const carpet = bombs ? f.aim?.carpet : undefined;
+  if (carpet && !carpet.left) {
+    // Die Reihe ist gefallen, mit dem Rest sucht er sich das nächste Ziel
+    if (u.order !== 'attack') u.target = null;
+    return;
+  }
   // Was schon unterwegs ist, reicht: Munition sparen und neues Ziel suchen, außer es wurde ausdrücklich markiert.
-  if (isDoomed(w, t)) {
+  if (!carpet && isDoomed(w, t)) {
     // Raketen: Die übrigen gehen im selben Überflug auf die Nachbarn
     const next = bombs ? null : findTarget(w, u, weapon, weapon.range * 1.1, (o) => o !== t && Math.hypot(o.x - t.x, o.z - t.z) < FLIGHT.shareRadius);
     if (next) {
@@ -801,17 +818,22 @@ function attackRun(w: World, u: Unit, dt: number): void {
     return;
   }
   // Die Bomben fallen in einer Reihe längs der Flugrichtung
+  const aim = f.aim!;
+  const all = carpet?.all ?? u.def.jet!.ammo;
+  const nth = carpet ? all - carpet.left : all - f.ammo - 1;
+  if (carpet) carpet.left--;
+  const along = ((nth + 0.5) / all - 0.5) * (carpet?.length ?? BOMB_RUN.length);
+  // Auf breite Gruppen fallen sie abwechselnd links und rechts der Linie
+  const aside = carpet ? (nth % 2 ? 0.25 : -0.25) * carpet.width : 0;
   const spread = weapon.spread ?? 0;
-  const all = u.def.jet!.ammo;
-  const along = ((all - f.ammo - 0.5) / all - 0.5) * BOMB_RUN.length;
-  // Gezielt wird einmal je Anflug auf die Stelle, an der das Ziel gerade ist. Wer weiterfährt, entkommt den Bomben
-  if (!f.aim || f.aim.target !== t.id || w.time > f.aim.until) f.aim = { target: t.id, x: t.x, z: t.z, until: w.time + 3 };
-  const { aim } = f;
   dropBomb(w, u, { kind: 'jet', damage: weapon.damage, radius: weapon.splash ?? 4, target: t.id },
-    clamp(aim.x + Math.sin(u.heading) * along + w.rng.centered() * spread, 1, WORLD - 1),
-    clamp(aim.z + Math.cos(u.heading) * along + w.rng.centered() * spread, 1, WORLD - 1), BOMBING.glide.seconds);
+    clamp(aim.x + Math.sin(u.heading) * along + Math.cos(u.heading) * aside + w.rng.centered() * spread, 1, WORLD - 1),
+    clamp(aim.z + Math.cos(u.heading) * along - Math.sin(u.heading) * aside + w.rng.centered() * spread, 1, WORLD - 1), BOMBING.glide.seconds);
   w.incoming.set(t.id, (w.incoming.get(t.id) ?? 0) + weapon.damage);
 }
+
+/** Halbe Dauer, in der eine Reihe ausgeklinkt wird. */
+const CARPET_RELEASE = 0.3;
 
 /** Eigene Jäger steigen von selbst auf und fangen feindliche Flugzeuge ab, die sich der Basis nähern. Einmal je Sekunde. */
 export function stepIntercept(w: World): void {

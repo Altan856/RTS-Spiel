@@ -7,7 +7,7 @@ export const COMMAND_HELP: Record<string, { name: string; text: string }> = {
   cDeck: { name: 'Jets steuern', text: 'Wählt statt des Trägers seine Jets. Du kannst sie bewegen, angreifen und Bereiche sichern lassen wie andere Flugzeuge. Stopp schickt sie zurück an Deck.' },
   cSail: { name: 'Schiff fahren', text: 'Für Flugzeugträger. Danach Wasser anklicken, dorthin fährt das Schiff. Ohne diesen Knopf schickst du mit jedem Klick die Jets. Stopp ruft sie zurück.' },
   cEscort: { name: 'Geleit rufen', text: 'Alle deine Kampfschiffe kommen zum gewählten Träger und stellen sich um ihn auf, auch wenn du sie vorher einzeln weggeschickt hast. Sind zwei Träger gewählt, liegen beide in der Mitte.' },
-  cSide: { name: 'Seite wechseln', text: 'Sandbox: Stellt ab jetzt für dich oder für den Gegner auf.' },
+  cSide: { name: 'Seite wechseln', text: 'Sandbox: Steuert ab jetzt den Gegner, noch einmal gedrückt wieder deine Seite. Auswählen, befehlen, bauen, aufstellen: alles geht.' },
   cFoes: { name: 'Computergegner', text: 'Sandbox: Weckt den Computer oder lässt ihn schlafen.' },
   cErase: { name: 'Zerstören', text: 'Sandbox: Danach antippen, was verschwinden soll.' },
   cStance: { name: 'Haltung', text: 'Wechselt zwischen Angreifen, Stellung halten und nur auf Befehl schießen.' },

@@ -1,4 +1,6 @@
 /** Zweite Zeichenfläche über dem 3D-Bild: Lebensbalken, Rangabzeichen, Auswahlrahmen, Zielmarken. */
+import { WALLS } from '../data/walls';
+import { UNITS } from '../data/units';
 import { TOWN_HOLD } from '../data/city';
 import { missionOf, zoneOf } from '../sim/mission';
 import { HUMAN } from '../core/player';
@@ -55,6 +57,7 @@ export function drawOverlay(overlay: Overlay, stage: Stage, s: Session, dt: numb
   drawVariety(ctx, stage, s);
   drawCaptives(ctx, stage, s, alpha);
   drawRallyPoints(ctx, stage, s);
+  drawWatchHealth(ctx, stage, s);
   drawLoads(ctx, stage, s, alpha);
   drawNotes(ctx, stage, s, dt);
   drawMarkers(ctx, stage, s, dt);
@@ -261,12 +264,31 @@ function drawRallyPoints(ctx: CanvasRenderingContext2D, stage: Stage, s: Session
   }
 }
 
+/** Verletzte auf der Mauer: je Soldat ein kleiner Lebensbalken über dem Wehrgang. */
+function drawWatchHealth(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
+  const w = s.world;
+  for (const b of w.buildings) {
+    if (b.type !== 'mauer' || b.dead || !b.occupants.length || !isSeen(w, b)) continue;
+    const share = b.occupants.map((o) => o.hp / UNITS[o.type].hp);
+    if (!share.some((v) => v < 0.99)) continue;
+    const [x, y] = stage.toScreen(b.x, b.y + WALLS.walk + 2.1, b.z);
+    if (x < -40 || x > stage.width + 40 || y < -20 || y > stage.height + 20) continue;
+    share.forEach((v, i) => {
+      const left = x + (i - share.length / 2) * 17 + 1;
+      ctx.fillStyle = 'rgba(0,0,0,.7)';
+      ctx.fillRect(left, y, 15, 4);
+      ctx.fillStyle = v > 0.6 ? '#6fe08a' : v > 0.3 ? '#ffd257' : '#ff6a55';
+      ctx.fillRect(left + 0.5, y + 0.5, 14 * Math.max(0, Math.min(1, v)), 3);
+    });
+  }
+}
+
 /** Wie viele drinsitzen: kleines Schild mit Helm über Fahrzeugen, Hubschraubern, Booten und Bunkern. */
 function drawLoads(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, alpha: number): void {
   const w = s.world;
   for (const e of [...w.units, ...w.buildings]) {
     // Auf der Mauer sieht man die Soldaten selbst
-    if (e.dead || !e.occupants.length || e.type === 'mauer' || !allied(w, e.team, 0)) continue;
+    if (e.dead || !e.occupants.length || e.type === 'mauer' || !allied(w, e.team, HUMAN)) continue;
     const [ex, ez] = e.kind === 'unit' ? [lerp(e.prevX, e.x, alpha), lerp(e.prevZ, e.z, alpha)] : [e.x, e.z];
     const [x, y] = stage.toScreen(ex, e.y + (e.kind === 'building' ? e.def.height + 0.6 : e.def.hauler ? 6.4 : 3.4), ez);
     if (x < -40 || x > stage.width + 40 || y < -20 || y > stage.height + 20) continue;

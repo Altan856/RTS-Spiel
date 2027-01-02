@@ -7,6 +7,7 @@ import { canMarch } from '../sim/march';
 import { FORMATIONS, type Shape, SHAPES } from '../data/rules';
 import { SQUADS, type SquadType } from '../data/squads';
 import { type Kind, KINDS } from './kinds';
+import { playAs } from '../core/player';
 import { HUMAN, type Session, type Tool } from '../app/session';
 import type { GameAudio } from '../audio/audio';
 import type { BuildingType } from '../data/buildings';
@@ -54,6 +55,8 @@ interface Feedback {
   toast(text: string, info?: boolean): void;
   /** Oberfläche sofort an die neue Auswahl anpassen. */
   refresh(): void;
+  /** Sandbox: Ab jetzt wird eine andere Seite gesteuert. */
+  sideChanged(): void;
 }
 
 const ids = (list: { id: number }[]): number[] => list.map((e) => e.id);
@@ -65,6 +68,8 @@ const onDeck = (u: Unit): boolean => u.sortie !== null || u.stray !== undefined 
 export class Actions {
   /** Gespeicherte Gruppen, Nummer 1 bis 9. */
   readonly groups = new Map<number, Unit[]>();
+  /** Sandbox: Gruppen der Seite, die gerade nicht gesteuert wird. */
+  private otherGroups = new Map<number, Unit[]>();
   private lastRecall = { n: 0, time: 0 };
   private lastKind = { kind: '', time: 0 };
   /** Ziel einer Kamerafahrt und wo sie zuletzt stand. */
@@ -81,6 +86,7 @@ export class Actions {
   reset(): void {
     this.glide = null;
     this.groups.clear();
+    this.otherGroups.clear();
   }
 
   /** Gegner sind alle außerhalb des eigenen Bündnisses. */
@@ -376,7 +382,7 @@ export class Actions {
     if (s.tool === 'conjure' && s.conjuring) {
       // Bleibt an: Jeder Tipp stellt noch eine hin
       if (this.command({ type: 'conjure', team: s.side, put: s.conjuring.put, x: ground.x, z: ground.z })) {
-        s.mark(ground.x, ground.z, s.side === HUMAN ? MOVE_MARK : ATTACK_MARK);
+        s.mark(ground.x, ground.z, HUMAN === 0 ? MOVE_MARK : ATTACK_MARK);
         this.audio.play('place');
       }
       return;
@@ -834,10 +840,23 @@ export class Actions {
   /** Sandbox: für mich oder für den Gegner hinstellen. */
   switchSide(): void {
     const s = this.session;
-    const foe = s.world.teams.find((t) => !allied(s.world, t, HUMAN));
+    const foe = s.world.teams.find((t) => !allied(s.world, t, 0));
     if (!s.world.creative || foe === undefined) return;
-    s.side = s.side === HUMAN ? foe : HUMAN;
-    this.ui.toast(s.side === HUMAN ? 'Du stellst jetzt für dich auf' : 'Du stellst jetzt für den Gegner auf', true);
+    const next = HUMAN === 0 ? foe : 0;
+    playAs(next);
+    s.world.viewer = next;
+    s.world.vision = s.world.visions[s.world.humans.indexOf(next)] ?? s.world.vision;
+    s.selection.clear();
+    this.cancelPlacing();
+    s.tool = 'none';
+    s.conjuring = null;
+    // Jede Seite behält ihre eigenen Gruppen
+    const groups = new Map(this.groups);
+    this.groups.clear();
+    for (const [k, list] of this.otherGroups) this.groups.set(k, list);
+    this.otherGroups = groups;
+    this.ui.sideChanged();
+    this.ui.toast(next === 0 ? 'Du steuerst wieder deine Seite' : 'Du steuerst jetzt den Gegner: auswählen, befehlen, bauen, alles geht', true);
     this.ui.refresh();
   }
 

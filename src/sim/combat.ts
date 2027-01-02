@@ -20,7 +20,7 @@ import { earnCareer } from './career';
 import { evacuate, isHouse, leave } from './houses';
 import { footprint, freeCellNear, isBlocked } from './pathing';
 import type { Building, DamageSource, Entity, Projectile, Team, Unit, World, Wreck } from './types';
-import { allied, buildingsChanged, distanceTo, flaresOf, isHuman, isSeen, atPeace } from './world';
+import { allied, buildingsChanged, distanceTo, flaresOf, isHuman, isSeen, atPeace, spawnUnit } from './world';
 import { earn } from './income';
 import { bailCrew, breakOut, ejectPilot, isWounded } from './captives';
 
@@ -79,7 +79,9 @@ export function findTarget(
     const reach = radius * far + t.radius;
     if (Math.abs(t.x - x) > reach || Math.abs(t.z - z) > reach) return;
     if (allied(w, t.team, shooter.team) || t.dead || (t.kind === 'building' && isWall(t) && !t.occupants.length)) return;
-    const effect = effectWith(shooter, weapon, t);
+    let effect = effectWith(shooter, weapon, t);
+    // Auf einer besetzten Mauer zählen die Soldaten als Ziel
+    if (t.kind === 'building' && isWall(t)) effect = Math.max(effect, EFFECT[weapon.kind].infantry * (WALLS.battlement[weapon.kind] ?? 1));
     if (!effect) return;
     const d = distanceTo(shooter, t);
     if (t.kind === 'unit' && t.def.stealth && d > weapon.range * t.def.stealth) return;
@@ -458,9 +460,41 @@ function patchUp(w: World, b: Building, loss: number): number {
   return saved;
 }
 
+/** Dieses Mauerstück ist leer geschossen: Gewehre nehmen sich das nächste besetzte vor, statt weiter auf Beton zu schießen. */
+function nextWatch(w: World, b: Building): void {
+  const next = w.buildings.filter((o) => !o.dead && o.team === b.team && isWall(o) && o.occupants.length && Math.hypot(o.x - b.x, o.z - b.z) < WALLS.sweep)
+    .sort((p, q) => Math.hypot(p.x - b.x, p.z - b.z) - Math.hypot(q.x - b.x, q.z - b.z))[0] ?? null;
+  for (const u of w.units) {
+    if (u.target !== b || !u.def.weapon || !WALLS.onlyMen.includes(u.def.weapon.kind)) continue;
+    u.target = next;
+    if (!next && u.order === 'attack') u.order = 'idle';
+  }
+}
+
+/** Treffer auf eine besetzte Mauer: Jeder Soldat oben hat sein eigenes Leben. Flächenwaffen treffen beide, alles andere einen. `true`: Die Mauer selbst hat nichts abbekommen. */
+function hitWatch(w: World, b: Building, amount: number, kind: WeaponKind, source: DamageSource): boolean {
+  const loss = amount * EFFECT[kind].infantry * (WALLS.battlement[kind] ?? 1);
+  if (loss > 0) {
+    const all = FROM_ABOVE.has(kind) || kind === 'flame';
+    for (const o of all ? [...b.occupants] : [b.occupants[Math.floor(w.rng.next() * b.occupants.length)]!]) {
+      o.hp -= loss;
+      if (o.hp > 0) continue;
+      b.occupants.splice(b.occupants.indexOf(o), 1);
+      // Er fällt auf der Seite herunter, die vom Schützen abgewandt ist
+      const from = 'x' in source ? source : b;
+      const d = Math.hypot(b.x - from.x, b.z - from.z) || 1;
+      const fallen = spawnUnit(w, o.type, b.team, b.x + ((b.x - from.x) / d) * 1.5, b.z + ((b.z - from.z) / d) * 1.5, { heading: b.turret, xp: o.xp, rank: o.rank });
+      destroy(w, fallen, source, kind);
+    }
+    if (!b.occupants.length) nextWatch(w, b);
+  }
+  return WALLS.onlyMen.includes(kind);
+}
+
 export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKind, source: DamageSource): void {
   if (t.dead || (atPeace(w) && source.team !== t.team)) return;
   const before = t.hp;
+  if (t.kind === 'building' && t.occupants.length && isWall(t) && hitWatch(w, t, amount, kind, source)) return;
   // Eine Mauer zwischen Schütze und Soldat fängt das meiste ab
   if (t.kind === 'unit' && t.def.armor === 'infantry' && source.kind !== 'power' && kind !== 'flame' && covered(w, t, source.x, source.z)) amount *= WALLS.cover.share;
   if (t.kind === 'unit' && t.prone !== undefined && w.time < t.prone && FROM_ABOVE.has(kind)) amount *= SALVO.prone;

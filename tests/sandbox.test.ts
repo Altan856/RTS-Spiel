@@ -52,6 +52,23 @@ describe('Sandbox', () => {
     expect(w.result).toBe(0);
   });
 
+  it('auch der Gegner lässt sich von Hand steuern: bewegen, angreifen, bauen', () => {
+    const w = sandbox();
+    const hq = w.buildings.find((b) => b.team === 1)!;
+    execute(w, 0, { type: 'conjure', team: 1, put: ['koloss'], x: hq.x - 30, z: hq.z - 30 });
+    const tank = w.units.at(-1)!;
+    const [x, z] = [tank.x, tank.z];
+    expect(execute(w, 1, { type: 'move', units: [tank.id], x: x - 25, z: z - 25 })).toBe('');
+    run(w, 3);
+    expect(Math.hypot(tank.x - x, tank.z - z)).toBeGreaterThan(5);
+    expect(w.money[1]).toBeGreaterThan(900000);
+    // Geweckt spielt der Computer mit normaler Kasse weiter
+    execute(w, 0, { type: 'wake', on: true });
+    w.money[1] = 500;
+    run(w, 0.2);
+    expect(w.money[1]).toBeLessThan(5000);
+  });
+
   it('in einer normalen Partie gibt es davon nichts', () => {
     const w = createMatch(1, 7, [1], ['panzer', 'panzer'], ['tuerkei', 'usa'], { map: 'duenen' });
     expect(execute(w, 0, { type: 'conjure', team: 0, put: ['koloss'], x: 100, z: 100 })).not.toBe('');

@@ -58,7 +58,10 @@ export class Session {
   superKind: SuperweaponType | null = null;
   /** Sandbox: was der nächste Tipp hinstellt, und für welche Seite. */
   conjuring: { card: string; put: UnitType[] } | null = null;
-  side: Team = HUMAN;
+  /** Seite, für die in der Sandbox gerade gebaut und befohlen wird. */
+  get side(): Team {
+    return HUMAN;
+  }
   ghost: Ghost | null = null;
   /** Zuletzt gewählte Ausrichtung, gilt auch für das nächste Gebäude. */
   facing: Facing = 0;
@@ -90,7 +93,6 @@ export class Session {
     this.markers.length = this.warnings.length = this.notes.length = 0;
     this.tool = 'none';
     this.conjuring = null;
-    this.side = HUMAN;
     this.ghost = null;
     this.facing = 0;
     this.dragBox = null;

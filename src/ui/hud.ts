@@ -452,8 +452,8 @@ export class Hud {
     byId('cGuard').classList.toggle('on', s.tool === 'guard');
     byId('cSail').classList.toggle('on', s.tool === 'sail');
     byId('cErase').classList.toggle('on', s.tool === 'erase');
-    setText(byId('cSide').querySelector('span')!, s.side === HUMAN ? 'Für mich' : 'Für Gegner');
-    byId('cSide').classList.toggle('on', s.side !== HUMAN);
+    setText(byId('cSide').querySelector('span')!, HUMAN === 0 ? 'Meine Seite' : 'Gegner');
+    byId('cSide').classList.toggle('on', HUMAN !== 0);
     const awake = s.world.teams.some((t) => s.world.ai[t]);
     setText(byId('cFoes').querySelector('span')!, awake ? 'Gegner: an' : 'Gegner: aus');
     byId('cFoes').classList.toggle('on', awake);
@@ -528,9 +528,10 @@ export class Hud {
   /** Sandbox: was der nächste Tipp hinstellt und für wen. */
   private conjuringLine(): string {
     const { tool, conjuring, side, world } = this.session;
+    const mine = HUMAN === 0;
     if (tool === 'erase') return 'Tippe an, was <b>zerstört</b> werden soll';
-    const who = side === HUMAN ? 'für <b>dich</b>' : 'für den <b>Gegner</b>';
-    if (tool !== 'conjure' || !conjuring) return side === HUMAN ? '' : `Du stellst ${who} auf`;
+    const who = mine ? 'für <b>dich</b>' : 'für den <b>Gegner</b>';
+    if (tool !== 'conjure' || !conjuring) return mine ? '' : 'Du steuerst den <b>Gegner</b>';
     const name = conjuring.card in SQUADS ? SQUADS[conjuring.card as SquadType].name : defOf(world, side, conjuring.put[0]!).name;
     return `Jeder Tipp stellt auf: <b>${name}</b> ${who}`;
   }

@@ -242,7 +242,7 @@ export interface Unit extends EntityBase {
 /** Zustand eines Kampfjets. */
 export interface Flight {
   /** Bomber: Stelle, auf die dieser Anflug zielt. */
-  aim?: { target: number; x: number; z: number; until: number };
+  aim?: { target: number; x: number; z: number; until: number; /** Reihe über eine Gruppe: Länge, Breite, wie viele Bomben und wie viele davon noch kommen. */ carpet?: { length: number; width: number; all: number; left: number } };
   /** Geparkt, mit dem Aufzug nach oben, zur Bahn, Start, freier Flug, Rückflug, Landeanflug, Ausrollen, zum Stellplatz. */
   phase: 'parked' | 'hoist' | 'out' | 'roll' | 'fly' | 'home' | 'final' | 'rollout' | 'in';
   /** Nummer des Flughafens und Stellplatz dort. 0 und -1 = heimatlos. */
