@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { type Facing, turned, unturned } from '../src/core/facing';
-import { CELL } from '../src/map/terrain';
+import { CELL, heightAt } from '../src/map/terrain';
 import { execute } from '../src/sim/commands';
 import { slotPosition } from '../src/sim/jets';
 import { doorOf } from '../src/sim/pathing';
 import { canPlace, whyNotHere } from '../src/sim/placement';
 import { loadWorld, saveWorld } from '../src/sim/save';
 import type { World } from '../src/sim/types';
-import { createMatch, spawnBuilding, spawnUnit } from '../src/sim/world';
+import { createMatch, floorAt, spawnBuilding, spawnUnit } from '../src/sim/world';
 import { findProblems, run } from './helpers';
 
 const SIDES = [0, 1, 2, 3] as const;
@@ -126,4 +126,24 @@ it('unbekannte Ausrichtungen werden abgelehnt', () => {
   const w = match();
   const [x, z] = openField(w, 8, 0);
   expect(execute(w, 0, { type: 'build', building: 'kraftwerk', x: (x + 4) * CELL, z: (z + 4) * CELL, facing: 7 as Facing })).not.toBe('');
+});
+
+describe('Ebene Plätze', () => {
+  it('kein Hügel schaut durch einen Flughafen, und Jets stehen auf der Platte', () => {
+    const w = createMatch(1, 3, [], [null, null], ['usa', 'russland'], { map: 'duenen' });
+    let steepest = 0;
+    for (let cx = 20; cx < 90; cx += 14) for (let cz = 20; cz < 90; cz += 14) {
+      const b = spawnBuilding(w, 'flugfeld', 0, cx, cz, true);
+      const half = (b.def.size * CELL) / 2;
+      for (let i = -4; i <= 4; i++) for (let k = -4; k <= 4; k++) {
+        const [x, z] = [b.x + (i / 4) * half, b.z + (k / 4) * half];
+        expect(heightAt(x, z)).toBeLessThanOrEqual(b.y + 1e-6);
+        expect(floorAt(b, x, z)).toBeCloseTo(b.y);
+        steepest = Math.max(steepest, b.y - heightAt(x, z));
+      }
+      expect(floorAt(b, b.x + half + 9, b.z)).toBe(heightAt(b.x + half + 9, b.z));
+    }
+    // Sonst prüft der Test nur flaches Land
+    expect(steepest).toBeGreaterThan(0.3);
+  });
 });

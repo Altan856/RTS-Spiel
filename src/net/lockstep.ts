@@ -1,80 +1,90 @@
 /**
- * Gleichschritt: Alle Geräte rechnen dieselbe Partie, übers Netz gehen nur Befehle.
- * Die Zeit ist in Züge geteilt. Ein Zug läuft erst, wenn von jedem Mitspieler die Befehle dafür da sind.
+ * Gleichschritt: Alle Geräte rechnen dieselbe Partie, übers Netz gehen nur Befehle. Der Server sagt zu jedem Zug, was darin geschieht.
+ * Auf den Mitspieler wartet hier niemand. Kommt vom Server eine Weile nichts, steht nur dieses Gerät und holt danach auf.
  */
 import { NET } from '../data/net';
 import { type Command, execute } from '../sim/commands';
-import { loadWorld, saveWorld } from '../sim/save';
+import { freeze, thaw } from '../sim/snapshot';
 import { step } from '../sim/step';
 import type { Team, World } from '../sim/types';
-import { seatHumans } from '../sim/world';
-
-export type NetMessage =
-  /** Befehle einer Seite für einen Zug, ab und zu mit Prüfsumme eines früheren Zugs. */
-  | { t: 'zug'; turn: number; team: Team; cmds: Command[]; check?: [turn: number, sum: number] }
-  /** Die Partien sind auseinandergelaufen: Der Gastgeber schickt seinen Stand, ab diesem Zug gilt er für alle. */
-  | { t: 'stand'; turn: number; world: unknown };
+import { createAi } from '../sim/world';
+import { type Entry, type FromServer, photoBody, photoTurn, type Seat, type ToServer, wrapPhoto } from './protocol';
 
 export interface LockstepEvents {
   /** Ein eigener Befehl ging nicht, mit Grund. */
   refused(problem: string): void;
-  /** Der Stand wurde angeglichen, die Welt ist eine neue. */
+  /** Die Welt ist eine andere: nach dem Zurückkommen oder Angleichen. */
   replaced(world: World): void;
+  /** Der Computer übernimmt einen Platz oder gibt ihn zurück. */
+  standIn(seat: Seat, on: boolean): void;
+}
+export interface Wire {
+  send(m: ToServer): void;
+  sendPhoto(photo: Uint8Array): void;
 }
 
 export class Lockstep {
   /** Zug, der als Nächstes läuft, und Schritte, die davon schon gerechnet sind. */
   turn = 0;
   private done = 0;
-  private outbox: Command[] = [];
-  private readonly inbox = new Map<number, Map<Team, Command[]>>();
-  /** Eigene Prüfsummen, bis die der anderen da sind. */
-  private readonly sums = new Map<number, number>();
-  private readonly foreign = new Map<number, number>();
-  /** Ab hier gilt der angeglichene Stand, vorher steht alles. */
-  private fresh: { turn: number; world: unknown } | null = null;
+  /** Alle Züge bis vor diesen sind bekannt. Gemerkt werden nur die mit Inhalt. */
+  private known = 0;
+  private readonly inbox = new Map<number, Entry[]>();
+  /** Eigene Befehle, deren Ankunft der Server noch nicht bestätigt hat. */
+  private unsure: { nr: number; cmds: Command[] }[] = [];
+  private count = 0;
   private stopped = false;
-  /** Letzter Zug, für den die eigenen Befehle schon verschickt sind. */
-  private posted = NET.ahead - 1;
-  /** Der Gastgeber gleicht zu Beginn des nächsten Zugs an. */
-  private apart = false;
+  /** Ein Abbild wird gerade ausgepackt. */
+  private opening = 0;
+  /** Die Lücke ist schon gemeldet, die Antwort unterwegs. */
+  private asked = false;
+  private toldAt = 0;
+  private wanted: 'gleich' | 'am Ende' | null = null;
+  /** Der Computer vertritt gerade diese Plätze. */
+  readonly away: [boolean, boolean] = [false, false];
   resyncs = 0;
+  /** Beim Aufholen bleibt es still: keine Klänge und Effekte von dem, was längst vorbei ist. */
+  private voice: World['emit'] | null = null;
 
   constructor(
     public world: World,
-    readonly me: Team,
-    private readonly players: Team[],
-    private readonly host: boolean,
-    private readonly send: (m: NetMessage) => void,
+    /** Seite je Platz im Raum. */
+    private readonly teams: readonly [Team, Team],
+    readonly seat: Seat,
+    private readonly wire: Wire,
     private readonly events: LockstepEvents,
-  ) {
-    // Die ersten Züge sind leer, sonst wartet jeder auf den anderen
-    for (let t = 0; t < NET.ahead; t++) this.inbox.set(t, new Map(players.map((p) => [p, []])));
+  ) {}
+
+  get me(): Team {
+    return this.teams[this.seat];
   }
 
-  /** Eigener Befehl: wird für einen kommenden Zug verschickt und dort bei allen ausgeführt. */
+  /** Zu Beginn und nach jedem Abbruch: Der Server schickt alles, was noch fehlt. */
+  arrive(): void {
+    this.wire.send({ t: 'her', ab: this.known });
+    for (const { nr, cmds } of this.unsure) this.wire.send({ t: 'tu', nr, cmds });
+  }
+
+  /** Eigener Befehl: Der Server legt fest, in welchem Zug er bei allen geschieht. */
   order(c: Command): void {
-    this.outbox.push(c);
+    const own = { nr: ++this.count, cmds: [c] };
+    this.unsure.push(own);
+    this.wire.send({ t: 'tu', ...own });
   }
 
   /** Kann der nächste Schritt laufen? */
   get ready(): boolean {
-    if (this.stopped) return false;
-    if (this.done > 0) return true;
-    const got = this.inbox.get(this.turn);
-    return this.players.every((p) => got?.has(p));
+    return !this.stopped && !this.opening && (this.done > 0 || this.turn < this.known);
   }
 
-  /** Die anderen sind schon weiter: Es liegen mehr Züge bereit als üblich. */
-  get behind(): boolean {
-    const ahead = this.inbox.get(this.turn + NET.ahead + 1);
-    return this.players.some((p) => p !== this.me && ahead?.has(p));
+  /** Hat der Server schon angefangen? */
+  get begun(): boolean {
+    return this.known > 0;
   }
 
-  /** Auf wen wird gewartet? */
-  get missing(): Team[] {
-    const got = this.inbox.get(this.turn);
-    return this.done ? [] : this.players.filter((p) => !got?.has(p));
+  /** So viele Züge liegen schon bereit. */
+  get lag(): number {
+    return this.known - this.turn;
   }
 
   /** Einen Simulationsschritt rechnen. Vorher `ready` fragen. */
@@ -84,117 +94,115 @@ export class Lockstep {
     if (++this.done < NET.turn) return;
     this.done = 0;
     this.turn++;
-    if (this.apart) this.realign();
+    if (this.voice && this.lag <= NET.buffer) this.wake();
+    if (this.wanted === 'gleich' || (this.wanted && this.lag === 0)) this.photograph();
+  }
+
+  /** Aufholen: ab jetzt still, bis der Rückstand weg ist. */
+  hush(): void {
+    if (this.voice) return;
+    this.voice = this.world.emit;
+    this.world.emit = () => {};
+  }
+
+  get hurrying(): boolean {
+    return this.voice !== null;
+  }
+
+  private wake(): void {
+    this.world.emit = this.voice!;
+    this.voice = null;
+    this.events.replaced(this.world);
   }
 
   private beginTurn(): void {
-    const { turn } = this;
-    if (turn % NET.checkEvery === 0) this.sums.set(turn, checksum(this.world));
-    // Immer in derselben Reihenfolge, egal wessen Nachricht zuerst da war
-    const got = this.inbox.get(turn)!;
-    for (const team of [...this.players].sort((a, b) => a - b)) {
-      for (const c of got.get(team) ?? []) {
-        const problem = execute(this.world, team, c);
-        if (problem && team === this.me) this.events.refused(problem);
+    const { turn, world } = this;
+    const check = turn % NET.checkEvery === 0 && !this.voice ? checksum(world) : undefined;
+    // Beim Aufholen rasen die Züge vorbei, da reicht ab und zu ein Lebenszeichen
+    const now = performance.now();
+    if (this.voice ? now - this.toldAt > 700 : turn % 10 === 0) {
+      this.toldAt = now;
+      this.wire.send({ t: 'da', n: turn, ...(check !== undefined && { sum: [turn, check] as [number, number] }) });
+    }
+    for (const e of this.inbox.get(turn) ?? []) {
+      if (e[0] === 'ki') {
+        const [, seat, on] = e;
+        this.away[seat] = on;
+        world.ai[this.teams[seat]] = on ? createAi(world.difficulty) : null;
+        this.events.standIn(seat, on);
+        continue;
+      }
+      const [seat, cmds] = e;
+      for (const c of cmds) {
+        const problem = execute(world, this.teams[seat], c);
+        if (problem && seat === this.seat && !this.voice) this.events.refused(problem);
       }
     }
-    // Ein paar alte Züge bleiben liegen: Nach einem Angleichen werden sie noch einmal gebraucht
-    this.inbox.delete(turn - NET.ahead * 4);
-    const checked = turn - (turn % NET.checkEvery);
-    const sum = this.sums.get(checked);
-    if (turn + NET.ahead > this.posted) {
-      this.post(turn + NET.ahead, this.outbox, turn === checked && sum !== undefined ? [checked, sum] : undefined);
-      this.outbox = [];
-    }
-    this.compare();
+    this.inbox.delete(turn);
   }
 
-  private post(turn: number, cmds: Command[], check?: [number, number]): void {
-    this.posted = turn;
-    this.take(turn, this.me, cmds);
-    this.send({ t: 'zug', turn, team: this.me, cmds, ...(check && { check }) });
-  }
-
-  private take(turn: number, team: Team, cmds: Command[]): void {
-    let got = this.inbox.get(turn);
-    if (!got) this.inbox.set(turn, (got = new Map()));
-    if (!got.has(team)) got.set(team, cmds);
-  }
-
-  receive(m: NetMessage): void {
-    if (m.t === 'stand') {
-      this.fresh = m;
-      this.adopt();
+  receive(m: FromServer): void {
+    if (m.t === 'foto') {
+      this.wanted = m.ganz ? 'am Ende' : 'gleich';
+      // Steht gerade alles still, kommt kein Zugende mehr
+      if (this.done === 0 && (this.wanted === 'gleich' || this.lag <= 0)) this.photograph();
       return;
     }
-    if (m.team === this.me || !this.players.includes(m.team)) return;
-    this.take(m.turn, m.team, m.cmds);
-    if (m.check) this.foreign.set(...m.check);
-    this.compare();
-  }
-
-  /** Prüfsummen vergleichen. Weichen sie ab, gibt der Gastgeber den Stand vor. */
-  private compare(): void {
-    for (const [turn, sum] of this.foreign) {
-      const own = this.sums.get(turn);
-      if (own === undefined) continue;
-      this.foreign.delete(turn);
-      for (const t of this.sums.keys()) if (t <= turn) this.sums.delete(t);
-      if (own !== sum && this.host) this.apart = true;
+    if (m.q !== undefined) this.unsure = this.unsure.filter((o) => o.nr > m.q!);
+    // Eine Lücke davor: Dann stimmt der Anschluss nicht, neu anfragen
+    if (m.ab > this.known) {
+      if (!this.asked) this.arrive();
+      this.asked = true;
+      return;
     }
+    this.asked = false;
+    for (const [n, entries] of m.c ?? []) if (n >= this.known) this.inbox.set(n, entries);
+    this.known = Math.max(this.known, m.bis);
   }
 
-  /** Nur beim Gastgeber: aktuellen Stand verschicken und selbst genauso neu laden, dann stimmen alle wieder überein. */
-  private realign(): void {
-    this.apart = false;
-    const world = JSON.parse(JSON.stringify(saveWorld(this.world))) as unknown;
-    this.fresh = { turn: this.turn, world };
-    this.send({ t: 'stand', turn: this.turn, world });
-    this.adopt();
+  private photograph(): void {
+    this.wanted = null;
+    const { turn } = this;
+    const text = new TextEncoder().encode(JSON.stringify({ away: this.away, world: freeze(this.world) }));
+    void squeeze(text).then(([packed, body]) => this.wire.sendPhoto(wrapPhoto(turn, packed, body)));
   }
 
-  private adopt(): void {
-    const { turn, world } = this.fresh!;
-    this.fresh = null;
-    const next = loadWorld(world);
+  /** Abbild vom Server: Ab hier geht es genau so weiter wie bei dem, der es gemacht hat. */
+  async adopt(photo: Uint8Array): Promise<void> {
+    const turn = photoTurn(photo);
+    const { packed, body } = photoBody(photo);
+    // Was ab jetzt an Zügen kommt, schließt schon an das Abbild an
+    this.known = turn;
+    this.inbox.clear();
+    const mine = (this.opening = turn + 1);
+    const { away, world } = JSON.parse(new TextDecoder().decode(packed ? await unsqueeze(body) : body)) as { away: [boolean, boolean]; world: unknown };
+    // Inzwischen kam schon ein neueres
+    if (this.opening !== mine || this.stopped) return;
+    this.opening = 0;
+    const next = thaw(world, this.me);
     if (!next) return;
-    next.emit = this.world.emit;
-    seatHumans(next, [...this.players], this.me);
+    next.emit = this.voice ? () => {} : this.world.emit;
     next.revealAll = this.world.revealAll;
-    // Die Sicht aus dem Stand gilt nur für den Gastgeber, jeder sieht ab jetzt wieder seine eigene
     this.world = next;
     this.turn = turn;
     this.done = 0;
+    [this.away[0], this.away[1]] = away;
     this.resyncs++;
-    this.sums.clear();
-    this.foreign.clear();
-    // Wer hinterherhing, hat für die übersprungenen Züge noch nichts geschickt
-    for (let t = this.posted + 1; t < turn + NET.ahead; t++) this.post(t, []);
-    // Was in einem Funkloch verloren ging, noch einmal schicken. Doppeltes überliest der andere
-    for (let t = turn; t <= this.posted; t++) {
-      const cmds = this.inbox.get(t)?.get(this.me);
-      if (cmds) this.send({ t: 'zug', turn: t, team: this.me, cmds });
-    }
     this.events.replaced(next);
-  }
-
-  /** Nach einem Verbindungsabbruch: Der Gastgeber gibt den Stand neu vor, sobald ein Zug zu Ende ist. */
-  rejoin(): void {
-    if (!this.host) return;
-    this.apart = true;
-    if (this.done === 0) this.realign();
-  }
-
-  /** Ein Mitspieler ist weg: Seine Befehle fehlen ab jetzt, die Partie läuft ohne ihn weiter. */
-  drop(team: Team): void {
-    const i = this.players.indexOf(team);
-    if (i >= 0) this.players.splice(i, 1);
   }
 
   stop(): void {
     this.stopped = true;
   }
 }
+
+const through = async (data: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream): Promise<Uint8Array<ArrayBuffer>> =>
+  new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(stream)).arrayBuffer());
+/** Gepackt ist ein Abbild nur noch ein Zehntel so groß. Ältere Browser schicken es ungepackt. */
+async function squeeze(data: Uint8Array<ArrayBuffer>): Promise<[packed: boolean, body: Uint8Array]> {
+  return typeof CompressionStream === 'function' ? [true, await through(data, new CompressionStream('gzip'))] : [false, data];
+}
+const unsqueeze = (data: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> => through(data, new DecompressionStream('gzip'));
 
 /** Fingerabdruck der Partie: Lage, Leben und Geld. Unterscheidet sich schon bei der kleinsten Abweichung. */
 export function checksum(w: World): number {

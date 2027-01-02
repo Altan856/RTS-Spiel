@@ -93,6 +93,11 @@ export class FlagRenderer {
     this.pennants[team]!.push(m);
   }
 
+  /** Nur das Tuch, ohne Wimpel. */
+  cloth(country: CountryType, x: number, y: number, z: number, scale: number, wind: number): void {
+    this.cloths[country].push(pose(x, y, z, scale, scale, scale, 0, wind));
+  }
+
   /** Dasselbe mit eigenem Mast, `y` ist der Fuß. */
   drawWithPole(country: CountryType, team: Team, x: number, y: number, z: number): void {
     this.poles.push(pose(x, y, z, 1, 1, 1));

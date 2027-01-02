@@ -198,6 +198,10 @@ export class SoldierRenderer {
     this.batch.end();
   }
 
+  dispose(): void {
+    this.batch.dispose();
+  }
+
   draw(team: Team, p: SoldierPose, y: number, heading: number): void {
     // Weicher Übergang: langsam los, langsam aus
     const blend = p.blend * p.blend * (3 - 2 * p.blend);

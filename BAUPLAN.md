@@ -355,6 +355,34 @@ Achte Runde, vom Nutzer am 27.12. gewünscht. Er hat dabei auch Mehrspieler, Kam
 - [x] 242. Mehr Bauplatz und echte, gut sichtbare Berge
 - [x] 243. Gegen Raketen: aufgelockerte Formation, Warnkreise mit Ausweichen, Abfangpanzer, Gegenfeuer
 - [x] 244. Karten im Baumenü: ganzes Bild und Text getrennt, kein dunkler Kasten mehr über dem Fahrzeug
+- [x] 245. Soldaten auf der Mauer: eigenes Leben, Zinnen halten Kugeln halb ab, Feuer wandert zum nächsten besetzten Stück
+- [x] 246. Bomber: Teppich über Gruppen mit einmaligem Vorhalten, mehrere Bomber teilen sich die Ziele auf
+- [x] 247. Sandbox: Seite wechseln und den Gegner voll steuern, Gruppen auch über den Ziffernblock
+- [x] 248. Startmenü für Gefecht und Mehrspieler neu geordnet
+- [x] 249. Schützengräben und Sandsäcke, Nebelgranaten für Panzer, Wiederholung am Ende
+- [x] 250. Hänger behoben: gestrichelte Kreise hinter der Kamera bremsten das Spiel auf 2 Bilder je Sekunde
+- [x] 251. Startmenü passt auf einen Bildschirm, groß „Land gegen Land“, Platz für eigene Generalsbilder
+- [x] 252. Mauern werden sichtbar weggesprengt, Sanitäter holen Verwundete, Transporthubschrauber sichtbar im Einsatz
+- [x] 253. Patrouille: Rundgang um eine Stelle oder Weg mit Punkten
+- [x] 254. Häuserkampf, Leben in der Basis, Druckwelle bei großen Explosionen, Szene bei Sieg und Niederlage
+- [x] 256. Sandbox startet nie mehr als Feldschlacht ohne Baumenü, große Flaggen stehen ruhig
+- [x] 257. Handy hat eigene Aufteilung: Startmenü ohne Scrollen, hochkant und quer, alle Befehle im Spiel sichtbar
+- [x] 258. Hagelfänger deutlich schwächer, Startseite auf dem Handy mit ganzer Flagge und größerem General, scharfes USA-Bild
+- [x] 259. Flughafen, Transportflugplatz und Handelsgebäude: jedes Land mit eigener Bauform
+- [x] 261. Gefängnis, Waffenzentrale und Abwehranlagen: jedes Land mit eigener Bauform
+- [x] 260. Transporter und Spähwagen: jedes Land mit eigener Form
+- [x] 262. Sammler, Bulldozer und Panzer: jedes Land mit eigener Form
+- [x] 263. Flughäfen stehen eben auf einem Betonfundament, Ladebildschirm füllt das Handy
+- [x] 265. Schiffe nehmen am ganzen Rumpf Schaden, Antippen und Markierung passen zur Schiffsform
+- [x] 266. Siegesparade mit schweren Panzern, Soldaten, Jets und jubelnden Bewohnern
+- [x] 272. Strommangel sofort sichtbar: Anzeige oben blinkt rot, jede betroffene Anlage zeigt „Kein Strom“
+- [x] 268. Mehrspieler: Der Server gibt den Takt vor, schlechtes Netz bremst nur noch das eigene Gerät, man kommt jederzeit zurück
+- [x] 269. Räume: Wer weg ist, blockiert keinen Platz mehr
+- [x] 270. Laden übersteht Abbrüche, mit Knopf „Nochmal versuchen“
+- [x] 271. Schlussszene endet nur über den Knopf, lange Auswahllisten lassen sich auf dem Handy scrollen
+- [ ] 267. Realistische Bilder für Panzer und Flugzeuge in den Knöpfen (Prompts und Vorlagen sind beim Projektinhaber)
+- [x] 264. Fernrakete, Fernabwehr und Hagelfänger: jedes Land mit eigener Form
+- [x] 255. Eigene Bilder für alle 39 Generäle, auf der Startseite, beim Laden und in der Auswahl
 - [ ] 193. Vor der Veröffentlichung: Testhilfen in `src/data/testTools.ts` ausschalten
 - [ ] 42. Gesamtprüfung wie bei Punkt 32, dazu Leistungsmessung auf dem Testgerät (Gerät ab 30.12. wieder da)
 

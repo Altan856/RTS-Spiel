@@ -1,4 +1,5 @@
 /** Funksprüche der Truppen und Ansagen der Zentrale: kurze Aufnahmen, geladen beim ersten Gefecht. Immer nur eine Stimme gleichzeitig. */
+import { load } from '../core/fetching';
 import { loadText, saveText } from '../app/storage';
 import type { CountryType } from '../data/countries';
 import type { UnitDef } from '../data/units';
@@ -35,7 +36,7 @@ export class Voice {
     const { ctx } = this;
     await Promise.all(Object.entries(FILES).map(async ([path, url]) => {
       try {
-        this.clips.set(/([\w-]+)\.mp3$/.exec(path)![1]!, await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer()));
+        this.clips.set(/([\w-]+)\.mp3$/.exec(path)![1]!, await ctx.decodeAudioData(await (await load(url, true)).arrayBuffer()));
       } catch {
         // Fehlt eine Aufnahme, bleibt nur dieser Spruch stumm.
       }

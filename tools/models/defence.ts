@@ -3,6 +3,7 @@
  * Unterbau und Anstrich folgen dem Land, Drehkränze und Mündungen liegen überall gleich.
  */
 import { DARK, FORWARD, STEEL } from './armour.ts';
+import { armsOf, gatlingTurret, launcher, radarHead } from './countryArms.ts';
 import { barrel, cooler, crate, flag, floodlight, sandbags, slab, warningStripes } from './buildings.ts';
 import { camoNet, earth, type Style } from './late.ts';
 import { Mesh, type P2, type P3 } from './mesh.ts';
@@ -61,9 +62,11 @@ function interceptorSite(s: Style): ModelSource {
   for (let i = 0; i < 3; i++) m.use('lack', '#c9c4ae', 1 - i * 0.05).box(1.25, 0.24, 0.42, { at: [1.1, 0.2 + i * 0.25, -1.45], rot: [0, (i - 1) * 0.05, 0], bevel: 0.03 });
   // Radarmast
   m.use('metall', STEEL).cylinder(0.12, 0.08, 1.5, 10, { at: [1.45, 0.2, 1.35] });
-  m.use('lack', '#c3c7bf').box(0.82, 0.62, 0.1, { at: [1.45, 1.55, 1.38], rot: [-0.3, 0.5, 0], bevel: 0.03 });
-  m.use('lack', s.gun, 0.8).box(0.5, 0.36, 0.2, { at: [1.4, 1.62, 1.26], rot: [-0.3, 0.5, 0], bevel: 0.03 });
-  for (let i = 0; i < 4; i++) m.use('metall', DARK).box(0.7, 0.015, 0.02, { at: [1.47, 1.68 + i * 0.13, 1.42 - i * 0.035], rot: [-0.3, 0.5, 0], bevel: 0 });
+  const arms = armsOf(s.look);
+  if (arms) radarHead(m, arms, 1.45, 1.55, 1.38, 1, -0.3);
+  else m.use('lack', '#c3c7bf').box(0.82, 0.62, 0.1, { at: [1.45, 1.55, 1.38], rot: [-0.3, 0.5, 0], bevel: 0.03 });
+  if (!arms) m.use('lack', s.gun, 0.8).box(0.5, 0.36, 0.2, { at: [1.4, 1.62, 1.26], rot: [-0.3, 0.5, 0], bevel: 0.03 });
+  if (!arms) for (let i = 0; i < 4; i++) m.use('metall', DARK).box(0.7, 0.015, 0.02, { at: [1.47, 1.68 + i * 0.13, 1.42 - i * 0.035], rot: [-0.3, 0.5, 0], bevel: 0 });
   if (s.look === 'grf') camoNet(m, -1.15, 1.9, 1.05, 1.3, 1.4, ['#8b7a4a', '#6d6238']);
   else floodlight(m, -1.55, 1.5, 1.9);
 
@@ -80,6 +83,20 @@ function interceptorSite(s: Style): ModelSource {
 
   const gun = new Mesh();
   const paint = s.look === 'usa' ? '#cdc6ad' : s.look === 'grf' ? '#8a7a52' : s.gun;
+  if (arms) launcher(gun, arms, arms.shield, { y: 0.07, w: 0.86, h: 0.67, z0: -1.4, z1: 1.14, paint: s.look === 'usa' ? '#cdc6ad' : 'H', color: s.gun });
+  else plainShield(gun, paint);
+  const at: P3 = [0, 1.08, 0];
+  const gunAt: P3 = [0, 1.1, -0.2];
+  return staged({
+    name: nameOf(s, 'abfang'), parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }, { name: 'gun', mesh: gun, at: gunAt }],
+    surface: surface(s, {
+      place: { top: at, gun: [0, 2.18, -0.2] }, alone: ['gun'], soot: [{ part: 'gun', at: [0, 2.2, -1.7], radius: 1, strength: 0.75 }],
+      decals: arms ? [] : [band('gun', [0, 2.92, -0.55], [1.5, 0.2], [0, 1, 0])],
+    }),
+  }, 'abfang', s.look);
+}
+
+function plainShield(gun: Mesh, paint: string): void {
   gun.use('lack', paint).box(1.72, 1.34, 2.5, { at: [0, -0.6, -0.15], bevel: 0.05 });
   for (const z of [-1.0, -0.15, 0.7]) gun.use('metall', DARK).box(1.8, 1.42, 0.09, { at: [0, -0.64, z], bevel: 0.015 });
   gun.use('lack', 'T', 0.95).box(1.78, 1.4, 0.16, { at: [0, -0.63, 0.32], bevel: 0.02 });
@@ -91,15 +108,6 @@ function interceptorSite(s: Style): ModelSource {
     if ((i * 7) % 5 < 3) gun.use('lack', '#e9e6da').lathe([[0.07, 0], [0.05, 0.06], [0, 0.13]], 10, { at: [x, y, 1.17], rot: FORWARD });
     gun.use('metall', '#17150f').cylinder(0.09, 0.11, 0.05, 8, { at: [x, y, -1.44], rot: FORWARD, bevel: 0 });
   }
-  const at: P3 = [0, 1.08, 0];
-  const gunAt: P3 = [0, 1.1, -0.2];
-  return staged({
-    name: nameOf(s, 'abfang'), parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }, { name: 'gun', mesh: gun, at: gunAt }],
-    surface: surface(s, {
-      place: { top: at, gun: [0, 2.18, -0.2] }, alone: ['gun'], soot: [{ part: 'gun', at: [0, 2.2, -1.7], radius: 1, strength: 0.75 }],
-      decals: [band('gun', [0, 2.92, -0.55], [1.5, 0.2], [0, 1, 0])],
-    }),
-  }, 'abfang', s.look);
 }
 
 /* ---------- Schnellfeuerstellung ---------- */
@@ -123,6 +131,24 @@ function rotarySite(s: Style): ModelSource {
 
   const top = new Mesh();
   top.use('metall', STEEL).cylinder(0.88, 0.84, 0.12, 24);
+  const arms = armsOf(s.look);
+  if (arms) gatlingTurret(top, arms, s.gun);
+  else plainTurret(top, s);
+
+  const gun = new Mesh();
+  gatling(gun, s.look);
+  const at: P3 = [0, 1.46, 0];
+  const gunAt: P3 = [0, 0.7, 0.5];
+  return staged({
+    name: nameOf(s, 'schnellfeuer'), parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }, { name: 'gun', mesh: gun, at: gunAt }],
+    surface: surface(s, {
+      place: { top: at, gun: [0, 2.16, 0.5] }, alone: ['gun'], soot: [{ part: 'gun', at: [0, 2.16, 2.6], radius: 0.6, strength: 0.85 }],
+      decals: [band('top', [0, 2.67, -0.62], [0.85, 0.16], [0, 1, 0])],
+    }),
+  }, 'schnellfeuer', s.look);
+}
+
+function plainTurret(top: Mesh, s: Style): void {
   // Facettierter Turm mit Sehschlitzen
   top.use('lack', s.gun).loft(rect(0, -0.15, 1.75, 1.75), 0.1, rect(0, -0.25, 1.2, 1.15), 1.2, { bevel: 0.08 });
   top.use('metall', DARK).box(0.8, 0.5, 0.1, { at: [0, 0.42, 0.56], rot: [-0.28, 0, 0], bevel: 0.02 });
@@ -135,25 +161,20 @@ function rotarySite(s: Style): ModelSource {
   top.use('metall', STEEL).cylinder(0.2, 0.17, 0.2, 12, { at: [-0.28, 1.18, -0.35] });
   top.use('glas', '#2f6f8c').box(0.2, 0.12, 0.03, { at: [-0.28, 1.23, -0.16], bevel: 0 });
   top.use('metall', DARK).rod([0.4, 1.15, -0.65], [0.44, 2.2, -0.75], 0.014, 4);
+}
 
-  const gun = new Mesh();
+/** Rohrbündel: je nach Land vier, sechs oder acht Rohre, manche mit Kühlmantel. */
+function gatling(gun: Mesh, look: Style['look']): void {
+  const n = ({ europa: 4, japan: 4, afrika: 4, russland: 8, indien: 8, suedamerika: 5, arabien: 5 } as Partial<Record<Style['look'], number>>)[look] ?? 6;
+  if (look === 'europa' || look === 'japan' || look === 'indien') gun.use('metall', '#59605f').cylinder(0.3, 0.3, 1.0, look === 'japan' ? 8 : 20, { at: [0, 0, 0.4], rot: FORWARD, bevel: 0.03 });
   gun.use('metall', '#4c5255').cylinder(0.33, 0.33, 0.6, 20, { at: [0, 0, -0.1], rot: FORWARD, bevel: 0.03 });
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * PI * 2;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * PI * 2;
     gun.use('metall', '#33383b').cylinder(0.065, 0.058, 1.75, 10, { at: [cos(a) * 0.19, sin(a) * 0.19, 0.4], rot: FORWARD, bevel: 0 });
     gun.use('metall', HOLE).cylinder(0.036, 0.036, 0.01, 8, { at: [cos(a) * 0.19, sin(a) * 0.19, 2.15], rot: FORWARD, bevel: 0 });
   }
   for (const z of [0.75, 1.3, 1.92]) gun.use('metall', '#6d7476').cylinder(0.275, 0.275, 0.09, 20, { at: [0, 0, z], rot: FORWARD, bevel: 0.01 });
   gun.use('metall', STEEL).cylinder(0.06, 0.06, 1.6, 8, { at: [0, 0, 0.4], rot: FORWARD });
-  const at: P3 = [0, 1.46, 0];
-  const gunAt: P3 = [0, 0.7, 0.5];
-  return staged({
-    name: nameOf(s, 'schnellfeuer'), parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }, { name: 'gun', mesh: gun, at: gunAt }],
-    surface: surface(s, {
-      place: { top: at, gun: [0, 2.16, 0.5] }, alone: ['gun'], soot: [{ part: 'gun', at: [0, 2.16, 2.6], radius: 0.6, strength: 0.85 }],
-      decals: [band('top', [0, 2.67, -0.62], [0.85, 0.16], [0, 1, 0])],
-    }),
-  }, 'schnellfeuer', s.look);
 }
 
 /* ---------- Panzerabwehr ---------- */
@@ -185,7 +206,10 @@ function antiTankSite(s: Style): ModelSource {
 
   const gun = new Mesh();
   gun.use('metall', STEEL).cylinder(0.13, 0.13, 1.3, 14, { at: [0.65, 0, 0], rot: [0, 0, PI / 2] });
-  for (const x of SIDES) for (const y of [-0.24, 0.24]) {
+  const arms = armsOf(s.look);
+  arms?.extra?.(top, 2.0, 0.95);
+  if (arms) for (const x of SIDES) launcher(gun, arms, arms.tank, { x: x * 0.64, y: 0, w: 'ring' in arms.tank ? 0.5 : arms.tank[0] === arms.tank[1] && arms.tank[0] === 1 ? 0.34 : arms.tank[0] === 2 ? 0.42 : 0.24, h: 'ring' in arms.tank || arms.tank[1] === 2 ? 0.46 : 0.34, z0: -1.05, z1: 1.3, paint: s.look === 'usa' ? '#cdc6ad' : 'H', color: s.gun });
+  else for (const x of SIDES) for (const y of [-0.24, 0.24]) {
     const cx = x * 0.62;
     gun.use('lack', s.look === 'usa' ? '#cdc6ad' : s.gun, y > 0 ? 1.06 : 0.96).cylinder(0.215, 0.215, 2.3, 18, { at: [cx, y, -1.0], rot: FORWARD, bevel: 0.02 });
     for (const z of [-0.85, 0.15, 1.1]) gun.use('metall', DARK).cylinder(0.235, 0.235, 0.09, 18, { at: [cx, y, z], rot: FORWARD, bevel: 0.01 });
@@ -193,7 +217,7 @@ function antiTankSite(s: Style): ModelSource {
     gun.use('lack', '#d8d3c2').lathe([[0.13, 0], [0.11, 0.09], [0.05, 0.22], [0, 0.26]], 14, { at: [cx, y, 1.22], rot: FORWARD });
     gun.use('metall', '#17150f').cylinder(0.12, 0.17, 0.12, 14, { at: [cx, y, -1.1], rot: FORWARD, bevel: 0 });
   }
-  for (const x of SIDES) gun.use('lack', 'T', 0.95).box(0.5, 1.0, 0.14, { at: [x * 0.62, -0.5, 0.55], bevel: 0.03 });
+  if (!arms) for (const x of SIDES) gun.use('lack', 'T', 0.95).box(0.5, 1.0, 0.14, { at: [x * 0.62, -0.5, 0.55], bevel: 0.03 });
   const at: P3 = [0, 1.61, 0];
   const gunAt: P3 = [0, 1.05, 0.05];
   return staged({

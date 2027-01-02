@@ -301,7 +301,7 @@ function catchOne(w: World, u: Unit, incoming: Threat[]): void {
     w.emit({ type: 'skyFire', x: u.x + Math.sin(u.turret) * 1.4, y: u.y + 3.2, z: u.z + Math.cos(u.turret) * 1.4, to: { x, y, z }, hit });
     if (!hit) return;
     t.hits = (t.hits ?? 0) + 1;
-    if (t.hits >= toughnessOf(t)) t.shotDown = true;
+    if (t.hits >= (sizeOf(t) >= 3 ? Math.max(CATCHER.tough, toughnessOf(t)) : toughnessOf(t))) t.shotDown = true;
     w.emit({ type: 'missileDown', team: u.team, x, y, z, kind: t.kind, down: t.shotDown === true, size: sizeOf(t) });
     return;
   }

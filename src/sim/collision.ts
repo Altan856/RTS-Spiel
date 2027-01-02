@@ -241,6 +241,8 @@ export function resolveCollisions(w: World): void {
       const dx = b.u.x - a.u.x;
       if (dx > 26 + margin) break;
       const reach = a.reach + b.reach + margin;
+      // Über eigene Schützengräben geht es hinweg, sonst versperrt eine Grabenlinie den eigenen Panzern den Weg
+      if ((a.u.dug || b.u.dug) && allied(w, a.u.team, b.u.team)) continue;
       if (dx < reach && Math.abs(b.u.z - a.u.z) < reach && a.layer === b.layer && !(a.u.exit && a.u.exit.building === b.u.exit?.building)) pairs.push([a, b]);
     }
   }

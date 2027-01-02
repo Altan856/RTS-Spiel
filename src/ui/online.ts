@@ -1,15 +1,20 @@
 /** Mehrspieler-Raum: Code teilen, Land und General wählen, der Gastgeber bestimmt Karte und Regeln. */
 import { HUMAN } from '../app/session';
-import { COUNTRIES, COUNTRY_TYPES, type CountryType } from '../data/countries';
-import { DIFFICULTIES, type Difficulty, LEVELS } from '../data/difficulty';
-import { GENERAL_TYPES, GENERALS, type GeneralType } from '../data/generals';
+import { COUNTRIES, type CountryType } from '../data/countries';
+import { DIFFICULTIES, type Difficulty } from '../data/difficulty';
+import { GENERALS, type GeneralType } from '../data/generals';
 import { MAP_TYPES, MAPS, type MapType } from '../data/map';
-import { DEFAULT_MONEY, DEFAULT_SPEED, DEFAULT_TRUCE, SPEEDS, START_MONEY, TRUCES } from '../data/match';
+import { DEFAULT_MONEY, DEFAULT_SPEED, DEFAULT_TRUCE, SPEEDS } from '../data/match';
 import { NET } from '../data/net';
 import { TEAM_COLOR_TYPES, TEAM_COLORS, type TeamColor } from '../data/teamColors';
-import { type Daytime, DAYTIME_TYPES, DAYTIMES } from '../data/light';
-import { cleanCode, findRival, Link, newCode, type Refusal } from '../net/link';
+import type { Daytime } from '../data/light';
+import { cleanCode, findRival, Link, newCode, openMatch, type Refusal } from '../net/link';
+import { TICK } from '../sim/world';
+import type { Pictures } from '../render/thumbnails';
 import { byId, setText } from './dom';
+import { ruleOf } from './lobby';
+import { currentLook, lookRule, setLook } from './looks';
+import { type Seat, SetupView } from './setup';
 
 /** Was jeder für sich wählt. `start`: Platz auf der Karte, null = auslosen. */
 export interface NetPlayer { country: CountryType; general: GeneralType; color: TeamColor; start: number | null }
@@ -17,11 +22,16 @@ export interface NetPlayer { country: CountryType; general: GeneralType; color: 
 export interface NetRules { form: 'gegen' | 'zusammen'; map: MapType; money: number; speed: number; difficulty: Difficulty; daytime: Daytime; /** Friedenszeit in Minuten. */ truce: number }
 export interface NetSetup { seed: number; rules: NetRules; players: [NetPlayer, NetPlayer]; seat: 0 | 1 }
 
+interface Start { seed: number; regeln: NetRules; spieler: [NetPlayer, NetPlayer] }
+
 interface Hooks {
   /** Beide sind bereit: Karte laden. */
   begin(setup: NetSetup, link: Link): void;
   /** Nachrichten, die zur laufenden Partie gehören. */
   message(m: { t: string }): void;
+  /** Eigene Verbindung steht wieder. */
+  again(): void;
+  photo(data: Uint8Array): void;
   joined(back: boolean): void;
   left(): void;
   shaky(): void;
@@ -30,7 +40,7 @@ interface Hooks {
 
 const REASONS: Record<Refusal, string> = {
   leer: 'Diesen Raum gibt es nicht. Stimmt der Code?',
-  voll: 'In diesem Raum sind schon zwei Spieler.',
+  voll: 'In diesem Raum sind gerade zwei Spieler verbunden.',
   vergeben: 'Dieser Code ist gerade vergeben. Versuch es noch einmal.',
   verbindung: 'Keine Verbindung zum Server. Prüfe dein Internet.',
 };
@@ -47,15 +57,41 @@ export class Online {
   private rivalHere = false;
   private playing = false;
   private stopSearch: (() => void) | null = null;
+  /** Der Gast sagt, wann es losgehen kann. Ändert der Gastgeber die Regeln, fragt er noch einmal. */
+  private ready = false;
+  private readonly view: SetupView;
 
-  constructor(private readonly hooks: Hooks, private readonly open: (page: string) => void) {
+  constructor(private readonly hooks: Hooks, private readonly open: (page: string) => void, pictures: Pictures) {
+    this.view = new SetupView(byId('netRoom'), pictures, (seat, key, value) => this.change(seat, key, value));
     byId('netCreate').onclick = () => this.enter(newCode(), true);
     byId('netJoin').onclick = () => this.join();
     byId('netQuick').onclick = () => this.search();
     byId('netCode').addEventListener('keydown', (e) => e.key === 'Enter' && this.join());
+    for (const id of ['netBack', 'rejoin']) byId(id).onclick = () => this.back();
     byId('netShare').onclick = () => void this.share();
-    byId('netStart').onclick = () => this.startMatch();
-    byId('netRoom').onchange = (e) => this.change(e.target as HTMLSelectElement);
+    byId('netStart').onclick = () => {
+      if (this.seat === 0) return this.startMatch();
+      this.ready = !this.ready;
+      this.tell();
+      this.show();
+    };
+  }
+
+  /** Zurück in die laufende Partie. */
+  back(): void {
+    const code = openMatch();
+    if (!code) return this.showReturn();
+    this.open('multi');
+    this.enter(code, false);
+  }
+
+  /** Läuft noch eine Partie, aus der man nur herausgefallen ist? Dann stehen die Knöpfe zum Zurückkommen da. */
+  showReturn(): void {
+    const code = openMatch();
+    for (const id of ['netBack', 'rejoin']) {
+      byId(id).hidden = code === null;
+      setText(byId(id).querySelector('small')!, `Deine Partie läuft noch, Raum ${code ?? ''}`);
+    }
   }
 
   /** Seite geöffnet: Wer über einen Einladungslink kommt, hat den Code schon eingetragen. */
@@ -107,15 +143,28 @@ export class Online {
     this.leave();
     this.note('Verbinde …');
     this.link = new Link(code, create, {
-      seated: (seat, other, again) => {
+      photo: (data) => this.hooks.photo(data),
+      seated: (seat, other, again, match) => {
         this.seat = seat;
         this.rivalHere = other;
+        if (this.playing) {
+          this.hooks.again();
+          return;
+        }
+        if (match) {
+          // Hier wird schon gespielt: gleich hinein, ohne Umweg über den Raum
+          this.startFrom(match as Start);
+          return;
+        }
         if (again) {
-          this.hooks.joined(true);
+          this.tell();
+          this.show();
           return;
         }
         this.note('');
+        this.ready = false;
         this.open('raum');
+        this.view.open();
         this.tell();
         this.show();
       },
@@ -126,15 +175,19 @@ export class Online {
         this.show();
       },
       left: () => {
-        this.rivalHere = false;
+        this.rivalHere = this.ready = false;
         if (this.playing) this.hooks.left();
         this.show();
       },
-      shaky: () => this.playing && this.hooks.shaky(),
+      shaky: () => (this.playing ? this.hooks.shaky() : this.note('Schwaches Internet, versuche es weiter …')),
+      full: () => this.note('Der Raum ist noch besetzt. Ich sehe gleich wieder nach …'),
       message: (m) => this.receive(m),
       failed: (why) => {
         this.link = null;
-        if (this.playing) this.hooks.failed(REASONS.verbindung);
+        const played = this.playing;
+        this.playing = false;
+        this.showReturn();
+        if (played) this.hooks.failed(why === 'voll' ? 'Auf deinem Platz spielt jetzt ein anderes Gerät.' : 'Die Partie ist auf dem Server zu Ende.');
         else {
           this.open('multi');
           this.note(REASONS[why]);
@@ -150,32 +203,37 @@ export class Online {
     this.note('');
     this.link?.close();
     this.link = null;
-    this.playing = this.rivalHere = false;
+    this.playing = this.rivalHere = this.ready = false;
+    this.showReturn();
   }
 
   /** Schickt dem anderen die eigene Wahl, als Gastgeber auch die Regeln. */
   private tell(): void {
-    this.link?.send({ t: 'wahl', wahl: this.players[this.seat] } as { t: string });
+    this.link?.send({ t: 'wahl', wahl: this.players[this.seat], bereit: this.ready } as { t: string });
     if (this.seat === 0) this.link?.send({ t: 'regeln', regeln: this.rules } as { t: string });
   }
 
   private receive(m: { t: string }): void {
     const other = this.seat === 0 ? 1 : 0;
     if (m.t === 'wahl') {
-      const { wahl } = m as unknown as { wahl: NetPlayer };
+      const { wahl, bereit } = m as unknown as { wahl: NetPlayer; bereit?: boolean };
       if (!valid(wahl)) return;
+      if (this.seat === 0) this.ready = bereit === true;
       this.players[other] = wahl;
       this.settle(other);
       this.show();
     } else if (m.t === 'regeln' && this.seat === 1) {
       const { regeln } = m as unknown as { regeln: NetRules };
       if (!(regeln.map in MAPS)) return;
+      const changed = JSON.stringify(regeln) !== JSON.stringify(this.rules);
       this.rules = regeln;
+      if (changed && this.ready) {
+        this.ready = false;
+        this.tell();
+      }
       this.show();
     } else if (m.t === 'los' && this.seat === 1) {
-      const { seed, regeln, spieler } = m as unknown as { seed: number; regeln: NetRules; spieler: [NetPlayer, NetPlayer] };
-      if (!(regeln.map in MAPS) || !spieler.every(valid)) return;
-      this.begin({ seed, rules: regeln, players: spieler, seat: 1 });
+      this.startFrom(m as unknown as Start);
     } else this.hooks.message(m);
   }
 
@@ -188,15 +246,19 @@ export class Online {
     if (changed) this.link?.send({ t: 'wahl', wahl: b } as { t: string });
   }
 
-  private change(select: HTMLSelectElement): void {
-    const { what } = select.dataset;
+  private change(seat: number | null, what: string, value: string): void {
+    if (what === 'look') {
+      setLook(value);
+      this.show();
+      return;
+    }
     const me = this.players[this.seat]!;
-    const { value } = select;
-    if (what === 'country') me.country = value as CountryType;
-    else if (what === 'general') me.general = value as GeneralType;
-    else if (what === 'color') me.color = value as TeamColor;
-    else if (what === 'start') me.start = value === '' ? null : Number(value);
-    else if (this.seat === 0) {
+    if (seat !== null) {
+      if (what === 'country') me.country = value as CountryType;
+      else if (what === 'general') me.general = value as GeneralType;
+      else if (what === 'color' && this.players[this.seat ? 0 : 1]!.color !== value) me.color = value as TeamColor;
+      else if (what === 'start') me.start = value === '' ? null : Number(value);
+    } else if (this.seat === 0) {
       if (what === 'form') this.rules.form = value as NetRules['form'];
       if (what === 'map') this.rules.map = value as MapType;
       if (what === 'money') this.rules.money = Number(value);
@@ -213,15 +275,25 @@ export class Online {
   }
 
   private startMatch(): void {
-    if (this.seat !== 0 || !this.rivalHere) return;
+    if (this.seat !== 0 || !this.rivalHere || !this.ready) return;
     const seed = crypto.getRandomValues(new Uint32Array(1))[0]! % 2147483646 + 1;
     const players = structuredClone(this.players);
-    this.link!.send({ t: 'los', seed, regeln: this.rules, spieler: players } as { t: string });
+    // So lange dauert ein Zug. Den Takt schlägt der Server
+    const takt = (NET.turn * TICK * 1000) / SPEEDS[this.rules.speed]!.factor;
+    this.link!.send({ t: 'los', seed, regeln: this.rules, spieler: players, takt } as { t: string });
     this.begin({ seed, rules: { ...this.rules }, players, seat: 0 });
+  }
+
+  /** Partie aus der Ansage des Gastgebers oder vom Server. */
+  private startFrom({ seed, regeln, spieler }: Start): void {
+    if (!(regeln.map in MAPS) || !spieler.every(valid)) return;
+    this.begin({ seed, rules: regeln, players: spieler, seat: this.seat });
   }
 
   private begin(setup: NetSetup): void {
     this.playing = true;
+    this.link!.playing = true;
+    this.link!.remember();
     this.hooks.begin(setup, this.link!);
   }
 
@@ -244,35 +316,32 @@ export class Online {
 
   private show(): void {
     if (!this.link || this.playing) return;
-    const { rules, seat } = this;
+    const { rules, seat, rivalHere, ready } = this;
     setText(byId('netCodeShown'), this.link.code);
-    const pick = (what: string, label: string, options: readonly (readonly [string | number, string])[], value: string | number, locked = false): string =>
-      `<label>${label}<select data-what="${what}"${locked ? ' disabled' : ''}>${options.map(([v, name]) => `<option value="${v}"${String(v) === String(value) ? ' selected' : ''}>${name}</option>`).join('')}</select></label>`;
-    const me = this.players[seat]!;
-    const rival = this.players[seat ? 0 : 1]!;
     const guest = seat === 1;
-    const places = MAPS[rules.map].homes.map((_, i) => i).filter((i) => i !== rival.start);
-    byId('netRoom').innerHTML =
-      '<h2>Du</h2><div class="picks">' +
-      pick('country', 'Land', COUNTRY_TYPES.map((c) => [c, COUNTRIES[c].name]), me.country) +
-      pick('general', 'General', GENERAL_TYPES.map((g) => [g, GENERALS[g].title]), me.general) +
-      pick('color', 'Farbe', TEAM_COLOR_TYPES.filter((c) => c !== rival.color).map((c) => [c, TEAM_COLORS[c].name]), me.color) +
-      pick('start', 'Startplatz', [['', 'Auslosen'], ...places.map((i): [number, string] => [i, `Platz ${i + 1}`])], me.start ?? '') +
-      `</div><h2>${guest ? 'Regeln, bestimmt der Gastgeber' : 'Regeln'}</h2><div class="picks">` +
-      pick('form', 'Spielart', [['gegen', 'Gegeneinander'], ['zusammen', 'Zusammen gegen 2 Computer']], rules.form, guest) +
-      pick('map', 'Karte', MAP_TYPES.filter((m) => rules.form === 'gegen' || MAPS[m].homes.length >= 4).map((m) => [m, MAPS[m].name]), rules.map, guest) +
-      pick('money', 'Startgeld', START_MONEY.map((m) => [m, m.toLocaleString('de-DE')]), rules.money, guest) +
-      pick('speed', 'Tempo', SPEEDS.map((s, i) => [i, s.name]), rules.speed, guest) +
-      pick('truce', 'Friedenszeit', TRUCES.map((t) => [t, t ? `${t} Minuten` : 'Keine']), rules.truce, guest) +
-      pick('daytime', 'Tageszeit', DAYTIME_TYPES.map((d) => [d, DAYTIMES[d].name]), rules.daytime, guest) +
-      (rules.form === 'zusammen' ? pick('difficulty', 'Computer', LEVELS.map((d) => [String(d), DIFFICULTIES[d].name]), rules.difficulty, guest) : '') +
-      '</div>';
+    const [me, rival] = [this.players[seat]!, this.players[seat ? 0 : 1]!];
+    const together = rules.form === 'zusammen';
+    const own: Seat = { ...me, role: 'Du', status: guest ? (ready ? 'Bereit' : 'Noch nicht bereit') : 'Gastgeber', you: true, side: 0, open: ['country', 'general', 'color', 'start'], random: false, ...(guest && { state: ready ? 'bereit' as const : 'wartet' as const }) };
+    const other: Seat = {
+      ...rival, role: 'Mitspieler', you: false, side: together ? 0 : 1, open: [], random: false, status: !rivalHere ? 'Platz ist frei' : guest ? 'Gastgeber' : ready ? 'Bereit' : 'Wählt noch',
+      ...(!rivalHere || (!guest && !ready) ? { state: 'wartet' as const } : { state: 'bereit' as const }),
+      ...(!rivalHere && { country: null, general: null, start: null }),
+    };
+    const spare = TEAM_COLOR_TYPES.filter((c) => c !== me.color && c !== rival.color);
+    const computers = (together ? [0, 1] : []).map((i): Seat => ({ role: `Gegner ${i + 1}`, status: `Computer, ${DIFFICULTIES[rules.difficulty].name}`, you: false, side: 1, country: null, general: null, color: spare[i]!, start: null, open: [], random: false }));
+    this.view.show({
+      mode: { key: 'form', label: 'Spielart', value: rules.form, options: [{ value: 'gegen', name: 'Gegeneinander', text: 'Ihr beide gegeneinander.' }, { value: 'zusammen', name: 'Zusammen gegen 2 Computer', short: 'Zusammen', text: 'Ihr kämpft Seite an Seite und seht dasselbe.' }] },
+      seats: [own, other, ...computers], map: rules.map, players: together ? 4 : 2, locked: guest,
+      rules: [...(together ? [ruleOf.difficulty(rules.difficulty)] : []), ruleOf.money(rules.money), ruleOf.truce(rules.truce), ruleOf.daytime(rules.daytime), ruleOf.speed(rules.speed), lookRule(currentLook())],
+    });
     const state = byId('netState');
-    state.classList.toggle('da', this.rivalHere);
-    setText(state, !this.rivalHere ? 'Warte auf Mitspieler. Schick den Code oder den Link.' : `Mitspieler ist da: ${COUNTRIES[rival.country].name}, ${GENERALS[rival.general].title}${guest ? '. Der Gastgeber startet.' : ''}`);
+    state.classList.toggle('da', rivalHere);
+    setText(state, !rivalHere ? 'Warte auf Mitspieler. Schick den Code oder den Link.'
+      : guest ? (ready ? 'Du bist bereit. Der Gastgeber startet.' : 'Wähle Land und General, dann tippe auf „Bereit“.')
+        : ready ? `Mitspieler ist bereit: ${COUNTRIES[rival.country].name}, ${GENERALS[rival.general].title}.` : 'Mitspieler ist da und wählt noch.');
     const start = byId<HTMLButtonElement>('netStart');
-    start.hidden = guest;
-    start.disabled = !this.rivalHere;
+    setText(start, guest ? (ready ? 'Doch noch ändern' : 'Bereit') : 'Partie starten');
+    start.disabled = !rivalHere || (!guest && !ready);
   }
 }
 

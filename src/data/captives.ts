@@ -9,8 +9,8 @@ export const CAPTIVES = {
   /** Schleudersitz: Drift nach vorn und zur Seite, Sinkrate und Höhe, in der der Schirm aufgeht. Darstellung und Spiel rechnen damit. */
   seat: { boost: 0.9, boostSpeed: 6, drift: 0.7, aside: 0.9, delay: 0.25, rise: 4.76, riseFor: 0.7, fall: 2.2 },
   /** Anteil der erschossenen Soldaten, die schwer verletzt liegen bleiben, höchstens so viele auf der Karte, und so lange. */
-  woundedShare: 0.2,
-  most: 20,
+  woundedShare: 0.32,
+  most: 30,
   lieFor: 80,
   /** So nah und so lange muss ein Soldat danebenstehen, um jemanden festzunehmen oder zu retten. */
   reach: 3,
@@ -40,4 +40,10 @@ export const CAPTIVES = {
   /** So viele Ausbrecher greifen höchstens wieder zur Waffe, wenn das Gefängnis fällt. */
   breakout: 6,
 } as const;
+/**
+ * Sanitäter: aus dieser Entfernung laufen sie hin, aber nicht, solange ein Gegner näher als `shy` am Verletzten steht. So nah und so lange verbinden sie.
+ * Danach wartet der Verletzte `wait` Sekunden auf einen Hubschrauber, sonst kämpft er mit `revived` seiner Leben weiter.
+ * `seats`: So viele Verletzte passen in den Hubschrauber, so lange dauert das Einladen. `healed`: Leben nach der Behandlung in der Kaserne.
+ */
+export const MEDIC = { reach: 42, shy: 13, near: 1.9, seconds: 3.2, wait: 40, revived: 0.65, seats: 8, load: 1.5, healed: 1 } as const;
 export type CaptiveKind = keyof typeof CAPTIVES.reward;

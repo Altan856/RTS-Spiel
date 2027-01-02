@@ -1,5 +1,6 @@
 /** Einstieg ins Spiel: Szene, einschlagendes Emblem und Ladebalken. Alles Bewegte läuft über CSS, damit es auch weiterläuft, während die Modelle vorbereitet werden. */
 import { loadText, saveText } from '../app/storage';
+import { NoNetwork } from '../core/fetching';
 import { byId, setText } from './dom';
 
 const SEEN = 'rts-intro';
@@ -25,14 +26,35 @@ export class Intro {
     window.addEventListener('keydown', () => this.skip?.());
   }
 
+  private unsteady = false;
+
+  /** Das Netz hakt gerade: Es geht von selbst weiter, aber man soll wissen, warum es dauert. */
+  shaky(yes: boolean): void {
+    if (yes === this.unsteady) return;
+    this.unsteady = yes;
+    this.root.classList.toggle('shaky', yes);
+  }
+
   progress(share: number): void {
+    this.root.classList.remove('failed');
     this.bar.style.setProperty('--anteil', String(share));
     setText(this.note, share < 1 ? `Lädt … ${Math.round(share * 100)} %` : 'Schlachtfeld wird vorbereitet …');
   }
 
-  fail(): void {
-    setText(this.note, 'Laden fehlgeschlagen');
+  /** Es ging nicht. Wartet auf „Nochmal versuchen“, Fertiges muss dann nicht noch einmal durchs Netz. */
+  fail(error: unknown): Promise<void> {
+    const offline = error instanceof NoNetwork;
+    // Der Grund steht dabei, damit man auf einem Bildschirmfoto sieht, woran es lag
+    setText(this.note, offline ? 'Das Internet ist zu schwach oder weg.' : `Laden fehlgeschlagen: ${error instanceof Error ? error.message.slice(0, 120) : 'unbekannter Grund'}`);
+    this.shaky(false);
     this.root.classList.add('failed');
+    return new Promise((again) => {
+      byId('introAgain').onclick = () => {
+        setText(this.note, 'Lädt …');
+        this.root.classList.remove('failed');
+        again();
+      };
+    });
   }
 
   /** Alles ist geladen: noch zu Ende zeigen, dann den Blick auf das Menü freigeben. Ein Tipp kürzt ab. */

@@ -1,3 +1,6 @@
+import { stepMedics } from './medics';
+import { stepPatrols } from './patrol';
+import { holdTrenches, stepSmokes } from './fieldcraft';
 import { stepRepeat } from './commands';
 import { isWall, standing } from './walls';
 import { beaten, stepBattle } from './battle';
@@ -56,6 +59,7 @@ export function step(w: World): void {
   stepCreative(w);
   stepTrade(w, dt);
   stepRepeat(w);
+  stepMedics(w, dt);
   stepCaptives(w, dt);
 
   stepEscorts(w, dt);
@@ -75,12 +79,14 @@ export function step(w: World): void {
   stepWorkshops(w, dt);
   for (const r of w.wrecks) r.age += dt;
   resolveCollisions(w);
-  for (const u of w.units) updateHeight(u);
+  holdTrenches(w);
+  for (const u of w.units) updateHeight(w, u);
   stepMissiles(w, dt);
   clearShotDown(w);
   stepProjectiles(w, dt);
   stepSuperweapons(w, dt);
   stepHazards(w, dt);
+  stepSmokes(w);
   regrow(w, dt);
   stepPowers(w, dt);
 
@@ -106,6 +112,7 @@ export function step(w: World): void {
   if (beat === 22) stepRaids(w);
   if (beat === 8) stepWarnings(w);
   if (beat === 12) stepVariety(w);
+  if (beat === 18) stepPatrols(w);
   if (beat === 13) stepTowns(w);
   if (beat === 4 || beat === 19) stepFleets(w);
   if (w.battle && !w.result) stepBattle(w);

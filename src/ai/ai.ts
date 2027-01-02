@@ -1,4 +1,5 @@
 /** Computergegner. Er sieht die ganze Karte, spielt aber nur mit denselben Befehlen wie der Mensch. */
+import { useFieldcraft } from './fieldcraft';
 import { announce, armyNext, armyReady, launchArmy } from './army';
 import { loadsOf, type LoadType } from '../data/loadouts';
 import { isWall } from '../sim/walls';
@@ -58,6 +59,7 @@ export function think(w: World, team: Team): void {
   }
   fortify(w, team, ai, own, base);
   commandArmy(w, team, ai, base, enemy);
+  useFieldcraft(w, team, base);
   spendPoints(w, team);
   study(w, team);
   if (!keepsPeace(w)) {

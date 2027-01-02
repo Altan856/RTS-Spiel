@@ -1,4 +1,7 @@
 /** Zweite Zeichenfläche über dem 3D-Bild: Lebensbalken, Rangabzeichen, Auswahlrahmen, Zielmarken. */
+import { clipToScreen, type Spot, traceGround } from './groundLine';
+import { WALLS } from '../data/walls';
+import { UNITS } from '../data/units';
 import { TOWN_HOLD } from '../data/city';
 import { missionOf, zoneOf } from '../sim/mission';
 import { HUMAN } from '../core/player';
@@ -7,7 +10,8 @@ import { EVENT_RULES, ZONES } from '../data/variety';
 import { crewOf } from '../sim/carrier';
 import { at } from '../core/facing';
 import type { Session } from '../app/session';
-import { clamp, lerp } from '../core/math';
+import { hullEnds } from '../core/hull';
+import { clamp, lerp, lerpAngle } from '../core/math';
 import { BUILDINGS } from '../data/buildings';
 import { RAMP, SHIELDS } from '../data/missiles';
 import { intrudersOf } from '../app/intruders';
@@ -20,7 +24,8 @@ import { CELL, cellAt, GRID, heightAt } from '../map/terrain';
 import type { Entity, House } from '../sim/types';
 import { superweaponOf } from '../sim/superweapons';
 import { capacityOf, loadOf } from '../sim/houses';
-import { isVisibleAt, allied, isSeen } from '../sim/world';
+import { isVisibleAt, allied, isSeen, lowPower } from '../sim/world';
+import { outage } from '../sim/power';
 import { isCompact } from '../ui/compact';
 import type { Stage } from './stage';
 import { CAPTIVES } from '../data/captives';
@@ -40,6 +45,10 @@ export class Overlay {
     this.canvas.height = height * ratio;
     this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   }
+
+  clear(): void {
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+  }
 }
 
 export function drawOverlay(overlay: Overlay, stage: Stage, s: Session, dt: number, alpha: number): void {
@@ -49,12 +58,14 @@ export function drawOverlay(overlay: Overlay, stage: Stage, s: Session, dt: numb
   const w = s.world;
   for (const u of w.units) if (isSeen(w, u)) drawStatus(ctx, stage, s, u, alpha);
   for (const b of w.buildings) if (isSeen(w, b)) drawStatus(ctx, stage, s, b, alpha);
+  drawOutages(ctx, stage, w);
   for (const h of w.houses) drawHouse(ctx, stage, s, h);
   drawIntruders(ctx, stage, s, alpha);
   drawMarked(ctx, stage, s, alpha);
   drawVariety(ctx, stage, s);
   drawCaptives(ctx, stage, s, alpha);
   drawRallyPoints(ctx, stage, s);
+  drawWatchHealth(ctx, stage, s);
   drawLoads(ctx, stage, s, alpha);
   drawNotes(ctx, stage, s, dt);
   drawMarkers(ctx, stage, s, dt);
@@ -84,7 +95,8 @@ function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: 
   if (x < -40 || x > stage.width + 40 || y < -20 || y > stage.height + 20) return;
 
   const building = e.kind === 'building';
-  const width = Math.max(building ? 44 : 18, e.radius * 2 * stage.pixelsPerUnit * (building ? 0.7 : 0.85));
+  const ship = e.kind === 'unit' && e.def.armor === 'ship';
+  const width = Math.max(building ? 44 : 18, (ship ? e.def.body.length * 0.5 : e.radius * 2 * (building ? 0.7 : 0.85)) * stage.pixelsPerUnit);
   const health = clamp(e.hp / e.maxHp, 0, 1);
   if (selected || damaged || unfinished) {
     ctx.fillStyle = BAR_BACK;
@@ -128,8 +140,11 @@ function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: 
       ctx.lineWidth = 2;
       ctx.setLineDash([9, 7]);
       ctx.beginPath();
-      ctx.moveTo(x, y + 22);
-      ctx.lineTo(tx, ty);
+      const cut = clipToScreen(x, y + 22, tx, ty, stage.width, stage.height);
+      if (cut) {
+        ctx.moveTo(cut[0], cut[1]);
+        ctx.lineTo(cut[2], cut[3]);
+      }
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.beginPath();
@@ -147,6 +162,59 @@ function drawStatus(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, e: 
     ctx.stroke();
   }
 }
+
+/** Ohne Strom: blinkender Blitz über jeder betroffenen eigenen Anlage. Was ganz steht, ist rot und beschriftet, was nur langsamer läuft, gelb. */
+function drawOutages(ctx: CanvasRenderingContext2D, stage: Stage, w: World): void {
+  if (!lowPower(w, HUMAN)) return;
+  const bright = performance.now() % 900 < 560;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 13px "Saira Semi Condensed", sans-serif';
+  for (const b of w.buildings) {
+    const state = b.team === HUMAN ? outage(w, b) : null;
+    if (!state) continue;
+    const [x, y] = stage.toScreen(b.x, b.y + b.def.height * 0.62, b.z);
+    if (x < -40 || x > stage.width + 40 || y < -40 || y > stage.height + 40) continue;
+    const off = state === 'aus';
+    const r = off ? 17 : 11;
+    ctx.globalAlpha = bright ? 1 : 0.68;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, 7);
+    ctx.fillStyle = off ? '#d3200e' : '#3a2b06';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = off ? '#fff' : '#f2c14e';
+    ctx.stroke();
+    // Blitz
+    const k = r / 17;
+    ctx.beginPath();
+    BOLT.forEach(([px, py], i) => (i ? ctx.lineTo(x + px * k, y + py * k) : ctx.moveTo(x + px * k, y + py * k)));
+    ctx.closePath();
+    ctx.fillStyle = off ? '#fff' : '#f2c14e';
+    ctx.fill();
+    if (!off) continue;
+    // Durchgestrichen, damit auch ohne Farbe klar ist: hier fließt nichts
+    ctx.strokeStyle = '#d3200e';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x - 11, y - 11);
+    ctx.lineTo(x + 11, y + 11);
+    ctx.stroke();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Weit herausgezoomt reicht das Zeichen, sonst überlappen die Schriften
+    if (stage.pixelsPerUnit < 7) continue;
+    const width = ctx.measureText('Kein Strom').width + 14;
+    ctx.fillStyle = 'rgba(70,8,2,.92)';
+    ctx.fillRect(x - width / 2, y + r + 4, width, 19);
+    ctx.fillStyle = '#fff';
+    ctx.fillText('Kein Strom', x, y + r + 14);
+  }
+  ctx.restore();
+}
+const BOLT = [[2, -11], [-7, 2], [-1, 2], [-3, 11], [7, -3], [1, -3]] as const;
 
 /** Roter Pfeil über jedem Feind in der eigenen Basis, bis er weg ist. Am Bildrand zeigt er in dessen Richtung. */
 function drawIntruders(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, alpha: number): void {
@@ -179,11 +247,19 @@ function drawMarked(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, alp
     if (!u.marked || u.dead || w.time > u.marked.until || u.marked.side !== w.sides[HUMAN] || !isSeen(w, u)) continue;
     const [x, y] = stage.toScreen(lerp(u.prevX, u.x, alpha), u.y + 0.8, lerp(u.prevZ, u.z, alpha));
     if (x < -20 || x > stage.width + 20 || y < -20 || y > stage.height + 20) continue;
-    const r = Math.max(9, u.radius * 1.3 * stage.pixelsPerUnit);
+    // Um ein Schiff passt die Klammer vom Bug bis zum Heck
+    let [w2, h2, cx, cy] = [0, 0, x, y].map((v, i) => (i < 2 ? Math.max(9, u.radius * 1.3 * stage.pixelsPerUnit) : v)) as [number, number, number, number];
+    if (u.def.armor === 'ship') {
+      const ends = hullEnds(u, lerp(u.prevX, u.x, alpha), lerp(u.prevZ, u.z, alpha), lerpAngle(u.prevHeading, u.heading, alpha)).map(([ex, ez]) => stage.toScreen(ex, u.y + 1.5, ez));
+      const [bow, stern] = ends as [[number, number], [number, number]];
+      const rim = u.def.body.width * 0.62 * stage.pixelsPerUnit;
+      [w2, h2, cx, cy] = [Math.abs(bow[0] - stern[0]) / 2 + rim, Math.abs(bow[1] - stern[1]) / 2 + rim, (bow[0] + stern[0]) / 2, (bow[1] + stern[1]) / 2];
+    }
+    const arm = Math.min(w2, h2) * 0.5;
     for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-      ctx.moveTo(x + a * r, y + b * r * 0.5);
-      ctx.lineTo(x + a * r, y + b * r);
-      ctx.lineTo(x + a * r * 0.5, y + b * r);
+      ctx.moveTo(cx + a * w2, cy + b * (h2 - arm));
+      ctx.lineTo(cx + a * w2, cy + b * h2);
+      ctx.lineTo(cx + a * (w2 - arm), cy + b * h2);
     }
   }
   ctx.stroke();
@@ -194,12 +270,7 @@ function drawShields(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): v
   const placing = s.ghost?.type === 'abfang' ? s.ghost : null;
   const ring = (x: number, z: number, reach: number, strong: boolean): void => {
     ctx.beginPath();
-    for (let i = 0; i < 72; i++) ctx.lineTo(...stage.toScreen(x + Math.sin((i / 36) * Math.PI) * reach, 0.2, z + Math.cos((i / 36) * Math.PI) * reach));
-    ctx.closePath();
-    if (strong) {
-      ctx.fillStyle = 'rgba(110,205,255,.10)';
-      ctx.fill();
-    }
+    traceGround(ctx, stage, circle(x, z, reach), true);
     ctx.strokeStyle = strong ? 'rgba(140,220,255,.95)' : 'rgba(140,220,255,.45)';
     ctx.lineWidth = strong ? 2.5 : 1.5;
     ctx.setLineDash(strong ? [] : [8, 7]);
@@ -240,14 +311,12 @@ function drawHouse(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, h: H
 function drawRallyPoints(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
   for (const b of s.selectedBuildings()) {
     if (!b.rally) continue;
-    const from = stage.toScreen(b.x, 0, b.z);
     const to = stage.toScreen(b.rally[0], 0, b.rally[1]);
     ctx.strokeStyle = ctx.fillStyle = '#ffe2a6';
     ctx.lineWidth = 1.5;
     ctx.setLineDash([6, 5]);
     ctx.beginPath();
-    ctx.moveTo(...from);
-    ctx.lineTo(...to);
+    traceGround(ctx, stage, [[b.x, 0, b.z], [b.rally[0], 0, b.rally[1]]]);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.beginPath();
@@ -261,12 +330,31 @@ function drawRallyPoints(ctx: CanvasRenderingContext2D, stage: Stage, s: Session
   }
 }
 
+/** Verletzte auf der Mauer: je Soldat ein kleiner Lebensbalken über dem Wehrgang. */
+function drawWatchHealth(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
+  const w = s.world;
+  for (const b of w.buildings) {
+    if (b.type !== 'mauer' || b.dead || !b.occupants.length || !isSeen(w, b)) continue;
+    const share = b.occupants.map((o) => o.hp / UNITS[o.type].hp);
+    if (!share.some((v) => v < 0.99)) continue;
+    const [x, y] = stage.toScreen(b.x, b.y + WALLS.walk + 2.1, b.z);
+    if (x < -40 || x > stage.width + 40 || y < -20 || y > stage.height + 20) continue;
+    share.forEach((v, i) => {
+      const left = x + (i - share.length / 2) * 17 + 1;
+      ctx.fillStyle = 'rgba(0,0,0,.7)';
+      ctx.fillRect(left, y, 15, 4);
+      ctx.fillStyle = v > 0.6 ? '#6fe08a' : v > 0.3 ? '#ffd257' : '#ff6a55';
+      ctx.fillRect(left + 0.5, y + 0.5, 14 * Math.max(0, Math.min(1, v)), 3);
+    });
+  }
+}
+
 /** Wie viele drinsitzen: kleines Schild mit Helm über Fahrzeugen, Hubschraubern, Booten und Bunkern. */
 function drawLoads(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, alpha: number): void {
   const w = s.world;
   for (const e of [...w.units, ...w.buildings]) {
     // Auf der Mauer sieht man die Soldaten selbst
-    if (e.dead || !e.occupants.length || e.type === 'mauer' || !allied(w, e.team, 0)) continue;
+    if (e.dead || !e.occupants.length || e.type === 'mauer' || !allied(w, e.team, HUMAN)) continue;
     const [ex, ez] = e.kind === 'unit' ? [lerp(e.prevX, e.x, alpha), lerp(e.prevZ, e.z, alpha)] : [e.x, e.z];
     const [x, y] = stage.toScreen(ex, e.y + (e.kind === 'building' ? e.def.height + 0.6 : e.def.hauler ? 6.4 : 3.4), ez);
     if (x < -40 || x > stage.width + 40 || y < -20 || y > stage.height + 20) continue;
@@ -375,11 +463,10 @@ function drawSite(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void
     ctx.lineWidth = 2;
     ctx.setLineDash(dash);
     ctx.beginPath();
-    for (const [side, ahead] of points) {
+    traceGround(ctx, stage, points.map(([side, ahead]): Spot => {
       const [px, pz] = at({ x, z, facing }, side, ahead);
-      ctx.lineTo(...stage.toScreen(px, 0.1, pz));
-    }
-    ctx.closePath();
+      return [px, 0.1, pz];
+    }), true);
     ctx.stroke();
     ctx.setLineDash([]);
   };
@@ -470,10 +557,41 @@ function drawPowerTarget(ctx: CanvasRenderingContext2D, stage: Stage, s: Session
   worldCircle(ctx, stage, stage.groundAt(s.pointer.x, s.pointer.y), radius, superweapon ? '#ff6b57' : '#ffe2a6', 2);
 }
 
+/** Wege der gewählten Patrouillen: gestrichelte Runde mit Nummern, der nächste Punkt ist ausgefüllt. */
+function drawPatrols(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
+  const ids = new Set(s.selectedUnits().map((u) => u.patrol));
+  for (const p of s.world.patrols) {
+    if (!ids.has(p.id)) continue;
+    ctx.strokeStyle = 'rgba(255,214,122,.9)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([11, 8]);
+    ctx.beginPath();
+    traceGround(ctx, stage, p.points.map(([x, z]): Spot => [x, heightAt(x, z) + 0.2, z]), p.points.length > 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = "700 13px 'Saira Semi Condensed', sans-serif";
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    p.points.forEach(([px, pz], i) => {
+      const [x, y] = stage.toScreen(px, heightAt(px, pz) + 0.2, pz);
+      if (x < -20 || x > stage.width + 20 || y < -20 || y > stage.height + 20) return;
+      ctx.fillStyle = i === p.at ? '#ffd67a' : 'rgba(8,22,26,.88)';
+      ctx.beginPath();
+      ctx.arc(x, y, 10, 0, 7);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = i === p.at ? '#1d0d04' : '#ffd67a';
+      ctx.fillText(String(i + 1), x, y + 1);
+    });
+    ctx.textBaseline = 'alphabetic';
+  }
+}
+
 /** Gesicherte Bereiche der Auswahl, beim Zielen auch der neue. */
 function drawGuards(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): void {
   const areas = new Map<string, { x: number; z: number; r: number }>();
   for (const u of s.selectedUnits()) if (u.guard) areas.set(`${u.guard.x}/${u.guard.z}/${u.guard.r}`, u.guard);
+  drawPatrols(ctx, stage, s);
   for (const u of s.selectedUnits()) if (u.strike) areas.set(`jets${u.id}`, { x: u.strike.x, z: u.strike.z, r: u.strike.target ? 5 : GUARD.jetRadius });
   if (s.tool === 'sail' && s.pointer) areas.set('neu', { ...stage.groundAt(s.pointer.x, s.pointer.y), r: 6 });
   if (s.tool === 'guard' && s.pointer) {
@@ -562,19 +680,22 @@ function drawCaptives(ctx: CanvasRenderingContext2D, stage: Stage, s: Session, a
     if (w.time < c.lands || c.to !== undefined || (!isVisibleAt(w, c.x, c.z) && !(c.kind === 'pilot' && allied(w, c.team, HUMAN)))) continue;
     const [x, y] = stage.toScreen(lerp(c.prevX, c.x, alpha), (c.jail === null && c.kind === 'verwundet' ? 1.6 : 3) + heightAt(c.x, c.z), lerp(c.prevZ, c.z, alpha));
     const own = allied(w, c.team, HUMAN);
-    const color = own ? '#7fd0ff' : '#ffd35a';
-    ctx.globalAlpha = c.jail === null ? 0.75 + 0.25 * Math.sin(w.time * 5 + c.id) : 0.9;
-    ctx.fillStyle = 'rgba(8,22,26,.85)';
+    const stable = own && c.stable !== undefined && c.jail === null;
+    const color = stable ? '#ffffff' : own ? '#7fd0ff' : '#ffd35a';
+    ctx.globalAlpha = c.jail === null && !stable ? 0.75 + 0.25 * Math.sin(w.time * 5 + c.id) : 0.95;
+    ctx.fillStyle = stable ? '#2f9a4a' : 'rgba(8,22,26,.85)';
     ctx.beginPath();
     ctx.arc(x, y, 11, 0, 7);
     ctx.fill();
     ctx.strokeStyle = color;
     ctx.lineWidth = 2;
     ctx.stroke();
-    if (c.grip > 0) {
+    // Der Ring füllt sich beim Festnehmen und beim Verbinden
+    const ring = c.grip > 0 ? c.grip / CAPTIVES.seconds : stable ? 0 : c.treated ?? 0;
+    if (ring > 0) {
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(x, y, 14, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, c.grip / CAPTIVES.seconds));
+      ctx.arc(x, y, 14, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, ring));
       ctx.stroke();
       ctx.lineWidth = 2;
     }
@@ -637,6 +758,9 @@ function drawVariety(ctx: CanvasRenderingContext2D, stage: Stage, s: Session): v
 export const sideColor = (w: World, side: number | null): string | null => (side === null ? null : TEAM_COLORS[w.colors[w.teams.find((t) => w.sides[t] === side) ?? 0]].ui);
 
 /** Kreis am Boden in Spieleinheiten, mit richtiger Perspektive. */
+/** Punkte eines Kreises am Boden. */
+const circle = (x: number, z: number, radius: number): Spot[] => Array.from({ length: 48 }, (_, i) => [x + Math.cos((i / 24) * Math.PI) * radius, 0.2, z + Math.sin((i / 24) * Math.PI) * radius]);
+
 function worldCircle(
   ctx: CanvasRenderingContext2D, stage: Stage, at: { x: number; z: number }, radius: number, color: string, line: number, dash: number[] = [],
 ): void {
@@ -644,10 +768,7 @@ function worldCircle(
   ctx.lineWidth = line;
   ctx.setLineDash(dash);
   ctx.beginPath();
-  for (let i = 0; i <= 48; i++) {
-    const a = (i / 48) * Math.PI * 2;
-    ctx.lineTo(...stage.toScreen(at.x + Math.cos(a) * radius, 0.2, at.z + Math.sin(a) * radius));
-  }
+  traceGround(ctx, stage, circle(at.x, at.z, radius), true);
   ctx.stroke();
   ctx.setLineDash([]);
 }

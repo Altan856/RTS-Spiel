@@ -2,6 +2,7 @@
  * Architektur-Baukasten für Länder: Wände, Dächer, Bögen, Wahrzeichen und Kraftwerke, dazu alle Gebäude, die daraus entstehen.
  * Lagen von Toren, Drehkränzen und Mündungen stimmen mit den übrigen Ländern überein, damit das Spiel nichts umrechnen muss.
  */
+import { armsOf, launcher as tubePack, radarHead as countryRadar } from './countryArms.ts';
 import type { Look } from '../../src/data/construction.ts';
 import { airbase, type AirbaseStyle } from './airbase.ts';
 import { barrel, cooler, crate, flag, floodlight, pipe, radarBar, rollerDoor, sandbags, slab, warningStripes } from './buildings.ts';
@@ -99,6 +100,13 @@ export function dome(k: Kit, m: Mesh, x: number, y: number, z: number, r: number
   m.use('metall', k.gold).lathe([[0.02, 0], [r * 0.09 + 0.02, 0.05], [0.03, 0.12], [r * 0.06 + 0.015, 0.18], [0.012, 0.25], [0.008, 0.25 + r * 0.3], [0, 0.26 + r * 0.3]], 10, { at: [x, tip - 0.04, z] });
 }
 
+/** Kleine Kuppel ohne Rippen, mit Metallspitze. */
+export function cap(k: Kit, m: Mesh, x: number, y: number, z: number, r: number, sides = 12): void {
+  const round = k.dome === 'bauchig' ? 1.12 : 1;
+  m.use('blech', k.roof).lathe([[r, 0], [r * round, r * 0.25], [r * 0.88 * round, r * 0.6], [r * 0.5, r * 0.95], [0, r * 1.15]], sides, { at: [x, y, z] });
+  m.use('metall', k.gold).lathe([[0.05, 0], [0.02, 0.16], [0, 0.34]], 6, { at: [x, y + r * 1.1, z] });
+}
+
 /** Zinnenkranz oder glatte Brüstung um ein Flachdach. */
 export function parapet(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: number, teeth: boolean): void {
   m.use(k.wallKind, k.wall, 0.86).box(w, 0.06, d, { at: [x, y, z], bevel: 0.01 });
@@ -125,7 +133,7 @@ function drawKiosk(k: Kit, m: Mesh, x: number, y: number, z: number, r: number):
 }
 
 /** Lehmdach: weiche Kante, Hörner an den Ecken, Balkenköpfe in der Wand. */
-function mudRoof(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: number, h: number): void {
+export function mudRoof(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: number, h: number): void {
   m.use('beton', k.wall, 0.88).box(w, 0.08, d, { at: [x, y - 0.02, z], bevel: 0.02 });
   for (const s of SIDES) {
     m.use('beton', k.wall).box(w + 0.16, 0.26, 0.2, { at: [x, y - 0.02, z + (s * d) / 2], top: [0.98, 0.55], bevel: 0.07 }).box(0.2, 0.26, d + 0.16, { at: [x + (s * w) / 2, y - 0.02, z], top: [0.55, 0.98], bevel: 0.07 });
@@ -174,7 +182,7 @@ export function hip(k: Kit, m: Mesh, x: number, y: number, z: number, w: number,
 }
 
 /** Satteldach mit Giebeln, Dachziegeln, Gauben und Regenrinne. */
-function gable(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: number, h: number, over: number): void {
+export function gable(k: Kit, m: Mesh, x: number, y: number, z: number, w: number, d: number, h: number, over: number): void {
   const long = w >= d;
   const [L, D] = long ? [w, d] : [d, w];
   m.group({ at: [x, y, z], rot: [0, long ? 0 : PI / 2, 0] }, () => {
@@ -832,7 +840,10 @@ function weaponCentre(K: Kit): ModelSource {
   flag(m, -3.45, 3.4, 0.2, 5.0);
   const top = thrifty();
   top.use('metall', STEEL).cylinder(0.22, 0.16, 0.6, 12, { at: [0, -0.05, 0] }).box(0.5, 0.36, 0.44, { at: [0, 0.48, 0], bevel: 0.05 });
-  top.group({ at: [0, 1.1, 0.2], rot: [1.0, 0, 0] }, () => {
+  // Suchradar des Landes, sonst die große Schüssel
+  const arms = armsOf(K.look);
+  if (arms && arms.radar !== 'schuessel') countryRadar(top, arms, 0, 0.78, 0.05, 1.9, -0.2);
+  else top.group({ at: [0, 1.1, 0.2], rot: [1.0, 0, 0] }, () => {
     top.use('lack', '#cfccbe').lathe([[0.05, 0], [0.65, 0.14], [1.15, 0.46]], 26, {}).lathe([[1.15, 0.48], [0.65, 0.17], [0.05, 0.03]], 26, {});
     for (let k = 0; k < 4; k++) top.use('metall', STEEL).rod([Math.sin(k * 1.571) * 0.95, 0.36, Math.cos(k * 1.571) * 0.95], [0, 1.15, 0], 0.025, 4);
     top.use('metall', DARK).cylinder(0.11, 0.11, 0.2, 10, { at: [0, 1.05, 0] });
@@ -841,6 +852,16 @@ function weaponCentre(K: Kit): ModelSource {
   return make(K, 'waffe', [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }], {
     place: { top: at }, alone: ['top'], soot: [{ part: 'body', at: [cx, 1.7, cz], radius: 1.7, strength: 0.4 }],
   });
+}
+
+/** Drehendes Suchradar der Luftabwehr. */
+function radarOf(K: Kit): Mesh {
+  const arms = armsOf(K.look);
+  if (!arms || arms.radar === 'balken') return radarBar(1.4);
+  const m = thrifty();
+  m.use('metall', STEEL).cylinder(0.07, 0.06, 0.45, 8);
+  countryRadar(m, arms, 0, 0.42, 0, 1.05, -0.15);
+  return m;
 }
 
 function airDefence(K: Kit): ModelSource {
@@ -866,14 +887,17 @@ function airDefence(K: Kit): ModelSource {
   // Vier offene Raketen auf Schienen statt geschlossener Kästen
   const launcher = thrifty();
   launcher.use('metall', DARK).rod([-0.95, 0, 0], [0.95, 0, 0], 0.1, 8);
-  for (const s of SIDES) for (const [x, y] of [[0.42, 0.24], [0.92, 0.24], [0.42, -0.24], [0.92, -0.24]] as const) {
+  const arms = armsOf(K.look);
+  arms?.extra?.(top, 2.3, 1.0);
+  if (arms) for (const s of SIDES) tubePack(launcher, arms, arms.air, { x: s * 0.68, y: 0.04, w: 'ring' in arms.air ? 0.46 : arms.air[0] === 1 ? 0.3 : 0.42, h: 'ring' in arms.air || arms.air[1] === 2 ? 0.44 : 0.24, z0: -1.0, z1: 1.1, paint: 'H', color: K.gunDark });
+  else for (const s of SIDES) for (const [x, y] of [[0.42, 0.24], [0.92, 0.24], [0.42, -0.24], [0.92, -0.24]] as const) {
     launcher.use('lack', K.gunDark).box(0.1, 0.12, 2.0, { at: [s * x, y - 0.16, 0], bevel: 0.02 });
     launcher.use('lack', '#d3d0c3').cylinder(0.12, 0.12, 1.9, 12, { at: [s * x, y + 0.08, -0.95], rot: FORWARD });
     launcher.use('lack', K.trim).lathe([[0.12, 0], [0.08, 0.2], [0, 0.36]], 12, { at: [s * x, y + 0.08, 0.95], rot: FORWARD });
     for (let k = 0; k < 4; k++) for (const z of [-0.8, 0.35]) launcher.use('metall', STEEL).box(0.02, 0.4, 0.2, { at: [s * x, y + 0.08, z], rot: [0, 0, (k * Math.PI) / 2 + 0.785], bevel: 0 });
   }
   const at: P3 = [0, 1.9, 0];
-  return make(K, 'luftabwehr', [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }, { name: 'gun', mesh: launcher, at: [0, 1.4, -0.03] }, { name: 'radar', mesh: radarBar(1.4), at: [0, 0.85, -0.85] }], {
+  return make(K, 'luftabwehr', [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }, { name: 'gun', mesh: launcher, at: [0, 1.4, -0.03] }, { name: 'radar', mesh: radarOf(K), at: [0, 0.85, -0.85] }], {
     place: { top: at, gun: [0, 3.3, -0.03], radar: [0, 2.75, -0.85] }, alone: ['gun', 'radar'], soot: SIDES.map((s) => ({ part: 'gun', at: [s * 0.66, 3.4, -1.1] as P3, radius: 0.6, strength: 0.7 })), decals: [roofMark('top', [0, 2.64, -0.3], [0.8, 0.16])],
   });
 }
@@ -885,6 +909,6 @@ export function buildingSources(k: Kit): Record<string, () => ModelSource> {
   return {
     [`${k.look}-hq`]: () => command(k), [`${k.look}-kraftwerk`]: () => plant(as('kraftwerk')), [`${k.look}-raffinerie`]: () => refinery(as('raffinerie')), [`${k.look}-kaserne`]: () => barracks(as('kaserne')),
     [`${k.look}-fabrik`]: () => factory(as('fabrik')), [`${k.look}-turm`]: () => tower(k), [`${k.look}-labor`]: () => laboratory(k), [`${k.look}-waffe`]: () => weaponCentre(as('waffe')),
-    [`${k.look}-luftabwehr`]: () => airDefence(k), [`${k.look}-flugfeld`]: () => airbase(k.look, k.airbase),
+    [`${k.look}-luftabwehr`]: () => airDefence(k), [`${k.look}-flugfeld`]: () => airbase(k.look, k.airbase, k),
   };
 }

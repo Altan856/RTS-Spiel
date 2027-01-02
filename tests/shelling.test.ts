@@ -57,7 +57,7 @@ describe('Gegen Raketensalven', () => {
     expect(loose).toBeLessThan(tight * 0.65);
   });
 
-  it('der Abfangpanzer holt die meisten Raketen herunter, ein leeres Magazin nicht', () => {
+  it('Abfangpanzer holen einen Teil der Salve herunter, je mehr desto besser, ein leeres Magazin nichts', () => {
     const arrive = (catchers: number, stock?: number): number => {
       const w = field();
       const men = crowd(w, 24);
@@ -69,10 +69,12 @@ describe('Gegen Raketensalven', () => {
       run(w, 6.5);
       return hits;
     };
-    const [none, one, two, empty] = [arrive(0), arrive(1), arrive(2), arrive(1, 0)];
+    const [none, one, four, empty] = [arrive(0), arrive(1), arrive(4), arrive(1, 0)];
     expect(none).toBeGreaterThanOrEqual(18);
-    expect(one).toBeLessThan(none * 0.65);
-    expect(two).toBeLessThan(one);
+    // Einer allein hält nie eine ganze Salve auf
+    expect(one).toBeLessThan(none * 0.85);
+    expect(one).toBeGreaterThan(none * 0.4);
+    expect(four).toBeLessThan(none * 0.4);
     expect(empty).toBeGreaterThan(none * 0.6);
   });
 

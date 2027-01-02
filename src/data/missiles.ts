@@ -72,9 +72,9 @@ export const SHIELDS: { abfang: ShieldDef; kuppel: ShieldDef } = {
 
 /**
  * Abfangpanzer: schießt auf alles Leichte, das im Umkreis `reach` herunterkommt, `interval` Sekunden je Feuerstoß, mit dieser Trefferchance. Nach `stock` Stößen ist das Magazin leer,
- * alle `every` Sekunden kommt einer dazu. `from` und `until`: So viele Sekunden vor dem Einschlag trifft er.
+ * alle `every` Sekunden kommt einer dazu. `from` und `until`: So viele Sekunden vor dem Einschlag trifft er. Große Raketen brauchen mindestens `tough` Treffer.
  */
-export const CATCHER = { reach: 21, stock: 26, every: 0.85, interval: 0.1, skill: 0.66, from: 1, until: 0.1 } as const;
+export const CATCHER = { reach: 21, tough: 2, stock: 12, every: 1.7, interval: 0.14, skill: 0.5, from: 1, until: 0.1 } as const;
 
 export const INTERCEPT = {
   /** Frühestens so viele Sekunden vor dem Einschlag wird abgefangen, spätestens so viele. */

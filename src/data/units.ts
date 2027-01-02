@@ -172,7 +172,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
     weapon: { kind: 'rocket', damage: 88, cooldown: 0.17, range: 25, splash: 2.4, muzzle: { forward: 1, height: -0.2, side: 1.2 } },
   },
   habicht: {
-    name: 'Habicht', text: 'Fliegt hoch, wo ihn nur Flugabwehr und Jäger erreichen, und wirft zwölf Gleitbomben schon weit vor dem Ziel. Zu mehreren stören sie das Radar, begleitende Jäger lenken die Flugabwehr ab. Stark gegen Gebäude und dichte Gruppen, trifft keine Flugzeuge.', cost: 1120, buildTime: 15, hp: 340, speed: 21, radius: 1.6, body: { width: 4.8, length: 5.8 },
+    name: 'Habicht', text: 'Fliegt hoch, wo ihn nur Flugabwehr und Jäger erreichen, und wirft zwölf Gleitbomben schon weit vor dem Ziel. Zu mehreren stören sie das Radar, begleitende Jäger lenken die Flugabwehr ab. Über Gruppen legt er einen Bombenteppich und hält dabei vor. Wer nach dem Abwurf abbiegt, entkommt. Trifft keine Flugzeuge.', cost: 1120, buildTime: 15, hp: 340, speed: 21, radius: 1.6, body: { width: 4.8, length: 5.8 },
     armor: 'air', builtAt: 'flugfeld', requires: 'labor', sight: 13, turnRate: 1.6, jet: { ammo: 12, reloadSeconds: 1 },
     weapon: { kind: 'bomb', damage: 55, cooldown: 0.05, range: 15, splash: 6, spread: 1.8, muzzle: { forward: 0, height: 0 } },
   },
@@ -289,7 +289,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
     weapon: { kind: 'sam', damage: 300, cooldown: 7.5, range: 86, sure: 66, speed: 66, burst: { count: 4, interval: 0.4 }, fan: true, seeker: 0.35, stationary: true, muzzle: { forward: -2.4, height: 6.4, side: 0.5 } },
   },
   schirm: {
-    name: 'Hagelfänger', role: 'Raketenabwehr', text: 'Fährt mit der Armee und schießt Raketen, Salven und Fernraketen mit einer sechsläufigen Kanone aus der Luft, auch während der Fahrt. Mehrere zusammen halten auch eine große Salve auf. Leicht gepanzert, bleibt beim Angriff hinter den Panzern.', cost: 950, buildTime: 13, hp: 340, speed: 7, radius: 1.65, body: { width: 3.2, length: 5.1 },
+    name: 'Hagelfänger', role: 'Raketenabwehr', text: 'Fährt mit der Armee und schießt Raketen, Salven und Fernraketen mit einer sechsläufigen Kanone aus der Luft, auch während der Fahrt. Gegen wenige Werfer hilft er sehr, eine große Salve schwächen mehrere zusammen nur ab. Sein Magazin ist schnell leer. Leicht gepanzert, bleibt beim Angriff hinter den Panzern.', cost: 950, buildTime: 13, hp: 340, speed: 7, radius: 1.65, body: { width: 3.2, length: 5.1 },
     armor: 'vehicle', builtAt: 'fabrik', requires: 'labor', sight: 11, turnRate: 2.8, acceleration: 3.4, aimRate: 7,
     weapon: { kind: 'gatling', damage: 5, cooldown: 0.12, range: 15, muzzle: { forward: 2, height: 3.1 } },
   },

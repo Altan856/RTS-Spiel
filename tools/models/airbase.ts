@@ -1,10 +1,12 @@
 /**
  * Flughäfen aller Länder: Startbahn, zwei Hangars über den hinteren Stellplätzen, Strahlabweiser, Tanklager und hoher Kontrollturm.
- * Maße stehen in `src/data/airfield.ts`, das Spiel rollt danach. Jedes Land gibt nur Farben und Formen vor.
+ * Maße stehen in `src/data/airfield.ts`, das Spiel rollt danach. Hallen und Turm jedes Landes stehen in `airhalls.ts`.
  */
 import { AIRFIELD } from '../../src/data/airfield.ts';
 import type { Look } from '../../src/data/construction.ts';
+import { cornerHouse, countryAirbase, PAVING } from './airhalls.ts';
 import { cooler, crate, floodlight, flag, radarBar } from './buildings.ts';
+import type { Kit } from './kit.ts';
 import { Mesh, type P2, type P3 } from './mesh.ts';
 import type { ModelSource } from './model.ts';
 import { staged } from './staging.ts';
@@ -35,16 +37,22 @@ export interface AirbaseStyle {
   livery?: Livery;
 }
 
-export function airbase(look: Look, style: AirbaseStyle): ModelSource {
+export function airbase(look: Look, given: AirbaseStyle, kit?: Kit): ModelSource {
+  const style = { ...given, pad: PAVING[look] ?? given.pad };
   const m = new Mesh();
   apron(m, style);
-  for (const [x, z] of AIRFIELD.slots) (z < 0 ? hangar : revetment)(m, style, x);
-  controlTower(m, style);
+  const own = countryAirbase(m, look, style, kit);
+  for (const [x, z] of AIRFIELD.slots) {
+    if (z > 0) revetment(m, style, x);
+    else if (own) equipment(m, x);
+    else hangar(m, style, x);
+  }
+  if (!own) controlTower(m, style);
   m.group({ at: [TOWER_X - 6.85, 0, 0] }, () => serviceYard(m, style));
   helipad(m, style, -0.15, -2.9);
   helipad(m, style, 4.55, -2.9);
-  radome(m, style, 9.55, -8.9);
-  terminal(m, style, 9.55, 8.7);
+  if (!cornerHouse(m, look, style, 9.7, -9.1)) radome(m, style, 9.55, -8.9);
+  terminal(m, style, 9.55, 8.7, own?.terminal);
   for (const x of [-4.75, -0.15, 4.55]) floodlight(m, x, 10.35, 4.4);
   floodlight(m, 4.55, -10.35, 4.4);
   crate(m, -0.35, 0.15, 9.4, 0.4, 0.3, '#7a7258');
@@ -56,17 +64,17 @@ export function airbase(look: Look, style: AirbaseStyle): ModelSource {
   m.set({ late: false });
   flag(m, -4.7, -4.6, 0.15, 6.2);
 
-  const at: P3 = [TOWER_X, 6.3 + LIFT, 0];
+  const at: P3 = [TOWER_X, own?.radarAt ?? 6.3 + LIFT, 0];
   const beacon = new Mesh();
   beacon.use('metall', DARK).cylinder(0.12, 0.1, 0.12, 10, { at: [0, 0, 0] });
   for (const s of SIDES) beacon.use('licht', s > 0 ? '#ffffff' : '#4dff9a', 1, 1.6).box(0.16, 0.16, 0.07, { at: [0, 0.12, s * 0.07], bevel: 0 }).set({ glow: 0 });
-  const beaconAt: P3 = [-0.55, 0.05, 0.4];
+  const beaconAt: P3 = own ? [-0.34, 0, 0.26] : [-0.55, 0.05, 0.4];
   const name = look ? `${look}-flugfeld` : 'flugfeld';
   return staged({
     name, parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: radarBar(1.5), at }, { name: 'radar', mesh: beacon, at: beaconAt }],
     surface: {
       style: 'gebaeude', dustHeight: 0.9, dustAmount: 0.65, reach: 0.95, noBottom: ['body'], resolution: 1536, livery: style.livery,
-      place: { top: at, radar: [TOWER_X - 0.55, 6.35 + LIFT, 0.4] }, alone: ['top', 'radar'],
+      place: { top: at, radar: [at[0] + beaconAt[0], at[1] + beaconAt[1], beaconAt[2]] }, alone: ['top', 'radar'],
       soot: [
         ...AIRFIELD.runways.flatMap((x) => SIDES.map((s) => ({ part: 'body', at: [x, 0.2, s * 8.8] as P3, radius: 1.5, strength: 0.4 }))),
         ...AIRFIELD.slots.map(([x, z]) => ({ part: 'body', at: [x, 0.5, z < 0 ? -10.4 : 10.2] as P3, radius: 1.0, strength: 0.55 })),
@@ -142,11 +150,12 @@ export function radome(m: Mesh, s: AirbaseStyle, x: number, z: number): void {
 }
 
 /** Einsatzgebäude mit Glasfront und Dachantennen. */
-export function terminal(m: Mesh, s: AirbaseStyle, x: number, z: number): void {
+export function terminal(m: Mesh, s: AirbaseStyle, x: number, z: number, cover?: (x: number, z: number) => void): void {
   m.use('beton', s.wall).box(2.1, 1.9, 3.4, { at: [x, 0.15, z], bevel: 0.07 });
-  m.use('blech', s.roof).box(2.4, 0.16, 3.7, { at: [x - 0.08, 2.03, z], bevel: 0.05 });
+  if (!cover) m.use('blech', s.roof).box(2.4, 0.16, 3.7, { at: [x - 0.08, 2.03, z], bevel: 0.05 });
   for (let i = 0; i < 5; i++) m.use(i % 3 === 1 ? 'licht' : 'glas', i % 3 === 1 ? '#cfeaff' : '#1c3a46', 1, i % 3 === 1 ? 0.6 : 0).box(0.05, 1.05, 0.56, { at: [x - 1.06, 0.65, z - 1.3 + i * 0.65], bevel: 0 }).set({ glow: 0 });
   m.use('lack', 'T').box(0.06, 0.2, 3.1, { at: [x - 1.08, 1.75, z], bevel: 0.01 });
+  if (cover) return cover(x, z);
   m.use('metall', STEEL).rod([x + 0.6, 2.15, z - 1.2], [x + 0.6, 4.1, z - 1.2], 0.03, 5).rod([x + 0.25, 3.5, z - 1.2], [x + 0.95, 3.5, z - 1.2], 0.02, 4).rod([x + 0.35, 3.8, z - 1.2], [x + 0.85, 3.8, z - 1.2], 0.02, 4);
   cooler(m, x + 0.3, 2.2, z + 0.9, 0.8);
   cooler(m, x - 0.5, 2.2, z + 0.2, 0.6);
@@ -183,19 +192,24 @@ function hangar(m: Mesh, s: AirbaseStyle, x: number): void {
     for (let i = 0; i < 3; i++) m.use('metall', STEEL).box(0.04, 2.05, 0.03, { at: [px - 0.17 + i * 0.17, 0.2, front + 0.15 + k * 0.09], bevel: 0 });
   }
   m.use('metall', STEEL).box(w * 1.96, 0.12, 0.2, { at: [x, 2.3, front + 0.14], bevel: 0 });
-  // Regale, Triebwerk auf dem Bock und Leitern im Inneren
+  equipment(m, x);
+  // Lichtleiste und Teamstreifen am Torbogen, Lampen innen
+  m.use('licht', s.light, 1, 1.2).box(2.2, 0.06, 0.06, { at: [x, top - 0.02, front + 0.08], bevel: 0 }).set({ glow: 0 });
+  m.use('lack', 'T').box(1.7, 0.24, 0.05, { at: [x, top + 0.2, front + 0.06], bevel: 0.01 });
+  m.use('licht', '#fff0c8', 1, 0.9).box(0.1, 0.04, 2.4, { at: [x, top - 0.1, (back + front) / 2], bevel: 0 }).set({ glow: 0 });
+  cooler(m, x + 0.9, top + 0.2, -6.3 - OUT, 0.7);
+  cooler(m, x - 0.8, top + 0.2, -6.9 - OUT, 0.6);
+  for (const side of SIDES) m.use('lack', side > 0 ? DARK : s.line).box(0.18, 0.7, 0.2, { at: [x + side * (w + 0.05), 0.15, front + 0.3], bevel: 0.03 });
+}
+
+/** Regale, Triebwerk auf dem Bock und Werkbank in einer Halle. */
+function equipment(m: Mesh, x: number): void {
+  const back = -7.7 - OUT;
   m.use('metall', STEEL).box(1.5, 0.06, 0.4, { at: [x - 1.1, 0.95, back + 0.45], bevel: 0 }).box(1.5, 0.06, 0.4, { at: [x - 1.1, 1.5, back + 0.45], bevel: 0 });
   for (let i = 0; i < 6; i++) m.use('lack', ['#a03c2a', '#3f6a7a', '#b9822c'][i % 3]!).box(0.2, 0.24, 0.26, { at: [x - 1.72 + i * 0.25, i % 2 ? 1.01 : 1.56, back + 0.45], bevel: 0.02 });
   m.use('metall', '#8f9699').cylinder(0.24, 0.17, 0.95, 13, { at: [x - 1.8, 0.62, -5.4 - OUT], rot: [Math.PI / 2, 0, 0] });
   m.use('lack', '#b9822c').box(0.5, 0.4, 0.8, { at: [x - 1.8, 0.15, -4.95 - OUT], top: [0.7, 1], bevel: 0.02 });
-  // Lichtleiste und Teamstreifen am Torbogen, Lampen und Werkbank innen
-  m.use('licht', s.light, 1, 1.2).box(2.2, 0.06, 0.06, { at: [x, top - 0.02, front + 0.08], bevel: 0 }).set({ glow: 0 });
-  m.use('lack', 'T').box(1.7, 0.24, 0.05, { at: [x, top + 0.2, front + 0.06], bevel: 0.01 });
-  m.use('licht', '#fff0c8', 1, 0.9).box(0.1, 0.04, 2.4, { at: [x, top - 0.1, (back + front) / 2], bevel: 0 }).set({ glow: 0 });
   m.use('lack', '#b9822c').box(0.34, 0.5, 1.1, { at: [x + 1.9, 0.15, -6.4 - OUT], bevel: 0.03 });
-  cooler(m, x + 0.9, top + 0.2, -6.3 - OUT, 0.7);
-  cooler(m, x - 0.8, top + 0.2, -6.9 - OUT, 0.6);
-  for (const side of SIDES) m.use('lack', side > 0 ? DARK : s.line).box(0.18, 0.7, 0.2, { at: [x + side * (w + 0.05), 0.15, front + 0.3], bevel: 0.03 });
 }
 
 /** Offener Stellplatz: Strahlabweiser aus Lamellen, Schutzwände, Bodenstromgerät. */

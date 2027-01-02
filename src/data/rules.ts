@@ -395,6 +395,8 @@ export const FOCUS = {
 
 /** Zivilgebäude besetzen. */
 export const GARRISON = {
+  /** Häuserkampf: Je Verteidiger kommen so viele zusätzlich mit. So lange sammeln sie sich an der Tür, bevor einer hineinstürmt, und so lange dauert der Kampf bis zum nächsten. Anteil der Verteidiger, die am Ende fliehen statt zu sterben. */
+  storm: { extra: 1.5, stack: 1.1, fight: 0.8, flees: 0.35, run: 9 },
   /** So nah muss ein Soldat an die Wand. */
   reach: 2.4,
   /** Anteil der Lebenspunkte, mit dem die Besatzung aus einem einstürzenden Haus kommt. */

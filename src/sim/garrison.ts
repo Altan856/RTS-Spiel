@@ -1,4 +1,5 @@
 /** Einsteigen und Besetzen: gilt für den Befehl von Mensch und KI und für neue Truppen mit Sammelpunkt in einem Gebäude. */
+import { GARRISON } from '../data/rules';
 import { UNITS } from '../data/units';
 import { cellAt, cellX, cellZ } from '../map/terrain';
 import { boardPlanes, hubOf, isHauler, isHub } from './airlift';
@@ -27,7 +28,8 @@ export function garrison(w: World, team: Team, units: Unit[], house: number): st
   const owner = civil ? ownerOf(shelter) : null;
   if (owner !== null && owner !== team && allied(w, owner, team)) return 'Das Haus hält schon dein Verbündeter';
   const storming = civil && owner !== team;
-  const room = storming ? capacityOf(shelter) : freeRoom(shelter);
+  // Zum Stürmen kommen mehr mit, als hineinpassen. Wer übrig bleibt, sichert draußen
+  const room = storming ? capacityOf(shelter) + Math.ceil(shelter.occupants.length * GARRISON.storm.extra) : freeRoom(shelter);
   if (room <= 0) return 'Hier ist kein Platz mehr';
   const boarding = whoFits(soldiers, shelter, room);
   if (!boarding.length) return 'Hier ist kein Platz mehr';

@@ -1,4 +1,6 @@
 /** Leiste im Spiel: Kupfer, Energie, Ziel, Knöpfe und Karten zum Bauen. */
+import { canPatrol } from '../sim/patrol';
+import { canDig, hasSmoke } from '../sim/fieldcraft';
 import { armyLeft } from '../sim/battle';
 import { LOADOUTS, type LoadType, loadsOf, USUAL, usualLoad } from '../data/loadouts';
 import { EVENTS, ZONES } from '../data/variety';
@@ -32,6 +34,7 @@ import { whyNotLearn } from '../sim/career';
 import { choicesOf, superPrice, superweaponOf, weaponCentre } from '../sim/superweapons';
 import { type Building, MAX_TEAMS, type Unit, type World } from '../sim/types';
 import { targetsOf } from '../data/weapons';
+import { outage } from '../sim/power';
 import { allied, buildingDefOf, countUnits, defOf, hasBuilding, isSeen, lowPower } from '../sim/world';
 import { HUB_SEATS, hubLoad, hubOf, missingForAirborne, planesOf } from '../sim/airlift';
 import { capacityOf, loadOf } from '../sim/houses';
@@ -60,6 +63,8 @@ interface CardParts {
 }
 
 const HOLD_MS = 480;
+/** So oft erinnert die Zentrale an fehlenden Strom, in Sekunden Spielzeit. */
+const POWER_NOTE = 25;
 
 /** So breit muss eine Karte am PC mindestens sein, sonst stehen sie in zwei Reihen. */
 const CARD_ROOM = 84;
@@ -89,6 +94,7 @@ export class Hud {
     private readonly audio: GameAudio,
     private readonly thumbnails: Pictures,
     private readonly keys: KeyBindings,
+    private readonly toast: (text: string) => void,
   ) {
     this.board = new SkillBoard(session, actions);
     this.queue = new QueueStrip(session, actions, (t) => thumbnails.get(t) ?? '');
@@ -132,6 +138,9 @@ export class Hud {
       actions.setFormation(shape as Shape | '');
     };
     byId('cStop').onclick = () => actions.stop();
+    byId('cPatrol').onclick = () => actions.toggleTool('patrol');
+    byId('cDig').onclick = () => actions.toggleDig();
+    byId('cSmoke').onclick = () => actions.smokeScreen();
     byId('cNone').onclick = byId('none').onclick = () => actions.clearSelection();
     byId('cDoz').onclick = () => actions.nextBuilder();
     byId('cBase').onclick = () => actions.showBase();
@@ -167,7 +176,7 @@ export class Hud {
   /** Tastenkürzel auf Knöpfen und Karten. */
   private showKeys(): void {
     const hints: [string, KeyAction][] = [
-      ['cBox', 'box'], ['cAm', 'attackMove'], ['cGuard', 'guard'], ['cSail', 'sail'], ['cDeck', 'deck'], ['cStance', 'stance'], ['cForm', 'formation'], ['cStop', 'stop'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'], ['pTurn', 'turn'],
+      ['cBox', 'box'], ['cAm', 'attackMove'], ['cGuard', 'guard'], ['cSail', 'sail'], ['cDeck', 'deck'], ['cStance', 'stance'], ['cForm', 'formation'], ['cStop', 'stop'], ['cDig', 'special'], ['cRep', 'repair'], ['cSell', 'sell'], ['cBase', 'base'], ['cDoz', 'builder'], ['pTurn', 'turn'],
     ];
     for (const [id, action] of hints) {
       const b = byId(id);
@@ -270,6 +279,20 @@ export class Hud {
     if (over >= INCOME_VIEW.from) setText(byId('rate'), `+${Math.round(((w.earned[HUMAN] - list[0]!.sum) / over) * 6) * 10} / min`);
   }
 
+  /** Nächster Hinweis auf fehlenden Strom, in Spielzeit. */
+  private powerNote = 0;
+  private warnPower(w: World, dim: boolean): void {
+    if (!dim) {
+      this.powerNote = 0;
+      return;
+    }
+    if (w.time < this.powerNote && this.powerNote - w.time <= POWER_NOTE) return;
+    this.powerNote = w.time + POWER_NOTE;
+    const off = w.buildings.filter((b) => b.team === HUMAN && outage(w, b) === 'aus').length;
+    this.audio.announce('strom');
+    this.toast(`Kein Strom! ${off ? `${off} ${off === 1 ? 'Anlage ist' : 'Anlagen sind'} aus. ` : ''}Baue ${buildingDefOf(w, HUMAN, 'kraftwerk').name}.`);
+  }
+
   update(): void {
     if (this.session.mode !== 'play') return;
     const w = this.session.world;
@@ -279,8 +302,8 @@ export class Hud {
     setText(byId('pw'), `${w.power[HUMAN].used} / ${w.power[HUMAN].made}`);
     byId('pwr').hidden = COUNTRIES[w.countries[HUMAN]].noPower === true;
     const dim = lowPower(w, HUMAN);
-    if (dim && !byId('pwr').classList.contains('low')) this.audio.announce('strom');
     byId('pwr').classList.toggle('low', dim);
+    this.warnPower(w, dim);
     this.followSelection();
     for (const card of this.cards) card.update();
     this.updateSquads();
@@ -439,21 +462,32 @@ export class Hud {
     const armed = units.filter((u) => u.def.weapon);
     const needed: Record<string, boolean> = {
       cDoz: !s.world.creative, cBase: true, cBox: true, cSide: s.world.creative, cFoes: s.world.creative, cErase: s.world.creative, cEscort: units.some((u) => u.def.squadron),
-      cAm: armed.length > 0, cGuard: armed.length > 0, cSail: units.some((u) => u.def.squadron), cDeck: units.some((u) => u.def.squadron || u.def.crew), cStance: armed.length > 0, cForm: units.filter(canMarch).length > 1, cStop: units.length > 0,
+      cAm: armed.length > 0, cGuard: armed.length > 0, cSail: units.some((u) => u.def.squadron), cDeck: units.some((u) => u.def.squadron || u.def.crew), cStance: armed.length > 0, cForm: units.filter(canMarch).length > 1, cStop: units.length > 0, cPatrol: units.some(canPatrol), cDig: units.some(canDig), cSmoke: units.some(hasSmoke),
       cNone: s.selection.size > 0, cEvac: s.selectedShelter() !== null || units.some((u) => u.def.carries && !u.def.hauler),
       cRep: units.length ? units.some((u) => isHurt(u) && mendsAt(u) !== null) : s.selectedBuildings().some((b) => b.done && b.hp < b.maxHp),
       cGate: building !== undefined && building.done && isWall(building) && building.team === HUMAN,
       cSell: building !== undefined && !(building.done && building.type === 'hq'),
     };
     for (const [id, on] of Object.entries(needed)) byId(id).classList.toggle('idle', !on);
+    // Was es in dieser Partie gar nicht gibt, nimmt auch am PC keinen Platz weg
+    for (const id of ['cSail', 'cDeck', 'cEscort']) byId(id).hidden = !hasSea;
+    for (const id of ['cSide', 'cFoes', 'cErase']) byId(id).hidden = !s.world.creative;
+    byId('cDoz').hidden = s.world.creative;
+    const men = units.filter(canDig);
+    byId('cDig').classList.toggle('on', men.length > 0 && men.every((u) => u.dug));
+    const tanks = units.filter(hasSmoke);
+    const wait = tanks.length ? Math.ceil(Math.max(0, Math.min(...tanks.map((u) => (u.smokeAt ?? 0) - s.world.time)))) : 0;
+    byId('cSmoke').classList.toggle('wait', wait > 0);
+    setText(byId('cSmoke').querySelector('span')!, wait > 0 ? `${wait} s` : 'Nebel');
     byId('none').hidden = !s.selection.size;
     setText(byId('none').querySelector('b')!, s.selection.size > 1 ? String(s.selection.size) : '');
     setText(byId('cEvac').querySelector('span')!, !s.selectedShelter() && units.some((u) => u.def.carries) ? 'Einsteigen' : 'Aussteigen');
     byId('cGuard').classList.toggle('on', s.tool === 'guard');
+    byId('cPatrol').classList.toggle('on', s.tool === 'patrol' || (units.length > 0 && units.every((u) => u.patrol !== undefined)));
     byId('cSail').classList.toggle('on', s.tool === 'sail');
     byId('cErase').classList.toggle('on', s.tool === 'erase');
-    setText(byId('cSide').querySelector('span')!, s.side === HUMAN ? 'Für mich' : 'Für Gegner');
-    byId('cSide').classList.toggle('on', s.side !== HUMAN);
+    setText(byId('cSide').querySelector('span')!, HUMAN === 0 ? 'Meine Seite' : 'Gegner');
+    byId('cSide').classList.toggle('on', HUMAN !== 0);
     const awake = s.world.teams.some((t) => s.world.ai[t]);
     setText(byId('cFoes').querySelector('span')!, awake ? 'Gegner: an' : 'Gegner: aus');
     byId('cFoes').classList.toggle('on', awake);
@@ -528,9 +562,10 @@ export class Hud {
   /** Sandbox: was der nächste Tipp hinstellt und für wen. */
   private conjuringLine(): string {
     const { tool, conjuring, side, world } = this.session;
+    const mine = HUMAN === 0;
     if (tool === 'erase') return 'Tippe an, was <b>zerstört</b> werden soll';
-    const who = side === HUMAN ? 'für <b>dich</b>' : 'für den <b>Gegner</b>';
-    if (tool !== 'conjure' || !conjuring) return side === HUMAN ? '' : `Du stellst ${who} auf`;
+    const who = mine ? 'für <b>dich</b>' : 'für den <b>Gegner</b>';
+    if (tool !== 'conjure' || !conjuring) return mine ? '' : 'Du steuerst den <b>Gegner</b>';
     const name = conjuring.card in SQUADS ? SQUADS[conjuring.card as SquadType].name : defOf(world, side, conjuring.put[0]!).name;
     return `Jeder Tipp stellt auf: <b>${name}</b> ${who}`;
   }
@@ -668,6 +703,7 @@ export class Hud {
     return {
       button: c.button,
       update: () => {
+        if (type === 'kraftwerk') c.button.classList.toggle('need', lowPower(this.session.world, HUMAN));
         const w = this.session.world;
         const available = w.creative || buildersOf(w, HUMAN).length > 0 && (!def.requires || hasBuilding(w, HUMAN, def.requires)) &&
           !(def.limit && w.buildings.filter((b) => b.team === HUMAN && b.type === type).length >= def.limit);

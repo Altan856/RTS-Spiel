@@ -4,6 +4,7 @@ import { cooler, crate, dish, flag, floodlight, pipe, slab, warningStripes } fro
 import { earth, type Style } from './late.ts';
 import { Mesh, type P3 } from './mesh.ts';
 import type { ModelSource } from './model.ts';
+import { cellBlock } from './prisons.ts';
 import { staged } from './staging.ts';
 
 const SIDES = [-1, 1] as const;
@@ -23,7 +24,8 @@ export function prison(s: Style): ModelSource {
   for (const x of SIDES) m.box(0.06, 0.012, 2.3, { at: [x * 2.13, 0.232, 1.24], bevel: 0 });
   for (const x of SIDES) m.use('holz', '#7a6040').box(0.9, 0.06, 0.24, { at: [x * 1.35, 0.44, 0.38], bevel: 0.01 }).box(0.08, 0.22, 0.2, { at: [x * 1.35 - 0.32, 0.22, 0.38], bevel: 0 }).box(0.08, 0.22, 0.2, { at: [x * 1.35 + 0.32, 0.22, 0.38], bevel: 0 });
 
-  block(m, s);
+  const own = cellBlock(m, s.look, s);
+  if (!own) block(m, s);
   fence(m);
   for (const x of SIDES) tower(m, s, x * (HALF - 0.1), FRONT - 0.15, x);
   gate(m, s);
@@ -32,7 +34,7 @@ export function prison(s: Style): ModelSource {
   crate(m, -2.45, 0.2, -0.05, 0.36, 0.3, '#5f5a3e');
   return staged({
     name: s.look ? `${s.look}-gefaengnis` : 'gefaengnis', parts: [{ name: 'body', mesh: m }],
-    surface: { resolution: 768, style: 'gebaeude', dustHeight: 1, dustAmount: s.look === 'grf' ? 1 : 0.65, reach: 0.95, noBottom: ['body'], livery: s.livery, decals: [{ part: 'body', at: [0, 2.62, -0.28], normal: [0, 0, 1], up: [0, 1, 0], size: [4.4, 0.16], shape: 'streifen', color: 'team' }] },
+    surface: { resolution: 768, style: 'gebaeude', dustHeight: 1, dustAmount: s.look === 'grf' ? 1 : 0.65, reach: 0.95, noBottom: ['body'], livery: s.livery, decals: own ? [] : [{ part: 'body', at: [0, 2.62, -0.28], normal: [0, 0, 1], up: [0, 1, 0], size: [4.4, 0.16], shape: 'streifen', color: 'team' }] },
   }, 'gefaengnis', s.look);
 }
 

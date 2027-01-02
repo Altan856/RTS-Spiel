@@ -8,6 +8,7 @@ import { execute } from '../src/sim/commands';
 import { capacityOf, ownerOf } from '../src/sim/houses';
 import { fieldToCell, footprint, freeCellNear, isBlocked, whole } from '../src/sim/pathing';
 import { loadWorld, saveWorld } from '../src/sim/save';
+import { step } from '../src/sim/step';
 import type { House, Team, World } from '../src/sim/types';
 import { countUnits, createMatch, spawnUnit } from '../src/sim/world';
 import { run } from './helpers';
@@ -143,4 +144,22 @@ describe('Zivilgebäude', () => {
     expect(loaded.houses.map((o) => [o.type, o.occupants.length])).toEqual(w.houses.map((o) => [o.type, o.occupants.length]));
     expect(cellAt(loaded.houses[0]!.x, loaded.houses[0]!.z)).toBe(cellAt(w.houses[0]!.x, w.houses[0]!.z));
   });
+});
+
+it('Häuserkampf: Die Gruppe sammelt sich an der Tür und stürmt dann nacheinander hinein', () => {
+  const w = createMatch(1, 5, [], [null, null], ['usa', 'russland'], { map: 'duenen' });
+  const house = w.houses.find((h) => !h.dead && h.def.civil!.capacity >= 3)!;
+  house.team = 1;
+  for (let i = 0; i < 2; i++) house.occupants.push({ type: 'schuetze', hp: 30, xp: 0, rank: 0, cooldown: 9999 });
+  w.units = [];
+  const men = Array.from({ length: 6 }, (_, i) => spawnUnit(w, 'schuetze', 0, house.x - 12 - i, house.z + 3, { rank: 2 }));
+  const told: [string, number][] = [];
+  w.emit = (e) => void (e.type === 'storm' && told.push([e.what, w.time]));
+  execute(w, 0, { type: 'garrison', units: men.map((u) => u.id), house: house.id });
+  for (let i = 0; i < 30 * 25 && !told.some(([t]) => t === 'frei'); i++) step(w);
+  expect(told[0]![0]).toBe('tuer');
+  expect(told.at(-1)![0]).toBe('frei');
+  // Zwischen Tür und erstem Kampf vergeht Zeit, man sieht also, was passiert
+  expect(told[1]![1] - told[0]![1]).toBeGreaterThan(0.9);
+  expect(house.team).toBe(0);
 });

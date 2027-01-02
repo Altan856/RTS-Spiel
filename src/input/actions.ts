@@ -1,4 +1,6 @@
 /** Was Klicks, Gesten, Tasten und Knöpfe im Spiel auslösen. Übersetzt alles in Befehle. */
+import { PATROL } from '../data/patrol';
+import { canDig, hasSmoke } from '../sim/fieldcraft';
 import type { LoadType } from '../data/loadouts';
 import { isWall, planWalls, wholeWall } from '../sim/walls';
 import { crewOf } from '../sim/carrier';
@@ -7,6 +9,7 @@ import { canMarch } from '../sim/march';
 import { FORMATIONS, type Shape, SHAPES } from '../data/rules';
 import { SQUADS, type SquadType } from '../data/squads';
 import { type Kind, KINDS } from './kinds';
+import { playAs } from '../core/player';
 import { HUMAN, type Session, type Tool } from '../app/session';
 import type { GameAudio } from '../audio/audio';
 import type { BuildingType } from '../data/buildings';
@@ -29,6 +32,7 @@ import { atShore, canBoard, capacityOf, freeRoom, isHouse, isInfantry, ownerOf }
 import { isLandingCraft } from '../sim/landing';
 import { WALLS } from '../data/walls';
 import { nextFacing } from '../core/facing';
+import { hullEnds, toLine } from '../core/hull';
 import { } from '../sim/march';
 import { isHurt, mendsAt } from '../sim/mend';
 import type { Building, Entity, House, Unit } from '../sim/types';
@@ -54,6 +58,8 @@ interface Feedback {
   toast(text: string, info?: boolean): void;
   /** Oberfläche sofort an die neue Auswahl anpassen. */
   refresh(): void;
+  /** Sandbox: Ab jetzt wird eine andere Seite gesteuert. */
+  sideChanged(): void;
 }
 
 const ids = (list: { id: number }[]): number[] => list.map((e) => e.id);
@@ -65,6 +71,8 @@ const onDeck = (u: Unit): boolean => u.sortie !== null || u.stray !== undefined 
 export class Actions {
   /** Gespeicherte Gruppen, Nummer 1 bis 9. */
   readonly groups = new Map<number, Unit[]>();
+  /** Sandbox: Gruppen der Seite, die gerade nicht gesteuert wird. */
+  private otherGroups = new Map<number, Unit[]>();
   private lastRecall = { n: 0, time: 0 };
   private lastKind = { kind: '', time: 0 };
   /** Ziel einer Kamerafahrt und wo sie zuletzt stand. */
@@ -81,6 +89,7 @@ export class Actions {
   reset(): void {
     this.glide = null;
     this.groups.clear();
+    this.otherGroups.clear();
   }
 
   /** Gegner sind alle außerhalb des eigenen Bündnisses. */
@@ -108,6 +117,8 @@ export class Actions {
   /* ---------- Auswahl ---------- */
 
   select(list: Entity[], add = false): void {
+    // Ein angefangener Patrouillenweg gehört zur bisherigen Auswahl
+    if (this.session.tool === 'patrol') this.session.tool = 'none';
     this.audio.answer(list.filter((e) => e.kind === 'unit' && e.team === HUMAN), 'da');
     if (!add) this.session.selection.clear();
     for (const e of list) this.session.selection.add(e);
@@ -283,8 +294,12 @@ export class Actions {
     const [y0, y1] = [Math.min(box.y0, box.y1), Math.max(box.y0, box.y1)];
     const inside = this.session.world.units.filter((u) => {
       if (u.team !== HUMAN || onDeck(u) || u.def.hauler) return false;
-      const [x, y] = this.stage.toScreen(u.x, u.y + 0.8, u.z);
-      return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+      // Bei Schiffen genügt es, Bug, Mitte oder Heck einzufangen
+      const spots = u.def.armor === 'ship' ? [[u.x, u.z] as const, ...hullEnds(u)] : [[u.x, u.z] as const];
+      return spots.some(([sx, sz]) => {
+        const [x, y] = this.stage.toScreen(sx, u.y + 0.8, sz);
+        return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+      });
     });
     // Sammler nur, wenn keine Kampfeinheit im Rahmen ist.
     const fighters = inside.filter((u) => u.def.weapon);
@@ -306,8 +321,7 @@ export class Actions {
       const tall = u.def.armor === 'infantry' ? 2.1 : 1.5;
       const [x0, y0] = this.stage.toScreen(u.x, u.y, u.z);
       const [x1, y1] = this.stage.toScreen(u.x, u.y + tall, u.z);
-      const t = Math.min(1, Math.max(0, ((px - x0) * (x1 - x0) + (py - y0) * (y1 - y0)) / Math.max(1, (x1 - x0) ** 2 + (y1 - y0) ** 2)));
-      const d = Math.hypot(px - x0 - (x1 - x0) * t, py - y0 - (y1 - y0) * t) - u.radius * this.stage.pixelsPerUnit * 0.75;
+      const d = u.def.armor === 'ship' ? this.toHull(u, px, py) : toLine(px, py, x0, y0, x1, y1) - u.radius * this.stage.pixelsPerUnit * 0.75;
       if (d > margin) continue;
       const wanted = commanding === this.isFoe(u);
       const score = Math.max(0, d) + (wanted ? 0 : 7);
@@ -320,6 +334,14 @@ export class Actions {
       if (isSeen(world, b) && Math.abs(g.x - b.x) < r + 0.6 && g.z > b.z - r - 2.5 && g.z < b.z + r + 0.6) return b;
     }
     return nearest;
+  }
+
+  /** Bildpunkte bis zur Bordwand, 0 und weniger = auf dem Schiff. Gemessen an der Mittellinie vom Heck bis zum Bug. */
+  private toHull(u: Unit, px: number, py: number): number {
+    const [bow, stern] = hullEnds(u);
+    const [x0, y0] = this.stage.toScreen(stern[0], u.y + 1, stern[1]);
+    const [x1, y1] = this.stage.toScreen(bow[0], u.y + 1, bow[1]);
+    return toLine(px, py, x0, y0, x1, y1) - (u.def.body.width / 2) * this.stage.pixelsPerUnit;
   }
 
   /** Langes Drücken: Steckbrief der Einheit oder des Gebäudes unter dem Zeiger. false = dort ist nichts. */
@@ -368,6 +390,16 @@ export class Actions {
       this.usePower(s.tool, ground.x, ground.z);
       return;
     }
+    if (s.tool === 'patrol') {
+      // Bleibt an: Jeder weitere Tipp verlängert den Weg
+      const route: [number, number][] = [...s.route, [ground.x, ground.z]];
+      if (!this.command({ type: 'patrol', units: ids(s.selectedUnits()), points: route })) return;
+      s.route = route;
+      s.mark(ground.x, ground.z, MOVE_MARK);
+      this.audio.play('order');
+      if (route.length >= PATROL.most) s.tool = 'none';
+      return;
+    }
     if (s.tool === 'guard') {
       s.tool = 'none';
       this.guard(ground);
@@ -376,7 +408,7 @@ export class Actions {
     if (s.tool === 'conjure' && s.conjuring) {
       // Bleibt an: Jeder Tipp stellt noch eine hin
       if (this.command({ type: 'conjure', team: s.side, put: s.conjuring.put, x: ground.x, z: ground.z })) {
-        s.mark(ground.x, ground.z, s.side === HUMAN ? MOVE_MARK : ATTACK_MARK);
+        s.mark(ground.x, ground.z, HUMAN === 0 ? MOVE_MARK : ATTACK_MARK);
         this.audio.play('place');
       }
       return;
@@ -613,6 +645,26 @@ export class Actions {
     this.command({ type: 'stop', units: ids(this.session.selectedUnits()) });
   }
 
+  /** Soldaten graben sich ein. Sind schon alle unten, klettern sie wieder heraus. */
+  toggleDig(): void {
+    const men = this.session.selectedUnits().filter(canDig);
+    const on = men.some((u) => !u.dug);
+    if (!this.command({ type: 'dig', units: ids(men), on })) return;
+    this.ui.toast(on ? 'Soldaten graben sich ein' : 'Raus aus dem Graben', true);
+    this.audio.play('order');
+  }
+
+  smokeScreen(): void {
+    if (this.command({ type: 'smoke', units: ids(this.session.selectedUnits().filter(hasSmoke)) })) this.audio.play('pop');
+  }
+
+  /** Eine Taste für beides: Panzer nebeln, sind nur Soldaten gewählt, graben sie. */
+  special(): void {
+    const units = this.session.selectedUnits();
+    if (units.some(hasSmoke)) this.smokeScreen();
+    else if (units.some(canDig)) this.toggleDig();
+  }
+
   /** Doppelter Rechtsklick auf freies Feld: dorthin fahren und den Bereich sichern. `false`, wenn hier etwas anderes gemeint ist. */
   guardAt(px: number, py: number): boolean {
     const target = this.entityAt(px, py, false);
@@ -662,12 +714,16 @@ export class Actions {
     if (this.session.selectedUnits().some((u) => u.def.squadron)) this.toggleTool('sail');
   }
 
-  toggleTool(tool: 'box' | 'attackMove' | 'guard' | 'sail'): void {
+  toggleTool(tool: 'box' | 'attackMove' | 'guard' | 'sail' | 'patrol'): void {
     if (tool !== 'box' && !this.session.selectedUnits().length) return;
     this.cancelPlacing();
     this.session.tool = this.session.tool === tool ? 'none' : tool;
     if (this.session.tool === 'box') this.ui.toast('Über die Einheiten ziehen', true);
     if (this.session.tool === 'guard') this.ui.toast(this.session.selectedUnits().every((u) => u.def.squadron) ? 'Bereich antippen, den die Jets sichern sollen' : 'Bereich antippen, den die Truppen sichern sollen', true);
+    if (this.session.tool === 'patrol') {
+      this.session.route = [];
+      this.ui.toast('Einmal tippen: Rundgang um die Stelle. Weitere Punkte antippen: Die Truppe läuft sie der Reihe nach ab', true);
+    }
     if (this.session.tool === 'sail') this.ui.toast('Wasser antippen, dorthin fährt der Träger', true);
     if (this.session.tool === 'attackMove') this.ui.toast('Ziel antippen: kämpft sich dorthin durch', true);
     this.ui.refresh();
@@ -834,10 +890,23 @@ export class Actions {
   /** Sandbox: für mich oder für den Gegner hinstellen. */
   switchSide(): void {
     const s = this.session;
-    const foe = s.world.teams.find((t) => !allied(s.world, t, HUMAN));
+    const foe = s.world.teams.find((t) => !allied(s.world, t, 0));
     if (!s.world.creative || foe === undefined) return;
-    s.side = s.side === HUMAN ? foe : HUMAN;
-    this.ui.toast(s.side === HUMAN ? 'Du stellst jetzt für dich auf' : 'Du stellst jetzt für den Gegner auf', true);
+    const next = HUMAN === 0 ? foe : 0;
+    playAs(next);
+    s.world.viewer = next;
+    s.world.vision = s.world.visions[s.world.humans.indexOf(next)] ?? s.world.vision;
+    s.selection.clear();
+    this.cancelPlacing();
+    s.tool = 'none';
+    s.conjuring = null;
+    // Jede Seite behält ihre eigenen Gruppen
+    const groups = new Map(this.groups);
+    this.groups.clear();
+    for (const [k, list] of this.otherGroups) this.groups.set(k, list);
+    this.otherGroups = groups;
+    this.ui.sideChanged();
+    this.ui.toast(next === 0 ? 'Du steuerst wieder deine Seite' : 'Du steuerst jetzt den Gegner: auswählen, befehlen, bauen, alles geht', true);
     this.ui.refresh();
   }
 
@@ -953,7 +1022,7 @@ export class Actions {
     if (s.tool === 'conjure') return 'build';
     if (s.tool === 'erase') return 'attack';
     if (s.tool === 'attackMove') return 'attackMove';
-    if (s.tool === 'guard') return 'guard';
+    if (s.tool === 'guard' || s.tool === 'patrol') return 'guard';
     if (s.tool === 'sail') return 'move';
     const target = this.entityAt(px, py, false);
     s.hovered = target;

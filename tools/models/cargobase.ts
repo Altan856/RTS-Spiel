@@ -4,8 +4,10 @@
  */
 import { AIRLIFT } from '../../src/data/airlift.ts';
 import type { Look } from '../../src/data/construction.ts';
+import { cornerHouse, countryTower, PAVING } from './airhalls.ts';
 import { type AirbaseStyle, controlTower, LIFT, radome, TOWER_X } from './airbase.ts';
 import { cooler, crate, flag, floodlight, radarBar } from './buildings.ts';
+import type { Kit } from './kit.ts';
 import { Mesh, type P3 } from './mesh.ts';
 import type { ModelSource } from './model.ts';
 import { staged } from './staging.ts';
@@ -19,12 +21,14 @@ const EDGE = 14.15;
 const RUNWAY = 3.4;
 const { foot } = AIRLIFT.plane;
 
-export function cargobase(look: Look, s: AirbaseStyle): ModelSource {
+export function cargobase(look: Look, given: AirbaseStyle, kit?: Kit): ModelSource {
+  const s = { ...given, pad: PAVING[look] ?? given.pad };
   const m = Object.assign(new Mesh(), { thrifty: true });
   ground(m, s);
   const [tx, tz] = [10.7, -EDGE];
-  m.group({ at: [tx - TOWER_X, 0, tz] }, () => controlTower(m, s));
-  m.group({ at: [14.35, 0, -EDGE], rot: [0, 0, 0] }, () => radome(m, s, 0, 0));
+  let radarAt = 6.3 + LIFT;
+  m.group({ at: [tx - TOWER_X, 0, tz] }, () => void (radarAt = countryTower(m, look, s, kit) ?? (controlTower(m, s), radarAt)));
+  m.group({ at: [14.35, 0, -EDGE], rot: [0, 0, 0] }, () => void (cornerHouse(m, look, s, 0, 0) || radome(m, s, 0, 0)));
   office(m, s, 6.7, -EDGE);
   warehouse(m, s, -9.9, -EDGE);
   tanks(m, s, 9.6, EDGE);
@@ -34,16 +38,17 @@ export function cargobase(look: Look, s: AirbaseStyle): ModelSource {
   windsock(m, -4.5, -EDGE);
   flag(m, 4.5, -EDGE - 0.6, 0.15, 7.2);
 
-  const at: P3 = [tx, 6.3 + LIFT, tz];
+  const at: P3 = [tx, radarAt, tz];
+  const beaconAt: P3 = look ? [-0.34, 0, 0.26] : [-0.55, 0.05, 0.4];
   const beacon = new Mesh();
   beacon.use('metall', DARK).cylinder(0.12, 0.1, 0.12, 10, { at: [0, 0, 0] });
   for (const k of SIDES) beacon.use('licht', k > 0 ? '#ffffff' : '#4dff9a', 1, 1.6).box(0.16, 0.16, 0.07, { at: [0, 0.12, k * 0.07], bevel: 0 }).set({ glow: 0 });
   return staged({
     name: look ? `${look}-frachthof` : 'frachthof',
-    parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: radarBar(1.5), at }, { name: 'radar', mesh: beacon, at: [-0.55, 0.05, 0.4] }],
+    parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: radarBar(1.5), at }, { name: 'radar', mesh: beacon, at: beaconAt }],
     surface: {
       style: 'gebaeude', dustHeight: 0.9, dustAmount: 0.6, reach: 0.95, noBottom: ['body'], resolution: 1536, livery: s.livery,
-      place: { top: at, radar: [tx - 0.55, 6.35 + LIFT, tz + 0.4] }, alone: ['top', 'radar'],
+      place: { top: at, radar: [tx + beaconAt[0], radarAt + beaconAt[1], tz + beaconAt[2]] }, alone: ['top', 'radar'],
       soot: [
         ...SIDES.map((k) => ({ part: 'body', at: [0, 0.2, k * 12] as P3, radius: 2.2, strength: 0.4 })),
         ...AIRLIFT.slots.map(([x, z]) => ({ part: 'body', at: [x - Math.sign(x) * 1.5, 0.2, z] as P3, radius: 1.8, strength: 0.22 })),

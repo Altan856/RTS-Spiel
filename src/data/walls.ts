@@ -16,6 +16,14 @@ export const WALLS = {
   apart: 0.5,
   /** Soldaten auf der Mauer sehen so viele Felder weit. */
   sight: 11,
+  /** Deckung durch die Zinnen: Anteil des Schadens, der oben ankommt. Was hier nicht steht, trifft voll: Scharfschützen, Mörser, Artillerie, Raketensalven, Bomben und Flammen. */
+  battlement: { mg: 0.5, gatling: 0.5, cannon: 0.5, tower: 0.5, rocket: 0.5, missile: 0.5, railgun: 0.5, laser: 0.5 } as Partial<Record<WeaponKind, number>>,
+  /** Kleine Kugeln und Flammen gehen auf die Soldaten, die Mauer selbst bekommt davon fast nichts ab. */
+  onlyMen: ['mg', 'gatling', 'sniper', 'flame'] as readonly WeaponKind[],
+  /** Anteil der Besatzung, den es mitreißt, wenn die Mauer unter ihr gesprengt wird. */
+  thrown: 0.5,
+  /** So weit wandert das Feuer der Gewehre zum nächsten besetzten Mauerstück. */
+  sweep: 14,
   /** Diese Waffen schießen flach und bleiben in einer feindlichen Mauer stecken. Was höher ist als `over`, ragt darüber hinaus und wird trotzdem getroffen. */
   stops: ['mg', 'gatling', 'cannon', 'tower', 'rocket', 'missile', 'railgun', 'laser', 'sniper', 'flame'] as readonly WeaponKind[],
   over: 4.2,

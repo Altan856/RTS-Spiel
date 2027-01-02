@@ -5,8 +5,11 @@
 import type { AirbaseStyle } from './airbase.ts';
 import { defenceSources } from './defence.ts';
 import { cargobase } from './cargobase.ts';
+import { countryCarrier } from './carriers.ts';
 import { freighter } from './freighter.ts';
+import { market } from './markets.ts';
 import type { Look } from '../../src/data/construction.ts';
+import { armsOf, flakGuns, launcher, radarHead } from './countryArms.ts';
 import { DARK, FORWARD, GLASS, hatch, shell, sight, smoke, station, STEEL } from './armour.ts';
 import { scoutDrone } from './drones.ts';
 import { barrel, cooler, crate, dish, flag, floodlight, pipe, sandbags, slab, warningStripes, windowPane } from './buildings.ts';
@@ -18,6 +21,7 @@ import { lamp, number, vehicleSurface, wheel } from './vehicles.ts';
 import { bomberOf } from './bombers.ts';
 import { pedestal, pillbox, ringWall } from './plans2.ts';
 import { prison } from './prison.ts';
+import { countryCab, countryCatcher, countryLaunch, countryPack, countryRadar, hasPack } from './rocketTrucks.ts';
 
 const SIDES = [-1, 1] as const;
 const { PI } = Math;
@@ -33,6 +37,8 @@ export interface Style {
   livery?: Livery;
   /** Anstrich und Bauart der Schiffe, sonst nach `look`. */
   ship?: import('./ships.ts').Paint;
+  /** Baukasten des Landes, sonst nach `look`. */
+  kit?: import('./kit.ts').Kit;
 }
 
 const nameOf = (s: Style, type: string): string => (s.look ? `${s.look}-${type}` : type);
@@ -105,7 +111,10 @@ function rocketSite(s: Style): ModelSource {
 
   // Rohrpaket, Drehpunkt in der Mitte
   const gun = new Mesh();
-  if (s.look === 'usa') {
+  const arms = armsOf(s.look);
+  arms?.extra?.(top, 2.5, 1.05);
+  if (arms) launcher(gun, arms, arms.salvo, { y: 0.16, w: 0.94, h: 0.62, z0: -1.3, z1: 1.15, paint: s.look === 'usa' ? '#cfcdc2' : 'H', color: s.gun });
+  else if (s.look === 'usa') {
     for (const x of SIDES) {
       gun.use('lack', '#cfcdc2').box(0.86, 1.0, 2.5, { at: [x * 0.46, -0.3, 0], bevel: 0.04 });
       for (const z of [-0.8, 0, 0.8]) gun.use('metall', STEEL).box(0.9, 1.04, 0.07, { at: [x * 0.46, -0.32, z], bevel: 0.01 });
@@ -192,10 +201,23 @@ function flakSite(s: Style): ModelSource {
     top.use('metall', STEEL).cylinder(0.13, 0.13, 0.04, 14, { at: [x * 0.52, 0.85, -0.42], rot: [1.1, 0, 0], bevel: 0 });
   }
   top.use('metall', DARK).rod([0, 0.4, -0.75], [0, 1.65, -0.8], 0.045, 7);
-  top.use('lack', '#c9cbc3').box(0.62, 0.34, 0.06, { at: [0, 1.6, -0.76], rot: [-0.35, 0, 0], bevel: 0.02 });
+  const arms = armsOf(s.look);
+  if (arms) radarHead(top, arms, 0, 1.6, -0.76, 0.8, -0.35);
+  else top.use('lack', '#c9cbc3').box(0.62, 0.34, 0.06, { at: [0, 1.6, -0.76], rot: [-0.35, 0, 0], bevel: 0.02 });
 
   // Rohre, Drehpunkt am Schildzapfen
   const gun = new Mesh();
+  if (arms) flakGuns(gun, arms, s.gun);
+  else plainFlak(gun, s);
+  const at: P3 = [0, 0.8, 0];
+  const gunAt: P3 = [0, 1.12, 0];
+  return staged({
+    name: nameOf(s, 'flak'), parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }, { name: 'gun', mesh: gun, at: gunAt }],
+    surface: surface(s, { place: { top: at, gun: [0, 1.92, 0] }, alone: ['gun'], soot: [{ part: 'gun', at: [0, 1.95, 2.7], radius: 0.7, strength: 0.8 }], decals: [] }),
+  }, 'flak', s.look);
+}
+
+function plainFlak(gun: Mesh, s: Style): void {
   gun.use('metall', '#3a3f42').box(1.5, 0.3, 0.75, { at: [0, -0.15, -0.1], bevel: 0.05 });
   gun.use('lack', s.gun).box(1.3, 0.75, 0.06, { at: [0, -0.3, 0.42], rot: [-0.12, 0, 0], bevel: 0.02 });
   gun.use('lack', 'T', 0.95).box(1.1, 0.14, 0.03, { at: [0, 0.22, 0.47], rot: [-0.12, 0, 0], bevel: 0 });
@@ -208,12 +230,6 @@ function flakSite(s: Style): ModelSource {
     for (const k of [0, 1]) gun.use('metall', '#0f1112').box(0.19, 0.05, 0.05, { at: [cx, y - 0.025, 2.63 + k * 0.11], bevel: 0 });
     gun.use('metall', '#6d7476').cylinder(0.13, 0.13, 0.5, 12, { at: [cx, y, -0.65], rot: FORWARD, bevel: 0.02 });
   }
-  const at: P3 = [0, 0.8, 0];
-  const gunAt: P3 = [0, 1.12, 0];
-  return staged({
-    name: nameOf(s, 'flak'), parts: [{ name: 'body', mesh: m }, { name: 'top', mesh: top, at }, { name: 'gun', mesh: gun, at: gunAt }],
-    surface: surface(s, { place: { top: at, gun: [0, 1.92, 0] }, alone: ['gun'], soot: [{ part: 'gun', at: [0, 1.95, 2.7], radius: 0.7, strength: 0.8 }], decals: [] }),
-  }, 'flak', s.look);
 }
 
 /* ---------- Bunker ---------- */
@@ -378,7 +394,7 @@ function tradePost(s: Style): ModelSource {
         m.use('licht', ['#ffcb70', '#ff8a4a', '#ffe6a8'][k % 3]!, 1, 1.3).box(0.08, 0.1, 0.08, { at, bevel: 0.02 }).set({ glow: 0 });
       }
     });
-  } else {
+  } else if (!market(m, s.look, s.kit)) {
     // Umschlagplatz: gestapelte Container, Portalkran, Büro
     container(m, -1.5, 0.2, -1.9, '#8c4a36');
     container(m, 0.8, 0.2, -1.95, '#3f5f6e');
@@ -423,6 +439,8 @@ function axles(list: number[], x: number, r: number, width: number): Mesh {
 
 /** Gepanzerter Truppentransporter. */
 function carrier(s: Style): ModelSource {
+  const own = countryCarrier(s.look, s.livery, nameOf(s, 'transporter'));
+  if (own) return own;
   const m = new Mesh();
   const ramp = new Mesh();
   const usa = s.look === 'usa';
@@ -503,7 +521,8 @@ function heavyTruck(s: Style): { m: Mesh; gear: Mesh } {
   const m = new Mesh();
   const gear = axles([-2.65, -1.45, 0.75, 2.35], 1.26, 0.62, 0.48);
   m.use('metall', DARK).box(1.4, 0.36, 6.5, { at: [0, 0.7, 0], bevel: 0.04 });
-  if (s.look === 'grf') {
+  const own = countryCab(m, s.look);
+  if (own) { /* eigenes Fahrerhaus */ } else if (s.look === 'grf') {
     // Alter Lkw mit Haube
     m.use('lack', '#8a7a52').box(1.5, 0.75, 1.35, { at: [0, 1.0, 2.75], top: [0.9, 0.95], bevel: 0.12 }).box(2.1, 1.15, 1.15, { at: [0, 1.0, 1.6], top: [0.88, 0.8], bevel: 0.1 });
     for (const x of SIDES) m.use('lack', '#6b4a32').box(0.5, 0.08, 1.35, { at: [x * 1.15, 1.32, 2.5], bevel: 0.03 });
@@ -515,7 +534,7 @@ function heavyTruck(s: Style): { m: Mesh; gear: Mesh } {
     m.use('glas', GLASS).box(1.9, 0.5, 0.05, { at: [0, 1.6, 3.17], rot: [-0.2, 0, 0], bevel: 0.01 });
   }
   for (const x of SIDES) {
-    if (s.look !== 'grf') m.use('glas', GLASS).box(0.05, 0.42, 0.62, { at: [x * 1.2, 1.62, 2.45], rot: [0, 0, x * 0.13], bevel: 0.01 });
+    if (!own && s.look !== 'grf') m.use('glas', GLASS).box(0.05, 0.42, 0.62, { at: [x * 1.2, 1.62, 2.45], rot: [0, 0, x * 0.13], bevel: 0.01 });
     lamp(m, x * 0.92, 1.12, s.look === 'grf' ? 3.3 : 3.38);
     lamp(m, x * 1.05, 1.0, -3.3, true);
     m.use('lack', 'D').box(0.56, 0.06, 2.7, { at: [x * 1.26, 1.32, -2.05], bevel: 0.02 }).box(0.56, 0.06, 1.3, { at: [x * 1.26, 1.32, 0.75], bevel: 0.02 });
@@ -532,6 +551,8 @@ function longRange(s: Style): ModelSource {
   const { m, gear } = heavyTruck(s);
 
   const tilt = 0.5;
+  const own = countryLaunch(s.look);
+  const sealed = own ? !own.rocket : s.look === 'usa';
   const turret = new Mesh();
   turret.use('lack', 'D').box(1.6, 0.3, 1.7, { at: [0, 0, 0], bevel: 0.05 });
   for (const x of SIDES) {
@@ -539,6 +560,7 @@ function longRange(s: Style): ModelSource {
     turret.use('metall', STEEL).rod([x * 0.4, 0.3, 0.7], [x * 0.4, 1.45, 0.95], 0.08, 8);
   }
   turret.group({ at: [0, 0.95, -0.5], rot: [-tilt, 0, 0] }, () => {
+    if (own) return own.cradle(turret);
     if (s.look === 'usa') {
       for (const x of SIDES) {
         turret.use('lack', 'H').box(0.84, 0.86, 4.4, { at: [x * 0.45, 0, 0.75], bevel: 0.05 });
@@ -553,7 +575,8 @@ function longRange(s: Style): ModelSource {
   });
   // Die Rakete ist ein eigenes Teil: Nach dem Schuss ist die Schiene leer, bis die nächste aus dem Magazin hochkommt
   const rocket = new Mesh();
-  if (s.look !== 'usa') rocket.group({ at: [0, 0.95, -0.5], rot: [-tilt, 0, 0] }, () => {
+  if (!sealed) rocket.group({ at: [0, 0.95, -0.5], rot: [-tilt, 0, 0] }, () => {
+    if (own) return own.rocket?.(rocket);
     const body = s.look === 'china' ? '#5a6a3c' : s.look === 'grf' ? '#8d8468' : '#6a6c5a';
     const head = s.look === 'china' ? s.trim : s.look === 'grf' ? '#93432c' : '#c9c5b6';
     rocket.use('lack', body).cylinder(0.4, 0.4, 3.6, 20, { at: [0, 0.68, -1.55], rot: FORWARD, bevel: 0.03 });
@@ -565,9 +588,9 @@ function longRange(s: Style): ModelSource {
   });
   const at: P3 = [0, 1.3, -1.2];
   return {
-    name: nameOf(s, 'taifun'), parts: [{ name: 'hull', mesh: m }, { name: 'turret', mesh: turret, at }, ...(s.look === 'usa' ? [] : [{ name: 'barrel', mesh: rocket, at }]), { name: 'gear', mesh: gear }],
+    name: nameOf(s, 'taifun'), parts: [{ name: 'hull', mesh: m }, { name: 'turret', mesh: turret, at }, ...(sealed ? [] : [{ name: 'barrel', mesh: rocket, at }]), { name: 'gear', mesh: gear }],
     surface: vehicleSurface({
-      livery: s.livery, dustHeight: 1.4, place: { turret: at, ...(s.look !== 'usa' && { barrel: at }) }, noBottom: ['hull'], alone: s.look === 'usa' ? ['turret'] : ['turret', 'barrel'],
+      livery: s.livery, dustHeight: 1.4, place: { turret: at, ...(!sealed && { barrel: at }) }, noBottom: ['hull'], alone: sealed ? ['turret'] : ['turret', 'barrel'],
       soot: [{ part: 'turret', at: [0, 1.6, -3.3], radius: 1, strength: 0.8 }, { part: 'hull', at: [0, 1.2, -3.0], radius: 0.9, strength: 0.6 }],
       decals: [stripe('hull', [0, s.look === 'grf' ? 2.15 : 2.34, s.look === 'grf' ? 1.55 : 2.4], [1.5, 0.22]), number('hull', 1, [1.24, 1.3, 2.4], '15'), number('hull', -1, [-1.24, 1.3, 2.4], '15')],
     }),
@@ -583,15 +606,17 @@ function skyShield(s: Style): ModelSource {
   // Leitstand und klappbares Radar hinter der Kabine
   m.use('lack', 'H').box(2.2, 0.95, 1.05, { at: [0, 1.2, 1.05], top: [0.95, 0.94], bevel: 0.06 });
   m.use('lack', 'D').box(0.5, 0.6, 0.04, { at: [1.12, 1.3, 1.05], rot: [0, PI / 2, 0], bevel: 0.01 });
-  m.use('metall', STEEL).cylinder(0.09, 0.09, 0.5, 10, { at: [0.75, 2.12, 1.15] });
-  m.use('lack', '#c3c7bf').box(0.75, 0.55, 0.08, { at: [0.75, 2.45, 1.2], rot: [-0.25, 0, 0], bevel: 0.02 });
+  if (!countryRadar(m, s.look)) {
+    m.use('metall', STEEL).cylinder(0.09, 0.09, 0.5, 10, { at: [0.75, 2.12, 1.15] });
+    m.use('lack', '#c3c7bf').box(0.75, 0.55, 0.08, { at: [0.75, 2.45, 1.2], rot: [-0.25, 0, 0], bevel: 0.02 });
+  }
   const at: P3 = [0, 1.36, -2.75];
   const turret = new Mesh();
   turret.use('metall', DARK).cylinder(0.72, 0.68, 0.14, 20);
   for (const x of SIDES) turret.use('lack', 'H').box(0.2, 0.72, 0.62, { at: [x * 1.12, 0, 0], top: [1, 0.6], bevel: 0.03 }).use('metall', STEEL).cylinder(0.14, 0.14, 0.1, 14, { at: [x * 1.24, 0.55, 0], rot: [0, 0, (-x * PI) / 2] });
   const pack = new Mesh();
   const paint = s.look === 'usa' ? '#b9b39c' : s.look === 'grf' ? '#8a7a52' : 'H';
-  for (const x of [-0.5, 0.5]) for (const y of [0.1, 1.05]) {
+  if (!countryPack(pack, s.look)) for (const x of [-0.5, 0.5]) for (const y of [0.1, 1.05]) {
     if (s.look === 'usa') {
       pack.use('lack', paint).box(0.9, 0.88, 5.1, { at: [x, y - 0.44 + 0.46, 2.05], bevel: 0.05 });
       for (const z of [0, 1.3, 2.6, 3.9]) pack.use('metall', STEEL).box(0.94, 0.92, 0.09, { at: [x, y, z], bevel: 0.015 });
@@ -604,7 +629,9 @@ function skyShield(s: Style): ModelSource {
     pack.use('metall', '#17150f').cylinder(0.34, 0.38, 0.14, 16, { at: [x, y + 0.45, -0.62], rot: FORWARD, bevel: 0 });
   }
   // Teamstreifen rund um das Paket und der Rahmen, der alles hält
-  for (const z of [0.65, 3.35]) pack.use('lack', 'T', 0.95).box(2.02, 2.02, 0.2, { at: [0, 0.05, z], bevel: 0.03 });
+  const own = hasPack(s.look);
+  if (own) for (const z of [0.75, 3.3]) for (const x of SIDES) pack.use('lack', 'T', 0.95).box(0.07, 1.5, 0.2, { at: [x * 1.06, 0.25, z], bevel: 0.02 }).box(0.7, 0.06, 0.2, { at: [x * 0.6, 2.03, z], bevel: 0.02 });
+  else for (const z of [0.65, 3.35]) pack.use('lack', 'T', 0.95).box(2.02, 2.02, 0.2, { at: [0, 0.05, z], bevel: 0.03 });
   pack.use('metall', STEEL).box(1.5, 0.16, 4.2, { at: [0, -0.06, 1.8], bevel: 0.02 });
   return {
     name: nameOf(s, 'kuppel'), parts: [{ name: 'hull', mesh: m }, { name: 'turret', mesh: turret, at }, { name: 'barrel', mesh: pack, at }, { name: 'gear', mesh: gear }],
@@ -825,7 +852,7 @@ export function lateSources(s: Style): Record<string, () => ModelSource> {
     ...defenceSources(s),
     [nameOf(s, 'raketen')]: () => rocketSite(s), [nameOf(s, 'flak')]: () => flakSite(s), [nameOf(s, 'bunker')]: () => bunker(s), [nameOf(s, 'handel')]: () => tradePost(s), [nameOf(s, 'gefaengnis')]: () => prison(s), [nameOf(s, 'warnturm')]: () => warnTower(s),
     ...(s.look && { [`${s.look}-bomber`]: () => bomberOf(s.look as Exclude<Look, ''>, s.livery) }),
-    [nameOf(s, 'frachter')]: () => freighter(s.look), [nameOf(s, 'frachthof')]: () => cargobase(s.look, transportStyle(s)), [nameOf(s, 'transporter')]: () => carrier(s), [nameOf(s, 'taifun')]: () => longRange(s), [nameOf(s, 'kuppel')]: () => skyShield(s), [nameOf(s, 'lastenheli')]: () => liftHelicopter(s), [nameOf(s, 'spaeher')]: () => scoutDrone(s),
+    [nameOf(s, 'frachter')]: () => freighter(s.look), [nameOf(s, 'frachthof')]: () => cargobase(s.look, transportStyle(s), s.kit), [nameOf(s, 'transporter')]: () => carrier(s), [nameOf(s, 'taifun')]: () => longRange(s), [nameOf(s, 'kuppel')]: () => skyShield(s), ...(s.look && s.livery && { [`${s.look}-schirm`]: () => countryCatcher(s.look, s.livery!, `${s.look}-schirm`) }), [nameOf(s, 'lastenheli')]: () => liftHelicopter(s), [nameOf(s, 'spaeher')]: () => scoutDrone(s),
   };
 }
 

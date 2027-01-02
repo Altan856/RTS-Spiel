@@ -23,6 +23,8 @@ import type { Livery } from './surface.ts';
 import { USA_LIVERY, USA_SOURCES } from './usa.ts';
 import { USA_VEHICLES } from './usaVehicles.ts';
 import { bulldozer, harvester, helicopter, howitzer, scoutCar } from './vehicles.ts';
+import { dressTank } from './tankDress.ts';
+import { countryDozer, countryHarvester } from './workers.ts';
 
 /** Dasselbe Modell in den Farben eines Landes. */
 const repaint = (source: ModelSource, country: string, livery: Livery): ModelSource => ({ ...source, name: `${country}-${source.name}`, surface: { ...source.surface, livery } });
@@ -73,12 +75,14 @@ const ALL: Record<string, () => ModelSource> = {
   ...HOUSE_SOURCES, ...CITY_SOURCES, ...CITY_HOUSE_SOURCES, ...CIVILIAN_SOURCES, ...SUPPLY_SOURCES,
   ...USA_SOURCES,
   ...USA_VEHICLES,
-  'usa-sammler': () => repaint(harvester(), 'usa', USA_LIVERY),
-  'usa-bulldozer': () => repaint(bulldozer(), 'usa', USA_LIVERY),
+  'usa-bulle': () => dressTank('usa', USA_VEHICLES['usa-bulle']!(), false), 'usa-koloss': () => dressTank('usa', USA_VEHICLES['usa-koloss']!(), true),
+  'usa-sammler': () => countryHarvester('usa', USA_LIVERY, 'usa-sammler') ?? repaint(harvester(), 'usa', USA_LIVERY),
+  'usa-bulldozer': () => countryDozer('usa', USA_LIVERY, 'usa-bulldozer') ?? repaint(bulldozer(), 'usa', USA_LIVERY),
   ...CHINA_SOURCES,
   ...CHINA_VEHICLES,
-  'china-sammler': () => repaint(harvester(), 'china', CHINA_LIVERY),
-  'china-bulldozer': () => repaint(bulldozer(), 'china', CHINA_LIVERY),
+  'china-bulle': () => dressTank('china', CHINA_VEHICLES['china-bulle']!(), false), 'china-koloss': () => dressTank('china', CHINA_VEHICLES['china-koloss']!(), true),
+  'china-sammler': () => countryHarvester('china', CHINA_LIVERY, 'china-sammler') ?? repaint(harvester(), 'china', CHINA_LIVERY),
+  'china-bulldozer': () => countryDozer('china', CHINA_LIVERY, 'china-bulldozer') ?? repaint(bulldozer(), 'china', CHINA_LIVERY),
   ...GRF_SOURCES,
   ...Object.assign({}, ...STYLES.map(lateSources), ...[...STYLES, GRF_STYLE].map(shipSources)),
   ...unmannedSources(GRF_STYLE),

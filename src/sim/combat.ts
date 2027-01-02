@@ -1,4 +1,5 @@
 /** Zielwahl, Schüsse, Schaden, Zerstörung. */
+import { smokeBetween, trenchShare } from './fieldcraft';
 import { betray, warnOfShot } from './shelling';
 import { SALVO } from '../data/rules';
 import { DAMAGE_CONTROL } from '../data/ships';
@@ -7,6 +8,7 @@ import { EVENT_RULES } from '../data/variety';
 import { isEvent } from './variety';
 import { soundSirens } from './warning';
 import { clamp, lerp, sq, turnTowards, wrapAngle } from '../core/math';
+import { hullGap } from '../core/hull';
 import { FLIGHT } from '../data/airfield';
 import { WALLS } from '../data/walls';
 import { ALERT, CRASH, DAMAGE_STAGES, FACING, FLARES, FOCUS, GARRISON, GUARD, RANKS, RULES, TRANSPORT, WRECKS, MARKING } from '../data/rules';
@@ -20,7 +22,7 @@ import { earnCareer } from './career';
 import { evacuate, isHouse, leave } from './houses';
 import { footprint, freeCellNear, isBlocked } from './pathing';
 import type { Building, DamageSource, Entity, Projectile, Team, Unit, World, Wreck } from './types';
-import { allied, buildingsChanged, distanceTo, flaresOf, isHuman, isSeen, atPeace } from './world';
+import { allied, buildingsChanged, distanceTo, flaresOf, isHuman, isSeen, atPeace, spawnUnit } from './world';
 import { earn } from './income';
 import { bailCrew, breakOut, ejectPilot, isWounded } from './captives';
 
@@ -79,13 +81,16 @@ export function findTarget(
     const reach = radius * far + t.radius;
     if (Math.abs(t.x - x) > reach || Math.abs(t.z - z) > reach) return;
     if (allied(w, t.team, shooter.team) || t.dead || (t.kind === 'building' && isWall(t) && !t.occupants.length)) return;
-    const effect = effectWith(shooter, weapon, t);
+    let effect = effectWith(shooter, weapon, t);
+    // Auf einer besetzten Mauer zählen die Soldaten als Ziel
+    if (t.kind === 'building' && isWall(t)) effect = Math.max(effect, EFFECT[weapon.kind].infantry * (WALLS.battlement[weapon.kind] ?? 1));
     if (!effect) return;
     const d = distanceTo(shooter, t);
     if (t.kind === 'unit' && t.def.stealth && d > weapon.range * t.def.stealth) return;
     if (d > radius * far || (weapon.minRange && d < weapon.minRange)) return;
     if (blind && !isSeen(w, t, shooter.team)) return;
     if (isDoomed(w, t) || !accept(t)) return;
+    if (w.smokes.length && !FROM_ABOVE.has(weapon.kind) && smokeBetween(w, shooter, t)) return;
     const penalty = t.kind === 'building' ? (t.def.weapon || t.civil ? 2 : 14) : (!t.def.weapon ? 4 : 0) + (weapon.kind === 'bomb' && t.speed > 1 ? BOMBING.moving : 0);
     // Wird es schon von genug anderen beschossen, ist das nächste Ziel oft die bessere Wahl.
     const crowd = Math.min(2, Math.max(0, (w.focus.get(t.id) ?? 0) / t.hp - 1)) * FOCUS.spread;
@@ -278,12 +283,12 @@ export function stepProjectiles(w: World, dt: number): void {
       const flying = p.target.kind === 'unit' && armorOf(p.target) === 'air';
       // Auch knapp daneben kostet: Splitter treffen das Flugzeug
       if (p.lost && flying && !p.target.dead && isHoming(p.kind)) damageEntity(w, p.target, p.damage * (p.wide ? AIR_DEFENCE.splinter : AIR_DEFENCE.lured), p.kind, p.source);
-      const struck = !p.lost && !p.target.dead && Math.hypot(p.target.x - p.targetX, p.target.z - p.targetZ) < p.target.radius + 1.6;
+      const struck = strikes(p);
       if (struck && p.jams) p.target.stun = Math.max(p.target.stun, p.jams);
       if (struck && p.kind === 'torpedo') tearOpen(w, p.target as Unit, p.source.team);
       if (struck && fatal(w, p.target, p.kind, p.damage, p.yaw)) annihilate(w, p.target as Unit, p.kind, p.source);
       if (p.splash && !flying) splash(w, p.targetX, p.targetZ, p.splash, p.damage * luck(w, p), p.kind, p.source);
-      else if (!p.lost && !p.target.dead && Math.hypot(p.target.x - p.targetX, p.target.z - p.targetZ) < p.target.radius + 1.6) {
+      else if (strikes(p)) {
         damageEntity(w, p.target, p.damage * luck(w, p), p.kind, p.source);
       }
       continue;
@@ -408,8 +413,14 @@ function counter(w: World, p: Projectile, u: Unit): void {
   w.emit({ type: 'flare', unit: u, dodge: !flare });
 }
 
+const isHull = (t: Entity): boolean => t.kind === 'unit' && t.def.armor === 'ship';
+/** Liegt der Einschlag am Ziel? */
+const strikes = (p: Projectile): boolean => !p.lost && !p.target.dead && (isHull(p.target) ? hullGap(p.target as Unit, p.targetX, p.targetZ) : Math.hypot(p.target.x - p.targetX, p.target.z - p.targetZ) - p.target.radius) < 1.6;
+
 /** Abstand einer Explosion vom Ziel, etwas nach innen gerechnet. Gebäude sind eckig, auch an der Ecke zählt der Weg bis zur Wand. */
 function blastDistance(t: Entity, x: number, z: number): number {
+  // Ein Schiff ist lang: Ein Einschlag am Bug zählt genauso wie einer in der Mitte
+  if (isHull(t)) return hullGap(t as Unit, x, z);
   const inner = t.radius * 0.7;
   if (t.kind === 'building') return Math.hypot(Math.max(0, Math.abs(t.x - x) - inner), Math.max(0, Math.abs(t.z - z) - inner));
   return Math.max(0, Math.hypot(t.x - x, t.z - z) - inner);
@@ -458,11 +469,44 @@ function patchUp(w: World, b: Building, loss: number): number {
   return saved;
 }
 
+/** Dieses Mauerstück ist leer geschossen: Gewehre nehmen sich das nächste besetzte vor, statt weiter auf Beton zu schießen. */
+function nextWatch(w: World, b: Building): void {
+  const next = w.buildings.filter((o) => !o.dead && o.team === b.team && isWall(o) && o.occupants.length && Math.hypot(o.x - b.x, o.z - b.z) < WALLS.sweep)
+    .sort((p, q) => Math.hypot(p.x - b.x, p.z - b.z) - Math.hypot(q.x - b.x, q.z - b.z))[0] ?? null;
+  for (const u of w.units) {
+    if (u.target !== b || !u.def.weapon || !WALLS.onlyMen.includes(u.def.weapon.kind)) continue;
+    u.target = next;
+    if (!next && u.order === 'attack') u.order = 'idle';
+  }
+}
+
+/** Treffer auf eine besetzte Mauer: Jeder Soldat oben hat sein eigenes Leben. Flächenwaffen treffen beide, alles andere einen. `true`: Die Mauer selbst hat nichts abbekommen. */
+function hitWatch(w: World, b: Building, amount: number, kind: WeaponKind, source: DamageSource): boolean {
+  const loss = amount * EFFECT[kind].infantry * (WALLS.battlement[kind] ?? 1);
+  if (loss > 0) {
+    const all = FROM_ABOVE.has(kind) || kind === 'flame';
+    for (const o of all ? [...b.occupants] : [b.occupants[Math.floor(w.rng.next() * b.occupants.length)]!]) {
+      o.hp -= loss;
+      if (o.hp > 0) continue;
+      b.occupants.splice(b.occupants.indexOf(o), 1);
+      // Er fällt auf der Seite herunter, die vom Schützen abgewandt ist
+      const from = 'x' in source ? source : b;
+      const d = Math.hypot(b.x - from.x, b.z - from.z) || 1;
+      const fallen = spawnUnit(w, o.type, b.team, b.x + ((b.x - from.x) / d) * 1.5, b.z + ((b.z - from.z) / d) * 1.5, { heading: b.turret, xp: o.xp, rank: o.rank });
+      destroy(w, fallen, source, kind);
+    }
+    if (!b.occupants.length) nextWatch(w, b);
+  }
+  return WALLS.onlyMen.includes(kind);
+}
+
 export function damageEntity(w: World, t: Entity, amount: number, kind: WeaponKind, source: DamageSource): void {
   if (t.dead || (atPeace(w) && source.team !== t.team)) return;
   const before = t.hp;
+  if (t.kind === 'building' && t.occupants.length && isWall(t) && hitWatch(w, t, amount, kind, source)) return;
   // Eine Mauer zwischen Schütze und Soldat fängt das meiste ab
   if (t.kind === 'unit' && t.def.armor === 'infantry' && source.kind !== 'power' && kind !== 'flame' && covered(w, t, source.x, source.z)) amount *= WALLS.cover.share;
+  if (t.kind === 'unit' && t.dug && source.kind !== 'power') amount *= trenchShare(w, t, kind, source, FROM_ABOVE.has(kind));
   if (t.kind === 'unit' && t.prone !== undefined && w.time < t.prone && FROM_ABOVE.has(kind)) amount *= SALVO.prone;
   if (t.kind === 'unit' && t.marked && w.time < t.marked.until && t.marked.side === w.sides[source.team]) amount *= MARKING.bonus;
   let loss = amount * effectOn(kind, t) * (t.kind === 'building' && !t.done ? RULES.constructionDamage : 1) * facing(t, kind, source) * (t.kind === 'unit' && t.led && w.time < t.ledUntil ? t.led.armour : 1);
@@ -600,6 +644,8 @@ export function destroy(w: World, t: Entity, source: DamageSource | null, weapon
   }
   // Aus einem getroffenen Transportflugzeug springen noch ein paar ab
   if (t.kind === 'unit' && t.def.hauler && t.y > 7) bailOut(w, t);
+  // Die Mauer wird unter ihnen weggesprengt: Ein Teil überlebt den Sturz nicht
+  if (t.kind === 'building' && isWall(t) && t.occupants.length && source && weapon) throwOff(w, t, source, weapon);
   // Wer im Bunker oder Fahrzeug saß, kommt angeschlagen heraus. In der Luft überlebt niemand.
   if (t.occupants.length) {
     if (t.kind === 'unit' && (t.y > 3 || t.def.armor === 'ship')) t.occupants = [];
@@ -622,6 +668,18 @@ export function destroy(w: World, t: Entity, source: DamageSource | null, weapon
     if (t.def.oneWay) detonate(w, t, source !== null);
     else leaveWreck(w, t);
   }
+}
+
+/** Soldaten auf einer gesprengten Mauer: Etwa jeder zweite stirbt, die anderen kommen angeschlagen unten an. */
+function throwOff(w: World, b: Building, source: DamageSource, weapon: WeaponKind): void {
+  const from = 'x' in source ? source : b;
+  const d = Math.hypot(b.x - from.x, b.z - from.z) || 1;
+  b.occupants = b.occupants.filter((o) => {
+    if (w.rng.next() >= WALLS.thrown) return true;
+    const man = spawnUnit(w, o.type, b.team, b.x + ((b.x - from.x) / d) * 1.2, b.z + ((b.z - from.z) / d) * 1.2, { heading: b.turret, xp: o.xp, rank: o.rank });
+    destroy(w, man, source, weapon);
+    return false;
+  });
 }
 
 /** Wer nah an der Rampe sitzt, kommt noch hinaus und schwebt angeschlagen zu Boden. */

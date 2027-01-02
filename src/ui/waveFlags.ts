@@ -1,4 +1,5 @@
 /** Wehende Flaggen im Menü. Alle Tücher werden in einer gemeinsamen Schleife gezeichnet, solange sie zu sehen sind. */
+import { startFire } from './vsFire';
 import type { CountryType } from '../data/countries';
 import { flagCanvas } from '../render/flagArt';
 
@@ -28,6 +29,28 @@ function paint(canvas: HTMLCanvasElement, art: HTMLCanvasElement, t: number): vo
   }
 }
 
+/** Große Flagge auf der Bühne: steht still, scharf gezeichnet, mit weichen Falten wie ein gespanntes Tuch. */
+function paintStill(canvas: HTMLCanvasElement, country: CountryType): void {
+  const art = flagCanvas(country, 960);
+  [canvas.width, canvas.height] = [art.width, art.height];
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(art, 0, 0);
+  const { width: w, height: h } = canvas;
+  // Schräge Falten, nach rechts hin breiter
+  ctx.setTransform(1, 0, -0.16, 1, h * 0.08, 0);
+  for (const [at, wide, depth] of [[0.1, 0.1, 0.13], [0.27, 0.13, 0.17], [0.47, 0.15, 0.15], [0.68, 0.17, 0.18], [0.9, 0.15, 0.14]] as const) {
+    const g = ctx.createLinearGradient((at - wide) * w, 0, (at + wide) * w, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.32, `rgba(255,255,255,${depth * 0.75})`);
+    g.addColorStop(0.55, 'rgba(0,0,0,0)');
+    g.addColorStop(0.74, `rgba(0,0,0,${depth * 1.35})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect((at - wide) * w, 0, wide * 2 * w, h);
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
 function loop(ms: number): void {
   let visible = false;
   for (const c of cloths) {
@@ -51,9 +74,14 @@ export function mountFlags(root: HTMLElement): void {
   // Flaggen von inzwischen ersetzten Seiten vergessen
   for (let i = cloths.length; i--; ) if (!cloths[i]!.canvas.isConnected) cloths.splice(i, 1);
   for (const canvas of root.querySelectorAll<HTMLCanvasElement>('canvas[data-flag]')) {
+    if ('still' in canvas.dataset) {
+      paintStill(canvas, canvas.dataset.flag as CountryType);
+      continue;
+    }
     canvas.width = WIDTH;
     canvas.height = HEIGHT;
     cloths.push({ canvas, art: flagCanvas(canvas.dataset.flag as CountryType, WIDTH * 2), phase: cloths.length * 0.7 });
   }
+  startFire(root);
   startFlags();
 }

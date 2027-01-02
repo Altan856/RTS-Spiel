@@ -1,7 +1,7 @@
 /** Lädt Boden, Felsen, Kupfererz und Pflanzenbilder der Arena. */
 import * as THREE from 'three';
 import plants from '../assets/arena/pflanzen.json';
-import { decodeImage, loadTexture, loader } from './models/assets';
+import { decodeImage, loadGltf, loadTexture } from './models/assets';
 import { addDetailLevels } from './models/detail';
 import type { SurfaceMaps } from './surface';
 
@@ -75,7 +75,7 @@ export async function loadArena(): Promise<ArenaAssets> {
   const [groundColor, groundRelief, gltf, rockColor, rockRelief, plantColor, plantShadow, blast] = await Promise.all([
     layers('', THREE.SRGBColorSpace),
     layers('-relief', THREE.NoColorSpace),
-    loader.loadAsync(urlOf('felsen.glb')),
+    loadGltf(urlOf('felsen.glb')),
     loadTexture(urlOf('felsen.webp'), THREE.SRGBColorSpace),
     loadTexture(urlOf('felsen-relief.webp'), THREE.NoColorSpace),
     loadTexture(urlOf('pflanzen.webp'), THREE.SRGBColorSpace),

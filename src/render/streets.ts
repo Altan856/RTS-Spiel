@@ -84,7 +84,11 @@ export class Streets {
   }
 
   /** Neue Partie: alles steht wieder. */
+  /** Für die Siegesparade gesperrt: Hier parkt und fährt niemand. */
+  closed: ((x: number, z: number) => boolean) | null = null;
+
   reset(): void {
+    this.closed = null;
     this.pieces.length = this.standing;
     for (const p of this.pieces) p.fallen = null;
   }
@@ -208,12 +212,12 @@ export class Streets {
       this.checkIn = 0.1;
       this.crush(w);
     }
-    if (dt > 0) this.traffic?.update(w, dt, inView, (c, push) => this.wreck(c, push));
+    if (dt > 0 && !this.closed) this.traffic?.update(w, dt, inView, (c, push) => this.wreck(c, push));
     for (const b of this.batches.values()) b.begin();
-    for (const c of this.traffic?.cars ?? []) if (!c.gone && inView(c.x, c.z)) this.batches.get(c.part)!.push(pose(c.x, heightAt(c.x, c.z), c.z, 1, 1, 1, 0, c.heading));
+    for (const c of this.traffic?.cars ?? []) if (!c.gone && inView(c.x, c.z) && !this.closed?.(c.x, c.z)) this.batches.get(c.part)!.push(pose(c.x, heightAt(c.x, c.z), c.z, 1, 1, 1, 0, c.heading));
     for (const p of this.pieces) {
       if (p.fallen !== null) p.fallen += dt;
-      if (!inView(p.x, p.z)) continue;
+      if (!inView(p.x, p.z) || (this.closed?.(p.x, p.z) && p.part !== 'laterne')) continue;
       const batch = this.batches.get(p.part)!;
       if (p.fallen === null) batch.push(pose(p.x, p.y, p.z, 1, 1, 1, 0, p.turn));
       else if (isCar(p.part)) {

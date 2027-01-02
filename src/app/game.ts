@@ -1,5 +1,14 @@
 /** Verbindet Simulation, Darstellung, Ton, Eingabe und Oberfläche und steuert den Ablauf. */
 
+import { WORLD } from '../map/terrain';
+import { PARADE } from '../data/parade';
+import type { Parade } from '../render/parade';
+import { planRoute } from './paradeRoute';
+import { hideEnding, showEnding, showParade } from '../ui/ending';
+import { parkedFlight } from '../sim/jets';
+import { spawnUnit } from '../sim/world';
+import { Recorder } from './recorder';
+import { ReplayPage } from '../ui/replay';
 import { mountLooks } from '../ui/looks';
 import { ArmyCall } from '../ui/armyCall';
 import { FINISHES, SHOP } from '../data/shop';
@@ -9,8 +18,11 @@ import { playAs } from '../core/player';
 import { MapRng } from '../core/rng';
 import { NET } from '../data/net';
 import { TEAM_COLOR_TYPES } from '../data/teamColors';
-import type { Link } from '../net/link';
-import { Lockstep, type NetMessage } from '../net/lockstep';
+import { forgetMatch, type Link } from '../net/link';
+import { NoNetwork } from '../core/fetching';
+import { clamp } from '../core/math';
+import { Lockstep } from '../net/lockstep';
+import type { FromServer } from '../net/protocol';
 import { type NetSetup, Online, teamOf } from '../ui/online';
 import { capacityOf, loadOf } from '../sim/houses';
 import { isWall } from '../sim/walls';
@@ -40,7 +52,7 @@ import { MAPS, type MapType } from '../data/map';
 import { CAMPAIGNS, CHALLENGE } from '../data/missions';
 import { createMission, missionOf } from '../sim/mission';
 import { ladder, type Ladder, missionWon, saveLadder } from './progress';
-import { freeUnused, loadFleet, hasFleet, hasTown, loadLook, loadTown, type ModelAssets } from '../render/models/assets';
+import { freeUnused, loadFleet, hasFleet, hasTown, loadFolk, loadLook, loadTown, type ModelAssets } from '../render/models/assets';
 import { Pictures, renderLoads, renderThumbnails } from '../render/thumbnails';
 import { setTeamColors } from '../render/surface';
 import { GameView } from '../render/view';
@@ -77,7 +89,9 @@ const UI_INTERVAL = 0.15;
 const CURSOR_INTERVAL = 0.06;
 const SAVE_INTERVAL = 12;
 /** Sekunden zwischen Sieg oder Niederlage und dem Ergebnisbildschirm. */
+/** Kurze Pause nach der Einführung, sonst läuft nach dem Ende die Schlussszene. */
 const END_DELAY = 2.6;
+const ENDING = { seconds: 8, glide: 1.1, close: 40, flyby: 1.4, jets: 5, every: 0.55 } as const;
 const QUALITY_KEY = 'rts-quality';
 
 /** Nach so vielen Sekunden kommt der Bericht der Aufklärung. */
@@ -147,10 +161,8 @@ export class Game {
   private readonly layouts: LayoutButtons;
   private shop?: ShopPage;
   private link: Link | null = null;
-  /** Wer schon geladen hat, und wann der andere zuletzt fehlte. */
-  private ready = [false, false];
+  /** Seit wann vom Server nichts kommt, zugleich Zeitpunkt für den nächsten Hinweis. */
   private waitingSince = 0;
-  private goneSince = 0;
   private pictureColor: TeamColor = DEFAULT_COLORS[HUMAN]!;
 
   constructor(private readonly models: ModelAssets) {
@@ -162,10 +174,11 @@ export class Game {
     this.actions = new Actions(this.session, stage, this.audio, {
       toast: (text, info) => this.showToast(text, info),
       refresh: () => this.hud.update(),
+      sideChanged: () => this.changeSide(),
     });
     this.pictures.add('', renderThumbnails(stage.renderer, models));
     this.pictures.loads = renderLoads(stage.renderer);
-    this.hud = new Hud(this.session, this.actions, this.audio, this.pictures, this.keys);
+    this.hud = new Hud(this.session, this.actions, this.audio, this.pictures, this.keys, (text) => this.showToast(text, false, 5));
     this.minimap = new Minimap(this.session, stage, (x, z) => this.actions.moveSelectionTo(x, z));
     this.pointer = new PointerInput(byId<HTMLCanvasElement>('gl'), this.session, stage, this.actions, () => this.hud.update());
     this.keyboard = new KeyboardInput(this.session, this.actions, this.keys, {
@@ -192,7 +205,7 @@ export class Game {
       mission: (campaign, index) => this.startMission(campaign, index),
       challenge: (l) => this.startChallenge(l),
       cancelLoading: () => this.cancelLoading(),
-      moved: (page) => page === 'shop' ? this.shop?.show() : page !== 'raum' && page !== 'pause' && !this.session.lock && this.online?.leave(),
+      moved: (page) => this.pageMoved(page),
       setSpeed: (factor) => {
         if (this.session.lock) return;
         this.session.world.speed = factor;
@@ -206,14 +219,16 @@ export class Game {
     this.online = new Online({
       begin: (setup, link) => this.startNet(setup, link),
       message: (m) => this.netMessage(m),
-      joined: (back) => {
-        this.showToast(back ? 'Verbindung steht wieder' : 'Mitspieler ist da', true);
-        this.session.lock?.rejoin();
+      photo: (data) => void this.session.lock?.adopt(data),
+      again: () => {
+        this.showToast('Verbindung steht wieder', true);
+        this.session.lock?.arrive();
       },
-      left: () => this.rivalGone(),
-      shaky: () => this.showToast('Verbindung unterbrochen, versuche es weiter …'),
+      joined: () => this.showToast('Mitspieler ist wieder verbunden', true),
+      left: () => this.showToast('Dein Mitspieler hat gerade keine Verbindung. Die Partie läuft weiter.', true, 4),
+      shaky: () => this.showToast('Dein Internet ist kurz weg, es verbindet sich von selbst wieder …'),
       failed: (text) => this.netOver(text),
-    }, (page) => this.menu.goTo(page));
+    }, (page) => this.menu.goTo(page), this.pictures);
     this.shop = new ShopPage(() => this.applyStyle());
     new KeyEditor(this.keys);
     new BackKey(() => this.stepBack());
@@ -234,6 +249,7 @@ export class Game {
     this.resize();
     this.menu.ready(restoreGame() !== null);
     const code = this.online.invited();
+    this.online.showReturn();
     if (code) {
       this.menu.goTo('multi');
       this.online.joinInvited(code);
@@ -257,6 +273,9 @@ export class Game {
   /* ---------- Ablauf ---------- */
 
   start(choice: MatchChoice): void {
+    // Wer in der Sandbox zuletzt den Gegner gesteuert hat, spielt jetzt wieder auf der eigenen Seite
+    if (!this.link) playAs(0);
+    if (choice.sandbox && choice.mode === 'feld') choice = { ...choice, mode: 'duell' };
     this.audio.unlock();
     const { difficulty, country, general, foeCountry, foe, money, speed, map, mode, slots } = choice;
     const any = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
@@ -277,7 +296,7 @@ export class Game {
         const { look } = this.view.stage;
         [look.x, look.z] = openingView(this.session.world, HUMAN);
         this.play();
-        this.showToast('Sandbox: Karte rechts wählen und auf das Feld tippen. Alles ist kostenlos und sofort da.', true, 8);
+        this.showToast('Sandbox: Unten ein Bild wählen und auf das Feld tippen. Alles ist kostenlos und sofort da. Mit „Seite wechseln“ steuerst du den Gegner.', true, 8);
         return;
       }
       this.showStart(countries[1]!, generals[1]!);
@@ -346,7 +365,7 @@ export class Game {
    * Holt, was für den Start nötig ist: das eigene Land, dazu Stadt und eigene Flotte, wenn die Karte sie braucht.
    * Dann geht es los. Die Modelle der anderen Länder kommen im Hintergrund nach, bis dahin springen eigene ein.
    */
-  private async whenLoaded(countries: CountryType[], colors: readonly TeamColor[], map: MapType, then: () => void, me: Team = HUMAN, line: { sides?: readonly number[]; generals?: readonly (GeneralType | null)[] } = {}): Promise<void> {
+  private async whenLoaded(countries: CountryType[], colors: readonly TeamColor[], map: MapType, then: () => void, me: Team = 0, line: { sides?: readonly number[]; generals?: readonly (GeneralType | null)[] } = {}): Promise<void> {
     const job = ++this.loading;
     const { models, view, menu } = this;
     const { look } = COUNTRIES[countries[me]!];
@@ -385,8 +404,17 @@ export class Game {
       if (job !== this.loading) return;
       menu.showLoading(null);
       menu.showMatch(null);
-      menu.open('result', restoreGame() !== null, 'Laden fehlgeschlagen', 'Prüfe deine Internetverbindung und versuche es noch einmal.');
-      throw error;
+      const online = this.link !== null;
+      const offline = error instanceof NoNetwork;
+      menu.open('result', restoreGame() !== null, 'Laden fehlgeschlagen', offline ? 'Dein Internet ist gerade zu schwach. Was schon geladen ist, bleibt da.' : `Grund: ${error instanceof Error ? error.message.slice(0, 160) : 'unbekannt'}`);
+      menu.offerNext('Nochmal versuchen', () => {
+        menu.offerNext(null);
+        // Im Mehrspieler läuft die Partie auf dem Server weiter, da geht es mitten hinein
+        if (online) this.online?.back();
+        else void this.whenLoaded(countries, colors, map, then, me, line);
+      });
+      console.error(error);
+      return;
     }
     this.pictures.look = look;
     view.setStock(look);
@@ -435,6 +463,28 @@ export class Game {
     return this.menu.stepBack();
   }
 
+  /** Sandbox: Bilder, Namen und Karten der Seite zeigen, die jetzt gesteuert wird. */
+  private changeSide(): void {
+    const { look } = COUNTRIES[this.session.world.countries[HUMAN]];
+    if (!this.pictures.has(look) && this.models.looks.has(look)) this.drawPictures(look);
+    this.pictures.look = look;
+    this.minimap.repaint();
+    this.hud.reset();
+    this.hud.showTab('b');
+  }
+
+  /** Eine Menüseite wurde geöffnet. */
+  private pageMoved(page: string): void {
+    if (page === 'replay') this.replay.open();
+    else this.replay.close();
+    if (page === 'shop') this.shop?.show();
+    else if (page !== 'raum' && page !== 'pause' && !this.session.lock) this.online?.leave();
+  }
+
+  /** Aufzeichnung der laufenden Partie für den Zeitraffer am Ende. */
+  private readonly tape = new Recorder();
+  private readonly replay = new ReplayPage(this.tape);
+
   private drawPictures(look: Look): void {
     this.pictures.add(look, renderThumbnails(this.view.stage.renderer, this.models, look));
     this.resize();
@@ -478,7 +528,6 @@ export class Game {
     const colors = seats.map((p) => p?.color ?? spare.shift()!);
     const computers = sides.map((_, t) => t as Team).filter((t) => !humans.includes(t));
     this.link = link;
-    this.ready = [false, false];
     void this.whenLoaded(chosen, colors, rules.map, () => {
       const w = createMatch(rules.difficulty, seed, computers, generals, chosen, {
         varied: true, goal: 'vernichten', colors, money: rules.money, speed: SPEEDS[rules.speed]!.factor, map: rules.map, sides, daytime: rules.daytime, truce: (rules.truce ?? 0) * 60, picks: seats.map((p) => p?.start ?? null),
@@ -487,44 +536,32 @@ export class Game {
       // Erst jetzt die Seite wechseln: Bis hierher läuft im Hintergrund noch das Menü-Gefecht mit seinen zwei Seiten
       playAs(me);
       this.enterWorld(w);
-      this.session.lock = new Lockstep(w, me, [...humans], seat === 0, (m) => link.send(m), {
+      const lock = new Lockstep(w, [humans[0]!, humans[1]!], seat, { send: (m) => link.send(m), sendPhoto: (p) => link.sendPhoto(p) }, {
         refused: (problem) => {
           this.showToast(problem);
           this.audio.play('error');
         },
         replaced: (world) => this.replaceWorld(world),
+        standIn: (who, on) => who !== seat && this.showToast(on ? 'Der Computer spielt für deinen Mitspieler weiter, bis er zurückkommt.' : 'Dein Mitspieler ist zurück und spielt wieder selbst.', true, 5),
       });
+      this.session.lock = lock;
       this.menu.setOnline(true);
-      this.waitingSince = this.goneSince = 0;
+      this.waitingSince = 0;
+      this.cushion = NET.buffer;
       const { look } = this.view.stage;
       [look.x, look.z] = openingView(w, me);
       this.play();
       this.showToast(rules.form === 'gegen' ? `Dein Gegner: ${COUNTRIES[players[seat ? 0 : 1]!.country].name}` : `Ihr kämpft zusammen: ${COUNTRIES[players[seat ? 0 : 1]!.country].name} an deiner Seite`, true);
-      this.ready[seat] = true;
-      link.send({ t: 'bereit' });
+      // Ab jetzt schickt der Server die Partie, auch wenn sie längst läuft
+      lock.arrive();
     }, me, { sides, generals });
   }
 
   private netMessage(m: { t: string }): void {
-    if (m.t === 'bereit') {
-      const other = this.session.lock?.me === this.session.world.humans[1] ? 0 : 1;
-      this.ready[other] = true;
-      // Wer schneller geladen hat, sagt es noch einmal, falls der andere da noch nicht zuhörte
-      if (this.session.lock && this.ready.every(Boolean)) this.link?.send({ t: 'los!' });
-      return;
-    }
-    if (m.t === 'los!') {
-      this.ready = [true, true];
-      return;
-    }
-    if (m.t === 'ende') {
-      this.rivalGone(true);
-      return;
-    }
-    this.session.lock?.receive(m as NetMessage);
+    if (m.t === 'zuege' || m.t === 'foto') this.session.lock?.receive(m as FromServer);
   }
 
-  /** Angeglichener Stand: Die Ansicht zeigt ab jetzt die neue Welt, die Kamera bleibt. */
+  /** Anderer Stand nach dem Aufholen oder Angleichen: Die Ansicht zeigt ab jetzt die neue Welt, die Kamera bleibt. */
   private replaceWorld(w: World): void {
     const chosen = new Set([...this.session.selection].map((e) => e.id));
     this.session.setWorld(w);
@@ -532,32 +569,28 @@ export class Game {
     for (const e of [...w.units, ...w.buildings]) if (chosen.has(e.id)) this.session.selection.add(e);
   }
 
-  /** Mitspieler weg. Meldet er sich nicht zurück, übernimmt der Computer seine Seite. */
-  private rivalGone(forGood = false): void {
+  /** Die Partie gibt es auf dem Server nicht mehr, oder jemand anderes sitzt auf dem Platz. Auf diesem Gerät geht sie gegen den Computer weiter. */
+  private netOver(text: string): void {
     const { lock, world } = this.session;
-    if (!lock || world.result) return;
-    if (!forGood) {
-      this.goneSince = performance.now();
-      this.showToast('Mitspieler hat die Verbindung verloren, warte auf ihn …');
+    this.link = null;
+    if (!lock) {
+      if (this.session.mode !== 'play') this.cancelLoading();
       return;
     }
-    this.goneSince = 0;
-    const team = world.humans.find((t) => t !== lock.me)!;
-    lock.drop(team);
-    world.ai[team] = createAi(world.difficulty);
-    this.showToast('Mitspieler hat die Partie verlassen. Der Computer übernimmt seine Seite.');
+    lock.stop();
+    this.session.lock = null;
+    this.menu.setOnline(false);
+    const other = world.humans.find((t) => t !== lock.me);
+    if (other !== undefined) world.ai[other] ??= createAi(world.difficulty);
+    this.showToast(`${text} Du spielst gegen den Computer weiter.`, false, 6);
   }
 
-  /** Verbindung endgültig weg. */
-  private netOver(text: string): void {
-    if (this.session.lock && !this.session.world.result) this.rivalGone(true);
-    this.showToast(text);
-  }
-
-  /** Mehrspieler verlassen: dem anderen Bescheid sagen und wieder Seite 0 sein. */
+  /** Mehrspieler verlassen. Bis die Partie entschieden ist, kann man zurück, so lange spielt der Computer. */
   private endNet(): void {
     if (!this.session.lock && !this.link) return;
-    this.link?.send({ t: 'ende' });
+    const over = this.session.world.result !== 0;
+    this.link?.send({ t: over ? 'fertig' : 'ende' });
+    if (over) forgetMatch();
     this.session.lock?.stop();
     this.session.lock = this.link = null;
     this.online?.leave();
@@ -565,12 +598,27 @@ export class Game {
     playAs(0);
   }
 
-  /** Rechnet so viele Schritte, wie die Zeit und die Befehle der anderen erlauben. */
-  private stepNet(lock: Lockstep): void {
-    // Wer hinterherhängt, holt mit einem Schritt mehr je Bild auf
-    if (lock.behind) this.accumulator += TICK * 0.5;
+  /** So viele Züge bleiben als Vorrat liegen. Hakt die Leitung, werden es mehr, läuft sie ruhig, wieder weniger. */
+  private cushion: number = NET.buffer;
+
+  /** Rechnet, was der Server schon freigegeben hat. Auf den Mitspieler wartet hier niemand. */
+  private stepNet(lock: Lockstep, dt: number): void {
+    const now = performance.now();
+    if (lock.lag > NET.rush) lock.hush();
+    if (lock.hurrying) {
+      // Schnelldurchlauf: so viel, wie in ein Bild passt
+      this.accumulator = 0;
+      while (lock.hurrying && lock.ready && performance.now() - now < NET.rushMs) lock.advance();
+      if (now > this.waitingSince && lock.lag > NET.rush) {
+        this.waitingSince = now + 1000;
+        this.showToast(`Hole auf, noch ${Math.ceil(lock.lag * NET.turn * TICK)} Sekunden Spielzeit …`, true);
+      }
+      return;
+    }
+    // Ein wenig schneller oder langsamer, bis der Vorrat stimmt. Das merkt man nicht
+    this.accumulator += dt * this.session.world.speed * clamp((lock.lag - this.cushion) * 0.04, -0.12, 0.6);
     while (this.accumulator >= TICK) {
-      if (!this.ready.every(Boolean) || !lock.ready) {
+      if (!lock.ready) {
         this.accumulator = Math.min(this.accumulator, TICK);
         break;
       }
@@ -578,12 +626,16 @@ export class Game {
       lock.advance();
       this.waitingSince = 0;
     }
-    const now = performance.now();
-    if (this.goneSince && now - this.goneSince > NET.giveUp * 1000) this.rivalGone(true);
-    if (lock.ready && this.ready.every(Boolean)) return;
-    this.waitingSince ||= now;
+    if (lock.ready) {
+      this.cushion = Math.max(NET.buffer, this.cushion - dt * 0.03);
+      return;
+    }
+    if (!this.waitingSince) {
+      this.waitingSince = now;
+      if (lock.begun) this.cushion = Math.min(NET.mostBuffer, this.cushion + 0.6);
+    }
     if (now - this.waitingSince > NET.waitNote * 1000) {
-      this.showToast('Warte auf den Mitspieler …', true);
+      this.showToast(lock.begun ? 'Dein Internet hakt. Gleich geht es weiter …' : `Mitspieler lädt noch. Spätestens nach ${NET.startWait} Sekunden geht es los.`, true);
       this.waitingSince = now + 2500;
     }
   }
@@ -706,6 +758,7 @@ export class Game {
   /** Hauptmenü mit laufendem Gefecht im Hintergrund. */
   private home(): void {
     this.endNet();
+    playAs(0);
     this.session.mode = 'menu';
     this.session.paused = false;
     this.audio.enabled = false;
@@ -734,7 +787,109 @@ export class Game {
     this.hud.showTab('b');
   }
 
+  /** Schlussszene: wohin die Kamera gleitet, wie lange sie läuft und was noch kommt. */
+  private ending: { x: number; z: number; won: boolean; age: number; next: number; flown: boolean; /** undefined = kommt noch, null = dafür ist kein Platz. */ parade?: { show: Parade; session: Session; since: number } | null } | null = null;
+
+  /** Gewonnen: zu den eigenen Truppen. Verloren: zurück zur brennenden Basis. */
+  private beginEnding(): void {
+    const w = this.session.world;
+    const won = wonBy(w, HUMAN);
+    const own = w.units.filter((u) => u.team === HUMAN && !u.dead && !u.flight && u.def.weapon);
+    const [hx, hz] = [w.homes[HUMAN][0] * CELL, w.homes[HUMAN][1] * CELL];
+    // Der dichteste Haufen, nicht die Mitte zwischen zwei weit entfernten Gruppen
+    const near = (u: { x: number; z: number }): number => own.filter((o) => Math.hypot(o.x - u.x, o.z - u.z) < 22).length;
+    const heart = won ? own.reduce<Unit | null>((best, u) => (!best || near(u) > near(best) ? u : best), null) : null;
+    this.ending = { x: heart?.x ?? hx, z: heart?.z ?? hz, won, age: 0, next: 0.8, flown: false };
+    this.endIn = ENDING.seconds;
+    if (this.session.lock) {
+      this.link?.send({ t: 'fertig' });
+      forgetMatch();
+    }
+    // Die Bewohner sind auf Karten ohne Stadt noch nicht geladen
+    if (won) void loadFolk(this.models).catch(() => undefined);
+    this.session.selection.clear();
+    this.actions.cancel();
+    this.toast.hide();
+    // Ohne Leiste gehört das ganze Bild der Szene
+    this.hud.setVisible(false);
+    showEnding(won, w.countries[HUMAN], won ? 'Die Schlacht ist gewonnen' : 'Die Basis ist gefallen', () => (this.endIn = Math.min(this.endIn, 0)));
+    this.resize();
+  }
+
+  /** Schnitt vom Schlachtfeld zur Siegesparade. */
+  private beginParade(e: NonNullable<Game['ending']>): void {
+    const { stage } = this.view;
+    const w = this.session.world;
+    const route = planRoute(w, e, stage.height > stage.width);
+    e.parade = null;
+    if (!route) return;
+    const country = w.countries[HUMAN];
+    const show = this.view.startParade(w, route, country);
+    // Gezeichnet wird eine eigene kleine Welt, die echte bleibt, wie sie ist. Auch im Mehrspieler gefahrlos
+    e.parade = { show, session: Object.assign(Object.create(this.session) as Session, { world: show.world }), since: 0 };
+    [stage.look.x, stage.look.z, stage.distance] = [route.x - route.dx * PARADE.camera.upstream, route.z - route.dz * PARADE.camera.upstream, PARADE.camera.from];
+    stage.shake = 0;
+    this.endIn = PARADE.seconds;
+    showParade(country);
+    this.audio.startMusic(country);
+    this.audio.play('cheer');
+    this.audio.announce('sieg');
+  }
+
+  private playEnding(e: NonNullable<Game['ending']>, dt: number): void {
+    const { stage } = this.view;
+    if (e.won && e.parade === undefined && e.age > PARADE.after) this.beginParade(e);
+    if (e.parade) {
+      const p = e.parade;
+      p.since += dt;
+      p.show.move(dt);
+      const C = PARADE.camera;
+      stage.distance = C.from + (C.to - C.from) * Math.min(1, p.since / PARADE.seconds);
+      // Hochkant braucht es mehr Abstand, sonst fehlen die Zuschauer am Rand
+      if (stage.height > stage.width) stage.distance *= C.tall;
+      if (p.since > e.next) {
+        e.next = p.since + 1.1 + Math.random();
+        this.view.salute(stage.look.x, stage.look.z - 10);
+      }
+      return;
+    }
+    const share = 1 - Math.exp(-dt * ENDING.glide);
+    stage.look.x += (e.x - stage.look.x) * share;
+    stage.look.z += (e.z - stage.look.z) * share;
+    stage.distance += (ENDING.close - stage.distance) * share;
+    e.age += dt;
+    if (e.age > e.next) {
+      e.next = e.age + ENDING.every * (0.6 + Math.random() * 0.8);
+      if (e.won) this.view.salute(e.x, e.z);
+      else this.view.doom(e.x, e.z);
+    }
+    // Der Sieger schickt eine Staffel im Tiefflug darüber. Im Mehrspieler nicht, dort rechnen beide Geräte dieselbe Welt
+    if (e.won && e.parade === undefined) return;
+    if (e.flown || e.age < ENDING.flyby || this.session.lock) return;
+    e.flown = true;
+    const w = this.session.world;
+    const team = e.won ? HUMAN : w.teams.find((t) => !allied(w, t, HUMAN));
+    const field = w.buildings[0];
+    if (team === undefined || !field) return;
+    // Sie fliegen zum nächsten Kartenrand hinaus, kommen also von der anderen Seite
+    const [dx, dz] = ([[-1, 0, e.x], [1, 0, WORLD - e.x], [0, 1, WORLD - e.z], [0, -1, e.z]] as const).reduce((a, b) => (b[2] < a[2] ? b : a));
+    for (let i = 0; i < ENDING.jets; i++) {
+      const [row, side] = [Math.ceil(i / 2), i % 2 ? 1 : -1];
+      const jet = spawnUnit(w, 'sperber', team, e.x - dx * (58 + row * 5) + dz * side * row * 5, e.z - dz * (58 + row * 5) + dx * side * row * 5, { heading: Math.atan2(dx, dz), flight: parkedFlight(field, 0, 6) });
+      Object.assign(jet.flight!, { phase: 'fly', base: 0, alt: 13, prevAlt: 13 });
+      jet.stray = 'weg';
+      jet.speed = jet.def.speed;
+    }
+  }
+
+  /** Der Sieg ist schon angesagt. */
+  private paraded = false;
+
   private finish(): void {
+    this.paraded = Boolean(this.ending?.parade);
+    this.view.endParade();
+    this.ending = null;
+    hideEnding();
     if (this.training) {
       this.training.end();
       this.training = null;
@@ -750,6 +905,7 @@ export class Game {
     const seconds = String(Math.floor(w.time % 60)).padStart(2, '0');
     const outcome = won ? w.teams.length > 2 ? 'Alle Gegner sind besiegt.' : 'Der Gegner ist besiegt.' : w.teams.length > 2 && w.teams.some((t) => t !== HUMAN && allied(w, t, HUMAN)) ? 'Euer Bündnis ist gefallen.' : 'Deine Basis ist gefallen.';
     const orders = earn(w.time / 60, won, w.mission !== null);
+    this.replay.load({ map: w.map, colors: w.colors, names: w.teams.map((t) => `${t === HUMAN ? 'Du' : allied(w, t, HUMAN) ? 'Verbündeter' : 'Gegner'}, ${COUNTRIES[w.countries[t]].name}`), end: w.time });
     this.offerNext(w);
     const story = w.mission && won ? missionOf(w.mission).outcome : outcome;
     this.showResult(
@@ -786,7 +942,7 @@ export class Game {
   private showResult(title: string, text: string): void {
     this.endProbe();
     this.session.mode = 'end';
-    if (this.session.world.result) this.audio.announce(wonBy(this.session.world, HUMAN) ? 'sieg' : 'niederlage');
+    if (this.session.world.result && !this.paraded) this.audio.announce(wonBy(this.session.world, HUMAN) ? 'sieg' : 'niederlage');
     this.session.world.revealAll = true;
     this.session.selection.clear();
     this.audio.enabled = false;
@@ -795,6 +951,7 @@ export class Game {
     this.pointer.reset();
     this.hud.setVisible(false);
     this.perf.setPlaying(false);
+    byId('reOpen').hidden = !this.session.world.result || !this.replay.worthIt;
     this.menu.open('result', restoreGame() !== null, title, text);
     this.endProbe();
     this.benchmark = null;
@@ -807,6 +964,8 @@ export class Game {
   }
 
   private enterWorld(w: World): void {
+    // Allein sitzt man immer auf Seite 0, auch wenn in der Sandbox zuletzt der Gegner gesteuert wurde
+    if (!this.link) playAs(0);
     this.armyCall.hide();
     useMap(w.map);
     if (this.view.setMap()) this.minimap.repaint();
@@ -818,7 +977,11 @@ export class Game {
     this.lastAlarm = -99;
     setTeamColors(w.colors);
     w.emit = (e) => this.handle(e);
+    this.paraded = false;
     this.view.reset();
+    this.tape.reset();
+    this.ending = null;
+    hideEnding();
     this.actions.reset();
     this.pointer.reset();
     this.stats.reset();
@@ -949,10 +1112,11 @@ export class Game {
 
     const started = performance.now();
     this.accumulator += dt * this.session.world.speed;
-    if (this.session.lock) this.stepNet(this.session.lock);
+    if (this.session.lock) this.stepNet(this.session.lock, dt);
     while (!this.session.lock && this.accumulator >= TICK) {
       this.accumulator -= TICK;
-      if (this.probe?.phase.frozen) continue;
+      // Während der Parade ruht das Schlachtfeld
+      if (this.probe?.phase.frozen || this.ending?.parade) continue;
       this.benchmark?.beforeStep();
       this.showcase?.beforeStep();
       step(this.session.world);
@@ -968,14 +1132,14 @@ export class Game {
       this.minimap.draw();
       this.heat = this.battleHeat();
       const { look, distance } = this.view.stage;
-      this.audio.setLoops(ambience(this.session.world, { ...look, range: distance * 1.1 + 20 }, this.heat));
+      this.audio.setLoops(this.ending?.parade ? { 'l-panzer': 0.75, 'l-duese': 0.25 } : ambience(this.session.world, { ...look, range: distance * 1.1 + 20 }, this.heat));
       this.hearBuilders();
       this.hearDistress();
       if (this.perf.visible) this.updatePerfPanel();
     }
     this.audio.updateMusic(this.heat, dt);
     // Bewegungen und Effekte laufen im selben Tempo wie die Simulation.
-    if (!this.probe?.phase.blank) this.view.draw(this.session, dt * this.session.world.speed, this.accumulator / TICK);
+    if (!this.probe?.phase.blank) this.view.draw(this.ending?.parade?.session ?? this.session, dt * this.session.world.speed, this.accumulator / TICK);
     if (this.probe) {
       const now = this.probe.frame(elapsed, simulated - started, performance.now() - simulated);
       if (now === 'wechsel') this.showProbe();
@@ -998,15 +1162,18 @@ export class Game {
       );
       return;
     }
+    this.tape.track(this.session.world);
     if (this.session.world.result) {
+      if (!this.ending && !this.training) this.beginEnding();
       this.endIn -= dt;
+      if (this.ending) this.playEnding(this.ending, dt);
       if (this.endIn <= 0) this.finish();
       return;
     }
     this.saveIn -= dt;
     if (this.saveIn <= 0) {
       this.saveIn = SAVE_INTERVAL;
-      if (!this.session.sandboxHint && !this.training && !this.session.lock) storeGame(this.session.world);
+      if (!this.session.sandboxHint && !this.training && !this.session.lock && this.session.world.humans.length < 2) storeGame(this.session.world);
     }
   }
 
@@ -1105,6 +1272,9 @@ export class Game {
             this.showToast('Dein Pilot ist abgesprungen! Ein Transporthubschrauber kann ihn holen', true, 5);
           }
         } else if (e.what === 'geborgen') note('GEBORGEN', '#7fd0ff');
+        else if (e.what === 'versorgt') note('VERBUNDEN', '#8df0bd');
+        else if (e.what === 'eingeladen') note('AN BORD', '#8df0bd');
+        else if (e.what === 'geheilt') note('GEHEILT', '#8df0bd');
         else if (e.what === 'eingestiegen') {
           this.showToast('Geretteter Pilot übernimmt ein Flugzeug: +1 Rang', true);
           this.audio.play('rank');
@@ -1124,6 +1294,7 @@ export class Game {
         this.audio.play('boom', e, 1.1);
         break;
       case 'killed':
+        this.tape.fell(e.entity, w.time);
         if (e.entity.kind === 'unit' && e.entity.def.squadron && e.entity.team === HUMAN) this.showToast('Träger gesunken! Seine fliegenden Jets verschießen noch alles, was sie haben');
         this.session.selection.delete(e.entity);
         if (e.entity.kind === 'unit' && e.entity.sortie) this.showToast(e.entity.team === HUMAN ? 'Eines deiner Einsatzflugzeuge wurde abgeschossen' : 'Feindliches Einsatzflugzeug abgeschossen!', e.entity.team !== HUMAN);
@@ -1261,6 +1432,10 @@ export class Game {
         this.showToast(`${UPGRADES[e.upgrade].name} erforscht: ${UPGRADES[e.upgrade].text}`, true);
         this.audio.announce('forschung');
         this.audio.play('done');
+        break;
+      case 'storm':
+        if (isVisibleAt(w, e.house.x, e.house.z)) this.audio.play(e.what === 'tuer' ? 'clang' : 'gatling', e.house);
+        if (e.what === 'frei' && (e.unit.team === HUMAN || e.house.team === HUMAN)) this.session.notes.push({ x: e.house.x, y: e.house.y + 4, z: e.house.z, text: 'GESTÜRMT', color: e.unit.team === HUMAN ? '#8df0bd' : '#ff7a5c', age: 0, calm: true });
         break;
       case 'garrison':
         // Am Flugzeug nicht bei jedem Einzelnen, erst wenn es voll ist

@@ -19,8 +19,8 @@ describe('Länder', () => {
       const { look, special } = COUNTRIES[c];
       if (!look) continue;
       for (const type of [...BUILDING_TYPES, ...UNIT_TYPES]) {
-        // Mauer und Abfangpanzer sehen bei allen gleich aus, nur der Streifen hat die Farbe der Seite
-        if (type === 'mauer' || type === 'schirm') {
+        // Die Mauer sieht bei allen gleich aus, nur der Streifen hat die Farbe der Seite
+        if (type === 'mauer') {
           expect(existsSync(`src/assets/models/${type}.glb`), type).toBe(true);
           continue;
         }

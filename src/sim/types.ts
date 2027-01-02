@@ -207,6 +207,19 @@ export interface Unit extends EntityBase {
   /** Soldat läuft aus einem Einschlagkreis, oder liegt bis zu diesem Zeitpunkt flach. */
   dodge?: { x: number; z: number; cell: number; until: number } | null;
   prone?: number;
+  /** Steht an der Tür eines besetzten Hauses: Ab dann stürmt er hinein. */
+  stormAt?: number;
+  /** Sanitäter: Verletzter, um den er sich kümmert, und sein Posten davor. */
+  aid?: number;
+  post?: { x: number; z: number };
+  /** Transporthubschrauber: Verletzte an Bord. */
+  patients?: UnitType[];
+  /** Nummer der Patrouille, zu der die Einheit gehört. */
+  patrol?: number;
+  /** Eingegraben: Stelle, Richtung der Sandsäcke, seit wann, und ab wann er wieder heraus ist. */
+  dug?: { x: number; z: number; heading: number; since: number; out?: number };
+  /** Panzer: Ab dann sind die Nebelbecher wieder geladen. */
+  smokeAt?: number;
   /** Geschütz hat sich beim Schießen verraten, bis dahin sieht es der Gegner auf der Karte. */
   betrayed?: number;
   /** Flugabwehr: Platz hinter den kämpfenden Panzern. */
@@ -242,7 +255,7 @@ export interface Unit extends EntityBase {
 /** Zustand eines Kampfjets. */
 export interface Flight {
   /** Bomber: Stelle, auf die dieser Anflug zielt. */
-  aim?: { target: number; x: number; z: number; until: number };
+  aim?: { target: number; x: number; z: number; until: number; /** Reihe über eine Gruppe: Länge, Breite, wie viele Bomben und wie viele davon noch kommen. */ carpet?: { length: number; width: number; all: number; left: number } };
   /** Geparkt, mit dem Aufzug nach oben, zur Bahn, Start, freier Flug, Rückflug, Landeanflug, Ausrollen, zum Stellplatz. */
   phase: 'parked' | 'hoist' | 'out' | 'roll' | 'fly' | 'home' | 'final' | 'rollout' | 'in';
   /** Nummer des Flughafens und Stellplatz dort. 0 und -1 = heimatlos. */
@@ -648,6 +661,13 @@ export interface Captive {
   sea?: boolean;
   /** Wird gerade von diesem Hubschrauber hochgezogen, Anteil 0 bis 1. */
   hoist?: { by: number; k: number };
+  /** Verletzter: was für ein Soldat er war, wie weit der Sanitäter ist, seit wann er verbunden ist, und der Hubschrauber, der ihn gerade einlädt. */
+  soldier?: UnitType;
+  treated?: number;
+  /** Ein Kamerad hat ihn schon aus der Schusslinie gezogen. */
+  safe?: boolean;
+  stable?: number;
+  load?: { by: number; k: number };
   /** Gemeldet, dass er auf Rettung wartet. */
   waits?: boolean;
   /** Gerettet: geht zu diesem Flugzeug und gibt ihm einen Rang. */
@@ -696,6 +716,7 @@ export type GameEvent =
   | { type: 'missileLaunch'; team: Team; x: number; y: number; z: number; kind: 'marsch'; to: { x: number; z: number }; seconds: number }
   /** Friedenszeit: `left` Sekunden übrig, 0 = vorbei. */
   | { type: 'truce'; left: number }
+  | { type: 'smoke'; unit: Unit; x: number; z: number }
   /** Hier schlagen gleich Raketen ein. */
   | { type: 'salvoWarning'; team: Team; x: number; z: number; radius: number; seconds: number }
   /** Feldschlacht: Die einmalige Verstärkung trifft ein. */
@@ -705,7 +726,7 @@ export type GameEvent =
   /** Ein Gebäude hat Geld eingebracht. */
   | { type: 'income'; building: Building; amount: number }
   /** Gefangene. `team`: Seite, die festnimmt oder rettet. */
-  | { type: 'captive'; what: 'verhaftet' | 'eingeliefert' | 'gerettet' | 'ausgetauscht' | 'ausbruch' | 'keinPlatz' | 'wartet' | 'geborgen' | 'eingestiegen'; kind: CaptiveKind; team: Team; x: number; z: number; amount: number }
+  | { type: 'captive'; what: 'verhaftet' | 'eingeliefert' | 'gerettet' | 'ausgetauscht' | 'ausbruch' | 'keinPlatz' | 'wartet' | 'geborgen' | 'eingestiegen' | 'versorgt' | 'eingeladen' | 'geheilt'; kind: CaptiveKind; team: Team; x: number; z: number; amount: number }
   /** Verbündete Computer greifen zugleich an. */
   | { type: 'jointAttack'; team: Team }
   | { type: 'missileReady'; team: Team; stock: number }
@@ -733,6 +754,8 @@ export type GameEvent =
   /** `dodge`: Manöver ohne Täuschkörper. */
   | { type: 'flare'; unit: Unit; dodge: boolean }
   /** `unit`: wer gerade ein- oder ausgestiegen ist, damit man es sieht. */
+  /** Häuserkampf: `tuer` wird eingetreten, `kampf` im Haus, `frei` ist das Haus erobert. */
+  | { type: 'storm'; what: 'tuer' | 'kampf' | 'frei'; house: Entity; unit: Unit; won: boolean }
   | { type: 'garrison'; shelter: Entity; team: Team; inside: boolean; unit?: Unit }
   | { type: 'stepsOut'; shelter: Entity; unit: Unit }
   | { type: 'deckFire'; ship: Unit; burns: boolean }
@@ -834,6 +857,10 @@ export interface World {
   /** Letzte Warnung vor einem gemeinsamen Angriff. */
   jointAt?: number;
   hazards: Hazard[];
+  /** Nebelwände auf dem Feld. */
+  /** Laufende Patrouillen: Wegpunkte, welcher gerade dran ist, seit wann, und seit wann sie dort stehen. */
+  patrols: { id: number; team: Team; points: [number, number][]; at: number; since: number; there: number }[];
+  smokes: { x: number; z: number; radius: number; from: number; until: number }[];
   hazardIn: number;
   /** Erforschte Verbesserungen je Seite. */
   upgrades: PerTeam<UpgradeType[]>;

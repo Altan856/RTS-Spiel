@@ -23,7 +23,7 @@
     <i class="flash"></i>
   </div>
   <div class="embers" aria-hidden="true"></div>
-  <div class="foot"><p class="genre">%GAME_GENRE%</p><p class="slogan">%GAME_SLOGAN%</p><div class="bar"><i></i></div><small>Lädt …</small><p class="version">Version %GAME_VERSION%</p></div>
+  <div class="foot"><p class="genre">%GAME_GENRE%</p><p class="slogan">%GAME_SLOGAN%</p><div class="bar"><i></i></div><small>Lädt …</small><em>Schwaches Internet, es geht gleich weiter …</em><button id="introAgain">Nochmal versuchen</button><p class="version">Version %GAME_VERSION%</p></div>
 </div>
 <div id="view">
   <canvas id="gl"></canvas><canvas id="ov"></canvas><div id="siren" hidden></div>
@@ -52,6 +52,7 @@
     <div id="load" role="progressbar" aria-label="Laden"><i></i><span>Lädt …</span></div>
     <div id="loadMatch" hidden></div>
     <nav class="page list" data-page="main">
+      <button id="rejoin" class="first" hidden><b>Zurück in die Partie</b><small></small></button>
       <button id="cont" class="first" hidden><b>Weiterspielen</b><small>Dein letztes Gefecht</small></button>
       <button id="learn" class="first"><b>Einführung</b><small>In fünf Minuten alles Wichtige lernen</small></button>
       <button data-go="solo"><b>Einzelspieler</b><small>Gefecht, Kampagne, Herausforderung</small></button>
@@ -69,36 +70,8 @@
       <button id="show"><b>Animationsprobe</b><small>Alle Einheiten im Dauergefecht ansehen</small></button>
     </nav>
     <div class="page" data-page="skirmish" data-title="Gefecht" data-up="solo" hidden>
-      <div id="steps" role="tablist"><button data-step="you" aria-pressed="true">Du</button><button data-step="map">Karte</button><button data-step="foe">Teams</button><button data-step="rules">Regeln</button></div>
-      <div id="lobby" data-step="you">
-        <section class="side" data-part="you">
-          <h2>Dein Land</h2><div class="lands" id="lands"></div><p id="perk"></p><div id="landCard" hidden><img alt="" data-p="hq"><img alt="" data-p="spezial"><p><small>Spezialeinheit</small><b></b><span></span></p></div>
-          <h2>Dein General</h2><div id="gens"></div>
-          <h2>Deine Farbe</h2><div class="colors" id="color"></div>
-          <h2>Deine Leiste</h2><div class="row looks"></div><p class="looksText"></p>
-        </section>
-        <section class="side" data-part="foe">
-          <h2>Spielart</h2><div class="row" id="mode"></div><p id="modeText"></p>
-          <h2>Größe der Armeen</h2><div class="row" id="army"></div><p id="armyText"></p>
-          <div id="lineup"></div>
-          <h2 id="editWho"></h2><div class="lands small" id="foeLand"></div>
-          <div class="row" id="foe"></div>
-          <div class="colors" id="foeColor" aria-label="Farbe"></div>
-          <h2>Schwierigkeit</h2><div class="row" id="diff"></div>
-        </section>
-        <section class="side" data-part="map">
-          <h2>Karte</h2><div id="mapPick"><canvas id="mapView" width="480" height="480" role="img" aria-label="Karte mit Startplätzen"></canvas><div><b id="mapName"></b><p id="mapText"></p></div></div><div id="maps"></div>
-        </section>
-        <section class="side" data-part="rules">
-          <h2>Friedenszeit</h2><div class="row" id="truce"></div><p id="truceText"></p>
-          <h2>Siegziel</h2><div class="row" id="victory"></div><p id="victoryText"></p>
-          <h2>Ereignisse</h2><div class="row" id="events"><button data-v="1">An</button><button data-v="">Aus</button></div>
-          <h2>Startgeld</h2><div class="row" id="money"></div>
-          <h2>Tageszeit</h2><div class="row" id="daytime"></div>
-          <h2>Spieltempo</h2><div class="row" id="speed"></div>
-        </section>
-      </div>
-      <div class="start"><div id="startInfo"><div id="versus"></div><small id="startMap"></small></div><button id="go">Gefecht starten</button></div>
+      <div id="lobby"></div>
+      <div class="start"><div id="startInfo"><small id="startMap"></small></div><button id="go">Gefecht starten</button></div>
     </div>
     <div class="page" data-page="campaign" data-title="Kampagne" hidden><div id="campaigns"></div></div>
     <div class="page" data-page="challenge" data-title="Generals-Herausforderung" hidden><div id="challenge"></div></div>
@@ -108,15 +81,17 @@
       <p id="shopNote" role="status"></p>
       <div id="shopList"></div>
     </div>
-    <div class="page list" data-page="multi" data-title="Mehrspieler" hidden>
-      <button id="netCreate"><b>Raum erstellen</b><small>Du bekommst einen Code und einen Link für deinen Mitspieler</small></button>
-      <div id="netEnter"><input id="netCode" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Raumcode"><button id="netJoin"><b>Beitreten</b></button></div>
-      <button id="netQuick"><b>Schnelles Spiel</b><small>Spielt mit jemandem, der gerade auch sucht</small></button>
+    <div class="page" data-page="multi" data-title="Mehrspieler" hidden>
+      <div class="doors">
+        <button id="netBack" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M20 8L4 24l16 16V30h10a6 6 0 0 0 0-12H20zm10 4a12 12 0 0 1 0 24v6a18 18 0 0 0 0-36z"/></svg><b>Zurück in die Partie</b><small></small></button>
+        <button id="netCreate"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 40V20L24 8l16 12v20H28V28h-8v12z"/></svg><b>Raum erstellen</b><small>Du bist Gastgeber, bestimmst Karte und Regeln und lädst deinen Mitspieler mit Code oder Link ein</small></button>
+        <div id="netEnter"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M30 6a12 12 0 0 0-11.400 15.700L6 34.300V42h9v-5h5v-5h5l1.600-1.600A12 12 0 1 0 30 6zm4 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"/></svg><b>Mit Code beitreten</b><small>Den Code bekommst du vom Gastgeber</small><span><input id="netCode" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Raumcode"><button id="netJoin"><b>Beitreten</b></button></span></div>
+        <button id="netQuick"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M27 4L10 27h11l-3 17 19-25H25z"/></svg><b>Schnelles Spiel</b><small>Spielt sofort mit jemandem, der gerade auch sucht</small></button>
+      </div>
       <p id="netNote" role="status"></p>
     </div>
     <div class="page" data-page="raum" data-title="Raum" data-up="multi" hidden>
-      <div id="netHead"><span>Code</span><b id="netCodeShown"></b><button id="netShare">Link teilen</button></div>
-      <p id="netState" role="status"></p>
+      <div id="netHead"><p id="netState" role="status"></p><div><span>Code</span><b id="netCodeShown"></b><button id="netShare">Link teilen</button></div></div>
       <div id="netRoom"></div>
       <div class="start"><button id="netStart">Partie starten</button></div>
     </div>
@@ -161,11 +136,15 @@
       <li><b>Auswahl:</b> Doppeltippen auf eine Einheit wählt alle gleichen im Bild. Am PC: Q alle Bodentruppen, W Luft, E alle der gleichen Art, R Soldaten, T Panzer. Die Kamera bleibt dabei stehen, Enter fährt zur Auswahl. Auftrag abbrechen: Karte lange drücken, Rechtsklick oder Umschalt+Taste.</li>
       <li><b>Dauerproduktion:</b> Umschalt gedrückt halten und eine Truppe anklicken, dann kommt sie immer wieder. Noch einmal oder Rechtsklick beendet es. Am Handy das Bild in der Warteschlange lange drücken.</li>
       <li><b>Raketen:</b> Ein roter Kreis zeigt, wo eine Salve einschlägt, Soldaten laufen von selbst heraus. Die Aufstellung „Aufgelockert“ und der Hagelfänger aus der Fabrik schützen deine Armee. Freie Artillerie schießt von selbst zurück.</li>
-      <li><b>Mauern:</b> Soldaten wählen und die Mauer antippen, dann steigen sie hinauf. Mauer wählen und „Aussteigen“ holt sie herunter.</li>
+      <li><b>Mauern:</b> Soldaten wählen und die Mauer antippen, dann steigen sie hinauf. Oben sind sie nur halb gedeckt, Scharfschützen und Artillerie treffen voll. Mauer wählen und „Aussteigen“ holt sie herunter.</li>
       <li><b>Warteschlange:</b> Jedes Bild ist ein Auftrag, das vordere zeigt den Fortschritt. Ein Tipp bricht ihn ab, das Geld kommt zurück.</li>
       <li><b>Luft und Boden:</b> Panzer und Schützen treffen keine Flugzeuge. Dagegen helfen Raketentrupps, Stachel, der Himmelswall und der Jäger Sperber. Jets starten vom Flughafen, fliegen ihren Angriff und kommen zum Nachladen zurück.</li>
       <li><b>Gebäude anklicken:</b> Kaserne, Fabrik, Flughafen und Hauptquartier zeigen sofort, was sie bauen. Der Auftrag geht dann genau an dieses Gebäude.</li>
       <li><b>Haltung:</b> Truppen greifen Gegner in der Nähe von selbst an und helfen einander. Mit dem Fadenkreuz-Knopf bleiben sie stattdessen stehen oder schießen nur auf Befehl.</li>
+      <li><b>Eingraben:</b> Soldaten wählen und „Eingraben“ drücken, am PC die Taste 0. Hinter den Sandsäcken halten sie von vorn doppelt so viel aus. Greif eingegrabene Gegner von der Seite an.</li>
+      <li><b>Patrouille:</b> Truppen wählen und „Patrouille“ drücken. Ein Tipp auf die Karte ergibt einen Rundgang, weitere Tipps legen einen Weg mit bis zu acht Punkten fest. Gegner unterwegs werden bekämpft.</li>
+      <li><b>Verwundete:</b> Freie Sanitäter laufen von selbst zu schwer Verletzten und verbinden sie. Hast du einen freien Transporthubschrauber, landet er, lädt sie ein und bringt sie geheilt zur Kaserne.</li>
+      <li><b>Nebel:</b> Panzer werfen auf Knopfdruck eine Nebelwand, am PC ebenfalls Taste 0. Gut für den Rückzug und den Sturm auf Türme.</li>
       <li><b>Gruppen:</b> Truppen wählen und auf „+ Gruppe“ tippen. Ein Tipp auf das Kärtchen wählt sie wieder, ein zweiter fährt hin. Am PC mit Strg oder Umschalt + 1 bis 9.</li>
       <li><b>Reparieren:</b> Beschädigte Truppen wählen und den Schraubenschlüssel drücken, oder direkt auf das Gebäude rechtsklicken. Fahrzeuge fahren zur Fabrik, Soldaten zur Kaserne, Hubschrauber zum Flughafen, Schiffe zum Hafen. Jets werden am Stellplatz repariert.</li>
       <li><b>Formation:</b> Truppen wählen, Formations-Knopf drücken und eine Aufstellung wählen. <b>Linie:</b> Panzer als Schutz vorn, Soldaten dahinter, Artillerie hinten. <b>Kolonne:</b> schmal, für Straßen und schnelle Märsche. <b>Karree:</b> Panzer außen herum, der Rest geschützt in der Mitte. An Brücken fahren alle von selbst hintereinander. Taste F wechselt durch.</li>
@@ -206,24 +185,54 @@
     </nav>
     <nav class="page list" data-page="result" hidden>
       <button id="nextOne" class="first" hidden><b></b></button>
+      <button id="reOpen" data-go="replay" hidden><b>Schlacht ansehen</b><small>Alles noch einmal im Zeitraffer auf der Karte</small></button>
       <button data-go="skirmish" class="first"><b>Neues Gefecht</b></button>
       <button data-home><b>Hauptmenü</b></button>
     </nav>
+    <div class="page" data-page="replay" data-title="Wiederholung" hidden>
+      <div id="replay">
+        <canvas id="reMap" width="900" height="900" role="img" aria-label="Karte mit dem Verlauf der Schlacht"></canvas>
+        <div class="reSide">
+          <div id="reSides"></div>
+          <h2>Größte Gefechte</h2><div id="reClashes"></div>
+          <h2>Stärke der Truppen</h2><canvas id="reGraph" width="720" height="150" role="img" aria-label="Wert der Truppen je Seite"></canvas>
+        </div>
+        <div class="reBar"><button id="rePlay">Pause</button><input id="reSeek" type="range" min="0" step="1" aria-label="Zeitpunkt"><output id="reTime"></output></div>
+      </div>
+    </div>
     <p id="soon" role="status"></p>
   </section>
+  <div id="pick" hidden></div>
+  <div id="ending" role="status" hidden></div>
 </div>
 <div id="hud" hidden>
   <div id="radar"><canvas id="map" width="648" height="648" aria-label="Minikarte"></canvas></div>
   <div id="build"><div id="tabs" role="tablist"><button role="tab" data-t="b"><span>Gebäude</span></button><button role="tab" data-t="d"><span>Abwehr</span></button><button role="tab" data-t="i"><span>Soldaten</span></button><button role="tab" data-t="u"><span>Fahrzeuge</span></button><button role="tab" data-t="a"><span>Luft</span></button><button role="tab" data-t="s" hidden><span>See</span></button><button role="tab" data-t="g"><span>General</span><b id="gPts" hidden></b></button><p id="sel"></p></div><div id="cards"></div></div>
   <div id="cmd">
-    <button id="cSide"><span>Für mich</span></button><button id="cFoes"><span>Gegner: aus</span></button><button id="cErase"><span>Zerstören</span></button><button id="cDoz"><span>Bulldozer</span></button><button id="cBase"><span>Basis</span></button>
-    <button id="cAm"><span>Angriffsmarsch</span></button><button id="cGuard"><span>Bereich sichern</span></button><button id="cSail"><span>Schiff fahren</span></button><button id="cEscort"><span>Geleit rufen</span></button><button id="cDeck"><span>Jets steuern</span></button><button id="cStance"><span>Angreifen</span></button><button id="cForm"><span>Formation</span></button><button id="cStop"><span>Stopp</span></button>
+    <button id="cSide"><span>Meine Seite</span></button><button id="cFoes"><span>Gegner: aus</span></button><button id="cErase"><span>Zerstören</span></button><button id="cDoz"><span>Bulldozer</span></button><button id="cBase"><span>Basis</span></button>
+    <button id="cAm"><span>Angriff</span></button><button id="cGuard"><span>Sichern</span></button><button id="cPatrol"><span>Patrouille</span></button><button id="cSail"><span>Schiff fahren</span></button><button id="cEscort"><span>Geleit rufen</span></button><button id="cDeck"><span>Jets steuern</span></button><button id="cStance"><span>Angreifen</span></button><button id="cForm"><span>Formation</span></button><button id="cDig"><span>Eingraben</span></button><button id="cSmoke"><span>Nebel</span></button><button id="cStop"><span>Stopp</span></button>
     <button id="cBox"><span>Rahmen</span></button><button id="cRep"><span>Reparieren</span></button><button id="cEvac"><span>Aussteigen</span></button><button id="cGate"><span>Tor</span></button><button id="cSell"><span>Verkaufen</span></button><button id="cNone"><span>Abwählen</span></button>
   </div>
   <aside id="info" aria-label="Auswahl"></aside>
   <div id="queue" class="empty" role="group" aria-label="Warteschlange"></div>
 </div>
 </div>
+<script>
+// Bricht schon das Programm selbst beim Laden ab, hilft nur ein neuer Versuch: erst von selbst, dann über den Knopf
+window.addEventListener('error', function (e) {
+  if (!e.target || e.target.tagName !== 'SCRIPT') return;
+  var n = Number(sessionStorage.getItem('rts-neustart') || 0);
+  if (n < 4) {
+    sessionStorage.setItem('rts-neustart', n + 1);
+    setTimeout(function () { location.reload(); }, 1200 * (n + 1));
+    return;
+  }
+  sessionStorage.removeItem('rts-neustart');
+  document.querySelector('#intro small').textContent = 'Das Internet ist zu schwach oder weg.';
+  document.getElementById('intro').classList.add('failed');
+  document.getElementById('introAgain').onclick = function () { location.reload(); };
+}, true);
+</script>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

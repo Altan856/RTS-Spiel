@@ -30,6 +30,8 @@ export interface BuildingDef {
   /** Freizuhaltende Zellen vor dem Tor, damit Fahrzeuge herauskommen. */
 /** Heimat der Transportflugzeuge, siehe `airlift.ts`. */
   hub?: true;
+  /** Großer ebener Platz: Er liegt auf der höchsten Stelle des Geländes und bekommt ein Fundament. */
+  flat?: true;
   /** Freizuhaltender Streifen links und rechts, in Zellen: Dort stehen Truppen vor den Rampen an. */
   flanks?: number;
   apron?: number;
@@ -129,7 +131,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     requires: 'kaserne', sight: 25, height: 13.5, warns: 95, guides: { radius: 32, haste: 1.2 },
   },
   mauer: {
-    name: 'Mauer', text: 'Zum Ziehen: je länger, desto teurer. Zu hoch, um darüber zu schießen: Kugeln, Granaten und Lenkraketen des Gegners bleiben darin stecken, nur Artillerie kommt darüber. Auf jedem Stück stehen zwei Soldaten und schießen weiter als am Boden.', cost: 40, size: 1, hp: 820, power: 0, buildTime: 1.1,
+    name: 'Mauer', text: 'Zum Ziehen: je länger, desto teurer. Zu hoch, um darüber zu schießen: Kugeln, Granaten und Lenkraketen des Gegners bleiben darin stecken, nur Artillerie kommt darüber. Auf jedem Stück stehen zwei Soldaten und schießen weiter als am Boden. Die Zinnen halten Kugeln zur Hälfte ab, Scharfschützen, Artillerie und Bomben treffen voll.', cost: 40, size: 1, hp: 820, power: 0, buildTime: 1.1,
     requires: 'kaserne', sight: 3, height: 3.3, shelter: 2,
   },
   bunker: {
@@ -150,11 +152,11 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   flugfeld: {
     name: 'Flughafen', text: 'Baut Jets, Hubschrauber und Drohnen. Zwei Startbahnen und Platz für sechs Jets. Jäger steigen von selbst auf, wenn feindliche Flugzeuge kommen.', cost: 1200, size: 11, hp: 2200, power: -4, buildTime: 17,
-    requires: 'raffinerie', sight: 11, height: 5,
+    requires: 'raffinerie', sight: 11, height: 5, flat: true,
   },
   frachthof: {
     name: 'Transportflugplatz', text: 'Bis zu vier große Transportflugzeuge kommen von selbst eingeflogen. Schick deine Truppen hierher, sie steigen über die Heckrampe ein: 20 Soldaten oder 4 Fahrzeuge je Flugzeug. Dann tippst du auf den Absprungort.', cost: 2400, size: 16, hp: 2600, power: -4, buildTime: 20,
-    requires: 'raffinerie', sight: 11, height: 5, limit: 1, hub: true, flanks: 2,
+    requires: 'raffinerie', sight: 11, height: 5, limit: 1, hub: true, flat: true, flanks: 2,
   },
   waffe: {
     name: 'Waffenzentrale', text: 'Lädt die Superwaffe deines Generals auf. Statt ihr kannst du auch eine Atombombe starten.', cost: 3000, size: 6, scale: 1.46, hp: 4200, power: -8, buildTime: 30, limit: 1,

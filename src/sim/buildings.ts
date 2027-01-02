@@ -1,4 +1,5 @@
 /** Gebäude: Baufortschritt, Produktion, Reparatur, Türme. */
+import { smokeBetween } from './fieldcraft';
 import { AIRLIFT } from '../data/airlift';
 import { stepHub } from './airlift';
 import { enterRally } from './garrison';
@@ -94,7 +95,7 @@ function defend(w: World, b: Building, dt: number): void {
   if (b.target && (b.target.dead || distanceTo(b, b.target) > weapon.range * reachFor(weapon, b.target) || (isHuman(w, b.team) && !isSeen(w, b.target, b.team)))) {
     b.target = null;
   }
-  if (b.target && isDoomed(w, b.target)) b.target = null;
+  if (b.target && (isDoomed(w, b.target) || (w.smokes.length && smokeBetween(w, b, b.target)))) b.target = null;
   if (!b.target && b.scanIn <= 0) {
     b.scanIn = 0.25;
     b.target = findTarget(w, b, weapon, weapon.range);

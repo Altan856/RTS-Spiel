@@ -1,4 +1,6 @@
 /** Verhalten der Einheiten in einem Zeitschritt: bewegen, kämpfen, sammeln. */
+import type { WeaponKind } from '../data/weapons';
+import { smokeBetween, stepTrench } from './fieldcraft';
 import { salvoReady } from './shelling';
 import { findCover, isAirGuard } from './cover';
 import { DAMAGE_CONTROL } from '../data/ships';
@@ -28,7 +30,7 @@ import { stepJet } from './jets';
 import { steer } from './steering';
 import { glide, helm, wayInTurn } from './helm';
 import type { Building, Entity, Team, Unit, World } from './types';
-import { AIR_HEIGHT, allied, distanceTo, flaresOf, isHuman, isSeen, TICK } from './world';
+import { AIR_HEIGHT, allied, distanceTo, flaresOf, floorAt, isHuman, isSeen, TICK } from './world';
 import { earn } from './income';
 import { keepStation } from './escort';
 
@@ -75,6 +77,7 @@ function stepAnyUnit(w: World, u: Unit, dt: number): void {
     u.hp = Math.min(u.maxHp, u.hp + u.maxHp * RANKS.selfHealPerSecond * dt);
   }
   if (u.def.mounts) stepMounts(w, u, dt);
+  if (u.dug && !stepTrench(w, u)) return;
   if (u.def.hauler) stepHauler(w, u, dt);
   else if (u.flight) stepJet(w, u, dt);
   else if (u.exit) leaveBuilding(w, u, dt);
@@ -132,11 +135,12 @@ function leaveBuilding(w: World, u: Unit, dt: number): void {
 }
 
 /** Höhe nach der Bewegung nachführen. */
-export function updateHeight(u: Unit): void {
+export function updateHeight(w: World, u: Unit): void {
   if (u.def.hauler) return;
   if (u.flight) {
-    // Am Boden folgt der Jet dem Gelände, in der Luft nicht mehr.
-    u.y = heightAt(u.x, u.z) * Math.max(0, 1 - u.flight.alt / 6) + u.flight.alt;
+    // Am Boden folgt der Jet dem Platz oder dem Gelände, in der Luft nicht mehr.
+    const { alt, base } = u.flight;
+    u.y = alt < 6 ? floorAt(w.buildings.find((b) => b.id === base), u.x, u.z) * (1 - alt / 6) + alt : alt;
     return;
   }
   if (flies(u)) {
@@ -266,7 +270,7 @@ function stepFighter(w: World, u: Unit, dt: number): void {
     else relaxTurret(u, dt);
   } else if (u.target) {
     // Ein Träger jagt niemandem nach, das ist Sache seiner Jets
-    engage(w, u, u.target, dt, u.def.squadron !== undefined || (u.stance === 'halten' && u.order === 'idle'));
+    engage(w, u, u.target, dt, u.def.squadron !== undefined || u.dug !== undefined || (u.stance === 'halten' && u.order === 'idle'));
   } else if (u.order === 'attackMove' && u.line && keepLine(w, u, dt)) {
     // Der Gegner ist in Sicht: schon vor dem ersten Schuss in die Linie einschwenken
     relaxTurret(u, dt);
@@ -341,7 +345,7 @@ function engage(w: World, u: Unit, t: Entity, dt: number, hold = false): void {
     u.speed = 0;
     if (u.def.broadside && d <= weapon.range) presentSide(w, u, t, dt);
     if (d > weapon.range) u.target = null;
-  } else if (d > (u.def.fightAt ?? weapon.range * 0.93) && !(lying(u, t) && d < weapon.range * 0.95)) {
+  } else if ((d > (u.def.fightAt ?? weapon.range * 0.93) || (w.smokes.length > 0 && u.order === 'attack' && !OVER_SMOKE.has(weapon.kind) && smokeBetween(w, u, t))) && !(lying(u, t) && d < weapon.range * 0.95)) {
     // In Formation bleibt jeder auf seiner Bahn, statt dass alle auf einen Punkt zulaufen.
     const [sx, sz] = u.march && d > weapon.range ? u.march.side : [0, 0];
     moving = !moveTowards(w, u, t.x + sx, t.z + sz, (wide) => fieldToEntity(w, u, t, wide), dt);
@@ -408,6 +412,9 @@ function scan(w: World, u: Unit): void {
   if (u.order === 'idle' && u.target && Math.hypot(u.x - u.homeX, u.z - u.homeZ) > leash) u.target = null;
 }
 
+/** Diese Waffen brauchen keine Sicht auf das Ziel. */
+const OVER_SMOKE: ReadonlySet<WeaponKind> = new Set(['salvo', 'ballistic', 'artillery', 'mortar', 'bomb']);
+
 function fight(w: World, u: Unit, t: Entity, dt: number, moving: boolean): void {
   const weapon = u.def.weapon!;
   if (weapon.stationary && moving) return;
@@ -419,6 +426,11 @@ function fight(w: World, u: Unit, t: Entity, dt: number, moving: boolean): void 
     return;
   }
   if (!aimed || u.cooldown > 0) return;
+  // Durch eine Nebelwand zielt niemand. Werfer und Artillerie schießen auf die Stelle
+  if (!OVER_SMOKE.has(weapon.kind) && smokeBetween(w, u, t)) {
+    if (u.order !== 'attack') u.target = null;
+    return;
+  }
   // Fällt das Ziel schon durch das, was in der Luft ist? Dann Schuss sparen und das nächste suchen.
   if (!salvoReady(w, u, t, weapon)) return;
   if (!u.burstLeft && isDoomed(w, t)) {

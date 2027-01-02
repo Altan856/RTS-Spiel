@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { load } from '../../core/fetching';
 import type { Look } from '../../data/construction';
 import type { SurfaceMaps } from '../surface';
 import { type ArenaAssets, loadArena } from '../arenaAssets';
@@ -31,7 +32,7 @@ export interface Model {
   maps: SurfaceMaps;
 }
 
-export const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 /** Handys bekommen halb so große Texturen, das spart drei Viertel des Grafikspeichers. */
 const HALF_SIZE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
@@ -41,10 +42,10 @@ export async function decodeImage(url: string): Promise<ImageBitmap> {
   const options: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
   // Im fertigen Spiel liegt die kleine Fassung schon bereit, nur beim Entwickeln wird hier verkleinert
   if (HALF_SIZE && import.meta.env.PROD && /-(farbe|relief)-[^/]*\.webp$/.test(url)) {
-    const small = await fetch(smallName(url));
+    const small = await load(smallName(url));
     if (small.ok && small.headers.get('content-type')?.startsWith('image/')) return createImageBitmap(await small.blob(), options);
   }
-  const response = await fetch(url);
+  const response = await load(url);
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
   const blob = await response.blob();
   const image = await createImageBitmap(blob, options);
@@ -63,9 +64,15 @@ export async function loadTexture(url: string, colorSpace: THREE.ColorSpace): Pr
   return texture;
 }
 
+export async function loadGltf(url: string): Promise<GLTF> {
+  const response = await load(url);
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  return loader.parseAsync(await response.arrayBuffer(), '');
+}
+
 export async function loadModel(name: string): Promise<Model> {
   const [gltf, relief, color] = await Promise.all([
-    loader.loadAsync(urlOf(`${name}.glb`)),
+    loadGltf(urlOf(`${name}.glb`)),
     loadTexture(urlOf(`${name}-relief.webp`), THREE.NoColorSpace),
     loadTexture(urlOf(`${name}-farbe.webp`), THREE.SRGBColorSpace),
   ]);
@@ -105,9 +112,7 @@ export interface LookAssets {
 /** Soldaten, die mit dem Land nachgeladen werden. Alle bewegen sich mit den Animationen des Schützen. */
 const TROOPS: SoldierName[] = ['scharfschuetze', 'moerser', 'sanitaeter', 'pionier', 'kommando', 'offizier'];
 /** Neuere Modelle, die auch das Syndikat erst beim Spielstart lädt. */
-/** Sieht in jedem Land gleich aus. */
-const LATE_SHARED = ['schirm'];
-const LATE = ['raketen', 'flak', 'abfang', 'schnellfeuer', 'pak', 'rampe', 'bunker', 'warnturm', 'handel', 'gefaengnis', 'transporter', 'taifun', 'kuppel', 'lastenheli', 'spaeher', 'frachter', 'frachthof'];
+const LATE = ['raketen', 'flak', 'abfang', 'schnellfeuer', 'pak', 'rampe', 'bunker', 'warnturm', 'handel', 'gefaengnis', 'transporter', 'taifun', 'kuppel', 'schirm', 'lastenheli', 'spaeher', 'frachter', 'frachthof'];
 
 /** Schiffe und Hafen, geladen nur für Karten mit Meer. */
 const NAVAL = ['patrouille', 'zerstoerer', 'kreuzer', 'schlachtschiff', 'landungsboot', 'traeger', 'werft'];
@@ -162,7 +167,7 @@ export const loadLook = (assets: ModelAssets, look: Look, progress: Progress, ge
 
 async function fetchLook(assets: ModelAssets, look: Look, progress: Progress, gentle: boolean): Promise<void> {
   const { own, soldiers: troops } = LOOK_MODELS[look];
-  const common = [...LOOK_MODELS[look].shared, 'mauer', ...LATE_SHARED];
+  const common = [...LOOK_MODELS[look].shared, 'mauer'];
   const total = own.length + common.length + troops.length;
   let done = 0;
   const load = async (type: string, file: string): Promise<[string, Model]> => {
@@ -190,6 +195,11 @@ const TOWNSFOLK = ['passant', 'passantin', 'geschaeftsmann'];
 export const hasTown = (assets: ModelAssets): boolean => TOWN_HOUSES[0]! in assets.models;
 /** Liefert, was neu dazukam. null = war schon da. */
 export const loadTown = (assets: ModelAssets, progress: Progress): Promise<Map<string, Model> | null> => (hasTown(assets) ? Promise.resolve(null) : shared('stadt', progress, (tell) => fetchTown(assets, tell)));
+/** Nur die Leute, für die Siegesparade auf Karten ohne Stadt. */
+export const loadFolk = (assets: ModelAssets): Promise<void> => (assets.townsfolk ? Promise.resolve() : shared('leute', () => undefined, async () => {
+  const models = await Promise.all(TOWNSFOLK.map((t) => loadModel(t)));
+  assets.townsfolk ??= models.map((m) => bakeSkeleton(m, assets.soldiers.schuetze));
+}));
 async function fetchTown(assets: ModelAssets, progress: Progress): Promise<Map<string, Model>> {
   const all = assets.models as Record<string, Model>;
   let done = 0;

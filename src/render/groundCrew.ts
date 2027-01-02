@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GROUND_CREW as G, JET, LOADERS, SAILORS } from '../data/animation';
 import { DECK, DECK_PLAN, shipScale } from '../data/ships';
 import { SEA_LEVEL } from '../data/map';
-import { heightAt } from '../map/terrain';
+import { floorAt } from '../sim/world';
 import type { Building, Team, Unit } from '../sim/types';
 import { type ClipName, moveSoldier, newSoldierPose, type SoldierPose, SoldierRenderer } from './animated/soldiers';
 import { InstanceBatch, pose } from './instances';
@@ -154,13 +154,13 @@ export class GroundCrew {
       if (since !== undefined && fl.phase === 'parked') {
         this.returned.set(j.id, since + dt);
         if (since > JET.pilot.seconds) this.returned.delete(j.id);
-        else if (since > JET.pilot.wait) this.act(`p${j.id}`, 'pilot', base.team, { x: j.x, y: heightAt(j.x, j.z) + G.ground, z: j.z, heading: j.heading }, JET.pilot.to[0], JET.pilot.to[1], Math.PI, 'frei_stehen', dt, { from: JET.pilot.from });
+        else if (since > JET.pilot.wait) this.act(`p${j.id}`, 'pilot', base.team, { x: j.x, y: floorAt(base, j.x, j.z) + G.ground, z: j.z, heading: j.heading }, JET.pilot.to[0], JET.pilot.to[1], Math.PI, 'frei_stehen', dt, { from: JET.pilot.from });
       }
       if (fl.phase === 'in' || fl.phase === 'rollout') {
         const s = slotOf(fl.slot);
-        const f: Frame = { ...s, y: heightAt(s.x, s.z) + G.ground };
+        const f: Frame = { ...s, y: floorAt(base, s.x, s.z) + G.ground };
         this.act(`b${base.id}e${fl.slot}`, 'deck', base.team, f, G.guide.x, G.guide.z, Math.PI + 0.35, 'einwinken', dt, { from: G.guide.from, pace: 4.2 });
-      } else if (fl.phase === 'parked' && served < G.most && this.arm(j, { x: j.x, y: heightAt(j.x, j.z) + G.ground, z: j.z, heading: j.heading }, G.cart, dt)) served++;
+      } else if (fl.phase === 'parked' && served < G.most && this.arm(j, { x: j.x, y: floorAt(base, j.x, j.z) + G.ground, z: j.z, heading: j.heading }, G.cart, dt)) served++;
     }
   }
 

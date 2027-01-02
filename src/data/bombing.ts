@@ -24,6 +24,11 @@ export const BOMBING = {
   jammer: { reach: 30, each: 0.12, most: 0.45 },
   /** Begleitende Jäger lenken jede zweite Stellung ab, solange sie so nah bei den Bombern fliegen. */
   escort: { reach: 50, pull: 0.35 },
+  /**
+   * Bombenteppich auf Gruppen: ab `from` Gegnern im Umkreis `reach`. Je Gegner `each` Bomben, mindestens `least`. Die Reihe ist so lang und breit wie die Gruppe, in diesen Grenzen.
+   * `foresee`: So stark zählt das Marschziel gegenüber der Blickrichtung. `dense`: Umkreis, in dem Nachbarn zählen. Was ein anderer schon abdeckt (mit `margin` Rand), lässt er aus. Bleiben weniger als `worth` übrig, spart er die Bomben und kommt noch einmal.
+   */
+  carpet: { from: 4, reach: 17, each: 0.5, least: 6, foresee: 0.35, dense: 6, margin: 2.5, worth: 3, shortest: 8, longest: 24, widest: 9 },
   /** Wer fährt, ist beim Einschlag woanders: So viel weiter weg zählt er bei der Wahl des Ziels. */
   moving: 14,
   /** Ab dieser Schieflage zum Ziel wird noch nicht ausgeklinkt. */

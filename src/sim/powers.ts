@@ -4,6 +4,7 @@ import { arrivalOf, carpet, launchSortie } from './sorties';
 import { formMarch } from './march';
 import { orderMove } from './orders';
 import { clamp, TAU } from '../core/math';
+import { hullGap } from '../core/hull';
 import { AIRDROP, AIRSTRIKE, AURAS, BARRAGES, EMP, FIELD_REPAIR, NAPALM, POWERS, type PowerType, RESERVE, SCAN, SUPPLIES } from '../data/powers';
 import { CELL, cellAt, cellX, cellZ, WORLD } from '../map/terrain';
 import { freeSpot } from './collision';
@@ -110,7 +111,7 @@ function barrage(w: World, team: Team, power: PowerType, level: number, x: numbe
 /** Legt gegnerische Fahrzeuge und Gebäude im Umkreis lahm. */
 function stun(w: World, team: Team, x: number, z: number, radius: number, seconds: number): void {
   const hit = (e: Entity): void => {
-    if (!allied(w, e.team, team) && Math.hypot(e.x - x, e.z - z) - e.radius * 0.6 < radius) e.stun = Math.max(e.stun, seconds);
+    if (!allied(w, e.team, team) && (e.kind === 'unit' && e.def.armor === 'ship' ? hullGap(e, x, z) : Math.hypot(e.x - x, e.z - z) - e.radius * 0.6) < radius) e.stun = Math.max(e.stun, seconds);
   };
   for (const u of w.units) if (u.def.armor === 'vehicle') hit(u);
   for (const b of w.buildings) if (b.done) hit(b);
